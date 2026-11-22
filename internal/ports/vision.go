@@ -8,8 +8,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
-// VisionPort detects UI elements from screenshots (Vision on macOS, or the
-// platform equivalent).
+// VisionPort detects UI elements from screen captures through text
+// recognition and rectangle detection.
 //
 // Used only for the frontmost window when hints.strategy is "vision". The menu
 // bar, Dock and notification center always use the AX tree.

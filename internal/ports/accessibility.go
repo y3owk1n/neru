@@ -50,7 +50,7 @@ type ElementFilter struct {
 
 	// SkipWindowElements collects only supplementary elements (menubar, dock,
 	// NC, etc.). The vision strategy sets it, since it reads the frontmost
-	// window with Vision Framework.
+	// window off the screen.
 	SkipWindowElements bool
 
 	// MinSize specifies the minimum element size to include.
