@@ -532,6 +532,24 @@ const (
 	iunknownRelease       = 2
 )
 
+// comCall invokes vtable slot index on this and returns the HRESULT. The
+// uintptrescapes directive keeps out params in args on the heap, so a stack
+// move can't leave COM writing into the old frame.
+//
+//go:uintptrescapes
+func comCall(this unsafe.Pointer, index int, args ...uintptr) uintptr {
+	vtbl := *(*unsafe.Pointer)(this)
+	method := *(*uintptr)(unsafe.Add(vtbl, uintptr(index)*unsafe.Sizeof(uintptr(0))))
+
+	full := make([]uintptr, 0, len(args)+1)
+	full = append(full, uintptr(this))
+	full = append(full, args...)
+
+	ret, _, _ := syscall.SyscallN(method, full...)
+
+	return ret
+}
+
 // accessibleRole returns the MSAA role of the event's object, or -1 if
 // unreadable. get_accRole takes the VARIANT by value, which amd64 and arm64
 // pass by address. 32-bit Windows passes it on the stack, which isn't
@@ -557,7 +575,7 @@ func accessibleRole(event uiEvent) int32 {
 	}
 
 	defer func() {
-		winrtCall(acc, iunknownRelease)
+		comCall(acc, iunknownRelease)
 
 		discardCall(procVariantClear.Call(uintptr(unsafe.Pointer(child))))
 		discardCall(procVariantClear.Call(uintptr(unsafe.Pointer(role))))
@@ -565,7 +583,7 @@ func accessibleRole(event uiEvent) int32 {
 
 	childCopy := *child
 
-	result = winrtCall(
+	result = comCall(
 		acc,
 		iaccessibleGetAccRole,
 		uintptr(unsafe.Pointer(&childCopy)),
