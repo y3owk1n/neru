@@ -80,8 +80,10 @@ func rectangleRegions(
 	return regions, nil
 }
 
-// withoutTextOverlap removes rectangles that overlap a text region by IoU or
-// lie mostly inside one. The text region keeps its label for hint search.
+// withoutTextOverlap removes rectangles that overlap a text region by IoU, lie
+// mostly inside one, or have a label filling at least labelShare of them (a
+// button outline around its text). The text region keeps its label for hint
+// search.
 func withoutTextOverlap(
 	rects []DetectedRegion,
 	text []DetectedRegion,
@@ -98,7 +100,8 @@ func withoutTextOverlap(
 			inside := area(rect.Bounds.Intersect(word.Bounds))
 
 			return intersectionOverUnion(rect.Bounds, word.Bounds) >= iouThreshold ||
-				float64(inside) >= mostlyInside*float64(area(rect.Bounds))
+				float64(inside) >= mostlyInside*float64(area(rect.Bounds)) ||
+				(inside == area(word.Bounds) && float64(inside) >= labelShare*float64(area(rect.Bounds)))
 		})
 		if !covered {
 			kept = append(kept, rect)
@@ -109,8 +112,12 @@ func withoutTextOverlap(
 }
 
 // mostlyInside is the share of a rectangle a text region must cover for the
-// rectangle to count as part of the text.
-const mostlyInside = 0.5
+// rectangle to count as part of the text, and labelShare the share of a
+// rectangle a text region inside it must fill to be its label.
+const (
+	mostlyInside = 0.5
+	labelShare   = 0.25
+)
 
 // startRectangles runs rectangleRegions in the background, bounded by
 // request_timeout_ms, while text recognition runs. Does nothing unless
