@@ -16,8 +16,8 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// CI has no display and may lack tesseract language data. These tests check
-// that each method returns a result or an error, and not both.
+// CI has no display. These tests check that each method returns a result or
+// an error, and not both.
 
 func TestVisionAdapter_DetectLinux(t *testing.T) {
 	adapter := vision.NewAdapter(nil)
@@ -100,13 +100,13 @@ func TestVisionAdapter_DetectCancelable(t *testing.T) {
 func TestVisionAdapter_HealthMissingLinux(t *testing.T) {
 	// Words a user would search for. Which one this run hits depends on the
 	// session, because DetectLinuxBackend caches the backend per process.
-	nameable := []string{"display", "screencopy", "traineddata", "CGO"}
+	nameable := []string{"display", "screencopy", "CGO"}
 
 	adapter := vision.NewAdapter(nil)
 
 	err := adapter.Health(context.Background())
 	if err == nil {
-		// Capturable session with language data installed.
+		// Capturable session.
 		return
 	}
 
@@ -255,26 +255,14 @@ func TestVisionAdapter_ReadTextLinux(t *testing.T) {
 }
 
 // TestVisionAdapter_ReadLines sends the empty
-// region vim mode uses as a probe before it captures.
+// region vim mode uses as a probe before it captures. Recognition is compiled
+// in, so it always answers CodeInvalidInput.
 func TestVisionAdapter_ReadLines(t *testing.T) {
 	lines, err := vision.NewAdapter(nil).ReadLines(
 		context.Background(), image.Rectangle{}, ports.TextFast,
 	)
-	if lines != nil || err == nil {
-		t.Fatalf("ReadLines(empty) = %v, %v, want nothing and an error", lines, err)
-	}
-
-	readable := platformlinux.LinesReadable()
-	if readable != nil && !derrors.IsNotSupported(err) {
-		t.Fatalf(
-			"ReadLines(empty) = %v where lines cannot be read (%v), want CodeNotSupported",
-			err,
-			readable,
-		)
-	}
-
-	if readable == nil && derrors.GetCode(err) != derrors.CodeInvalidInput {
-		t.Fatalf("ReadLines(empty) = %v where lines can be read, want CodeInvalidInput", err)
+	if lines != nil || derrors.GetCode(err) != derrors.CodeInvalidInput {
+		t.Fatalf("ReadLines(empty) = %v, %v, want nothing and CodeInvalidInput", lines, err)
 	}
 }
 

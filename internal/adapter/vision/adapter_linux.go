@@ -5,11 +5,9 @@ package vision
 import (
 	"context"
 	"image"
-	"sync"
 	"time"
 
 	"go.uber.org/zap"
-	"golang.org/x/image/draw"
 
 	"github.com/y3owk1n/neru/internal/adapter/platform"
 	platformlinux "github.com/y3owk1n/neru/internal/adapter/platform/linux"
@@ -22,8 +20,8 @@ import (
 )
 
 // Linux captures with wlr-screencopy, XGetImage, or a portal PipeWire stream
-// on KDE. tesseract (platform/linux/ocr.c) reads text while the contour
-// detector finds rectangles (rectangles.go).
+// on KDE. yomi (yomi_linux.go) reads text while the contour detector finds
+// rectangles (rectangles.go).
 //
 // Recognized text is screen content. It goes to element title and search text
 // only. Never log it.
@@ -50,15 +48,6 @@ func (a *Adapter) DetectElements(
 		return nil, nil
 	}
 
-	// Check the engine before capturing, so a machine with no language data
-	// doesn't capture for nothing. Cached after the first call.
-	if cfg.DetectText {
-		engineErr := platformlinux.OCRHealth()
-		if engineErr != nil {
-			return nil, engineErr
-		}
-	}
-
 	img, err := a.captureRegion(ctx, region)
 	if err != nil {
 		return nil, err
@@ -71,36 +60,43 @@ func (a *Adapter) DetectElements(
 	rectangles := a.startRectangles(rectCtx, img, region, cfg)
 
 	var (
-		words []platformlinux.OCRWord
-		stats platformlinux.OCRStats
-		text  []DetectedRegion
+		words       []recognizedWord
+		recognition time.Duration
+		text        []DetectedRegion
 	)
 
 	if cfg.DetectText {
-		words, stats, err = platformlinux.RecognizeText(img, platformlinux.OCRParams{
-			WordLevel: splitWord,
-			TimeoutMS: cfg.RequestTimeoutMS,
-		})
-		if err != nil {
-			// The refusal says what to install. Pass it through as is.
-			if derrors.IsNotSupported(err) {
-				return nil, err
-			}
+		readCtx := ctx
 
+		if cfg.RequestTimeoutMS > 0 {
+			var cancelRead context.CancelFunc
+
+			readCtx, cancelRead = context.WithTimeout(
+				ctx, time.Duration(cfg.RequestTimeoutMS)*time.Millisecond,
+			)
+			defer cancelRead()
+		}
+
+		started := time.Now()
+		lines, readErr := readYomi(readCtx, img, region)
+		recognition = time.Since(started)
+
+		if readErr != nil {
 			// Cost and budget tell an early give up from a timeout. Never
 			// include the recognized text.
 			return nil, derrors.Wrapf(
-				err,
-				derrors.GetCode(err),
+				readErr,
+				derrors.GetCode(readErr),
 				"text recognition failed after %s (budget %d ms, frame %dx%d)",
-				stats.Recognition,
+				recognition,
 				cfg.RequestTimeoutMS,
 				img.Rect.Dx(),
 				img.Rect.Dy(),
 			)
 		}
 
-		text = regionsFromWords(toRecognizedWords(words), region, img.Rect, cfg.MinimumConfidence)
+		words = yomiWords(lines, splitWord)
+		text = regionsFromWords(words, region, img.Rect, cfg.MinimumConfidence)
 	}
 
 	found, err := rectangles()
@@ -116,7 +112,7 @@ func (a *Adapter) DetectElements(
 	elements, skipped := elementsFromRegions(merged, &classifier)
 
 	a.logger.Debug("Vision detection complete",
-		zap.Duration("recognition", stats.Recognition),
+		zap.Duration("recognition", recognition),
 		zap.Int("frame_width", img.Rect.Dx()),
 		zap.Int("frame_height", img.Rect.Dy()),
 		zap.Int("raw_words", len(words)),
@@ -129,27 +125,10 @@ func (a *Adapter) DetectElements(
 	return elements, nil
 }
 
-// toRecognizedWords converts the bridge's words to recognizedWord, so the
-// mapping stays testable off Linux.
-func toRecognizedWords(words []platformlinux.OCRWord) []recognizedWord {
-	converted := make([]recognizedWord, 0, len(words))
-
-	for _, word := range words {
-		converted = append(converted, recognizedWord{
-			Text:       word.Text,
-			Bounds:     word.Bounds,
-			Confidence: word.Confidence,
-		})
-	}
-
-	return converted
-}
-
-// AccurateReadDiffers is true when the locale's language is installed and
-// uses another script. An accurate read adds nothing else. ReadLines uses the
-// same check.
+// AccurateReadDiffers is false. yomi reads every script in one pass, so an
+// accurate read would read the same lines again.
 func (a *Adapter) AccurateReadDiffers() bool {
-	return a.secondLanguage() != ""
+	return false
 }
 
 // CaptureExcludesOwnWindows is true once the overlay is built. Linux capture
@@ -247,9 +226,8 @@ func detectionFrameOf(img *image.RGBA, region image.Rectangle) detectionFrame {
 // compositor). KDE screen sharing consent is a permission, left to
 // SystemPort.CheckScreenCapturePermission so the user gets asked.
 //
-// Recognition checks tesseract language data, and the error gives the missing
-// file.
-// Warms the cached engine. The daemon doesn't call this today.
+// Recognition loads yomi's compiled-in recognizers, so it fails only on a
+// broken build. The daemon doesn't call this today.
 func (a *Adapter) Health(ctx context.Context) error {
 	select {
 	case <-ctx.Done():
@@ -262,7 +240,9 @@ func (a *Adapter) Health(ctx context.Context) error {
 		return captureErr
 	}
 
-	return platformlinux.OCRHealth()
+	_, err := yomiEngine()
+
+	return err
 }
 
 // backend returns the live display server from platform.DetectLinuxBackend
@@ -314,20 +294,14 @@ func (a *Adapter) ReadText(_ context.Context, _ image.Rectangle) (string, error)
 	return "", derrors.New(derrors.CodeNotSupported, "accurate re-reading is not needed on Linux")
 }
 
-// ReadLines captures region and has tesseract read it per character. An
-// accurate read also reads the locale's other script languages on a second
-// engine, since eng garbles them. The fast read uses eng only.
+// ReadLines captures region and has yomi read it. Both levels read the same
+// way, since one pass reads every script accurately.
 func (a *Adapter) ReadLines(
 	ctx context.Context,
 	region image.Rectangle,
 	level ports.TextLevel,
 ) ([][]ports.TextPiece, error) {
 	if region.Empty() {
-		err := platformlinux.LinesReadable()
-		if err != nil {
-			return nil, err
-		}
-
 		return nil, derrors.New(
 			derrors.CodeInvalidInput,
 			"reading lines needs a region with an area",
@@ -347,128 +321,35 @@ func (a *Adapter) ReadLines(
 	return lines, err
 }
 
-// readFrameLines reads img, a capture of region, at level.
+// readFrameLines reads img, a capture of region. level only goes to the log,
+// since both levels read alike.
 func (a *Adapter) readFrameLines(
 	ctx context.Context,
 	region image.Rectangle,
 	img *image.RGBA,
 	level ports.TextLevel,
 ) ([][]ports.TextPiece, error) {
-	timeoutMS := 0
-	if deadline, ok := ctx.Deadline(); ok {
-		timeoutMS = max(int(time.Until(deadline).Milliseconds()), 1)
-	}
+	started := time.Now()
 
-	params := platformlinux.OCRParams{TimeoutMS: timeoutMS, Done: ctx.Done()}
-
-	lines, stats, err := readLinePieces(img, img, region, params)
+	lines, err := readYomiLines(ctx, img, region)
 	if err != nil {
-		if derrors.IsNotSupported(err) {
-			return nil, err
-		}
-
 		return nil, derrors.Wrapf(
 			err,
 			derrors.GetCode(err),
 			"reading lines failed after %s (frame %dx%d)",
-			stats.Recognition,
+			time.Since(started),
 			img.Rect.Dx(),
 			img.Rect.Dy(),
 		)
 	}
 
-	second := ""
-	if level == ports.TextAccurate {
-		second = a.secondLanguage()
-	}
-
-	if second != "" {
-		params.Language = second
-		if timeoutMS > 0 {
-			params.TimeoutMS = max(timeoutMS-int(stats.Recognition.Milliseconds()), 1)
-		}
-
-		secondLines, secondStats, secondErr := readLinePieces(
-			atLeastTwoPixelsPerPoint(img, region), img, region, params,
-		)
-		if secondErr != nil {
-			a.logger.Debug("Second-language read failed, keeping the eng read",
-				zap.Duration("recognition", secondStats.Recognition), zap.Error(secondErr))
-		} else {
-			lines = mergeSecondLines(lines, secondLines)
-			stats.Recognition += secondStats.Recognition
-		}
-	}
-
 	a.logger.Debug("Read lines",
 		zap.Bool("accurate", level == ports.TextAccurate),
-		zap.Bool("second_language", second != ""),
 		zap.Int("line_count", len(lines)),
-		zap.Duration("recognition", stats.Recognition))
+		zap.Duration("recognition", time.Since(started)))
 
 	return lines, nil
 }
 
-// secondLanguageWarned logs the missing language data warning only once.
-var secondLanguageWarned sync.Once
-
-// secondLanguage returns the languages for an accurate read's second pass, or
-// "". Missing data logs one warning, and the read uses the languages left.
-func (a *Adapter) secondLanguage() string {
-	language, err := platformlinux.SecondLanguage()
-	if err != nil {
-		secondLanguageWarned.Do(func() {
-			a.logger.Warn("Vim mode cannot read every language the locale names", zap.Error(err))
-		})
-	}
-
-	return language
-}
-
-// wideReadPixelsPerPoint is the resolution for the second language read. At 1
-// tesseract prefers eng's reading of small Chinese text. At 2 it reads it.
-const wideReadPixelsPerPoint = 2
-
-// atLeastTwoPixelsPerPoint scales img (a capture of region) up to
-// wideReadPixelsPerPoint if needed.
-func atLeastTwoPixelsPerPoint(img *image.RGBA, region image.Rectangle) *image.RGBA {
-	if region.Dx() <= 0 || img.Rect.Dx() >= wideReadPixelsPerPoint*region.Dx() {
-		return img
-	}
-
-	scaled := image.NewRGBA(image.Rect(
-		0, 0, wideReadPixelsPerPoint*region.Dx(), wideReadPixelsPerPoint*region.Dy(),
-	))
-	draw.CatmullRom.Scale(scaled, scaled.Rect, img, img.Rect, draw.Src, nil)
-
-	return scaled
-}
-
-// readLinePieces OCRs read (img at any scale) and lays the characters out over
-// img, a capture of region. Cuts use img's pixels, since scaling blurs the gaps
-// between small characters.
-func readLinePieces(
-	read, img *image.RGBA,
-	region image.Rectangle,
-	params platformlinux.OCRParams,
-) ([][]ports.TextPiece, platformlinux.OCRStats, error) {
-	found, stats, err := platformlinux.RecognizeLines(read, params)
-	if err != nil {
-		return nil, stats, err
-	}
-
-	symbols := make([]lineSymbol, 0, len(found))
-	for _, symbol := range found {
-		symbols = append(symbols, lineSymbol{
-			text: symbol.Text,
-			ink:  toRegion(symbol.Bounds.Add(read.Rect.Min), read.Rect, img.Rect),
-			line: symbol.Line,
-			word: symbol.Word,
-		})
-	}
-
-	return piecesFromSymbols(symbols, img, region), stats, nil
-}
-
-// accurateReadPreparation is nil. tesseract compiles nothing.
+// accurateReadPreparation is nil. yomi compiles nothing.
 func (a *Adapter) accurateReadPreparation() func() error { return nil }
