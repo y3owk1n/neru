@@ -384,8 +384,8 @@ func textHasWide(text string) bool {
 
 // wordSymbols splits a word box (img pixels) into one symbol per character.
 // The narrowest gaps between ink runs merge until there's one run per
-// character, as on macOS. With fewer runs than characters (touching letters)
-// it splits by character width.
+// character. With fewer runs than characters (touching letters) it splits by
+// character width.
 func wordSymbols(img *image.RGBA, text string, box image.Rectangle, line, word int) []lineSymbol {
 	var chars []string
 	for char := graphemes.FromString(text); char.Next(); {

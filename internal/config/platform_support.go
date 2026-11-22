@@ -14,8 +14,7 @@ const (
 	noteScreenShareHide = "hiding the overlay from a screen share is an NSWindow sharing level " +
 		"on macOS and a display affinity on Windows, with no X11 or Wayland counterpart"
 	noteVisionConfidence = "Windows.Media.Ocr reports no per-word confidence, so every word " +
-		"scores one there and a floor keeps everything, while the Vision framework and yomi " +
-		"score each word"
+		"scores one there and a floor keeps everything, while yomi scores each word"
 	noteMacOSSurfaces = "the menu bar, the Dock, Notification Center, Stage Manager, " +
 		"picture-in-picture and the screen-capture chrome are macOS surfaces with no counterpart"
 	noteMissionControl = "Mission Control is a macOS concept, so the detection never fires " +
@@ -158,8 +157,8 @@ func PlatformSupport() parity.Declaration {
 		),
 
 		parity.Everywhere(parity.KindOption, captureScopeOptions...),
-		// Vision text runs everywhere: Vision on macOS, yomi on Linux,
-		// Windows.Media.Ocr on Windows. The strategy value has no declaration.
+		// Vision text runs everywhere: yomi on macOS and Linux, Windows.Media.Ocr
+		// on Windows. The strategy value has no declaration.
 		parity.Everywhere(parity.KindOption,
 			"hints.vision.detect_text",
 			"hints.vision.detect_rectangles",

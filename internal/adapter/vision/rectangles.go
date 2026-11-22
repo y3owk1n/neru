@@ -31,8 +31,7 @@ var rectangleParams = contour.Params{
 }
 
 // rectangleRegions finds button shapes in frame with the contour detector and
-// returns those the rectangle_* filters keep, in global coordinates. macOS uses
-// Vision's rectangle request for the same options.
+// returns those the rectangle_* filters keep, in global coordinates.
 //
 // rectangle_min_size is a fraction of the region's shorter side. Aspect is
 // width over height. The detector scores nothing, so every box scores 1 and
