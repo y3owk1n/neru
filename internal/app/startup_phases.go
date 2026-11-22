@@ -104,10 +104,7 @@ func initializeServicesAndAdapters(app *App) error {
 
 	// Built here since vim mode shares it with the hint service.
 	if app.vision == nil {
-		app.vision = visionAdapter.NewAdapter(
-			logger,
-			visionAdapter.WithLinesHelper(app.linesHelper),
-		)
+		app.vision = visionAdapter.NewAdapter(logger)
 	}
 
 	hintService, gridService, actionService, scrollService, indicators, err := initializeServices(

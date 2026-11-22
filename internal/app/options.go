@@ -126,17 +126,6 @@ func WithVisionPort(vision ports.VisionPort) Option {
 	}
 }
 
-// WithLinesHelper sets the hidden command that reads text lines in a
-// separate process. Without it they're read in the daemon, where a model
-// compile stalls other reads for seconds.
-func WithLinesHelper(command string) Option {
-	return func(a *App) error {
-		a.linesHelper = command
-
-		return nil
-	}
-}
-
 // WithMouse sets the port clicks and scrolls are injected through. Nil builds
 // the platform one at startup.
 func WithMouse(mouse ports.MousePort) Option {
