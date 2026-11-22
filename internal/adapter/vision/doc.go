@@ -5,8 +5,8 @@
 // ScreenCaptureKit and adapter_linux.go with wlr-screencopy or XGetImage. Both
 // read text with yomi (yomi_read.go) and find buttons with the contour
 // detector (detect_elements.go, rectangles.go), then heuristics.go assigns
-// roles. adapter_windows.go uses BitBlt and Windows.Media.Ocr and finds
-// buttons the same way. adapter_other.go refuses everything.
+// roles. adapter_windows.go captures with BitBlt and reads the same way.
+// adapter_other.go refuses everything.
 //
 // The contour and segment subpackages are pure Go detectors fed a frame from
 // each platform's capture (targets.go).
