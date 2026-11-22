@@ -36,14 +36,14 @@ it alone.
 | ------------------------------ | :---: | :-------: | :---------------: | :-----------: | :-----: |
 | Grid, recursive grid, bisect   | ✅    | ✅        | ✅                | ✅            | ✅      |
 | Hints from the accessibility tree | ✅ | ⚠️ ¹     | ⚠️ ¹              | ⚠️ ¹          | ⚠️ ¹    |
-| Hints from OCR (`vision`)      | ✅    | ⚠️ ²      | ⚠️ ²              | ⚠️ ²          | ⚠️ ²    |
+| Hints from OCR (`vision`)      | ⚠️ ²  | ⚠️ ²      | ⚠️ ²              | ⚠️ ²          | ⚠️ ²    |
 | Hints from shapes (`contour`)  | ✅    | ✅        | ✅                | ✅            | ✅      |
 | Hints from layout (`segment`)  | ✅    | ✅        | ✅                | ✅            | ✅      |
 | Hint search                    | ⚠️ ³  | ⚠️ ³      | ⚠️ ³              | ⚠️ ³          | ⚠️ ³    |
 | Menu bar, Dock and other system surfaces in hints | ✅ | ➖ | ➖          | ➖            | ➖      |
 | Scroll mode                    | ✅    | ✅        | ✅                | ✅            | ✅      |
 | Monitor select                 | ✅    | ✅        | ✅                | ✅            | ✅      |
-| Vim mode                       | ✅    | ⚠️ ¹⁶     | ⚠️ ¹⁶             | ⚠️ ¹⁶         | ⚠️ ¹⁷   |
+| Vim mode                       | ✅    | ⚠️ ¹⁶     | ⚠️ ¹⁶             | ⚠️ ¹⁶         | ✅      |
 | Clicks, drag, modified clicks  | ✅    | ✅        | ✅ ⁴              | ✅ ⁴          | ✅      |
 | Smooth cursor and held-key glide | ✅  | ✅        | ✅                | ✅            | ✅      |
 | Smooth scroll                  | ✅    | ⚠️ ⁵      | ✅ ⁵              | ⚠️ ⁵          | ✅      |
@@ -85,13 +85,11 @@ support the hit-test. Elsewhere on Linux it drops only elements that something
 else in the same window covers. The app runs the hit-test itself, so it does
 not see other windows, on X11 or Wayland.
 
-² **Text and shapes come from two engines.** Linux (yomi, built into Neru) and
-Windows (`Windows.Media.Ocr`) read the words, and the `contour` detector finds button
-shapes in the same frame. It uses its shipped thresholds, not
-`[hints.contour]`. It scores every shape one, so the `*_confidence` options
-never drop a shape. Windows also needs an OCR language pack, and it ignores
-the `*_confidence` options for words too. Neru does not log or store
-recognized text.
+² **Text and shapes come from two engines.** yomi, built into Neru, reads
+the words, and the `contour` detector finds button shapes in the same frame.
+It uses its shipped thresholds, not `[hints.contour]`. It scores every shape
+one, so the `*_confidence` options never drop a shape. Neru does not log or
+store recognized text.
 
 ³ **Hint search reads the keys Neru captures**, the same way on every
 platform, so an input method never sees them. You find text in another script
@@ -175,8 +173,7 @@ hints there have nothing to copy.
 ¹⁶ **Linux vim mode reads every script yomi reads**: Latin, Greek and
 Cyrillic, Chinese, Japanese and Korean, Arabic and Hebrew, the Indic scripts,
 Thai, Lao, Khmer and Myanmar, Georgian, Armenian and Ethiopic, with no
-language data to install and no locale to set. It reads Arabic, Hebrew, the
-Indic scripts, Myanmar, Armenian and Amharic less reliably than the rest.
+language data to install and no locale to set.
 
 On niri 26.04 and earlier, a tiled window gives no bounds, as on the other
 compositors under
@@ -189,20 +186,6 @@ On Wayland, edits and typing need the keyboard proxy, which needs a readable
 through its overlay while a mode is open, and a key it typed would come back
 to it. So without the proxy, while a mode is open, vim mode refuses each edit
 and says why in its status line. `action feed` is refused too.
-
-¹⁷ **Windows vim mode reads two languages at most.** The fast read uses the
-first language in the account's list that has an OCR pack, since
-Windows.Media.Ocr builds its engine from that list. The accurate read also
-reads with the first Chinese, Japanese or Korean language in the list when
-its OCR pack is installed. That language can stay below English, so apps keep
-their English menus. Until the accurate read finishes, a line in that
-language shows as noise or is missing.
-
-The Chinese engine reads small text less reliably at 100% scaling than at
-200%. Other packs further down, such as Russian below English, go unused. The
-engine gives a box for each word only, so vim mode places each character by
-its ink. In a word whose letters touch, the cursor can sit a little off a
-character.
 
 **Windows on ARM** draws overlays with GDI, the CPU fallback, instead of
 Direct2D.
@@ -226,7 +209,6 @@ load, and `neru doctor` lists them under `platform_support`.
 | `hints.include_menubar_hints`, `hints.additional_menubar_hints_targets`, `hints.include_dock_hints`, `hints.include_nc_hints`, `hints.include_stage_manager_hints`, `hints.include_pip_hints`, `hints.include_screen_capture_hints` | ✅ | ❌ | ❌ | the menu bar, the Dock, Notification Center, Stage Manager, picture-in-picture and the screen-capture chrome are macOS surfaces with no counterpart |
 | `hints.detect_mission_control`, `hints.on_mission_control_activated`, `hints.on_mission_control_deactivated`, `hooks.on_mission_control_activated`, `hooks.on_mission_control_deactivated` | ✅ | ❌ | ❌ | Mission Control is a macOS concept, so the detection never fires and the hooks never run |
 | `grid.prewarm_enabled` | ✅ | ❌ | ❌ | only the darwin grid overlay prewarms its layers, and the other backends draw on demand |
-| `hints.vision.minimum_confidence`, `hints.vision.button_min_confidence`, `hints.vision.generic_clickable_min_confidence` | ✅ | ✅ | ❌ | Windows.Media.Ocr reports no per-word confidence, so every word scores one there and a floor keeps everything, while yomi scores each word |
 | `hide_cursor` (action), `show_cursor` (action) | ✅ | ❌ | ❌ | Windows has no equivalent, and a Wayland client may not hide another client's cursor (Wayland is the main Linux stack) |
 
 <!-- END GENERATED PLATFORM SUPPORT -->
@@ -276,11 +258,7 @@ These are boundaries, not gaps:
   Qt reports some panels only the first time they appear. A switch to another
   window of the same app counts only when one process owns both windows.
 
-**Windows**: one gap.
-
-- **Vim mode reads two languages at most**, the first in the account's
-  language list that has an OCR pack and the first Chinese, Japanese or Korean
-  one. macOS reads every script it knows.
+**Windows**: no gaps.
 
 These are boundaries, not gaps:
 
