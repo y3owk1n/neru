@@ -235,6 +235,7 @@ func TestPiecesFromSymbols_WideOnGradient(t *testing.T) {
 }
 
 // drawGlyph draws a 2-pixel outline of box as a fake character. Like real
+// text, it leaves most of the box background.
 func drawGlyph(img *image.RGBA, box image.Rectangle) {
 	draw.Draw(img, box, image.NewUniform(color.Black), image.Point{}, draw.Src)
 	draw.Draw(img, box.Inset(2), image.NewUniform(color.White), image.Point{}, draw.Src)
