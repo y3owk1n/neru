@@ -156,9 +156,8 @@ func (a *App) reconfigureAfterUpdate(loadResult *config.LoadResult) {
 }
 
 // prepareVimRead starts accurate read preparation when cfg can open vim mode,
-// so the macOS compile after an install or update happens at launch.
-// Otherwise the first `neru vim` or copy_text starts it, and copy_text reads
-// fast until it's done.
+// so any preparation happens at launch. Otherwise the first `neru vim` starts
+// it.
 func (a *App) prepareVimRead(cfg *config.Config) {
 	if a.vision == nil || !cfg.Vim.Enabled || !cfg.BindsMode(config.ModeNameVim) {
 		return

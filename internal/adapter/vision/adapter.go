@@ -62,7 +62,7 @@ func (a *Adapter) PrepareAccurateRead() <-chan struct{} {
 }
 
 // prepareAccurateRead runs prepare and closes ready. On failure the first
-// accurate read compiles what it needs.
+// accurate read does that work itself.
 func (a *Adapter) prepareAccurateRead(ready chan struct{}, prepare func() error) {
 	defer close(ready)
 

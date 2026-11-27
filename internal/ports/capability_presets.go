@@ -126,13 +126,14 @@ func LinuxCapabilities() PlatformCapabilities {
 			"dark mode detection via freedesktop appearance portal (Settings.Read), with kdeglobals fallback",
 		),
 		// Static, so the detail lists what a machine can still lack: KDE's
-		// one-time screen sharing consent. Recognition (yomi) is compiled in.
-		// VisionPort.Health checks the live session.
+		// one-time screen sharing consent. Recognition (yomi) is compiled in, and
+		// capture needs a cgo build. VisionPort.Health checks the live session.
 		Vision: supportedCapability(
 			"vision element detection via yomi OCR over a screen capture " +
 				"(wlr-screencopy on wlroots, XGetImage on X11, the xdg-desktop-portal " +
 				"ScreenCast session on KDE and COSMIC, which asks for screen-sharing consent " +
-				"once), with button shapes from the contour detector over the same frame",
+				"once), with button shapes from the contour detector over the same frame. " +
+				"Capture needs a cgo build",
 		),
 		KeyFeed: supportedCapability(
 			"key injection via XTest on X11, and on Wayland a uinput virtual keyboard " +

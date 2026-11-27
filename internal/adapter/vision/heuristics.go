@@ -7,9 +7,10 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-// DetectedRegion is a region of interest identified by a Vision
-// Framework request. Multiple requests (text, rectangles, saliency) produce
-// overlapping regions that are merged into a single element.
+// DetectedRegion is a region of interest the detection pass found: a word
+// yomi read, or a shape the contour detector outlined. MergeRegions merges
+// overlapping regions into a single element. Score is the word's confidence,
+// or one for a shape.
 type DetectedRegion struct {
 	Bounds image.Rectangle
 	Label  string
@@ -18,9 +19,9 @@ type DetectedRegion struct {
 }
 
 // regionClassifier assigns roles to detected regions from geometry and
-// saliency. roles holds the native role names it returns (classifier_roles.go).
-// Build it with newRegionClassifier. A zero roles field emits empty names that
-// match nothing.
+// confidence. roles holds the native role names it returns
+// (classifier_roles.go). Build it with newRegionClassifier. A zero roles field
+// emits empty names that match nothing.
 type regionClassifier struct {
 	cfg   config.HintsVisionConfig
 	roles classifierRoles
@@ -33,7 +34,7 @@ func newRegionClassifier(cfg config.HintsVisionConfig) regionClassifier {
 }
 
 // Classify assigns a role to a detected region based on its geometry and
-// saliency score. Returns the role string and whether the region is considered
+// score. Returns the role string and whether the region is considered
 // clickable.
 func (c *regionClassifier) Classify(region DetectedRegion) (string, bool) {
 	bounds := region.Bounds
@@ -74,7 +75,7 @@ func (c *regionClassifier) Classify(region DetectedRegion) (string, bool) {
 }
 
 // isLikelyButton guesses a button from aspect ratio (0.8 to 8 by default) and
-// saliency. Near-square regions are capped in size to skip large images.
+// score. Near-square regions are capped in size to skip large images.
 func (c *regionClassifier) isLikelyButton(aspectRatio, score, width, height float64) bool {
 	minAspect := 0.8
 	if c.cfg.ButtonMinAspect > 0 {
