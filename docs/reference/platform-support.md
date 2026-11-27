@@ -152,23 +152,10 @@ names the tools to install. Without one, `neru action copy_text` fails with
 warning. Neru looks for the tool on every copy, so one installed while it runs
 works right away.
 
-¹⁵ **How `copy_text` reads a hint found on screen differs by platform.**
-On macOS, hints mode places those hints from one read of the whole screen.
-That read gets small text wrong and reads only Latin script. While hints mode
-is open, `copy_text` reads the hint's box again and copies that. This second
-read also gives `contour` and `segment` hints, which have no text, something
-to copy. Once hints mode has closed, as for an `--on-exit` copy after a click,
-it copies what the hints pass read.
-
-Once text recognition is prepared, the second read also reads Chinese,
-Japanese, Korean and other scripts. Neru prepares it at launch when a binding,
-hook or macro in the config opens vim mode. Otherwise the first `copy_text`
-starts the preparation, and `copy_text` reads only Latin script until it is
-done.
-
-Linux and Windows always copy what the hints pass read, since their OCR reads
-small UI text word for word from the whole screen. `contour` and `segment`
-hints there have nothing to copy.
+¹⁵ **`copy_text` on a hint found on screen copies what the hints pass
+read** on every platform, since yomi reads small interface text in every
+script from the whole screen. `contour` and `segment` hints have no text, so
+they have nothing to copy.
 
 ¹⁶ **Linux vim mode reads every script yomi reads**: Latin, Greek and
 Cyrillic, Chinese, Japanese and Korean, Arabic and Hebrew, the Indic scripts,

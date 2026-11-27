@@ -282,10 +282,9 @@ func distance(a, b int) int {
 	return max(a-b, b-a)
 }
 
-// lineTall stretches each word to its line's height. The macOS reader and
-// yomi on Linux measure words at line height, but Windows measures ink, so
-// "There" comes out shorter than "typesetting". The paragraph and heading
-// rules compare gaps to height, so this keeps readers consistent.
+// lineTall stretches each word to its line's height. yomi measures a word by
+// its ink, so "There" comes out shorter than "typesetting". The paragraph and
+// heading rules compare gaps to height, so this keeps words consistent.
 func lineTall(words []Word, cell int) []Word {
 	spans := map[int][2]int{}
 
