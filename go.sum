@@ -40,8 +40,8 @@ github.com/xrash/smetrics v0.0.0-20261013231157-39c47d93efba h1:tXo8fNGjrZLpWGM8
 github.com/xrash/smetrics v0.0.0-20261013231157-39c47d93efba/go.mod h1:Ohn+xnUBiLI6FVj/9LpzZWtj1/D6lUovWYBkxHVV3aM=
 github.com/y3owk1n/fude/vim v0.4.5 h1:BIRSEVc8Wyq2lhcOCAn4yTWwIOhmzOuuR5zJJ3jSxPk=
 github.com/y3owk1n/fude/vim v0.4.5/go.mod h1:02OJIoIX1hHx3wMQUegg+YxvegEEUL/VxxbBsJ91jU0=
-github.com/y3owk1n/yomi v0.0.0-20261129013909-551749b3f070 h1:K7R2H70kutINR4hGrtQbdMvZxJESUdYVw2RghRONhV4=
-github.com/y3owk1n/yomi v0.0.0-20261129013909-551749b3f070/go.mod h1:eGGG/UxibiHzJXCwGvWt5yB4FgIMgWYncPHiXWHqdh0=
+github.com/y3owk1n/yomi v0.0.0-20261129123250-580eb0274bbc h1:TjNEO1NfDso50K/rRnHCH0joG18a/sZtme+0HnG1zc8=
+github.com/y3owk1n/yomi v0.0.0-20261129123250-580eb0274bbc/go.mod h1:eGGG/UxibiHzJXCwGvWt5yB4FgIMgWYncPHiXWHqdh0=
 go.uber.org/goleak v1.3.0 h1:2K3zAYmnTNqV73imy9J1T3WC+gmCePx2hEGkimedGto=
 go.uber.org/goleak v1.3.0/go.mod h1:CoHD4mav9JJNrW/WLlf7HGZPjdw8EucARQHekz1X6bE=
 go.uber.org/multierr v1.11.0 h1:blXXJkSxSSfBVBlC76pxqeO+LN3aDfLQo+309xJstO0=
