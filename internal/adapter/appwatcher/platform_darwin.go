@@ -2,10 +2,20 @@
 
 package appwatcher
 
-import "github.com/y3owk1n/neru/internal/adapter/platform/darwin"
+import (
+	"go.uber.org/zap"
+
+	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
+)
+
+// uiObserverMessagingTimeoutSeconds bounds each accessibility call the UI
+// observer makes to the application it watches, so a wedged application
+// cannot hang the observer thread. It applies to that application only.
+const uiObserverMessagingTimeoutSeconds = 0.25
 
 func platformRegisterWatcher(w *Watcher) {
 	darwin.SetAppWatcher(darwin.AppWatcherInterface(w))
+	darwin.SetAXObserverHandler(w.HandleUIChanged)
 }
 
 func platformStartWatcher() {
@@ -13,9 +23,30 @@ func platformStartWatcher() {
 }
 
 func platformStopWatcher() {
+	darwin.UnwatchObserver()
 	darwin.StopAppWatcher()
 }
 
 func platformSetMCDetection(enabled bool) {
 	darwin.SetDetectMissionControlEnabled(enabled)
+}
+
+// platformWatchFocusedAppUI points the UI observer at the focused
+// application's process. When that process cannot be resolved, the current
+// watch stays, because dropping it would leave nothing to report changes.
+func platformWatchFocusedAppUI(logger *zap.Logger) {
+	pid, err := darwin.FocusedApplicationPID()
+	if err != nil || pid <= 0 {
+		logger.Debug("Focused application unresolved, keeping the UI watch", zap.Error(err))
+
+		return
+	}
+
+	if !darwin.WatchObserver(pid, uiObserverMessagingTimeoutSeconds) {
+		logger.Debug("UI watch failed", zap.Int("pid", pid))
+	}
+}
+
+func platformStopWatchingUI() {
+	darwin.UnwatchObserver()
 }

@@ -13,7 +13,8 @@ type AppEventCallback func(appName string, bundleID string)
 // hotkeys follow the user between windows.
 //
 // Activate, Deactivate and ScreenParametersChanged are portable. Launch,
-// Terminate and the Mission Control pair are macOS-only. A backend with no
+// Terminate, the Mission Control pair, front-application switches, menu
+// tracking and UI changes are macOS-only. A backend with no
 // source for an event never fires it, which is a degrade, not an error. The
 // app_watcher capability entry has the per-platform detail. Registration is
 // additive and goroutine-safe. Callbacks fire on the watcher's goroutine,
@@ -50,4 +51,32 @@ type AppWatcherPort interface {
 	// SetMCDetection enables or disables Mission Control detection. On
 	// platforms without Mission Control this is an accepted no-op.
 	SetMCDetection(enabled bool)
+
+	// OnFrontAppSwitch registers a callback for key focus moving to another
+	// process. Unlike OnActivate it also fires for UI agents such as
+	// Notification Center and Control Center. macOS-only.
+	OnFrontAppSwitch(callback AppEventCallback)
+
+	// OnMenuTrackingChanged registers a callback for a menu opening or
+	// closing anywhere on the system: a menu bar menu, a status item menu, a
+	// Control Center or Notification Center panel. macOS-only.
+	OnMenuTrackingChanged(callback func())
+
+	// OnUIChanged registers a callback for a change in the watched
+	// application's interface, such as an element appearing, a window moving
+	// or a page finishing loading. It fires only between WatchFocusedAppUI
+	// and StopWatchingUI. macOS-only.
+	OnUIChanged(callback func())
+
+	// WatchFocusedAppUI starts reporting UI changes of the application that
+	// has focus now, and moves the watch to it when focus has moved since the
+	// last call. When the focused application cannot be resolved, the current
+	// watch stays. It waits while the platform registers with the
+	// application, which a messaging timeout bounds. On platforms without a
+	// UI-change source it is an accepted no-op.
+	WatchFocusedAppUI()
+
+	// StopWatchingUI stops reporting UI changes. It waits for the platform to
+	// release the watch and is a no-op when nothing is watched.
+	StopWatchingUI()
 }

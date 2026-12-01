@@ -30,6 +30,13 @@ type MockAppWatcherPort struct {
 	screenCallbacks     []func()
 	mcActivated         []func()
 	mcDeactivated       []func()
+	frontAppSwitch      []ports.AppEventCallback
+	menuTracking        []func()
+	uiChanged           []func()
+
+	// watchingUI is whether UI changes are being reported, between
+	// WatchFocusedAppUI and StopWatchingUI.
+	watchingUI bool
 }
 
 // Start implements ports.AppWatcherPort.
@@ -105,6 +112,54 @@ func (m *MockAppWatcherPort) SetMCDetection(enabled bool) {
 	m.mcDetection = enabled
 }
 
+// OnFrontAppSwitch implements ports.AppWatcherPort.
+func (m *MockAppWatcherPort) OnFrontAppSwitch(callback ports.AppEventCallback) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.frontAppSwitch = append(m.frontAppSwitch, callback)
+}
+
+// OnMenuTrackingChanged implements ports.AppWatcherPort.
+func (m *MockAppWatcherPort) OnMenuTrackingChanged(callback func()) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.menuTracking = append(m.menuTracking, callback)
+}
+
+// OnUIChanged implements ports.AppWatcherPort.
+func (m *MockAppWatcherPort) OnUIChanged(callback func()) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.uiChanged = append(m.uiChanged, callback)
+}
+
+// WatchFocusedAppUI implements ports.AppWatcherPort.
+func (m *MockAppWatcherPort) WatchFocusedAppUI() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.watchingUI = true
+}
+
+// StopWatchingUI implements ports.AppWatcherPort.
+func (m *MockAppWatcherPort) StopWatchingUI() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.watchingUI = false
+}
+
+// WatchingUI reports whether UI changes are being reported.
+func (m *MockAppWatcherPort) WatchingUI() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return m.watchingUI
+}
+
 // Started reports whether Start was called.
 func (m *MockAppWatcherPort) Started() bool {
 	m.mu.Lock()
@@ -172,6 +227,43 @@ func (m *MockAppWatcherPort) EmitScreenParametersChanged() {
 func (m *MockAppWatcherPort) EmitMissionControlActivated() {
 	m.mu.Lock()
 	callbacks := append([]func(){}, m.mcActivated...)
+	m.mu.Unlock()
+
+	for _, callback := range callbacks {
+		callback()
+	}
+}
+
+// EmitMissionControlDeactivated fires every registered Mission Control
+// deactivated callback.
+func (m *MockAppWatcherPort) EmitMissionControlDeactivated() {
+	m.emitVoid(func(m *MockAppWatcherPort) []func() { return m.mcDeactivated })
+}
+
+// EmitFrontAppSwitch fires every registered front-application switch
+// callback.
+func (m *MockAppWatcherPort) EmitFrontAppSwitch(appName, bundleID string) {
+	for _, callback := range m.snapshotAppCallbacks(func(m *MockAppWatcherPort) []ports.AppEventCallback {
+		return m.frontAppSwitch
+	}) {
+		callback(appName, bundleID)
+	}
+}
+
+// EmitMenuTrackingChanged fires every registered menu tracking callback.
+func (m *MockAppWatcherPort) EmitMenuTrackingChanged() {
+	m.emitVoid(func(m *MockAppWatcherPort) []func() { return m.menuTracking })
+}
+
+// EmitUIChanged fires every registered UI-change callback, watched or not,
+// so a test can check that a late change is ignored by its receiver.
+func (m *MockAppWatcherPort) EmitUIChanged() {
+	m.emitVoid(func(m *MockAppWatcherPort) []func() { return m.uiChanged })
+}
+
+func (m *MockAppWatcherPort) emitVoid(pick func(*MockAppWatcherPort) []func()) {
+	m.mu.Lock()
+	callbacks := append([]func(){}, pick(m)...)
 	m.mu.Unlock()
 
 	for _, callback := range callbacks {

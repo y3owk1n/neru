@@ -255,3 +255,9 @@ func platformStopWatcher()               { globalWindowsWatcher.stop() }
 // platformSetMCDetection is a no-op on Windows, because Mission Control is a macOS
 // concept with no Windows equivalent.
 func platformSetMCDetection(_ bool) {}
+
+// platformWatchFocusedAppUI and platformStopWatchingUI are no-ops on Windows,
+// which has no accessibility change observer yet, so open hints never scan
+// again on their own.
+func platformWatchFocusedAppUI(_ *zap.Logger) {}
+func platformStopWatchingUI()                 {}
