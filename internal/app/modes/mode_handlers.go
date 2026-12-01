@@ -355,6 +355,9 @@ func (h *handlerState) handleHintsLabelKey(key, modifiers string) {
 			repeat ||
 				pendingAction == nil, // re-activate on repeat, or when no action (existing behavior)
 			func() {
+				// A finished selection supersedes any scheduled refresh, so the
+				// re-activation scans at once rather than behind the debounce.
+				h.autoRefresh.stopAll()
 				h.reactivateHintSession(session, pendingAction, pendingModifier, repeat)
 			},
 		)
@@ -514,6 +517,9 @@ func (h *handlerState) confirmHintSearch() {
 		// an element instead of blindly acting on the first match.
 		if ctx.PendingAction() != nil && visibleHints.Count() > 1 {
 			h.cycleHintIndex = -1
+			// The label still to type holds auto-refresh, so the filtered set
+			// stays put.
+			h.hintLabelSelectionPending = true
 
 			return
 		}
@@ -527,6 +533,9 @@ func (h *handlerState) confirmHintSearch() {
 		if err != nil {
 			h.logger.Warn("Failed to select the hint search match", zap.Error(err))
 		}
+
+		// Typing ended, so a refresh held during the query can run.
+		h.autoRefresh.resumeHeld()
 
 		return
 	}
@@ -554,6 +563,9 @@ func (h *handlerState) cancelHintSearch() {
 
 	h.hideHintSearchInput()
 	h.cycleHintIndex = -1
+
+	// Typing ended, so a refresh held during the query can run.
+	h.autoRefresh.resumeHeld()
 }
 
 func (h *handlerState) drawHintSearchInput() {

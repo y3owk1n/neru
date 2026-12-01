@@ -253,6 +253,11 @@ square_icon_slack = 5.0
 [hints.segment]
 targets = "words"                           # words, phrases, controls
 
+# macOS only
+[hints.auto_refresh]
+enabled = true                              # Scan again while hints are open when the app's UI changes
+min_refresh_delay_ms = 150                  # How long the UI must stay quiet before the scan
+
 # Grid mode
 # See https://github.com/y3owk1n/neru/blob/main/docs/reference/configuration.md#grid
 [grid]

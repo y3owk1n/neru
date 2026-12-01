@@ -115,6 +115,12 @@ func (h *ActionsHandler) handleScrollAction(
 		}
 	}
 
+	// The scroll moved the content under any open hint labels, so they are
+	// scanned again. Outside hints mode this does nothing.
+	if h.modesHandler != nil {
+		h.modesHandler.RefreshAfterScroll()
+	}
+
 	return ipc.Response{
 		Success: true,
 		Message: actionName + " performed",

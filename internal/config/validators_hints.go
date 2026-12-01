@@ -132,6 +132,7 @@ func (c *Config) ValidateHints(warnings *Warnings) error {
 		c.validateHintVocabulary,
 		func() error { return validateHintsVisionConfig(c.Hints.Vision) },
 		func() error { return validateHintsContourConfig(c.Hints.Contour) },
+		c.validateHintAutoRefresh,
 	}
 
 	for _, check := range checks {
@@ -597,6 +598,19 @@ func validateHintsVisionConfig(vision HintsVisionConfig) error {
 		return derrors.New(
 			derrors.CodeInvalidConfig,
 			"hints.vision.link_min_aspect must be greater than 0",
+		)
+	}
+
+	return nil
+}
+
+// validateHintAutoRefresh refuses a negative min_refresh_delay_ms. Zero is
+// allowed and scans on the next timer tick.
+func (c *Config) validateHintAutoRefresh() error {
+	if c.Hints.AutoRefresh.MinRefreshDelayMs < 0 {
+		return derrors.New(
+			derrors.CodeInvalidConfig,
+			"hints.auto_refresh.min_refresh_delay_ms must be 0 or greater",
 		)
 	}
 

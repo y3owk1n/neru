@@ -593,6 +593,18 @@
           },
           "type": "array"
         },
+        "auto_refresh": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "min_refresh_delay_ms": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
         "boundary_highlight": {
           "additionalProperties": false,
           "properties": {

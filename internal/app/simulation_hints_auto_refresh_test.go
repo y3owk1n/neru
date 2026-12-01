@@ -1,0 +1,322 @@
+package app_test
+
+import (
+	"context"
+	"fmt"
+	"image"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/internal/domain/element"
+)
+
+// autoRefreshDelayMs is the min_refresh_delay_ms these journeys run with. It
+// is short so a journey waits milliseconds rather than the default 150, and
+// long enough that a burst of events inside one journey step lands in one
+// window.
+const autoRefreshDelayMs = 20
+
+// autoRefreshQuiet is how long a journey watches for a scan that must not
+// happen. It covers the debounce, its max-wait cap and the first settle
+// check, so a refresh the hold failed to stop would have run by then.
+const autoRefreshQuiet = 600 * time.Millisecond
+
+// autoRefreshConfig turns hints auto-refresh on with the short delay and binds
+// hintsHotkey to activation.
+func autoRefreshConfig(activation string) *config.Config {
+	cfg := simConfig()
+	cfg.Hotkeys.Bindings[hintsHotkey] = []string{activation}
+	cfg.Hints.AutoRefresh.Enabled = true
+	cfg.Hints.AutoRefresh.MinRefreshDelayMs = autoRefreshDelayMs
+
+	return cfg
+}
+
+// openAutoRefreshHints opens hints over elements and waits for their labels.
+func openAutoRefreshHints(
+	t *testing.T,
+	cfg *config.Config,
+	elements []*element.Element,
+) *simHarness {
+	t.Helper()
+
+	sim := newSimHarness(t, cfg, elements)
+	sim.pressHotkey(hintsHotkey)
+	sim.waitMode(domain.ModeHints)
+	sim.waitFor("the first labels drawn", func() bool {
+		return len(sim.overlay.lastHintLabels()) == len(elements)
+	})
+
+	return sim
+}
+
+// scanCount is how many element scans the app has run.
+func scanCount(sim *simHarness) int {
+	return len(sim.ax.scanFilters())
+}
+
+// buttonRow builds count fixture buttons side by side.
+func buttonRow(t *testing.T, count int) []*element.Element {
+	t.Helper()
+
+	elements := make([]*element.Element, count)
+	for i := range elements {
+		x := 20 + (i%20)*90
+		y := 100 + (i/20)*60
+		elements[i] = simElement(t, fmt.Sprintf("button-%d", i),
+			image.Rect(x, y, x+80, y+40), fmt.Sprintf("Button %d", i))
+	}
+
+	return elements
+}
+
+// TestSimulation_HintsAutoRefreshFollowsEachTrigger covers every event that
+// re-scans an open hints session: a change the accessibility observer
+// reports, a switch of the front application, a menu opening or closing,
+// Mission Control opening or closing, and a scroll Neru performs. Each one
+// labels an element that appeared after the hints were drawn.
+func TestSimulation_HintsAutoRefreshFollowsEachTrigger(t *testing.T) {
+	triggers := []struct {
+		name string
+		fire func(sim *simHarness)
+	}{
+		{"accessibility notification", func(sim *simHarness) { sim.watcher.EmitUIChanged() }},
+		{"front application switch", func(sim *simHarness) {
+			sim.watcher.EmitFrontAppSwitch("Notification Center", "com.apple.notificationcenterui")
+		}},
+		{"menu tracking change", func(sim *simHarness) { sim.watcher.EmitMenuTrackingChanged() }},
+		{"Mission Control opening", func(sim *simHarness) {
+			sim.watcher.EmitMissionControlActivated()
+		}},
+		{"Mission Control closing", func(sim *simHarness) {
+			sim.watcher.EmitMissionControlDeactivated()
+		}},
+		{"scroll action", func(sim *simHarness) {
+			if resp := sim.action("scroll_down"); !resp.Success {
+				sim.t.Fatalf("scroll_down failed: %s", resp.Message)
+			}
+		}},
+	}
+
+	for _, trigger := range triggers {
+		t.Run(trigger.name, func(t *testing.T) {
+			// Mission Control events reach the app only with detection on.
+			cfg := autoRefreshConfig("hints")
+			cfg.Hints.DetectMissionControl = true
+
+			save := simElement(t, "save", image.Rect(100, 100, 220, 140), "Save")
+			sim := openAutoRefreshHints(t, cfg, []*element.Element{save})
+
+			sim.ax.setElements([]*element.Element{
+				save,
+				simElement(t, "cancel", image.Rect(300, 100, 420, 140), "Cancel"),
+			})
+
+			trigger.fire(sim)
+
+			sim.waitFor("the new element labeled", func() bool {
+				return len(sim.overlay.lastHintLabels()) == 2
+			})
+
+			if mode := sim.app.CurrentMode(); mode != domain.ModeHints {
+				t.Fatalf("the refresh left hints for %v", mode)
+			}
+		})
+	}
+}
+
+// TestSimulation_HintsAutoRefreshWatchesOnlyWhileHintsAreOpen covers the
+// observer's lifetime. Opening hints points it at the focused application,
+// and leaving hints stops it, so nothing is watched while Neru is idle.
+func TestSimulation_HintsAutoRefreshWatchesOnlyWhileHintsAreOpen(t *testing.T) {
+	sim := newSimHarness(t, autoRefreshConfig("hints"), threeButtons(t))
+
+	if sim.watcher.WatchingUI() {
+		t.Fatal("the observer watched before hints opened")
+	}
+
+	sim.pressHotkey(hintsHotkey)
+	sim.waitMode(domain.ModeHints)
+	sim.waitFor("the observer watching", sim.watcher.WatchingUI)
+
+	sim.press("Escape")
+	sim.waitMode(domain.ModeIdle)
+	sim.waitFor("the observer stopped", func() bool { return !sim.watcher.WatchingUI() })
+
+	scans := scanCount(sim)
+
+	sim.watcher.EmitUIChanged()
+	time.Sleep(autoRefreshQuiet)
+
+	if got := scanCount(sim); got != scans {
+		t.Fatalf("a change after hints closed ran %d scans", got-scans)
+	}
+}
+
+// TestSimulation_HintsAutoRefreshCollapsesABurstIntoOneScan covers the
+// debounce. A page load posts many notifications in a row, and they cost one
+// scan, not one each.
+func TestSimulation_HintsAutoRefreshCollapsesABurstIntoOneScan(t *testing.T) {
+	sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), threeButtons(t))
+	scans := scanCount(sim)
+
+	// 5 ms apart, so all ten land inside one 20 ms window, but a refresh that
+	// did not wait for the window would scan between them.
+	for range 10 {
+		sim.watcher.EmitUIChanged()
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	sim.waitFor("the burst's scan", func() bool { return scanCount(sim) > scans })
+
+	// The settle checks that follow a scan run 250 ms apart at the earliest,
+	// so anything more inside this window is the burst scanning twice.
+	time.Sleep(150 * time.Millisecond)
+
+	if got := scanCount(sim) - scans; got != 1 {
+		t.Fatalf("a burst of 10 notifications ran %d scans, want 1", got)
+	}
+}
+
+// TestSimulation_HintsAutoRefreshHoldsWhileALabelIsTyped covers typing. A
+// refresh would replace the hints under a half-typed label, so a change that
+// arrives then waits. The typed prefix stays, and no scan runs.
+func TestSimulation_HintsAutoRefreshHoldsWhileALabelIsTyped(t *testing.T) {
+	sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), buttonRow(t, 40))
+
+	longest := ""
+	for _, label := range sim.overlay.lastHintLabels() {
+		if len(label) > len(longest) {
+			longest = label
+		}
+	}
+
+	if len(longest) < 2 {
+		t.Fatalf("every label is one key long, so no prefix can be typed")
+	}
+
+	prefix := longest[:1]
+	sim.typeLabel(prefix)
+	sim.waitFor("the typed prefix drawn", func() bool {
+		return slices.Contains(mapValues(sim.overlay.lastHintMatchedPrefixes()), prefix)
+	})
+
+	scans := scanCount(sim)
+
+	sim.watcher.EmitUIChanged()
+	time.Sleep(autoRefreshQuiet)
+
+	if got := scanCount(sim); got != scans {
+		t.Fatalf("a change while a label was typed ran %d scans", got-scans)
+	}
+
+	if !slices.Contains(mapValues(sim.overlay.lastHintMatchedPrefixes()), prefix) {
+		t.Fatalf("the typed prefix %q is gone after the change", prefix)
+	}
+}
+
+// mapValues returns the values of m.
+func mapValues(m map[string]string) []string {
+	values := make([]string, 0, len(m))
+	for _, value := range m {
+		values = append(values, value)
+	}
+
+	return values
+}
+
+// TestSimulation_HintsAutoRefreshKeepsTheSessionFlags covers a refresh in a
+// session opened with --role. The automatic scan is handed the same filter
+// the session was opened with.
+func TestSimulation_HintsAutoRefreshKeepsTheSessionFlags(t *testing.T) {
+	sim := openAutoRefreshHints(t, autoRefreshConfig("hints --role button"), threeButtons(t))
+	scans := scanCount(sim)
+
+	sim.watcher.EmitUIChanged()
+	sim.waitFor("the automatic scan", func() bool { return scanCount(sim) > scans })
+
+	filters := sim.ax.scanFilters()
+	opened, refreshed := filters[0].Roles, filters[len(filters)-1].Roles
+
+	if !slices.Equal(refreshed, opened) {
+		t.Fatalf("the automatic scan used roles %v, want the session's %v", refreshed, opened)
+	}
+}
+
+// TestSimulation_HintsAutoRefreshKeepsTheSessionOnAnEmptyScan covers a page
+// caught mid-load. An automatic scan that finds nothing keeps hints open, and
+// the next change labels what loaded.
+func TestSimulation_HintsAutoRefreshKeepsTheSessionOnAnEmptyScan(t *testing.T) {
+	save := simElement(t, "save", image.Rect(100, 100, 220, 140), "Save")
+	sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), []*element.Element{save})
+	scans := scanCount(sim)
+
+	sim.ax.setElements(nil)
+	sim.watcher.EmitUIChanged()
+	sim.waitFor("the empty scan", func() bool { return scanCount(sim) > scans })
+
+	if mode := sim.app.CurrentMode(); mode != domain.ModeHints {
+		t.Fatalf("an empty automatic scan left hints for %v", mode)
+	}
+
+	sim.ax.setElements([]*element.Element{save})
+	sim.watcher.EmitUIChanged()
+	sim.waitFor("the loaded element labeled", func() bool {
+		return len(sim.overlay.lastHintLabels()) == 1
+	})
+}
+
+// TestSimulation_HintsAutoRefreshStopsWhenAReloadTurnsItOff covers a reload
+// turning auto_refresh off while hints are open. The observer stops, a change
+// after that scans nothing, and hints opened again do not watch.
+func TestSimulation_HintsAutoRefreshStopsWhenAReloadTurnsItOff(t *testing.T) {
+	sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), threeButtons(t))
+	sim.waitFor("the observer watching", sim.watcher.WatchingUI)
+
+	setErr := sim.app.SetConfigField(context.Background(), "hints.auto_refresh.enabled", "false")
+	if setErr != nil {
+		t.Fatalf("SetConfigField() error = %v", setErr)
+	}
+
+	sim.waitFor("the observer stopped", func() bool { return !sim.watcher.WatchingUI() })
+
+	scans := scanCount(sim)
+
+	sim.watcher.EmitUIChanged()
+	time.Sleep(autoRefreshQuiet)
+
+	if got := scanCount(sim); got != scans {
+		t.Fatalf("a change after auto_refresh was turned off ran %d scans", got-scans)
+	}
+
+	sim.pressHotkey(hintsHotkey)
+	sim.waitMode(domain.ModeHints)
+
+	if sim.watcher.WatchingUI() {
+		t.Fatal("hints opened after the reload watched with auto_refresh off")
+	}
+}
+
+// TestSimulation_HintsAutoRefreshOffNeverWatches covers the option switched
+// off. Hints open without the observer, and a change scans nothing.
+func TestSimulation_HintsAutoRefreshOffNeverWatches(t *testing.T) {
+	cfg := autoRefreshConfig("hints")
+	cfg.Hints.AutoRefresh.Enabled = false
+	sim := openAutoRefreshHints(t, cfg, threeButtons(t))
+
+	if sim.watcher.WatchingUI() {
+		t.Fatal("the observer watched with auto_refresh off")
+	}
+
+	scans := scanCount(sim)
+
+	sim.watcher.EmitUIChanged()
+	time.Sleep(autoRefreshQuiet)
+
+	if got := scanCount(sim); got != scans {
+		t.Fatalf("a change with auto_refresh off ran %d scans", got-scans)
+	}
+}

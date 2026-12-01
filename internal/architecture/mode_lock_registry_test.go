@@ -60,6 +60,9 @@ var modeLockOrder = map[string]string{
 		"slot under h.mu, and the sequence's own goroutine releases it holding " +
 		"nothing else, so nothing holding it reaches h.mu and no finished sequence " +
 		"waits on the keystroke queue to end",
+	"hintAutoRefresh.mu": "a leaf below h.mu: activation, exit and the auto-refresh " +
+		"timer take it under h.mu, and the UI-change callbacks take it alone on the " +
+		"main queue and the observer thread, so nothing holding it reaches h.mu",
 }
 
 // TestModeHandlerMutexesArePlacedInTheLockOrder fails when internal/app/modes

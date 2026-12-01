@@ -76,6 +76,19 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 	// Detect refresh before validation so we can clean up on failure
 	isRefresh := h.appState.CurrentMode() == domain.ModeHints
 
+	// Auto-refresh debounce gate. Every refresh that is not the automatic scan
+	// itself (refresh_hints, a passthrough re-scan, a scroll, a re-activation
+	// after a selection) passes it. An idle debounce lets the refresh scan at
+	// once. A refresh inside a window that already scanned leaves one trailing
+	// scan for when the window closes instead.
+	if isRefresh && !h.autoRefreshScanning && h.autoRefreshEnabled() && !h.admitHintRefresh() {
+		return
+	}
+
+	// An activation that gets here replaces the hints on screen, so a label
+	// owed after a search confirm is no longer owed.
+	h.hintLabelSelectionPending = false
+
 	// Reset cycle index on refresh since the hint list is regenerated
 	if isRefresh {
 		h.cycleHintIndex = -1
@@ -238,6 +251,14 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 			zap.String("action", actionString),
 		)
 
+		// A failed automatic scan keeps the hints it had, and the next change
+		// tries again.
+		if h.autoRefreshScanning {
+			h.startIndicatorPolling(domain.ModeHints)
+
+			return
+		}
+
 		h.abandonHintActivation(isRefresh)
 
 		return
@@ -257,6 +278,14 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 
 	if len(domainHints) == 0 {
 		h.logger.Warn("No hints generated for action", zap.String("action", actionString))
+
+		// An automatic scan that finds nothing, as on a page mid-load, keeps
+		// the session, and the next change fills it again.
+		if h.autoRefreshScanning {
+			h.publishEmptyHints()
+
+			return
+		}
 
 		h.abandonHintActivation(isRefresh)
 
@@ -324,6 +353,9 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 			h.logger.Error("Failed to start hint search on activation", zap.Error(err))
 		}
 	}
+
+	// On every activation, so the observer follows focus after a refresh.
+	h.watchUIForHints()
 
 	h.startIndicatorPolling(domain.ModeHints)
 }

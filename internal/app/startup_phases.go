@@ -383,6 +383,7 @@ func initializeModeHandler(app *App) {
 		KeyFeed:                app.keyFeed,
 		Motion:                 app.motion.Group("modes"),
 		Events:                 app.events,
+		UIWatcher:              app.appWatcher,
 	})
 }
 

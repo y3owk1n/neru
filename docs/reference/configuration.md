@@ -836,6 +836,30 @@ notification cards and toasts.
 targets = "phrases"
 ```
 
+### Auto-refresh options
+
+Open hints go stale when the app changes under them: a page finishes loading,
+a menu opens, a panel appears. `[hints.auto_refresh]` scans again while hints
+are open. macOS only.
+
+A scan follows an accessibility change in the focused app, a switch to another
+app, a menu opening or closing, Mission Control opening or closing, and a
+scroll Neru performs. A run of changes costs one scan. Web pages often keep
+drawing after their last notification, so after each scan Neru checks again,
+waiting longer each time the page has not changed, until it stays the same.
+No scan runs while you type a label or a search, and a scan that finds nothing
+keeps hints open.
+
+| Option                 | Type | Default | Description                                                         |
+| ---------------------- | ---- | ------- | ------------------------------------------------------------------- |
+| `enabled`              | bool | `true`  | Scan again while hints are open when the app's UI changes           |
+| `min_refresh_delay_ms` | int  | `150`   | How long the UI must stay quiet after a change before the scan runs |
+
+```toml
+[hints.auto_refresh]
+min_refresh_delay_ms = 300
+```
+
 ### Hints default hotkeys
 
 ```toml
