@@ -36,8 +36,10 @@ func TestManager_Filtering(t *testing.T) {
 	}{
 		{"empty input", "", 3, ""},
 		{"partial match A", "A", 3, ""},
-		{"exact match AA", "AA", 1, "AA"},
-		{"exact match AB", "AB", 1, "AB"},
+		// An exact match consumes the typed label, so the filter is empty
+		// again and FilteredHints reports the full set.
+		{"exact match AA", "AA", 3, "AA"},
+		{"exact match AB", "AB", 3, "AB"},
 		{"no match AD", "AD", 3, ""},
 	}
 
@@ -81,6 +83,45 @@ func TestManager_Filtering(t *testing.T) {
 				t.Errorf("Expected no exact match, got %s", match.Label())
 			}
 		})
+	}
+}
+
+// TestManager_HandleInput_ExactMatchConsumesTheTypedLabel pins that a label
+// typed to completion leaves no input behind. A leftover would prefix the next
+// selection and would read as a label still being typed, which holds hints
+// auto-refresh.
+func TestManager_HandleInput_ExactMatchConsumesTheTypedLabel(t *testing.T) {
+	elem, _ := element.NewElement(element.ID("1"), image.Rect(0, 0, 10, 10), element.RoleButton)
+	h1, _ := hint.NewHint("AA", elem, image.Point{0, 0})
+	h2, _ := hint.NewHint("AB", elem, image.Point{0, 0})
+
+	manager := hint.NewManager(logger.Get(), nil)
+
+	err := manager.SetHints(hint.NewCollection([]*hint.Interface{h1, h2}))
+	if err != nil {
+		t.Fatalf("SetHints: %v", err)
+	}
+
+	err = inputErr(manager.HandleInput("A"))
+	if err != nil {
+		t.Fatalf("HandleInput: %v", err)
+	}
+
+	if got := manager.CurrentInput(); got != "A" {
+		t.Fatalf("input after a partial label = %q, want %q", got, "A")
+	}
+
+	match, found, _, err := manager.HandleInput("B")
+	if err != nil {
+		t.Fatalf("HandleInput: %v", err)
+	}
+
+	if !found || match == nil || match.Label() != "AB" {
+		t.Fatalf("typing AB matched %v (found %t), want AB", match, found)
+	}
+
+	if got := manager.CurrentInput(); got != "" {
+		t.Fatalf("input after the exact match = %q, want it consumed", got)
 	}
 }
 

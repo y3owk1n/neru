@@ -177,6 +177,10 @@ func (m *Manager) HandleInput(key string) (*Interface, bool, bool, error) {
 			m.Logger.Debug("Hint exact match found")
 		}
 
+		// The match consumes the typed label, so it does not prefix the next
+		// selection or read as a label still being typed.
+		m.SetCurrentInput("")
+
 		return m.cachedFilteredHints[0], true, false, nil
 	}
 
