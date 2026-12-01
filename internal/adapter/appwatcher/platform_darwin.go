@@ -32,12 +32,13 @@ func platformSetMCDetection(enabled bool) {
 }
 
 // platformWatchFocusedAppUI points the UI observer at the focused
-// application's process. When that process cannot be resolved, the current
-// watch stays, because dropping it would leave nothing to report changes.
+// application's process. When that process cannot be resolved, or is Neru
+// itself showing an alert, the current watch stays, because dropping it would
+// leave nothing to report changes.
 func platformWatchFocusedAppUI(logger *zap.Logger) {
-	pid, err := darwin.FocusedApplicationPID()
-	if err != nil || pid <= 0 {
-		logger.Debug("Focused application unresolved, keeping the UI watch", zap.Error(err))
+	pid := darwin.ObserverFocusedAppPID()
+	if pid <= 0 {
+		logger.Debug("Focused application unresolved or Neru, keeping the UI watch")
 
 		return
 	}

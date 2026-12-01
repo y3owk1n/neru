@@ -7,6 +7,7 @@
 
 #import "axobserver.h"
 
+#import <AppKit/AppKit.h>
 #import <ApplicationServices/ApplicationServices.h>
 #import <Foundation/Foundation.h>
 #include <errno.h>
@@ -347,6 +348,38 @@ static int neruWatchOnLoop(int pid, float messagingTimeout) {
 	}
 
 	return 1;
+}
+
+int NeruObserverFocusedAppPID(void) {
+	@autoreleasepool {
+		// Neru in front (its own alert or permission prompt) is never watched.
+		NSRunningApplication *front = [NSWorkspace sharedWorkspace].frontmostApplication;
+		if (front == nil || front.processIdentifier == getpid()) {
+			return 0;
+		}
+
+		AXUIElementRef systemWide = AXUIElementCreateSystemWide();
+		if (systemWide == NULL) {
+			return 0;
+		}
+
+		AXUIElementRef focusedApp = NULL;
+		AXError err =
+		    AXUIElementCopyAttributeValue(systemWide, kAXFocusedApplicationAttribute, (CFTypeRef *)&focusedApp);
+		CFRelease(systemWide);
+		if (err != kAXErrorSuccess || focusedApp == NULL) {
+			return 0;
+		}
+
+		pid_t pid = 0;
+		AXError pidErr = AXUIElementGetPid(focusedApp, &pid);
+		CFRelease(focusedApp);
+		if (pidErr != kAXErrorSuccess || pid <= 0 || pid == getpid()) {
+			return 0;
+		}
+
+		return (int)pid;
+	}
 }
 
 int NeruObserverWatch(int pid, float messagingTimeout) {

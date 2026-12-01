@@ -20,6 +20,14 @@
 
 #pragma mark - Watch / unwatch
 
+// Return the pid of the application that has focus, or 0 when it cannot be
+// resolved or is this process. It reads only the pid of the focused
+// application element and never asks the application for an attribute, and it
+// checks for this process first, because an accessibility query this process
+// answers itself runs AppKit code that aborts off the main thread. Safe on any
+// thread.
+int NeruObserverFocusedAppPID(void);
+
 // Watch pid: start the run-loop thread if needed, create an AXObserver for pid,
 // register the fixed notification set (defined in axobserver_darwin.m) on the
 // application element, and make it the watched process, tearing down whatever

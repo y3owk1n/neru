@@ -24,6 +24,14 @@ func ObserverThreadRunning() bool {
 	return C.NeruObserverThreadRunning() != 0
 }
 
+// ObserverFocusedAppPID returns the pid of the application that has focus, or
+// 0 when it cannot be resolved or is Neru itself. Unlike FocusedApplicationPID
+// it asks the application for nothing, so it is safe from any goroutine while
+// Neru's own alert is in front.
+func ObserverFocusedAppPID() int {
+	return int(C.NeruObserverFocusedAppPID())
+}
+
 // WatchObserver makes pid the watched process: it arms an AXObserver on pid for
 // the fixed accessibility notification set, tearing down whatever was watched
 // before, and reports whether the watch succeeded. On failure nothing is
