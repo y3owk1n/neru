@@ -117,23 +117,26 @@ char *NeruDetectBundleType(const char *bundle_id) {
 			return NULL;
 		}
 
-		// Find the app bundle on disk. Try LaunchServices (installed apps) first,
-		// then NSRunningApplication (running apps that may not be in LS database,
-		// e.g. Chromium PWA app shims with UUID-suffixed bundle IDs).
+		// Find the app bundle on disk. Try the running application first, because
+		// its bundle is the one executing. LaunchServices can register several
+		// bundles under one ID in no stable order. Squirrel-updated Electron apps
+		// such as Discord keep a stub launcher with no Electron framework in
+		// Applications, and old versions under Application Support. Fall back to
+		// LaunchServices for apps that are not running.
 		NSURL *bundleURL = nil;
-		CFArrayRef appURLs = LSCopyApplicationURLsForBundleIdentifier((__bridge CFStringRef)bundleIdStr, NULL);
-		if (appURLs) {
-			CFIndex count = CFArrayGetCount(appURLs);
-			if (count > 0) {
-				bundleURL = (__bridge NSURL *)CFArrayGetValueAtIndex(appURLs, 0);
-			}
-			CFRelease(appURLs);
+		NSArray *running = [NSRunningApplication runningApplicationsWithBundleIdentifier:bundleIdStr];
+		if (running.count > 0) {
+			bundleURL = [running.firstObject bundleURL];
 		}
 
 		if (!bundleURL) {
-			NSArray *running = [NSRunningApplication runningApplicationsWithBundleIdentifier:bundleIdStr];
-			if (running.count > 0) {
-				bundleURL = [running.firstObject bundleURL];
+			CFArrayRef appURLs = LSCopyApplicationURLsForBundleIdentifier((__bridge CFStringRef)bundleIdStr, NULL);
+			if (appURLs) {
+				CFIndex count = CFArrayGetCount(appURLs);
+				if (count > 0) {
+					bundleURL = (__bridge NSURL *)CFArrayGetValueAtIndex(appURLs, 0);
+				}
+				CFRelease(appURLs);
 			}
 		}
 

@@ -379,7 +379,8 @@ func (a *App) handleAppActivation(bundleID string) {
 // handleAdditionalAccessibility waits for the app's accessibility tree to become
 // ready (needed by Electron/Chromium/Firefox apps which initialize asynchronously).
 // Each activation cancels the previous one's priming, so at most one priming
-// walk runs at a time.
+// walk runs at a time. PrimeApplication waits for a bounded time itself, so
+// this calls it once.
 func (a *App) handleAdditionalAccessibility(bundleID string) {
 	ctx, cancel := context.WithCancel(a.ctx)
 
@@ -394,18 +395,9 @@ func (a *App) handleAdditionalAccessibility(bundleID string) {
 	go func() {
 		defer cancel()
 
-		const maxRetries = 5
-		for range maxRetries {
-			ready, err := a.accessibility.PrimeApplication(ctx, bundleID)
-			if err != nil {
-				a.logger.Debug("Accessibility priming failed", zap.Error(err))
-
-				return
-			}
-
-			if ready {
-				return
-			}
+		_, err := a.accessibility.PrimeApplication(ctx, bundleID)
+		if err != nil {
+			a.logger.Debug("Accessibility priming failed", zap.Error(err))
 		}
 	}()
 }
