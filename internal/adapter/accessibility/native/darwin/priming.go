@@ -52,7 +52,16 @@ var menuRoles = map[string]struct{}{
 // PrimeApplication warms an application's accessibility tree so the first hint
 // scan does not pay for a cold one. It reports whether the tree became ready,
 // and gives up as soon as ctx is done.
+//
+// Only web engines build their tree late. AppKit builds it synchronously, so
+// PrimeApplication reports ready without a walk when DetectBundleType does not
+// recognize the bundle. A walk of an AppKit app with no scroll areas finds no
+// readyRole, so it would run every retry on each focus change.
 func PrimeApplication(ctx context.Context, bundleID string, logger *zap.Logger) bool {
+	if DetectBundleType(bundleID) == "" {
+		return true
+	}
+
 	app := ApplicationByBundleID(bundleID)
 	if app == nil {
 		logger.Debug("Application not found for bundle ID", zap.String("bundle_id", bundleID))
@@ -144,14 +153,14 @@ func hasUsableAccessibilityTree(
 			visited[hash] = struct{}{}
 		}
 
-		info, err := cur.el.Info()
-		if err != nil || info == nil {
+		// The walk inspects only the role. Info() reads twelve more attributes
+		// for every element.
+		role, err := cur.el.Attribute("AXRole")
+		if err != nil {
 			releaseVisited(cur.el)
 
 			continue
 		}
-
-		role := info.Role()
 
 		// Stop before the menu subtree rather than after, because asking for its
 		// children is itself the side effect.
