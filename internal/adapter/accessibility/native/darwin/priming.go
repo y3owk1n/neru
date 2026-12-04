@@ -10,10 +10,12 @@ import (
 )
 
 // macOS slot for AccessibilityPort.PrimeApplication. Electron, Chromium and
-// Gecko apps build their AX tree asynchronously after macOS asks them to expose
-// one (AXManualAccessibility), so the first hints activation after focusing such
-// an app would otherwise find nothing. This polls until a web-content role
-// appears. It does not enable accessibility. It only waits for the tree.
+// Gecko apps build their accessibility tree asynchronously, so the first hints
+// activation after focusing such an app would otherwise find nothing. Some,
+// such as Thunderbird, build it only after a client walks the tree from the
+// application element while their window has content. A hint scan does not
+// make that walk. This file repeats the walk until the tree is ready. It does
+// not enable accessibility.
 const (
 	primingRetryCount = 10
 	primingRetryDelay = 100 * time.Millisecond
@@ -53,15 +55,12 @@ var menuRoles = map[string]struct{}{
 // scan does not pay for a cold one. It reports whether the tree became ready,
 // and gives up as soon as ctx is done.
 //
-// Only web engines build their tree late. AppKit builds it synchronously, so
-// PrimeApplication reports ready without a walk when DetectBundleType does not
-// recognize the bundle. A walk of an AppKit app with no scroll areas finds no
-// readyRole, so it would run every retry on each focus change.
+// For a recognized web engine, ready means a readyRole appeared. For any other
+// bundle, a walk that reads a window's children is enough. Such a bundle may
+// be an engine that DetectBundleType misses, and that engine needs the walk.
+// An AppKit app with no scroll areas never shows a readyRole, so waiting for
+// one would run every retry on each focus change.
 func PrimeApplication(ctx context.Context, bundleID string, logger *zap.Logger) bool {
-	if DetectBundleType(bundleID) == "" {
-		return true
-	}
-
 	app := ApplicationByBundleID(bundleID)
 	if app == nil {
 		logger.Debug("Application not found for bundle ID", zap.String("bundle_id", bundleID))
@@ -70,12 +69,19 @@ func PrimeApplication(ctx context.Context, bundleID string, logger *zap.Logger) 
 	}
 	defer app.Release()
 
-	return waitForAccessibility(ctx, app, logger)
+	windowIsReady := DetectBundleType(bundleID) == ""
+
+	return waitForAccessibility(ctx, app, windowIsReady, logger)
 }
 
-func waitForAccessibility(ctx context.Context, app *Element, logger *zap.Logger) bool {
+func waitForAccessibility(
+	ctx context.Context,
+	app *Element,
+	windowIsReady bool,
+	logger *zap.Logger,
+) bool {
 	for range primingRetryCount {
-		if hasUsableAccessibilityTree(ctx, app, maxPrimingNodes, logger) {
+		if hasUsableAccessibilityTree(ctx, app, maxPrimingNodes, windowIsReady, logger) {
 			return true
 		}
 
@@ -89,10 +95,14 @@ func waitForAccessibility(ctx context.Context, app *Element, logger *zap.Logger)
 	return false
 }
 
+// hasUsableAccessibilityTree walks the tree once and reports whether it found a
+// readyRole or reached the node budget. With windowIsReady, a walk that finishes after
+// reading a window's children also counts as ready.
 func hasUsableAccessibilityTree(
 	ctx context.Context,
 	root *Element,
 	budget int,
+	windowIsReady bool,
 	logger *zap.Logger,
 ) bool {
 	if root == nil {
@@ -110,6 +120,7 @@ func hasUsableAccessibilityTree(
 	// collision only skips an element, and the next poll walks again.
 	visited := make(map[uint64]struct{})
 	taken := 0
+	sawWindow := false
 
 	// Children() hands over retained AXUIElementRefs. Release everything this
 	// walk enqueues, but not the caller-owned root.
@@ -191,6 +202,10 @@ func hasUsableAccessibilityTree(
 			continue
 		}
 
+		if role == "AXWindow" && len(children) > 0 {
+			sawWindow = true
+		}
+
 		taken += len(children)
 		if taken > budget {
 			logger.Debug("Accessibility tree reached the priming node budget",
@@ -206,5 +221,5 @@ func hasUsableAccessibilityTree(
 		}
 	}
 
-	return false
+	return windowIsReady && sawWindow
 }

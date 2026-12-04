@@ -42,7 +42,7 @@ func TestHasUsableAccessibilityTree_BudgetReleasesEveryElement(t *testing.T) {
 	core, logs := observer.New(zap.DebugLevel)
 	baseline := LiveElementCount()
 
-	ready := hasUsableAccessibilityTree(context.Background(), app, 1, zap.New(core))
+	ready := hasUsableAccessibilityTree(context.Background(), app, 1, false, zap.New(core))
 
 	if logs.FilterMessage("Accessibility tree reached the priming node budget").Len() == 0 {
 		t.Skip("the focused application exposes too few elements to reach a budget of 1")
@@ -68,7 +68,7 @@ func TestHasUsableAccessibilityTree_CanceledReleasesEveryElement(t *testing.T) {
 
 	baseline := LiveElementCount()
 
-	if hasUsableAccessibilityTree(ctx, app, maxPrimingNodes, zap.NewNop()) {
+	if hasUsableAccessibilityTree(ctx, app, maxPrimingNodes, false, zap.NewNop()) {
 		t.Error("a canceled walk reported ready")
 	}
 
