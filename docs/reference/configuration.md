@@ -840,12 +840,14 @@ targets = "phrases"
 
 Hints label what was on screen when they opened. A page that finishes loading,
 a menu that opens or a panel that appears leaves them out of date.
-`[hints.auto_refresh]` scans again while hints are open. macOS and Windows.
+`[hints.auto_refresh]` scans again while hints are open.
 
 A scan follows an accessibility change in the focused app, a switch to another
 app, a menu opening or closing, Mission Control opening or closing, and a
-scroll Neru performs. On Windows a switch to another window of the same app
-counts too, and rewritten text, such as a ticking clock, does not. It runs
+scroll Neru performs. On Windows and Linux a switch to another window of the
+same app counts too, and rewritten text, such as a ticking clock, does not. On
+Linux some Qt apps report less, see
+[Platform support](platform-support.md#known-gaps). It runs
 once the app has reported no change for 150 ms, so a run of changes costs one
 scan. An app whose UI never stops changing is scanned at most every 2 seconds.
 Web pages often keep drawing after their last notification, so after each scan

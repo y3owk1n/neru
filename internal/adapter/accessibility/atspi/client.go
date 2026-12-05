@@ -161,6 +161,14 @@ type Client struct {
 	eventsReady  bool               // true once the listener is registered on c.a11y
 	eventsStop   chan struct{}      // closed to stop the listener goroutine
 	eventsClosed bool               // true after Close; blocks starting a new listener
+
+	// What hints auto-refresh watches, as the last frame selection and scan
+	// left it. watchMu is a leaf, taken under the mode handler's lock.
+	watchMu    sync.Mutex
+	watchBus   bool     // the last frame selection reached the AT-SPI bus
+	watchFrame accRef   // the frame it selected, zero when none
+	watchNodes []string // other bus names the last scan of watchFrame found elements on
+	uiWatch    *uiWatcher
 }
 
 // New builds the Linux accessibility client. AT-SPI is activated lazily on
@@ -171,12 +179,15 @@ func New(logger *zap.Logger, settingsSource ax.SettingsSource) *Client {
 		logger = zap.NewNop()
 	}
 
-	return &Client{
+	client := &Client{
 		Client:         native.New(logger, settingsSource),
 		logger:         logger.Named("accessibility.atspi"),
 		settingsSource: settingsSource,
 		windowOrigin:   newWindowOriginSource(platform.DetectLinuxBackend(), logger),
 	}
+	client.uiWatch = newUIWatcher(client.logger, client.dialA11yBus)
+
+	return client
 }
 
 // FrontmostWindow returns the active top-level window via AT-SPI.
@@ -188,6 +199,8 @@ func (c *Client) FrontmostWindow(ctx context.Context) (ax.Window, error) {
 
 	conn, err := c.ensureA11yConn()
 	if err != nil {
+		c.noteWatchFrame(false, accRef{})
+
 		return nil, err
 	}
 
@@ -210,6 +223,8 @@ func (c *Client) FrontmostWindow(ctx context.Context) (ax.Window, error) {
 	if !ok {
 		// Tell "nothing focused" from an AT-SPI failure during selection. A frame
 		// that was found is returned even if another app errored mid-scan.
+		c.noteWatchFrame(true, accRef{})
+
 		ferr := diag.fatalErr()
 		if ferr != nil {
 			return nil, scanFailureError(ferr)
@@ -220,6 +235,8 @@ func (c *Client) FrontmostWindow(ctx context.Context) (ax.Window, error) {
 		// Nothing focused. An empty window yields no hints rather than an error.
 		return &atspiWindow{}, nil
 	}
+
+	c.noteWatchFrame(true, frame)
 
 	// The app name is a D-Bus round trip, so it is read only when debug is on.
 	if ce := c.logger.Check(zap.DebugLevel, "AT-SPI selected active frame"); ce != nil {
@@ -301,6 +318,8 @@ func (c *Client) ClickableNodes(
 		out = c.visibleNodes(ctx, conn, win.ref, out, place)
 	}
 
+	c.noteWatchNodes(win.ref, out)
+
 	c.logger.Debug("AT-SPI clickable scan complete",
 		zap.String("path", path),
 		zap.Int("count", len(out)),
@@ -371,6 +390,12 @@ func stateBitset(states ...uint) []int32 {
 // Close restores the org.a11y.Status to the values that were active before
 // our first enable, and releases the dedicated D-Bus connection.
 func (c *Client) Close() error {
+	c.watchMu.Lock()
+	c.watchBus = false
+	c.watchMu.Unlock()
+
+	c.uiWatch.close()
+
 	c.a11yMu.Lock()
 	wasActivated := c.activated
 	restoreIsOn := c.savedIsOn

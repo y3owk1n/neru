@@ -374,9 +374,9 @@ func TestSimulation_HintsAutoRefreshOffNeverWatches(t *testing.T) {
 }
 
 // TestSimulation_HintsAutoRefreshStaysOffWhereTheUICannotBeWatched covers a
-// platform with no UI-change source, as on Linux. With
-// auto_refresh on, a change scans nothing, and two refresh_hints in
-// a row each scan at once with nothing held over for later.
+// watcher with no UI-change source, as on Linux without an AT-SPI bus. With
+// auto_refresh on, a change scans nothing, and two refresh_hints in a row
+// each scan at once with nothing held over for later.
 func TestSimulation_HintsAutoRefreshStaysOffWhereTheUICannotBeWatched(t *testing.T) {
 	cfg := autoRefreshConfig("hints")
 	cfg.Hints.Hotkeys[refreshHintsKey] = config.StringOrStringArray{"action refresh_hints"}

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.uber.org/zap"
@@ -67,6 +68,10 @@ type linuxAppWatcher struct {
 	// last is the most recently dispatched app_id ("" means "none focused").
 	// It is owned exclusively by the sample goroutine, so it needs no lock.
 	last string
+
+	// uiWatching is set while hints auto-refresh watches the UI. tick reports
+	// a change of focused app as a front-app switch only then, as on macOS.
+	uiWatching atomic.Bool
 }
 
 // register records the Watcher that poll events are dispatched to.
@@ -353,6 +358,10 @@ func (l *linuxAppWatcher) tick(backend string) {
 	prev := l.last
 	l.last = appID
 
+	if appID != "" && l.uiWatching.Load() {
+		l.watcher.HandleFrontAppSwitch(appID, appID)
+	}
+
 	// On Linux the app_id is the only identity available, so it is both
 	// the human-facing app name and the per-app bundle identifier.
 	if prev != "" {
@@ -361,6 +370,17 @@ func (l *linuxAppWatcher) tick(backend string) {
 
 	if appID != "" {
 		l.watcher.HandleActivate(appID, appID)
+	}
+}
+
+// handleUIChanged forwards a change the UI change source found.
+func (l *linuxAppWatcher) handleUIChanged() {
+	l.mu.Lock()
+	watcher := l.watcher
+	l.mu.Unlock()
+
+	if watcher != nil {
+		watcher.HandleUIChanged("atspi")
 	}
 }
 

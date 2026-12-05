@@ -34,9 +34,6 @@ promise, and a Discussion is where a new one starts
   ([#1417](https://github.com/y3owk1n/neru/issues/1417)).
 - **Subgrid preview** in recursive grid, the boundary counterpart of
   `sub_key_preview` ([#1116](https://github.com/y3owk1n/neru/issues/1116)).
-- **Auto-refresh hints on Linux**, which macOS and Windows have as
-  `hints.auto_refresh`
-  ([#1002](https://github.com/y3owk1n/neru/issues/1002)).
 
 ## Helping out
 

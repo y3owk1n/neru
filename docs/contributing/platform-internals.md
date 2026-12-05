@@ -196,12 +196,12 @@ amd64-only.
 app_id, and per-app config keys on it. They expose no process ID, so anything
 that needs one is matched best-effort from the app_id.
 
-**App watcher.** On Linux it reports activation and deactivation only.
-Launch, terminate, Mission Control and menu tracking events are macOS-only.
-Windows also reports front-app switches and UI changes, and a menu of the
-watched app arrives there as a UI change. Neru watches the focused app only while
-hints are open with `hints.auto_refresh.enabled` on, and installs nothing
-before that.
+**App watcher.** Every platform reports activation and deactivation. While
+hints auto-refresh watches, every platform also reports front-app switches and
+the focused app's UI changes. Launch, terminate, Mission Control and menu
+tracking events are macOS-only. On Windows and Linux a menu of the watched app
+arrives as a UI change. Neru watches the focused app only while hints are open with
+`hints.auto_refresh.enabled` on, and installs nothing before that.
 
 - On macOS an accessibility observer reports the focused app's UI changes. The
   front-app switch and menu tracking sources fire system-wide, so Neru
@@ -215,6 +215,24 @@ before that.
   (`AccessibleObjectFromEvent`, `IAccessible::get_accRole`). A shown text
   node is not a change, and a hidden object counts only when no text node
   shows within 50 ms to balance it.
+- On Linux the AT-SPI client opens a second connection to the accessibility
+  bus, so the events do not reach its `window:activate` listener. It watches
+  the bus name of the window the last hints scan read, and any other bus name
+  that scan found elements on. It takes children added or removed, elements
+  shown or hidden, window creation, destruction and activation, and documents
+  loaded or reloaded, matched by sender. Deactivation is left out, because
+  Neru's keyboard grab on X11 deactivates the watched window as hints open.
+  at-spi2-core 2.46 and later take a registration scoped to those bus names.
+  An older registry takes only a registration for every app, and answers the
+  scoped call with success while ignoring it. So Neru reads the registry's
+  introspection to tell the two apart. Firefox reports rewritten text as a child changed at
+  index -1, which is ignored. Chromium reports it as a child removed and a
+  child of role static added at the same index, so a goroutine reads the role
+  of each added child (`Accessible.GetRole`). A static or label child is not a
+  change, and a removal counts only when no such child is added at its index
+  within 50 ms to balance it. GTK 4 adds a label as that X11 grab deactivates
+  its window. A switch to another window of the same app arrives as that app's
+  window activation.
 
 See
 [App identity across platforms](../reference/configuration.md#app-identity-across-platforms-bundle_id).

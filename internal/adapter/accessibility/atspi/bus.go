@@ -143,6 +143,30 @@ func (c *Client) ensureA11yEnabled() error {
 	return nil
 }
 
+// dialA11yBus opens a new connection to the AT-SPI bus, whose address the
+// session bus gives. A non-nil handler receives the connection's signals in
+// place of godbus's default fan-out to channels.
+func (c *Client) dialA11yBus(handler dbus.SignalHandler) (*dbus.Conn, error) {
+	session, err := dbus.SessionBus()
+	if err != nil {
+		return nil, err
+	}
+
+	var addr string
+
+	err = session.Object(a11yBusDest, a11yBusPath).
+		Call("org.a11y.Bus.GetAddress", 0).Store(&addr)
+	if err != nil {
+		return nil, err
+	}
+
+	if handler == nil {
+		return dbus.Connect(addr)
+	}
+
+	return dbus.Connect(addr, dbus.WithSignalHandler(handler))
+}
+
 // ensureA11yConn lazily connects to the dedicated AT-SPI bus.
 func (c *Client) ensureA11yConn() (*dbus.Conn, error) {
 	c.mu.Lock()
@@ -163,20 +187,7 @@ func (c *Client) ensureA11yConn() (*dbus.Conn, error) {
 		return c.a11y, nil
 	}
 
-	session, err := dbus.SessionBus()
-	if err != nil {
-		return nil, err
-	}
-
-	var addr string
-
-	getAddrErr := session.Object(a11yBusDest, a11yBusPath).
-		Call("org.a11y.Bus.GetAddress", 0).Store(&addr)
-	if getAddrErr != nil {
-		return nil, getAddrErr
-	}
-
-	conn, connErr := dbus.Connect(addr)
+	conn, connErr := c.dialA11yBus(nil)
 	if connErr != nil {
 		return nil, connErr
 	}

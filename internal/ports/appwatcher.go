@@ -14,7 +14,7 @@ type AppEventCallback func(appName string, bundleID string)
 //
 // Activate, Deactivate and ScreenParametersChanged are portable. Launch,
 // Terminate, the Mission Control pair and menu tracking are macOS-only.
-// Front-application switches and UI changes come from macOS and Windows. A
+// Front-application switches and UI changes come from every platform. A
 // backend with no source for an event never fires it, which is a degrade, not
 // an error. The app_watcher capability entry has the per-platform detail.
 // Registration is additive and goroutine-safe. Callbacks fire on the watcher's goroutine,
@@ -55,21 +55,22 @@ type AppWatcherPort interface {
 	// OnFrontAppSwitch registers a callback for key focus moving to another
 	// process. Unlike OnActivate it also fires for UI agents such as
 	// Notification Center and Control Center. It fires only between
-	// WatchFocusedAppUI and StopWatchingUI. macOS and Windows, where it also
-	// fires for another window of the same app coming to the front.
+	// WatchFocusedAppUI and StopWatchingUI. On Windows it also fires for
+	// another window of the same app coming to the front, which on Linux
+	// arrives as OnUIChanged.
 	OnFrontAppSwitch(callback AppEventCallback)
 
 	// OnMenuTrackingChanged registers a callback for a menu opening or
 	// closing anywhere on the system: a menu bar menu, a status item menu, a
 	// Control Center or Notification Center panel. It fires only between
-	// WatchFocusedAppUI and StopWatchingUI. macOS-only. On Windows a menu of
-	// the watched app arrives as OnUIChanged instead.
+	// WatchFocusedAppUI and StopWatchingUI. macOS-only. On Windows and Linux
+	// a menu of the watched app arrives as OnUIChanged instead.
 	OnMenuTrackingChanged(callback func())
 
 	// OnUIChanged registers a callback for a change in the watched
 	// application's interface, such as an element appearing, a window moving
 	// or a page finishing loading. It fires only between WatchFocusedAppUI
-	// and StopWatchingUI. macOS and Windows.
+	// and StopWatchingUI.
 	OnUIChanged(callback func())
 
 	// WatchFocusedAppUI starts reporting UI changes of the application that
@@ -88,5 +89,15 @@ type AppWatcherPort interface {
 	// returns at once and the platform releases the watch in the background,
 	// so a change already on its way can still be reported after it returns.
 	// It is a no-op when nothing is watched.
+	StopWatchingUI()
+}
+
+// UIChangeSource reports structural changes in the application hints last
+// scanned, for an app watcher with no UI-change source of its own. Linux's
+// AT-SPI client is the one implementation, because it knows which application
+// a scan read. WatchUI returns derrors.CodeNotSupported when it cannot watch,
+// and runs under the mode handler's lock, so it returns at once.
+type UIChangeSource interface {
+	WatchUI(onChange func()) error
 	StopWatchingUI()
 }

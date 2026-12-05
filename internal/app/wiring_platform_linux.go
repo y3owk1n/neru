@@ -5,10 +5,12 @@ package app
 import (
 	"go.uber.org/zap"
 
+	"github.com/y3owk1n/neru/internal/adapter/appwatcher"
 	eventtaplinux "github.com/y3owk1n/neru/internal/adapter/eventtap/linux"
 	"github.com/y3owk1n/neru/internal/adapter/eventtap/tap"
 	"github.com/y3owk1n/neru/internal/adapter/platform/linux/inject"
 	infrasystray "github.com/y3owk1n/neru/internal/adapter/systray"
+	"github.com/y3owk1n/neru/internal/ports"
 )
 
 // The Linux tap is the only tap the factory builds, so a build where it does
@@ -75,6 +77,28 @@ func registerKeyboardYielder(built tap.Tap, logger *zap.Logger) {
 	}
 
 	inject.SetKeyboardYielder(yielder)
+}
+
+// connectUIChangeSource hands the AT-SPI client to the app watcher, which
+// hints auto-refresh watches through. The client records which application
+// each hints scan read, so it is the one that can watch it. An injected
+// accessibility port or app watcher leaves the watch refused. The client's
+// side is pinned at compile time in the atspi package.
+func connectUIChangeSource(app *App) {
+	watcher, isWatcher := app.appWatcher.(*appwatcher.Watcher)
+	if !isWatcher || app.axClient == nil {
+		return
+	}
+
+	source, isSource := app.axClient.(ports.UIChangeSource)
+	if !isSource {
+		app.logger.Warn("Accessibility client cannot watch the focused app's UI, " +
+			"so hints auto-refresh stays off")
+
+		return
+	}
+
+	watcher.SetUIChangeSource(source)
 }
 
 // platformQuit unblocks the systray loop so App.Quit() (tray menu or signal)

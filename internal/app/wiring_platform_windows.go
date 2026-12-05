@@ -23,6 +23,10 @@ func registerSyntheticModifierSink(_ tap.Tap, _ *zap.Logger) {}
 // keys Neru types through.
 func registerKeyboardYielder(_ tap.Tap, _ *zap.Logger) {}
 
+// connectUIChangeSource has nothing to connect on Windows, whose app watcher
+// watches the focused application's UI on its own.
+func connectUIChangeSource(_ *App) {}
+
 // platformQuit posts WM_QUIT to unblock the Windows message pump.
 func platformQuit() {
 	infrasystray.Quit()

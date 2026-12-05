@@ -1,11 +1,12 @@
-//go:build !darwin && !windows
+//go:build !darwin && !windows && !linux
 
 package appwatcher
 
 import "github.com/y3owk1n/neru/internal/derrors"
 
-// platformWatchFocusedAppUI refuses, because only macOS and Windows report an
-// application's accessibility changes. Open hints scan again only when asked.
+// platformWatchFocusedAppUI refuses, because only macOS, Windows and Linux
+// report an application's accessibility changes. Open hints scan again only
+// when asked.
 func platformWatchFocusedAppUI() error {
 	return derrors.New(
 		derrors.CodeNotSupported,
