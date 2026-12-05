@@ -492,3 +492,45 @@ func TestSimulation_HintsAutoRefreshTreatsAScrollAsAnyOtherChange(t *testing.T) 
 		}
 	})
 }
+
+// TestSimulation_HintsAutoRefreshKeepsASearchBoxOpenedBeforeTyping covers the
+// moment after "/" opens the search box and before the first character. A
+// change then waits, so the box stays open and the query typed next narrows
+// the hints instead of being read as labels.
+func TestSimulation_HintsAutoRefreshKeepsASearchBoxOpenedBeforeTyping(t *testing.T) {
+	sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), threeButtons(t))
+
+	sim.press("/")
+	sim.waitFor("search input asked for", func() bool {
+		return sim.overlay.searchInputAskCount() > 0
+	})
+
+	scans := scanCount(sim)
+
+	sim.watcher.EmitUIChanged()
+	time.Sleep(autoRefreshQuiet)
+
+	if got := scanCount(sim); got != scans {
+		t.Fatalf("a change with the search box open ran %d scans", got-scans)
+	}
+
+	sim.press("s", "a", "v")
+	sim.waitFor("hints narrowed to the query", func() bool {
+		return len(sim.overlay.lastHintLabels()) == 1
+	})
+}
+
+// TestSimulation_HintsAutoRefreshScansASessionOpenedWithSearch covers hints
+// opened with --search and nothing typed yet. The refresh opens the box again,
+// so a change still scans.
+func TestSimulation_HintsAutoRefreshScansASessionOpenedWithSearch(t *testing.T) {
+	sim := openAutoRefreshHints(t, autoRefreshConfig("hints --search"), threeButtons(t))
+	sim.waitFor("search input asked for", func() bool {
+		return sim.overlay.searchInputAskCount() > 0
+	})
+
+	scans := scanCount(sim)
+
+	sim.watcher.EmitUIChanged()
+	sim.waitFor("the automatic scan", func() bool { return scanCount(sim) > scans })
+}

@@ -416,15 +416,23 @@ func (h *handlerState) stopWatchingUI() {
 	}
 }
 
-// isMidTyping reports whether the user has typed a selection a refresh would
-// throw away: a search query, a partly typed label, or a label still owed
-// after a search confirm matched several hints. Caller must hold h.mu.
+// isMidTyping reports whether the user has started a selection a refresh would
+// throw away: a search query or a search box they just opened, a partly typed
+// label, or a label still owed after a search confirm matched several hints.
+// Caller must hold h.mu.
 func (h *handlerState) isMidTyping() bool {
 	if h.hints == nil || h.hints.Context == nil {
 		return false
 	}
 
 	if h.hintLabelSelectionPending || h.hintSearchInProgress() {
+		return true
+	}
+
+	// A search box the user opened counts before anything is typed in it,
+	// because a refresh closes it. One the session opened with --search does
+	// not, since the refresh opens it again.
+	if h.hints.Context.SearchActive() && !h.hints.Context.StartWithSearch() {
 		return true
 	}
 
