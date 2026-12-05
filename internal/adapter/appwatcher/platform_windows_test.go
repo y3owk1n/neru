@@ -13,10 +13,12 @@ const (
 	kindActivate   = "activate"
 	kindDeactivate = "deactivate"
 	kindScreen     = "screen"
+	kindSwitch     = "switch"
 
-	hwndNotepad = uintptr(0x10)
-	hwndCode    = uintptr(0x20)
-	hwndDesktop = uintptr(0)
+	hwndNotepad       = uintptr(0x10)
+	hwndNotepadSecond = uintptr(0x11)
+	hwndCode          = uintptr(0x20)
+	hwndDesktop       = uintptr(0)
 
 	nameNotepad = "notepad"
 	nameCode    = "Code"
@@ -151,7 +153,7 @@ func (f *fakeDisplayHook) fire() {
 
 func identityFor(hwnd uintptr) (string, string, bool) {
 	switch hwnd {
-	case hwndNotepad:
+	case hwndNotepad, hwndNotepadSecond:
 		return nameNotepad, pathNotepad, true
 	case hwndCode:
 		return nameCode, pathCode, true
@@ -175,6 +177,7 @@ func newTestBackendWithDisplay(
 	watcher.OnActivate(func(name, bundle string) { recorder.add(kindActivate, name, bundle) })
 	watcher.OnDeactivate(func(name, bundle string) { recorder.add(kindDeactivate, name, bundle) })
 	watcher.OnScreenParametersChanged(func() { recorder.add(kindScreen, "", "") })
+	watcher.OnFrontAppSwitch(func(name, bundle string) { recorder.add(kindSwitch, name, bundle) })
 
 	backend := &windowsAppWatcher{
 		subscribe:        hook.subscribe,
@@ -299,4 +302,48 @@ func TestWindowsAppWatcher_Start_DisplayWatcherFailureKeepsForegroundLive(t *tes
 
 	hook.fire(hwndNotepad)
 	recorder.waitFor(t, []watchEvent{{kindActivate, nameNotepad, pathNotepad}})
+}
+
+// TestWindowsAppWatcher_Tick_ReportsFrontSwitchesOnlyWhileWatching pins the
+// front-app switch hints auto-refresh listens for. It fires only while the UI
+// is watched, as on macOS, and then for any new foreground window, another
+// window of the same app included.
+func TestWindowsAppWatcher_Tick_ReportsFrontSwitchesOnlyWhileWatching(t *testing.T) {
+	hook := &fakeHook{}
+	backend, recorder := newTestBackend(hook, hwndNotepad)
+
+	backend.start()
+	defer backend.stop()
+
+	recorder.waitFor(t, []watchEvent{{kindActivate, nameNotepad, pathNotepad}})
+
+	hook.fire(hwndCode)
+	recorder.waitFor(t, []watchEvent{
+		{kindActivate, nameNotepad, pathNotepad},
+		{kindDeactivate, nameNotepad, pathNotepad},
+		{kindActivate, nameCode, pathCode},
+	})
+
+	backend.uiWatching.Store(true)
+
+	hook.fire(hwndNotepad)
+	recorder.waitFor(t, []watchEvent{
+		{kindActivate, nameNotepad, pathNotepad},
+		{kindDeactivate, nameNotepad, pathNotepad},
+		{kindActivate, nameCode, pathCode},
+		{kindSwitch, nameNotepad, pathNotepad},
+		{kindDeactivate, nameCode, pathCode},
+		{kindActivate, nameNotepad, pathNotepad},
+	})
+
+	hook.fire(hwndNotepadSecond)
+	recorder.waitFor(t, []watchEvent{
+		{kindActivate, nameNotepad, pathNotepad},
+		{kindDeactivate, nameNotepad, pathNotepad},
+		{kindActivate, nameCode, pathCode},
+		{kindSwitch, nameNotepad, pathNotepad},
+		{kindDeactivate, nameCode, pathCode},
+		{kindActivate, nameNotepad, pathNotepad},
+		{kindSwitch, nameNotepad, pathNotepad},
+	})
 }

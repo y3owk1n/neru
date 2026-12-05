@@ -4,6 +4,7 @@ package appwatcher
 
 import (
 	"sync"
+	"sync/atomic"
 
 	"go.uber.org/zap"
 
@@ -81,9 +82,15 @@ type windowsAppWatcher struct {
 	wg            sync.WaitGroup
 
 	// lastID and lastName are the most recently dispatched identity ("" means
-	// none focused). Owned by the dispatch goroutine, so they need no lock.
+	// none focused), and lastHWND the window it came from. Owned by the
+	// dispatch goroutine, so they need no lock.
 	lastID   string
 	lastName string
+	lastHWND uintptr
+
+	// uiWatching is set while hints auto-refresh watches the UI. tick reports
+	// a foreground change as a front-app switch only then, as on macOS.
+	uiWatching atomic.Bool
 }
 
 func (l *windowsAppWatcher) register(w *Watcher) {
@@ -107,7 +114,7 @@ func (l *windowsAppWatcher) start() {
 
 	events := make(chan uintptr, 1)
 	displayEvents := make(chan struct{}, 1)
-	l.lastID, l.lastName = "", ""
+	l.lastID, l.lastName, l.lastHWND = "", "", 0
 
 	unhook, err := l.subscribe(func(hwnd uintptr) { offer(events, hwnd) })
 	if err != nil {
@@ -225,11 +232,21 @@ func (l *windowsAppWatcher) loop(
 }
 
 // tick resolves one foreground HWND and dispatches the change it represents.
-// A transition to "no focused app" emits a deactivate with no activate.
+// A transition to "no focused app" emits a deactivate with no activate. While
+// the UI is watched, any new foreground window is a front-app switch, another
+// window of the same app included, since it changes what is on screen.
 func (l *windowsAppWatcher) tick(hwnd uintptr) {
 	name, appID, ok := l.identity(hwnd)
 	if !ok {
 		name, appID = "", ""
+	}
+
+	if hwnd != l.lastHWND {
+		l.lastHWND = hwnd
+
+		if appID != "" && l.uiWatching.Load() {
+			l.watcher.HandleFrontAppSwitch(name, appID)
+		}
 	}
 
 	if appID == l.lastID {
@@ -248,9 +265,24 @@ func (l *windowsAppWatcher) tick(hwnd uintptr) {
 	}
 }
 
+// handleUIChanged forwards a structural change the UI change watcher found.
+func (l *windowsAppWatcher) handleUIChanged() {
+	l.mu.Lock()
+	watcher := l.watcher
+	l.mu.Unlock()
+
+	if watcher != nil {
+		watcher.HandleUIChanged("winevent")
+	}
+}
+
 func platformRegisterWatcher(w *Watcher) { globalWindowsWatcher.register(w) }
 func platformStartWatcher()              { globalWindowsWatcher.start() }
-func platformStopWatcher()               { globalWindowsWatcher.stop() }
+
+func platformStopWatcher() {
+	stopUIWatcher()
+	globalWindowsWatcher.stop()
+}
 
 // platformSetMCDetection is a no-op on Windows, because Mission Control is a macOS
 // concept with no Windows equivalent.

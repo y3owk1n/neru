@@ -13,11 +13,11 @@ type AppEventCallback func(appName string, bundleID string)
 // hotkeys follow the user between windows.
 //
 // Activate, Deactivate and ScreenParametersChanged are portable. Launch,
-// Terminate, the Mission Control pair, front-application switches, menu
-// tracking and UI changes are macOS-only. A backend with no source for an
-// event never fires it, which is a degrade, not an error. The
-// app_watcher capability entry has the per-platform detail. Registration is
-// additive and goroutine-safe. Callbacks fire on the watcher's goroutine,
+// Terminate, the Mission Control pair and menu tracking are macOS-only.
+// Front-application switches and UI changes come from macOS and Windows. A
+// backend with no source for an event never fires it, which is a degrade, not
+// an error. The app_watcher capability entry has the per-platform detail.
+// Registration is additive and goroutine-safe. Callbacks fire on the watcher's goroutine,
 // never the event-tap thread.
 type AppWatcherPort interface {
 	// Start begins monitoring. Calling it twice is a no-op.
@@ -55,19 +55,21 @@ type AppWatcherPort interface {
 	// OnFrontAppSwitch registers a callback for key focus moving to another
 	// process. Unlike OnActivate it also fires for UI agents such as
 	// Notification Center and Control Center. It fires only between
-	// WatchFocusedAppUI and StopWatchingUI. macOS-only.
+	// WatchFocusedAppUI and StopWatchingUI. macOS and Windows, where it also
+	// fires for another window of the same app coming to the front.
 	OnFrontAppSwitch(callback AppEventCallback)
 
 	// OnMenuTrackingChanged registers a callback for a menu opening or
 	// closing anywhere on the system: a menu bar menu, a status item menu, a
 	// Control Center or Notification Center panel. It fires only between
-	// WatchFocusedAppUI and StopWatchingUI. macOS-only.
+	// WatchFocusedAppUI and StopWatchingUI. macOS-only. On Windows a menu of
+	// the watched app arrives as OnUIChanged instead.
 	OnMenuTrackingChanged(callback func())
 
 	// OnUIChanged registers a callback for a change in the watched
 	// application's interface, such as an element appearing, a window moving
 	// or a page finishing loading. It fires only between WatchFocusedAppUI
-	// and StopWatchingUI. macOS-only.
+	// and StopWatchingUI. macOS and Windows.
 	OnUIChanged(callback func())
 
 	// WatchFocusedAppUI starts reporting UI changes of the application that

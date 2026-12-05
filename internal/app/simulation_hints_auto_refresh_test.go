@@ -374,7 +374,7 @@ func TestSimulation_HintsAutoRefreshOffNeverWatches(t *testing.T) {
 }
 
 // TestSimulation_HintsAutoRefreshStaysOffWhereTheUICannotBeWatched covers a
-// platform with no UI-change source, as on Linux and Windows. With
+// platform with no UI-change source, as on Linux. With
 // auto_refresh on, a change scans nothing, and two refresh_hints in
 // a row each scan at once with nothing held over for later.
 func TestSimulation_HintsAutoRefreshStaysOffWhereTheUICannotBeWatched(t *testing.T) {

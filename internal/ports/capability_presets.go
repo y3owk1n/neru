@@ -203,7 +203,8 @@ func WindowsCapabilities() PlatformCapabilities {
 		AppWatcher: supportedCapability(
 			"focused-app change detection keyed on the executable path, pushed by a " +
 				"SetWinEventHook EVENT_SYSTEM_FOREGROUND hook; display changes pushed by " +
-				"WM_DISPLAYCHANGE on a hidden window",
+				"WM_DISPLAYCHANGE on a hidden window; the focused app's structural UI " +
+				"changes pushed by WinEvent hooks while hints auto-refresh watches",
 		),
 		DarkModeDetection: supportedCapability(
 			"dark mode detection available via the Windows personalization registry " +

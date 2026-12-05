@@ -840,15 +840,17 @@ targets = "phrases"
 
 Hints label what was on screen when they opened. A page that finishes loading,
 a menu that opens or a panel that appears leaves them out of date.
-`[hints.auto_refresh]` scans again while hints are open. macOS only.
+`[hints.auto_refresh]` scans again while hints are open. macOS and Windows.
 
 A scan follows an accessibility change in the focused app, a switch to another
 app, a menu opening or closing, Mission Control opening or closing, and a
-scroll Neru performs. It runs once the app has reported no change for 150 ms,
-so a run of changes costs one scan. An app whose UI never stops changing is
-scanned at most every 2 seconds. Web pages often keep drawing after their last
-notification, so after each scan Neru checks again up to three times over
-about a second, and stops at the first check that finds the page unchanged.
+scroll Neru performs. On Windows a switch to another window of the same app
+counts too, and rewritten text, such as a ticking clock, does not. It runs
+once the app has reported no change for 150 ms, so a run of changes costs one
+scan. An app whose UI never stops changing is scanned at most every 2 seconds.
+Web pages often keep drawing after their last notification, so after each scan
+Neru checks again up to three times over about a second, and stops at the
+first check that finds the page unchanged.
 After that, Neru misses a change the app does not announce, such as a button
 Safari adds to a page later. Run `action refresh_hints` to pick it up.
 No scan runs while you type a label or a search. A scan that finds nothing
