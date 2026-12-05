@@ -68,15 +68,16 @@ func TestHintAutoRefresh_OnChange_WaitsForTheDebounceWindow(t *testing.T) {
 }
 
 func TestHintAutoRefresh_OnChange_MaxWaitFiresUnderContinuousChurn(t *testing.T) {
-	// A change every 20 ms keeps restarting a 40 ms debounce, so only the
-	// 2 s max-wait cap can fire.
-	autoRefresh, count := newCountingAutoRefresh(40 * time.Millisecond)
+	// A change every 10 ms keeps restarting a 250 ms debounce, so only the
+	// 2 s max-wait cap can fire. The wide gap keeps a coarse timer or a
+	// stalled runner from letting the debounce fire on its own.
+	autoRefresh, count := newCountingAutoRefresh(250 * time.Millisecond)
 
 	quit := make(chan struct{})
 	defer close(quit)
 
 	go func() {
-		ticker := time.NewTicker(20 * time.Millisecond)
+		ticker := time.NewTicker(10 * time.Millisecond)
 		defer ticker.Stop()
 
 		for {
