@@ -503,3 +503,29 @@ func TestComponent_ReloadClick_NotifiesOnlyOnSuccess(t *testing.T) {
 		})
 	}
 }
+
+// TestComponent_ModeClick_LeavesSecureInputToTheHandler pins that the tray
+// shows no notification for a secure input refusal, because the mode handler
+// already shows one.
+func TestComponent_ModeClick_LeavesSecureInputToTheHandler(t *testing.T) {
+	app := &mockApp{
+		isEnabled: true,
+		activationErr: derrors.New(derrors.CodeSecureInputEnabled,
+			"secure input is enabled - a password field may be focused"),
+	}
+	shown := &notifications{}
+	tray := &portmocks.MockSystrayPort{}
+	component := systray.NewComponent(app, tray, shown.port(), zaptest.NewLogger(t))
+
+	component.OnReady()
+	t.Cleanup(component.OnExit)
+
+	modeChild(t, tray, "Vim").Click()
+	eventually(t, "the mode click to run", func() bool { return app.activated() == domain.ModeVim })
+
+	time.Sleep(50 * time.Millisecond)
+
+	if got := shown.shown(); len(got) != 0 {
+		t.Fatalf("the tray notified %q, but the mode handler already notifies secure input", got)
+	}
+}

@@ -458,10 +458,11 @@ func (c *Component) handleOpenConfig() {
 }
 
 // handleActivateMode activates mode and shows the reason in a notification
-// when the mode refuses to open.
+// when the mode refuses to open. It skips a secure input refusal, because the
+// mode handler already shows its own notification for it.
 func (c *Component) handleActivateMode(mode domain.Mode) {
 	err := c.app.ActivateMode(mode)
-	if err != nil {
+	if err != nil && !derrors.IsCode(err, derrors.CodeSecureInputEnabled) {
 		c.notify(derrors.Message(err))
 	}
 }
