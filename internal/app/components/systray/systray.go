@@ -10,6 +10,7 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform"
 	"github.com/y3owk1n/neru/internal/buildinfo"
 	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/internal/derrors"
 	"github.com/y3owk1n/neru/internal/domain"
 	"github.com/y3owk1n/neru/internal/ports"
 )
@@ -20,7 +21,7 @@ type AppInterface interface {
 	IsEnabled() bool
 	SetEnabled(enabled bool)
 	ToggleEnabled()
-	ActivateMode(mode domain.Mode)
+	ActivateMode(mode domain.Mode) error
 	GetConfigPath() string
 	ReloadConfig(ctx context.Context, configPath string) error
 	// OnEnabledStateChanged is called when the enabled state changes externally
@@ -315,15 +316,15 @@ func (c *Component) handleEvents() {
 		case <-c.mToggleEnable.Clicked():
 			c.handleToggleEnable()
 		case <-c.mHints.Clicked():
-			c.app.ActivateMode(domain.ModeHints)
+			c.handleActivateMode(domain.ModeHints)
 		case <-c.mGrid.Clicked():
-			c.app.ActivateMode(domain.ModeGrid)
+			c.handleActivateMode(domain.ModeGrid)
 		case <-c.mRecursiveGrid.Clicked():
-			c.app.ActivateMode(domain.ModeRecursiveGrid)
+			c.handleActivateMode(domain.ModeRecursiveGrid)
 		case <-c.mBisect.Clicked():
-			c.app.ActivateMode(domain.ModeBisect)
+			c.handleActivateMode(domain.ModeBisect)
 		case <-c.mVim.Clicked():
-			c.app.ActivateMode(domain.ModeVim)
+			c.handleActivateMode(domain.ModeVim)
 		case <-c.mReloadConfig.Clicked():
 			c.handleReloadConfig()
 		case <-c.mOpenConfig.Clicked():
@@ -456,14 +457,30 @@ func (c *Component) handleOpenConfig() {
 	}
 }
 
-// handleReloadConfig reloads the configuration from disk.
+// handleActivateMode activates mode and shows the reason in a notification
+// when the mode refuses to open. It skips a secure input refusal, because the
+// mode handler already shows its own notification for it.
+func (c *Component) handleActivateMode(mode domain.Mode) {
+	err := c.app.ActivateMode(mode)
+	if err != nil && !derrors.IsCode(err, derrors.CodeSecureInputEnabled) {
+		c.notify(derrors.Message(err))
+	}
+}
+
+// handleReloadConfig reloads the configuration from disk. The loader already
+// shows an alert naming the file when a reload fails, so this notifies only
+// on success.
 func (c *Component) handleReloadConfig() {
 	configPath := c.app.GetConfigPath()
 
 	reloadConfigErr := c.app.ReloadConfig(c.ctx, configPath)
 	if reloadConfigErr != nil {
 		c.logger.Warn("Failed to reload config from systray", zap.Error(reloadConfigErr))
+
+		return
 	}
+
+	c.notify("Config reloaded")
 }
 
 // handleToggleScreenShare toggles the overlay visibility in screen sharing.

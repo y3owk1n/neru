@@ -10,6 +10,7 @@ import (
 	"go.uber.org/zap/zaptest"
 
 	"github.com/y3owk1n/neru/internal/app/components/systray"
+	"github.com/y3owk1n/neru/internal/derrors"
 	"github.com/y3owk1n/neru/internal/domain"
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
@@ -24,6 +25,8 @@ type mockApp struct {
 	activatedMode        domain.Mode
 	configPath           string
 	reloadCalled         bool
+	reloadErr            error
+	activationErr        error
 	enabledCallback      func(bool)
 	screenShareCallback  func(bool)
 	scrollInvertCallback func(bool)
@@ -44,18 +47,23 @@ func (m *mockApp) SetEnabled(enabled bool) {
 	}
 }
 
-func (m *mockApp) ActivateMode(mode domain.Mode) {
+func (m *mockApp) ActivateMode(mode domain.Mode) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	m.activatedMode = mode
+
+	return m.activationErr
 }
 
 func (m *mockApp) GetConfigPath() string { return m.configPath }
 func (m *mockApp) ReloadConfig(ctx context.Context, configPath string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
 	m.reloadCalled = true
 
-	return nil
+	return m.reloadErr
 }
 
 func (m *mockApp) OnEnabledStateChanged(callback func(bool)) uint64 {
@@ -102,6 +110,13 @@ func (m *mockApp) OnScrollInvertStateChanged(callback func(bool)) uint64 {
 }
 func (m *mockApp) OffScrollInvertStateChanged(id uint64) {}
 func (m *mockApp) Quit()                                 {}
+
+func (m *mockApp) reloaded() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return m.reloadCalled
+}
 
 func (m *mockApp) activated() domain.Mode {
 	m.mu.Lock()
@@ -380,5 +395,137 @@ func TestComponent_Toggles_ShowTheirStateAsACheckmark(t *testing.T) {
 			item.Click()
 			eventually(t, "the second click to check the item", item.Checked)
 		})
+	}
+}
+
+// notifications records the messages the tray shows.
+type notifications struct {
+	mu       sync.Mutex
+	messages []string
+}
+
+func (n *notifications) port() *portmocks.MockSystemPort {
+	return &portmocks.MockSystemPort{
+		ShowNotificationFunc: func(_ context.Context, _, message string) error {
+			n.mu.Lock()
+			defer n.mu.Unlock()
+
+			n.messages = append(n.messages, message)
+
+			return nil
+		},
+	}
+}
+
+func (n *notifications) shown() []string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	return append([]string(nil), n.messages...)
+}
+
+// TestComponent_ModeClick_NotifiesWhyTheModeRefused pins that the tray shows
+// the refusal in a notification when a clicked mode refuses to open.
+func TestComponent_ModeClick_NotifiesWhyTheModeRefused(t *testing.T) {
+	app := &mockApp{
+		isEnabled: true,
+		activationErr: derrors.New(derrors.CodeActionFailed,
+			"vim mode needs the screen recording permission"),
+	}
+	shown := &notifications{}
+	tray := &portmocks.MockSystrayPort{}
+	component := systray.NewComponent(app, tray, shown.port(), zaptest.NewLogger(t))
+
+	component.OnReady()
+	t.Cleanup(component.OnExit)
+
+	modeChild(t, tray, "Vim").Click()
+
+	eventually(t, "the refusal to be notified", func() bool {
+		messages := shown.shown()
+
+		return len(messages) == 1 && messages[0] == "vim mode needs the screen recording permission"
+	})
+}
+
+// TestComponent_ReloadClick_NotifiesOnlyOnSuccess pins that the tray notifies
+// after a successful reload and shows no notification after a failed one,
+// because the loader's alert already reports the failure.
+func TestComponent_ReloadClick_NotifiesOnlyOnSuccess(t *testing.T) {
+	tests := []struct {
+		name      string
+		reloadErr error
+		want      string
+	}{
+		{name: "success", want: "Config reloaded"},
+		{name: "failure", reloadErr: derrors.New(derrors.CodeInvalidConfig, "bad config")},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			app := &mockApp{isEnabled: true, reloadErr: test.reloadErr}
+			shown := &notifications{}
+			tray := &portmocks.MockSystrayPort{}
+			component := systray.NewComponent(app, tray, shown.port(), zaptest.NewLogger(t))
+
+			component.OnReady()
+			t.Cleanup(component.OnExit)
+
+			var reload *portmocks.MockSystrayMenuItem
+
+			for _, child := range tray.FindItem("Config").Children() {
+				if child.Title() == "Reload" {
+					reload = child
+				}
+			}
+
+			reload.Click()
+			eventually(t, "the reload to run", app.reloaded)
+
+			if test.want == "" {
+				time.Sleep(50 * time.Millisecond)
+
+				if got := shown.shown(); len(got) != 0 {
+					t.Fatalf(
+						"a failed reload notified %q, but its alert already reports the failure",
+						got,
+					)
+				}
+
+				return
+			}
+
+			eventually(t, "the reload to be notified", func() bool {
+				got := shown.shown()
+
+				return len(got) == 1 && got[0] == test.want
+			})
+		})
+	}
+}
+
+// TestComponent_ModeClick_LeavesSecureInputToTheHandler pins that the tray
+// shows no notification for a secure input refusal, because the mode handler
+// already shows one.
+func TestComponent_ModeClick_LeavesSecureInputToTheHandler(t *testing.T) {
+	app := &mockApp{
+		isEnabled: true,
+		activationErr: derrors.New(derrors.CodeSecureInputEnabled,
+			"secure input is enabled - a password field may be focused"),
+	}
+	shown := &notifications{}
+	tray := &portmocks.MockSystrayPort{}
+	component := systray.NewComponent(app, tray, shown.port(), zaptest.NewLogger(t))
+
+	component.OnReady()
+	t.Cleanup(component.OnExit)
+
+	modeChild(t, tray, "Vim").Click()
+	eventually(t, "the mode click to run", func() bool { return app.activated() == domain.ModeVim })
+
+	time.Sleep(50 * time.Millisecond)
+
+	if got := shown.shown(); len(got) != 0 {
+		t.Fatalf("the tray notified %q, but the mode handler already notifies secure input", got)
 	}
 }

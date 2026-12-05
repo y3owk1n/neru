@@ -92,7 +92,7 @@ sublayer_keys = %q
 			default:
 			}
 
-			sim.app.ActivateMode(domain.ModeGrid)
+			_ = sim.app.ActivateMode(domain.ModeGrid)
 
 			// One key from each alphabet, so a keystroke reads the manager
 			// whichever of the two configurations is in force.
