@@ -257,9 +257,14 @@ func initializeUIComponents(app *App) error {
 
 // initializeSystrayComponent creates and configures the systray component.
 func initializeSystrayComponent(app *App) {
+	tray := app.systrayPort
+	if tray == nil {
+		tray = infrasystray.NewAdapter()
+	}
+
 	systrayComponent := systray.NewComponent(
 		app,
-		infrasystray.NewAdapter(),
+		tray,
 		app.systemPort,
 		app.logger,
 	)
