@@ -454,6 +454,52 @@ func TestSimulation_HintsAutoRefreshStopsRecheckingAStillPage(t *testing.T) {
 	}
 }
 
+// TestSimulation_HintsAutoRefreshStopsRecheckingAJitteryCapture covers a
+// strategy that reads the screen. Detection rarely returns the same boxes
+// twice, so every recheck finds the target moved by a pixel, and the rechecks
+// still stop after three. Without the cap, a session left open would capture
+// and detect again about once a second.
+func TestSimulation_HintsAutoRefreshStopsRecheckingAJitteryCapture(t *testing.T) {
+	sim := newSimHarness(t, autoRefreshConfig("hints --strategy contour"), nil)
+
+	detect := sim.vision.DetectContoursFunc
+	captures := 0
+	sim.vision.DetectContoursFunc = func(
+		ctx context.Context,
+		bounds image.Rectangle,
+		contour config.HintsContourConfig,
+	) ([]*element.Element, error) {
+		targets, err := detect(ctx, bounds, contour)
+		if err != nil {
+			return nil, err
+		}
+
+		captures++
+		moved := targets[0].Bounds().Add(image.Pt(captures%2, 0))
+
+		target, err := element.NewElement("jittery-target", moved, element.RoleButton)
+		if err != nil {
+			return nil, err
+		}
+
+		return []*element.Element{target}, nil
+	}
+
+	sim.desktop.focusWindow(image.Rect(100, 100, 900, 700))
+	sim.pressHotkey(hintsHotkey)
+	sim.waitMode(domain.ModeHints)
+	sim.waitFor("the entry capture", func() bool {
+		return len(sim.vision.onScreenAtCaptures()) == 1
+	})
+
+	sim.watcher.EmitUIChanged()
+	time.Sleep(settleWindow)
+
+	if got := len(sim.vision.onScreenAtCaptures()) - 1; got != 4 {
+		t.Fatalf("a jittery capture ran %d captures, want the scan and 3 rechecks", got)
+	}
+}
+
 // TestSimulation_HintsAutoRefreshKeepsANewActivationsFlagsDuringABurst covers
 // a hints activation with flags of its own while a burst of changes is still
 // waiting on the debounce. The activation scans with its own filter. Only a
