@@ -218,6 +218,57 @@ func TestSimulation_HintsAutoRefreshHoldsWhileALabelIsTyped(t *testing.T) {
 	}
 }
 
+// TestSimulation_HintsAutoRefreshRunsAHeldScanOnceTheLabelIsGone covers a
+// label abandoned after a change was held for it, by a backspace that empties
+// it or a key that matches nothing. The held scan runs then, rather than
+// waiting for the next change the app reports.
+func TestSimulation_HintsAutoRefreshRunsAHeldScanOnceTheLabelIsGone(t *testing.T) {
+	abandons := []struct {
+		name string
+		keys []string
+	}{
+		{"backspace", []string{"Backspace"}},
+		// No label on the fixture starts with a digit.
+		{"a key that matches nothing", []string{"9"}},
+	}
+
+	for _, abandon := range abandons {
+		t.Run(abandon.name, func(t *testing.T) {
+			sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), buttonRow(t, 40))
+
+			prefix := ""
+			for _, label := range sim.overlay.lastHintLabels() {
+				if len(label) > 1 {
+					prefix = label[:1]
+
+					break
+				}
+			}
+
+			sim.typeLabel(prefix)
+			sim.waitFor("the typed prefix drawn", func() bool {
+				return slices.Contains(mapValues(sim.overlay.lastHintMatchedPrefixes()), prefix)
+			})
+
+			scans := scanCount(sim)
+
+			sim.watcher.EmitUIChanged()
+			time.Sleep(autoRefreshQuiet)
+
+			if got := scanCount(sim); got != scans {
+				t.Fatalf("a change while a label was typed ran %d scans", got-scans)
+			}
+
+			sim.press(abandon.keys...)
+			sim.waitFor("the held scan", func() bool { return scanCount(sim) > scans })
+
+			if mode := sim.app.CurrentMode(); mode != domain.ModeHints {
+				t.Fatalf("abandoning the label left hints for %v", mode)
+			}
+		})
+	}
+}
+
 // mapValues returns the values of m.
 func mapValues(m map[string]string) []string {
 	values := make([]string, 0, len(m))

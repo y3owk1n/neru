@@ -322,46 +322,52 @@ func (h *handlerState) handleHintsLabelKey(key, modifiers string) {
 		return
 	}
 
-	// The router processed the input. On an exact match, perform the action.
-	if hintKeyResult.ExactHint() != nil {
-		hint := hintKeyResult.ExactHint()
-		center := hint.Element().Center()
+	// A key that matched nothing clears the label without leaving hints, so a
+	// scan held for the typing can run now.
+	if hintKeyResult.ExactHint() == nil {
+		h.resumeAutoRefreshIfIdle()
 
-		h.logger.Debug("Hint matched")
-
-		h.rememberSelectedHint(hint.Element())
-
-		if entry, ok := h.selectWith.Lookup(modifiers); modifiers != "" && ok {
-			h.selectWithEntry(center, entry)
-
-			return
-		}
-
-		if isCopyTextAction(h.hints.Context.PendingAction()) {
-			h.copyTextSelection(center)
-
-			return
-		}
-
-		pendingAction := h.hints.Context.PendingAction()
-		pendingModifier := h.hints.Context.PendingModifier()
-		repeat := h.hints.Context.Repeat()
-		session := h.hintSessionActivation()
-
-		h.moveCursorAndHandleAction(
-			center,
-			pendingAction,
-			pendingModifier,
-			repeat ||
-				pendingAction == nil, // re-activate on repeat, or when no action (existing behavior)
-			func() {
-				// A finished selection supersedes any scheduled refresh, since
-				// the re-activation scans now.
-				h.autoRefresh.stopAll()
-				h.reactivateHintSession(session, pendingAction, pendingModifier, repeat)
-			},
-		)
+		return
 	}
+
+	// The router processed the input. On an exact match, perform the action.
+	hint := hintKeyResult.ExactHint()
+	center := hint.Element().Center()
+
+	h.logger.Debug("Hint matched")
+
+	h.rememberSelectedHint(hint.Element())
+
+	if entry, ok := h.selectWith.Lookup(modifiers); modifiers != "" && ok {
+		h.selectWithEntry(center, entry)
+
+		return
+	}
+
+	if isCopyTextAction(h.hints.Context.PendingAction()) {
+		h.copyTextSelection(center)
+
+		return
+	}
+
+	pendingAction := h.hints.Context.PendingAction()
+	pendingModifier := h.hints.Context.PendingModifier()
+	repeat := h.hints.Context.Repeat()
+	session := h.hintSessionActivation()
+
+	h.moveCursorAndHandleAction(
+		center,
+		pendingAction,
+		pendingModifier,
+		repeat ||
+			pendingAction == nil, // re-activate on repeat, or when no action (existing behavior)
+		func() {
+			// A finished selection supersedes any scheduled refresh, since
+			// the re-activation scans now.
+			h.autoRefresh.stopAll()
+			h.reactivateHintSession(session, pendingAction, pendingModifier, repeat)
+		},
+	)
 }
 
 // reactivateHintSession opens hints again for the session that just selected.

@@ -416,6 +416,15 @@ func (h *handlerState) stopWatchingUI() {
 	}
 }
 
+// resumeAutoRefreshIfIdle lets a scan held for typing run once nothing is
+// typed any more, as when a backspace empties the label or a key that matches
+// nothing clears it. Caller must hold h.mu.
+func (h *handlerState) resumeAutoRefreshIfIdle() {
+	if !h.isMidTyping() {
+		h.autoRefresh.resumeHeld()
+	}
+}
+
 // isMidTyping reports whether the user has started a selection a refresh would
 // throw away: a search query or a search box they just opened, a partly typed
 // label, or a label still owed after a search confirm matched several hints.
