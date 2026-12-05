@@ -111,6 +111,7 @@ func initializeServicesAndAdapters(app *App) error {
 	app.accessibility = accAdapter
 	app.overlayPort = overlayAdapter
 	app.applyClickableRoles(cfg)
+	connectUIChangeSource(app)
 
 	// Vim mode reads the screen through the same port, so it is built here
 	// rather than inside the hint service's wiring.

@@ -117,7 +117,9 @@ func LinuxCapabilities() PlatformCapabilities {
 			"focused-app change detection keyed on the WM_CLASS (X11) or " +
 				"foreign-toplevel app_id (Wayland wlroots/KDE/COSMIC), event-driven " +
 				"where the compositor/X11 exposes a focus-change signal and polling " +
-				"otherwise; on GNOME/Mutter the Neru GNOME Shell extension is the source",
+				"otherwise; on GNOME/Mutter the Neru GNOME Shell extension is the source; " +
+				"the focused app's structural UI changes from AT-SPI events while hints " +
+				"auto-refresh watches",
 		),
 		// Default placeholder. The Linux SystemAdapter overrides this with
 		// the live-probed state (current color-scheme + source) on each

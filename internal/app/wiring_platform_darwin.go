@@ -24,6 +24,10 @@ func registerSyntheticModifierSink(_ tap.Tap, _ *zap.Logger) {}
 // keys Neru types through.
 func registerKeyboardYielder(_ tap.Tap, _ *zap.Logger) {}
 
+// connectUIChangeSource has nothing to connect on macOS, whose app watcher
+// watches the focused application's UI on its own.
+func connectUIChangeSource(_ *App) {}
+
 // platformQuit triggers the platform-specific quit mechanism.
 func platformQuit() {
 	infrasystray.Quit()

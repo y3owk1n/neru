@@ -22,8 +22,6 @@ const (
 		"picture-in-picture and the screen-capture chrome are macOS surfaces with no counterpart"
 	noteMissionControl = "Mission Control is a macOS concept, so the detection never fires " +
 		"and the hooks never run"
-	noteHintAutoRefresh = "no Linux backend reports the focused app's UI changes yet, so open " +
-		"hints scan again only when action refresh_hints runs"
 	noteGridPrewarm = "only the darwin grid overlay prewarms its layers; the other backends " +
 		"draw on demand"
 )
@@ -106,7 +104,7 @@ func PlatformSupport() parity.Declaration {
 			"hooks.on_mission_control_deactivated",
 		),
 
-		parity.On(parity.KindOption, darwinAndWindows, noteHintAutoRefresh,
+		parity.Everywhere(parity.KindOption,
 			"hints.auto_refresh.enabled",
 		),
 
