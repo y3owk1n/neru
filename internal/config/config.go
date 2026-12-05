@@ -605,12 +605,8 @@ type HintsConfig struct {
 // labels pointing at what was there when hints opened. While hints are open
 // and Enabled is set, Neru watches the focused application's accessibility
 // notifications and scans again after the UI changes.
-//
-// MinRefreshDelayMs is how long the UI must stay quiet after a change before
-// the scan runs.
 type HintsAutoRefresh struct {
-	Enabled           bool `json:"enabled"           toml:"enabled"`
-	MinRefreshDelayMs int  `json:"minRefreshDelayMs" toml:"min_refresh_delay_ms"`
+	Enabled bool `json:"enabled" toml:"enabled"`
 }
 
 // GridUI defines the visual/appearance settings for grid mode.

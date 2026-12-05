@@ -598,9 +598,6 @@
           "properties": {
             "enabled": {
               "type": "boolean"
-            },
-            "min_refresh_delay_ms": {
-              "type": "integer"
             }
           },
           "type": "object"

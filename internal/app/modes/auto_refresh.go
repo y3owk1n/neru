@@ -11,6 +11,10 @@ import (
 	domainHint "github.com/y3owk1n/neru/internal/domain/hint"
 )
 
+// autoRefreshDebounce is how long the focused application's UI must stay
+// quiet after a change before the scan runs.
+const autoRefreshDebounce = 150 * time.Millisecond
+
 // autoRefreshMaxWait caps how long a burst of changes can keep postponing the
 // scan. Every change restarts the debounce timer, so an app whose UI never
 // goes quiet would never scan on the debounce alone. Once a burst has lasted
@@ -399,9 +403,7 @@ func (h *handlerState) watchUIForHints() {
 		return
 	}
 
-	h.autoRefresh.arm(
-		time.Duration(h.config.Hints.AutoRefresh.MinRefreshDelayMs) * time.Millisecond,
-	)
+	h.autoRefresh.arm(autoRefreshDebounce)
 }
 
 // stopWatchingUI stops the observer and drops every pending refresh. It runs

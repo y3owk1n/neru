@@ -108,7 +108,6 @@ func PlatformSupport() parity.Declaration {
 
 		parity.On(parity.KindOption, darwinOnly, noteHintAutoRefresh,
 			"hints.auto_refresh.enabled",
-			"hints.auto_refresh.min_refresh_delay_ms",
 		),
 
 		parity.On(parity.KindOption, darwinOnly, noteGridPrewarm,

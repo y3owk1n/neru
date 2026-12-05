@@ -13,24 +13,17 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
-// autoRefreshDelayMs is the min_refresh_delay_ms these journeys run with. It
-// is short so a journey waits milliseconds rather than the default 150, and
-// long enough that a burst of events inside one journey step lands in one
-// window.
-const autoRefreshDelayMs = 20
-
 // autoRefreshQuiet is how long a journey watches for a scan that must not
 // happen. It covers the debounce and the first settle check, so a refresh the
 // hold failed to stop would have run by then.
 const autoRefreshQuiet = 600 * time.Millisecond
 
-// autoRefreshConfig turns hints auto-refresh on with the short delay and binds
-// hintsHotkey to activation.
+// autoRefreshConfig turns hints auto-refresh on and binds hintsHotkey to
+// activation.
 func autoRefreshConfig(activation string) *config.Config {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[hintsHotkey] = []string{activation}
 	cfg.Hints.AutoRefresh.Enabled = true
-	cfg.Hints.AutoRefresh.MinRefreshDelayMs = autoRefreshDelayMs
 
 	return cfg
 }
@@ -163,8 +156,8 @@ func TestSimulation_HintsAutoRefreshCollapsesABurstIntoOneScan(t *testing.T) {
 	sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), threeButtons(t))
 	scans := scanCount(sim)
 
-	// 5 ms apart, so all ten land inside one 20 ms window, but a refresh that
-	// did not wait for the window would scan between them.
+	// 5 ms apart, so all ten arrive inside one 150 ms window, but a refresh
+	// that did not wait for the window would scan between them.
 	for range 10 {
 		sim.watcher.EmitUIChanged()
 		time.Sleep(5 * time.Millisecond)
@@ -471,8 +464,6 @@ func TestSimulation_HintsAutoRefreshKeepsANewActivationsFlagsDuringABurst(t *tes
 
 	cfg := autoRefreshConfig("hints")
 	cfg.Hotkeys.Bindings[buttonsHotkey] = []string{"hints --role button"}
-	// Long enough that the burst is still open when the hotkey arrives.
-	cfg.Hints.AutoRefresh.MinRefreshDelayMs = 400
 
 	sim := openAutoRefreshHints(t, cfg, threeButtons(t))
 	opened := sim.ax.scanFilters()[0].Roles

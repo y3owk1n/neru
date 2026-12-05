@@ -23,9 +23,6 @@ const (
 	DefaultHintBoundaryBorderRadius = -1
 	// DefaultHintBoundaryBorderWidth is the default stroke width for hint target boundaries.
 	DefaultHintBoundaryBorderWidth = 1
-	// DefaultHintAutoRefreshDelayMs is how long, in milliseconds, the focused
-	// application's UI must stay quiet before open hints scan again.
-	DefaultHintAutoRefreshDelayMs = 150
 	// DefaultVisionRequestTimeoutMS is the default Vision request timeout.
 	DefaultVisionRequestTimeoutMS = 5000
 	// DefaultVisionMinimumConfidence keeps all Vision observations by default.
@@ -482,8 +479,7 @@ func defaultHints() HintsConfig {
 			Targets: domain.SegmentTargetsWords,
 		},
 		AutoRefresh: HintsAutoRefresh{
-			Enabled:           false,
-			MinRefreshDelayMs: DefaultHintAutoRefreshDelayMs,
+			Enabled: false,
 		},
 
 		IncludeMenubarHints:           false,

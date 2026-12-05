@@ -32,11 +32,9 @@ func TestLoadWithValidation_ReadsTheHintsAutoRefreshSection(t *testing.T) {
 		name        string
 		body        string
 		wantEnabled bool
-		wantDelayMs int
 	}{
-		{"defaults", "", false, 150},
-		{"delay set", "[hints.auto_refresh]\nmin_refresh_delay_ms = 300\n", false, 300},
-		{"switched on", "[hints.auto_refresh]\nenabled = true\n", true, 150},
+		{"defaults", "", false},
+		{"switched on", "[hints.auto_refresh]\nenabled = true\n", true},
 	}
 
 	for _, testCase := range tests {
@@ -46,20 +44,9 @@ func TestLoadWithValidation_ReadsTheHintsAutoRefreshSection(t *testing.T) {
 				t.Fatalf("load failed: %v", result.ValidationError)
 			}
 
-			autoRefresh := result.Config.Hints.AutoRefresh
-			if autoRefresh.Enabled != testCase.wantEnabled ||
-				autoRefresh.MinRefreshDelayMs != testCase.wantDelayMs {
-				t.Fatalf("auto_refresh = {enabled %t, min_refresh_delay_ms %d}, want {%t, %d}",
-					autoRefresh.Enabled, autoRefresh.MinRefreshDelayMs,
-					testCase.wantEnabled, testCase.wantDelayMs)
+			if got := result.Config.Hints.AutoRefresh.Enabled; got != testCase.wantEnabled {
+				t.Fatalf("auto_refresh.enabled = %t, want %t", got, testCase.wantEnabled)
 			}
 		})
-	}
-}
-
-func TestLoadWithValidation_RefusesANegativeHintsRefreshDelay(t *testing.T) {
-	result := loadHintsConfig(t, "[hints.auto_refresh]\nmin_refresh_delay_ms = -1\n")
-	if result.ValidationError == nil {
-		t.Fatal("a negative min_refresh_delay_ms loaded, want it refused")
 	}
 }
