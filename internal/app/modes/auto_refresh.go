@@ -375,15 +375,18 @@ func (h *handlerState) runAutoRefreshScan() {
 // watchUIForHints points the UI-change observer at the focused application
 // when auto_refresh is on, and stops it when it is off. It runs at the end of
 // every hints activation, fresh or refresh, so the observer follows focus.
-// Auto-refresh arms only once the watch is taken, so on a platform with no
-// UI-change source nothing is debounced, held or rechecked. Caller must hold
-// h.mu.
+// Auto-refresh arms before the watch starts, so a change the watch reports at
+// once is not dropped. A refused watch disarms it again, so on a platform with
+// no UI-change source nothing is debounced, held or rechecked. Caller must
+// hold h.mu.
 func (h *handlerState) watchUIForHints() {
 	if !h.autoRefreshEnabled() {
 		h.stopWatchingUI()
 
 		return
 	}
+
+	h.autoRefresh.arm(autoRefreshDebounce)
 
 	watchErr := h.uiWatcher.WatchFocusedAppUI()
 	if watchErr != nil {
@@ -392,11 +395,7 @@ func (h *handlerState) watchUIForHints() {
 		}
 
 		h.autoRefresh.disarm()
-
-		return
 	}
-
-	h.autoRefresh.arm(autoRefreshDebounce)
 }
 
 // stopWatchingUI stops the observer and drops every pending refresh. It runs

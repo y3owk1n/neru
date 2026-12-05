@@ -30,6 +30,8 @@ func autoRefreshConfig(activation string) *config.Config {
 }
 
 // openAutoRefreshHints opens hints over elements and waits for their labels.
+// With auto_refresh on it also waits for the observer, because the labels are
+// drawn before auto-refresh arms, and a change emitted earlier is dropped.
 func openAutoRefreshHints(
 	t *testing.T,
 	cfg *config.Config,
@@ -43,6 +45,10 @@ func openAutoRefreshHints(
 	sim.waitFor("the first labels drawn", func() bool {
 		return len(sim.overlay.lastHintLabels()) == len(elements)
 	})
+
+	if cfg.Hints.AutoRefresh.Enabled {
+		sim.waitFor("the observer watching", sim.watcher.WatchingUI)
+	}
 
 	return sim
 }
@@ -485,6 +491,7 @@ func TestSimulation_HintsAutoRefreshStopsRecheckingAJitteryCapture(t *testing.T)
 	sim.waitFor("the entry capture", func() bool {
 		return len(sim.vision.onScreenAtCaptures()) == 1
 	})
+	sim.waitFor("the observer watching", sim.watcher.WatchingUI)
 
 	sim.watcher.EmitUIChanged()
 	time.Sleep(settleWindow)
