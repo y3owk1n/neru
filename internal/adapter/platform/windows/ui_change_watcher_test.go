@@ -168,3 +168,34 @@ func TestUIChangeClassifier_Observe_ForgetsOldTextShows(t *testing.T) {
 		t.Fatal("a removal after old text shows reported no change")
 	}
 }
+
+// TestUIChangeClassifier_Observe_SpendsATextShowOnce pins that a text show
+// that balanced one rewrite does not also balance a removal right after it.
+func TestUIChangeClassifier_Observe_SpendsATextShowOnce(t *testing.T) {
+	classifier := uiChangeClassifier{role: func(uiEvent) int32 { return roleSystemStaticText }}
+	now := time.Now()
+
+	classifier.observe(clientEvent(eventObjectHide), now)
+	classifier.observe(clientEvent(eventObjectShow), now.Add(40*time.Millisecond))
+
+	if classifier.balanceDue() {
+		t.Fatal("a rewritten text node reported a change")
+	}
+
+	removed := uiEvent{
+		event:  eventObjectHide,
+		object: objidClient,
+		child:  testUIChangeChildIndex + 1,
+	}
+
+	if got := classifier.observe(
+		removed,
+		now.Add(60*time.Millisecond),
+	); got != uiVerdictAwaitBalance {
+		t.Fatalf("a hide = %v, want a wait for its balance", got)
+	}
+
+	if !classifier.balanceDue() {
+		t.Fatal("a removal right after a rewrite reported no change")
+	}
+}

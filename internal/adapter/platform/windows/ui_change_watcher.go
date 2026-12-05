@@ -121,6 +121,9 @@ type UIChangeWatcher struct {
 	// watching is cleared by Unwatch, so the classifier drops the events
 	// still queued rather than looking up their roles in the app.
 	watching atomic.Bool
+	// session counts the calls to Watch, so the classifier starts each watch
+	// without the last one's quiet period or open burst of hides.
+	session atomic.Uint64
 
 	stopOnce     sync.Once
 	pumpDone     chan struct{}
@@ -165,6 +168,7 @@ func StartUIChangeWatcher(onChange func()) (*UIChangeWatcher, error) {
 // before, unless the foreground window is Neru's own. It returns at once and
 // the pump thread does the work, so a caller may hold a lock.
 func (w *UIChangeWatcher) Watch() {
+	w.session.Add(1)
 	w.watching.Store(true)
 	w.post(1, 0)
 }
@@ -302,11 +306,13 @@ func (w *UIChangeWatcher) retarget(watch bool, pid uint32) {
 
 	w.unhookAll()
 
+	spans := [][2]uintptr{
+		{eventSystemMenuStart, eventSystemMenuPopupEnd},
+		{eventObjectCreate, eventObjectHide},
+	}
+
 	for _, target := range pids {
-		for _, span := range [][2]uintptr{
-			{eventSystemMenuStart, eventSystemMenuPopupEnd},
-			{eventObjectCreate, eventObjectHide},
-		} {
+		for _, span := range spans {
 			hook, _, _ := procSetWinEventHook.Call(
 				span[0],
 				span[1],
@@ -322,8 +328,8 @@ func (w *UIChangeWatcher) retarget(watch bool, pid uint32) {
 		}
 	}
 
-	// A target nothing could hook is tried again on the next watch.
-	if len(w.hooks) > 0 {
+	// A target not hooked in full is hooked again on the next watch.
+	if len(w.hooks) == len(pids)*len(spans) {
 		w.hookedPIDs = pids
 	}
 }
@@ -392,16 +398,34 @@ func (w *UIChangeWatcher) classify() {
 		w.onChange()
 	}
 
+	// watched reports whether events still count. On a new watch it resets
+	// the classifier.
+	session := w.session.Load()
+	watched := func() bool {
+		if !w.watching.Load() {
+			return false
+		}
+
+		if current := w.session.Load(); current != session {
+			session = current
+			classifier = uiChangeClassifier{role: accessibleRole}
+
+			balance.Stop()
+		}
+
+		return true
+	}
+
 	for {
 		select {
 		case <-w.classifyStop:
 			return
 		case <-balance.C:
-			if classifier.balanceDue() {
+			if watched() && classifier.balanceDue() {
 				report()
 			}
 		case event := <-w.events:
-			if !w.watching.Load() {
+			if !watched() {
 				continue
 			}
 
@@ -494,10 +518,10 @@ func (c *uiChangeClassifier) hide(event uiEvent, now time.Time) uiVerdict {
 }
 
 // balanceDue settles the burst of hides and reports whether it removed
-// something.
+// something. A text show counted in this burst cannot balance the next one.
 func (c *uiChangeClassifier) balanceDue() bool {
 	removed := len(c.hidden) > c.textShows
-	c.hidden, c.textShows = nil, 0
+	c.hidden, c.textShows, c.lastTextShow = nil, 0, time.Time{}
 
 	return removed
 }
@@ -505,7 +529,7 @@ func (c *uiChangeClassifier) balanceDue() bool {
 // reported starts the quiet period after a change.
 func (c *uiChangeClassifier) reported(now time.Time) {
 	c.quietUntil = now.Add(uiChangeQuiet)
-	c.hidden, c.textShows = nil, 0
+	c.hidden, c.textShows, c.lastTextShow = nil, 0, time.Time{}
 }
 
 // variant is the VARIANT layout. Its union holds two pointers, so it is 24
