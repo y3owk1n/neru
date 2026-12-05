@@ -167,18 +167,6 @@ static _Atomic(pid_t) lastForwardedActivation = 0;
 	}
 }
 
-/// Handle a system-wide menu tracking notification. HIToolbox posts one
-/// distributed notification when any menu-tracking session begins and another
-/// when it ends. That covers every menu bar menu, third-party status item
-/// menus, Control Center panels and the Notification Center panel, which open
-/// and close as menu-tracking sessions without any workspace or accessibility
-/// event.
-/// @param notification Notification object
-- (void)menuTrackingChanged:(NSNotification *)notification {
-	(void)notification;
-	handleMenuTrackingChanged();
-}
-
 /// Handle active space change notification
 /// @param notification Notification object
 - (void)activeSpaceDidChange:(NSNotification *)notification {
@@ -271,29 +259,86 @@ static OSStatus neruFrontAppSwitched(EventHandlerCallRef call, EventRef event, v
 	return noErr;
 }
 
-// Install and remove run on the main queue, where the application event
-// target's dispatcher lives.
-static void neruInstallFrontAppSwitchHandler(void) {
+#pragma mark - Menu Tracking
+
+/// Receives the system-wide menu tracking notifications. HIToolbox posts one
+/// distributed notification when any menu-tracking session begins and another
+/// when it ends. That covers every menu bar menu, third-party status item
+/// menus, Control Center panels and the Notification Center panel, which open
+/// and close as menu-tracking sessions without any workspace or accessibility
+/// event.
+@interface NeruMenuTrackingObserver : NSObject
+@end
+
+@implementation NeruMenuTrackingObserver
+
+- (void)menuTrackingChanged:(NSNotification *)notification {
+	(void)notification;
+	handleMenuTrackingChanged();
+}
+
+@end
+
+#pragma mark - UI Change Sources
+
+// The menu tracking observer is nil while the sources are off, as
+// gFrontAppSwitchHandler is NULL. Both are read and written on the main queue
+// only. The application event target's dispatcher runs there, and the
+// distributed center delivers on the registering thread's run loop, which the
+// watcher queue does not have.
+static NeruMenuTrackingObserver *gMenuTrackingObserver = nil;
+
+void NeruStartUIChangeSources(void) {
 	dispatch_async(dispatch_get_main_queue(), ^{
-		if (gFrontAppSwitchHandler != NULL) {
+		if (gFrontAppSwitchHandler == NULL) {
+			static const EventTypeSpec eventSpec = {kEventClassApplication, kEventAppFrontSwitched};
+			InstallApplicationEventHandler(
+			    NewEventHandlerUPP(neruFrontAppSwitched), 1, &eventSpec, NULL, &gFrontAppSwitchHandler);
+		}
+
+		if (gMenuTrackingObserver != nil) {
 			return;
 		}
 
-		static const EventTypeSpec eventSpec = {kEventClassApplication, kEventAppFrontSwitched};
-		InstallApplicationEventHandler(
-		    NewEventHandlerUPP(neruFrontAppSwitched), 1, &eventSpec, NULL, &gFrontAppSwitchHandler);
+		// The names are the literal strings HIToolbox posts, which have no
+		// public constant. Deliver-immediately keeps delivery live while Neru
+		// runs as a background agent.
+		gMenuTrackingObserver = [[NeruMenuTrackingObserver alloc] init];
+		NSDistributedNotificationCenter *distCenter = [NSDistributedNotificationCenter defaultCenter];
+		for (NSString *name in @[
+			     @"com.apple.HIToolbox.beginMenuTrackingNotification",
+			     @"com.apple.HIToolbox.endMenuTrackingNotification"
+		     ]) {
+			[distCenter addObserver:gMenuTrackingObserver
+			               selector:@selector(menuTrackingChanged:)
+			                   name:name
+			                 object:nil
+			     suspensionBehavior:NSNotificationSuspensionBehaviorDeliverImmediately];
+		}
 	});
 }
 
-static void neruRemoveFrontAppSwitchHandler(void) {
+void NeruStopUIChangeSources(void) {
 	dispatch_async(dispatch_get_main_queue(), ^{
-		if (gFrontAppSwitchHandler == NULL) {
-			return;
+		if (gFrontAppSwitchHandler != NULL) {
+			RemoveEventHandler(gFrontAppSwitchHandler);
+			gFrontAppSwitchHandler = NULL;
 		}
 
-		RemoveEventHandler(gFrontAppSwitchHandler);
-		gFrontAppSwitchHandler = NULL;
+		if (gMenuTrackingObserver != nil) {
+			[[NSDistributedNotificationCenter defaultCenter] removeObserver:gMenuTrackingObserver];
+			gMenuTrackingObserver = nil;
+		}
 	});
+}
+
+int NeruUIChangeSourcesInstalled(void) {
+	__block int installed = 0;
+	dispatch_sync(dispatch_get_main_queue(), ^{
+		installed = (gFrontAppSwitchHandler != NULL) + (gMenuTrackingObserver != nil);
+	});
+
+	return installed;
 }
 
 #pragma mark - App Watcher Functions
@@ -355,28 +400,6 @@ void NeruStartAppWatcher(void) {
 		// NeruSetDetectMissionControlEnabled, the queue, timer, and space-change
 		// observer are initialized lazily at that point.
 		NeruUpdateMissionControlState();
-
-		neruInstallFrontAppSwitchHandler();
-
-		// Register for the menu tracking notifications on the main thread. The
-		// distributed center delivers on the registering thread's run loop, and
-		// the watcher queue has none. The names are the literal strings HIToolbox
-		// posts, which have no public constant. Deliver-immediately keeps delivery
-		// live while Neru runs as a background agent.
-		AppWatcherDelegate *menuObserver = delegate;
-		dispatch_async(dispatch_get_main_queue(), ^{
-			NSDistributedNotificationCenter *distCenter = [NSDistributedNotificationCenter defaultCenter];
-			for (NSString *name in @[
-				     @"com.apple.HIToolbox.beginMenuTrackingNotification",
-				     @"com.apple.HIToolbox.endMenuTrackingNotification"
-			     ]) {
-				[distCenter addObserver:menuObserver
-				               selector:@selector(menuTrackingChanged:)
-				                   name:name
-				                 object:nil
-				     suspensionBehavior:NSNotificationSuspensionBehaviorDeliverImmediately];
-			}
-		});
 	});
 }
 
@@ -402,9 +425,6 @@ void NeruStopAppWatcher(void) {
 		NSNotificationCenter *center = [workspace notificationCenter];
 		[center removeObserver:delegate];
 		[[NSNotificationCenter defaultCenter] removeObserver:delegate];
-		[[NSDistributedNotificationCenter defaultCenter] removeObserver:delegate];
-
-		neruRemoveFrontAppSwitchHandler();
 
 		delegate = nil;
 	});

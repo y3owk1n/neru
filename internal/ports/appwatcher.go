@@ -54,12 +54,14 @@ type AppWatcherPort interface {
 
 	// OnFrontAppSwitch registers a callback for key focus moving to another
 	// process. Unlike OnActivate it also fires for UI agents such as
-	// Notification Center and Control Center. macOS-only.
+	// Notification Center and Control Center. It fires only between
+	// WatchFocusedAppUI and StopWatchingUI. macOS-only.
 	OnFrontAppSwitch(callback AppEventCallback)
 
 	// OnMenuTrackingChanged registers a callback for a menu opening or
 	// closing anywhere on the system: a menu bar menu, a status item menu, a
-	// Control Center or Notification Center panel. macOS-only.
+	// Control Center or Notification Center panel. It fires only between
+	// WatchFocusedAppUI and StopWatchingUI. macOS-only.
 	OnMenuTrackingChanged(callback func())
 
 	// OnUIChanged registers a callback for a change in the watched

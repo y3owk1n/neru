@@ -200,7 +200,9 @@ that needs one is matched best-effort from the app_id.
 only. Launch, terminate, Mission Control, front-app switch, menu tracking and
 UI change events are macOS-only. On macOS an accessibility observer reports
 the focused app's UI changes. Neru watches the app only while hints are open
-with `hints.auto_refresh.enabled` on. See
+with `hints.auto_refresh.enabled` on. The front-app switch and menu tracking
+sources fire system-wide, so Neru installs them only for that time as well.
+See
 [App identity across platforms](../reference/configuration.md#app-identity-across-platforms-bundle_id).
 
 On macOS, Neru treats Mission Control as up while the Dock's accessibility tree
