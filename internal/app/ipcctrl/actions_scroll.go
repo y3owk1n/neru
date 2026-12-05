@@ -115,10 +115,11 @@ func (h *ActionsHandler) handleScrollAction(
 		}
 	}
 
-	// The scroll moved the content under any open hint labels, so they are
-	// scanned again. Outside hints mode this does nothing.
+	// The scroll moved the content under any open hint labels. It counts as
+	// a UI change, so hints that auto-refresh scan again once the content
+	// settles. Anywhere else this does nothing.
 	if h.modesHandler != nil {
-		h.modesHandler.RefreshAfterScroll()
+		h.modesHandler.NoteUIChange()
 	}
 
 	return ipc.Response{

@@ -435,3 +435,60 @@ func TestSimulation_HintsAutoRefreshKeepsANewActivationsFlagsDuringABurst(t *tes
 		return !slices.Equal(filters[len(filters)-1].Roles, opened)
 	})
 }
+
+// TestSimulation_HintsAutoRefreshTreatsAScrollAsAnyOtherChange covers a scroll
+// Neru performs while hints are open. It follows the same rules as a change
+// the app reports, so with auto_refresh off it scans nothing, and with a label
+// half typed it waits and the typed prefix stays.
+func TestSimulation_HintsAutoRefreshTreatsAScrollAsAnyOtherChange(t *testing.T) {
+	scroll := func(sim *simHarness) {
+		if resp := sim.action("scroll_down"); !resp.Success {
+			sim.t.Fatalf("scroll_down failed: %s", resp.Message)
+		}
+	}
+
+	t.Run("auto_refresh off", func(t *testing.T) {
+		cfg := autoRefreshConfig("hints")
+		cfg.Hints.AutoRefresh.Enabled = false
+		sim := openAutoRefreshHints(t, cfg, threeButtons(t))
+		scans := scanCount(sim)
+
+		scroll(sim)
+		time.Sleep(autoRefreshQuiet)
+
+		if got := scanCount(sim); got != scans {
+			t.Fatalf("a scroll with auto_refresh off ran %d scans", got-scans)
+		}
+	})
+
+	t.Run("a label typed", func(t *testing.T) {
+		sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), buttonRow(t, 40))
+
+		prefix := ""
+		for _, label := range sim.overlay.lastHintLabels() {
+			if len(label) > 1 {
+				prefix = label[:1]
+
+				break
+			}
+		}
+
+		sim.typeLabel(prefix)
+		sim.waitFor("the typed prefix drawn", func() bool {
+			return slices.Contains(mapValues(sim.overlay.lastHintMatchedPrefixes()), prefix)
+		})
+
+		scans := scanCount(sim)
+
+		scroll(sim)
+		time.Sleep(autoRefreshQuiet)
+
+		if got := scanCount(sim); got != scans {
+			t.Fatalf("a scroll while a label was typed ran %d scans", got-scans)
+		}
+
+		if !slices.Contains(mapValues(sim.overlay.lastHintMatchedPrefixes()), prefix) {
+			t.Fatalf("the typed prefix %q is gone after the scroll", prefix)
+		}
+	})
+}

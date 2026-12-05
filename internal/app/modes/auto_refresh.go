@@ -281,29 +281,14 @@ func (ar *hintAutoRefresh) armTimerLocked(delay time.Duration) {
 
 // NoteUIChange records a change to what is on screen: an accessibility
 // notification from the watched app, a front-application switch, a menu
-// opening or closing, or Mission Control opening or closing. Open hints scan
-// again once the changes stop. It takes only the auto-refresh leaf lock, never
+// opening or closing, Mission Control opening or closing, or a scroll Neru
+// performed. Open hints scan again once the changes stop, and wait while the
+// user types. It takes only the auto-refresh leaf lock, never
 // h.mu, so the app watcher may call it from the main queue and from the
 // observer thread. Outside a hints session with auto_refresh on it does
 // nothing.
 func (h *Handler) NoteUIChange() {
 	h.autoRefresh.onChange()
-}
-
-// RefreshAfterScroll scans open hints again after a scroll Neru performed, so
-// the labels follow the content the scroll moved. With auto_refresh on, the
-// debounce merges it with any refresh already under way. Outside hints mode
-// it does nothing.
-func (h *Handler) RefreshAfterScroll() {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-
-	if h.appState.CurrentMode() != domain.ModeHints || h.hints == nil || h.hints.Context == nil ||
-		h.hints.Context.TargetsSupplied() {
-		return
-	}
-
-	h.refreshHintSession()
 }
 
 // fireHintRefresh runs when the shared timer expires, for both the debounce
@@ -339,10 +324,10 @@ func (h *handlerState) autoRefreshEnabled() bool {
 }
 
 // refreshHintSession scans the open session again with the session's own
-// flags, for refresh_hints, the passthrough re-scan and a scroll. It passes
-// the auto-refresh debounce gate first. An idle debounce lets it scan at once,
-// and a refresh inside a window that already scanned leaves one trailing scan
-// for when the window closes instead. An activation that brings flags of its
+// flags, for refresh_hints and the passthrough re-scan. It passes the
+// auto-refresh debounce gate first. An idle debounce lets it scan at once, and
+// a refresh inside a window that already scanned leaves one trailing scan for
+// when the window closes instead. An activation that brings flags of its
 // own never comes through here, because the trailing scan replays the
 // session's flags and would drop them. Caller must hold h.mu.
 func (h *handlerState) refreshHintSession() {
@@ -354,11 +339,11 @@ func (h *handlerState) refreshHintSession() {
 }
 
 // admitHintRefresh decides whether a refresh of the session that is not the
-// automatic scan itself (refresh_hints, a passthrough re-scan, a scroll) scans
-// now. While the
-// user types a search query the refresh is held instead and released when the
-// search ends, so the query survives. With nothing armed, as on a platform
-// with no UI-change source, every refresh scans now. Caller must hold h.mu.
+// automatic scan itself (refresh_hints, a passthrough re-scan) scans now.
+// While the user types a search query the refresh is held instead and released
+// when the search ends, so the query survives. With nothing armed, as on a
+// platform with no UI-change source, every refresh scans now. Caller must hold
+// h.mu.
 func (h *handlerState) admitHintRefresh() bool {
 	if !h.autoRefresh.isArmed() {
 		return true
