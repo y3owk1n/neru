@@ -25,6 +25,8 @@ type mockApp struct {
 	configPath           string
 	reloadCalled         bool
 	enabledCallback      func(bool)
+	screenShareCallback  func(bool)
+	scrollInvertCallback func(bool)
 }
 
 func (m *mockApp) ModeEnabled(mode domain.Mode) bool {
@@ -70,11 +72,15 @@ func (m *mockApp) SetOverlayHiddenForScreenShare(hide bool) { m.hiddenForScreenS
 func (m *mockApp) ToggleOverlayHiddenForScreenShare() bool {
 	newState := !m.hiddenForScreenShare
 	m.hiddenForScreenShare = newState
+	m.screenShareCallback(newState)
 
 	return newState
 }
 
 func (m *mockApp) OnScreenShareStateChanged(callback func(bool)) uint64 {
+	m.screenShareCallback = callback
+	callback(m.hiddenForScreenShare)
+
 	return 0
 }
 func (m *mockApp) OffScreenShareStateChanged(id uint64) {}
@@ -83,12 +89,19 @@ func (m *mockApp) SetScrollInverted(inverted bool)      { m.scrollInverted = inv
 func (m *mockApp) ToggleScrollInvert() bool {
 	newState := !m.scrollInverted
 	m.scrollInverted = newState
+	m.scrollInvertCallback(newState)
 
 	return newState
 }
-func (m *mockApp) OnScrollInvertStateChanged(callback func(bool)) uint64 { return 0 }
-func (m *mockApp) OffScrollInvertStateChanged(id uint64)                 {}
-func (m *mockApp) Quit()                                                 {}
+
+func (m *mockApp) OnScrollInvertStateChanged(callback func(bool)) uint64 {
+	m.scrollInvertCallback = callback
+	callback(m.scrollInverted)
+
+	return 0
+}
+func (m *mockApp) OffScrollInvertStateChanged(id uint64) {}
+func (m *mockApp) Quit()                                 {}
 
 func (m *mockApp) activated() domain.Mode {
 	m.mu.Lock()
@@ -319,4 +332,53 @@ func TestComponent_OnReady_VimEntryActivatesVim(t *testing.T) {
 	eventually(t, "the Vim entry to activate vim mode", func() bool {
 		return app.activated() == domain.ModeVim
 	})
+}
+
+// TestComponent_Toggles_ShowTheirStateAsACheckmark pins that the screen share
+// and scroll invert items show their state as a checkmark, at startup and after
+// each click.
+func TestComponent_Toggles_ShowTheirStateAsACheckmark(t *testing.T) {
+	tests := []struct {
+		name  string
+		title string
+		app   *mockApp
+	}{
+		{
+			name:  "screen share starts hidden",
+			title: "Hide from Screen Share",
+			app:   &mockApp{hiddenForScreenShare: true},
+		},
+		{
+			name:  "scroll starts inverted",
+			title: "Invert Scroll",
+			app:   &mockApp{scrollInverted: true},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			tray := &portmocks.MockSystrayPort{}
+			component := systray.NewComponent(test.app, tray, nil, zaptest.NewLogger(t))
+
+			component.OnReady()
+			t.Cleanup(component.OnExit)
+
+			item := tray.FindItem(test.title)
+			if item == nil {
+				t.Fatalf("the menu has no %q item", test.title)
+			}
+
+			eventually(t, "the item to start checked", item.Checked)
+
+			item.Click()
+			eventually(
+				t,
+				"the first click to uncheck the item",
+				func() bool { return !item.Checked() },
+			)
+
+			item.Click()
+			eventually(t, "the second click to check the item", item.Checked)
+		})
+	}
 }
