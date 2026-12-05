@@ -239,6 +239,15 @@ func (a *App) registerAppWatcherCallbacks() {
 		a.handleAppActivation(bundleID)
 	})
 
+	// Each of these changes what is on screen without the focused app posting
+	// an accessibility notification Neru watches: a switch to another app,
+	// a UI agent such as Notification Center taking focus, a menu or panel
+	// opening or closing. Open hints scan again after them. NoteUIChange takes
+	// no handler lock, so calling it here on the main queue is safe.
+	a.appWatcher.OnUIChanged(a.modes.NoteUIChange)
+	a.appWatcher.OnFrontAppSwitch(func(_, _ string) { a.modes.NoteUIChange() })
+	a.appWatcher.OnMenuTrackingChanged(a.modes.NoteUIChange)
+
 	// Watch for display parameter changes (monitor unplug/plug, resolution changes)
 	a.appWatcher.OnScreenParametersChanged(func() {
 		a.HandleScreenParametersChange()
@@ -246,6 +255,7 @@ func (a *App) registerAppWatcherCallbacks() {
 
 	a.appWatcher.OnMissionControlActivated(func() {
 		a.events.Publish(event.Event{Name: event.MissionControlActivated})
+		a.modes.NoteUIChange()
 
 		cfg := a.configSnapshot()
 		if len(cfg.Hints.OnMissionControlActivated) > 0 && cfg.Hints.DetectMissionControl {
@@ -260,6 +270,7 @@ func (a *App) registerAppWatcherCallbacks() {
 
 	a.appWatcher.OnMissionControlDeactivated(func() {
 		a.events.Publish(event.Event{Name: event.MissionControlDeactivated})
+		a.modes.NoteUIChange()
 
 		cfg := a.configSnapshot()
 		if len(cfg.Hints.OnMissionControlDeactivated) > 0 && cfg.Hints.DetectMissionControl {

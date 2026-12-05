@@ -174,6 +174,10 @@ func (m *HintsMode) Backspace() {
 	}
 
 	handler.cycleHintIndex = -1
+
+	// A backspace that empties the label ends the typing, so a scan held for
+	// it can run now.
+	handler.resumeAutoRefreshIfIdle()
 }
 
 // HasAppHotkeyOverrides reports whether [[hints.app_configs]] binds any

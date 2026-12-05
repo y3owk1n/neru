@@ -478,6 +478,9 @@ func defaultHints() HintsConfig {
 		Segment: HintsSegmentConfig{
 			Targets: domain.SegmentTargetsWords,
 		},
+		AutoRefresh: HintsAutoRefresh{
+			Enabled: false,
+		},
 
 		IncludeMenubarHints:           false,
 		AdditionalMenubarHintsTargets: []string{},

@@ -76,6 +76,10 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 	// Detect refresh before validation so we can clean up on failure
 	isRefresh := h.appState.CurrentMode() == domain.ModeHints
 
+	// An activation that gets here replaces the hints on screen, so a label
+	// owed after a search confirm is no longer owed.
+	h.hintLabelSelectionPending = false
+
 	// Reset cycle index on refresh since the hint list is regenerated
 	if isRefresh {
 		h.cycleHintIndex = -1
@@ -238,6 +242,16 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 			zap.String("action", actionString),
 		)
 
+		// A failed automatic scan keeps the hints it had, and the next change
+		// tries again. The watch still moves to the focused app, so that app's
+		// next change can refresh the hints.
+		if h.autoRefreshScanning {
+			h.watchUIForHints()
+			h.startIndicatorPolling(domain.ModeHints)
+
+			return
+		}
+
 		h.abandonHintActivation(isRefresh)
 
 		return
@@ -257,6 +271,17 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 
 	if len(domainHints) == 0 {
 		h.logger.Warn("No hints generated for action", zap.String("action", actionString))
+
+		// An automatic scan that finds nothing, as on a page mid-load, keeps
+		// the session, and the next change fills it again. The watch still
+		// moves to the focused app, so that app's next change can refresh the
+		// hints.
+		if h.autoRefreshScanning {
+			h.publishEmptyHints()
+			h.watchUIForHints()
+
+			return
+		}
 
 		h.abandonHintActivation(isRefresh)
 
@@ -324,6 +349,9 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 			h.logger.Error("Failed to start hint search on activation", zap.Error(err))
 		}
 	}
+
+	// This runs on every activation, so the observer follows focus after a refresh.
+	h.watchUIForHints()
 
 	h.startIndicatorPolling(domain.ModeHints)
 }

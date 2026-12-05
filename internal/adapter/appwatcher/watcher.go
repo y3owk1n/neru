@@ -26,6 +26,9 @@ type Watcher struct {
 	screenChangeCallbacks  []func()
 	mcActivatedCallbacks   []func()
 	mcDeactivatedCallbacks []func()
+	frontSwitchCallbacks   []AppCallback
+	menuTrackingCallbacks  []func()
+	uiChangedCallbacks     []func()
 	logger                 *zap.Logger
 	mcDetection            bool
 }
@@ -131,6 +134,45 @@ func (w *Watcher) OnMissionControlDeactivated(callback func()) {
 	w.mcDeactivatedCallbacks = append(w.mcDeactivatedCallbacks, callback)
 }
 
+// OnFrontAppSwitch registers a callback for key focus moving to another
+// process, UI agents such as Notification Center included.
+func (w *Watcher) OnFrontAppSwitch(callback AppCallback) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.frontSwitchCallbacks = append(w.frontSwitchCallbacks, callback)
+}
+
+// OnMenuTrackingChanged registers a callback for a menu opening or closing
+// anywhere on the system.
+func (w *Watcher) OnMenuTrackingChanged(callback func()) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.menuTrackingCallbacks = append(w.menuTrackingCallbacks, callback)
+}
+
+// OnUIChanged registers a callback for a change in the watched application's
+// interface.
+func (w *Watcher) OnUIChanged(callback func()) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.uiChangedCallbacks = append(w.uiChangedCallbacks, callback)
+}
+
+// WatchFocusedAppUI starts reporting UI changes of the focused application,
+// or moves the watch to it. It returns derrors.CodeNotSupported where the
+// platform has no UI-change source.
+func (w *Watcher) WatchFocusedAppUI() error {
+	return platformWatchFocusedAppUI()
+}
+
+// StopWatchingUI stops reporting UI changes.
+func (w *Watcher) StopWatchingUI() {
+	platformStopWatchingUI()
+}
+
 // HandleLaunch processes application launch events from the platform layer.
 // It dispatches the event to all registered launch callbacks.
 func (w *Watcher) HandleLaunch(appName, bundleID string) {
@@ -176,6 +218,35 @@ func (w *Watcher) HandleMissionControlActivated() {
 func (w *Watcher) HandleMissionControlDeactivated() {
 	w.dispatchMCEvent("Mission Control deactivated",
 		func(w *Watcher) []func() { return w.mcDeactivatedCallbacks })
+}
+
+// HandleFrontAppSwitch processes front-application switch events from the
+// platform layer.
+func (w *Watcher) HandleFrontAppSwitch(appName, bundleID string) {
+	w.dispatchAppEvent("Front application switched", appName, bundleID,
+		func(w *Watcher) []AppCallback { return w.frontSwitchCallbacks })
+}
+
+// HandleMenuTrackingChanged processes menu tracking events from the platform
+// layer.
+func (w *Watcher) HandleMenuTrackingChanged() {
+	w.dispatchVoidEvent("Menu tracking changed",
+		func(w *Watcher) []func() { return w.menuTrackingCallbacks })
+}
+
+// HandleUIChanged processes a UI change of the watched application from the
+// platform layer. It runs on the platform's observer thread, so its callbacks
+// must not block. notification is the accessibility notification's name, for
+// the debug log.
+func (w *Watcher) HandleUIChanged(notification string) {
+	w.logger.Debug("Watched application UI changed", zap.String("notification", notification))
+
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+
+	for _, callback := range w.uiChangedCallbacks {
+		callback()
+	}
 }
 
 func (w *Watcher) dispatchAppEvent(

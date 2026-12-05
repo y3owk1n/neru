@@ -37,7 +37,10 @@ func DarwinCapabilities() PlatformCapabilities {
 		KeyboardEventTap: supportedCapability(
 			"keyboard event tap available via Quartz event taps",
 		),
-		AppWatcher: supportedCapability("focused-app watcher available via NSWorkspace"),
+		AppWatcher: supportedCapability(
+			"focused-app watcher available via NSWorkspace, with front-app switches, " +
+				"menu tracking and the focused app's accessibility changes",
+		),
 		DarkModeDetection: supportedCapability(
 			"system dark mode detection available via Cocoa appearance APIs",
 		),

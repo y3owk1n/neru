@@ -285,6 +285,20 @@ type handlerState struct {
 	// selectPublished is set when a select event is published, so
 	// trackSelection does not report the same step twice.
 	selectPublished bool
+
+	// While hints are open with hints.auto_refresh on, uiWatcher reports the
+	// focused app's UI changes, and autoRefresh turns them into scans. Its
+	// locking rules are on its type. autoRefreshScanning is set while the
+	// automatic scan runs, so the activation keeps the session on an empty or
+	// failed scan.
+	uiWatcher           uiWatcher
+	autoRefresh         *hintAutoRefresh
+	autoRefreshScanning bool
+
+	// hintLabelSelectionPending is set when a search confirm matches several
+	// hints and the user still has to type a label. Auto-refresh treats it as
+	// typing. The next activation and the hints cleanup clear it.
+	hintLabelSelectionPending bool
 }
 
 // HandlerDeps collects everything NewHandler needs.
@@ -347,6 +361,10 @@ type HandlerDeps struct {
 
 	// Events receives every mode entered and exited. Nil publishes nothing.
 	Events *event.Bus
+
+	// UIWatcher reports the focused app's UI changes while hints are open.
+	// Nil turns hints auto-refresh off.
+	UIWatcher uiWatcher
 }
 
 // NewHandler creates a mode handler from deps.
@@ -405,12 +423,16 @@ func NewHandler(deps HandlerDeps) *Handler {
 		motion:                 deps.Motion,
 		system:                 deps.System,
 		events:                 deps.Events,
+		uiWatcher:              deps.UIWatcher,
+		autoRefresh:            &hintAutoRefresh{},
 		publishedMode:          domain.ModeString(domain.ModeIdle),
 		focusedApp:             &focusedAppCell{},
 		cycleHintIndex:         -1,
 	}
 
 	fillIndicatorServices(&handler.handlerState, logger)
+
+	handler.autoRefresh.fire = handler.fireHintRefresh
 
 	handler.modes = newModes(&handler.handlerState)
 

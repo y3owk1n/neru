@@ -19,9 +19,14 @@ func newHandlerWithState(initial handlerState) *Handler {
 		initial.focusedApp = &focusedAppCell{}
 	}
 
+	if initial.autoRefresh == nil {
+		initial.autoRefresh = &hintAutoRefresh{}
+	}
+
 	handler := new(Handler)
 	initial.outer = handler
 	handler.handlerState = initial
+	handler.autoRefresh.fire = handler.fireHintRefresh
 
 	fillIndicatorServices(&handler.handlerState, zap.NewNop())
 

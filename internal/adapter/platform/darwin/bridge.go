@@ -207,6 +207,27 @@ func handleAppDeactivate(appName *C.char, bundleID *C.char) {
 	)
 }
 
+//export handleFrontAppSwitched
+func handleFrontAppSwitched(appName *C.char, bundleID *C.char) {
+	dispatchAppWatcherAppEvent(
+		"handleFrontAppSwitched",
+		"Forwarding front app switch event",
+		appName,
+		bundleID,
+		func(w AppWatcherInterface, name, id string) { w.HandleFrontAppSwitch(name, id) },
+	)
+}
+
+//export handleMenuTrackingChanged
+func handleMenuTrackingChanged() {
+	dispatchAppWatcherVoidEvent(
+		"handleMenuTrackingChanged",
+		"Forwarding menu tracking change event",
+		true,
+		func(w AppWatcherInterface) { w.HandleMenuTrackingChanged() },
+	)
+}
+
 //export handleScreenParametersChanged
 func handleScreenParametersChanged() {
 	dispatchAppWatcherVoidEvent(
@@ -283,6 +304,21 @@ func HandleAppDeactivate(appName, bundleID string) {
 	defer C.free(unsafe.Pointer(cBundle))
 
 	handleAppDeactivate(cName, cBundle)
+}
+
+// HandleFrontAppSwitched simulates a front-application switch for testing.
+func HandleFrontAppSwitched(appName, bundleID string) {
+	cName := C.CString(appName)
+	cBundle := C.CString(bundleID)
+	defer C.free(unsafe.Pointer(cName))
+	defer C.free(unsafe.Pointer(cBundle))
+
+	handleFrontAppSwitched(cName, cBundle)
+}
+
+// HandleMenuTrackingChanged simulates a menu tracking change for testing.
+func HandleMenuTrackingChanged() {
+	handleMenuTrackingChanged()
 }
 
 // HandleScreenParametersChanged simulates a screen parameters changed event for testing.

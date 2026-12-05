@@ -131,6 +131,13 @@ can report as unknown or pending. Never run it on the calling thread instead,
 since the work is main-thread-only. `NeruSetReferenceKeyboardLayout` and
 `NeruCopyKeyboardLayouts` in `keymap_darwin.m` do this with a 500ms bound.
 
+Work that makes accessibility calls to another application goes on a serial
+queue of its own when the caller may hold a lock. The other application answers
+on its own main thread and can take a messaging timeout per call, so a caller
+that waited would stall until that application answered. `axobserver_darwin.m`
+queues every watch and unwatch this way. Because the queue is serial, each
+watch runs before the unwatch queued after it.
+
 Never `dispatch_sync` onto the main queue from the main thread, because
 libdispatch traps it. The alert and overlay bridges still `dispatch_sync` for
 work the caller has to wait out, such as a modal alert.

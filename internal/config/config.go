@@ -573,6 +573,7 @@ type HintsConfig struct {
 	Vision            HintsVisionConfig   `json:"vision"            toml:"vision"`
 	Contour           HintsContourConfig  `json:"contour"           toml:"contour"`
 	Segment           HintsSegmentConfig  `json:"segment"           toml:"segment"`
+	AutoRefresh       HintsAutoRefresh    `json:"autoRefresh"       toml:"auto_refresh"`
 
 	IncludeMenubarHints           bool                `json:"includeMenubarHints"           toml:"include_menubar_hints"`
 	AdditionalMenubarHintsTargets []string            `json:"additionalMenubarHintsTargets" toml:"additional_menubar_hints_targets"`
@@ -597,6 +598,13 @@ type HintsConfig struct {
 	SelectWith map[string]StringOrStringArray `json:"selectWith" toml:"select_with"`
 
 	Hotkeys map[string]StringOrStringArray `json:"hotkeys" toml:"-"`
+}
+
+// HintsAutoRefresh defines settings for hints auto-refresh. While hints are
+// open and Enabled is set, Neru watches the focused application's
+// accessibility notifications and scans again after the UI changes.
+type HintsAutoRefresh struct {
+	Enabled bool `json:"enabled" toml:"enabled"`
 }
 
 // GridUI defines the visual/appearance settings for grid mode.
