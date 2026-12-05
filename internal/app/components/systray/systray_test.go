@@ -41,8 +41,15 @@ func (m *mockApp) SetEnabled(enabled bool) {
 		m.enabledCallback(enabled)
 	}
 }
-func (m *mockApp) ActivateMode(mode domain.Mode) { m.activatedMode = mode }
-func (m *mockApp) GetConfigPath() string         { return m.configPath }
+
+func (m *mockApp) ActivateMode(mode domain.Mode) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.activatedMode = mode
+}
+
+func (m *mockApp) GetConfigPath() string { return m.configPath }
 func (m *mockApp) ReloadConfig(ctx context.Context, configPath string) error {
 	m.reloadCalled = true
 
@@ -82,6 +89,13 @@ func (m *mockApp) ToggleScrollInvert() bool {
 func (m *mockApp) OnScrollInvertStateChanged(callback func(bool)) uint64 { return 0 }
 func (m *mockApp) OffScrollInvertStateChanged(id uint64)                 {}
 func (m *mockApp) Quit()                                                 {}
+
+func (m *mockApp) activated() domain.Mode {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return m.activatedMode
+}
 
 func (m *mockApp) setModeDisabled(mode domain.Mode, disabled bool) {
 	m.mu.Lock()
@@ -288,4 +302,21 @@ func TestComponent_OnEnabledStateChanged_GreysOutModesWhilePaused(t *testing.T) 
 
 	app.SetEnabled(false)
 	eventually(t, "Activate Modes to be greyed out on pause", modes.Disabled)
+}
+
+// TestComponent_OnReady_VimEntryActivatesVim pins that clicking the tray's Vim
+// entry activates vim mode.
+func TestComponent_OnReady_VimEntryActivatesVim(t *testing.T) {
+	app := &mockApp{isEnabled: true}
+	tray := &portmocks.MockSystrayPort{}
+	component := systray.NewComponent(app, tray, nil, zaptest.NewLogger(t))
+
+	component.OnReady()
+	t.Cleanup(component.OnExit)
+
+	modeChild(t, tray, "Vim").Click()
+
+	eventually(t, "the Vim entry to activate vim mode", func() bool {
+		return app.activated() == domain.ModeVim
+	})
 }

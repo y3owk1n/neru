@@ -66,6 +66,7 @@ type Component struct {
 	mGrid               ports.SystrayMenuItem
 	mRecursiveGrid      ports.SystrayMenuItem
 	mBisect             ports.SystrayMenuItem
+	mVim                ports.SystrayMenuItem
 	modeItems           []modeItem
 	mConfig             ports.SystrayMenuItem
 	mReloadConfig       ports.SystrayMenuItem
@@ -181,6 +182,7 @@ func (c *Component) OnReady() {
 	c.mGrid = c.addModeItem(domain.ModeGrid, "Grid")
 	c.mRecursiveGrid = c.addModeItem(domain.ModeRecursiveGrid, "Recursive Grid")
 	c.mBisect = c.addModeItem(domain.ModeBisect, "Bisect")
+	c.mVim = c.addModeItem(domain.ModeVim, "Vim")
 	c.updateModeItems()
 
 	c.tray.AddSeparator()
@@ -320,6 +322,8 @@ func (c *Component) handleEvents() {
 			c.app.ActivateMode(domain.ModeRecursiveGrid)
 		case <-c.mBisect.Clicked():
 			c.app.ActivateMode(domain.ModeBisect)
+		case <-c.mVim.Clicked():
+			c.app.ActivateMode(domain.ModeVim)
 		case <-c.mReloadConfig.Clicked():
 			c.handleReloadConfig()
 		case <-c.mOpenConfig.Clicked():
