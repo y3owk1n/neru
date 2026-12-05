@@ -546,6 +546,28 @@ const (
 	iunknownRelease       = 2
 )
 
+// comCall invokes the COM method at vtable slot index on this and returns its
+// HRESULT.
+//
+// The out-parameter addresses in args are uintptrs, which the runtime does
+// not track. If the stack grows before SyscallN runs, the caller's variables
+// move and COM writes into the old frame. //go:uintptrescapes moves them to
+// the heap and keeps them alive for the call, as it does for syscall.Proc.Call.
+//
+//go:uintptrescapes
+func comCall(this unsafe.Pointer, index int, args ...uintptr) uintptr {
+	vtbl := *(*unsafe.Pointer)(this)
+	method := *(*uintptr)(unsafe.Add(vtbl, uintptr(index)*unsafe.Sizeof(uintptr(0))))
+
+	full := make([]uintptr, 0, len(args)+1)
+	full = append(full, uintptr(this))
+	full = append(full, args...)
+
+	ret, _, _ := syscall.SyscallN(method, full...)
+
+	return ret
+}
+
 // accessibleRole returns the MSAA role of the event's object, or -1 when the
 // object cannot be read. get_accRole takes the child VARIANT by value, which
 // amd64 and arm64 pass as the address of a copy the callee may write to,
@@ -573,7 +595,7 @@ func accessibleRole(event uiEvent) int32 {
 	}
 
 	defer func() {
-		winrtCall(acc, iunknownRelease)
+		comCall(acc, iunknownRelease)
 
 		discardCall(procVariantClear.Call(uintptr(unsafe.Pointer(child))))
 		discardCall(procVariantClear.Call(uintptr(unsafe.Pointer(role))))
@@ -581,7 +603,7 @@ func accessibleRole(event uiEvent) int32 {
 
 	childCopy := *child
 
-	result = winrtCall(
+	result = comCall(
 		acc,
 		iaccessibleGetAccRole,
 		uintptr(unsafe.Pointer(&childCopy)),
