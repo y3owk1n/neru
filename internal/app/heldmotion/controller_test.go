@@ -56,10 +56,31 @@ func newController(t *testing.T, rec *recorder) *heldmotion.Controller {
 func newControllerWithRamp(t *testing.T, rec *recorder, ramp motion.Ramp) *heldmotion.Controller {
 	t.Helper()
 
+	return newGatedController(t, rec, ramp, nil)
+}
+
+// newGatedController is newControllerWithRamp with a loop that waits for gate
+// to close before its first tick. The loop reads the cursor position before it
+// starts ticking, and that read blocks until gate closes. A nil gate never
+// blocks.
+func newGatedController(
+	t *testing.T,
+	rec *recorder,
+	ramp motion.Ramp,
+	gate <-chan struct{},
+) *heldmotion.Controller {
+	t.Helper()
+
 	start := image.Point{X: 100, Y: 100}
 	system := &mocks.MockSystemPort{
-		CursorPositionFunc: func(context.Context) (image.Point, error) { return start, nil },
-		ScreensFunc:        func(context.Context) ([]ports.Screen, error) { return nil, nil },
+		CursorPositionFunc: func(context.Context) (image.Point, error) {
+			if gate != nil {
+				<-gate
+			}
+
+			return start, nil
+		},
+		ScreensFunc: func(context.Context) ([]ports.Screen, error) { return nil, nil },
 		ScreenBoundsFunc: func(context.Context) (image.Rectangle, error) {
 			return image.Rect(0, 0, 1000, 1000), nil
 		},
@@ -276,17 +297,26 @@ func TestGroup_Release_DiagonalTapStillTravelsOneStepPerKey(t *testing.T) {
 	}
 }
 
+// TestGroup_Press_TwoKeysGlideDiagonallyUntilReleased keeps the loop from
+// ticking until both keys are pressed and releases both keys under one lock,
+// so no tick moves one axis alone and the diagonal comes out exact.
 func TestGroup_Press_TwoKeysGlideDiagonallyUntilReleased(t *testing.T) {
 	rec := &recorder{}
-	keys := newController(t, rec).Group("test")
+	gate := make(chan struct{})
+	keys := newGatedController(
+		t,
+		rec,
+		motion.Ramp{Interval: 10 * time.Millisecond, Multiplier: 1},
+		gate,
+	).Group("test")
 
 	keys.Press("l", motion.Direction{X: 1}, 10)
 	keys.Press("j", motion.Direction{Y: 1}, 10)
+	close(gate)
 
 	time.Sleep(100 * time.Millisecond)
 
-	keys.Release("l")
-	keys.Release("j")
+	keys.ReleaseAll()
 
 	last, count := waitQuiet(t, rec)
 	if count == 0 {
