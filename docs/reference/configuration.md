@@ -854,11 +854,12 @@ keeps hints open.
 
 | Option                 | Type | Default | Description                                                         |
 | ---------------------- | ---- | ------- | ------------------------------------------------------------------- |
-| `enabled`              | bool | `true`  | Scan again while hints are open when the app's UI changes           |
+| `enabled`              | bool | `false` | Scan again while hints are open when the app's UI changes           |
 | `min_refresh_delay_ms` | int  | `150`   | How long the UI must stay quiet after a change before the scan runs |
 
 ```toml
 [hints.auto_refresh]
+enabled = true
 min_refresh_delay_ms = 300
 ```
 

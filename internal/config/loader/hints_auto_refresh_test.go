@@ -34,9 +34,9 @@ func TestLoadWithValidation_ReadsTheHintsAutoRefreshSection(t *testing.T) {
 		wantEnabled bool
 		wantDelayMs int
 	}{
-		{"defaults", "", true, 150},
-		{"delay set", "[hints.auto_refresh]\nmin_refresh_delay_ms = 300\n", true, 300},
-		{"switched off", "[hints.auto_refresh]\nenabled = false\n", false, 150},
+		{"defaults", "", false, 150},
+		{"delay set", "[hints.auto_refresh]\nmin_refresh_delay_ms = 300\n", false, 300},
+		{"switched on", "[hints.auto_refresh]\nenabled = true\n", true, 150},
 	}
 
 	for _, testCase := range tests {

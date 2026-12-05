@@ -482,7 +482,7 @@ func defaultHints() HintsConfig {
 			Targets: domain.SegmentTargetsWords,
 		},
 		AutoRefresh: HintsAutoRefresh{
-			Enabled:           true,
+			Enabled:           false,
 			MinRefreshDelayMs: DefaultHintAutoRefreshDelayMs,
 		},
 
