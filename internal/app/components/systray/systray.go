@@ -116,48 +116,16 @@ func NewComponent(
 		scrollInvertUpdateSignal: make(chan struct{}, 1),
 	}
 
-	// Register callback immediately for enabled state changes
-	component.enabledStateSubscriptionID = app.OnEnabledStateChanged(func(enabled bool) {
-		if component.chanClosed.Load() {
-			return
-		}
-
-		component.latestState.Store(enabled)
-
-		select {
-		case component.stateUpdateSignal <- struct{}{}:
-		default:
-			// Signal already pending, state will be read when processed
-		}
-	})
-
-	component.screenShareStateSubscriptionID = app.OnScreenShareStateChanged(func(hidden bool) {
-		if component.chanClosed.Load() {
-			return
-		}
-
-		component.latestScreenShareState.Store(hidden)
-
-		select {
-		case component.screenShareUpdateSignal <- struct{}{}:
-		default:
-			// Signal already pending, state will be read when processed
-		}
-	})
-
-	component.scrollInvertStateSubscriptionID = app.OnScrollInvertStateChanged(func(inverted bool) {
-		if component.chanClosed.Load() {
-			return
-		}
-
-		component.latestScrollInvertState.Store(inverted)
-
-		select {
-		case component.scrollInvertUpdateSignal <- struct{}{}:
-		default:
-			// Signal already pending, state will be read when processed
-		}
-	})
+	component.enabledStateSubscriptionID = app.OnEnabledStateChanged(
+		component.signalState(&component.latestState, component.stateUpdateSignal))
+	component.screenShareStateSubscriptionID = app.OnScreenShareStateChanged(
+		component.signalState(&component.latestScreenShareState, component.screenShareUpdateSignal))
+	component.scrollInvertStateSubscriptionID = app.OnScrollInvertStateChanged(
+		component.signalState(
+			&component.latestScrollInvertState,
+			component.scrollInvertUpdateSignal,
+		),
+	)
 
 	return component
 }
@@ -231,28 +199,38 @@ func (c *Component) OnExit() {
 	c.app.OffScrollInvertStateChanged(c.scrollInvertStateSubscriptionID)
 }
 
-// Close cleans up systray component resources.
-// This is used during initialization failure cleanup.
+// Close tears down the component the same way OnExit does. Startup calls it
+// when initialization fails.
 func (c *Component) Close() {
-	// Order matters: chanClosed guard protects callback from sending during cleanup
-	c.chanClosed.Store(true) // Prevent callback from sending to channel
-	c.cancel()               // Signal event goroutine to stop
-	c.app.OffEnabledStateChanged(c.enabledStateSubscriptionID)
-	c.app.OffScreenShareStateChanged(c.screenShareStateSubscriptionID)
-	c.app.OffScrollInvertStateChanged(c.scrollInvertStateSubscriptionID)
+	c.OnExit()
 }
 
 // ConfigChanged tells the menu loop to update the mode items for a newly
 // applied configuration.
 func (c *Component) ConfigChanged() {
+	c.wake(c.configChangedSignal)
+}
+
+// signalState returns a state callback that records each value in latest and
+// wakes the menu loop through signal.
+func (c *Component) signalState(latest *atomic.Bool, signal chan struct{}) func(bool) {
+	return func(value bool) {
+		latest.Store(value)
+		c.wake(signal)
+	}
+}
+
+// wake signals the menu loop without blocking. Once the component is closed it
+// does nothing.
+func (c *Component) wake(signal chan struct{}) {
 	if c.chanClosed.Load() {
 		return
 	}
 
 	select {
-	case c.configChangedSignal <- struct{}{}:
+	case signal <- struct{}{}:
 	default:
-		// Signal already pending, the config will be read when processed
+		// A signal is already pending, and the loop reads the latest state when it handles it
 	}
 }
 
@@ -330,59 +308,20 @@ func (c *Component) handleEvents() {
 		case <-c.mOpenConfig.Clicked():
 			go c.handleOpenConfig()
 		case <-c.mSourceCode.Clicked():
-			go func() {
-				err := platform.OpenExternal(c.ctx, "https://github.com/y3owk1n/neru")
-				if err != nil {
-					c.logger.Error("Failed to open repository", zap.Error(err))
-				}
-			}()
+			c.openLink("repository", "https://github.com/y3owk1n/neru")
 		case <-c.mDocsConfig.Clicked():
-			go func() {
-				err := platform.OpenExternal(
-					c.ctx,
-					buildinfo.DocsURL("docs/reference/configuration.md", buildinfo.Version),
-				)
-				if err != nil {
-					c.logger.Error("Failed to open configuration docs", zap.Error(err))
-				}
-			}()
+			c.openLink("configuration_docs",
+				buildinfo.DocsURL("docs/reference/configuration.md", buildinfo.Version))
 		case <-c.mDocsCLI.Clicked():
-			go func() {
-				err := platform.OpenExternal(
-					c.ctx,
-					buildinfo.DocsURL("docs/reference/cli.md", buildinfo.Version),
-				)
-				if err != nil {
-					c.logger.Error("Failed to open CLI docs", zap.Error(err))
-				}
-			}()
+			c.openLink("cli_docs", buildinfo.DocsURL("docs/reference/cli.md", buildinfo.Version))
 		case <-c.mFeatureRequest.Clicked():
-			go func() {
-				err := platform.OpenExternal(
-					c.ctx,
-					"https://github.com/y3owk1n/neru/issues/new?template=feature_request.yml",
-				)
-				if err != nil {
-					c.logger.Error("Failed to open feature request", zap.Error(err))
-				}
-			}()
+			c.openLink("feature_request",
+				"https://github.com/y3owk1n/neru/issues/new?template=feature_request.yml")
 		case <-c.mReportBug.Clicked():
-			go func() {
-				err := platform.OpenExternal(
-					c.ctx,
-					"https://github.com/y3owk1n/neru/issues/new?template=bug_report.yml",
-				)
-				if err != nil {
-					c.logger.Error("Failed to open bug report", zap.Error(err))
-				}
-			}()
+			c.openLink("bug_report",
+				"https://github.com/y3owk1n/neru/issues/new?template=bug_report.yml")
 		case <-c.mDiscuss.Clicked():
-			go func() {
-				err := platform.OpenExternal(c.ctx, "https://github.com/y3owk1n/neru/discussions")
-				if err != nil {
-					c.logger.Error("Failed to open community discussion", zap.Error(err))
-				}
-			}()
+			c.openLink("discussions", "https://github.com/y3owk1n/neru/discussions")
 		case <-c.mToggleScreenShare.Clicked():
 			c.handleToggleScreenShare()
 		case <-c.mToggleScrollInvert.Clicked():
@@ -442,6 +381,17 @@ func (c *Component) notify(message string) {
 func (c *Component) handleToggleEnable() {
 	// Atomically toggle the enabled state. The callback updates the menu items.
 	c.app.ToggleEnabled()
+}
+
+// openLink opens url in the default browser on its own goroutine, so the menu
+// loop does not wait for it. name identifies the link in the failure log.
+func (c *Component) openLink(name, url string) {
+	go func() {
+		err := platform.OpenExternal(c.ctx, url)
+		if err != nil {
+			c.logger.Error("Failed to open link", zap.String("link", name), zap.Error(err))
+		}
+	}()
 }
 
 // handleOpenConfig opens the configuration file in the default editor.
