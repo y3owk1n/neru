@@ -58,11 +58,12 @@ func scanCount(sim *simHarness) int {
 	return len(sim.ax.scanFilters())
 }
 
-// buttonRow builds count fixture buttons side by side.
-func buttonRow(t *testing.T, count int) []*element.Element {
+// buttonRow builds 40 fixture buttons in two rows, enough that some labels run
+// two keys and a prefix can be typed.
+func buttonRow(t *testing.T) []*element.Element {
 	t.Helper()
 
-	elements := make([]*element.Element, count)
+	elements := make([]*element.Element, 40)
 	for i := range elements {
 		x := 20 + (i%20)*90
 		y := 100 + (i/20)*60
@@ -217,7 +218,7 @@ func TestSimulation_HintsAutoRefreshCollapsesABurstIntoOneScan(t *testing.T) {
 // refresh would replace the hints under a half-typed label, so a change that
 // arrives then waits. The typed prefix stays, and no scan runs.
 func TestSimulation_HintsAutoRefreshHoldsWhileALabelIsTyped(t *testing.T) {
-	sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), buttonRow(t, 40))
+	sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), buttonRow(t))
 	prefix := typeLabelPrefix(t, sim)
 
 	scans := scanCount(sim)
@@ -250,7 +251,7 @@ func TestSimulation_HintsAutoRefreshRunsAHeldScanOnceTheLabelIsGone(t *testing.T
 
 	for _, abandon := range abandons {
 		t.Run(abandon.name, func(t *testing.T) {
-			sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), buttonRow(t, 40))
+			sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), buttonRow(t))
 			typeLabelPrefix(t, sim)
 
 			scans := scanCount(sim)
@@ -345,15 +346,12 @@ func TestSimulation_HintsAutoRefreshStopsWhenAReloadTurnsItOff(t *testing.T) {
 }
 
 // TestSimulation_HintsAutoRefreshOffNeverWatches covers the option switched
-// off. Hints open without the observer, and a change scans nothing.
+// off. A whole session, from opening hints through a typed and erased label to
+// leaving, never calls the watcher, and a change scans nothing.
 func TestSimulation_HintsAutoRefreshOffNeverWatches(t *testing.T) {
 	cfg := autoRefreshConfig("hints")
 	cfg.Hints.AutoRefresh.Enabled = false
-	sim := openAutoRefreshHints(t, cfg, threeButtons(t))
-
-	if sim.watcher.WatchingUI() {
-		t.Fatal("the observer watched with auto_refresh off")
-	}
+	sim := openAutoRefreshHints(t, cfg, buttonRow(t))
 
 	scans := scanCount(sim)
 
@@ -362,6 +360,16 @@ func TestSimulation_HintsAutoRefreshOffNeverWatches(t *testing.T) {
 
 	if got := scanCount(sim); got != scans {
 		t.Fatalf("a change with auto_refresh off ran %d scans", got-scans)
+	}
+
+	typeLabelPrefix(t, sim)
+	sim.press("Backspace")
+	sim.press("Escape")
+	sim.waitMode(domain.ModeIdle)
+
+	if watches, stops := sim.watcher.UIWatchCalls(), sim.watcher.UIStopCalls(); watches+stops != 0 {
+		t.Fatalf("a session with auto_refresh off called the watcher %d times to watch "+
+			"and %d times to stop, want none", watches, stops)
 	}
 }
 
@@ -545,7 +553,7 @@ func TestSimulation_HintsAutoRefreshTreatsAScrollAsAnyOtherChange(t *testing.T) 
 	})
 
 	t.Run("a label typed", func(t *testing.T) {
-		sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), buttonRow(t, 40))
+		sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), buttonRow(t))
 		prefix := typeLabelPrefix(t, sim)
 
 		scans := scanCount(sim)

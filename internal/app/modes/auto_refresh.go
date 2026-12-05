@@ -89,13 +89,17 @@ func (ar *hintAutoRefresh) isArmed() bool {
 	return ar.armed
 }
 
-// disarm stops accepting changes and clears every pending scan.
-func (ar *hintAutoRefresh) disarm() {
+// disarm stops accepting changes and clears every pending scan. It reports
+// whether it was armed.
+func (ar *hintAutoRefresh) disarm() bool {
 	ar.mu.Lock()
 	defer ar.mu.Unlock()
 
+	wasArmed := ar.armed
 	ar.armed = false
 	ar.stopAllLocked()
+
+	return wasArmed
 }
 
 // stopAll cancels any pending timer and clears the burst and settle state, and
@@ -394,29 +398,32 @@ func (h *handlerState) watchUIForHints() {
 			h.logger.Warn("Failed to watch the focused application's UI", zap.Error(watchErr))
 		}
 
-		h.autoRefresh.disarm()
+		// A watch an earlier activation took may still run, so stop it too.
+		h.stopWatchingUI()
 	}
 }
 
 // stopWatchingUI stops the observer and drops every pending refresh. It runs
 // when hints close, which every reload does first, and when an activation
 // finds auto_refresh off. The disarm comes first, so a change already on its
-// way is ignored. Caller must hold h.mu.
+// way is ignored. Only an armed session has a watch to stop, so with
+// auto_refresh off the watcher is never called. Caller must hold h.mu.
 func (h *handlerState) stopWatchingUI() {
-	h.autoRefresh.disarm()
-
-	if h.uiWatcher != nil {
+	if h.autoRefresh.disarm() {
 		h.uiWatcher.StopWatchingUI()
 	}
 }
 
 // resumeAutoRefreshIfIdle lets a scan held for typing run once nothing is
 // typed any more, as when a backspace empties the label or a key that matches
-// nothing clears it. Caller must hold h.mu.
+// nothing clears it. It runs on hint keys, so with auto_refresh off it
+// returns before reading anything else. Caller must hold h.mu.
 func (h *handlerState) resumeAutoRefreshIfIdle() {
-	if !h.isMidTyping() {
-		h.autoRefresh.resumeHeld()
+	if !h.autoRefreshEnabled() || h.isMidTyping() {
+		return
 	}
+
+	h.autoRefresh.resumeHeld()
 }
 
 // isMidTyping reports whether the user has started a selection a refresh would
