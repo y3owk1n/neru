@@ -197,12 +197,12 @@ func (c *Component) OnReady() {
 
 	c.tray.AddSeparator()
 
-	c.mToggleScreenShare = c.tray.AddMenuItem("Screen Share: Visible")
+	c.mToggleScreenShare = c.tray.AddMenuItem("Hide from Screen Share")
 	if !config.HidesFromScreenShareHere() {
 		c.mToggleScreenShare.Hide()
 	}
 
-	c.mToggleScrollInvert = c.tray.AddMenuItem("Scroll Invert: Off")
+	c.mToggleScrollInvert = c.tray.AddMenuItem("Invert Scroll")
 
 	c.tray.AddSeparator()
 
@@ -479,12 +479,12 @@ func (c *Component) handleToggleScreenShare() {
 	c.notify("Screen share visibility: " + status)
 }
 
-// updateScreenShareMenuItem updates the screen share menu item text based on state.
+// updateScreenShareMenuItem checks the screen share item while the overlay is hidden.
 func (c *Component) updateScreenShareMenuItem(hidden bool) {
 	if hidden {
-		c.mToggleScreenShare.SetTitle("Screen Share: Hidden")
+		c.mToggleScreenShare.Check()
 	} else {
-		c.mToggleScreenShare.SetTitle("Screen Share: Visible")
+		c.mToggleScreenShare.Uncheck()
 	}
 }
 
@@ -501,11 +501,11 @@ func (c *Component) handleToggleScrollInvert() {
 	c.notify("Scroll invert: " + status)
 }
 
-// updateScrollInvertMenuItem updates the scroll invert menu item text based on state.
+// updateScrollInvertMenuItem checks the scroll invert item while scrolling is inverted.
 func (c *Component) updateScrollInvertMenuItem(inverted bool) {
 	if inverted {
-		c.mToggleScrollInvert.SetTitle("Scroll Invert: On")
+		c.mToggleScrollInvert.Check()
 	} else {
-		c.mToggleScrollInvert.SetTitle("Scroll Invert: Off")
+		c.mToggleScrollInvert.Uncheck()
 	}
 }
