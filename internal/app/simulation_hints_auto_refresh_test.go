@@ -644,3 +644,36 @@ func TestSimulation_HintsAutoRefreshKeepsAChangeThatArrivesDuringARecheck(t *tes
 			"the scan, its recheck, the change's scan and its recheck", got)
 	}
 }
+
+// TestSimulation_HintsAutoRefreshResumesAfterASearchIsCanceled covers a
+// search confirm that matches several hints in a session with --action, so a
+// label is owed, followed by a second search that is canceled. The cancel puts
+// every hint back, so no label is owed any more and a change scans again.
+func TestSimulation_HintsAutoRefreshResumesAfterASearchIsCanceled(t *testing.T) {
+	sim := openAutoRefreshHints(t, autoRefreshConfig("hints --action left_click"), threeButtons(t))
+
+	sim.press("/")
+	sim.waitFor("search input asked for", func() bool {
+		return sim.overlay.searchInputAskCount() > 0
+	})
+	sim.press("s")
+	sim.waitFor("hints narrowed to two matches", func() bool {
+		return len(sim.overlay.lastHintLabels()) == 2
+	})
+	sim.press("Return")
+
+	asks := sim.overlay.searchInputAskCount()
+	sim.press("/")
+	sim.waitFor("search input asked for again", func() bool {
+		return sim.overlay.searchInputAskCount() > asks
+	})
+	sim.press("Escape")
+	sim.waitFor("every hint back", func() bool {
+		return len(sim.overlay.lastHintLabels()) == 3
+	})
+
+	scans := scanCount(sim)
+
+	sim.watcher.EmitUIChanged()
+	sim.waitFor("the automatic scan", func() bool { return scanCount(sim) > scans })
+}

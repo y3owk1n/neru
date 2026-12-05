@@ -570,6 +570,10 @@ func (h *handlerState) cancelHintSearch() {
 	h.hideHintSearchInput()
 	h.cycleHintIndex = -1
 
+	// Every hint is back on screen, so a label owed after an earlier search
+	// confirm is no longer owed.
+	h.hintLabelSelectionPending = false
+
 	// Typing ended, so a refresh held during the query can run.
 	h.autoRefresh.resumeHeld()
 }
