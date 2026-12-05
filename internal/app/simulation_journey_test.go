@@ -1800,12 +1800,12 @@ func TestSimulation_DisabledModeBindingSkipped(t *testing.T) {
 		return sim.hotkeys.callbackFor(keyvocab.CanonicalHotkeyForPlatform(hintsHotkey)) != nil
 	})
 
-	if sim.app.GridEnabled() {
-		t.Fatal("GridEnabled() must report false when disabled in config")
+	if sim.app.ModeEnabled(domain.ModeGrid) {
+		t.Fatal("ModeEnabled(grid) must report false when disabled in config")
 	}
 
-	if !sim.app.HintsEnabled() {
-		t.Fatal("HintsEnabled() must report true by default")
+	if !sim.app.ModeEnabled(domain.ModeHints) {
+		t.Fatal("ModeEnabled(hints) must report true by default")
 	}
 
 	gridChord := keyvocab.CanonicalHotkeyForPlatform(gridHotkey)

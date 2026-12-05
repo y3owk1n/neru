@@ -3,7 +3,9 @@ package systray_test
 import (
 	"bytes"
 	"context"
+	"sync"
 	"testing"
+	"time"
 
 	"go.uber.org/zap/zaptest"
 
@@ -14,9 +16,8 @@ import (
 
 // mockApp implements AppInterface for testing.
 type mockApp struct {
-	hintsEnabled         bool
-	gridEnabled          bool
-	recursiveGridEnabled bool
+	mu                   sync.Mutex
+	disabledModes        map[domain.Mode]bool
 	isEnabled            bool
 	hiddenForScreenShare bool
 	scrollInverted       bool
@@ -26,11 +27,14 @@ type mockApp struct {
 	enabledCallback      func(bool)
 }
 
-func (m *mockApp) HintsEnabled() bool         { return m.hintsEnabled }
-func (m *mockApp) GridEnabled() bool          { return m.gridEnabled }
-func (m *mockApp) RecursiveGridEnabled() bool { return m.recursiveGridEnabled }
-func (m *mockApp) BisectEnabled() bool        { return true }
-func (m *mockApp) IsEnabled() bool            { return m.isEnabled }
+func (m *mockApp) ModeEnabled(mode domain.Mode) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return !m.disabledModes[mode]
+}
+
+func (m *mockApp) IsEnabled() bool { return m.isEnabled }
 func (m *mockApp) SetEnabled(enabled bool) {
 	m.isEnabled = enabled
 	if m.enabledCallback != nil {
@@ -79,12 +83,20 @@ func (m *mockApp) OnScrollInvertStateChanged(callback func(bool)) uint64 { retur
 func (m *mockApp) OffScrollInvertStateChanged(id uint64)                 {}
 func (m *mockApp) Quit()                                                 {}
 
+func (m *mockApp) setModeDisabled(mode domain.Mode, disabled bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.disabledModes == nil {
+		m.disabledModes = make(map[domain.Mode]bool)
+	}
+
+	m.disabledModes[mode] = disabled
+}
+
 func TestComponent_OnReady(t *testing.T) {
 	logger := zaptest.NewLogger(t)
-	mockApp := &mockApp{
-		hintsEnabled: true,
-		gridEnabled:  true,
-	}
+	mockApp := &mockApp{}
 
 	tray := &portmocks.MockSystrayPort{}
 	component := systray.NewComponent(mockApp, tray, nil, logger)
@@ -177,4 +189,103 @@ func TestComponent_OnExit(t *testing.T) {
 	if tray.FindItem("Help") == nil {
 		t.Error("OnExit() should not tear down the menu the tray still owns")
 	}
+}
+
+// modeChild returns the Activate Modes entry for label, with or without the
+// ": Disabled" suffix.
+func modeChild(
+	t *testing.T,
+	tray *portmocks.MockSystrayPort,
+	label string,
+) *portmocks.MockSystrayMenuItem {
+	t.Helper()
+
+	for _, child := range tray.FindItem("Activate Modes").Children() {
+		title := child.Title()
+		if title == label || title == label+": Disabled" {
+			return child
+		}
+	}
+
+	t.Fatalf("Activate Modes has no %q entry", label)
+
+	return nil
+}
+
+// eventually fails the test unless cond holds within a second. The menu loop
+// applies state changes on its own goroutine.
+func eventually(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+
+	deadline := time.Now().Add(time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// TestComponent_ConfigChanged_ModeItemsFollowTheConfig pins that the tray
+// updates its mode items when a reload or `neru config set` enables or
+// disables a mode.
+func TestComponent_ConfigChanged_ModeItemsFollowTheConfig(t *testing.T) {
+	app := &mockApp{isEnabled: true}
+	app.setModeDisabled(domain.ModeBisect, true)
+
+	tray := &portmocks.MockSystrayPort{}
+	component := systray.NewComponent(app, tray, nil, zaptest.NewLogger(t))
+
+	component.OnReady()
+	t.Cleanup(component.OnExit)
+
+	bisect := modeChild(t, tray, "Bisect")
+	if !bisect.Disabled() || bisect.Title() != "Bisect: Disabled" {
+		t.Fatalf(
+			"bisect disabled in config: got title %q, disabled %v",
+			bisect.Title(),
+			bisect.Disabled(),
+		)
+	}
+
+	app.setModeDisabled(domain.ModeBisect, false)
+	app.setModeDisabled(domain.ModeGrid, true)
+	component.ConfigChanged()
+
+	eventually(t, "bisect to be enabled", func() bool {
+		return !bisect.Disabled() && bisect.Title() == "Bisect"
+	})
+
+	grid := modeChild(t, tray, "Grid")
+	eventually(t, "grid to be disabled", func() bool {
+		return grid.Disabled() && grid.Title() == "Grid: Disabled"
+	})
+}
+
+// TestComponent_OnEnabledStateChanged_GreysOutModesWhilePaused pins that the
+// modes submenu cannot be opened while Neru is paused, since paused Neru
+// ignores every activation.
+func TestComponent_OnEnabledStateChanged_GreysOutModesWhilePaused(t *testing.T) {
+	app := &mockApp{isEnabled: false}
+	tray := &portmocks.MockSystrayPort{}
+	component := systray.NewComponent(app, tray, nil, zaptest.NewLogger(t))
+
+	component.OnReady()
+	t.Cleanup(component.OnExit)
+
+	modes := tray.FindItem("Activate Modes")
+	if !modes.Disabled() {
+		t.Fatal("Activate Modes is selectable while Neru is paused")
+	}
+
+	app.SetEnabled(true)
+	eventually(
+		t,
+		"Activate Modes to be enabled on resume",
+		func() bool { return !modes.Disabled() },
+	)
+
+	app.SetEnabled(false)
+	eventually(t, "Activate Modes to be greyed out on pause", modes.Disabled)
 }

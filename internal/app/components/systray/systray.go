@@ -16,10 +16,7 @@ import (
 
 // AppInterface defines the interface that the systray component needs from the app.
 type AppInterface interface {
-	HintsEnabled() bool
-	GridEnabled() bool
-	RecursiveGridEnabled() bool
-	BisectEnabled() bool
+	ModeEnabled(mode domain.Mode) bool
 	IsEnabled() bool
 	SetEnabled(enabled bool)
 	ToggleEnabled()
@@ -69,6 +66,7 @@ type Component struct {
 	mGrid               ports.SystrayMenuItem
 	mRecursiveGrid      ports.SystrayMenuItem
 	mBisect             ports.SystrayMenuItem
+	modeItems           []modeItem
 	mConfig             ports.SystrayMenuItem
 	mReloadConfig       ports.SystrayMenuItem
 	mOpenConfig         ports.SystrayMenuItem
@@ -82,6 +80,7 @@ type Component struct {
 	mQuit               ports.SystrayMenuItem
 
 	// State update signaling (thread-safe communication)
+	configChangedSignal             chan struct{} // Signal that a new config was applied
 	stateUpdateSignal               chan struct{} // Signal that state changed
 	latestState                     atomic.Bool   // Latest enabled state
 	screenShareUpdateSignal         chan struct{} // Signal for screen share state changes
@@ -109,6 +108,7 @@ func NewComponent(
 		logger:                   logger,
 		ctx:                      ctx,
 		cancel:                   cancel,
+		configChangedSignal:      make(chan struct{}, 1),
 		stateUpdateSignal:        make(chan struct{}, 1),
 		screenShareUpdateSignal:  make(chan struct{}, 1),
 		scrollInvertUpdateSignal: make(chan struct{}, 1),
@@ -177,29 +177,11 @@ func (c *Component) OnReady() {
 
 	c.mModes = c.tray.AddMenuItem("Activate Modes")
 
-	c.mHints = c.mModes.AddSubMenuItem("Hints")
-	if !c.app.HintsEnabled() {
-		c.mHints.SetTitle("Hints: Disabled")
-		c.mHints.Disable()
-	}
-
-	c.mGrid = c.mModes.AddSubMenuItem("Grid")
-	if !c.app.GridEnabled() {
-		c.mGrid.SetTitle("Grid: Disabled")
-		c.mGrid.Disable()
-	}
-
-	c.mRecursiveGrid = c.mModes.AddSubMenuItem("Recursive Grid")
-	if !c.app.RecursiveGridEnabled() {
-		c.mRecursiveGrid.SetTitle("Recursive Grid: Disabled")
-		c.mRecursiveGrid.Disable()
-	}
-
-	c.mBisect = c.mModes.AddSubMenuItem("Bisect")
-	if !c.app.BisectEnabled() {
-		c.mBisect.SetTitle("Bisect: Disabled")
-		c.mBisect.Disable()
-	}
+	c.mHints = c.addModeItem(domain.ModeHints, "Hints")
+	c.mGrid = c.addModeItem(domain.ModeGrid, "Grid")
+	c.mRecursiveGrid = c.addModeItem(domain.ModeRecursiveGrid, "Recursive Grid")
+	c.mBisect = c.addModeItem(domain.ModeBisect, "Bisect")
+	c.updateModeItems()
 
 	c.tray.AddSeparator()
 
@@ -257,7 +239,52 @@ func (c *Component) Close() {
 	c.app.OffScrollInvertStateChanged(c.scrollInvertStateSubscriptionID)
 }
 
+// ConfigChanged tells the menu loop to update the mode items for a newly
+// applied configuration.
+func (c *Component) ConfigChanged() {
+	if c.chanClosed.Load() {
+		return
+	}
+
+	select {
+	case c.configChangedSignal <- struct{}{}:
+	default:
+		// Signal already pending, the config will be read when processed
+	}
+}
+
+// modeItem is a mode entry in the Activate Modes submenu.
+type modeItem struct {
+	mode  domain.Mode
+	label string
+	item  ports.SystrayMenuItem
+}
+
+// addModeItem appends a mode entry to the Activate Modes submenu.
+func (c *Component) addModeItem(mode domain.Mode, label string) ports.SystrayMenuItem {
+	item := c.mModes.AddSubMenuItem(label)
+	c.modeItems = append(c.modeItems, modeItem{mode: mode, label: label, item: item})
+
+	return item
+}
+
+// updateModeItems enables each mode item the current configuration enables
+// and greys out the rest.
+func (c *Component) updateModeItems() {
+	for _, entry := range c.modeItems {
+		if c.app.ModeEnabled(entry.mode) {
+			entry.item.SetTitle(entry.label)
+			entry.item.Enable()
+		} else {
+			entry.item.SetTitle(entry.label + ": Disabled")
+			entry.item.Disable()
+		}
+	}
+}
+
 // updateMenuItems updates the systray menu items based on the current enabled state.
+// It also greys out the modes submenu while Neru is paused, because paused
+// Neru ignores every mode activation.
 func (c *Component) updateMenuItems(enabled bool) {
 	iconBytes, isTemplate := trayIconFor(enabled)
 	c.tray.SetIcon(iconBytes, isTemplate)
@@ -265,9 +292,11 @@ func (c *Component) updateMenuItems(enabled bool) {
 	if enabled {
 		c.mToggleDisable.Show()
 		c.mToggleEnable.Hide()
+		c.mModes.Enable()
 	} else {
 		c.mToggleDisable.Hide()
 		c.mToggleEnable.Show()
+		c.mModes.Disable()
 	}
 }
 
@@ -357,6 +386,8 @@ func (c *Component) handleEvents() {
 			c.app.Quit()
 
 			return
+		case <-c.configChangedSignal:
+			c.updateModeItems()
 		case <-c.stateUpdateSignal:
 			c.updateMenuItems(c.latestState.Load())
 		case <-c.screenShareUpdateSignal:
