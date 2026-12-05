@@ -644,7 +644,7 @@ func TestSimulation_ExcludedApp(t *testing.T) {
 
 	sim := newSimHarness(t, cfg, threeButtons(t))
 
-	sim.app.ActivateMode(domain.ModeHints)
+	_ = sim.app.ActivateMode(domain.ModeHints)
 	sim.neverMode(domain.ModeHints, 250*time.Millisecond)
 
 	if sim.overlay.hintDrawCount() != 0 {
@@ -695,7 +695,7 @@ excluded_apps = [%s]
 
 		reload(t, sim, fmt.Sprintf("%q", strings.ToUpper(simFixtureBundleID)))
 
-		sim.app.ActivateMode(domain.ModeGrid)
+		_ = sim.app.ActivateMode(domain.ModeGrid)
 		sim.neverMode(domain.ModeGrid, 250*time.Millisecond)
 	})
 }
@@ -4149,7 +4149,7 @@ func TestSimulation_StopPausesEverything(t *testing.T) {
 		return sim.hotkeys.callbackFor(keyvocab.CanonicalHotkeyForPlatform(scrollHotkey)) == nil
 	})
 
-	sim.app.ActivateMode(domain.ModeScroll)
+	_ = sim.app.ActivateMode(domain.ModeScroll)
 	sim.neverMode(domain.ModeScroll, 250*time.Millisecond)
 
 	sim.app.SetEnabled(true)

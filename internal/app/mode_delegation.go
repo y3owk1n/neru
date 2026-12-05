@@ -1,13 +1,22 @@
 package app
 
 import (
+	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/internal/domain"
 	"github.com/y3owk1n/neru/internal/domain/modecmd"
 )
 
 // ActivateMode activates the specified mode with no flags, which is all a
-// systray entry has to say.
-func (a *App) ActivateMode(mode Mode) {
-	a.modes.ActivateMode(modecmd.Activation{Mode: mode})
+// systray entry has to say. It returns the reason the mode refused to open, so
+// the tray can show it the way the CLI does.
+func (a *App) ActivateMode(mode Mode) error {
+	enabled, refusal := a.modes.ActivateEnabledMode(modecmd.Activation{Mode: mode})
+	if !enabled {
+		return derrors.New(derrors.CodeInvalidInput,
+			domain.ModeString(mode)+" mode is disabled in the configuration")
+	}
+
+	return refusal
 }
 
 // ExitMode exits the current mode.
