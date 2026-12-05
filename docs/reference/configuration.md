@@ -844,9 +844,11 @@ are open. macOS only.
 
 A scan follows an accessibility change in the focused app, a switch to another
 app, a menu opening or closing, Mission Control opening or closing, and a
-scroll Neru performs. A run of changes costs one scan. Web pages often keep
-drawing after their last notification, so after each scan Neru checks again,
-waiting longer each time the page has not changed, until it stays the same.
+scroll Neru performs. A run of changes costs one scan, and an app whose UI
+never goes quiet is scanned at most every 2 seconds. Web pages often keep
+drawing after their last notification, so after each scan Neru checks again
+up to three times over about a second, and stops at the first check that
+finds the page unchanged.
 No scan runs while you type a label or a search, and a scan that finds nothing
 keeps hints open.
 

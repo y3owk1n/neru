@@ -20,8 +20,8 @@ import (
 const autoRefreshDelayMs = 20
 
 // autoRefreshQuiet is how long a journey watches for a scan that must not
-// happen. It covers the debounce, its max-wait cap and the first settle
-// check, so a refresh the hold failed to stop would have run by then.
+// happen. It covers the debounce and the first settle check, so a refresh the
+// hold failed to stop would have run by then.
 const autoRefreshQuiet = 600 * time.Millisecond
 
 // autoRefreshConfig turns hints auto-refresh on with the short delay and binds
@@ -361,5 +361,51 @@ func TestSimulation_HintsAutoRefreshStaysOffWhereTheUICannotBeWatched(t *testing
 
 	if got := scanCount(sim) - scans; got != 2 {
 		t.Fatalf("two refresh_hints ran %d scans in all, want 2", got)
+	}
+}
+
+// settleWindow is long enough for the settle recheck after a scan to have run
+// every check it may run, with room for a slow test machine.
+const settleWindow = 2500 * time.Millisecond
+
+// TestSimulation_HintsAutoRefreshRechecksAChangingPageAFewTimes covers a page
+// that is still rendering. Every recheck finds the element moved, and the
+// rechecks still stop after three, so a page that never settles costs a fixed
+// number of walks rather than one every few seconds for as long as hints stay
+// open.
+func TestSimulation_HintsAutoRefreshRechecksAChangingPageAFewTimes(t *testing.T) {
+	sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), threeButtons(t))
+
+	var shift int
+
+	sim.ax.setScanGate(func() {
+		shift++
+		sim.ax.setElements([]*element.Element{
+			simElement(t, "moving", image.Rect(100+shift, 100, 220+shift, 140), "Moving"),
+		})
+	})
+
+	scans := scanCount(sim)
+
+	sim.watcher.EmitUIChanged()
+	time.Sleep(settleWindow)
+
+	if got := scanCount(sim) - scans; got != 4 {
+		t.Fatalf("a page that kept changing ran %d scans, want the scan and 3 rechecks", got)
+	}
+}
+
+// TestSimulation_HintsAutoRefreshStopsRecheckingAStillPage covers a page that
+// finished rendering before the scan. The first recheck finds nothing changed
+// and ends the rechecks.
+func TestSimulation_HintsAutoRefreshStopsRecheckingAStillPage(t *testing.T) {
+	sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), threeButtons(t))
+	scans := scanCount(sim)
+
+	sim.watcher.EmitUIChanged()
+	time.Sleep(settleWindow)
+
+	if got := scanCount(sim) - scans; got != 2 {
+		t.Fatalf("a still page ran %d scans, want the scan and 1 recheck", got)
 	}
 }

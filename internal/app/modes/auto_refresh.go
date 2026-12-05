@@ -11,12 +11,13 @@ import (
 	domainHint "github.com/y3owk1n/neru/internal/domain/hint"
 )
 
-// autoRefreshMaxWaitFactor caps how long a burst of changes can keep
-// postponing the scan. Every change restarts the debounce timer, so an app
-// whose UI never goes quiet would never scan on the debounce alone. Once a
-// burst has lasted this many debounce windows, the scan runs anyway, so a
-// continuously animating app still refreshes at a steady rate.
-const autoRefreshMaxWaitFactor = 4
+// autoRefreshMaxWait caps how long a burst of changes can keep postponing the
+// scan. Every change restarts the debounce timer, so an app whose UI never
+// goes quiet would never scan on the debounce alone. Once a burst has lasted
+// this long, the scan runs anyway, so an app that animates without pause
+// still refreshes. It refreshes at most once every 2 seconds, because each
+// scan holds h.mu for its walk.
+const autoRefreshMaxWait = 2 * time.Second
 
 // uiWatcher is the part of the app watcher port the handler drives: pointing
 // the UI-change observer at the focused application while hints are open,
@@ -60,22 +61,20 @@ type hintAutoRefresh struct {
 
 	settling        bool
 	interval        time.Duration
-	floor           time.Duration
-	changedCount    int
-	stableAtCap     int
+	checksLeft      int
 	lastFingerprint uint64
 }
 
-// arm starts accepting changes and sets the debounce window, with the
-// max-wait cap derived from it. It runs on every hints activation while
-// auto_refresh is on.
+// arm starts accepting changes and sets the debounce window, and the max-wait
+// cap, which is never shorter than the window. It runs on every hints
+// activation while auto_refresh is on.
 func (ar *hintAutoRefresh) arm(debounce time.Duration) {
 	ar.mu.Lock()
 	defer ar.mu.Unlock()
 
 	ar.armed = true
 	ar.debounce = debounce
-	ar.maxWait = debounce * autoRefreshMaxWaitFactor
+	ar.maxWait = max(debounce, autoRefreshMaxWait)
 }
 
 // isArmed reports whether a hints session is accepting changes.

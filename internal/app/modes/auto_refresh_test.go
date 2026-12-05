@@ -69,7 +69,7 @@ func TestHintAutoRefresh_OnChange_WaitsForTheDebounceWindow(t *testing.T) {
 
 func TestHintAutoRefresh_OnChange_MaxWaitFiresUnderContinuousChurn(t *testing.T) {
 	// A change every 20 ms keeps restarting a 40 ms debounce, so only the
-	// max-wait cap of 4 windows (160 ms) can fire.
+	// 2 s max-wait cap can fire.
 	autoRefresh, count := newCountingAutoRefresh(40 * time.Millisecond)
 
 	quit := make(chan struct{})
@@ -89,7 +89,13 @@ func TestHintAutoRefresh_OnChange_MaxWaitFiresUnderContinuousChurn(t *testing.T)
 		}
 	}()
 
-	waitFirstFire(t, count, 400*time.Millisecond)
+	time.Sleep(autoRefreshMaxWait / 2)
+
+	if got := count.Load(); got != 0 {
+		t.Fatalf("churn fired %d times before the max-wait cap, want 0", got)
+	}
+
+	waitFirstFire(t, count, autoRefreshMaxWait+500*time.Millisecond)
 }
 
 func TestHintAutoRefresh_OnChange_DoesNothingWhileDisarmed(t *testing.T) {
@@ -216,82 +222,4 @@ func TestHintAutoRefresh_TakeFire_HoldsWhileTypingAndResumeRearms(t *testing.T) 
 
 	waitFirstFire(t, &count, 300*time.Millisecond)
 	autoRefresh.disarm()
-}
-
-func TestAdvanceSettle_ClimbsToTheCapAndStops(t *testing.T) {
-	autoRefresh := &hintAutoRefresh{}
-	autoRefresh.beginSettleLocked(0)
-
-	want := []time.Duration{
-		400 * time.Millisecond,
-		640 * time.Millisecond,
-		1024 * time.Millisecond,
-		1638400 * time.Microsecond,
-		2621440 * time.Microsecond,
-		4194304 * time.Microsecond,
-		5 * time.Second,
-	}
-
-	for check, interval := range want {
-		if finished := autoRefresh.advanceSettleLocked(false); finished {
-			t.Fatalf("check %d finished the session early", check+1)
-		}
-
-		if autoRefresh.interval != interval {
-			t.Fatalf("after unchanged check %d the wait is %v, want %v",
-				check+1, autoRefresh.interval, interval)
-		}
-	}
-
-	if autoRefresh.advanceSettleLocked(false) {
-		t.Fatal("the first unchanged check at the cap finished the session, want two")
-	}
-
-	if !autoRefresh.advanceSettleLocked(false) {
-		t.Fatal("the second unchanged check at the cap did not finish the session")
-	}
-}
-
-func TestAdvanceSettle_AChangeResetsTheWaitToTheFloor(t *testing.T) {
-	autoRefresh := &hintAutoRefresh{}
-	autoRefresh.beginSettleLocked(0)
-
-	autoRefresh.advanceSettleLocked(false)
-	autoRefresh.advanceSettleLocked(false)
-
-	if finished := autoRefresh.advanceSettleLocked(true); finished {
-		t.Fatal("a check that found a change finished the session")
-	}
-
-	if autoRefresh.interval != 250*time.Millisecond {
-		t.Fatalf("after a change the wait is %v, want 250ms", autoRefresh.interval)
-	}
-}
-
-func TestAdvanceSettle_TheFloorRisesUnderSustainedChanges(t *testing.T) {
-	autoRefresh := &hintAutoRefresh{}
-	autoRefresh.beginSettleLocked(0)
-
-	// The first four changes keep the 250 ms floor, and each one after
-	// raises it by 1.6 up to 2 s.
-	want := []time.Duration{
-		250 * time.Millisecond,
-		250 * time.Millisecond,
-		250 * time.Millisecond,
-		250 * time.Millisecond,
-		400 * time.Millisecond,
-		640 * time.Millisecond,
-		1024 * time.Millisecond,
-		1638400 * time.Microsecond,
-		2 * time.Second,
-		2 * time.Second,
-	}
-
-	for i, interval := range want {
-		autoRefresh.advanceSettleLocked(true)
-
-		if autoRefresh.interval != interval {
-			t.Fatalf("after change %d the wait is %v, want %v", i+1, autoRefresh.interval, interval)
-		}
-	}
 }

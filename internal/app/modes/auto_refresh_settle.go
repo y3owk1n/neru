@@ -1,13 +1,12 @@
 // Settle recheck. Web content often keeps rendering without posting
 // accessibility notifications, so a scan can catch a page mid-render or miss
 // part of a change. After each automatic scan, a settle session checks the
-// page again on a timer and compares fingerprints of the hint sets. While
-// nothing changes, the wait between checks grows toward a cap. When something
-// changes, the wait drops back to a floor, and that floor rises under
-// sustained changes, so a page that never stops changing is followed at a
-// bounded rate. The session ends once the wait is at the cap and a few checks
-// in a row find nothing, or when a new notification hands scheduling back to
-// the debounce. The state lives on hintAutoRefresh in auto_refresh.go.
+// page again a few times on a growing timer and compares fingerprints of the
+// hint sets. The session ends at the first check that finds nothing changed,
+// after autoRefreshSettleChecks checks, or when a new notification hands
+// scheduling back to the debounce. Every check walks the accessibility tree
+// under h.mu, where a keystroke waits on it, so the session is short and its
+// length is fixed. The state lives on hintAutoRefresh in auto_refresh.go.
 
 package modes
 
@@ -17,19 +16,13 @@ import (
 	"github.com/y3owk1n/neru/internal/domain"
 )
 
-// Pacing for the settle recheck. The wait starts at the base interval and
-// grows by the growth factor while checks find nothing, up to the max
-// interval. At the max, the session ends after the stable-scan count of
-// unchanged checks. A changed check resets the wait to the floor. The floor
-// stays at the base interval for the first free-fast-check changes and then
-// grows by the same factor, up to the floor cap.
+// Pacing for the settle recheck. The first check runs the base interval after
+// the scan, and each wait after it grows by the growth factor, so the three
+// checks land about 0.25, 0.65 and 1.3 seconds after the scan.
 const (
-	autoRefreshSettleBaseInterval      = 250 * time.Millisecond
-	autoRefreshSettleMaxInterval       = 5 * time.Second
-	autoRefreshSettleGrowthFactor      = 1.6
-	autoRefreshSettleStableScansToStop = 2
-	autoRefreshSettleFreeFastChecks    = 4
-	autoRefreshSettleFloorCap          = 2 * time.Second
+	autoRefreshSettleBaseInterval = 250 * time.Millisecond
+	autoRefreshSettleGrowthFactor = 1.6
+	autoRefreshSettleChecks       = 3
 )
 
 // beginSettle starts a settle session after an automatic scan, since that scan
@@ -97,32 +90,22 @@ func (h *handlerState) runSettleCheck() {
 func (ar *hintAutoRefresh) beginSettleLocked(fingerprint uint64) {
 	ar.settling = true
 	ar.lastFingerprint = fingerprint
-	ar.floor = autoRefreshSettleBaseInterval
-	ar.changedCount = 0
 	ar.interval = autoRefreshSettleBaseInterval
-	ar.stableAtCap = 0
+	ar.checksLeft = autoRefreshSettleChecks
 }
 
-// advanceSettleLocked updates the wait after a settle check and reports
-// whether the session is finished. Caller must hold mu.
+// advanceSettleLocked counts a settle check and reports whether the session is
+// finished, which it is once a check finds nothing changed or none are left.
+// Otherwise the wait before the next check grows. Caller must hold mu.
 func (ar *hintAutoRefresh) advanceSettleLocked(changed bool) bool {
-	switch {
-	case changed:
-		ar.changedCount++
-		if ar.changedCount > autoRefreshSettleFreeFastChecks {
-			ar.floor = growSettleWait(ar.floor, autoRefreshSettleFloorCap)
-		}
-
-		ar.interval = ar.floor
-		ar.stableAtCap = 0
-	case ar.interval >= autoRefreshSettleMaxInterval:
-		ar.stableAtCap++
-	default:
-		ar.interval = growSettleWait(ar.interval, autoRefreshSettleMaxInterval)
+	ar.checksLeft--
+	if !changed || ar.checksLeft == 0 {
+		return true
 	}
 
-	return ar.interval >= autoRefreshSettleMaxInterval &&
-		ar.stableAtCap >= autoRefreshSettleStableScansToStop
+	ar.interval = time.Duration(float64(ar.interval) * autoRefreshSettleGrowthFactor)
+
+	return false
 }
 
 // stopSettleLocked ends the settle session and cancels the timer. Bumping the
@@ -132,19 +115,12 @@ func (ar *hintAutoRefresh) stopSettleLocked() {
 	ar.timerGen++
 	ar.settling = false
 	ar.interval = 0
-	ar.stableAtCap = 0
-	ar.floor = 0
-	ar.changedCount = 0
+	ar.checksLeft = 0
 
 	if ar.timer != nil {
 		ar.timer.Stop()
 		ar.timer = nil
 	}
-}
-
-// growSettleWait grows a settle wait by the growth factor, clamped to limit.
-func growSettleWait(current, limit time.Duration) time.Duration {
-	return min(time.Duration(float64(current)*autoRefreshSettleGrowthFactor), limit)
 }
 
 // fingerprintHints hashes the scanned hint set (element bounds and role), so
