@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.65.0](https://github.com/y3owk1n/neru/compare/v1.64.0...v1.65.0) (2026-12-05)
+
+
+### Features
+
+* **hints,darwin:** rescanning open hints when UI changes ([#2025](https://github.com/y3owk1n/neru/issues/2025)) ([6d3a392](https://github.com/y3owk1n/neru/commit/6d3a3921a483d8fcc9f915b87e9aa6f362c150ab))
+* **hints,linux:** rescanning open hints when UI changes ([#2031](https://github.com/y3owk1n/neru/issues/2031)) ([26fbe47](https://github.com/y3owk1n/neru/commit/26fbe477ff2b2e26c1fa952123906ec33c07b573))
+* **hints,windows:** rescanning open hints when UI changes ([#2030](https://github.com/y3owk1n/neru/issues/2030)) ([9dbbf07](https://github.com/y3owk1n/neru/commit/9dbbf07a79fbf8834c9adb7359c05861b1154cd9))
+
+
+### Bug Fixes
+
+* **darwin:** stop hints warm-up using CPU after every app switch ([#2028](https://github.com/y3owk1n/neru/issues/2028)) ([bca266a](https://github.com/y3owk1n/neru/commit/bca266a6ca1199781000913cb3707ed5602c6132))
+
 ## [1.64.0](https://github.com/y3owk1n/neru/compare/v1.63.0...v1.64.0) (2026-11-30)
 
 
