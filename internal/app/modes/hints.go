@@ -243,8 +243,10 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 		)
 
 		// A failed automatic scan keeps the hints it had, and the next change
-		// tries again.
+		// tries again. The watch still moves to the focused app, so that app's
+		// next change can refresh the hints.
 		if h.autoRefreshScanning {
+			h.watchUIForHints()
 			h.startIndicatorPolling(domain.ModeHints)
 
 			return
@@ -271,9 +273,12 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 		h.logger.Warn("No hints generated for action", zap.String("action", actionString))
 
 		// An automatic scan that finds nothing, as on a page mid-load, keeps
-		// the session, and the next change fills it again.
+		// the session, and the next change fills it again. The watch still
+		// moves to the focused app, so that app's next change can refresh the
+		// hints.
 		if h.autoRefreshScanning {
 			h.publishEmptyHints()
+			h.watchUIForHints()
 
 			return
 		}

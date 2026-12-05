@@ -42,6 +42,9 @@ type MockAppWatcherPort struct {
 	// uiWatchUnsupported makes WatchFocusedAppUI refuse with
 	// derrors.CodeNotSupported, as on Linux and Windows.
 	uiWatchUnsupported bool
+
+	// uiWatchCalls counts WatchFocusedAppUI calls.
+	uiWatchCalls int
 }
 
 // Start implements ports.AppWatcherPort.
@@ -147,6 +150,8 @@ func (m *MockAppWatcherPort) WatchFocusedAppUI() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	m.uiWatchCalls++
+
 	if m.uiWatchUnsupported {
 		return derrors.New(derrors.CodeNotSupported, "mock has no UI-change source")
 	}
@@ -171,6 +176,14 @@ func (m *MockAppWatcherPort) RefuseUIWatch() {
 	defer m.mu.Unlock()
 
 	m.uiWatchUnsupported = true
+}
+
+// UIWatchCalls reports how many times WatchFocusedAppUI was called.
+func (m *MockAppWatcherPort) UIWatchCalls() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return m.uiWatchCalls
 }
 
 // WatchingUI reports whether UI changes are being reported.

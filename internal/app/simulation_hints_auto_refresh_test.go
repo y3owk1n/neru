@@ -597,3 +597,25 @@ func TestSimulation_HintsAutoRefreshScansASessionOpenedWithSearch(t *testing.T) 
 	sim.watcher.EmitUIChanged()
 	sim.waitFor("the automatic scan", func() bool { return scanCount(sim) > scans })
 }
+
+// TestSimulation_HintsAutoRefreshMovesTheWatchOnAnEmptyScan covers a switch
+// to an app that has nothing to label yet, as one still loading. The scan
+// finds nothing and keeps the session, and the watch still moves to the app
+// that took focus, so that app's next change can fill the hints.
+func TestSimulation_HintsAutoRefreshMovesTheWatchOnAnEmptyScan(t *testing.T) {
+	sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), threeButtons(t))
+	scans := scanCount(sim)
+	watches := sim.watcher.UIWatchCalls()
+
+	sim.ax.setElements(nil)
+	sim.watcher.EmitFrontAppSwitch("Loading", "com.example.loading")
+	sim.waitFor("the empty scan", func() bool { return scanCount(sim) > scans })
+
+	if mode := sim.app.CurrentMode(); mode != domain.ModeHints {
+		t.Fatalf("an empty automatic scan left hints for %v", mode)
+	}
+
+	if sim.watcher.UIWatchCalls() == watches {
+		t.Fatal("an empty automatic scan left the watch on the app that lost focus")
+	}
+}
