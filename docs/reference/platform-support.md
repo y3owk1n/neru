@@ -214,7 +214,7 @@ load, and `neru doctor` lists them under `platform_support`.
 | `general.hide_overlay_in_screen_share`, `hooks.on_screen_share_hide` | ✅ | ❌ | ✅ | hiding the overlay from a screen share is an NSWindow sharing level on macOS and a display affinity on Windows, with no X11 or Wayland counterpart |
 | `hints.include_menubar_hints`, `hints.additional_menubar_hints_targets`, `hints.include_dock_hints`, `hints.include_nc_hints`, `hints.include_stage_manager_hints`, `hints.include_pip_hints`, `hints.include_screen_capture_hints` | ✅ | ❌ | ❌ | the menu bar, the Dock, Notification Center, Stage Manager, picture-in-picture and the screen-capture chrome are macOS surfaces with no counterpart |
 | `hints.detect_mission_control`, `hints.on_mission_control_activated`, `hints.on_mission_control_deactivated`, `hooks.on_mission_control_activated`, `hooks.on_mission_control_deactivated` | ✅ | ❌ | ❌ | Mission Control is a macOS concept, so the detection never fires and the hooks never run |
-| `hints.auto_refresh.enabled` | ✅ | ❌ | ❌ | only the darwin app watcher reports accessibility changes, so open hints scan again only when action refresh_hints runs |
+| `hints.auto_refresh.enabled` | ✅ | ❌ | ✅ | no Linux backend reports the focused app's UI changes yet, so open hints scan again only when action refresh_hints runs |
 | `grid.prewarm_enabled` | ✅ | ❌ | ❌ | only the darwin grid overlay prewarms its layers; the other backends draw on demand |
 | `hints.vision.minimum_confidence`, `hints.vision.button_min_confidence`, `hints.vision.generic_clickable_min_confidence` | ✅ | ✅ | ❌ | Windows.Media.Ocr reports no per-word confidence, so every word scores one there and a floor keeps everything; the Vision framework and tesseract score each word |
 | `hide_cursor` (action), `show_cursor` (action) | ✅ | ❌ | ❌ | a Wayland client may not hide another client's cursor, and the blessed Linux stack is Wayland; Windows has no equivalent either |
@@ -267,14 +267,11 @@ These are boundaries, not gaps:
   `general.hide_overlay_in_screen_share` and `neru toggle-screen-share` do
   nothing there.
 
-**Windows**: two gaps.
+**Windows**: one gap.
 
 - **Vim mode reads two languages at most**, the first in the account's
   language list that has an OCR pack and the first Chinese, Japanese or Korean
   one. macOS reads every script it knows.
-- **Open hints do not rescan when the app changes**, because no Windows backend
-  reports the focused app's UI changes yet. `hints.auto_refresh.enabled` warns
-  at load and does nothing, so run `action refresh_hints` after a change.
 
 These are boundaries, not gaps:
 

@@ -196,12 +196,26 @@ amd64-only.
 app_id, and per-app config keys on it. They expose no process ID, so anything
 that needs one is matched best-effort from the app_id.
 
-**App watcher.** On Linux and Windows it reports activation and deactivation
-only. Launch, terminate, Mission Control, front-app switch, menu tracking and
-UI change events are macOS-only. On macOS an accessibility observer reports
-the focused app's UI changes. Neru watches the app only while hints are open
-with `hints.auto_refresh.enabled` on. The front-app switch and menu tracking
-sources fire system-wide, so Neru installs them only for that time as well.
+**App watcher.** On Linux it reports activation and deactivation only.
+Launch, terminate, Mission Control and menu tracking events are macOS-only.
+Windows also reports front-app switches and UI changes, and a menu of the
+watched app arrives there as a UI change. Neru watches the focused app only while
+hints are open with `hints.auto_refresh.enabled` on, and installs nothing
+before that.
+
+- On macOS an accessibility observer reports the focused app's UI changes. The
+  front-app switch and menu tracking sources fire system-wide, so Neru
+  installs them only for that time as well.
+- On Windows a dedicated thread hooks the process that owns the foreground
+  window for menu events and for objects created, destroyed, shown or hidden.
+  It hooks the processes that own the window's child windows too, because a
+  UWP app draws its content in a process of its own. Text, name, value and location changes are outside the hooked ranges.
+  Browsers report rewritten text as the old text node hidden and a new one
+  shown, so a goroutine looks up the MSAA role of each shown object
+  (`AccessibleObjectFromEvent`, `IAccessible::get_accRole`). A shown text
+  node is not a change, and a hidden object counts only when no text node
+  shows within 50 ms to balance it.
+
 See
 [App identity across platforms](../reference/configuration.md#app-identity-across-platforms-bundle_id).
 

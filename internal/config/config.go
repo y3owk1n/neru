@@ -602,7 +602,7 @@ type HintsConfig struct {
 
 // HintsAutoRefresh defines settings for hints auto-refresh. While hints are
 // open and Enabled is set, Neru watches the focused application's
-// accessibility notifications and scans again after the UI changes.
+// accessibility events and scans again after the UI changes.
 type HintsAutoRefresh struct {
 	Enabled bool `json:"enabled" toml:"enabled"`
 }

@@ -40,7 +40,7 @@ type MockAppWatcherPort struct {
 	watchingUI bool
 
 	// uiWatchUnsupported makes WatchFocusedAppUI refuse with
-	// derrors.CodeNotSupported, as on Linux and Windows.
+	// derrors.CodeNotSupported, as on Linux.
 	uiWatchUnsupported bool
 
 	// uiWatchCalls and uiStopCalls count WatchFocusedAppUI and
