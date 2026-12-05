@@ -165,7 +165,7 @@ func (w *Watcher) OnUIChanged(callback func()) {
 // or moves the watch to it. It returns derrors.CodeNotSupported where the
 // platform has no UI-change source.
 func (w *Watcher) WatchFocusedAppUI() error {
-	return platformWatchFocusedAppUI(w.logger)
+	return platformWatchFocusedAppUI()
 }
 
 // StopWatchingUI stops reporting UI changes.

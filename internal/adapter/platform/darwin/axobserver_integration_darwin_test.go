@@ -112,3 +112,25 @@ func TestUnwatchObserver_IsSafeWhenIdle(t *testing.T) {
 		t.Fatal("run-loop thread should not be running at idle")
 	}
 }
+
+// TestWatchFocusedAppInBackground_RunsInOrderAndReturnsToIdle queues many
+// background watches and unwatches, then waits behind them with one more
+// unwatch. They run in the order queued, so the last unwatch leaves the
+// observer idle with nothing retained.
+func TestWatchFocusedAppInBackground_RunsInOrderAndReturnsToIdle(t *testing.T) {
+	for range 100 {
+		darwin.WatchFocusedAppInBackground(0.25)
+		darwin.UnwatchInBackground()
+	}
+
+	darwin.WatchFocusedAppInBackground(0.25)
+	darwin.UnwatchObserver()
+
+	if obs, appEl := darwin.ObserverLiveCounts(); obs != 0 || appEl != 0 {
+		t.Fatalf("live counts after the queued unwatch obs=%d appEl=%d, want 0", obs, appEl)
+	}
+
+	if darwin.ObserverThreadRunning() {
+		t.Fatal("run-loop thread still running after the queued unwatch")
+	}
+}

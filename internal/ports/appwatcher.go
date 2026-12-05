@@ -71,14 +71,18 @@ type AppWatcherPort interface {
 	// WatchFocusedAppUI starts reporting UI changes of the application that
 	// has focus now, and moves the watch to it when focus has moved since the
 	// last call. When the focused application cannot be resolved, the current
-	// watch stays. It waits while the platform registers with the
-	// application, which a messaging timeout bounds. On platforms without a
+	// watch stays. It returns at once and the platform registers with the
+	// application in the background, because the mode handler calls it under
+	// its lock and the application answers on its own main thread. A change
+	// in the moment after it returns can go unreported. On platforms without a
 	// UI-change source it returns derrors.CodeNotSupported, so a caller never
 	// mistakes a platform that cannot report a change for an application that
 	// has not changed.
 	WatchFocusedAppUI() error
 
-	// StopWatchingUI stops reporting UI changes. It waits for the platform to
-	// release the watch and is a no-op when nothing is watched.
+	// StopWatchingUI stops reporting UI changes. Like WatchFocusedAppUI it
+	// returns at once and the platform releases the watch in the background,
+	// so a change already on its way can still be reported after it returns.
+	// It is a no-op when nothing is watched.
 	StopWatchingUI()
 }

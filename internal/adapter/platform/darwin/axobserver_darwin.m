@@ -6,6 +6,7 @@
 //
 
 #import "axobserver.h"
+#import "nativelog.h"
 
 #import <AppKit/AppKit.h>
 #import <ApplicationServices/ApplicationServices.h>
@@ -30,8 +31,8 @@ extern void handleAXObserverNotification(const char *notif);
 // NeruObserverWatch installs a new observer here and tears down whatever was
 // watched before, NeruObserverUnwatch empties it. All reads and writes happen
 // on the run-loop thread (marshalled through neruRunOnLoop), except the
-// occupancy checks in NeruObserverWatch/NeruObserverUnwatch, which run on the
-// caller thread strictly after the marshalled block completed.
+// occupancy checks around each watch and unwatch, which run on the control
+// queue strictly after the marshalled block completed.
 typedef struct {
 	AXObserverRef observer;
 	AXUIElementRef appElement;
@@ -150,9 +151,10 @@ static void neruStartThreadIfNeeded(void) {
 	gReady = NULL;
 }
 
-// Stop and join the run-loop thread when nothing is watched. Runs on the caller
-// thread, never inside a neruRunOnLoop block: stopping joins the run-loop
-// thread, and a join issued from that thread would deadlock against itself.
+// Stop and join the run-loop thread when nothing is watched. Runs on the
+// control queue, never inside a neruRunOnLoop block. Stopping joins the
+// run-loop thread, and a join issued from that thread would deadlock against
+// itself.
 static void neruStopThreadIfIdle(void) {
 	if (!gRunning || gWatchedApp.observer != NULL) {
 		return;
@@ -166,8 +168,6 @@ static void neruStopThreadIfIdle(void) {
 	gRunLoop = NULL;
 	gRunning = 0;
 }
-
-int NeruObserverThreadRunning(void) { return gRunning; }
 
 #pragma mark - Callback (runs on the run-loop thread)
 
@@ -350,7 +350,32 @@ static int neruWatchOnLoop(int pid, float messagingTimeout) {
 	return 1;
 }
 
-int NeruObserverFocusedAppPID(void) {
+#pragma mark - Control queue
+
+// Every watch and unwatch runs on this serial queue. Each one makes
+// accessibility calls to the watched application, which answers them on its
+// main thread and can take a messaging timeout apiece, and the mode handler
+// starts and stops the watch under its lock. Queuing the work here is what
+// keeps that lock from waiting on another application. Being serial also
+// orders a watch against the unwatch after it and is the only path to the
+// thread globals above.
+static dispatch_queue_t neruControlQueue(void) {
+	static dispatch_queue_t queue;
+	static dispatch_once_t once;
+	dispatch_once(&once, ^{
+		queue = dispatch_queue_create("com.neru.axobserver.control", DISPATCH_QUEUE_SERIAL);
+	});
+
+	return queue;
+}
+
+// Return the pid of the application that has focus, or 0 when it cannot be
+// resolved or is this process. It checks for this process first, because an
+// accessibility query this process answers itself runs AppKit code that aborts
+// off the main thread. The focused-application query carries the default
+// messaging timeout, since setting one on the system-wide element would set it
+// for every element in the process. Runs on the control queue.
+static int neruFocusedAppPID(void) {
 	@autoreleasepool {
 		// Neru in front (its own alert or permission prompt) is never watched.
 		NSRunningApplication *front = [NSWorkspace sharedWorkspace].frontmostApplication;
@@ -382,7 +407,8 @@ int NeruObserverFocusedAppPID(void) {
 	}
 }
 
-int NeruObserverWatch(int pid, float messagingTimeout) {
+// Runs on the control queue.
+static int neruWatchOnControl(int pid, float messagingTimeout) {
 	if (pid <= 0) {
 		return 0;
 	}
@@ -403,7 +429,8 @@ int NeruObserverWatch(int pid, float messagingTimeout) {
 	return ok;
 }
 
-void NeruObserverUnwatch(void) {
+// Runs on the control queue.
+static void neruUnwatchOnControl(void) {
 	if (!gRunning) {
 		return;
 	}
@@ -422,4 +449,49 @@ void NeruObserverUnwatch(void) {
 	});
 
 	neruStopThreadIfIdle();
+}
+
+#pragma mark - Entry points
+
+void NeruObserverWatchFocusedAsync(float messagingTimeout) {
+	dispatch_async(neruControlQueue(), ^{
+		int pid = neruFocusedAppPID();
+		if (pid <= 0) {
+			NeruLog(NeruLogLevelDebug, @"Focused application is unresolved or is Neru, keeping the UI watch", nil);
+			return;
+		}
+		if (!neruWatchOnControl(pid, messagingTimeout)) {
+			NeruLog(NeruLogLevelDebug, @"UI watch failed", [NSString stringWithFormat:@"pid=%d", pid]);
+		}
+	});
+}
+
+void NeruObserverUnwatchAsync(void) {
+	dispatch_async(neruControlQueue(), ^{
+		neruUnwatchOnControl();
+	});
+}
+
+int NeruObserverWatch(int pid, float messagingTimeout) {
+	__block int ok = 0;
+	dispatch_sync(neruControlQueue(), ^{
+		ok = neruWatchOnControl(pid, messagingTimeout);
+	});
+
+	return ok;
+}
+
+void NeruObserverUnwatch(void) {
+	dispatch_sync(neruControlQueue(), ^{
+		neruUnwatchOnControl();
+	});
+}
+
+int NeruObserverThreadRunning(void) {
+	__block int running = 0;
+	dispatch_sync(neruControlQueue(), ^{
+		running = gRunning;
+	});
+
+	return running;
 }
