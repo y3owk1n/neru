@@ -320,3 +320,46 @@ func TestSimulation_HintsAutoRefreshOffNeverWatches(t *testing.T) {
 		t.Fatalf("a change with auto_refresh off ran %d scans", got-scans)
 	}
 }
+
+// TestSimulation_HintsAutoRefreshStaysOffWhereTheUICannotBeWatched covers a
+// platform with no UI-change source, as on Linux and Windows. With
+// auto_refresh on by default, a change scans nothing, and two refresh_hints in
+// a row each scan at once with nothing held over for later.
+func TestSimulation_HintsAutoRefreshStaysOffWhereTheUICannotBeWatched(t *testing.T) {
+	cfg := autoRefreshConfig("hints")
+	cfg.Hints.Hotkeys[refreshHintsKey] = config.StringOrStringArray{"action refresh_hints"}
+
+	sim := newSimHarness(t, cfg, threeButtons(t))
+	sim.watcher.RefuseUIWatch()
+
+	sim.pressHotkey(hintsHotkey)
+	sim.waitMode(domain.ModeHints)
+	sim.waitFor("the first labels drawn", func() bool {
+		return len(sim.overlay.lastHintLabels()) == 3
+	})
+
+	scans := scanCount(sim)
+
+	sim.watcher.EmitUIChanged()
+	time.Sleep(autoRefreshQuiet)
+
+	if got := scanCount(sim); got != scans {
+		t.Fatalf("a change with no UI watch ran %d scans", got-scans)
+	}
+
+	for range 2 {
+		if resp := runRefreshHints(sim); !resp.Success {
+			t.Fatalf("refresh_hints failed: %s", resp.Message)
+		}
+	}
+
+	if got := scanCount(sim) - scans; got != 2 {
+		t.Fatalf("two refresh_hints ran %d scans at once, want 2", got)
+	}
+
+	time.Sleep(autoRefreshQuiet)
+
+	if got := scanCount(sim) - scans; got != 2 {
+		t.Fatalf("two refresh_hints ran %d scans in all, want 2", got)
+	}
+}

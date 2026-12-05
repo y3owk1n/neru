@@ -6,6 +6,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/y3owk1n/neru/internal/derrors"
 	"github.com/y3owk1n/neru/internal/domain"
 	domainHint "github.com/y3owk1n/neru/internal/domain/hint"
 )
@@ -21,7 +22,7 @@ const autoRefreshMaxWaitFactor = 4
 // the UI-change observer at the focused application while hints are open,
 // and stopping it when they close.
 type uiWatcher interface {
-	WatchFocusedAppUI()
+	WatchFocusedAppUI() error
 	StopWatchingUI()
 }
 
@@ -75,6 +76,14 @@ func (ar *hintAutoRefresh) arm(debounce time.Duration) {
 	ar.armed = true
 	ar.debounce = debounce
 	ar.maxWait = debounce * autoRefreshMaxWaitFactor
+}
+
+// isArmed reports whether a hints session is accepting changes.
+func (ar *hintAutoRefresh) isArmed() bool {
+	ar.mu.Lock()
+	defer ar.mu.Unlock()
+
+	return ar.armed
 }
 
 // disarm stops accepting changes and clears every pending scan.
@@ -333,8 +342,13 @@ func (h *handlerState) autoRefreshEnabled() bool {
 // admitHintRefresh decides whether a refresh that is not the automatic scan
 // itself (refresh_hints, a passthrough re-scan, a scroll) scans now. While the
 // user types a search query the refresh is held instead and released when the
-// search ends, so the query survives. Caller must hold h.mu.
+// search ends, so the query survives. With nothing armed, as on a platform
+// with no UI-change source, every refresh scans now. Caller must hold h.mu.
 func (h *handlerState) admitHintRefresh() bool {
+	if !h.autoRefresh.isArmed() {
+		return true
+	}
+
 	if h.hintSearchInProgress() {
 		h.autoRefresh.hold()
 
@@ -365,7 +379,9 @@ func (h *handlerState) runAutoRefreshScan() {
 // watchUIForHints points the UI-change observer at the focused application
 // when auto_refresh is on, and stops it when it is off. It runs at the end of
 // every hints activation, fresh or refresh, so the observer follows focus.
-// Caller must hold h.mu.
+// Auto-refresh arms only once the watch is taken, so on a platform with no
+// UI-change source nothing is debounced, held or rechecked. Caller must hold
+// h.mu.
 func (h *handlerState) watchUIForHints() {
 	if !h.autoRefreshEnabled() {
 		h.stopWatchingUI()
@@ -373,10 +389,20 @@ func (h *handlerState) watchUIForHints() {
 		return
 	}
 
+	watchErr := h.uiWatcher.WatchFocusedAppUI()
+	if watchErr != nil {
+		if !derrors.IsNotSupported(watchErr) {
+			h.logger.Warn("Failed to watch the focused application's UI", zap.Error(watchErr))
+		}
+
+		h.autoRefresh.disarm()
+
+		return
+	}
+
 	h.autoRefresh.arm(
 		time.Duration(h.config.Hints.AutoRefresh.MinRefreshDelayMs) * time.Millisecond,
 	)
-	h.uiWatcher.WatchFocusedAppUI()
 }
 
 // stopWatchingUI stops the observer and drops every pending refresh. It runs

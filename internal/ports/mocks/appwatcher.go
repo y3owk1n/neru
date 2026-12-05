@@ -3,6 +3,7 @@ package mocks
 import (
 	"sync"
 
+	"github.com/y3owk1n/neru/internal/derrors"
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
@@ -37,6 +38,10 @@ type MockAppWatcherPort struct {
 	// watchingUI is whether UI changes are being reported, between
 	// WatchFocusedAppUI and StopWatchingUI.
 	watchingUI bool
+
+	// uiWatchUnsupported makes WatchFocusedAppUI refuse with
+	// derrors.CodeNotSupported, as on Linux and Windows.
+	uiWatchUnsupported bool
 }
 
 // Start implements ports.AppWatcherPort.
@@ -136,12 +141,19 @@ func (m *MockAppWatcherPort) OnUIChanged(callback func()) {
 	m.uiChanged = append(m.uiChanged, callback)
 }
 
-// WatchFocusedAppUI implements ports.AppWatcherPort.
-func (m *MockAppWatcherPort) WatchFocusedAppUI() {
+// WatchFocusedAppUI implements ports.AppWatcherPort. After RefuseUIWatch it
+// refuses the way a platform without a UI-change source does.
+func (m *MockAppWatcherPort) WatchFocusedAppUI() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	if m.uiWatchUnsupported {
+		return derrors.New(derrors.CodeNotSupported, "mock has no UI-change source")
+	}
+
 	m.watchingUI = true
+
+	return nil
 }
 
 // StopWatchingUI implements ports.AppWatcherPort.
@@ -150,6 +162,15 @@ func (m *MockAppWatcherPort) StopWatchingUI() {
 	defer m.mu.Unlock()
 
 	m.watchingUI = false
+}
+
+// RefuseUIWatch makes WatchFocusedAppUI answer derrors.CodeNotSupported from
+// now on, as a platform with no UI-change source does.
+func (m *MockAppWatcherPort) RefuseUIWatch() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.uiWatchUnsupported = true
 }
 
 // WatchingUI reports whether UI changes are being reported.

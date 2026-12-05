@@ -73,8 +73,10 @@ type AppWatcherPort interface {
 	// last call. When the focused application cannot be resolved, the current
 	// watch stays. It waits while the platform registers with the
 	// application, which a messaging timeout bounds. On platforms without a
-	// UI-change source it is an accepted no-op.
-	WatchFocusedAppUI()
+	// UI-change source it returns derrors.CodeNotSupported, so a caller never
+	// mistakes a platform that cannot report a change for an application that
+	// has not changed.
+	WatchFocusedAppUI() error
 
 	// StopWatchingUI stops reporting UI changes. It waits for the platform to
 	// release the watch and is a no-op when nothing is watched.

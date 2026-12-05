@@ -371,9 +371,3 @@ func platformStopWatcher()               { globalLinuxWatcher.stop() }
 // platformSetMCDetection is a no-op on Linux, because Mission Control is a macOS
 // concept with no Linux equivalent.
 func platformSetMCDetection(_ bool) {}
-
-// platformWatchFocusedAppUI and platformStopWatchingUI are no-ops on Linux,
-// which has no accessibility change observer yet, so open hints never scan
-// again on their own.
-func platformWatchFocusedAppUI(_ *zap.Logger) {}
-func platformStopWatchingUI()                 {}

@@ -162,9 +162,10 @@ func (w *Watcher) OnUIChanged(callback func()) {
 }
 
 // WatchFocusedAppUI starts reporting UI changes of the focused application,
-// or moves the watch to it.
-func (w *Watcher) WatchFocusedAppUI() {
-	platformWatchFocusedAppUI(w.logger)
+// or moves the watch to it. It returns derrors.CodeNotSupported where the
+// platform has no UI-change source.
+func (w *Watcher) WatchFocusedAppUI() error {
+	return platformWatchFocusedAppUI(w.logger)
 }
 
 // StopWatchingUI stops reporting UI changes.

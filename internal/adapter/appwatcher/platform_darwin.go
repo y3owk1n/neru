@@ -35,17 +35,19 @@ func platformSetMCDetection(enabled bool) {
 // application's process. When that process cannot be resolved, or is Neru
 // itself showing an alert, the current watch stays, because dropping it would
 // leave nothing to report changes.
-func platformWatchFocusedAppUI(logger *zap.Logger) {
+func platformWatchFocusedAppUI(logger *zap.Logger) error {
 	pid := darwin.ObserverFocusedAppPID()
 	if pid <= 0 {
 		logger.Debug("Focused application unresolved or Neru, keeping the UI watch")
 
-		return
+		return nil
 	}
 
 	if !darwin.WatchObserver(pid, uiObserverMessagingTimeoutSeconds) {
 		logger.Debug("UI watch failed", zap.Int("pid", pid))
 	}
+
+	return nil
 }
 
 func platformStopWatchingUI() {
