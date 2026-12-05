@@ -617,13 +617,12 @@ func TestSimulation_HintsAutoRefreshMovesTheWatchOnAnEmptyScan(t *testing.T) {
 	sim.ax.setElements(nil)
 	sim.watcher.EmitFrontAppSwitch("Loading", "com.example.loading")
 	sim.waitFor("the empty scan", func() bool { return scanCount(sim) > scans })
+	sim.waitFor("the watch moved to the app that took focus", func() bool {
+		return sim.watcher.UIWatchCalls() > watches
+	})
 
 	if mode := sim.app.CurrentMode(); mode != domain.ModeHints {
 		t.Fatalf("an empty automatic scan left hints for %v", mode)
-	}
-
-	if sim.watcher.UIWatchCalls() == watches {
-		t.Fatal("an empty automatic scan left the watch on the app that lost focus")
 	}
 }
 
