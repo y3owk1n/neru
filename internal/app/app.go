@@ -38,6 +38,9 @@ type SystrayComponent interface {
 	OnReady()
 	OnExit()
 	Close()
+	// ConfigChanged tells the menu that a new configuration was applied, so it
+	// can update the mode items. It never blocks.
+	ConfigChanged()
 }
 
 // App is the main application instance containing all state and dependencies.

@@ -6,6 +6,7 @@ import (
 	"github.com/y3owk1n/neru/internal/app/components/grid"
 	"github.com/y3owk1n/neru/internal/app/components/hints"
 	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/internal/domain"
 	"github.com/y3owk1n/neru/internal/domain/event"
 	"github.com/y3owk1n/neru/internal/ports"
 )
@@ -89,32 +90,12 @@ func (a *App) applyEnabled(enabled bool) {
 	}
 }
 
-// HintsEnabled returns true if hints are enabled.
-func (a *App) HintsEnabled() bool {
+// ModeEnabled reports whether the configuration enables mode. A mode with no
+// enabled switch, such as scroll, is always enabled.
+func (a *App) ModeEnabled(mode Mode) bool {
 	cfg := a.configSnapshot()
 
-	return cfg != nil && cfg.Hints.Enabled
-}
-
-// GridEnabled returns true if grid is enabled.
-func (a *App) GridEnabled() bool {
-	cfg := a.configSnapshot()
-
-	return cfg != nil && cfg.Grid.Enabled
-}
-
-// RecursiveGridEnabled returns true if recursive-grid is enabled.
-func (a *App) RecursiveGridEnabled() bool {
-	cfg := a.configSnapshot()
-
-	return cfg != nil && cfg.RecursiveGrid.Enabled
-}
-
-// BisectEnabled returns true if bisect is enabled.
-func (a *App) BisectEnabled() bool {
-	cfg := a.configSnapshot()
-
-	return cfg != nil && cfg.Bisect.Enabled
+	return cfg != nil && cfg.ModeEnabled(domain.ModeString(mode))
 }
 
 // Config returns the application configuration.

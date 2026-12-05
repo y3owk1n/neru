@@ -165,6 +165,10 @@ func (a *App) reconfigureAfterUpdate(loadResult *config.LoadResult) {
 	a.applyMissionControlDetection(loadResult.Config)
 
 	a.prepareVimRead(loadResult.Config)
+
+	if a.systrayComponent != nil {
+		a.systrayComponent.ConfigChanged()
+	}
 }
 
 // prepareVimRead has the vision port prepare accurate reads when cfg can open
