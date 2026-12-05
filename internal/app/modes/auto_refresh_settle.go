@@ -65,6 +65,12 @@ func (h *handlerState) runSettleCheck() {
 	h.autoRefresh.mu.Lock()
 	defer h.autoRefresh.mu.Unlock()
 
+	// A change that arrived during the scan ended this settle and armed the
+	// debounce timer. Stopping the settle here would cancel that timer.
+	if !h.autoRefresh.settling {
+		return
+	}
+
 	if !stillHints || !h.autoRefresh.armed {
 		h.autoRefresh.stopSettleLocked()
 

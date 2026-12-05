@@ -619,3 +619,28 @@ func TestSimulation_HintsAutoRefreshMovesTheWatchOnAnEmptyScan(t *testing.T) {
 		t.Fatal("an empty automatic scan left the watch on the app that lost focus")
 	}
 }
+
+// TestSimulation_HintsAutoRefreshKeepsAChangeThatArrivesDuringARecheck
+// covers a notification that arrives while a settle recheck scans. The
+// recheck finds the page unchanged, and the change still gets its own scan,
+// because it arrived after the recheck read the targets.
+func TestSimulation_HintsAutoRefreshKeepsAChangeThatArrivesDuringARecheck(t *testing.T) {
+	sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), threeButtons(t))
+	scans := scanCount(sim)
+
+	automatic := 0
+	sim.ax.setScanGate(func() {
+		automatic++
+		if automatic == 2 {
+			sim.watcher.EmitUIChanged()
+		}
+	})
+
+	sim.watcher.EmitUIChanged()
+	time.Sleep(settleWindow)
+
+	if got := scanCount(sim) - scans; got != 4 {
+		t.Fatalf("a change during a recheck ran %d scans in all, want 4: "+
+			"the scan, its recheck, the change's scan and its recheck", got)
+	}
+}
