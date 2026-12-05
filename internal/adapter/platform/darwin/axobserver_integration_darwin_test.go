@@ -9,17 +9,16 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
 )
 
-// TestWatchObserver_SoakReturnsToIdleEveryCycle drives the real observer bridge through many
-// watch/unwatch cycles and asserts that every cycle returns to the idle
-// invariant: no Core Foundation object is retained and the run-loop thread is
+// TestWatchObserver_SoakReturnsToIdleEveryCycle drives the real observer
+// bridge through many watch/unwatch cycles and asserts that every cycle returns
+// to idle, with no Core Foundation object retained and the run-loop thread
 // stopped.
 //
-// Registration only succeeds when the test process is accessibility-trusted; a
+// Registration only succeeds when the test process is accessibility-trusted. A
 // plain `go test` process is not, so AXObserverAddNotification is refused and
 // the watch tears itself down inside the bridge. The idle invariant must hold
-// on that failure path too, which is what this soak pins. When the process is
-// trusted, it additionally checks the live-object counts while a process is
-// watched.
+// on that failure path too, and this soak pins it. When the process is
+// trusted, it also checks the live-object counts while a process is watched.
 func TestWatchObserver_SoakReturnsToIdleEveryCycle(t *testing.T) {
 	pid := os.Getpid()
 	watchedAtLeastOnce := false
@@ -38,7 +37,7 @@ func TestWatchObserver_SoakReturnsToIdleEveryCycle(t *testing.T) {
 				t.Fatalf("iteration %d: watching but run-loop thread not running", cycle)
 			}
 
-			// Re-watching the watched pid is a success no-op: no new objects.
+			// Re-watching the watched pid is a success no-op and creates no objects.
 			obsBefore, appElBefore := darwin.ObserverLiveCounts()
 
 			if !darwin.WatchObserver(pid, 0.25) {
@@ -73,14 +72,14 @@ func TestWatchObserver_SoakReturnsToIdleEveryCycle(t *testing.T) {
 			iterations,
 		)
 	} else {
-		t.Logf("soak done: %d cycles of teardown and thread lifecycle only; the watched "+
+		t.Logf("soak done: %d cycles of teardown and thread lifecycle only. The watched "+
 			"live-object balance was NOT checked because this process is not "+
 			"accessibility-trusted, so run under a trusted binary to cover it", iterations)
 	}
 }
 
-// TestWatchObserver_RejectsAnInvalidPID confirms a watch for a pid that cannot name a
-// process fails and leaks nothing.
+// TestWatchObserver_RejectsAnInvalidPID confirms a watch for a pid that cannot
+// name a process fails and leaks nothing.
 func TestWatchObserver_RejectsAnInvalidPID(t *testing.T) {
 	if darwin.WatchObserver(0, 0.25) {
 		t.Error("watch with pid 0 should fail")
@@ -99,8 +98,8 @@ func TestWatchObserver_RejectsAnInvalidPID(t *testing.T) {
 	}
 }
 
-// TestUnwatchObserver_IsSafeWhenIdle confirms unwatch is safe to call with nothing
-// watched and no thread running.
+// TestUnwatchObserver_IsSafeWhenIdle confirms unwatch is safe to call with
+// nothing watched and no thread running.
 func TestUnwatchObserver_IsSafeWhenIdle(t *testing.T) {
 	darwin.UnwatchObserver()
 

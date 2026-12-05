@@ -23,9 +23,9 @@ const autoRefreshDebounce = 150 * time.Millisecond
 // scan holds h.mu for its walk.
 const autoRefreshMaxWait = 2 * time.Second
 
-// uiWatcher is the part of the app watcher port the handler drives: pointing
-// the UI-change observer at the focused application while hints are open,
-// and stopping it when they close.
+// uiWatcher is the part of the app watcher port the handler uses. It points
+// the UI-change observer at the focused application while hints are open and
+// stops it when they close.
 type uiWatcher interface {
 	WatchFocusedAppUI() error
 	StopWatchingUI()
@@ -276,21 +276,16 @@ func (ar *hintAutoRefresh) armTimerLocked(delay time.Duration) {
 
 	ar.timerGen++
 	gen := ar.timerGen
-	ar.timer = time.AfterFunc(delay, func() {
-		if ar.fire != nil {
-			ar.fire(gen)
-		}
-	})
+	ar.timer = time.AfterFunc(delay, func() { ar.fire(gen) })
 }
 
 // NoteUIChange records a change to what is on screen: an accessibility
 // notification from the watched app, a front-application switch, a menu
 // opening or closing, Mission Control opening or closing, or a scroll Neru
 // performed. Open hints scan again once the changes stop, and wait while the
-// user types. It takes only the auto-refresh leaf lock, never
-// h.mu, so the app watcher may call it from the main queue and from the
-// observer thread. Outside a hints session with auto_refresh on it does
-// nothing.
+// user types. It takes only the auto-refresh leaf lock, never h.mu, so the app
+// watcher may call it from the main queue and from the observer thread.
+// Outside a hints session with auto_refresh on it does nothing.
 func (h *Handler) NoteUIChange() {
 	h.autoRefresh.onChange()
 }
@@ -328,12 +323,10 @@ func (h *handlerState) autoRefreshEnabled() bool {
 }
 
 // refreshHintSession scans the open session again with the session's own
-// flags, for refresh_hints and the passthrough re-scan. It passes the
-// auto-refresh debounce gate first. An idle debounce lets it scan at once, and
-// a refresh inside a window that already scanned leaves one trailing scan for
-// when the window closes instead. An activation that brings flags of its
-// own never comes through here, because the trailing scan replays the
-// session's flags and would drop them. Caller must hold h.mu.
+// flags, for refresh_hints and the passthrough re-scan, once admitHintRefresh
+// lets it. An activation that brings flags of its own never comes through
+// here, because a trailing scan replays the session's flags and would drop
+// them. Caller must hold h.mu.
 func (h *handlerState) refreshHintSession() {
 	if !h.admitHintRefresh() {
 		return

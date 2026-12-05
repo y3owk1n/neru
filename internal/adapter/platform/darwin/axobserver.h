@@ -5,13 +5,13 @@
 //  Copyright © 2025 Neru. All rights reserved.
 //
 //  Push-based accessibility change notifications for a single watched
-//  application. A dedicated CFRunLoop thread services the observer's callbacks;
-//  this layer owns the observer, the application element, and the thread
-//  lifecycle. Watch, unwatch, and every AX create/register/release are
+//  application. A dedicated CFRunLoop thread services the observer's
+//  callbacks. This layer owns the observer, the application element, and the
+//  thread lifecycle. Watch, unwatch, and every AX create/register/release are
 //  marshalled onto the run-loop thread, so they are serialized against the
-//  observer's own callbacks (the run loop services one thing at a time). That
-//  is what makes it safe to release an AXObserver, since a callback for it can
-//  never be running concurrently. The background entry points queue that work
+//  observer's own callbacks (the run loop services one thing at a time). This
+//  makes it safe to release an AXObserver, since a callback for it can never
+//  be running concurrently. The background entry points queue that work
 //  and return, so a synchronous AX call that hangs blocks the observer, never a
 //  caller's lock.
 //
@@ -21,9 +21,9 @@
 
 #pragma mark - Watch / unwatch
 
-// Watch the application that has focus now: start the run-loop thread if
-// needed, create an AXObserver for its pid, register the fixed notification
-// set (defined in axobserver_darwin.m) on the application element, and make it
+// Watch the application that has focus now. It starts the run-loop thread if
+// needed, creates an AXObserver for its pid, registers the fixed notification
+// set (defined in axobserver_darwin.m) on the application element, and makes it
 // the watched process, tearing down whatever was watched before. Watching the
 // pid already watched is a no-op. When the focused application cannot be
 // resolved, or is this process, the current watch stays.
@@ -39,9 +39,10 @@
 // process-wide, so unrelated accessibility work keeps the default timeout.
 void NeruObserverWatchFocusedAsync(float messagingTimeout);
 
-// Stop watching: tear down the watched observer, if any, and stop the run-loop
-// thread. It returns at once and runs on the control queue like a watch, so a
-// notification already on its way can still arrive after it returns.
+// Stop watching. It tears down the watched observer, if any, and stops the
+// run-loop thread. It returns at once and runs on the control queue like a
+// watch, so a notification already on its way can still arrive after it
+// returns.
 void NeruObserverUnwatchAsync(void);
 
 // Watch pid as NeruObserverWatchFocusedAsync does, and wait for the result.
@@ -58,12 +59,12 @@ void NeruObserverUnwatch(void);
 // Report whether the observer run-loop thread is running.
 int NeruObserverThreadRunning(void);
 
-// Live count of created-minus-released AXObserver refs. Zero at idle; a
-// non-zero idle value is a leak.
+// Live count of created-minus-released AXObserver refs. It is zero at idle,
+// and a non-zero idle value is a leak.
 long NeruObserverLiveObserverCount(void);
 
-// Live count of created-minus-released application AXUIElement refs. Zero at
-// idle; a non-zero idle value is a leak.
+// Live count of created-minus-released application AXUIElement refs. It is
+// zero at idle, and a non-zero idle value is a leak.
 long NeruObserverLiveAppElementCount(void);
 
 #endif /* AXOBSERVER_H */

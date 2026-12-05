@@ -345,7 +345,7 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 		}
 	}
 
-	// On every activation, so the observer follows focus after a refresh.
+	// This runs on every activation, so the observer follows focus after a refresh.
 	h.watchUIForHints()
 
 	h.startIndicatorPolling(domain.ModeHints)

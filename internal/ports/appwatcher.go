@@ -14,8 +14,8 @@ type AppEventCallback func(appName string, bundleID string)
 //
 // Activate, Deactivate and ScreenParametersChanged are portable. Launch,
 // Terminate, the Mission Control pair, front-application switches, menu
-// tracking and UI changes are macOS-only. A backend with no
-// source for an event never fires it, which is a degrade, not an error. The
+// tracking and UI changes are macOS-only. A backend with no source for an
+// event never fires it, which is a degrade, not an error. The
 // app_watcher capability entry has the per-platform detail. Registration is
 // additive and goroutine-safe. Callbacks fire on the watcher's goroutine,
 // never the event-tap thread.

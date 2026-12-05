@@ -45,7 +45,7 @@ func (h *handlerState) beginSettle() {
 	h.autoRefresh.armTimerLocked(autoRefreshSettleBaseInterval)
 }
 
-// runSettleCheck runs one check of the settle session: it scans again and
+// runSettleCheck runs one check of the settle session. It scans again and
 // compares the new hint set with the one the previous check recorded. The scan
 // redraws only the hints that changed, so a check that finds nothing leaves
 // the screen untouched. Caller must hold h.mu.
@@ -62,27 +62,25 @@ func (h *handlerState) runSettleCheck() {
 		fingerprint = h.fingerprintHints()
 	}
 
-	autoRefresh := h.autoRefresh
+	h.autoRefresh.mu.Lock()
+	defer h.autoRefresh.mu.Unlock()
 
-	autoRefresh.mu.Lock()
-	defer autoRefresh.mu.Unlock()
-
-	if !stillHints || !autoRefresh.armed {
-		autoRefresh.stopSettleLocked()
+	if !stillHints || !h.autoRefresh.armed {
+		h.autoRefresh.stopSettleLocked()
 
 		return
 	}
 
-	changed := fingerprint != autoRefresh.lastFingerprint
-	autoRefresh.lastFingerprint = fingerprint
+	changed := fingerprint != h.autoRefresh.lastFingerprint
+	h.autoRefresh.lastFingerprint = fingerprint
 
-	if autoRefresh.advanceSettleLocked(changed) {
-		autoRefresh.stopSettleLocked()
+	if h.autoRefresh.advanceSettleLocked(changed) {
+		h.autoRefresh.stopSettleLocked()
 
 		return
 	}
 
-	autoRefresh.armTimerLocked(autoRefresh.interval)
+	h.autoRefresh.armTimerLocked(h.autoRefresh.interval)
 }
 
 // beginSettleLocked resets the settle state to the start of a session, with

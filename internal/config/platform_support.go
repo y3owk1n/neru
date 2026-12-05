@@ -23,7 +23,7 @@ const (
 	noteMissionControl = "Mission Control is a macOS concept, so the detection never fires " +
 		"and the hooks never run"
 	noteHintAutoRefresh = "only the darwin app watcher reports accessibility changes, so open " +
-		"hints scan again only when asked"
+		"hints scan again only when action refresh_hints runs"
 	noteGridPrewarm = "only the darwin grid overlay prewarms its layers; the other backends " +
 		"draw on demand"
 )

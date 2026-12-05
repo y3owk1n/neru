@@ -600,11 +600,9 @@ type HintsConfig struct {
 	Hotkeys map[string]StringOrStringArray `json:"hotkeys" toml:"-"`
 }
 
-// HintsAutoRefresh keeps open hints in step with the focused application. A
-// page loading, a menu opening or a panel appearing would otherwise leave the
-// labels pointing at what was there when hints opened. While hints are open
-// and Enabled is set, Neru watches the focused application's accessibility
-// notifications and scans again after the UI changes.
+// HintsAutoRefresh defines settings for hints auto-refresh. While hints are
+// open and Enabled is set, Neru watches the focused application's
+// accessibility notifications and scans again after the UI changes.
 type HintsAutoRefresh struct {
 	Enabled bool `json:"enabled" toml:"enabled"`
 }

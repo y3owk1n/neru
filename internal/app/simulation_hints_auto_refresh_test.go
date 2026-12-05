@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -66,8 +67,44 @@ func buttonRow(t *testing.T, count int) []*element.Element {
 	return elements
 }
 
+// typeLabelPrefix types the first key of a label longer than one key, waits
+// for the overlay to draw it as matched, and returns it.
+func typeLabelPrefix(t *testing.T, sim *simHarness) string {
+	t.Helper()
+
+	for _, label := range sim.overlay.lastHintLabels() {
+		if len(label) < 2 {
+			continue
+		}
+
+		prefix := label[:1]
+		sim.typeLabel(prefix)
+		sim.waitFor("the typed prefix drawn", func() bool { return prefixDrawn(sim, prefix) })
+
+		return prefix
+	}
+
+	t.Fatal("every label is one key long, so no prefix can be typed")
+
+	return ""
+}
+
+// prefixDrawn reports whether the overlay draws prefix as a matched prefix.
+func prefixDrawn(sim *simHarness, prefix string) bool {
+	drawn := slices.Collect(maps.Values(sim.overlay.lastHintMatchedPrefixes()))
+
+	return slices.Contains(drawn, prefix)
+}
+
+// scrollDown runs the scroll_down action.
+func scrollDown(sim *simHarness) {
+	if resp := sim.action("scroll_down"); !resp.Success {
+		sim.t.Fatalf("scroll_down failed: %s", resp.Message)
+	}
+}
+
 // TestSimulation_HintsAutoRefreshFollowsEachTrigger covers every event that
-// re-scans an open hints session: a change the accessibility observer
+// scans an open hints session again: a change the accessibility observer
 // reports, a switch of the front application, a menu opening or closing,
 // Mission Control opening or closing, and a scroll Neru performs. Each one
 // labels an element that appeared after the hints were drawn.
@@ -87,11 +124,7 @@ func TestSimulation_HintsAutoRefreshFollowsEachTrigger(t *testing.T) {
 		{"Mission Control closing", func(sim *simHarness) {
 			sim.watcher.EmitMissionControlDeactivated()
 		}},
-		{"scroll action", func(sim *simHarness) {
-			if resp := sim.action("scroll_down"); !resp.Success {
-				sim.t.Fatalf("scroll_down failed: %s", resp.Message)
-			}
-		}},
+		{"scroll action", scrollDown},
 	}
 
 	for _, trigger := range triggers {
@@ -179,23 +212,7 @@ func TestSimulation_HintsAutoRefreshCollapsesABurstIntoOneScan(t *testing.T) {
 // arrives then waits. The typed prefix stays, and no scan runs.
 func TestSimulation_HintsAutoRefreshHoldsWhileALabelIsTyped(t *testing.T) {
 	sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), buttonRow(t, 40))
-
-	longest := ""
-	for _, label := range sim.overlay.lastHintLabels() {
-		if len(label) > len(longest) {
-			longest = label
-		}
-	}
-
-	if len(longest) < 2 {
-		t.Fatalf("every label is one key long, so no prefix can be typed")
-	}
-
-	prefix := longest[:1]
-	sim.typeLabel(prefix)
-	sim.waitFor("the typed prefix drawn", func() bool {
-		return slices.Contains(mapValues(sim.overlay.lastHintMatchedPrefixes()), prefix)
-	})
+	prefix := typeLabelPrefix(t, sim)
 
 	scans := scanCount(sim)
 
@@ -206,7 +223,7 @@ func TestSimulation_HintsAutoRefreshHoldsWhileALabelIsTyped(t *testing.T) {
 		t.Fatalf("a change while a label was typed ran %d scans", got-scans)
 	}
 
-	if !slices.Contains(mapValues(sim.overlay.lastHintMatchedPrefixes()), prefix) {
+	if !prefixDrawn(sim, prefix) {
 		t.Fatalf("the typed prefix %q is gone after the change", prefix)
 	}
 }
@@ -228,20 +245,7 @@ func TestSimulation_HintsAutoRefreshRunsAHeldScanOnceTheLabelIsGone(t *testing.T
 	for _, abandon := range abandons {
 		t.Run(abandon.name, func(t *testing.T) {
 			sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), buttonRow(t, 40))
-
-			prefix := ""
-			for _, label := range sim.overlay.lastHintLabels() {
-				if len(label) > 1 {
-					prefix = label[:1]
-
-					break
-				}
-			}
-
-			sim.typeLabel(prefix)
-			sim.waitFor("the typed prefix drawn", func() bool {
-				return slices.Contains(mapValues(sim.overlay.lastHintMatchedPrefixes()), prefix)
-			})
+			typeLabelPrefix(t, sim)
 
 			scans := scanCount(sim)
 
@@ -260,16 +264,6 @@ func TestSimulation_HintsAutoRefreshRunsAHeldScanOnceTheLabelIsGone(t *testing.T
 			}
 		})
 	}
-}
-
-// mapValues returns the values of m.
-func mapValues(m map[string]string) []string {
-	values := make([]string, 0, len(m))
-	for _, value := range m {
-		values = append(values, value)
-	}
-
-	return values
 }
 
 // TestSimulation_HintsAutoRefreshKeepsTheSessionFlags covers a refresh in a
@@ -367,7 +361,7 @@ func TestSimulation_HintsAutoRefreshOffNeverWatches(t *testing.T) {
 
 // TestSimulation_HintsAutoRefreshStaysOffWhereTheUICannotBeWatched covers a
 // platform with no UI-change source, as on Linux and Windows. With
-// auto_refresh on by default, a change scans nothing, and two refresh_hints in
+// auto_refresh on, a change scans nothing, and two refresh_hints in
 // a row each scan at once with nothing held over for later.
 func TestSimulation_HintsAutoRefreshStaysOffWhereTheUICannotBeWatched(t *testing.T) {
 	cfg := autoRefreshConfig("hints")
@@ -529,19 +523,13 @@ func TestSimulation_HintsAutoRefreshKeepsANewActivationsFlagsDuringABurst(t *tes
 // the app reports, so with auto_refresh off it scans nothing, and with a label
 // half typed it waits and the typed prefix stays.
 func TestSimulation_HintsAutoRefreshTreatsAScrollAsAnyOtherChange(t *testing.T) {
-	scroll := func(sim *simHarness) {
-		if resp := sim.action("scroll_down"); !resp.Success {
-			sim.t.Fatalf("scroll_down failed: %s", resp.Message)
-		}
-	}
-
 	t.Run("auto_refresh off", func(t *testing.T) {
 		cfg := autoRefreshConfig("hints")
 		cfg.Hints.AutoRefresh.Enabled = false
 		sim := openAutoRefreshHints(t, cfg, threeButtons(t))
 		scans := scanCount(sim)
 
-		scroll(sim)
+		scrollDown(sim)
 		time.Sleep(autoRefreshQuiet)
 
 		if got := scanCount(sim); got != scans {
@@ -551,31 +539,18 @@ func TestSimulation_HintsAutoRefreshTreatsAScrollAsAnyOtherChange(t *testing.T) 
 
 	t.Run("a label typed", func(t *testing.T) {
 		sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), buttonRow(t, 40))
-
-		prefix := ""
-		for _, label := range sim.overlay.lastHintLabels() {
-			if len(label) > 1 {
-				prefix = label[:1]
-
-				break
-			}
-		}
-
-		sim.typeLabel(prefix)
-		sim.waitFor("the typed prefix drawn", func() bool {
-			return slices.Contains(mapValues(sim.overlay.lastHintMatchedPrefixes()), prefix)
-		})
+		prefix := typeLabelPrefix(t, sim)
 
 		scans := scanCount(sim)
 
-		scroll(sim)
+		scrollDown(sim)
 		time.Sleep(autoRefreshQuiet)
 
 		if got := scanCount(sim); got != scans {
 			t.Fatalf("a scroll while a label was typed ran %d scans", got-scans)
 		}
 
-		if !slices.Contains(mapValues(sim.overlay.lastHintMatchedPrefixes()), prefix) {
+		if !prefixDrawn(sim, prefix) {
 			t.Fatalf("the typed prefix %q is gone after the scroll", prefix)
 		}
 	})
