@@ -119,7 +119,7 @@ func (h *Handler) RefreshHints() error {
 	}
 
 	h.activationRefusal = nil
-	h.activateHintModeInternal(h.hintSessionActivation())
+	h.refreshHintSession()
 
 	// A refresh that cannot draw leaves the mode rather than keep labels
 	// pointing at elements that may be gone, and the caller hears why.

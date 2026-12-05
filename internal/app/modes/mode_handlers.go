@@ -355,8 +355,8 @@ func (h *handlerState) handleHintsLabelKey(key, modifiers string) {
 			repeat ||
 				pendingAction == nil, // re-activate on repeat, or when no action (existing behavior)
 			func() {
-				// A finished selection supersedes any scheduled refresh, so the
-				// re-activation scans at once rather than behind the debounce.
+				// A finished selection supersedes any scheduled refresh, since
+				// the re-activation scans now.
 				h.autoRefresh.stopAll()
 				h.reactivateHintSession(session, pendingAction, pendingModifier, repeat)
 			},

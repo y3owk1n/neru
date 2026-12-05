@@ -76,15 +76,6 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 	// Detect refresh before validation so we can clean up on failure
 	isRefresh := h.appState.CurrentMode() == domain.ModeHints
 
-	// Auto-refresh debounce gate. Every refresh that is not the automatic scan
-	// itself (refresh_hints, a passthrough re-scan, a scroll, a re-activation
-	// after a selection) passes it. An idle debounce lets the refresh scan at
-	// once. A refresh inside a window that already scanned leaves one trailing
-	// scan for when the window closes instead.
-	if isRefresh && !h.autoRefreshScanning && h.autoRefreshEnabled() && !h.admitHintRefresh() {
-		return
-	}
-
 	// An activation that gets here replaces the hints on screen, so a label
 	// owed after a search confirm is no longer owed.
 	h.hintLabelSelectionPending = false

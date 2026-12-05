@@ -259,7 +259,7 @@ func (h *handlerState) passthroughTick(mode domain.Mode, session uint64) {
 
 		h.logger.Debug("Refreshing hints after modifier passthrough",
 			zap.Duration("delay", passthroughHintRefreshDelay))
-		h.activateHintModeInternal(h.hintSessionActivation())
+		h.refreshHintSession()
 	})
 	h.refreshHintsTimer = timer
 }

@@ -303,7 +303,7 @@ func (h *Handler) RefreshAfterScroll() {
 		return
 	}
 
-	h.activateHintModeInternal(h.hintSessionActivation())
+	h.refreshHintSession()
 }
 
 // fireHintRefresh runs when the shared timer expires, for both the debounce
@@ -338,8 +338,24 @@ func (h *handlerState) autoRefreshEnabled() bool {
 	return h.uiWatcher != nil && h.config != nil && h.config.Hints.AutoRefresh.Enabled
 }
 
-// admitHintRefresh decides whether a refresh that is not the automatic scan
-// itself (refresh_hints, a passthrough re-scan, a scroll) scans now. While the
+// refreshHintSession scans the open session again with the session's own
+// flags, for refresh_hints, the passthrough re-scan and a scroll. It passes
+// the auto-refresh debounce gate first. An idle debounce lets it scan at once,
+// and a refresh inside a window that already scanned leaves one trailing scan
+// for when the window closes instead. An activation that brings flags of its
+// own never comes through here, because the trailing scan replays the
+// session's flags and would drop them. Caller must hold h.mu.
+func (h *handlerState) refreshHintSession() {
+	if !h.admitHintRefresh() {
+		return
+	}
+
+	h.activateHintModeInternal(h.hintSessionActivation())
+}
+
+// admitHintRefresh decides whether a refresh of the session that is not the
+// automatic scan itself (refresh_hints, a passthrough re-scan, a scroll) scans
+// now. While the
 // user types a search query the refresh is held instead and released when the
 // search ends, so the query survives. With nothing armed, as on a platform
 // with no UI-change source, every refresh scans now. Caller must hold h.mu.
@@ -358,9 +374,8 @@ func (h *handlerState) admitHintRefresh() bool {
 }
 
 // runAutoRefreshScan performs one automatic scan with the session's flags. It
-// re-enters the activation a manual refresh uses, marked so the debounce gate
-// is skipped and an empty or failed scan keeps the session. Caller must hold
-// h.mu.
+// re-enters the activation a manual refresh uses, marked so an empty or failed
+// scan keeps the session. Caller must hold h.mu.
 func (h *handlerState) runAutoRefreshScan() {
 	if h.appState.CurrentMode() != domain.ModeHints || !h.autoRefreshEnabled() ||
 		h.hints == nil || h.hints.Context == nil || h.hints.Context.TargetsSupplied() {

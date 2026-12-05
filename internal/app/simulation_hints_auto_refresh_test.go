@@ -409,3 +409,29 @@ func TestSimulation_HintsAutoRefreshStopsRecheckingAStillPage(t *testing.T) {
 		t.Fatalf("a still page ran %d scans, want the scan and 1 recheck", got)
 	}
 }
+
+// TestSimulation_HintsAutoRefreshKeepsANewActivationsFlagsDuringABurst covers
+// a hints activation with flags of its own while a burst of changes is still
+// waiting on the debounce. The activation scans with its own filter. Only a
+// refresh of the session waits for the debounce, because the scan that runs
+// when the window closes replays the session's flags.
+func TestSimulation_HintsAutoRefreshKeepsANewActivationsFlagsDuringABurst(t *testing.T) {
+	const buttonsHotkey = "Primary+Shift+B"
+
+	cfg := autoRefreshConfig("hints")
+	cfg.Hotkeys.Bindings[buttonsHotkey] = []string{"hints --role button"}
+	// Long enough that the burst is still open when the hotkey arrives.
+	cfg.Hints.AutoRefresh.MinRefreshDelayMs = 400
+
+	sim := openAutoRefreshHints(t, cfg, threeButtons(t))
+	opened := sim.ax.scanFilters()[0].Roles
+
+	sim.watcher.EmitUIChanged()
+	sim.pressHotkey(buttonsHotkey)
+
+	sim.waitForWithin(300*time.Millisecond, "a scan with the activation's filter", func() bool {
+		filters := sim.ax.scanFilters()
+
+		return !slices.Equal(filters[len(filters)-1].Roles, opened)
+	})
+}

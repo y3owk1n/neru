@@ -289,8 +289,8 @@ type handlerState struct {
 	// While hints are open with hints.auto_refresh on, uiWatcher reports the
 	// focused app's UI changes, and autoRefresh turns them into scans. Its
 	// locking rules are on its type. autoRefreshScanning is set while the
-	// automatic scan runs, so the activation skips the debounce gate and keeps
-	// the session on an empty or failed scan.
+	// automatic scan runs, so the activation keeps the session on an empty or
+	// failed scan.
 	uiWatcher           uiWatcher
 	autoRefresh         *hintAutoRefresh
 	autoRefreshScanning bool
