@@ -468,7 +468,7 @@ func (h *handlerState) publishEmptyHints() {
 
 	setErr := h.hints.Context.SetHints(domainHint.NewCollection(nil))
 	if setErr != nil {
-		h.logger.Error("Failed to clear hints after an empty automatic scan", zap.Error(setErr))
+		h.logger.Warn("Failed to clear hints after an empty automatic scan", zap.Error(setErr))
 	}
 
 	h.startIndicatorPolling(domain.ModeHints)
