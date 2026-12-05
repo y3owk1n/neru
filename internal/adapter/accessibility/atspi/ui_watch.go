@@ -746,6 +746,8 @@ type uiChangeClassifier struct {
 
 // observe records one event and reports whether the UI changed now.
 func (c *uiChangeClassifier) observe(event uiEvent, now time.Time) bool {
+	c.expireTexts(now)
+
 	switch event.kind {
 	case uiEventChanged:
 		return true
@@ -761,6 +763,16 @@ func (c *uiChangeClassifier) observe(event uiEvent, now time.Time) bool {
 	}
 
 	return false
+}
+
+// expireTexts drops text adds too old to balance a removal, so a page that
+// keeps adding text in new places does not grow the map.
+func (c *uiChangeClassifier) expireTexts(now time.Time) {
+	for slot, times := range c.texts {
+		if now.Sub(times[len(times)-1]) > uiWatchBalance {
+			delete(c.texts, slot)
+		}
+	}
 }
 
 // take spends the oldest entry at slot still within uiWatchBalance of now,
