@@ -2034,6 +2034,19 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 	NSFont *subKeyFont =
 	    (inTransition && self.gridTransitionSubKeyFont) ? self.gridTransitionSubKeyFont : self.gridSubKeyFont;
 
+	NSArray<GridCellItem *> *fromCells = inTransition ? (self.transitionFromGridCells ?: @[]) : nil;
+	NSArray<GridCellItem *> *toCells = inTransition ? (self.transitionToGridCells ?: @[]) : self.gridCells;
+	NSUInteger count = inTransition ? MAX([fromCells count], [toCells count]) : [toCells count];
+
+	// An empty grid hides its cells rather than dropping them. They hold no
+	// bitmaps, and the next activation usually shows the same cells again, so
+	// it costs a lookup per cell instead of a rebuilt tree. This check comes
+	// before the style signature. Hiding shrinks the window to 1x1, and that
+	// size in the signature would mark every cell changed on the next show.
+	self.gridRoot.hidden = count == 0;
+	if (count == 0)
+		return;
+
 	NSArray *signature = @[
 		NeruOrNull(self.cachedGridTextColor),
 		NeruOrNull(self.cachedGridMatchedTextColor),
@@ -2073,9 +2086,6 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 	// and every one after it in one line. A transition has few labels, so it
 	// lays them out one at a time.
 	BOOL layoutsPrepared = inTransition || !glyphs;
-	NSArray<GridCellItem *> *fromCells = inTransition ? (self.transitionFromGridCells ?: @[]) : nil;
-	NSArray<GridCellItem *> *toCells = inTransition ? (self.transitionToGridCells ?: @[]) : self.gridCells;
-	NSUInteger count = inTransition ? MAX([fromCells count], [toCells count]) : [toCells count];
 	CGFloat progress = inTransition ? [self currentGridTransitionProgress] : 1.0;
 	CGRect fromBounds = CGRectNull;
 	CGRect toBounds = CGRectNull;
@@ -2090,12 +2100,6 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 			toBounds = fromBounds;
 	}
 
-	// An empty grid hides its cells rather than dropping them. They hold no
-	// bitmaps, and the next activation usually shows the same cells again, so
-	// it costs a lookup per cell instead of a rebuilt tree.
-	self.gridRoot.hidden = count == 0;
-	if (count == 0)
-		return;
 	while ([self.cellLayers count] > count) {
 		[[self.cellLayers lastObject] removeFromSuperlayer];
 		[self.cellLayers removeLastObject];
