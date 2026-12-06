@@ -7,7 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/y3owk1n/neru/internal/app/components/systray"
 	"github.com/y3owk1n/neru/internal/derrors"
@@ -451,6 +454,12 @@ func TestComponent_ModeClick_NotifiesWhyTheModeRefused(t *testing.T) {
 // TestComponent_ReloadClick_NotifiesOnlyOnSuccess pins that the tray notifies
 // after a successful reload and shows no notification after a failed one,
 // because the loader's alert already reports the failure.
+//
+// On a failed reload, the tray's event goroutine logs a warning after the reload
+// returns. The failure case waits for that warning instead of for the reload.
+// Once the warning appears, the handler has finished without notifying, so the
+// test can check for notifications and end. When the test ended before the
+// warning, the late write to the test log was a data race.
 func TestComponent_ReloadClick_NotifiesOnlyOnSuccess(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -466,7 +475,12 @@ func TestComponent_ReloadClick_NotifiesOnlyOnSuccess(t *testing.T) {
 			app := &mockApp{isEnabled: true, reloadErr: test.reloadErr}
 			shown := &notifications{}
 			tray := &portmocks.MockSystrayPort{}
-			component := systray.NewComponent(app, tray, shown.port(), zaptest.NewLogger(t))
+
+			// The tee writes to the observer core second, so any entry the
+			// observer has is already in the test's log.
+			observed, logs := observer.New(zapcore.WarnLevel)
+			logger := zap.New(zapcore.NewTee(zaptest.NewLogger(t).Core(), observed))
+			component := systray.NewComponent(app, tray, shown.port(), logger)
 
 			component.OnReady()
 			t.Cleanup(component.OnExit)
@@ -483,7 +497,9 @@ func TestComponent_ReloadClick_NotifiesOnlyOnSuccess(t *testing.T) {
 			eventually(t, "the reload to run", app.reloaded)
 
 			if test.want == "" {
-				time.Sleep(50 * time.Millisecond)
+				eventually(t, "the failed reload to be logged", func() bool {
+					return logs.FilterMessage("Failed to reload config from systray").Len() == 1
+				})
 
 				if got := shown.shown(); len(got) != 0 {
 					t.Fatalf(
