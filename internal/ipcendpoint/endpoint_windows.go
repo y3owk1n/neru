@@ -248,3 +248,10 @@ func pipeServerSID(handle windows.Handle) (string, error) {
 func Cleanup(_ string) error {
 	return nil
 }
+
+// AcquireInstanceLock takes no lock on Windows. Listen creates the pipe's first
+// instance, and Windows refuses a second process that asks for the same. A
+// second daemon therefore fails at bind and cannot take over the endpoint.
+func AcquireInstanceLock() (func(), error) {
+	return func() {}, nil
+}
