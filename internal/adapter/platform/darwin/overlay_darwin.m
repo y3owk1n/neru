@@ -1902,6 +1902,29 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 	return cell;
 }
 
+/// Apply a change in whether a placed cell matches: its fill, its border and
+/// label badge colours, and which of its glyphs are drawn matched.
+- (void)recolorGridCell:(NeruCellLayer *)cell
+              isMatched:(BOOL)isMatched
+    matchedPrefixLength:(int)matchedPrefixLength
+                 glyphs:(NeruGlyphSet *)glyphs
+          matchedGlyphs:(NeruGlyphSet *)matchedGlyphs
+                   fill:(CGColorRef)fill
+                 border:(CGColorRef)border {
+	cell.backgroundColor = fill;
+	cell.border.borderColor = border;
+
+	NeruLabelLayer *label = cell.label;
+	if (!label || label.hidden)
+		return;
+	[self setLabel:label
+	                   text:cell.placedLabel
+	                 glyphs:glyphs
+	          matchedGlyphs:matchedGlyphs
+	    matchedPrefixLength:(isMatched ? matchedPrefixLength : 0)];
+	label.badge.borderColor = border;
+}
+
 /// Place a grid label centered in cellRect (view coordinates), on a badge
 /// when configured, or hide it when there is nothing to draw.
 - (NeruLabelLayer *)placeGridLabel:(NeruLabelLayer *)label
@@ -2108,6 +2131,10 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 
 	CGFloat screenHeight = self.bounds.size.height;
 	CGFloat screenWidth = self.bounds.size.width;
+	CGColorRef plainFill = self.gridBackgroundColor.CGColor;
+	CGColorRef matchedFill = (self.gridMatchedBackgroundColor ?: self.gridBackgroundColor).CGColor;
+	CGColorRef plainBorder = self.gridBorderColor.CGColor;
+	CGColorRef matchedBorder = (self.gridMatchedBorderColor ?: self.gridBorderColor).CGColor;
 	for (NSUInteger idx = 0; idx < count; idx++) {
 		NeruCellLayer *cell = idx < [self.cellLayers count] ? self.cellLayers[idx] : [self addCellLayer];
 		CGRect rect;
@@ -2153,11 +2180,27 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 				cell.hidden = NO;
 			if (unchanged)
 				continue;
+			// A narrowing key changes only whether a cell matches. Its geometry and
+			// label stay as placed, so only the colours and the matched glyphs change.
+			// The matched border colour falls back to the plain one, so with the plain
+			// one set the border shows in both states.
+			BOOL matchOnly = cell.placedGeneration == generation && CGRectEqualToRect(cell.placedRect, rect) &&
+			                 [cell.placedLabel isEqualToString:label] && self.gridBorderColor;
 			cell.placedGeneration = generation;
 			cell.placedRect = rect;
 			cell.placedMatched = isMatched;
 			cell.placedMatchedPrefixLength = matchedPrefixLength;
 			cell.placedLabel = label;
+			if (matchOnly) {
+				[self recolorGridCell:cell
+				              isMatched:isMatched
+				    matchedPrefixLength:matchedPrefixLength
+				                 glyphs:glyphs
+				          matchedGlyphs:matchedGlyphs
+				                   fill:(isMatched ? matchedFill : plainFill)border
+				                       :(isMatched ? matchedBorder : plainBorder)];
+				continue;
+			}
 		}
 
 		NSRect cellRect = NSMakeRect(
@@ -2169,9 +2212,7 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 		NSRect borderRect = [self gridBorderRectForCellRect:cellRect screenWidth:screenWidth];
 		cell.hidden = NO;
 		cell.frame = cellRect;
-		cell.backgroundColor =
-		    (isMatched && self.gridMatchedBackgroundColor ? self.gridMatchedBackgroundColor : self.gridBackgroundColor)
-		        .CGColor;
+		cell.backgroundColor = isMatched ? matchedFill : plainFill;
 		NeruPlaceStrokeLayer(
 		    cell.border, NSOffsetRect(borderRect, -cellRect.origin.x, -cellRect.origin.y), self.gridBorderWidth, 0.0,
 		    (isMatched && self.gridMatchedBorderColor ? self.gridMatchedBorderColor : self.gridBorderColor));
