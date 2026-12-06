@@ -29,6 +29,10 @@ const (
 	// SocketName is the name of the socket file inside the endpoint directory.
 	SocketName = "neru.sock"
 
+	// lockName is the file beside the socket that a daemon holds an exclusive
+	// lock on for as long as it runs (see AcquireInstanceLock).
+	lockName = "neru.lock"
+
 	// socketPerms is the socket's own mode: owner-only.
 	socketPerms = 0o600
 
@@ -243,6 +247,51 @@ func Listen(ctx context.Context, path string) (net.Listener, error) {
 	}
 
 	return listener, nil
+}
+
+// AcquireInstanceLock makes this process the only daemon for this user, or
+// returns ErrAlreadyRunning when another one already is. The kernel drops the
+// lock when the process exits, even on a crash, so it never goes stale.
+//
+// Listen replaces whatever socket this user owns, and Cleanup removes it, so
+// both are safe only while this lock is held.
+func AcquireInstanceLock() (func(), error) {
+	dir := filepath.Dir(DaemonPath())
+
+	dirErr := prepareEndpointDir(dir)
+	if dirErr != nil {
+		return nil, dirErr
+	}
+
+	path := filepath.Join(dir, lockName)
+
+	file, openErr := os.OpenFile(path, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, socketPerms)
+	if openErr != nil {
+		return nil, derrors.Wrapf(
+			openErr,
+			derrors.CodeIPCFailed,
+			"cannot open the instance lock %s",
+			path,
+		)
+	}
+
+	flockErr := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+	if flockErr != nil {
+		_ = file.Close()
+
+		if errors.Is(flockErr, syscall.EWOULDBLOCK) {
+			return nil, ErrAlreadyRunning
+		}
+
+		return nil, derrors.Wrapf(
+			flockErr,
+			derrors.CodeIPCFailed,
+			"cannot take the instance lock %s",
+			path,
+		)
+	}
+
+	return func() { _ = file.Close() }, nil
 }
 
 // Dial connects to the daemon's socket at path.

@@ -11,6 +11,7 @@ import (
 	"github.com/y3owk1n/neru/internal/buildinfo"
 	"github.com/y3owk1n/neru/internal/cli/cliutil"
 	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/internal/ipcendpoint"
 )
 
 const (
@@ -159,6 +160,22 @@ func launchProgram(cmd *cobra.Command, cfgPath string) error {
 
 		return nil
 	}
+
+	// The ping misses a daemon still in a startup dialog. The lock does not.
+	release, lockErr := ipcendpoint.AcquireInstanceLock()
+	if errors.Is(lockErr, ipcendpoint.ErrAlreadyRunning) {
+		cmd.Println("Neru is already running")
+
+		return nil
+	}
+
+	if lockErr != nil {
+		cmd.PrintErrln("Error:", lockErr)
+
+		return &silentError{err: lockErr}
+	}
+
+	defer release()
 
 	// From here on this process is the daemon rather than a CLI client. On
 	// Windows that means giving up a console the shell allocated for us, so a

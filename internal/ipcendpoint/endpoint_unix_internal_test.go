@@ -4,6 +4,7 @@ package ipcendpoint
 
 import (
 	"context"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -296,4 +297,28 @@ func TestClientPath_ReportsThePreferredPathWhenNothingIsListening(t *testing.T) 
 	if got, want := ClientPath(), DaemonPath(); got != want {
 		t.Errorf("ClientPath() = %s, want %s", got, want)
 	}
+}
+
+// A second daemon is refused while the first holds the lock.
+func TestAcquireInstanceLock_RefusesASecondDaemonUntilReleased(t *testing.T) {
+	isolateEndpoint(t)
+
+	release, firstErr := AcquireInstanceLock()
+	if firstErr != nil {
+		t.Fatalf("first AcquireInstanceLock() error = %v", firstErr)
+	}
+
+	_, secondErr := AcquireInstanceLock()
+	if !errors.Is(secondErr, ErrAlreadyRunning) {
+		t.Fatalf("second AcquireInstanceLock() error = %v, want ErrAlreadyRunning", secondErr)
+	}
+
+	release()
+
+	releaseAgain, thirdErr := AcquireInstanceLock()
+	if thirdErr != nil {
+		t.Fatalf("AcquireInstanceLock() after release error = %v", thirdErr)
+	}
+
+	releaseAgain()
 }
