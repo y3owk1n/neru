@@ -444,7 +444,7 @@ void neru_x11_overlay_text(
 	cairo_t *cr = overlay->cr;
 	cairo_text_extents_t extents;
 	char family[256];
-	neru_font_family_for_text(font_family, text, family, sizeof(family));
+	neru_font_family_to_draw(font_family, text, family, sizeof(family));
 	cairo_save(cr);
 	cairo_select_font_face(
 	    cr, family, CAIRO_FONT_SLANT_NORMAL, bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
@@ -532,10 +532,9 @@ int neru_x11_overlay_badge(NeruX11Overlay *overlay, int slot, int x, int y, cons
 		return 1;
 
 	if (repaint) {
-		// Resolved the way neru_x11_overlay_text resolves a family.
 		badge->asked = *look;
 		badge->look = *look;
-		neru_font_family_for_text(look->family, look->text, badge->look.family, sizeof(badge->look.family));
+		neru_font_family_to_draw(look->family, look->text, badge->look.family, sizeof(badge->look.family));
 	}
 
 	if (resized) {
