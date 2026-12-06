@@ -394,8 +394,23 @@ func TestHandler_HandleKeyPress_HeldRepeatNeverStacksTwoRunsOfOneBinding(t *test
 	)
 
 	handler.HandleKeyPress("j")
-	time.Sleep(100 * time.Millisecond)
+
+	// A repeat that never fires would still pass the overlap check below, so
+	// the test holds the key down until the repeat has run the binding twice
+	// more.
+	deadline := time.Now().Add(singleFlightTestWait)
+	for runs.Load() < 3 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+
+	// The test releases the key before any check can fail. Otherwise a failed
+	// run would leave the repeat firing during the tests that run after it.
 	handler.HandleKeyPress(keyUpPrefix + "j")
+
+	if got := runs.Load(); got < 3 {
+		t.Fatalf("a held key ran its binding %d time(s) in %v, want the repeat to fire again",
+			got, singleFlightTestWait)
+	}
 
 	// The key is up, so no tick is starting and the last one in flight has to
 	// come back down.
@@ -403,11 +418,5 @@ func TestHandler_HandleKeyPress_HeldRepeatNeverStacksTwoRunsOfOneBinding(t *test
 
 	if got := peak.Load(); got != 1 {
 		t.Fatalf("%d runs of one binding overlapped, want 1 at a time", got)
-	}
-
-	// A repeat that never fires again would pass the check above by holding
-	// the key down and doing nothing, so the repeat is pinned as well.
-	if got := runs.Load(); got < 2 {
-		t.Fatalf("a held key ran its binding %d time(s), want the repeat to fire again", got)
 	}
 }
