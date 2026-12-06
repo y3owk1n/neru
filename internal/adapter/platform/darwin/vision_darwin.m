@@ -245,6 +245,9 @@ static void captureDisplay(
 		config.sourceRect = source;
 		config.width = (size_t)(source.size.width * scale);
 		config.height = (size_t)(source.size.height * scale);
+		// With this off, ScreenCaptureKit only scales down. A 2x read of a 1x
+		// display then comes back as 1x pixels in the image's top-left quarter.
+		config.scalesToFit = YES;
 	}
 
 	[SCScreenshotManager captureImageWithFilter:filter
