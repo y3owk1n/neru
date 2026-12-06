@@ -18,10 +18,11 @@
         <key>SuccessfulExit</key>
         <false/>
     </dict>
-    <!-- Standard output is not redirected: neru's own log file already holds
+    <!-- Standard output is not redirected. File logging is off by default.
+         With logging.disable_file_logging = false, neru keeps
          every log line, rotated, at ~/Library/Logs/neru/app.log. Standard error
-         catches what that file cannot — a crash, or a failure before the log
-         file is open — so it goes beside it. launchd expands nothing, so
+         catches what that file cannot, a crash or a failure before the log
+         file is open, so it goes beside it. launchd expands nothing, so
          NERU_STDERR_PATH must be replaced with an absolute path inside your own
          home directory; never a shared one such as /tmp. -->
     <key>StandardErrorPath</key>

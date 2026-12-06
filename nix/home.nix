@@ -172,10 +172,10 @@ in
         EnvironmentVariables = effectiveEnv;
         RunAtLoad = true;
         KeepAlive = if cfg.launchd.keepAlive then { SuccessfulExit = false; } else false;
-        # Standard output is left alone: Neru's own rotated log file already
-        # holds every log line. Standard error goes beside it, in the user's own
-        # log directory rather than a shared one, for a crash or a failure
-        # raised before that file is open.
+        # Standard output is left alone. File logging is off by default. With
+        # it on, Neru's own rotated log file holds every log line. Standard
+        # error goes in the user's own log directory rather than a shared one,
+        # for a crash or a failure raised before that file is open.
         #
         # launchd creates the file but never the directory holding it, and the
         # directory is created by Neru itself on its first run — so on a machine
