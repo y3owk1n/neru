@@ -83,6 +83,7 @@ gofumpt and golines are optional, through `go install`.
 | `just test-all` | `test` and `test-race`, desktop tests included, the deepest local check |
 | `just test-ci` | What CI gates on: foundation, unit, race-unit, short integration |
 | `just test-linux` | Run the Linux test suite in a CI-equivalent container (Docker) |
+| `just test-nocgo` | Run the tests with CGO off on a Linux host, which builds the no-cgo backends. `test-linux-nocgo` runs the same tests in Docker |
 | `just coverage`, `coverage-html` | Unit coverage as a total, or as a browsable `coverage.html` |
 | `just loc` | Line counts by layer and platform, split into code, comments and tests, then the docs |
 | `just lint` | golangci-lint, plus clang-tidy on `.m` files (macOS) |
@@ -111,7 +112,8 @@ go test -tags=integration ./internal/adapter/accessibility/
 `just ci` runs `fmt-check lint vet build check-cross test-ci vuln`, in that
 order, on this host. CI runs `lint`, `vet`, `build`, `test-ci` and `vuln`
 natively on macOS, Linux and Windows, so a green local run covers one leg of
-three. `fmt-check` and `coverage` run on macOS only, and the two
+three. The Linux test leg also runs `test-nocgo`. `fmt-check` and `coverage`
+run on macOS only, and the two
 [Linux desktop legs](#what-the-linux-desktop-legs-cover-and-what-they-do-not)
 run on Ubuntu. CI never runs `check-cross`. For the deepest local check on a
 real desktop session, also run `just test-all`.

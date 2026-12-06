@@ -194,6 +194,10 @@ jobs:
               run: just test-ci
               shell: bash
 
+            - name: Run just test-nocgo
+              if: matrix.check == 'test' && runner.os == 'Linux'
+              run: just test-nocgo
+
             - name: Run just vuln (native)
               if: matrix.check == 'vuln' && (runner.os == 'Windows' || runner.os == 'Linux')
               run: just vuln
