@@ -534,90 +534,67 @@ int NeruGetElementCenter(void *element, CGPoint *outPoint) {
 
 #pragma mark - Child Element Functions
 
-/// Get child elements
+/// Copy an attribute whose value is an array of elements, each retained for
+/// the caller.
 /// @param element Element reference
-/// @param count Output parameter for number of children
-/// @return Array of child element references
-void **NeruGetChildren(void *element, int *count) {
+/// @param attribute Attribute name
+/// @param count Output parameter for number of elements
+/// @return Array of element references, or NULL when the attribute is missing
+static void **copyElementArray(void *element, CFStringRef attribute, int *count) {
 	if (!element || !count)
 		return NULL;
 
-	AXUIElementRef axElement = (AXUIElementRef)element;
-	CFTypeRef childrenValue = NULL;
+	*count = 0;
 
-	if (AXUIElementCopyAttributeValue(axElement, kAXChildrenAttribute, &childrenValue) != kAXErrorSuccess) {
-		*count = 0;
+	CFTypeRef value = NULL;
+	if (AXUIElementCopyAttributeValue((AXUIElementRef)element, attribute, &value) != kAXErrorSuccess)
+		return NULL;
+
+	if (CFGetTypeID(value) != CFArrayGetTypeID()) {
+		CFRelease(value);
 		return NULL;
 	}
 
-	if (CFGetTypeID(childrenValue) != CFArrayGetTypeID()) {
-		CFRelease(childrenValue);
-		*count = 0;
-		return NULL;
-	}
+	CFArrayRef elements = (CFArrayRef)value;
+	CFIndex elementCount = CFArrayGetCount(elements);
 
-	CFArrayRef children = (CFArrayRef)childrenValue;
-	CFIndex childCount = CFArrayGetCount(children);
-	*count = (int)childCount;
-
-	void **result = (void **)malloc(childCount * sizeof(void *));
+	void **result = (void **)malloc(elementCount * sizeof(void *));
 	if (!result) {
-		CFRelease(childrenValue);
-		*count = 0;
+		CFRelease(value);
 		return NULL;
 	}
 
-	for (CFIndex i = 0; i < childCount; i++) {
-		AXUIElementRef child = (AXUIElementRef)CFArrayGetValueAtIndex(children, i);
+	for (CFIndex i = 0; i < elementCount; i++) {
+		AXUIElementRef child = (AXUIElementRef)CFArrayGetValueAtIndex(elements, i);
 		CFRetain(child);
 		result[i] = (void *)child;
 	}
 
-	CFRelease(childrenValue);
+	*count = (int)elementCount;
+	CFRelease(value);
 	return result;
 }
+
+/// Get child elements
+/// @param element Element reference
+/// @param count Output parameter for number of children
+/// @return Array of child element references
+void **NeruGetChildren(void *element, int *count) { return copyElementArray(element, kAXChildrenAttribute, count); }
 
 /// Get visible rows of an element
 /// @param element Element reference
 /// @param count Output parameter for number of rows
 /// @return Array of row element references
 void **NeruGetVisibleRows(void *element, int *count) {
-	if (!element || !count)
-		return NULL;
+	return copyElementArray(element, kAXVisibleRowsAttribute, count);
+}
 
-	AXUIElementRef axElement = (AXUIElementRef)element;
-	CFTypeRef rowsValue = NULL;
-
-	if (AXUIElementCopyAttributeValue(axElement, kAXVisibleRowsAttribute, &rowsValue) != kAXErrorSuccess) {
-		*count = 0;
-		return NULL;
-	}
-
-	if (CFGetTypeID(rowsValue) != CFArrayGetTypeID()) {
-		CFRelease(rowsValue);
-		*count = 0;
-		return NULL;
-	}
-
-	CFArrayRef rows = (CFArrayRef)rowsValue;
-	CFIndex rowCount = CFArrayGetCount(rows);
-	*count = (int)rowCount;
-
-	void **result = (void **)malloc(rowCount * sizeof(void *));
-	if (!result) {
-		CFRelease(rowsValue);
-		*count = 0;
-		return NULL;
-	}
-
-	for (CFIndex i = 0; i < rowCount; i++) {
-		AXUIElementRef row = (AXUIElementRef)CFArrayGetValueAtIndex(rows, i);
-		CFRetain(row);
-		result[i] = (void *)row;
-	}
-
-	CFRelease(rowsValue);
-	return result;
+/// Get the children of an element that are on screen
+/// @param element Element reference
+/// @param count Output parameter for number of children
+/// @return Array of child element references
+void **NeruGetVisibleChildren(void *element, int *count) {
+	return copyElementArray(element, kAXVisibleChildrenAttribute, count);
 }
 
 #pragma mark - Click Action Functions

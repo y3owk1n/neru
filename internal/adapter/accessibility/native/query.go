@@ -78,7 +78,7 @@ func MenuBarClickableElements(
 	)
 
 	// Release tree nodes that are not part of the result to avoid
-	// leaking CFRetain'd AXUIElementRefs from NeruGetChildren/NeruGetVisibleRows.
+	// leaking CFRetain'd AXUIElementRefs from the native child lookups.
 	ReleaseTreeExcept(tree, elements)
 
 	return elements, nil
@@ -149,7 +149,7 @@ func ClickableElementsFromBundleID(
 	)
 
 	// Release tree nodes that are not part of the result to avoid
-	// leaking CFRetain'd AXUIElementRefs from NeruGetChildren/NeruGetVisibleRows.
+	// leaking CFRetain'd AXUIElementRefs from the native child lookups.
 	ReleaseTreeExcept(tree, elements)
 
 	return elements, nil

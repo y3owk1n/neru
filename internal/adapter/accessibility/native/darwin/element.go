@@ -333,7 +333,12 @@ func (e *Element) Info() (*ElementInfo, error) {
 	return info, nil
 }
 
-// Children returns all child elements of this element.
+// Children returns the child elements of this element. For a list, table or
+// outline it returns only the children on screen. Reading an off-screen row
+// costs a round trip to the app, and the walk discards the row anyway. It asks
+// for visible rows first, then for visible children, and reads every child when
+// the element reports neither. A column of Finder's column view reports only
+// visible children.
 func (e *Element) Children(role string) ([]*Element, error) {
 	if e.ref == nil {
 		return nil, errGetChildrenNil
@@ -344,14 +349,14 @@ func (e *Element) Children(role string) ([]*Element, error) {
 
 	switch role {
 	case string(element.RoleList), string(element.RoleTable), string(element.RoleOutline):
-		ptr := unsafe.Pointer(C.NeruGetVisibleRows(e.ref, &count))
-		if ptr != nil && count > 0 {
-			rawChildren = ptr
-		} else {
-			if ptr != nil {
-				C.free(ptr)
-			}
+		rawChildren = unsafe.Pointer(C.NeruGetVisibleRows(e.ref, &count))
+		if rawChildren == nil || count == 0 {
+			C.free(rawChildren)
+			rawChildren = unsafe.Pointer(C.NeruGetVisibleChildren(e.ref, &count))
+		}
 
+		if rawChildren == nil || count == 0 {
+			C.free(rawChildren)
 			rawChildren = unsafe.Pointer(C.NeruGetChildren(e.ref, &count))
 		}
 	default:

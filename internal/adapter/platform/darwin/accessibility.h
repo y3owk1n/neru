@@ -105,6 +105,12 @@ void **NeruGetChildren(void *element, int *count);
 /// @return Array of row element references
 void **NeruGetVisibleRows(void *element, int *count);
 
+/// Get the children of an element that are on screen
+/// @param element Element reference
+/// @param count Output parameter for number of children
+/// @return Array of child element references
+void **NeruGetVisibleChildren(void *element, int *count);
+
 /// Get center point of an element
 /// @param element Element reference
 /// @param outPoint Output parameter for center point

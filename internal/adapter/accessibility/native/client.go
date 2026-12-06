@@ -101,7 +101,7 @@ func (c *Client) ClickableNodes(
 	)
 
 	// Release tree nodes that are not part of the result to avoid
-	// leaking CFRetain'd AXUIElementRefs from NeruGetChildren/NeruGetVisibleRows.
+	// leaking CFRetain'd AXUIElementRefs from the native child lookups.
 	ReleaseTreeExcept(tree, clickableNodes)
 
 	clickableNodesResult := make([]ax.Node, len(clickableNodes))

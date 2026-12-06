@@ -829,7 +829,7 @@ func (n *TreeNode) walkTreePostOrder(visit func(*TreeNode)) {
 
 // ReleaseTreeExcept releases all AXUIElementRefs in the tree except those
 // belonging to the keep list. This prevents leaking CFRetain'd refs from
-// NeruGetChildren/NeruGetVisibleRows that are stored in tree nodes but never returned
+// native child lookups that are stored in tree nodes but never returned
 // to callers.
 func ReleaseTreeExcept(tree *TreeNode, keep []*TreeNode) {
 	keepSet := make(map[*Element]struct{}, len(keep))
