@@ -50,8 +50,9 @@ void NeruKeyTimingHandled(uint64_t eventNs, uint64_t entryNs, uint64_t queuedNs,
 /// Note that the overlay asked for a frame. Main thread.
 void NeruKeyTimingRenderRequested(void);
 
-/// Note that the overlay finished building a frame, and whether it drew
-/// anything. Main thread.
+/// Note that the overlay built a frame, and whether it has content. The frame
+/// counts as done once Core Animation commits it, which paints its layers.
+/// Main thread.
 void NeruKeyTimingFrameRendered(bool hasContent);
 
 #endif /* KEYTIMING_H */
