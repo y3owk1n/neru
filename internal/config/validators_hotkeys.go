@@ -76,17 +76,12 @@ func (c *Config) ValidateHotkeys() error {
 		table    map[string]StringOrStringArray
 	}
 
-	modeHotkeys := slices.Grow([]modeTable{
-		{ModeNameHints, c.Hints.Hotkeys},
-		{ModeNameGrid, c.Grid.Hotkeys},
-		{ModeNameRecursiveGrid, c.RecursiveGrid.Hotkeys},
-		{ModeNameBisect, c.Bisect.Hotkeys},
-		{ModeNameScroll, c.Scroll.Hotkeys},
-		// monitor_select binds keys like the other modes and dispatches them
-		// through the same executor, so its table is checked like theirs.
-		{ModeNameMonitorSelect, c.MonitorSelect.Hotkeys},
-		{ModeNameVim, c.Vim.Hotkeys},
-	}, len(c.Modes))
+	sections := c.ModeSections()
+	modeHotkeys := make([]modeTable, 0, len(sections)+len(c.Modes))
+
+	for _, section := range sections {
+		modeHotkeys = append(modeHotkeys, modeTable{section.Name, *section.Hotkeys})
+	}
 
 	for name, mode := range c.Modes {
 		modeHotkeys = append(modeHotkeys, modeTable{customModeField(name), mode.Hotkeys})
@@ -152,15 +147,12 @@ func (c *Config) checkHotkeysConflicts() error {
 		table    map[string]StringOrStringArray
 	}
 
-	modes := slices.Grow([]modeTable{
-		{ModeNameHints, c.Hints.Hotkeys},
-		{ModeNameGrid, c.Grid.Hotkeys},
-		{ModeNameRecursiveGrid, c.RecursiveGrid.Hotkeys},
-		{ModeNameBisect, c.Bisect.Hotkeys},
-		{ModeNameScroll, c.Scroll.Hotkeys},
-		{ModeNameMonitorSelect, c.MonitorSelect.Hotkeys},
-		{ModeNameVim, c.Vim.Hotkeys},
-	}, len(c.Modes))
+	sections := c.ModeSections()
+	modes := make([]modeTable, 0, len(sections)+len(c.Modes))
+
+	for _, section := range sections {
+		modes = append(modes, modeTable{section.Name, *section.Hotkeys})
+	}
 
 	for name, mode := range c.Modes {
 		modes = append(modes, modeTable{customModeField(name), mode.Hotkeys})
@@ -192,29 +184,21 @@ func (c *Config) checkHotkeysConflicts() error {
 		}
 	}
 
-	appTables := []struct {
-		modeName   string
-		appConfigs []AppConfig
-	}{
-		{ModeNameHints, c.Hints.AppConfigs},
-		{ModeNameGrid, c.Grid.AppConfigs},
-		{ModeNameRecursiveGrid, c.RecursiveGrid.AppConfigs},
-		{ModeNameBisect, c.Bisect.AppConfigs},
-		{ModeNameScroll, c.Scroll.AppConfigs},
-		{ModeNameVim, c.Vim.AppConfigs},
-	}
+	for _, section := range sections {
+		if section.AppConfigs == nil {
+			continue
+		}
 
-	for _, mode := range appTables {
-		for idx, appConfig := range mode.appConfigs {
+		for idx, appConfig := range *section.AppConfigs {
 			err := checkHotkeyConflicts(
 				fmt.Sprintf(
 					"%s.hotkeys merged with %s.app_configs[%d] (%s)",
-					mode.modeName,
-					mode.modeName,
+					section.Name,
+					section.Name,
 					idx,
 					appConfig.BundleID,
 				),
-				c.HotkeysForModeAndApp(mode.modeName, appConfig.BundleID),
+				c.HotkeysForModeAndApp(section.Name, appConfig.BundleID),
 				c.General.PrimaryModifier,
 			)
 			if err != nil {

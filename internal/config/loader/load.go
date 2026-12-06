@@ -452,15 +452,17 @@ type modeHotkeyTarget struct {
 
 // modeHotkeyTargets lists every mode that has its own hotkey table.
 func modeHotkeyTargets(cfg *config.Config) []modeHotkeyTarget {
-	return []modeHotkeyTarget{
-		{config.ModeNameScroll, &cfg.Scroll.Hotkeys, cfg.General.PrimaryModifier},
-		{config.ModeNameHints, &cfg.Hints.Hotkeys, cfg.General.PrimaryModifier},
-		{config.ModeNameGrid, &cfg.Grid.Hotkeys, cfg.General.PrimaryModifier},
-		{config.ModeNameRecursiveGrid, &cfg.RecursiveGrid.Hotkeys, cfg.General.PrimaryModifier},
-		{config.ModeNameBisect, &cfg.Bisect.Hotkeys, cfg.General.PrimaryModifier},
-		{config.ModeNameMonitorSelect, &cfg.MonitorSelect.Hotkeys, cfg.General.PrimaryModifier},
-		{config.ModeNameVim, &cfg.Vim.Hotkeys, cfg.General.PrimaryModifier},
+	sections := cfg.ModeSections()
+	targets := make([]modeHotkeyTarget, 0, len(sections))
+
+	for _, section := range sections {
+		targets = append(
+			targets,
+			modeHotkeyTarget{section.Name, section.Hotkeys, cfg.General.PrimaryModifier},
+		)
 	}
+
+	return targets
 }
 
 // applyModeHotkeys merges each [<mode>.hotkeys] table over that mode's
@@ -615,14 +617,15 @@ func (s *Service) validateNestedHotkeys(
 		return result
 	}
 
-	for _, modeKey := range []string{
-		config.ModeNameHints,
-		config.ModeNameGrid,
-		config.ModeNameRecursiveGrid,
-		config.ModeNameBisect,
-		config.ModeNameScroll,
-		config.ModeNameVim,
-	} {
+	// The section list is read off an empty configuration, since only the
+	// names and which sections take per-app entries matter here.
+	for _, section := range new(config.Config).ModeSections() {
+		if section.AppConfigs == nil {
+			continue
+		}
+
+		modeKey := section.Name
+
 		modeRaw, isTable := raw[modeKey].(map[string]any)
 		if !isTable {
 			continue

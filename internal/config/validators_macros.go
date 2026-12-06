@@ -277,29 +277,28 @@ type modeBindingTable struct {
 // modeBindingTables lists every per-mode binding table, including the per-app
 // overrides, so a walk cannot silently miss one.
 func (c *Config) modeBindingTables() []modeBindingTable {
-	tables := []modeBindingTable{
-		{field: ModeNameHints + ".hotkeys", table: c.Hints.Hotkeys},
-		{field: ModeNameGrid + ".hotkeys", table: c.Grid.Hotkeys},
-		{field: ModeNameRecursiveGrid + ".hotkeys", table: c.RecursiveGrid.Hotkeys},
-		{field: ModeNameBisect + ".hotkeys", table: c.Bisect.Hotkeys},
-		{field: ModeNameScroll + ".hotkeys", table: c.Scroll.Hotkeys},
-		{field: ModeNameMonitorSelect + ".hotkeys", table: c.MonitorSelect.Hotkeys},
-		{field: ModeNameVim + ".hotkeys", table: c.Vim.Hotkeys},
-	}
-
 	type appTable struct {
 		configs  []AppConfig
 		modeName string
 	}
 
-	appTables := slices.Grow([]appTable{
-		{configs: c.Hints.AppConfigs, modeName: ModeNameHints},
-		{configs: c.Grid.AppConfigs, modeName: ModeNameGrid},
-		{configs: c.RecursiveGrid.AppConfigs, modeName: ModeNameRecursiveGrid},
-		{configs: c.Bisect.AppConfigs, modeName: ModeNameBisect},
-		{configs: c.Scroll.AppConfigs, modeName: ModeNameScroll},
-		{configs: c.Vim.AppConfigs, modeName: ModeNameVim},
-	}, len(c.Modes))
+	sections := c.ModeSections()
+	tables := make([]modeBindingTable, 0, len(sections))
+	appTables := make([]appTable, 0, len(sections)+len(c.Modes))
+
+	for _, section := range sections {
+		tables = append(
+			tables,
+			modeBindingTable{field: section.Name + ".hotkeys", table: *section.Hotkeys},
+		)
+
+		if section.AppConfigs != nil {
+			appTables = append(
+				appTables,
+				appTable{configs: *section.AppConfigs, modeName: section.Name},
+			)
+		}
+	}
 
 	// Declared modes are walked in name order so a fault is reported at the
 	// same binding on every load.
