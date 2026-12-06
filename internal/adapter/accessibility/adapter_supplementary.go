@@ -40,6 +40,68 @@ func (a *Adapter) addMenubarElements(
 	menubarRoles[len(originalRoles)] = string(element.RoleMenuBarItem)
 	menubarRoles[len(originalRoles)+1] = string(element.RoleMenu)
 
+	var (
+		waitGroup     sync.WaitGroup
+		resultsMutex  sync.Mutex
+		extraElements []*element.Element
+	)
+
+	collectAdditionalTarget := func(bundleID string) {
+		defer waitGroup.Done()
+
+		additionalNodes, err := a.client.ClickableElementsFromBundleID(
+			ctx,
+			bundleID,
+			menubarRoles,
+			0,
+		)
+		if err != nil {
+			a.logger.Warn("Failed to get additional menubar elements",
+				zap.String("bundle_id", bundleID),
+				zap.Error(err))
+
+			return
+		}
+
+		var localElements []*element.Element
+
+		failed := 0
+
+		for _, node := range additionalNodes {
+			elem, elemErr := a.convertToDomainElement(node)
+
+			node.Release()
+
+			if elemErr != nil {
+				failed++
+
+				continue
+			}
+
+			if a.MatchesFilter(elem, filter) {
+				localElements = append(localElements, elem)
+			}
+		}
+
+		resultsMutex.Lock()
+
+		extraElements = append(extraElements, localElements...)
+		resultsMutex.Unlock()
+
+		a.logger.Debug("Included additional menubar elements",
+			zap.String("bundle_id", bundleID),
+			zap.Int("count", len(localElements)),
+			zap.Int("failed", failed))
+	}
+
+	// Each additional target is a separate process, so these goroutines read it
+	// at the same time as the focused app's menu bar instead of after it.
+	for _, bundleID := range filter.AdditionalMenubarTargets {
+		waitGroup.Add(1)
+
+		go collectAdditionalTarget(bundleID)
+	}
+
 	menubarNodes, menubarNodesErr := a.client.MenuBarClickableElements(ctx, menubarTreeDepth)
 	if menubarNodesErr != nil {
 		a.logger.Warn("Failed to get menubar elements", zap.Error(menubarNodesErr))
@@ -66,70 +128,9 @@ func (a *Adapter) addMenubarElements(
 			zap.Int("failed", failed))
 	}
 
-	// Get additional menubar targets in parallel
-	if len(filter.AdditionalMenubarTargets) > 0 {
-		var waitGroup sync.WaitGroup
+	waitGroup.Wait()
 
-		var resultsMutex sync.Mutex
-
-		collectAdditionalTarget := func(bundleID string) {
-			defer waitGroup.Done()
-
-			additionalNodes, err := a.client.ClickableElementsFromBundleID(
-				ctx,
-				bundleID,
-				menubarRoles,
-				0,
-			)
-			if err != nil {
-				a.logger.Warn("Failed to get additional menubar elements",
-					zap.String("bundle_id", bundleID),
-					zap.Error(err))
-
-				return
-			}
-
-			var localElements []*element.Element
-
-			failed := 0
-
-			for _, node := range additionalNodes {
-				elem, elemErr := a.convertToDomainElement(node)
-
-				node.Release()
-
-				if elemErr != nil {
-					failed++
-
-					continue
-				}
-
-				if a.MatchesFilter(elem, filter) {
-					localElements = append(localElements, elem)
-				}
-			}
-
-			resultsMutex.Lock()
-
-			elements = append(elements, localElements...)
-			resultsMutex.Unlock()
-
-			a.logger.Debug("Included additional menubar elements",
-				zap.String("bundle_id", bundleID),
-				zap.Int("count", len(localElements)),
-				zap.Int("failed", failed))
-		}
-
-		for _, bundleID := range filter.AdditionalMenubarTargets {
-			waitGroup.Add(1)
-
-			go collectAdditionalTarget(bundleID)
-		}
-
-		waitGroup.Wait()
-	}
-
-	return elements
+	return append(elements, extraElements...)
 }
 
 // addDockElements adds dock clickable elements, read from the dock application
