@@ -185,6 +185,12 @@ func (b *Binder) Restore() {
 		}
 	}
 
+	// An excluded app in front keeps hotkeys down. The focus change that
+	// leaves it registers them again.
+	if b.settings().IsAppExcluded(bundleID) {
+		return
+	}
+
 	b.registerHotkeys(bundleID)
 	b.appState.SetHotkeysRegistered(true)
 	b.currentHotkeyBundleID = bundleID
