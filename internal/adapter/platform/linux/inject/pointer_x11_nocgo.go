@@ -18,10 +18,6 @@ func x11MoveMouseToPoint(point image.Point) error {
 	)
 }
 
-func x11CurrentCursorPosition() image.Point {
-	return image.Point{}
-}
-
 func x11LeftClickAtPoint(point image.Point, restoreCursor bool, modifiers action.Modifiers) error {
 	_, _, _ = point, restoreCursor, modifiers
 	return derrors.New(

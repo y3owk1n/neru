@@ -47,19 +47,16 @@ func x11MoveMouseToPoint(point image.Point) error {
 	return nil
 }
 
-func x11CurrentCursorPosition() image.Point {
-	display, err := x11ActionDisplay()
-	if err != nil {
-		return image.Point{}
-	}
-	defer C.neru_ax_close_display(display)
-
+// x11PointerPosition reads the pointer position on a display the caller
+// already holds. It reports false when the server did not answer. A click
+// reads the position only when it will move the pointer back.
+func x11PointerPosition(display *C.Display) (image.Point, bool) {
 	var x, y C.int
 	if C.neru_ax_query_pointer(display, &x, &y) == 0 {
-		return image.Point{}
+		return image.Point{}, false
 	}
 
-	return image.Point{X: int(x), Y: int(y)}
+	return image.Point{X: int(x), Y: int(y)}, true
 }
 
 func x11LeftClickAtPoint(point image.Point, restoreCursor bool, modifiers action.Modifiers) error {
@@ -290,7 +287,12 @@ func x11ClickButtonAtPoint(
 
 	defer C.neru_ax_close_display(display)
 
-	original := x11CurrentCursorPosition()
+	var original image.Point
+
+	restore := false
+	if restoreCursor {
+		original, restore = x11PointerPosition(display)
+	}
 
 	// The click presents exactly this set, suppressing a held modifier only for
 	// the click (see x11HoldModifiers). Undone before the display closes, since
@@ -315,7 +317,7 @@ func x11ClickButtonAtPoint(
 		)
 	}
 
-	if restoreCursor {
+	if restore {
 		_ = C.neru_ax_move_pointer(display, C.int(original.X), C.int(original.Y))
 	}
 
@@ -335,7 +337,12 @@ func x11MouseButtonAtPoint(
 	}
 	defer C.neru_ax_close_display(display)
 
-	original := x11CurrentCursorPosition()
+	var original image.Point
+
+	restore := false
+	if restoreCursor {
+		original, restore = x11PointerPosition(display)
+	}
 
 	// A press takes the hold and its release picks it up, so both events and the
 	// drag between present the same modifiers. Only a release undoes it, since
@@ -389,7 +396,7 @@ func x11MouseButtonAtPoint(
 		hold.keepForRelease(button)
 	}
 
-	if restoreCursor {
+	if restore {
 		_ = C.neru_ax_move_pointer(display, C.int(original.X), C.int(original.Y))
 	}
 
