@@ -43,6 +43,10 @@ const backspaceKey = "Backspace"
 // benchSettleTimeout bounds the untimed wait for a backspace to land.
 const benchSettleTimeout = 2 * time.Second
 
+// benchQuietWindow is how long a count must stay unchanged before
+// countBackOutUpdates reads it as final.
+const benchQuietWindow = 100 * time.Millisecond
+
 // benchHintElements is the size of the hint set the hints keystroke is
 // measured against: more elements than there are hint characters, so the labels
 // are the mixed one- and two-character set a real screen produces.
@@ -131,6 +135,7 @@ func BenchmarkGridSelectionKeystroke(b *testing.B) {
 	sim.typeLabel(string(label[:len(label)-1]))
 
 	selectionKey := strings.ToLower(string(label[len(label)-1]))
+	resetUpdates := countBackOutUpdates(sim, selectionKey)
 	subgridsBefore := sim.overlay.subgridCount()
 
 	// Counted per iteration rather than over the whole run, because backing out
@@ -154,7 +159,7 @@ func BenchmarkGridSelectionKeystroke(b *testing.B) {
 
 		surfaceUpdates += sim.overlay.gridSurfaceUpdates() - updatesBefore
 
-		backOutOfSubgrid(sim)
+		backOutOfSubgrid(sim, resetUpdates)
 		b.StartTimer()
 	}
 
@@ -311,16 +316,58 @@ func clearGridNarrowing(sim *simHarness) {
 
 // backOutOfSubgrid leaves an open subgrid without leaving grid mode, which puts
 // the input back at the prefix the selection keystroke was pressed from.
-// Backspace is a mode hotkey, so the app runs it on a goroutine and this waits
-// for the grid it restores to be drawn.
-func backOutOfSubgrid(sim *simHarness) {
+// Backspace is a mode hotkey, so the app runs it on a goroutine. This waits until
+// the restored grid is drawn and the reset has made all of its surface updates.
+// Some of those updates arrive after the redraw, and the benchmark would count a
+// late one against the next timed keystroke.
+func backOutOfSubgrid(sim *simHarness, updates int) {
 	drawn := sim.overlay.gridDrawCount()
+	updatesBefore := sim.overlay.gridSurfaceUpdates()
 
 	feedBackspace(sim)
 
 	settle(sim, "the subgrid closed", func() bool {
-		return sim.overlay.gridDrawCount() > drawn
+		return sim.overlay.gridDrawCount() > drawn &&
+			sim.overlay.gridSurfaceUpdates()-updatesBefore >= updates
 	})
+}
+
+// countBackOutUpdates opens the subgrid once and backs out of it, outside the
+// timer. It returns how many surface updates the back-out made. Each reset waits
+// for that count instead of a hardcoded one, so the benchmark stays correct if a
+// back-out makes more or fewer updates.
+func countBackOutUpdates(sim *simHarness, selectionKey string) int {
+	opened := sim.overlay.subgridCount()
+
+	sim.press(selectionKey)
+	settle(sim, "the subgrid opened", func() bool { return sim.overlay.subgridCount() > opened })
+	waitQuiet(sim, "grid surface updates after opening the subgrid", sim.overlay.gridSurfaceUpdates)
+
+	drawn := sim.overlay.gridDrawCount()
+	updatesBefore := sim.overlay.gridSurfaceUpdates()
+
+	feedBackspace(sim)
+	settle(sim, "the subgrid closed", func() bool { return sim.overlay.gridDrawCount() > drawn })
+	waitQuiet(sim, "grid surface updates after backing out", sim.overlay.gridSurfaceUpdates)
+
+	return sim.overlay.gridSurfaceUpdates() - updatesBefore
+}
+
+// waitQuiet returns once count stops changing for benchQuietWindow, and fails
+// the benchmark if it is still changing after benchSettleTimeout.
+func waitQuiet(sim *simHarness, desc string, count func() int) {
+	deadline := time.Now().Add(benchSettleTimeout)
+	for time.Now().Before(deadline) {
+		before := count()
+
+		time.Sleep(benchQuietWindow)
+
+		if count() == before {
+			return
+		}
+	}
+
+	sim.t.Fatalf("%s kept changing for %v", desc, benchSettleTimeout)
 }
 
 // climbBackOut backtracks the recursive grid to the region it started from.
