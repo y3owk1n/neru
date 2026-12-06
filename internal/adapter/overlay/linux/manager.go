@@ -718,8 +718,8 @@ func (m *Manager) DrawGridPointer(
 }
 
 // HideGridPointer takes grid mode's pointer stand-in off the shared surface,
-// leaving the grid. Mode teardown calls it before the frame is cleared, and
-// so does the mode's selection going away.
+// leaving the grid. Mode teardown reaches it through ClearFrame, after the
+// surface is cleared, and so does the mode's selection going away.
 func (m *Manager) HideGridPointer(mode manager.Mode) {
 	if m == nil {
 		return

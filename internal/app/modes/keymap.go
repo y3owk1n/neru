@@ -82,11 +82,10 @@ func (c *focusedAppCell) published() (string, bool) {
 //
 // It takes no lock, and that is a requirement rather than an optimization. The
 // application watcher calls this inline under its own read lock and, on macOS,
-// on the main queue, and nothing running on the main queue may take h.mu, or
-// the dispatch_sync this handler makes while holding it deadlocks
-// (internal/app/modes/AGENTS.md). So this writes an atomic cell and the handler
-// settles the keymap lazily, inside a locked entry point it was going to enter
-// anyway. Do not turn it into a locked setter.
+// on the main queue, and nothing running on the main queue may take h.mu
+// (internal/app/modes/AGENTS.md, "What runs under h.mu"). So this writes an
+// atomic cell and the handler settles the keymap lazily, inside a locked entry
+// point it was going to enter anyway. Do not turn it into a locked setter.
 func (h *Handler) PublishFocusedApp(focusedApp string) {
 	h.focusedApp.publish(focusedApp)
 }

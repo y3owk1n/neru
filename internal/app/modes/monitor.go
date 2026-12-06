@@ -235,10 +235,7 @@ func indexOfScreen(screens []ports.Screen, active image.Rectangle) int {
 // a mode that exited in between would leave the caller restoring a frame that
 // no longer exists.
 //
-// The clear reaches the overlay under h.mu, which on macOS makes a synchronous
-// hop to the main queue when monitor-select panels are on screen. That is safe
-// only while nothing running on the main queue takes h.mu, the invariant the
-// darwin overlay already states, and this is the third path that leans on it
+// The clear reaches the overlay under h.mu, like every mode draw
 // (`internal/app/modes/AGENTS.md`).
 func (h *Handler) clearFrameForMonitorMove() (image.Rectangle, bool) {
 	h.mu.Lock()

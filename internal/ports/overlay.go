@@ -391,9 +391,8 @@ type OverlayPort interface {
 	// says what should be on screen and never orders the steps that get it
 	// there.
 	//
-	// A draw may block. The mode handler computes what to show under its lock
-	// and shows after releasing it, with the hint update callback the one
-	// documented exception (`internal/app/modes/AGENTS.md`).
+	// A draw may block, and the mode handler calls this holding its lock
+	// (`internal/app/modes/AGENTS.md`).
 	//
 	// It reports CodeNotSupported for the same reasons RedrawFrame does, since
 	// the frame's first draw goes out through here. A caller that acts on the
