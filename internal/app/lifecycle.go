@@ -469,9 +469,7 @@ func (a *App) waitForShutdown() error {
 	done := make(chan struct{})
 
 	go func() {
-		// platformQuit is the build-tagged dispatch (wiring_platform_*.go);
-		// calling infra's systray.Quit directly from here bypassed it.
-		platformQuit()
+		a.stopPlatformLoop()
 		close(done)
 	}()
 
@@ -509,6 +507,17 @@ func (a *App) Stop() {
 // Quit triggers a graceful shutdown of the application.
 func (a *App) Quit() {
 	a.Stop()
+	a.stopPlatformLoop()
+}
+
+// stopPlatformLoop closes the hotkey binder, then stops the platform event
+// loop through the build-tagged platformQuit (wiring_platform_*.go).
+// Binder.Close says why the binder goes first.
+func (a *App) stopPlatformLoop() {
+	if a.hotkeys != nil {
+		a.hotkeys.Close()
+	}
+
 	platformQuit()
 }
 

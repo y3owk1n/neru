@@ -107,6 +107,9 @@ type Binder struct {
 	// concurrently by a focus change, a config reload and the systray.
 	hotkeyRegistrationMu  sync.Mutex
 	currentHotkeyBundleID string
+	// closed is set by Close, and every registration after it is refused.
+	// Guarded by hotkeyRegistrationMu.
+	closed bool
 }
 
 // New creates a hotkey binder. A nil logger is replaced with a no-op.
@@ -154,6 +157,23 @@ func (b *Binder) Unregister() {
 	b.unregisterLocked()
 }
 
+// Close waits for a registration in progress, unregisters every hotkey, and
+// refuses every later registration. A later Unregister has nothing left to do.
+//
+// Quit calls it while the platform event loop still runs. On macOS registering
+// and unregistering both wait on that loop's main queue. Cleanup runs on the
+// main thread after the loop has stopped, and takes the registration lock. A
+// registration or unregistration still in progress then holds the lock while
+// it waits on the main thread, the main thread waits for the lock, and quit
+// hangs.
+func (b *Binder) Close() {
+	b.hotkeyRegistrationMu.Lock()
+	defer b.hotkeyRegistrationMu.Unlock()
+
+	b.unregisterLocked()
+	b.closed = true
+}
+
 // ForceRefresh unregisters and registers again for the focused application.
 //
 // A plain RefreshFor is a no-op when the bundle identifier has not changed,
@@ -171,7 +191,7 @@ func (b *Binder) Restore() {
 	b.hotkeyRegistrationMu.Lock()
 	defer b.hotkeyRegistrationMu.Unlock()
 
-	if b.appState == nil || !b.appState.IsEnabled() || b.appState.HotkeysRegistered() {
+	if b.closed || b.appState == nil || !b.appState.IsEnabled() || b.appState.HotkeysRegistered() {
 		return
 	}
 
@@ -207,6 +227,10 @@ func (b *Binder) Restore() {
 func (b *Binder) Reregister() {
 	b.hotkeyRegistrationMu.Lock()
 	defer b.hotkeyRegistrationMu.Unlock()
+
+	if b.closed {
+		return
+	}
 
 	if b.appState == nil || !b.appState.HotkeysRegistered() {
 		b.logger.Debug("Hotkeys not currently registered; skipping re-registration")
