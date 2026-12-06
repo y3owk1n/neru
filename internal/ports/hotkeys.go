@@ -63,7 +63,8 @@ type HotkeyReleaseRegistrar interface {
 //
 // Implemented by the Linux manager, because an X11 server restart or a Wayland
 // compositor reload drops existing grabs silently, so the sleep/resume handler
-// probes health and re-registers rather than leaving the user with dead keys.
+// and the liveness watcher probe health and re-register rather than leaving the
+// user with dead keys.
 // macOS and Windows keep their registrations across sleep, so they do not
 // implement it.
 //

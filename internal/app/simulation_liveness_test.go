@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/y3owk1n/neru/internal/adapter/ipc"
 	"github.com/y3owk1n/neru/internal/domain"
@@ -69,5 +70,76 @@ func TestSimulation_AQuickPermissionReturnBringsTheHotkeysBack(t *testing.T) {
 	want := len(simConfig().Hotkeys.Bindings)
 	sim.waitFor("every hotkey registered again", func() bool {
 		return sim.hotkeys.registered() == want
+	})
+}
+
+// TestSimulation_AStoppedHotkeyListenerIsRegisteredAgain covers the watcher's
+// hotkey listener check. When the backend's listener stops while hotkeys are
+// up, as the Wayland evdev listener does when its devices go away, the watcher
+// registers the hotkeys again. With a mode open the watcher waits, so recovery
+// never closes the mode.
+func TestSimulation_AStoppedHotkeyListenerIsRegisteredAgain(t *testing.T) {
+	tests := []struct {
+		name         string
+		modeOpen     bool
+		wantRegister bool
+	}{
+		{name: "idle", modeOpen: false, wantRegister: true},
+		{name: "mode open", modeOpen: true, wantRegister: false},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			sim := newSimHarness(t, simConfig(), nil)
+
+			if test.modeOpen {
+				sim.pressHotkey(gridHotkey)
+				sim.waitMode(domain.ModeGrid)
+			}
+
+			sim.hotkeys.setListenerDown(true)
+			before := sim.hotkeys.registrationCount()
+
+			sim.app.CheckLiveness()
+
+			if test.wantRegister {
+				sim.waitFor("the hotkeys registered again", func() bool {
+					return sim.hotkeys.registrationCount() > before
+				})
+
+				return
+			}
+
+			sim.neverMode(domain.ModeIdle, 250*time.Millisecond)
+
+			if got := sim.hotkeys.registrationCount() - before; got != 0 {
+				t.Errorf("%d registrations with a mode open, want none", got)
+			}
+		})
+	}
+}
+
+// TestSimulation_AHotkeyListenerThatStaysDownIsRetriedLessOften pins the
+// backoff. A listener that stays stopped, such as one whose last keyboard was
+// unplugged, is retried on the first two checks, and the third check skips it.
+func TestSimulation_AHotkeyListenerThatStaysDownIsRetriedLessOften(t *testing.T) {
+	sim := newSimHarness(t, simConfig(), nil)
+	sim.hotkeys.setListenerDown(true)
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		before := sim.hotkeys.registrationCount()
+
+		sim.app.CheckLiveness()
+
+		sim.waitFor("the hotkeys registered again", func() bool {
+			return sim.hotkeys.registrationCount() > before
+		})
+	}
+
+	before := sim.hotkeys.registrationCount()
+
+	sim.app.CheckLiveness()
+	sim.never(250*time.Millisecond, "a registration on the skipped third check", func() bool {
+		return sim.hotkeys.registrationCount() > before
 	})
 }

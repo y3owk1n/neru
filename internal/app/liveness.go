@@ -12,6 +12,14 @@ import (
 // long a tap macOS turned off, or a lost permission, goes unnoticed.
 const livenessInterval = 5 * time.Second
 
+// listenerRetryMax caps the wait between attempts to restart a hotkey listener
+// that stays stopped, such as one whose last keyboard was unplugged. Each
+// failed attempt multiplies the wait by listenerBackoffFactor, up to this cap.
+const (
+	listenerRetryMax      = 5 * time.Minute
+	listenerBackoffFactor = 2
+)
+
 // livenessState is what the previous liveness check found.
 type livenessState struct {
 	// permissionLost is a failed permission check.
@@ -20,12 +28,17 @@ type livenessState struct {
 	tapStuck bool
 	// permissionReturns is the tap's count of permission returns.
 	permissionReturns int
+	// listenerSkips is how many checks to skip before the next attempt to
+	// restart a stopped hotkey listener. listenerBackoff is the value the next
+	// attempt sets listenerSkips to, and zero means the listener runs.
+	listenerSkips   int
+	listenerBackoff int
 }
 
 // startLivenessWatcher checks every livenessInterval, until the app context
-// ends, that the taps are on and the permission is still granted. It runs off
-// the key path and never waits on the main thread, because Cleanup waits for
-// it there after the main queue has stopped.
+// ends, that the taps are on, the permission is still granted and the hotkey
+// listener runs. It runs off the key path and never waits on the main thread,
+// because Cleanup waits for it there after the main queue has stopped.
 func (a *App) startLivenessWatcher() {
 	done := make(chan struct{})
 	a.livenessDone = done
@@ -80,6 +93,8 @@ func (a *App) checkLiveness() {
 		a.liveness.permissionReturns = live.PermissionReturns
 	}
 
+	a.checkHotkeyListener()
+
 	lost := a.systemPort.CheckPermissions(a.ctx) != nil
 	if lost == a.liveness.permissionLost {
 		// A loss and return between two checks shows only in the tap's count.
@@ -116,6 +131,46 @@ func (a *App) checkLiveness() {
 
 	a.logger.Info("Accessibility permission granted")
 	a.refreshHotkeysAfterPermissionReturned()
+}
+
+// checkHotkeyListener registers the hotkeys again when the backend reports that
+// its listener stopped while hotkeys are up. The Wayland evdev listener reports
+// this, and losing its devices or a reload can stop it. Recovery waits while a
+// mode is open and retries until the listener runs, waiting longer after each
+// attempt that fails. It leaves the libei session alone, since resetting that
+// asks for RemoteDesktop consent.
+func (a *App) checkHotkeyListener() {
+	reporter, ok := a.hotkeyManager.(ports.HotkeyHealthReporter)
+	if !ok || !a.appState.HotkeysRegistered() || reporter.HealthCheck() {
+		a.liveness.listenerSkips = 0
+		a.liveness.listenerBackoff = 0
+
+		return
+	}
+
+	if a.appState.CurrentMode() != ModeIdle {
+		return
+	}
+
+	if a.liveness.listenerSkips > 0 {
+		a.liveness.listenerSkips--
+
+		return
+	}
+
+	if a.liveness.listenerBackoff == 0 {
+		a.logger.Warn("Hotkey listener stopped, registering hotkeys again")
+	}
+
+	a.liveness.listenerSkips = a.liveness.listenerBackoff
+	a.liveness.listenerBackoff = min(
+		max(1, listenerBackoffFactor*a.liveness.listenerBackoff),
+		int(listenerRetryMax/livenessInterval),
+	)
+
+	if a.ctx.Err() == nil {
+		go a.hotkeys.ForceRefresh()
+	}
 }
 
 // refreshHotkeysAfterPermissionReturned registers the hotkeys again. macOS

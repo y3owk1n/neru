@@ -20,13 +20,6 @@ const (
 	// waits, canceled by a PrepareForSleep(false) in time (see
 	// setupSleepObserver).
 	hibernateReinitDelay = 10 * time.Second
-	// postReloadCheckDelay is how long after a config reload we wait before
-	// verifying the hotkey listener started correctly.
-	postReloadCheckDelay = 2 * time.Second
-	// hotkeyReinitRetries is the number of retries during normal reinit.
-	hotkeyReinitRetries = 5
-	// hotkeyReinitDelay is the delay between retry attempts during normal reinit.
-	hotkeyReinitDelay = 500 * time.Millisecond
 	// hotkeySleepRetries is the number of hotkey reinitialization retries after
 	// sleep/wake, allowing extra time for evdev devices to settle.
 	hotkeySleepRetries = 10
@@ -40,9 +33,7 @@ const (
 // hibernation (https://github.com/systemd/systemd/issues/30666).
 //
 // Teardown state lives in closures on the App, never in package state, which
-// a second App instance (tests) would share. The teardown and post-reload
-// hooks register before the D-Bus attempt so the post-reload health check
-// works without a bus.
+// a second App instance (tests) would share.
 func (a *App) setupSleepObserver() {
 	stopChan := make(chan struct{})
 	waitGroup := &sync.WaitGroup{}
@@ -51,8 +42,6 @@ func (a *App) setupSleepObserver() {
 	// reads it at call time, so the degraded no-bus path leaves it nil.
 	var dbusClose func() error
 
-	// Under observerMu, because the live IPC server's reload can read
-	// postReloadVerify concurrently.
 	a.observerMu.Lock()
 
 	a.sleepObserverStop = func() {
@@ -63,20 +52,6 @@ func (a *App) setupSleepObserver() {
 		}
 
 		waitGroup.Wait()
-	}
-
-	a.postReloadVerify = func() {
-		waitGroup.Go(func() {
-			timer := time.NewTimer(postReloadCheckDelay)
-			defer timer.Stop()
-
-			select {
-			case <-stopChan:
-				return
-			case <-timer.C:
-				a.verifyHotkeyHealth()
-			}
-		})
 	}
 
 	a.observerMu.Unlock()
@@ -170,13 +145,6 @@ func (a *App) setupSleepObserver() {
 	})
 }
 
-// reinitializeHotkeys re-registers the global hotkey listener without touching
-// the libei/RemoteDesktop session, so health-check recovery from stale evdev
-// fds does not trigger a fresh portal consent prompt.
-func (a *App) reinitializeHotkeys() {
-	a.reinitializeHotkeysWithParams(hotkeyReinitRetries, hotkeyReinitDelay)
-}
-
 // reinitializeHotkeysAfterSleep uses a longer retry window (10 retries x 1s),
 // since evdev devices can take seconds to settle after resume.
 func (a *App) reinitializeHotkeysAfterSleep() {
@@ -231,28 +199,10 @@ func (a *App) reinitializeHotkeysWithParams(maxRetries int, retryDelay time.Dura
 // handleWakeFromSleep reinitializes all input subsystems after resume, both the
 // evdev hotkey listener and the libei/RemoteDesktop session. It is called from
 // the PrepareForSleep(false) handler and the hibernation timer. Never call it
-// from post-reload health checks, because resetting the session prompts for
-// RemoteDesktop consent again. Use reinitializeHotkeys there.
+// from the liveness watcher, because resetting the session prompts for
+// RemoteDesktop consent again.
 func (a *App) handleWakeFromSleep() {
 	a.reinitializeHotkeysAfterSleep()
 
 	a.logger.Info("Input listeners reinitialized after sleep/wake")
-}
-
-// verifyHotkeyHealth re-registers hotkeys if the listener should be running and
-// is not, using reinitializeHotkeys so the libei session is left alone.
-func (a *App) verifyHotkeyHealth() {
-	if !a.appState.HotkeysRegistered() {
-		return
-	}
-
-	hc, ok := a.hotkeyManager.(ports.HotkeyHealthReporter)
-	if !ok {
-		return
-	}
-
-	if !hc.HealthCheck() {
-		a.logger.Warn("Hotkey listener not healthy after config reload; reinitialising")
-		a.reinitializeHotkeys()
-	}
 }

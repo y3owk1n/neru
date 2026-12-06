@@ -157,12 +157,11 @@ type App struct {
 	// setup functions and consumed by the shared entry points in
 	// observers.go. Closures keep platform types off this struct.
 	//
-	// observerMu guards the three. Run assigns them after the IPC server is
-	// already accepting a reload, and the reload path reads postReloadVerify.
+	// observerMu guards the two. Run assigns them after the IPC server is
+	// already accepting commands.
 	observerMu        sync.Mutex
 	themeObserverStop func()
 	sleepObserverStop func()
-	postReloadVerify  func()
 
 	// livenessDone closes when the liveness watcher has returned, and liveness
 	// is what its last check found.

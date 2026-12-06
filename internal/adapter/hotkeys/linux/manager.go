@@ -162,7 +162,8 @@ func (m *Manager) UnregisterAll() {
 	}
 }
 
-// The sleep/resume handler type-asserts this, so drift would silently stop
+// The sleep/resume handler and the liveness watcher type-assert this, so drift
+// would silently stop
 // re-registering hotkeys after an X11 restart or compositor reload.
 var _ ports.HotkeyHealthReporter = (*Manager)(nil)
 

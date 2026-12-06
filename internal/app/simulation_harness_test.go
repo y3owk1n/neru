@@ -1135,6 +1135,9 @@ type simHotkeyPort struct {
 	keys      map[ports.HotkeyID]string
 	// refused is a chord another program holds, which Register turns down.
 	refused string
+	// registrations counts the chords the backend took since the harness came
+	// up.
+	registrations int
 	// listenerDown makes the backend take every chord and listen for none,
 	// which is how a Wayland evdev listener fails.
 	listenerDown bool
@@ -1175,6 +1178,7 @@ func (p *simHotkeyPort) Register(
 	p.nextID++
 	p.callbacks[p.nextID] = callback
 	p.keys[p.nextID] = keyString
+	p.registrations++
 
 	return p.nextID, nil
 }
@@ -1193,6 +1197,23 @@ func (p *simHotkeyPort) UnregisterAll() {
 
 	p.callbacks = nil
 	p.keys = nil
+}
+
+// registrationCount reports how many chords the backend took since the
+// harness came up.
+func (p *simHotkeyPort) registrationCount() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	return p.registrations
+}
+
+// setListenerDown stops or starts the backend's listener.
+func (p *simHotkeyPort) setListenerDown(down bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	p.listenerDown = down
 }
 
 // registered counts the chords the backend holds.
@@ -1890,6 +1911,21 @@ func (h *simHarness) neverMode(mode domain.Mode, window time.Duration) {
 	for time.Now().Before(deadline) {
 		if h.app.CurrentMode() == mode {
 			h.t.Fatalf("app unexpectedly entered mode %s", domain.ModeString(mode))
+		}
+
+		time.Sleep(simPollInterval)
+	}
+}
+
+// never asserts cond stays false for the window. The window is not scaled for
+// -race, for the reason neverMode gives.
+func (h *simHarness) never(window time.Duration, desc string, cond func() bool) {
+	h.t.Helper()
+
+	deadline := time.Now().Add(window)
+	for time.Now().Before(deadline) {
+		if cond() {
+			h.t.Fatalf("unexpectedly saw %s", desc)
 		}
 
 		time.Sleep(simPollInterval)

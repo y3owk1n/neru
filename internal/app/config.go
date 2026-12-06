@@ -119,9 +119,6 @@ func (a *App) ReloadConfig(ctx context.Context, configPath string) error {
 	a.applyClickableRoles(loadResult.Config)
 	a.reconfigureAfterUpdate(loadResult)
 
-	// On Linux, verify the hotkey listener started correctly after reload.
-	a.schedulePostReloadVerification()
-
 	a.events.Publish(event.Event{Name: event.ConfigReload, OK: true})
 
 	return nil
