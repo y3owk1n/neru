@@ -33,6 +33,8 @@ type callbackEvent struct {
 	kind                callbackEventKind
 	key                 string
 	passthroughCallback tap.PassthroughCallback
+	// stamp times the key to the screen when debug logging is on.
+	stamp darwin.KeyStamp
 }
 
 // unboundedQueue is an infinite-capacity event queue.
@@ -396,6 +398,7 @@ func (et *EventTap) startDispatcher() {
 			switch event.kind {
 			case callbackEventKey:
 				et.handleKeyCallback(event.key)
+				darwin.KeyHandled(event.stamp)
 			case callbackEventPassthrough:
 				et.handlePassthroughCallback(event.passthroughCallback)
 			}
@@ -412,7 +415,7 @@ func (et *EventTap) stopDispatcher() {
 	et.dispatchWg.Wait()
 }
 
-func (et *EventTap) enqueueKey(key string) {
+func (et *EventTap) enqueueKey(key string, stamp darwin.KeyStamp) {
 	select {
 	case <-et.stopDispatch:
 		return
@@ -420,8 +423,9 @@ func (et *EventTap) enqueueKey(key string) {
 	}
 
 	et.queue.push(callbackEvent{
-		kind: callbackEventKey,
-		key:  key,
+		kind:  callbackEventKey,
+		key:   key,
+		stamp: stamp,
 	})
 }
 
@@ -460,7 +464,7 @@ func eventTapCallbackBridge(key *C.char, _ unsafe.Pointer) {
 
 	if eventTap != nil && key != nil {
 		goKey := C.GoString(key)
-		eventTap.enqueueKey(goKey)
+		eventTap.enqueueKey(goKey, darwin.TakeKeyStamp())
 	}
 }
 

@@ -154,6 +154,11 @@ OverlayWindow NeruCreateOverlayWindow(void);
 /// @param window Overlay window handle
 void NeruDestroyOverlayWindow(OverlayWindow window);
 
+/// Time keys against this window's frames. Only the window the modes draw
+/// into is timed, so another overlay's frames never count as a key's.
+/// @param window Overlay window handle
+void NeruSetOverlayKeyTimed(OverlayWindow window);
+
 /// Show overlay window
 /// @param window Overlay window handle
 void NeruShowOverlayWindow(OverlayWindow window);

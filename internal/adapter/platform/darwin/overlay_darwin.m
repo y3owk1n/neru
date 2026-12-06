@@ -5,6 +5,7 @@
 //  Copyright © 2025 Neru. All rights reserved.
 //
 
+#import "keytiming.h"
 #import "overlay.h"
 
 #import <Cocoa/Cocoa.h>
@@ -303,6 +304,7 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 @property(nonatomic, assign) CGFloat cachedGridSubKeyFontSize;       ///< Cached sub-key font size
 @property(nonatomic, copy) NSString *cachedGridSubKeyFontFamily;     ///< Cached sub-key font family
 @property(nonatomic, strong) NSArray<NSString *> *gridSubKeyLabels;  ///< Labels for sub-key preview (next depth's keys)
+@property(nonatomic, assign) BOOL keyTimed;                          ///< Key timing counts this view's frames
 @property(nonatomic, assign) BOOL cursorIndicatorVisible;            ///< Draw virtual cursor indicator
 @property(nonatomic, assign) NSPoint cursorIndicatorPosition;        ///< Virtual cursor indicator center
 @property(nonatomic, strong) NSColor *cursorIndicatorFillColor;      ///< Virtual cursor indicator fill
@@ -516,9 +518,12 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 	return container;
 }
 
+- (BOOL)hasContent {
+	return [self.hints count] > 0 || [self.gridCells count] > 0 || self.searchInput || self.cursorIndicatorVisible;
+}
+
 - (void)clearContent {
-	BOOL hadContent =
-	    [self.hints count] > 0 || [self.gridCells count] > 0 || self.searchInput || self.cursorIndicatorVisible;
+	BOOL hadContent = [self hasContent];
 	[self cancelGridTransition];
 	[self cancelCursorIndicatorTransition];
 	[self.hints removeAllObjects];
@@ -565,6 +570,13 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 
 - (void)updateLayer {
 	[self renderLayers];
+}
+
+- (void)setNeedsDisplay:(BOOL)needsDisplay {
+	if (needsDisplay && self.keyTimed)
+		NeruKeyTimingRenderRequested();
+
+	[super setNeedsDisplay:needsDisplay];
 }
 
 - (void)cancelGridTransition {
@@ -1197,6 +1209,9 @@ static id NeruOrNull(id object) { return object ?: [NSNull null]; }
 	[self renderCursorIndicatorAtScale:scale];
 
 	[CATransaction commit];
+
+	if (self.keyTimed)
+		NeruKeyTimingFrameRendered([self hasContent]);
 }
 
 - (void)drawItemLayer:(NeruItemLayer *)layer inContext:(CGContextRef)ctx {
@@ -2547,6 +2562,8 @@ static void NeruOrderOverlayWindowIfDrawable(OverlayWindowController *controller
 	// not committed server-side yet, so it gets one interval before probing.
 	CFTimeInterval now = CACurrentMediaTime();
 	if (freshlyOrdered) {
+		if (controller.overlayView.keyTimed)
+			NeruKeyTimingOverlayShown();
 		controller.lastOnscreenVerifyTime = now;
 		[controller verifyOnscreenAfterFreshOrder];
 	} else if (
@@ -2608,6 +2625,16 @@ void NeruDestroyOverlayWindow(OverlayWindow window) {
 	} else {
 		dispatch_sync(dispatch_get_main_queue(), destroyBlock);
 	}
+}
+
+void NeruSetOverlayKeyTimed(OverlayWindow window) {
+	if (!window)
+		return;
+
+	OverlayWindowController *controller = (__bridge OverlayWindowController *)window;
+	dispatch_async(dispatch_get_main_queue(), ^{
+		controller.overlayView.keyTimed = YES;
+	});
 }
 
 /// Show overlay window

@@ -80,6 +80,7 @@ var (
 func Init(logger *zap.Logger) *Manager {
 	once.Do(func() {
 		window := C.NeruCreateOverlayWindow()
+		C.NeruSetOverlayKeyTimed(window)
 		instance = &Manager{
 			Base:   manager.NewBase(logger),
 			window: window,
