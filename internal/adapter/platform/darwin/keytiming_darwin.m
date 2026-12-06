@@ -106,7 +106,7 @@ void NeruKeyTimingRenderRequested(void) {
 	gRenderRequested = true;
 }
 
-void NeruKeyTimingFrameRendered(void) {
+void NeruKeyTimingFrameRendered(bool hasContent) {
 	gRenderRequested = false;
 
 	if (!keyTimingEnabled())
@@ -114,7 +114,9 @@ void NeruKeyTimingFrameRendered(void) {
 
 	gLastFrameNs = NeruKeyTimingNow();
 
-	if (gActivationPending) {
+	// The window comes up before the mode draws into it, so its first frame is
+	// usually empty.
+	if (gActivationPending && hasContent) {
 		gActivationPending = false;
 		neruKeyTimingReport(
 		    kKindHotkey, gActivationStamp.eventNs, gActivationStamp.entryNs, 0, gActivationShownNs, gLastFrameNs);

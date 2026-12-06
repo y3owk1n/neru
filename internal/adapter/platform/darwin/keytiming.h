@@ -28,8 +28,8 @@ void NeruSetKeyTimingEnabled(bool enabled);
 /// callback.
 void NeruKeyTimingNoteEvent(CGEventType type, CGEventRef event);
 
-/// Note a hotkey press. The first frame after the overlay window comes up is
-/// reported as its activation. Main thread, from the hotkey tap.
+/// Note a hotkey press. The first frame with content after the overlay window
+/// comes up is reported as its activation. Main thread, from the hotkey tap.
 void NeruKeyTimingNoteHotkey(CGEventRef event);
 
 /// Note that the overlay window came up. Main thread.
@@ -50,7 +50,8 @@ void NeruKeyTimingHandled(uint64_t eventNs, uint64_t entryNs, uint64_t queuedNs,
 /// Note that the overlay asked for a frame. Main thread.
 void NeruKeyTimingRenderRequested(void);
 
-/// Note that the overlay finished building a frame. Main thread.
-void NeruKeyTimingFrameRendered(void);
+/// Note that the overlay finished building a frame, and whether it drew
+/// anything. Main thread.
+void NeruKeyTimingFrameRendered(bool hasContent);
 
 #endif /* KEYTIMING_H */

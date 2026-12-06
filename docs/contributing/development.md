@@ -264,8 +264,8 @@ first segment is the time the key waited before Neru's tap saw it.
   plus the mode's handling, and `render` the time to the frame the key asked
   for. `drew=false` means the key asked for no frame.
 - `Hotkey timed` is an activation, from the hotkey press to the first frame
-  after the overlay window came up. `to_overlay` covers the activation itself,
-  including any accessibility walk.
+  with content after the overlay window came up. `to_overlay` covers the
+  activation itself, including any accessibility walk.
 
 Both are measurements, not budgets, and nothing fails on them. A frame counts
 as done when its Core Animation transaction is committed. The display shows it
