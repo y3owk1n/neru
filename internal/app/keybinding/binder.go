@@ -481,6 +481,10 @@ func (b *Binder) refreshHotkeysForAppOrCurrent(bundleID string) {
 	b.hotkeyRegistrationMu.Lock()
 	defer b.hotkeyRegistrationMu.Unlock()
 
+	if b.closed {
+		return
+	}
+
 	if !b.appState.IsEnabled() {
 		if b.appState.HotkeysRegistered() {
 			b.logger.Debug("Neru disabled; unregistering hotkeys")
