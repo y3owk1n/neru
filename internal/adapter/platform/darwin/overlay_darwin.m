@@ -287,6 +287,7 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 @property(nonatomic, assign) CGFloat gridLabelBackgroundBorderRadius;  ///< Grid label badge border radius
 @property(nonatomic, assign) CGFloat gridLabelBackgroundBorderWidth;   ///< Grid label badge border width
 @property(nonatomic, assign) BOOL hideUnmatched;                       ///< Hide unmatched cells
+@property(nonatomic, assign) BOOL hideUnmatchedChanged;         ///< The next match update draws the new hideUnmatched
 @property(nonatomic, assign) BOOL gridHideLabel;                ///< Cells are too small for a label at any allowed size
 @property(nonatomic, strong) NSFont *gridTransitionFont;        ///< Label font held while a transition runs
 @property(nonatomic, assign) BOOL gridTransitionHideLabel;      ///< Hide labels while a transition runs
@@ -3582,7 +3583,8 @@ void NeruUpdateGridMatchPrefix(OverlayWindow window, const char *prefix) {
 					}
 				}
 
-				if (anyChanged) {
+				if (anyChanged || view.hideUnmatchedChanged) {
+					view.hideUnmatchedChanged = NO;
 					[view setNeedsDisplay:YES];
 				}
 			}
@@ -3619,10 +3621,17 @@ void NeruSetHideUnmatched(OverlayWindow window, int hide) {
 
 	OverlayWindowController *controller = (__bridge OverlayWindowController *)window;
 
+	// The flag takes effect with the next match update, as on Linux and
+	// Windows. Drawing the flag now can show a frame that hides every cell,
+	// since the match update sent with it has not arrived yet.
 	dispatch_async(dispatch_get_main_queue(), ^{
 		@autoreleasepool {
-			controller.overlayView.hideUnmatched = hide ? YES : NO;
-			[controller.overlayView setNeedsDisplay:YES];
+			OverlayView *view = controller.overlayView;
+			BOOL value = hide ? YES : NO;
+			if (view.hideUnmatched == value)
+				return;
+			view.hideUnmatched = value;
+			view.hideUnmatchedChanged = YES;
 		}
 	});
 }

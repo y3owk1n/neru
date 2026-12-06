@@ -254,7 +254,7 @@ void NeruAnimateRecursiveGridTransition(
 /// @param prefix Match prefix
 void NeruUpdateGridMatchPrefix(OverlayWindow window, const char *prefix);
 
-/// Set hide unmatched cells
+/// Set hide unmatched cells. It takes effect with the next match update.
 /// @param window Overlay window handle
 /// @param hide Hide unmatched cells (1 = yes, 0 = no)
 void NeruSetHideUnmatched(OverlayWindow window, int hide);
