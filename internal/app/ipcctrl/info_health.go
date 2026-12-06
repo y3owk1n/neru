@@ -5,6 +5,7 @@ package ipcctrl
 
 import (
 	"context"
+	"fmt"
 	"runtime"
 	"strings"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/ipc"
 	"github.com/y3owk1n/neru/internal/adapter/platform"
 	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/internal/domain/state"
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
@@ -44,6 +46,12 @@ func (h *InfoHandler) handleHealth(ctx context.Context, _ ipc.Command) ipc.Respo
 	} else {
 		components["ipc_server"] = healthNotInitialized
 		hasErrors = true
+	}
+
+	if h.appState != nil {
+		status, ok := hotkeysStatus(h.appState, h.hotkeys)
+		components["hotkeys"] = status
+		hasErrors = hasErrors || !ok
 	}
 
 	cfg := h.configSnapshot()
@@ -279,6 +287,37 @@ func capabilityStatusSupported(status string) bool {
 	capability := ports.FeatureCapability{Status: ports.FeatureStatus(status)}
 
 	return capability.Supported()
+}
+
+// hotkeysStatus renders the hotkeys row. Hotkeys that are off on purpose,
+// while Neru is stopped or an excluded app is in front, are healthy. A binding
+// the platform refused is not healthy. Neither is a backend that took every
+// binding but runs no listener, which is how the Wayland hotkey backend fails.
+func hotkeysStatus(appState *state.AppState, hotkeys ports.HotkeyPort) (string, bool) {
+	if !appState.IsEnabled() {
+		return "ok (off while neru is stopped)", true
+	}
+
+	if !appState.HotkeysRegistered() {
+		return "ok (off for the focused app)", true
+	}
+
+	taken, requested := appState.HotkeyCounts()
+
+	if reporter, ok := hotkeys.(ports.HotkeyHealthReporter); ok && taken > 0 &&
+		!reporter.HealthCheck() {
+		return fmt.Sprintf("%d registered, but the hotkey listener is not running", taken), false
+	}
+
+	if taken == requested {
+		return fmt.Sprintf("ok (%d registered)", taken), true
+	}
+
+	return fmt.Sprintf(
+		"%d of %d registered. The log names the refused ones",
+		taken,
+		requested,
+	), false
 }
 
 // keyboardLayoutsStatus renders the keyboard_layouts row: the layouts keys are

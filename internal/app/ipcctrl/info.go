@@ -47,6 +47,7 @@ type InfoHandler struct {
 	overlay       ports.OverlayPort
 	eventTap      ports.EventTapPort
 	ipcServer     ports.IPCPort
+	hotkeys       ports.HotkeyPort
 	reloadConfig  func(ctx context.Context, configPath string) error
 	cursorSlots   *state.CursorSlots
 	logger        *zap.Logger
@@ -81,6 +82,7 @@ type InfoHandlerDeps struct {
 	Overlay   ports.OverlayPort
 	EventTap  ports.EventTapPort
 	IPCServer ports.IPCPort
+	Hotkeys   ports.HotkeyPort
 
 	// ReloadConfig performs a full app-level config reload.
 	ReloadConfig func(ctx context.Context, configPath string) error
@@ -108,6 +110,7 @@ func NewInfoHandler(deps InfoHandlerDeps) *InfoHandler {
 		overlay:        deps.Overlay,
 		eventTap:       deps.EventTap,
 		ipcServer:      deps.IPCServer,
+		hotkeys:        deps.Hotkeys,
 		reloadConfig:   deps.ReloadConfig,
 		setConfigField: deps.SetConfigField,
 		cursorSlots:    deps.CursorSlots,

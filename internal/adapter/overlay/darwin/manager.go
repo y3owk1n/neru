@@ -146,6 +146,13 @@ func (m *Manager) Logger() *zap.Logger {
 
 // OverlayCapabilities reports current darwin overlay support.
 func (m *Manager) OverlayCapabilities() ports.FeatureCapability {
+	if m.Headless() {
+		return ports.FeatureCapability{
+			Status: ports.FeatureStatusStub,
+			Detail: "the overlay window could not be created",
+		}
+	}
+
 	return ports.FeatureCapability{
 		Status: ports.FeatureStatusSupported,
 		Detail: "native darwin overlays are available",

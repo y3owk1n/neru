@@ -414,6 +414,7 @@ func initializeIPCController(app *App) {
 		// through SetInfrastructure.
 		KeyFeed:         app.keyFeed,
 		Clipboard:       app.clipboard,
+		Hotkeys:         app.hotkeyManager,
 		ReloadConfig:    app.ReloadConfig,
 		ExecuteSequence: app.executeActionSequenceWithPolicy,
 		ExecuteMacro:    app.executeMacro,
