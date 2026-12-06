@@ -42,9 +42,18 @@ func (m *mockApp) ModeEnabled(mode domain.Mode) bool {
 	return !m.disabledModes[mode]
 }
 
-func (m *mockApp) IsEnabled() bool { return m.isEnabled }
+func (m *mockApp) IsEnabled() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return m.isEnabled
+}
+
 func (m *mockApp) SetEnabled(enabled bool) {
+	m.mu.Lock()
 	m.isEnabled = enabled
+	m.mu.Unlock()
+
 	if m.enabledCallback != nil {
 		m.enabledCallback(enabled)
 	}
@@ -76,13 +85,29 @@ func (m *mockApp) OnEnabledStateChanged(callback func(bool)) uint64 {
 }
 func (m *mockApp) OffEnabledStateChanged(id uint64) {}
 func (m *mockApp) ToggleEnabled() {
-	m.SetEnabled(!m.isEnabled)
+	m.SetEnabled(!m.IsEnabled())
 }
-func (m *mockApp) IsOverlayHiddenForScreenShare() bool      { return m.hiddenForScreenShare }
-func (m *mockApp) SetOverlayHiddenForScreenShare(hide bool) { m.hiddenForScreenShare = hide }
+
+func (m *mockApp) IsOverlayHiddenForScreenShare() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return m.hiddenForScreenShare
+}
+
+func (m *mockApp) SetOverlayHiddenForScreenShare(hide bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.hiddenForScreenShare = hide
+}
+
 func (m *mockApp) ToggleOverlayHiddenForScreenShare() bool {
+	m.mu.Lock()
 	newState := !m.hiddenForScreenShare
 	m.hiddenForScreenShare = newState
+	m.mu.Unlock()
+
 	m.screenShareCallback(newState)
 
 	return newState
@@ -90,16 +115,31 @@ func (m *mockApp) ToggleOverlayHiddenForScreenShare() bool {
 
 func (m *mockApp) OnScreenShareStateChanged(callback func(bool)) uint64 {
 	m.screenShareCallback = callback
-	callback(m.hiddenForScreenShare)
+	callback(m.IsOverlayHiddenForScreenShare())
 
 	return 0
 }
 func (m *mockApp) OffScreenShareStateChanged(id uint64) {}
-func (m *mockApp) IsScrollInverted() bool               { return m.scrollInverted }
-func (m *mockApp) SetScrollInverted(inverted bool)      { m.scrollInverted = inverted }
+func (m *mockApp) IsScrollInverted() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return m.scrollInverted
+}
+
+func (m *mockApp) SetScrollInverted(inverted bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.scrollInverted = inverted
+}
+
 func (m *mockApp) ToggleScrollInvert() bool {
+	m.mu.Lock()
 	newState := !m.scrollInverted
 	m.scrollInverted = newState
+	m.mu.Unlock()
+
 	m.scrollInvertCallback(newState)
 
 	return newState
@@ -107,7 +147,7 @@ func (m *mockApp) ToggleScrollInvert() bool {
 
 func (m *mockApp) OnScrollInvertStateChanged(callback func(bool)) uint64 {
 	m.scrollInvertCallback = callback
-	callback(m.scrollInverted)
+	callback(m.IsScrollInverted())
 
 	return 0
 }
@@ -397,6 +437,75 @@ func TestComponent_Toggles_ShowTheirStateAsACheckmark(t *testing.T) {
 
 			item.Click()
 			eventually(t, "the second click to check the item", item.Checked)
+		})
+	}
+}
+
+// TestComponent_StateNotifications_ShowTheAppsStateNotAStaleValue pins that
+// the tray shows each state as the app holds it, not the value the last
+// notification carried. The app notifies each change on a goroutine of its
+// own, so the notification of an earlier state can arrive after a later one.
+// In this test the state changes, and the only notification after it carries
+// the old value. The tray used to show that old value until the next change.
+func TestComponent_StateNotifications_ShowTheAppsStateNotAStaleValue(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(app *mockApp) func(bool)
+		shows  func(tray *portmocks.MockSystrayPort) bool
+	}{
+		{
+			name: "enabled",
+			change: func(app *mockApp) func(bool) {
+				app.mu.Lock()
+				defer app.mu.Unlock()
+
+				app.isEnabled = true
+
+				return app.enabledCallback
+			},
+			shows: func(tray *portmocks.MockSystrayPort) bool {
+				return !tray.FindItem("Activate Modes").Disabled()
+			},
+		},
+		{
+			name: "screen share",
+			change: func(app *mockApp) func(bool) {
+				app.SetOverlayHiddenForScreenShare(true)
+
+				return app.screenShareCallback
+			},
+			shows: func(tray *portmocks.MockSystrayPort) bool {
+				return tray.FindItem("Hide from Screen Share").Checked()
+			},
+		},
+		{
+			name: "scroll invert",
+			change: func(app *mockApp) func(bool) {
+				app.SetScrollInverted(true)
+
+				return app.scrollInvertCallback
+			},
+			shows: func(tray *portmocks.MockSystrayPort) bool {
+				return tray.FindItem("Invert Scroll").Checked()
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			app := &mockApp{}
+			tray := &portmocks.MockSystrayPort{}
+			component := systray.NewComponent(app, tray, nil, zaptest.NewLogger(t))
+
+			component.OnReady()
+			t.Cleanup(component.OnExit)
+
+			notify := test.change(app)
+			notify(false)
+
+			eventually(t, "the tray to show the state the app holds", func() bool {
+				return test.shows(tray)
+			})
 		})
 	}
 }
