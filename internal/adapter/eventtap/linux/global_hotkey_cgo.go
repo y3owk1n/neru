@@ -124,18 +124,6 @@ func (l *GlobalHotkeyListener) IsRunning() bool {
 	return l.running && l.proxy != nil && l.proxy.alive()
 }
 
-// DeviceCount returns the number of captured keyboard devices.
-func (l *GlobalHotkeyListener) DeviceCount() int {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-
-	if l.proxy == nil {
-		return 0
-	}
-
-	return l.proxy.deviceCount()
-}
-
 // publishLocked hands the proxy the bindings it matches, which is the whole
 // set while running and none otherwise.
 func (l *GlobalHotkeyListener) publishLocked() {

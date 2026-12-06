@@ -23,6 +23,17 @@ type hotkeyCallbacks struct {
 	release ports.HotkeyCallback
 }
 
+// waylandListener is the part of the evdev hotkey listener the manager uses.
+// It is an interface so the health check can be tested against a running
+// listener without a keyboard.
+type waylandListener interface {
+	SetBinding(chord string, press, release func())
+	ClearBindings()
+	Start() error
+	IsRunning() bool
+	StopWithTimeout(timeout time.Duration) bool
+}
+
 // Manager handles the registration, unregistration, and dispatching of global hotkeys.
 type Manager struct {
 	callbacks map[ports.HotkeyID]hotkeyCallbacks
@@ -35,7 +46,7 @@ type Manager struct {
 
 	// waylandHotkeys matches config chords on the evdev keyboard proxy,
 	// because Wayland compositors expose no global hotkeys to clients.
-	waylandHotkeys *eventtaplinux.GlobalHotkeyListener
+	waylandHotkeys waylandListener
 	waylandStarted bool
 	// waylandUnsupportedLogged latches the CodeNotSupported warning, which is
 	// fixed at compile time but would otherwise repeat for every hotkey and
@@ -163,13 +174,15 @@ func (m *Manager) UnregisterAll() {
 }
 
 // The sleep/resume handler and the liveness watcher type-assert this, so drift
-// would silently stop
-// re-registering hotkeys after an X11 restart or compositor reload.
+// would silently stop re-registering hotkeys after an X11 restart or compositor
+// reload.
 var _ ports.HotkeyHealthReporter = (*Manager)(nil)
 
 // HealthCheck returns true when the global hotkey listener is healthy. It is
-// always true on X11, which has no evdev listener. The app health-check loop
-// reinitializes the listener on false.
+// always true on X11, which has no evdev listener. A running listener with no
+// keyboards is healthy too. Its hotplug watcher adds a keyboard that is plugged
+// in later, and a restart would fail until one is. The sleep/resume handler and
+// the liveness watcher register the hotkeys again on false.
 func (m *Manager) HealthCheck() bool {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -190,11 +203,7 @@ func (m *Manager) HealthCheck() bool {
 		return false
 	}
 
-	if !m.waylandHotkeys.IsRunning() {
-		return false
-	}
-
-	return m.waylandHotkeys.DeviceCount() > 0
+	return m.waylandHotkeys.IsRunning()
 }
 
 // rebuildWaylandBindings re-syncs the evdev listener with the current set of

@@ -27,6 +27,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/y3owk1n/neru/internal/adapter/ipc"
 	"github.com/y3owk1n/neru/internal/app"
 	"github.com/y3owk1n/neru/internal/config"
 	"github.com/y3owk1n/neru/internal/config/loader"
@@ -1882,6 +1883,15 @@ func (h *simHarness) waitForWithin(budget time.Duration, desc string, cond func(
 
 		time.Sleep(simPollInterval)
 	}
+}
+
+// hotkeysHealth is the hotkeys row of the health reply.
+func (h *simHarness) hotkeysHealth() string {
+	resp := h.app.HandleCommand(context.Background(), ipc.Command{Action: domain.CommandHealth})
+	data, _ := resp.Data.(map[string]any)
+	components, _ := data["components"].(map[string]string)
+
+	return components["hotkeys"]
 }
 
 // waitMode waits for the app to reach the given mode.

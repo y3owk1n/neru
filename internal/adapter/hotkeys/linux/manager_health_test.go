@@ -4,6 +4,7 @@ package linux
 
 import (
 	"testing"
+	"time"
 
 	"go.uber.org/zap"
 
@@ -12,9 +13,10 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// TestManager_HealthCheck pins the answer the sleep/resume handler acts on. A
-// false makes the handler re-register hotkeys. The test sets the backend and
-// listener directly, so every branch runs whatever session the host has.
+// TestManager_HealthCheck pins the answer the sleep/resume handler and the
+// liveness watcher act on. A false makes them re-register hotkeys. The test
+// sets the backend and listener directly, so every branch runs whatever session
+// the host has.
 func TestManager_HealthCheck(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -67,5 +69,31 @@ func TestManager_HealthCheck(t *testing.T) {
 				t.Errorf("HealthCheck() = %v, want %v", got, testCase.want)
 			}
 		})
+	}
+}
+
+// runningListener is a listener that started and has no keyboard, the state
+// after the last one is unplugged.
+type runningListener struct{}
+
+func (runningListener) SetBinding(string, func(), func())  {}
+func (runningListener) ClearBindings()                     {}
+func (runningListener) Start() error                       { return nil }
+func (runningListener) IsRunning() bool                    { return true }
+func (runningListener) StopWithTimeout(time.Duration) bool { return true }
+
+// TestManager_HealthCheck_RunningListenerWithoutKeyboards pins that a running
+// listener with no keyboard is healthy. Its hotplug watcher adds the next
+// keyboard. Restarting it would call Start, which fails until a keyboard is
+// back.
+func TestManager_HealthCheck_RunningListenerWithoutKeyboards(t *testing.T) {
+	mgr := NewManager(zap.NewNop())
+	mgr.backend = platform.BackendWaylandWlroots
+	mgr.waylandHotkeys = runningListener{}
+	mgr.waylandStarted = true
+	mgr.callbacks[1] = hotkeyCallbacks{}
+
+	if !mgr.HealthCheck() {
+		t.Error("HealthCheck() = false for a running listener with no keyboard, want true")
 	}
 }
