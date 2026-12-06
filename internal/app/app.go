@@ -164,6 +164,12 @@ type App struct {
 	sleepObserverStop func()
 	postReloadVerify  func()
 
+	// livenessDone closes when the liveness watcher has returned, and liveness
+	// is what its last check found.
+	livenessDone chan struct{}
+	livenessMu   sync.Mutex
+	liveness     livenessState
+
 	// State subscriptions
 	screenShareSubscriptionID uint64
 

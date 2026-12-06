@@ -120,6 +120,8 @@ func (a *App) Run() error {
 
 	a.setupSleepObserver()
 
+	a.startLivenessWatcher()
+
 	if cfg.Grid.EnableGC {
 		ctx, cancel := context.WithCancel(a.ctx)
 		a.gcCancel = cancel
@@ -540,6 +542,9 @@ func (a *App) Cleanup() {
 		// (between the async dispatch and actual observer removal) is a no-op.
 		a.stopThemeObserver()
 		a.stopSleepObserver()
+		// The liveness watcher drives the taps and the hotkeys, both torn down
+		// below. The context it stops on was canceled above.
+		a.waitForLivenessWatcher()
 		// Stop IPC server first to prevent new requests.
 		// Use a fresh context instead of a.ctx since the root context was
 		// canceled above. A canceled context would cause Stop() to fail

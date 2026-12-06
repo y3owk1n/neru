@@ -11,6 +11,7 @@
 
 #import <CoreGraphics/CoreGraphics.h>
 #import <os/lock.h>
+#import <stdatomic.h>
 
 #pragma mark - Type Definitions
 
@@ -310,9 +311,38 @@ char *NeruCopySpecialKeyName(int keyCode) {
 
 #pragma mark - Event Tap Callback
 
+// What the recheck and the disable notices found, read from any thread.
+static atomic_int gTapReenableCount = 0;
+static atomic_int gTapStuck = 0;
+static atomic_int gAccessibilityReturns = 0;
+
+// Set while Neru keeps the taps off for want of the Accessibility permission.
+// Main thread only.
+static BOOL gTapsOffForAccessibility = NO;
+
+/// Counts and logs a tap Neru turned back on after macOS turned it off.
+static void noteTapReenabled(NSString *message, NSString *reason) {
+	atomic_fetch_add(&gTapReenableCount, 1);
+	NeruLog(NeruLogLevelWarn, message, reason);
+}
+
 /// Logs that macOS disabled a tap and Neru turned it back on.
 static void logTapReenabled(NSString *message, CGEventType type) {
-	NeruLog(NeruLogLevelWarn, message, type == kCGEventTapDisabledByTimeout ? @"reason=timeout" : @"reason=user_input");
+	noteTapReenabled(message, type == kCGEventTapDisabledByTimeout ? @"reason=timeout" : @"reason=user_input");
+}
+
+/// Reports whether a tap macOS turned off may go back on. Without the
+/// Accessibility permission a tap still sees keystrokes but cannot answer them,
+/// so every keystroke waits for the timeout and the keyboard freezes. Asked only
+/// when a tap was turned off, never per key.
+static BOOL tapMayReenable(NSString *message) {
+	if (AXIsProcessTrusted())
+		return YES;
+
+	if (!gTapsOffForAccessibility)
+		NeruLog(NeruLogLevelWarn, message, @"reason=no_accessibility");
+
+	return NO;
 }
 
 /// Event tap callback function
@@ -334,7 +364,7 @@ CGEventRef eventTapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef 
 		if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
 			// The notice can arrive after Neru disabled the tap on purpose. Turning
 			// the tap back on then would consume keys while no mode is open.
-			if (context->wantEnabled) {
+			if (context->wantEnabled && tapMayReenable(@"Event tap left off")) {
 				CGEventTapEnable(context->eventTap, true);
 				logTapReenabled(@"Event tap re-enabled after macOS disabled it", type);
 			}
@@ -666,8 +696,10 @@ static uint64_t cgFlagsForModifiers(uint8_t modifiers) {
 /// newest first.
 static CGEventRef hotkeyTapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *userInfo) {
 	if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
-		CGEventTapEnable(gHotkeyEventTap, true);
-		logTapReenabled(@"Hotkey tap re-enabled after macOS disabled it", type);
+		if (tapMayReenable(@"Hotkey tap left off")) {
+			CGEventTapEnable(gHotkeyEventTap, true);
+			logTapReenabled(@"Hotkey tap re-enabled after macOS disabled it", type);
+		}
 		return event;
 	}
 
@@ -890,6 +922,8 @@ int NeruParseKeyString(const char *keyString, int *keyCode, int *modifiers) {
 
 #pragma mark - Event Tap Functions
 
+static void observeAccessibilityChanges(void);
+
 /// Create event tap
 /// @param callback Callback function
 /// @param userData User data pointer
@@ -921,6 +955,8 @@ EventTap NeruCreateEventTap(EventTapCallback callback, void *userData) {
 
 	// Store global reference for layout-change rebuild
 	gEventTapContext = context;
+
+	observeAccessibilityChanges();
 
 	// Register for keyboard layout change notifications so all key lookups are
 	// rebuilt when key names map to different keycodes.
@@ -1227,6 +1263,11 @@ void NeruEnableEventTap(EventTap tap) {
 		// Removing the previous 150ms dispatch_after eliminates a dead window
 		// where key events are silently dropped right after mode activation.
 		context->wantEnabled = YES;
+		// Without the permission the tap would freeze the keyboard. It goes on
+		// when the permission returns, see syncTapsWithAccessibility.
+		if (gTapsOffForAccessibility)
+			return;
+
 		CGEventTapEnable(context->eventTap, true);
 	});
 }
@@ -1343,3 +1384,117 @@ void NeruDestroyEventTap(EventTap tap) {
 	// called from the main thread.
 	dispatch_async(dispatch_get_main_queue(), cleanupBlock);
 }
+
+#pragma mark - Liveness
+
+/// Turns a tap back on when it is off. It reports whether the tap is on
+/// afterwards, and counts only a tap that came back. Main thread only.
+static BOOL reenableIfOff(CFMachPortRef tap, NSString *message) {
+	if (CGEventTapIsEnabled(tap))
+		return YES;
+
+	CGEventTapEnable(tap, true);
+	if (!CGEventTapIsEnabled(tap))
+		return NO;
+
+	noteTapReenabled(message, @"reason=recheck");
+
+	return YES;
+}
+
+/// Turns off a tap that is on.
+static void turnOffTap(CFMachPortRef tap, NSString *message) {
+	if (!CGEventTapIsEnabled(tap))
+		return;
+
+	CGEventTapEnable(tap, false);
+	NeruLog(NeruLogLevelWarn, message, @"reason=no_accessibility");
+}
+
+/// Brings the taps in line with the Accessibility permission, and reports
+/// whether it is missing. A tap without the permission still holds every
+/// keystroke until macOS times it out. That takes 10 to 20 seconds, and the
+/// keyboard is frozen meanwhile, so both taps go off at once. When the permission
+/// returns, the taps Neru turned off go back on if still wanted. That is not a
+/// recovery from macOS, so it is not counted. Main thread only.
+static BOOL syncTapsWithAccessibility(void) {
+	EventTapContext *context = gEventTapContext;
+
+	if (!AXIsProcessTrusted()) {
+		gTapsOffForAccessibility = YES;
+
+		if (context && context->eventTap)
+			turnOffTap(context->eventTap, @"Event tap turned off");
+
+		if (gHotkeyEventTap)
+			turnOffTap(gHotkeyEventTap, @"Hotkey tap turned off");
+
+		return YES;
+	}
+
+	if (!gTapsOffForAccessibility)
+		return NO;
+
+	gTapsOffForAccessibility = NO;
+	atomic_fetch_add(&gAccessibilityReturns, 1);
+
+	if (context && context->eventTap && context->wantEnabled)
+		CGEventTapEnable(context->eventTap, true);
+
+	if (gHotkeyEventTap)
+		CGEventTapEnable(gHotkeyEventTap, true);
+
+	NeruLog(NeruLogLevelInfo, @"Taps turned back on with the Accessibility permission", nil);
+
+	return NO;
+}
+
+/// macOS announces a change to the Accessibility list at once. Watching for it
+/// lets the taps follow the permission without waiting for the next recheck.
+/// AXIsProcessTrusted reports the change only shortly after the announcement,
+/// so the check runs 250 ms later.
+static void observeAccessibilityChanges(void) {
+	static dispatch_once_t once;
+	dispatch_once(&once, ^{
+		[[NSDistributedNotificationCenter defaultCenter]
+		    addObserverForName:@"com.apple.accessibility.api"
+		                object:nil
+		                 queue:[NSOperationQueue mainQueue]
+		            usingBlock:^(NSNotification *note) {
+			            dispatch_after(
+			                dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+				                syncTapsWithAccessibility();
+			                });
+		            }];
+	});
+}
+
+void NeruRecheckEventTaps(void) {
+	dispatch_async(dispatch_get_main_queue(), ^{
+		if (syncTapsWithAccessibility()) {
+			atomic_store(&gTapStuck, 0);
+			return;
+		}
+
+		BOOL on = YES;
+
+		// Destroy clears the context on the main thread before freeing it, so it
+		// is either live here or nil.
+		EventTapContext *context = gEventTapContext;
+		if (context && context->eventTap && context->wantEnabled)
+			on = reenableIfOff(context->eventTap, @"Event tap found off and re-enabled") && on;
+
+		// The hotkey tap exists only while hotkeys are registered, and it is
+		// meant to be on whenever it exists.
+		if (gHotkeyEventTap)
+			on = reenableIfOff(gHotkeyEventTap, @"Hotkey tap found off and re-enabled") && on;
+
+		atomic_store(&gTapStuck, on ? 0 : 1);
+	});
+}
+
+int NeruEventTapReenableCount(void) { return atomic_load(&gTapReenableCount); }
+
+int NeruEventTapStuck(void) { return atomic_load(&gTapStuck); }
+
+int NeruAccessibilityReturnCount(void) { return atomic_load(&gAccessibilityReturns); }
