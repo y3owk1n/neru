@@ -4761,6 +4761,10 @@ void NeruDrawVim(OverlayWindow window, VimScene scene, VimStyle style) {
 
 				[CATransaction commit];
 
+				// Vim draws its own layers and never goes through renderLayers.
+				if (view.keyTimed)
+					NeruKeyTimingFrameRendered(true);
+
 				NeruOrderOverlayWindowIfDrawable(controller, NO);
 			}
 		});
