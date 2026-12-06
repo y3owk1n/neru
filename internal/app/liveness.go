@@ -18,6 +18,8 @@ type livenessState struct {
 	permissionLost bool
 	// tapStuck is a tap that stayed off after being turned back on.
 	tapStuck bool
+	// permissionReturns is the tap's count of permission returns.
+	permissionReturns int
 }
 
 // startLivenessWatcher checks every livenessInterval, until the app context
@@ -64,6 +66,8 @@ func (a *App) checkLiveness() {
 	a.livenessMu.Lock()
 	defer a.livenessMu.Unlock()
 
+	returned := false
+
 	if checker, ok := a.eventTap.(ports.EventTapLivenessChecker); ok {
 		live := checker.CheckLiveness()
 		if live.Stuck && !a.liveness.tapStuck {
@@ -72,10 +76,17 @@ func (a *App) checkLiveness() {
 		}
 
 		a.liveness.tapStuck = live.Stuck
+		returned = live.PermissionReturns != a.liveness.permissionReturns
+		a.liveness.permissionReturns = live.PermissionReturns
 	}
 
 	lost := a.systemPort.CheckPermissions(a.ctx) != nil
 	if lost == a.liveness.permissionLost {
+		// A loss and return between two checks shows only in the tap's count.
+		if returned && !lost {
+			a.refreshHotkeysAfterPermissionReturned()
+		}
+
 		return
 	}
 
@@ -103,12 +114,15 @@ func (a *App) checkLiveness() {
 		return
 	}
 
-	// macOS refuses to create the hotkey tap without the permission, so the
-	// hotkeys registered while it was gone are missing. Registering waits on
-	// the main queue, so it runs on its own goroutine, as a focus change's
-	// refresh does.
 	a.logger.Info("Accessibility permission granted")
+	a.refreshHotkeysAfterPermissionReturned()
+}
 
+// refreshHotkeysAfterPermissionReturned registers the hotkeys again. macOS
+// refuses to create the hotkey tap without the permission, so the hotkeys
+// registered while it was gone are missing. Registering waits on the main
+// queue, so it runs on its own goroutine, as a focus change's refresh does.
+func (a *App) refreshHotkeysAfterPermissionReturned() {
 	if a.ctx.Err() == nil {
 		go a.hotkeys.ForceRefresh()
 	}

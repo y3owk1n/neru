@@ -14,9 +14,9 @@ var _ ports.EventTapLivenessChecker = (*Adapter)(nil)
 // CheckLiveness rechecks both macOS taps, the mode tap and the hotkey tap, and
 // reports what the previous recheck found.
 func (a *Adapter) CheckLiveness() ports.TapLiveness {
-	reenabled, stuck := darwin.EventTapLiveness()
+	live := darwin.EventTapLiveness()
 
 	darwin.RecheckEventTaps()
 
-	return ports.TapLiveness{Reenabled: reenabled, Stuck: stuck}
+	return live
 }

@@ -1258,9 +1258,19 @@ type simEventTap struct {
 	*mocks.MockEventTapPort
 
 	drain func()
+	// permissionReturns counts the times the permission came back after the
+	// taps went off, as the macOS tap reports it.
+	permissionReturns atomic.Int64
 }
 
-var _ ports.EventTapPort = (*simEventTap)(nil)
+var (
+	_ ports.EventTapPort            = (*simEventTap)(nil)
+	_ ports.EventTapLivenessChecker = (*simEventTap)(nil)
+)
+
+func (t *simEventTap) CheckLiveness() ports.TapLiveness {
+	return ports.TapLiveness{PermissionReturns: int(t.permissionReturns.Load())}
+}
 
 func (t *simEventTap) Destroy() {
 	if t.drain != nil {

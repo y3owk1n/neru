@@ -84,6 +84,10 @@ type TapLiveness struct {
 	Reenabled int
 	// Stuck reports a tap that stayed off after being turned back on.
 	Stuck bool
+	// PermissionReturns counts the times the taps went back on because a lost
+	// permission returned. It counts a loss and return that happened between
+	// two permission checks, which neither check sees.
+	PermissionReturns int
 }
 
 // KeyboardLayoutReporter is an optional EventTapPort extension: the keyboard

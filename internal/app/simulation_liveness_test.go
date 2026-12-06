@@ -46,3 +46,28 @@ func TestSimulation_LosingAccessibilityIsAnnouncedAndHotkeysReturnWithIt(t *test
 		return sim.hotkeys.registered() == want
 	})
 }
+
+// TestSimulation_AQuickPermissionReturnBringsTheHotkeysBack pins the case a
+// permission check every 5 seconds cannot see. The permission goes and comes
+// back between two checks, and hotkeys registered in that gap were refused.
+// The tap's count of permission returns is what brings them back.
+func TestSimulation_AQuickPermissionReturnBringsTheHotkeysBack(t *testing.T) {
+	sim := newSimHarness(t, simConfig(), nil)
+
+	sim.accessibility.denied.Store(true)
+	sim.app.HandleCommand(context.Background(), ipc.Command{Action: domain.CommandStop})
+	sim.app.HandleCommand(context.Background(), ipc.Command{Action: domain.CommandStart})
+	sim.accessibility.denied.Store(false)
+	sim.tap.permissionReturns.Add(1)
+
+	if got := sim.hotkeys.registered(); got != 0 {
+		t.Fatalf("registered = %d after the refused refresh, want 0", got)
+	}
+
+	sim.app.CheckLiveness()
+
+	want := len(simConfig().Hotkeys.Bindings)
+	sim.waitFor("every hotkey registered again", func() bool {
+		return sim.hotkeys.registered() == want
+	})
+}

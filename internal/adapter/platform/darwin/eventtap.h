@@ -77,6 +77,10 @@ int NeruEventTapReenableCount(void);
 /// Whether the last recheck found a tap that stayed off after being turned on.
 int NeruEventTapStuck(void);
 
+/// How many times the taps went back on because the Accessibility permission
+/// returned after Neru turned them off.
+int NeruAccessibilityReturnCount(void);
+
 /// Set event tap hotkeys
 /// @param tap Event tap handle
 /// @param hotkeys Array of hotkey strings

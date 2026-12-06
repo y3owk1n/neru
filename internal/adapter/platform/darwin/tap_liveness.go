@@ -7,14 +7,19 @@ package darwin
 */
 import "C"
 
+import "github.com/y3owk1n/neru/internal/ports"
+
 // RecheckEventTaps turns back on, without waiting, any event tap macOS turned
 // off while Neru wants it on.
 func RecheckEventTaps() {
 	C.NeruRecheckEventTaps()
 }
 
-// EventTapLiveness reports how many times a tap was turned back on after macOS
-// turned it off, and whether the last recheck found one that stayed off.
-func EventTapLiveness() (int, bool) {
-	return int(C.NeruEventTapReenableCount()), C.NeruEventTapStuck() != 0
+// EventTapLiveness reports the tap counts and what the previous recheck found.
+func EventTapLiveness() ports.TapLiveness {
+	return ports.TapLiveness{
+		Reenabled:         int(C.NeruEventTapReenableCount()),
+		Stuck:             C.NeruEventTapStuck() != 0,
+		PermissionReturns: int(C.NeruAccessibilityReturnCount()),
+	}
 }

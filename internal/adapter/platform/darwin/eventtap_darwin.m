@@ -314,6 +314,7 @@ char *NeruCopySpecialKeyName(int keyCode) {
 // What the recheck and the disable notices found, read from any thread.
 static atomic_int gTapReenableCount = 0;
 static atomic_int gTapStuck = 0;
+static atomic_int gAccessibilityReturns = 0;
 
 // Set while Neru keeps the taps off for want of the Accessibility permission.
 // Main thread only.
@@ -1262,6 +1263,11 @@ void NeruEnableEventTap(EventTap tap) {
 		// Removing the previous 150ms dispatch_after eliminates a dead window
 		// where key events are silently dropped right after mode activation.
 		context->wantEnabled = YES;
+		// Without the permission the tap would freeze the keyboard. It goes on
+		// when the permission returns, see syncTapsWithAccessibility.
+		if (gTapsOffForAccessibility)
+			return;
+
 		CGEventTapEnable(context->eventTap, true);
 	});
 }
@@ -1430,6 +1436,7 @@ static BOOL syncTapsWithAccessibility(void) {
 		return NO;
 
 	gTapsOffForAccessibility = NO;
+	atomic_fetch_add(&gAccessibilityReturns, 1);
 
 	if (context && context->eventTap && context->wantEnabled)
 		CGEventTapEnable(context->eventTap, true);
@@ -1489,3 +1496,5 @@ void NeruRecheckEventTaps(void) {
 int NeruEventTapReenableCount(void) { return atomic_load(&gTapReenableCount); }
 
 int NeruEventTapStuck(void) { return atomic_load(&gTapStuck); }
+
+int NeruAccessibilityReturnCount(void) { return atomic_load(&gAccessibilityReturns); }
