@@ -126,20 +126,22 @@ func TestSimulation_AHotkeyListenerThatStaysDownIsRetriedLessOften(t *testing.T)
 	sim := newSimHarness(t, simConfig(), nil)
 	sim.hotkeys.setListenerDown(true)
 
-	for attempt := 1; attempt <= 2; attempt++ {
-		before := sim.hotkeys.registrationCount()
+	// Each attempt registers every chord on its own goroutine, so wait for the
+	// whole attempt rather than its first chord.
+	start := sim.hotkeys.registrationCount()
+	chords := sim.hotkeys.registered()
 
+	for attempt := 1; attempt <= 2; attempt++ {
 		sim.app.CheckLiveness()
 
+		want := start + attempt*chords
 		sim.waitFor("the hotkeys registered again", func() bool {
-			return sim.hotkeys.registrationCount() > before
+			return sim.hotkeys.registrationCount() == want
 		})
 	}
 
-	before := sim.hotkeys.registrationCount()
-
 	sim.app.CheckLiveness()
 	sim.never(250*time.Millisecond, "a registration on the skipped third check", func() bool {
-		return sim.hotkeys.registrationCount() > before
+		return sim.hotkeys.registrationCount() > start+2*chords
 	})
 }

@@ -163,13 +163,15 @@ func (m *Manager) UnregisterAll() {
 }
 
 // The sleep/resume handler and the liveness watcher type-assert this, so drift
-// would silently stop
-// re-registering hotkeys after an X11 restart or compositor reload.
+// would silently stop re-registering hotkeys after an X11 restart or compositor
+// reload.
 var _ ports.HotkeyHealthReporter = (*Manager)(nil)
 
 // HealthCheck returns true when the global hotkey listener is healthy. It is
-// always true on X11, which has no evdev listener. The app health-check loop
-// reinitializes the listener on false.
+// always true on X11, which has no evdev listener. A running listener with no
+// keyboards is healthy too. Its hotplug watcher adds a keyboard that is plugged
+// in later, and a restart would fail until one is. The sleep/resume handler and
+// the liveness watcher register the hotkeys again on false.
 func (m *Manager) HealthCheck() bool {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -190,11 +192,7 @@ func (m *Manager) HealthCheck() bool {
 		return false
 	}
 
-	if !m.waylandHotkeys.IsRunning() {
-		return false
-	}
-
-	return m.waylandHotkeys.DeviceCount() > 0
+	return m.waylandHotkeys.IsRunning()
 }
 
 // rebuildWaylandBindings re-syncs the evdev listener with the current set of

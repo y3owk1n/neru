@@ -12,9 +12,10 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// TestManager_HealthCheck pins the answer the sleep/resume handler acts on. A
-// false makes the handler re-register hotkeys. The test sets the backend and
-// listener directly, so every branch runs whatever session the host has.
+// TestManager_HealthCheck pins the answer the sleep/resume handler and the
+// liveness watcher act on. A false makes them re-register hotkeys. The test
+// sets the backend and listener directly, so every branch runs whatever session
+// the host has.
 func TestManager_HealthCheck(t *testing.T) {
 	tests := []struct {
 		name      string

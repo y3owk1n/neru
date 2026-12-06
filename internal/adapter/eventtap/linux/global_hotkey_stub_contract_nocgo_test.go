@@ -59,8 +59,8 @@ func TestGlobalHotkeyListener_StartIsStableAcrossCalls(t *testing.T) {
 }
 
 // TestGlobalHotkeyListener_IsRunningStaysFalseAfterStart pins the other half of
-// the refusal. IsRunning and DeviceCount are what
-// `hotkeys/linux.Manager.HealthCheck` polls, and a stub that claimed to be
+// the refusal. IsRunning is what `hotkeys/linux.Manager.HealthCheck` polls,
+// and a stub that claimed to be
 // running would make the health loop stop trying to recover a listener that
 // does not exist.
 func TestGlobalHotkeyListener_IsRunningStaysFalseAfterStart(t *testing.T) {
@@ -70,10 +70,6 @@ func TestGlobalHotkeyListener_IsRunningStaysFalseAfterStart(t *testing.T) {
 
 	if listener.IsRunning() {
 		t.Error("IsRunning reported true without cgo; no evdev reader exists")
-	}
-
-	if got := listener.DeviceCount(); got != 0 {
-		t.Errorf("DeviceCount() = %d without cgo, want 0", got)
 	}
 }
 

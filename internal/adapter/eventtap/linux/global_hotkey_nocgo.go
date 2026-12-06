@@ -42,6 +42,3 @@ func (l *GlobalHotkeyListener) StopWithTimeout(_ time.Duration) bool { return tr
 
 // IsRunning returns false without cgo (evdev is unavailable).
 func (l *GlobalHotkeyListener) IsRunning() bool { return false }
-
-// DeviceCount returns 0 without cgo.
-func (l *GlobalHotkeyListener) DeviceCount() int { return 0 }
