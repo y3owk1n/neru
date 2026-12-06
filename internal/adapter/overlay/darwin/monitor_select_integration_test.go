@@ -7,6 +7,7 @@ import (
 	"os"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/y3owk1n/neru/internal/adapter/overlay/darwin"
 	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
@@ -80,4 +81,36 @@ func TestManager_MonitorSelectPanelsComeDownOnTheMainThread(t *testing.T) {
 	})
 
 	runOnMainThread(overlay.HideMonitorSelect)
+}
+
+// TestManager_MonitorSelectDrawDoesNotWaitOnTheMainQueue pins that drawing and
+// removing the picker off the main thread returns without the main queue
+// running. The mode handler draws it with its lock held, so a draw that waited
+// on the main queue would hold the lock across a main-thread round trip. This
+// process never runs the main queue, so a draw that waited would never return.
+func TestManager_MonitorSelectDrawDoesNotWaitOnTheMainQueue(t *testing.T) {
+	requireDesktop(t)
+
+	var overlay darwin.Manager
+
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		err := overlay.DrawMonitorSelect([]manager.MonitorSelectTarget{
+			{Bounds: image.Rect(0, 0, 200, 120), Label: "a", Subtitle: "test"},
+		}, manager.MonitorSelectStyle{})
+		if err != nil {
+			t.Errorf("DrawMonitorSelect() error = %v", err)
+		}
+
+		overlay.HideMonitorSelect()
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("DrawMonitorSelect or HideMonitorSelect waited on the main queue")
+	}
 }

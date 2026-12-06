@@ -243,9 +243,8 @@ func (m *Manager) SetActiveScreenOrigin(_ image.Point) {}
 // App.Cleanup (cmd/neru/daemon_host_darwin.go runs it once the Cocoa loop has
 // stopped) and the startup unwind, which reaches the manager before any
 // screen-share subscription exists. Off it, the native release below is a
-// dispatch_sync, and the indicator teardown takes a draw mutex whose holder
-// dispatch_syncs as well. shareMu would then be held across a wait on the main
-// queue, and every later screen-share callback would park behind it.
+// dispatch_sync. shareMu would then be held across a wait on the main queue,
+// and every later screen-share callback would wait for it.
 func (m *Manager) Destroy() {
 	m.shareMu.Lock()
 	defer m.shareMu.Unlock()

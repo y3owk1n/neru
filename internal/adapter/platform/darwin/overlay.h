@@ -211,10 +211,6 @@ void NeruSetOverlayLevel(OverlayWindow window, int level);
 /// @param sharingType Sharing type: 0 = NSWindowSharingNone (hidden), 1 = NSWindowSharingReadOnly (visible)
 void NeruSetOverlaySharingType(OverlayWindow window, int sharingType);
 
-/// Replace overlay window
-/// @param pwindow Pointer to overlay window handle
-void NeruReplaceOverlayWindow(OverlayWindow *pwindow);
-
 /// Resize overlay to main screen
 /// @param window Overlay window handle
 void NeruResizeOverlayToMainScreen(OverlayWindow window);
@@ -304,14 +300,12 @@ void NeruRehideSystemCursor(void);
 /// @param style Indicator style
 void NeruShowMouseActionIndicator(CGPoint position, MouseActionIndicatorStyle style);
 
-/// Position and resize overlay window dynamically to fit a hint badge.
-/// Calculates the hint size using the provided label text and style configuration,
-/// sizes the window accordingly (with a small margin), and centers it on the target absolute position.
-/// Clamps the window frame to the containing display bounds.
-/// Returns the calculated window width and height via outWidth and outHeight pointers.
-void NeruPositionAndSizeOverlayToFitHint(
-    OverlayWindow window, double absoluteX, double absoluteY, const char *label, HintStyle style, double *outWidth,
-    double *outHeight);
+/// Show one hint badge in its own small window, centered on an absolute
+/// position and clamped to the display that contains it. The window is sized
+/// to fit the label. It returns at once. The work runs on the main queue, on
+/// copies of label and the style strings.
+void NeruShowHintIndicator(
+    OverlayWindow window, double absoluteX, double absoluteY, const char *label, HintStyle style);
 
 #pragma mark - Monitor Select Functions
 

@@ -2822,6 +2822,20 @@ static inline void free_hint_style_strings(const HintStyle *style) {
 		free((void *)style->boundaryBorderColor);
 }
 
+/// Helper function to copy a hint style, duplicating its strings so the copy
+/// outlives the caller's. Free it with free_hint_style_strings.
+static inline HintStyle copy_hint_style(HintStyle style) {
+	HintStyle copy = style;
+	copy.fontFamily = safe_strdup(style.fontFamily);
+	copy.backgroundColor = safe_strdup(style.backgroundColor);
+	copy.textColor = safe_strdup(style.textColor);
+	copy.matchedTextColor = safe_strdup(style.matchedTextColor);
+	copy.borderColor = safe_strdup(style.borderColor);
+	copy.boundaryBackgroundColor = safe_strdup(style.boundaryBackgroundColor);
+	copy.boundaryBorderColor = safe_strdup(style.boundaryBorderColor);
+	return copy;
+}
+
 static inline void free_search_input_style_strings(const SearchInputStyle *style) {
 	if (style->fontFamily)
 		free((void *)style->fontFamily);
@@ -2900,25 +2914,7 @@ void NeruDrawHints(OverlayWindow window, HintData *hints, int count, HintStyle s
 			NeruOrderOverlayWindowIfDrawable(controller, style.forceFlush ? YES : NO);
 		} else {
 			// Copy style strings before crossing the thread boundary
-			HintStyle styleCopy = {
-			    .fontSize = style.fontSize,
-			    .borderRadius = style.borderRadius,
-			    .borderWidth = style.borderWidth,
-			    .paddingX = style.paddingX,
-			    .paddingY = style.paddingY,
-			    .showArrow = style.showArrow,
-			    .placement = style.placement,
-			    .forceFlush = style.forceFlush,
-			    .boundaryHighlightEnabled = style.boundaryHighlightEnabled,
-			    .boundaryBorderWidth = style.boundaryBorderWidth,
-			    .boundaryBorderRadius = style.boundaryBorderRadius,
-			    .fontFamily = safe_strdup(style.fontFamily),
-			    .backgroundColor = safe_strdup(style.backgroundColor),
-			    .textColor = safe_strdup(style.textColor),
-			    .matchedTextColor = safe_strdup(style.matchedTextColor),
-			    .borderColor = safe_strdup(style.borderColor),
-			    .boundaryBackgroundColor = safe_strdup(style.boundaryBackgroundColor),
-			    .boundaryBorderColor = safe_strdup(style.boundaryBorderColor)};
+			HintStyle styleCopy = copy_hint_style(style);
 
 			dispatch_async(dispatch_get_main_queue(), ^{
 				@autoreleasepool {
@@ -3215,46 +3211,6 @@ void NeruDrawIncrementHints(
 				[controller.overlayView setNeedsDisplay:YES];
 			}
 		});
-	}
-}
-
-/// Replace overlay window
-/// @param pwindow Pointer to overlay window handle
-void NeruReplaceOverlayWindow(OverlayWindow *pwindow) {
-	if (!pwindow)
-		return;
-
-	// Must use dispatch_sync (not dispatch_async) because pwindow points into
-	// Go struct memory (&o.window). The pointer is only guaranteed to remain
-	// valid while the calling Go function is on the stack. An async dispatch
-	// could dereference it after the Go side has moved on, causing a
-	// use-after-free.
-	void (^replaceBlock)(void) = ^{
-		OverlayWindowController *oldController = (__bridge OverlayWindowController *)(*pwindow);
-
-		NSInteger sharingType = NSWindowSharingReadOnly;  // Default to visible
-		if (oldController) {
-			sharingType = oldController.sharingType;
-		}
-
-		OverlayWindowController *newController = [[OverlayWindowController alloc] init];
-		newController.sharingType = sharingType;
-		newController.sharingTypeExplicit = YES;
-		[newController.window setSharingType:sharingType];
-
-		if (oldController) {
-			oldController.shouldBeVisible = NO;
-			[oldController.window close];
-			CFRelease(*pwindow);  // Balance the CFBridgingRetain from NeruCreateOverlayWindow
-		}
-
-		*pwindow = (__bridge_retained void *)newController;  // Transfer ownership to caller
-	};
-
-	if ([NSThread isMainThread]) {
-		replaceBlock();
-	} else {
-		dispatch_sync(dispatch_get_main_queue(), replaceBlock);
 	}
 }
 
@@ -4102,90 +4058,107 @@ static NSScreen *NeruScreenContainingQuartzPoint(CGPoint point) {
 /// triggers `viewDidChangeBackingProperties` redraws at different scales and
 /// is perceived as a flicker on multi-monitor setups.
 ///
+/// Runs on the main thread only.
+static void positionOverlayToFitHint(
+    OverlayWindowController *controller, double absoluteX, double absoluteY, const char *label, HintStyle style,
+    double *outWidth, double *outHeight) {
+	@autoreleasepool {
+		NSString *fontFamily = style.fontFamily ? @(style.fontFamily) : @"";
+		CGFloat fontSize = style.fontSize > 0 ? style.fontSize : kDefaultHintFontSize;
+		NSFont *font = nil;
+		if ([fontFamily length] > 0) {
+			font = [controller.overlayView resolveFont:fontFamily size:fontSize bold:YES];
+		}
+		if (!font) {
+			font = [NSFont boldSystemFontOfSize:fontSize];
+		}
 
-void NeruPositionAndSizeOverlayToFitHint(
-    OverlayWindow window, double absoluteX, double absoluteY, const char *label, HintStyle style, double *outWidth,
-    double *outHeight) {
-	if (!window || !label) {
+		NSMutableAttributedString *attrString = [[NSMutableAttributedString alloc] initWithString:@(label)];
+		NSRange fullRange = NSMakeRange(0, attrString.length);
+		[attrString setAttributes:@{NSFontAttributeName : font} range:fullRange];
+		NSSize textSize = [attrString size];
+
+		CGFloat paddingX = style.paddingX >= 0.0 ? style.paddingX : MAX(4.0, round(fontSize * 0.4));
+		CGFloat paddingY = style.paddingY >= 0.0 ? style.paddingY : MAX(2.0, round(fontSize * 0.2));
+		CGFloat borderWidth = style.borderWidth >= 0 ? style.borderWidth : 1.0;
+
+		CGFloat contentWidth = textSize.width + (paddingX * 2);
+		CGFloat contentHeight = textSize.height + (paddingY * 2);
+		CGFloat boxWidth = MAX(contentWidth, contentHeight);
+		CGFloat boxHeight = contentHeight;
+
+		// Add small margin for border anti-aliasing
+		CGFloat windowWidth = boxWidth + borderWidth * 2.0 + 4.0;
+		CGFloat windowHeight = boxHeight + borderWidth * 2.0 + 4.0;
+
+		CGPoint desiredCenter = CGPointMake(absoluteX, absoluteY);
+		NSPoint appKitCenter = NeruAppKitPointFromQuartzPoint(desiredCenter);
+
+		NSScreen *cursorScreen = NeruScreenContainingQuartzPoint(desiredCenter);
+		if (cursorScreen != nil) {
+			NSRect screenFrame = cursorScreen.frame;
+			CGFloat halfW = windowWidth / 2.0;
+			CGFloat halfH = windowHeight / 2.0;
+			CGFloat minX = screenFrame.origin.x + halfW;
+			CGFloat maxX = NSMaxX(screenFrame) - halfW;
+			CGFloat minY = screenFrame.origin.y + halfH;
+			CGFloat maxY = NSMaxY(screenFrame) - halfH;
+			if (minX <= maxX) {
+				appKitCenter.x = MAX(minX, MIN(appKitCenter.x, maxX));
+			}
+			if (minY <= maxY) {
+				appKitCenter.y = MAX(minY, MIN(appKitCenter.y, maxY));
+			}
+		}
+
+		NSRect frame = NSMakeRect(
+		    appKitCenter.x - windowWidth / 2.0, appKitCenter.y - windowHeight / 2.0, windowWidth, windowHeight);
+
+		[controller.window setFrame:frame display:NO];
+		NSRect viewFrame = NSMakeRect(0, 0, windowWidth, windowHeight);
+		[controller.overlayView setFrame:viewFrame];
+		NeruOrderOverlayWindowIfDrawable(controller, NO);
+
 		if (outWidth)
-			*outWidth = 0;
+			*outWidth = (double)windowWidth;
 		if (outHeight)
-			*outHeight = 0;
-
-		return;
+			*outHeight = (double)windowHeight;
 	}
+}
 
+void NeruShowHintIndicator(
+    OverlayWindow window, double absoluteX, double absoluteY, const char *label, HintStyle style) {
+	if (!window || !label)
+		return;
+
+	// The caller frees label and the style strings on return, so the block gets
+	// copies. Nothing here waits for the main queue, because a mode exit waits
+	// for the indicator poller while holding the mode handler's lock.
+	char *labelCopy = strdup(label);
+	HintStyle styleCopy = copy_hint_style(style);
 	OverlayWindowController *controller = (__bridge OverlayWindowController *)window;
 
-	void (^positionBlock)(void) = ^{
-		@autoreleasepool {
-			NSString *fontFamily = style.fontFamily ? @(style.fontFamily) : @"";
-			CGFloat fontSize = style.fontSize > 0 ? style.fontSize : kDefaultHintFontSize;
-			NSFont *font = nil;
-			if ([fontFamily length] > 0) {
-				font = [controller.overlayView resolveFont:fontFamily size:fontSize bold:YES];
-			}
-			if (!font) {
-				font = [NSFont boldSystemFontOfSize:fontSize];
-			}
+	void (^showBlock)(void) = ^{
+		double width = 0;
+		double height = 0;
+		positionOverlayToFitHint(controller, absoluteX, absoluteY, labelCopy, styleCopy, &width, &height);
 
-			NSMutableAttributedString *attrString = [[NSMutableAttributedString alloc] initWithString:@(label)];
-			NSRange fullRange = NSMakeRange(0, attrString.length);
-			[attrString setAttributes:@{NSFontAttributeName : font} range:fullRange];
-			NSSize textSize = [attrString size];
+		HintData hint = {
+		    .label = labelCopy,
+		    .position = CGPointMake(width / 2, height / 2),
+		    .size = CGSizeMake(width, height),
+		    .matchedPrefixLength = 0,
+		};
+		NeruDrawHints((__bridge OverlayWindow)controller, &hint, 1, styleCopy);
 
-			CGFloat paddingX = style.paddingX >= 0.0 ? style.paddingX : MAX(4.0, round(fontSize * 0.4));
-			CGFloat paddingY = style.paddingY >= 0.0 ? style.paddingY : MAX(2.0, round(fontSize * 0.2));
-			CGFloat borderWidth = style.borderWidth >= 0 ? style.borderWidth : 1.0;
-
-			CGFloat contentWidth = textSize.width + (paddingX * 2);
-			CGFloat contentHeight = textSize.height + (paddingY * 2);
-			CGFloat boxWidth = MAX(contentWidth, contentHeight);
-			CGFloat boxHeight = contentHeight;
-
-			// Add small margin for border anti-aliasing
-			CGFloat windowWidth = boxWidth + borderWidth * 2.0 + 4.0;
-			CGFloat windowHeight = boxHeight + borderWidth * 2.0 + 4.0;
-
-			CGPoint desiredCenter = CGPointMake(absoluteX, absoluteY);
-			NSPoint appKitCenter = NeruAppKitPointFromQuartzPoint(desiredCenter);
-
-			NSScreen *cursorScreen = NeruScreenContainingQuartzPoint(desiredCenter);
-			if (cursorScreen != nil) {
-				NSRect screenFrame = cursorScreen.frame;
-				CGFloat halfW = windowWidth / 2.0;
-				CGFloat halfH = windowHeight / 2.0;
-				CGFloat minX = screenFrame.origin.x + halfW;
-				CGFloat maxX = NSMaxX(screenFrame) - halfW;
-				CGFloat minY = screenFrame.origin.y + halfH;
-				CGFloat maxY = NSMaxY(screenFrame) - halfH;
-				if (minX <= maxX) {
-					appKitCenter.x = MAX(minX, MIN(appKitCenter.x, maxX));
-				}
-				if (minY <= maxY) {
-					appKitCenter.y = MAX(minY, MIN(appKitCenter.y, maxY));
-				}
-			}
-
-			NSRect frame = NSMakeRect(
-			    appKitCenter.x - windowWidth / 2.0, appKitCenter.y - windowHeight / 2.0, windowWidth, windowHeight);
-
-			[controller.window setFrame:frame display:NO];
-			NSRect viewFrame = NSMakeRect(0, 0, windowWidth, windowHeight);
-			[controller.overlayView setFrame:viewFrame];
-			NeruOrderOverlayWindowIfDrawable(controller, NO);
-
-			if (outWidth)
-				*outWidth = (double)windowWidth;
-			if (outHeight)
-				*outHeight = (double)windowHeight;
-		}
+		free(labelCopy);
+		free_hint_style_strings(&styleCopy);
 	};
 
 	if ([NSThread isMainThread]) {
-		positionBlock();
+		showBlock();
 	} else {
-		dispatch_sync(dispatch_get_main_queue(), positionBlock);
+		dispatch_async(dispatch_get_main_queue(), showBlock);
 	}
 }
 
