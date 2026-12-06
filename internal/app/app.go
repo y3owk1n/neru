@@ -90,6 +90,7 @@ type App struct {
 	keyFeed       ports.KeyFeedPort
 	mouse         ports.MousePort
 	clipboard     ports.ClipboardPort
+	systrayPort   ports.SystrayPort
 	ipcServer     ports.IPCPort
 	appWatcher    Watcher
 

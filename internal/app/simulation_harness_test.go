@@ -1267,7 +1267,9 @@ type simHarness struct {
 	system *mocks.MockSystemPort
 	// screenCapture is the fixture desktop's screen-recording permission.
 	screenCapture *simScreenCapture
-	runDone       chan error
+	// tray is the in-memory tray the systray component builds its menu on.
+	tray    *mocks.MockSystrayPort
+	runDone chan error
 }
 
 // simScreenCapture is the screen-recording permission the system port
@@ -1609,6 +1611,7 @@ func buildSimHarness(
 
 	clipboard := &mocks.MockClipboardPort{}
 	keyFeed := &mocks.MockKeyFeedPort{}
+	tray := &mocks.MockSystrayPort{}
 
 	application, err := app.New(
 		app.WithConfig(cfg),
@@ -1626,6 +1629,7 @@ func buildSimHarness(
 		app.WithVisionPort(vision),
 		app.WithClipboard(clipboard),
 		app.WithKeyFeed(keyFeed),
+		app.WithSystrayPort(tray),
 	)
 	if err != nil {
 		tb.Fatalf("app.New failed: %v", err)
@@ -1647,6 +1651,7 @@ func buildSimHarness(
 		watcher:       watcher,
 		desktop:       desktop,
 		screenCapture: screenCapture,
+		tray:          tray,
 		runDone:       make(chan error, 1),
 	}
 

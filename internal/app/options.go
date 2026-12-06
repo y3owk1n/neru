@@ -183,6 +183,16 @@ func WithSystemPort(systemPort ports.SystemPort) Option {
 	}
 }
 
+// WithSystrayPort sets the tray the systray component builds its menu on. Nil
+// keeps the platform tray.
+func WithSystrayPort(systrayPort ports.SystrayPort) Option {
+	return func(a *App) error {
+		a.systrayPort = systrayPort
+
+		return nil
+	}
+}
+
 // WithClipboard sets the clipboard implementation. Nil leaves the platform
 // adapter to be built during startup.
 func WithClipboard(clipboard ports.ClipboardPort) Option {
