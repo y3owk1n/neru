@@ -4,6 +4,7 @@ package darwin
 
 /*
 #include "alert.h"
+#include "alert_run.h"
 */
 import "C"
 

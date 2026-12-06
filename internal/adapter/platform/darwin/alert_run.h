@@ -16,4 +16,9 @@
 /// Main thread only.
 NSModalResponse NeruRunAlert(NSAlert *alert);
 
+/// Dismiss an open modal alert and refuse every later one, from any thread.
+/// The main queue does not run while an alert is up, so the dismissal runs on
+/// the main run loop in the alert's mode. Quitting calls it.
+void NeruRefuseAlerts(void);
+
 #endif /* ALERT_RUN_H */
