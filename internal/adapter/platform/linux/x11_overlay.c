@@ -532,10 +532,9 @@ int neru_x11_overlay_badge(NeruX11Overlay *overlay, int slot, int x, int y, cons
 		return 1;
 
 	if (repaint) {
-		// Resolved the way neru_x11_overlay_text resolves a family.
 		badge->asked = *look;
 		badge->look = *look;
-		neru_font_family_for_text(look->family, look->text, badge->look.family, sizeof(badge->look.family));
+		neru_font_family_to_draw(look->family, look->text, badge->look.family, sizeof(badge->look.family));
 	}
 
 	if (resized) {

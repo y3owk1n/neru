@@ -139,56 +139,68 @@ void neru_font_family_for_text(const char *family, const char *text, char *out, 
 	pthread_mutex_unlock(&neru_font_cache_mutex);
 }
 
-// These hold the probe's answer for the last family asked, since a draw pass
-// uses one family.
-static pthread_mutex_t neru_font_probe_mutex = PTHREAD_MUTEX_INITIALIZER;
-static char neru_font_probe_family[NERU_FONT_FAMILY_SIZE];
-static char neru_font_probe_answer[NERU_FONT_FAMILY_SIZE];
-static int neru_font_probe_valid;
+// The probe's verdicts for the last few families asked. A draw asks for the
+// configured family and, for text it lacks, the family that covers it.
+#define NERU_FONT_PROBE_CACHE_SIZE 8
 
-// neru_font_drawable_family writes family to out, or "sans-serif" when cairo's
-// toy API fails to draw with family.
+typedef struct {
+	char family[NERU_FONT_FAMILY_SIZE];
+	int draws;
+} NeruFontProbeEntry;
+
+static pthread_mutex_t neru_font_probe_mutex = PTHREAD_MUTEX_INITIALIZER;
+static NeruFontProbeEntry neru_font_probe_cache[NERU_FONT_PROBE_CACHE_SIZE];
+static int neru_font_probe_next;
+
+// neru_font_draws reports whether cairo's toy API can draw with family.
 //
 // On some cairo and fontconfig setups, such as certain Nix closures on
 // non-NixOS hosts, cairo_show_text with a specific family, even "DejaVu Sans",
 // fails with CAIRO_STATUS_NO_MEMORY. That leaves the context in an error state,
 // and every later draw on it does nothing. Generic families resolve there. The
 // probe runs on a throwaway context, so a failure cannot break a real one.
-static void neru_font_drawable_family(const char *family, char *out, size_t out_len) {
-	if (family == NULL || family[0] == '\0') {
-		snprintf(out, out_len, "sans-serif");
-
-		return;
-	}
-
+static int neru_font_draws(const char *family) {
 	pthread_mutex_lock(&neru_font_probe_mutex);
 
-	if (!neru_font_probe_valid || strncmp(neru_font_probe_family, family, sizeof(neru_font_probe_family)) != 0) {
-		const char *answer = family;
+	for (int i = 0; i < NERU_FONT_PROBE_CACHE_SIZE; i++) {
+		NeruFontProbeEntry *entry = &neru_font_probe_cache[i];
+		if (entry->family[0] != '\0' && strncmp(entry->family, family, sizeof(entry->family)) == 0) {
+			int draws = entry->draws;
+			pthread_mutex_unlock(&neru_font_probe_mutex);
 
-		cairo_surface_t *probe = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 8, 8);
-		cairo_t *cr = cairo_create(probe);
-		cairo_select_font_face(cr, family, CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
-		cairo_set_font_size(cr, 10.0);
-		cairo_move_to(cr, 0.0, 6.0);
-		cairo_show_text(cr, "A");
-		if (cairo_status(cr) != CAIRO_STATUS_SUCCESS)
-			answer = "sans-serif";
-		cairo_destroy(cr);
-		cairo_surface_destroy(probe);
-
-		snprintf(neru_font_probe_family, sizeof(neru_font_probe_family), "%s", family);
-		snprintf(neru_font_probe_answer, sizeof(neru_font_probe_answer), "%s", answer);
-		neru_font_probe_valid = 1;
+			return draws;
+		}
 	}
 
-	snprintf(out, out_len, "%s", neru_font_probe_answer);
+	cairo_surface_t *probe = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 8, 8);
+	cairo_t *cr = cairo_create(probe);
+	cairo_select_font_face(cr, family, CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
+	cairo_set_font_size(cr, 10.0);
+	cairo_move_to(cr, 0.0, 6.0);
+	cairo_show_text(cr, "A");
+	int draws = cairo_status(cr) == CAIRO_STATUS_SUCCESS;
+	cairo_destroy(cr);
+	cairo_surface_destroy(probe);
+
+	NeruFontProbeEntry *entry = &neru_font_probe_cache[neru_font_probe_next];
+	snprintf(entry->family, sizeof(entry->family), "%s", family);
+	entry->draws = draws;
+	neru_font_probe_next = (neru_font_probe_next + 1) % NERU_FONT_PROBE_CACHE_SIZE;
 
 	pthread_mutex_unlock(&neru_font_probe_mutex);
+
+	return draws;
 }
 
 void neru_font_family_to_draw(const char *family, const char *text, char *out, size_t out_len) {
-	char drawable[NERU_FONT_FAMILY_SIZE];
-	neru_font_drawable_family(family, drawable, sizeof(drawable));
+	const char *drawable = "sans-serif";
+	if (family != NULL && family[0] != '\0' && neru_font_draws(family))
+		drawable = family;
+
 	neru_font_family_for_text(drawable, text, out, out_len);
+
+	// The family covering text is a concrete font, which can fail where the
+	// generic one does not.
+	if (strcmp(out, drawable) != 0 && !neru_font_draws(out))
+		snprintf(out, out_len, "%s", drawable);
 }
