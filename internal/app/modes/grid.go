@@ -55,8 +55,11 @@ func (h *handlerState) activateGridModeWithAction(activation modecmd.Activation)
 
 	// Reset fires the old manager's update callback, which clears hide-unmatched
 	// and the match prefix. A refresh skips ClearFrame, so without it a refresh
-	// with hide_unmatched on and partial input hides every cell on macOS.
-	if h.grid.Manager != nil {
+	// with hide_unmatched on and partial input hides every cell on macOS. Any
+	// other activation follows a ClearFrame, which already dropped both. There
+	// the reset only repaints the old grid before the frame paints the new one,
+	// and on Linux that repaint covers the whole overlay.
+	if isRefresh && h.grid.Manager != nil {
 		h.grid.Manager.Reset()
 	}
 

@@ -769,6 +769,14 @@ func (m *simOverlayPort) gridDrawCount() int {
 	return len(m.gridDraws)
 }
 
+// matchUpdateCount reports how many times the grid's matches were updated.
+func (m *simOverlayPort) matchUpdateCount() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return len(m.matchPrefixes)
+}
+
 // lastMatchPrefix reports the prefix the grid was last narrowed to, and
 // whether it was ever narrowed at all.
 func (m *simOverlayPort) lastMatchPrefix() (string, bool) {
