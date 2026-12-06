@@ -106,3 +106,7 @@ func connectUIChangeSource(app *App) {
 func platformQuit() {
 	infrasystray.Quit()
 }
+
+// platformDismissAlert has nothing to dismiss. A Linux alert is a desktop
+// notification, and nothing waits on it.
+func platformDismissAlert() {}

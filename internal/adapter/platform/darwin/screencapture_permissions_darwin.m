@@ -5,6 +5,7 @@
 //  Copyright © 2026 Neru. All rights reserved.
 //
 
+#import "alert_run.h"
 #import "nativelog.h"
 #import "screencapture.h"
 
@@ -86,8 +87,12 @@ static int showScreenCapturePermissionAlertOnMainThread(void) {
 		[[alert window] makeKeyAndOrderFront:nil];
 		[NSApp activateIgnoringOtherApps:YES];
 
-		NSModalResponse response = [alert runModal];
+		NSModalResponse response = NeruRunAlert(alert);
 		[NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+
+		// Quitting aborts the alert, and showing it again would block the quit.
+		if (response == NSModalResponseAbort)
+			return 2;
 
 		if (response == NSAlertFirstButtonReturn) {
 			NeruRequestScreenCapturePermissions();
@@ -110,7 +115,7 @@ static int showScreenCapturePermissionAlertOnMainThread(void) {
 				[[restartAlert window] makeKeyAndOrderFront:nil];
 				[NSApp activateIgnoringOtherApps:YES];
 
-				[restartAlert runModal];
+				NeruRunAlert(restartAlert);
 				[NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
 
 				return 3;  // Restart/Quit

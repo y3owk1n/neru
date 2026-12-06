@@ -4,6 +4,7 @@ package darwin
 
 /*
 #include "alert.h"
+#include "alert_run.h"
 */
 import "C"
 
@@ -45,6 +46,13 @@ func ShowConfigValidationError(errorMessage, configPath string) ConfigValidation
 	defer C.free(unsafe.Pointer(cPath))
 
 	return ConfigValidationChoice(C.NeruShowConfigValidationErrorAlert(cError, cPath))
+}
+
+// RefuseAlerts dismisses an open modal alert and refuses every later one. It is
+// safe from any goroutine. Quitting calls it, because the main thread runs
+// nothing else while an alert is up.
+func RefuseAlerts() {
+	C.NeruRefuseAlerts()
 }
 
 // ShowStartupFailure displays a native macOS alert saying Neru failed to start.

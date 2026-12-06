@@ -7,6 +7,7 @@
 
 #import "accessibility.h"
 #import "alert.h"
+#import "alert_run.h"
 #import "nativelog.h"
 
 #import <Cocoa/Cocoa.h>
@@ -77,7 +78,7 @@ static int showAlertOnMainThread(const char *errorMessage, const char *configPat
 	[NSApp activateIgnoringOtherApps:YES];
 
 	// Run modal and revert activation policy once dismissed
-	NSModalResponse response = [alert runModal];
+	NSModalResponse response = NeruRunAlert(alert);
 	[NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
 
 	if (response == NSAlertFirstButtonReturn) {
@@ -130,7 +131,7 @@ static void showStartupFailureAlertOnMainThread(const char *errorMessage) {
 	[[alert window] makeKeyAndOrderFront:nil];
 	[NSApp activateIgnoringOtherApps:YES];
 
-	[alert runModal];
+	NeruRunAlert(alert);
 	[NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
 }
 
@@ -181,7 +182,7 @@ static int showOnboardingAlertOnMainThread(const char *configPath) {
 	[NSApp activateIgnoringOtherApps:YES];
 
 	// Run modal and revert activation policy once dismissed
-	NSModalResponse response = [alert runModal];
+	NSModalResponse response = NeruRunAlert(alert);
 	[NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
 
 	if (response == NSAlertFirstButtonReturn) {
@@ -235,7 +236,7 @@ static int showAccessibilityPermissionStartupAlertOnMainThread(void) {
 		[[alert window] makeKeyAndOrderFront:nil];
 		[NSApp activateIgnoringOtherApps:YES];
 
-		NSModalResponse response = [alert runModal];
+		NSModalResponse response = NeruRunAlert(alert);
 		[NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
 
 		if (response == NSAlertFirstButtonReturn) {
