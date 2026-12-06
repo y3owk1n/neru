@@ -7,6 +7,7 @@
 
 #import "eventtap.h"
 #import "keymap.h"
+#import "nativelog.h"
 
 #import <CoreGraphics/CoreGraphics.h>
 #import <os/lock.h>
@@ -307,6 +308,11 @@ char *NeruCopySpecialKeyName(int keyCode) {
 
 #pragma mark - Event Tap Callback
 
+/// Logs that macOS disabled a tap and Neru turned it back on.
+static void logTapReenabled(NSString *message, CGEventType type) {
+	NeruLog(NeruLogLevelWarn, message, type == kCGEventTapDisabledByTimeout ? @"reason=timeout" : @"reason=user_input");
+}
+
 /// Event tap callback function
 /// @param proxy Event tap proxy
 /// @param type Event type
@@ -319,13 +325,13 @@ CGEventRef eventTapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef 
 		return event;
 
 	@autoreleasepool {
-		// macOS disables the event tap if the callback takes too long.
-		// Re-enable it automatically so key events keep flowing.
-		// This must be checked first, because timeout is a special pseudo-event,
-		// not a real input event, so reading arbitrary fields from it
-		// (e.g., kCGEventSourceUserData) is unnecessary and fragile.
-		if (type == kCGEventTapDisabledByTimeout) {
+		// macOS disables the event tap when a callback takes too long, and on
+		// some user input. Re-enable it so Neru keeps receiving keys. Check this
+		// first, because both are pseudo-events rather than input. Reading a
+		// field such as kCGEventSourceUserData from one is fragile.
+		if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
 			CGEventTapEnable(context->eventTap, true);
+			logTapReenabled(@"Event tap re-enabled after macOS disabled it", type);
 			return event;
 		}
 
@@ -653,8 +659,9 @@ static uint64_t cgFlagsForModifiers(uint8_t modifiers) {
 /// CGEventTap callback shared by every registered hotkey. It checks entries
 /// newest first.
 static CGEventRef hotkeyTapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *userInfo) {
-	if (type == kCGEventTapDisabledByTimeout) {
+	if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
 		CGEventTapEnable(gHotkeyEventTap, true);
+		logTapReenabled(@"Hotkey tap re-enabled after macOS disabled it", type);
 		return event;
 	}
 
