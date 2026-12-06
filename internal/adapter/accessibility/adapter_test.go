@@ -3,7 +3,9 @@ package accessibility_test
 import (
 	"context"
 	"slices"
+	"sync"
 	"testing"
+	"time"
 
 	"go.uber.org/zap"
 
@@ -329,6 +331,48 @@ func TestAdapter_ClickableElements_MissionControlIsPartOfDockHints(t *testing.T)
 				)
 			}
 		})
+	}
+}
+
+// TestAdapter_ClickableElements_ReadsMenubarTargetsWhileTheAppMenubarIsRead
+// pins that menu bar hints read the additional menu bar targets at the same
+// time as the focused app's menu bar. Each target is a separate process. Reading
+// the targets only after the app's menu bar made menu bar hints about 50 ms
+// slower. The app's menu bar read here waits for a target read to begin, so a
+// collector that reads them one after the other times out.
+func TestAdapter_ClickableElements_ReadsMenubarTargetsWhileTheAppMenubarIsRead(t *testing.T) {
+	const overlapTimeout = time.Second
+
+	targetRead := make(chan struct{})
+
+	var once sync.Once
+
+	mockClient := &accessibility.MockAXClient{
+		MockPermissions:     true,
+		MockFrontmostWindow: &accessibility.MockWindow{},
+		OnBundleRead: func() {
+			once.Do(func() { close(targetRead) })
+		},
+		OnMenuBarRead: func() {
+			select {
+			case <-targetRead:
+			case <-time.After(overlapTimeout):
+				t.Errorf(
+					"no menu bar target was read within %v of the app's menu bar read starting",
+					overlapTimeout,
+				)
+			}
+		},
+	}
+
+	adapter := accessibility.NewAdapter(zap.NewNop(), mockClient, false)
+
+	_, err := adapter.ClickableElements(context.Background(), ports.ElementFilter{
+		IncludeMenubar:           true,
+		AdditionalMenubarTargets: []string{"com.example.menuextra"},
+	})
+	if err != nil {
+		t.Fatalf("ClickableElements() error = %v", err)
 	}
 }
 

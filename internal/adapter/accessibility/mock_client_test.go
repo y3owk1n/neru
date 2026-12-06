@@ -38,6 +38,11 @@ type MockAXClient struct {
 
 	MockMissionControlActive bool
 
+	// OnMenuBarRead and OnBundleRead, when set, run inside the menu bar and
+	// bundle reads, so a test can block one read until another one starts.
+	OnMenuBarRead func()
+	OnBundleRead  func()
+
 	MissionControlCalls        int
 	LastCalledBundleID         string
 	LastCalledMaxDepth         int
@@ -102,6 +107,10 @@ func (m *MockAXClient) MenuBarClickableElements(
 	m.LastCalledMaxDepth = maxDepth
 	m.mu.Unlock()
 
+	if m.OnMenuBarRead != nil {
+		m.OnMenuBarRead()
+	}
+
 	return m.MockMenuBarNodes, m.MockMenuBarNodesErr
 }
 
@@ -126,6 +135,10 @@ func (m *MockAXClient) ClickableElementsFromBundleID(
 	m.LastCalledMaxDepth = maxDepth
 	m.LastBundleRoles = roles
 	m.mu.Unlock()
+
+	if m.OnBundleRead != nil {
+		m.OnBundleRead()
+	}
 
 	return m.MockBundleNodes, m.MockBundleNodesErr
 }
