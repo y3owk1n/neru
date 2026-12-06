@@ -43,7 +43,7 @@ static int neru_text_measure_once(
 
 // neru_text_measure measures with the family asked for and, when cairo cannot
 // load it, with the generic the Wayland draw path substitutes in that case
-// (neru_resolve_font_family).
+// (neru_font_family_to_draw).
 static int neru_text_measure(
     const char *text, const char *family, double size, int bold, double *out_width, double *out_height) {
 	if (size <= 0)

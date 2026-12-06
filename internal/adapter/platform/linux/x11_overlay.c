@@ -444,7 +444,7 @@ void neru_x11_overlay_text(
 	cairo_t *cr = overlay->cr;
 	cairo_text_extents_t extents;
 	char family[256];
-	neru_font_family_for_text(font_family, text, family, sizeof(family));
+	neru_font_family_to_draw(font_family, text, family, sizeof(family));
 	cairo_save(cr);
 	cairo_select_font_face(
 	    cr, family, CAIRO_FONT_SLANT_NORMAL, bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);

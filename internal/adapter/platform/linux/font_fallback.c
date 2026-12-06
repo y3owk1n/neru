@@ -1,5 +1,6 @@
 #include "font_fallback.h"
 
+#include <cairo/cairo.h>
 #include <fontconfig/fontconfig.h>
 #include <pthread.h>
 #include <stdint.h>
@@ -136,4 +137,58 @@ void neru_font_family_for_text(const char *family, const char *text, char *out, 
 	neru_font_cache_next = (neru_font_cache_next + 1) % NERU_FONT_CACHE_SIZE;
 
 	pthread_mutex_unlock(&neru_font_cache_mutex);
+}
+
+// These hold the probe's answer for the last family asked, since a draw pass
+// uses one family.
+static pthread_mutex_t neru_font_probe_mutex = PTHREAD_MUTEX_INITIALIZER;
+static char neru_font_probe_family[NERU_FONT_FAMILY_SIZE];
+static char neru_font_probe_answer[NERU_FONT_FAMILY_SIZE];
+static int neru_font_probe_valid;
+
+// neru_font_drawable_family writes family to out, or "sans-serif" when cairo's
+// toy API fails to draw with family.
+//
+// On some cairo and fontconfig setups, such as certain Nix closures on
+// non-NixOS hosts, cairo_show_text with a specific family, even "DejaVu Sans",
+// fails with CAIRO_STATUS_NO_MEMORY. That leaves the context in an error state,
+// and every later draw on it does nothing. Generic families resolve there. The
+// probe runs on a throwaway context, so a failure cannot break a real one.
+static void neru_font_drawable_family(const char *family, char *out, size_t out_len) {
+	if (family == NULL || family[0] == '\0') {
+		snprintf(out, out_len, "sans-serif");
+
+		return;
+	}
+
+	pthread_mutex_lock(&neru_font_probe_mutex);
+
+	if (!neru_font_probe_valid || strncmp(neru_font_probe_family, family, sizeof(neru_font_probe_family)) != 0) {
+		const char *answer = family;
+
+		cairo_surface_t *probe = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 8, 8);
+		cairo_t *cr = cairo_create(probe);
+		cairo_select_font_face(cr, family, CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
+		cairo_set_font_size(cr, 10.0);
+		cairo_move_to(cr, 0.0, 6.0);
+		cairo_show_text(cr, "A");
+		if (cairo_status(cr) != CAIRO_STATUS_SUCCESS)
+			answer = "sans-serif";
+		cairo_destroy(cr);
+		cairo_surface_destroy(probe);
+
+		snprintf(neru_font_probe_family, sizeof(neru_font_probe_family), "%s", family);
+		snprintf(neru_font_probe_answer, sizeof(neru_font_probe_answer), "%s", answer);
+		neru_font_probe_valid = 1;
+	}
+
+	snprintf(out, out_len, "%s", neru_font_probe_answer);
+
+	pthread_mutex_unlock(&neru_font_probe_mutex);
+}
+
+void neru_font_family_to_draw(const char *family, const char *text, char *out, size_t out_len) {
+	char drawable[NERU_FONT_FAMILY_SIZE];
+	neru_font_drawable_family(family, drawable, sizeof(drawable));
+	neru_font_family_for_text(drawable, text, out, out_len);
 }

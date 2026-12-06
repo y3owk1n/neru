@@ -24,7 +24,6 @@
 
 static int neru_free_buffer_except(NeruWaylandOverlay *overlay, int except);
 static void neru_badge_release(NeruWaylandBadge *badge);
-static const char *neru_resolve_font_family(const char *family);
 
 // Keyboard event ring buffer. Every access happens under the Go-side renderMu.
 // neru_keyboard_key fires inside wl_display_dispatch / wl_display_roundtrip,
@@ -1090,9 +1089,8 @@ int neru_wayland_overlay_badge(NeruWaylandOverlay *overlay, int slot, int x, int
 		return NERU_BADGE_DRAWN;
 
 	if (repaint) {
-		// Resolved the way neru_wayland_overlay_text resolves a family.
 		NeruBadgeLook want = asked;
-		neru_font_family_for_text(neru_resolve_font_family(look->family), look->text, want.family, sizeof(want.family));
+		neru_font_family_to_draw(look->family, look->text, want.family, sizeof(want.family));
 
 		// Waiting for a buffer dispatches events, and an output removed among
 		// them takes this badge and its overlay surface with it.
@@ -1481,51 +1479,11 @@ void neru_wayland_overlay_hint_badge(
 	}
 }
 
-// neru_resolve_font_family returns a font family cairo's toy API can render,
-// falling back to "sans-serif" when the requested family fails.
-//
-// On some cairo/fontconfig setups (certain Nix closures on non-NixOS hosts)
-// cairo_show_text with a specific family, even "DejaVu Sans", fails with
-// CAIRO_STATUS_NO_MEMORY, which permanently poisons the context so every later
-// draw silently no-ops. Generic families resolve fine there. The probe runs on
-// a throwaway context so a failure cannot poison a real one, and the result is
-// cached for the last family, since a draw pass uses one family.
-static const char *neru_resolve_font_family(const char *family) {
-	static char cache_key[128];
-	static char cache_val[128];
-	static int cache_valid = 0;
-
-	if (family == NULL || family[0] == '\0')
-		return "sans-serif";
-
-	if (cache_valid && strncmp(cache_key, family, sizeof(cache_key)) == 0)
-		return cache_val;
-
-	const char *resolved = family;
-
-	cairo_surface_t *probe = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 8, 8);
-	cairo_t *cr = cairo_create(probe);
-	cairo_select_font_face(cr, family, CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
-	cairo_set_font_size(cr, 10.0);
-	cairo_move_to(cr, 0.0, 6.0);
-	cairo_show_text(cr, "A");
-	if (cairo_status(cr) != CAIRO_STATUS_SUCCESS)
-		resolved = "sans-serif";
-	cairo_destroy(cr);
-	cairo_surface_destroy(probe);
-
-	snprintf(cache_key, sizeof(cache_key), "%s", family);
-	snprintf(cache_val, sizeof(cache_val), "%s", resolved);
-	cache_valid = 1;
-
-	return cache_val;
-}
-
 void neru_wayland_overlay_text(
     NeruWaylandOverlay *overlay, const char *text, const char *font_family, double x, double y, double font_size,
     unsigned int color, int bold) {
 	char resolved_family[256];
-	neru_font_family_for_text(neru_resolve_font_family(font_family), text, resolved_family, sizeof(resolved_family));
+	neru_font_family_to_draw(font_family, text, resolved_family, sizeof(resolved_family));
 
 	for (int i = 0; i < overlay->nr_screens; i++) {
 		NeruWaylandOverlayScreen *scr = &overlay->screens[i];

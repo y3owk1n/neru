@@ -11,4 +11,10 @@
 // ASCII text and a text no font covers keep family. Safe from any thread.
 void neru_font_family_for_text(const char *family, const char *text, char *out, size_t out_len);
 
+// neru_font_family_to_draw writes to out the family an overlay draws text in.
+// It is neru_font_family_for_text applied to family, or to "sans-serif" when
+// cairo cannot draw with family at all. Both overlays draw through it. Safe
+// from any thread.
+void neru_font_family_to_draw(const char *family, const char *text, char *out, size_t out_len);
+
 #endif /* FONT_FALLBACK_H */
