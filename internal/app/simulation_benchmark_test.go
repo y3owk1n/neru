@@ -24,12 +24,14 @@ package app_test
 // guarantee is the call count the journeys assert, not the nanoseconds.
 
 import (
+	"context"
 	"image"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/y3owk1n/neru/internal/adapter/ipc"
 	"github.com/y3owk1n/neru/internal/config"
 	"github.com/y3owk1n/neru/internal/domain"
 )
@@ -298,7 +300,7 @@ func BenchmarkHintsKeystroke(b *testing.B) {
 // mode. Backspace is a mode hotkey, so the app runs it on a goroutine and this
 // waits for it to land.
 func clearGridNarrowing(sim *simHarness) {
-	sim.press(backspaceKey)
+	feedBackspace(sim)
 
 	settle(sim, "grid input cleared", func() bool {
 		prefix, narrowed := sim.overlay.lastMatchPrefix()
@@ -314,7 +316,7 @@ func clearGridNarrowing(sim *simHarness) {
 func backOutOfSubgrid(sim *simHarness) {
 	drawn := sim.overlay.gridDrawCount()
 
-	sim.press(backspaceKey)
+	feedBackspace(sim)
 
 	settle(sim, "the subgrid closed", func() bool {
 		return sim.overlay.gridDrawCount() > drawn
@@ -323,13 +325,29 @@ func backOutOfSubgrid(sim *simHarness) {
 
 // climbBackOut backtracks the recursive grid to the region it started from.
 func climbBackOut(sim *simHarness, full image.Rectangle) {
-	sim.press(backspaceKey)
+	feedBackspace(sim)
 
 	settle(sim, "recursive grid backtracked", func() bool {
 		bounds, drawn := sim.overlay.lastRecursiveGridBounds()
 
 		return drawn && bounds == full
 	})
+}
+
+// feedBackspace sends backspace the way `action feed --mode` does. A pressed
+// backspace claims its binding's single-flight slot and releases it when its
+// goroutine returns. That return comes after the overlay change settle waits
+// for. If the next iteration's backspace arrives before the release, the
+// handler drops it as a repeat and settle times out. A fed key claims no slot,
+// so the handler runs every reset.
+func feedBackspace(sim *simHarness) {
+	resp := sim.app.HandleCommand(context.Background(), ipc.Command{
+		Action: domain.CommandAction,
+		Args:   []string{"feed", "--mode", backspaceKey},
+	})
+	if !resp.Success {
+		sim.t.Fatalf("feeding backspace failed: %s", resp.Message)
+	}
 }
 
 // settle spins until cond holds. It is the untimed counterpart of waitFor,
