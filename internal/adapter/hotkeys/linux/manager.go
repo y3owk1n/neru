@@ -23,6 +23,17 @@ type hotkeyCallbacks struct {
 	release ports.HotkeyCallback
 }
 
+// waylandListener is the part of the evdev hotkey listener the manager uses.
+// It is an interface so the health check can be tested against a running
+// listener without a keyboard.
+type waylandListener interface {
+	SetBinding(chord string, press, release func())
+	ClearBindings()
+	Start() error
+	IsRunning() bool
+	StopWithTimeout(timeout time.Duration) bool
+}
+
 // Manager handles the registration, unregistration, and dispatching of global hotkeys.
 type Manager struct {
 	callbacks map[ports.HotkeyID]hotkeyCallbacks
@@ -35,7 +46,7 @@ type Manager struct {
 
 	// waylandHotkeys matches config chords on the evdev keyboard proxy,
 	// because Wayland compositors expose no global hotkeys to clients.
-	waylandHotkeys *eventtaplinux.GlobalHotkeyListener
+	waylandHotkeys waylandListener
 	waylandStarted bool
 	// waylandUnsupportedLogged latches the CodeNotSupported warning, which is
 	// fixed at compile time but would otherwise repeat for every hotkey and

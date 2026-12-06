@@ -62,24 +62,13 @@ func TestSimulation_HealthNamesTheDeclaredMode(t *testing.T) {
 func TestSimulation_HealthReportsAHotkeyThePlatformRefused(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
-	hotkeysRow := func() string {
-		resp := sim.app.HandleCommand(
-			context.Background(),
-			ipc.Command{Action: domain.CommandHealth},
-		)
-		data, _ := resp.Data.(map[string]any)
-		components, _ := data["components"].(map[string]string)
-
-		return components["hotkeys"]
-	}
-
-	if got := hotkeysRow(); got != "ok (5 registered)" {
+	if got := sim.hotkeysHealth(); got != "ok (5 registered)" {
 		t.Fatalf("hotkeys = %q with every chord taken, want ok (5 registered)", got)
 	}
 
 	sim.app.HandleCommand(context.Background(), ipc.Command{Action: domain.CommandStop})
 
-	if got := hotkeysRow(); got != "ok (off while neru is stopped)" {
+	if got := sim.hotkeysHealth(); got != "ok (off while neru is stopped)" {
 		t.Errorf("hotkeys = %q while stopped, want it healthy", got)
 	}
 
@@ -89,7 +78,7 @@ func TestSimulation_HealthReportsAHotkeyThePlatformRefused(t *testing.T) {
 
 	sim.app.HandleCommand(context.Background(), ipc.Command{Action: domain.CommandStart})
 
-	if got := hotkeysRow(); !strings.HasPrefix(got, "4 of 5 registered") {
+	if got := sim.hotkeysHealth(); !strings.HasPrefix(got, "4 of 5 registered") {
 		t.Errorf("hotkeys = %q with one chord refused, want 4 of 5 registered", got)
 	}
 
@@ -97,7 +86,7 @@ func TestSimulation_HealthReportsAHotkeyThePlatformRefused(t *testing.T) {
 	sim.hotkeys.listenerDown = true
 	sim.hotkeys.mu.Unlock()
 
-	if got := hotkeysRow(); strings.HasPrefix(got, "ok") {
+	if got := sim.hotkeysHealth(); strings.HasPrefix(got, "ok") {
 		t.Errorf("hotkeys = %q with no listener running, want it unhealthy", got)
 	}
 }
