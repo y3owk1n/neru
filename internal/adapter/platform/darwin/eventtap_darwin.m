@@ -7,6 +7,7 @@
 
 #import "eventtap.h"
 #import "keymap.h"
+#import "keytiming.h"
 #import "nativelog.h"
 
 #import <CoreGraphics/CoreGraphics.h>
@@ -355,6 +356,8 @@ CGEventRef eventTapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef 
 	EventTapContext *context = (EventTapContext *)refcon;
 	if (!context)
 		return event;
+
+	NeruKeyTimingNoteEvent(type, event);
 
 	@autoreleasepool {
 		// macOS disables the event tap when a callback takes too long, and on
@@ -715,6 +718,7 @@ static CGEventRef hotkeyTapCallback(CGEventTapProxy proxy, CGEventType type, CGE
 
 			if (!tap->down) {
 				tap->down = 1;
+				NeruKeyTimingNoteHotkey(event);
 				tap->callback(tap->hotkeyID, 1, tap->userData);  // pressed
 
 				// Inform the per-mode event tap that these modifiers are part of a

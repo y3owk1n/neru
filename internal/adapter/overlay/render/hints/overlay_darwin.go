@@ -494,7 +494,7 @@ func (o *Overlay) drawHintsInternal(hints []*Hint, style StyleMode, showArrow bo
 	o.previousStyle = style
 	o.hintStateMu.Unlock()
 
-	if ce := o.logger.Check(zap.DebugLevel, "Hints drawn successfully"); ce != nil {
+	if ce := o.logger.Check(zap.DebugLevel, "Hints queued for drawing"); ce != nil {
 		ce.Write(zap.Duration("duration", time.Since(start)))
 	}
 

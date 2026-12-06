@@ -5,6 +5,7 @@
 //  Copyright © 2025 Neru. All rights reserved.
 //
 
+#import "keytiming.h"
 #import "overlay.h"
 
 #import <Cocoa/Cocoa.h>
@@ -565,6 +566,13 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 
 - (void)updateLayer {
 	[self renderLayers];
+}
+
+- (void)setNeedsDisplay:(BOOL)needsDisplay {
+	if (needsDisplay)
+		NeruKeyTimingRenderRequested();
+
+	[super setNeedsDisplay:needsDisplay];
 }
 
 - (void)cancelGridTransition {
@@ -1197,6 +1205,8 @@ static id NeruOrNull(id object) { return object ?: [NSNull null]; }
 	[self renderCursorIndicatorAtScale:scale];
 
 	[CATransaction commit];
+
+	NeruKeyTimingFrameRendered();
 }
 
 - (void)drawItemLayer:(NeruItemLayer *)layer inContext:(CGContextRef)ctx {
@@ -2547,6 +2557,7 @@ static void NeruOrderOverlayWindowIfDrawable(OverlayWindowController *controller
 	// not committed server-side yet, so it gets one interval before probing.
 	CFTimeInterval now = CACurrentMediaTime();
 	if (freshlyOrdered) {
+		NeruKeyTimingOverlayShown();
 		controller.lastOnscreenVerifyTime = now;
 		[controller verifyOnscreenAfterFreshOrder];
 	} else if (

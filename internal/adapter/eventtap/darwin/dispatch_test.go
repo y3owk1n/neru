@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+
+	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
 )
 
 func TestEventTapEnqueueKey_NonBlockingWhenQueueBackedUp(t *testing.T) {
@@ -26,7 +28,7 @@ func TestEventTapEnqueueKey_NonBlockingWhenQueueBackedUp(t *testing.T) {
 
 	defer eventTap.stopDispatcher()
 
-	eventTap.enqueueKey("first")
+	eventTap.enqueueKey("first", darwin.KeyStamp{})
 
 	deadline := time.Now().Add(200 * time.Millisecond)
 
@@ -40,11 +42,11 @@ func TestEventTapEnqueueKey_NonBlockingWhenQueueBackedUp(t *testing.T) {
 
 	// Verify that enqueueing into the unbounded queue never blocks the caller,
 	// even when the consumer is blocked.
-	eventTap.enqueueKey("second")
+	eventTap.enqueueKey("second", darwin.KeyStamp{})
 
 	start := time.Now()
 
-	eventTap.enqueueKey("third")
+	eventTap.enqueueKey("third", darwin.KeyStamp{})
 
 	if time.Since(start) > 25*time.Millisecond {
 		t.Fatal("enqueueKey blocked")
@@ -87,16 +89,16 @@ func TestEventTapEnqueuePassthrough_PreservesSnapshotOrder(t *testing.T) {
 		appendEvent("key:" + key)
 	}
 
-	eventTap.enqueueKey("u")
+	eventTap.enqueueKey("u", darwin.KeyStamp{})
 	eventTap.enqueuePassthrough(func() {
 		appendEvent("passthrough:first")
 	})
-	eventTap.enqueueKey("i")
+	eventTap.enqueueKey("i", darwin.KeyStamp{})
 	eventTap.enqueuePassthrough(func() {
 		appendEvent("passthrough:second")
 	})
-	eventTap.enqueueKey("j")
-	eventTap.enqueueKey("k")
+	eventTap.enqueueKey("j", darwin.KeyStamp{})
+	eventTap.enqueueKey("k", darwin.KeyStamp{})
 
 	select {
 	case <-done:
@@ -165,7 +167,7 @@ func TestEventTap_Destroy_WaitsForAnInFlightKeyDispatch(t *testing.T) {
 	}
 	eventTap.startDispatcher()
 
-	eventTap.enqueueKey("u")
+	eventTap.enqueueKey("u", darwin.KeyStamp{})
 	<-callbackEntered
 
 	destroyReturned := make(chan struct{})

@@ -53,6 +53,8 @@ func InitializeLogger(logger *zap.Logger) {
 
 	bridgeLogger = logger
 	log = &loggingBridge{logger: logger}
+
+	SetKeyTimingEnabled(logger != nil && logger.Core().Enabled(zap.DebugLevel))
 }
 
 // Logger returns the global logger instance for the darwin package.
