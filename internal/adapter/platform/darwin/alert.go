@@ -47,6 +47,13 @@ func ShowConfigValidationError(errorMessage, configPath string) ConfigValidation
 	return ConfigValidationChoice(C.NeruShowConfigValidationErrorAlert(cError, cPath))
 }
 
+// RefuseAlerts dismisses an open modal alert and refuses every later one. It is
+// safe from any goroutine. Quitting calls it, because the main thread runs
+// nothing else while an alert is up.
+func RefuseAlerts() {
+	C.NeruRefuseAlerts()
+}
+
 // ShowStartupFailure displays a native macOS alert saying Neru failed to start.
 func ShowStartupFailure(errorMessage string) {
 	cError := C.CString(errorMessage)

@@ -12,6 +12,11 @@
 
 #pragma mark - Alert Functions
 
+/// Dismiss an open modal alert and refuse every later one, from any thread.
+/// The main queue does not run while an alert is up, so the dismissal runs on
+/// the main run loop in the alert's mode. Quitting calls it.
+void NeruRefuseAlerts(void);
+
 /// Show a config validation error alert with error details and config path
 /// @param errorMessage The error message to display
 /// @param configPath The path to the config file

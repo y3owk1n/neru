@@ -33,8 +33,9 @@ func platformQuit() {
 	infrasystray.Quit()
 }
 
-// platformDismissAlert dismisses an open modal alert. The main thread runs
-// nothing else while one is up, so the event loop could not be stopped.
+// platformDismissAlert dismisses an open modal alert and refuses every later
+// one. The main thread runs nothing else while one is up, so the event loop
+// could not be stopped.
 func platformDismissAlert() {
-	infrasystray.AbortModal()
+	darwin.RefuseAlerts()
 }
