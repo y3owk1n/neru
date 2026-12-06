@@ -62,6 +62,11 @@ func Quit() {
 	C.NeruQuit()
 }
 
+// AbortModal dismisses an open modal alert. It is safe from any goroutine.
+func AbortModal() {
+	C.NeruAbortModal()
+}
+
 // SetTitle sets the title of the system tray icon.
 func SetTitle(title string) {
 	cTitle := C.CString(title)

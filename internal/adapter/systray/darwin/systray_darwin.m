@@ -84,6 +84,22 @@ void NeruNativeLoopHeadless(void) {
 	internalNativeLoop();
 }
 
+/// Posts an empty event, so an event loop with a pending stop or abort acts on
+/// it now, not on the next real event.
+static void postWakeEvent(void) {
+	NSEvent *event = [NSEvent otherEventWithType:NSEventTypeApplicationDefined
+	                                    location:NSZeroPoint
+	                               modifierFlags:0
+	                                   timestamp:0
+	                                windowNumber:0
+	                                     context:nil
+	                                     subtype:0
+	                                       data1:0
+	                                       data2:0];
+	if (event)
+		[NSApp postEvent:event atStart:YES];
+}
+
 void NeruQuit(void) {
 	dispatch_async(dispatch_get_main_queue(), ^{
 		if (!_exitCalled) {
@@ -95,19 +111,20 @@ void NeruQuit(void) {
 
 		// [NSApp stop:] sets a flag checked on the *next* event loop
 		// iteration, so post a dummy event to wake the loop immediately.
-		NSEvent *event = [NSEvent otherEventWithType:NSEventTypeApplicationDefined
-		                                    location:NSZeroPoint
-		                               modifierFlags:0
-		                                   timestamp:0
-		                                windowNumber:0
-		                                     context:nil
-		                                     subtype:0
-		                                       data1:0
-		                                       data2:0];
-		if (event) {
-			[NSApp postEvent:event atStart:YES];
-		}
+		postWakeEvent();
 	});
+}
+
+void NeruAbortModal(void) {
+	CFRunLoopRef mainLoop = CFRunLoopGetMain();
+	CFRunLoopPerformBlock(mainLoop, (__bridge CFArrayRef) @[ NSModalPanelRunLoopMode, NSDefaultRunLoopMode ], ^{
+		if (![NSApp modalWindow])
+			return;
+
+		[NSApp abortModal];
+		postWakeEvent();
+	});
+	CFRunLoopWakeUp(mainLoop);
 }
 
 #pragma mark - Status Item Functions

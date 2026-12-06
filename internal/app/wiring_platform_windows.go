@@ -31,3 +31,7 @@ func connectUIChangeSource(_ *App) {}
 func platformQuit() {
 	infrasystray.Quit()
 }
+
+// platformDismissAlert has nothing to dismiss. A Windows alert runs its own
+// message box on the thread that raised it, not on the tray's message pump.
+func platformDismissAlert() {}

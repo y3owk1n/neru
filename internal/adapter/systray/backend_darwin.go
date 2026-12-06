@@ -26,5 +26,8 @@ func RunHeadless(onReady, onExit func()) { darwin.RunHeadless(onReady, onExit) }
 // Quit stops the tray event loop.
 func Quit() { darwin.Quit() }
 
+// AbortModal dismisses an open modal alert, such as a failed reload's.
+func AbortModal() { darwin.AbortModal() }
+
 // ResetForTesting clears the tray's process-wide state between tests.
 func ResetForTesting() { darwin.ResetForTesting() }

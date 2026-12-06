@@ -512,8 +512,13 @@ func (a *App) Quit() {
 
 // stopPlatformLoop closes the hotkey binder, then stops the platform event
 // loop through the build-tagged platformQuit (wiring_platform_*.go).
-// Binder.Close says why the binder goes first.
+// Binder.Close says why the binder goes first. An open alert is dismissed
+// before either. On macOS a failed reload restores the hotkeys while its alert
+// is up. That restore waits on the main thread, which runs only the alert, so
+// closing the binder would wait until someone dismissed the alert.
 func (a *App) stopPlatformLoop() {
+	platformDismissAlert()
+
 	if a.hotkeys != nil {
 		a.hotkeys.Close()
 	}

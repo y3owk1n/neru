@@ -89,6 +89,10 @@ static int showScreenCapturePermissionAlertOnMainThread(void) {
 		NSModalResponse response = [alert runModal];
 		[NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
 
+		// Quitting aborts the alert, and showing it again would block the quit.
+		if (response == NSModalResponseAbort)
+			return 2;
+
 		if (response == NSAlertFirstButtonReturn) {
 			NeruRequestScreenCapturePermissions();
 		} else if (response == NSAlertSecondButtonReturn) {
