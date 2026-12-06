@@ -681,6 +681,14 @@ test-linux:
         neru-linux-ci go test -count=1 -timeout 900s ./...
     echo "✓ Linux test suite passed"
 
+# Runs the tests with CGO off on a Linux host. The no-cgo Linux backends and
+# their *_nocgo_test.go files build only this way, so CI runs this recipe on
+# its Linux test leg. test-linux-nocgo runs the same tests in Docker.
+[linux]
+[doc('Run the test suite with CGO off, which builds the no-cgo Linux backends.')]
+test-nocgo:
+    CGO_ENABLED=0 go test -count=1 ./...
+
 # Same as test-linux but with CGO off, exercising the no-cgo Linux backends.
 [doc('Run the Linux test suite in a Docker container with CGO off.')]
 test-linux-nocgo:
