@@ -26,10 +26,11 @@ const (
 // redirected to, inside the per-user log directory the logger already owns.
 //
 // Standard output is deliberately not redirected. The logger's console core
-// writes every log line there, so a redirect would duplicate app.log into a
-// second, unrotated file. Standard error carries what app.log cannot (a panic,
-// a native crash, or a startup failure raised before the file sink exists), so
-// it is the half worth keeping.
+// writes every log line there. With file logging on, app.log holds the same
+// lines, so a redirect would keep a second, unrotated copy. File logging is
+// off by default. Standard error carries what app.log cannot (a
+// panic, a native crash, or a startup failure raised before the file sink
+// exists), so it is the half worth keeping.
 const daemonStderrFileName = "daemon.err.log"
 
 const plistTemplate = `<?xml version="1.0" encoding="UTF-8"?>

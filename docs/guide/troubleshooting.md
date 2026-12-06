@@ -230,10 +230,18 @@ issue with the log.
 
 ### The CLI cannot reach the daemon
 
-Run `neru doctor`, then `neru launch`, then `neru status`. If it still fails on
-macOS or Linux, a stale socket file is in the way. Delete the file at the
-[endpoint](../reference/ipc.md#endpoint) path, which the daemon also prints at
-startup, then run `neru launch` again.
+Run `neru doctor`, then `neru launch`, then `neru status`. Neru removes a stale
+socket file itself, so there is nothing to delete. If `neru launch` says Neru
+is already running but other commands still cannot reach it, look for a Neru
+dialog first. The daemon only starts answering once its config and
+Accessibility prompts are closed. With no dialog open, the daemon has stopped
+answering. See
+[The daemon stops responding](#the-daemon-stops-responding-or-will-not-quit).
+
+A daemon started with a different `XDG_RUNTIME_DIR` or `TMPDIR`, such as a
+login service, listens at another path. Compare the
+[endpoint](../reference/ipc.md#endpoint) the daemon prints at startup with
+`ipc_endpoint.path` in `neru doctor --json`.
 
 ### The daemon exits on startup
 
@@ -267,8 +275,9 @@ pkill -9 neru && neru launch                  # macOS, Linux
 taskkill /IM neru.exe /F; neru launch         # Windows PowerShell
 ```
 
-If `neru launch` still fails, clear the stale socket as in
-[The CLI cannot reach the daemon](#the-cli-cannot-reach-the-daemon).
+If `neru launch` still says Neru is already running, a daemon process is still
+alive. Find it with `pgrep -l neru` on macOS or Linux, or in Task Manager on
+Windows, and end it.
 
 ## Config
 

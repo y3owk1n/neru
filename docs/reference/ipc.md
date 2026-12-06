@@ -22,8 +22,8 @@ When `$XDG_RUNTIME_DIR` is unset, Neru uses `/run/user/<uid>` in its place if
 that directory exists, as it does in a Linux login session. `$TMPDIR` falls back to
 `/tmp`. The `neru` CLI looks in both places. To check the path a client should
 dial, read `ipc_endpoint.path` from [`neru doctor --json`](cli.md#neru-doctor).
-The daemon prints its endpoint at startup. It queues commands, so concurrent
-calls are safe.
+The daemon prints its endpoint at startup. It answers each connection as it
+arrives, so commands from several clients run at the same time.
 
 ## Request
 
