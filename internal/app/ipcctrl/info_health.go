@@ -26,11 +26,9 @@ func (h *InfoHandler) handleHealth(ctx context.Context, _ ipc.Command) ipc.Respo
 	// The event tap is only enabled during active modes (hints/grid/scroll),
 	// so "disabled" in idle mode is expected and healthy.
 	if h.eventTap != nil {
-		if h.eventTap.IsEnabled() {
-			components["event_tap"] = "ok (active)"
-		} else {
-			components["event_tap"] = "ok (idle)"
-		}
+		status, ok := eventTapStatus(h.eventTap)
+		components["event_tap"] = status
+		hasErrors = hasErrors || !ok
 	} else {
 		components["event_tap"] = healthNotInitialized
 		hasErrors = true
@@ -318,6 +316,33 @@ func hotkeysStatus(appState *state.AppState, hotkeys ports.HotkeyPort) (string, 
 		taken,
 		requested,
 	), false
+}
+
+// eventTapStatus renders the event_tap row. A tap macOS turned off and Neru
+// turned back on is healthy, and the row counts the times. One that stayed off
+// is not.
+func eventTapStatus(eventTap ports.EventTapPort) (string, bool) {
+	activity := "idle"
+	if eventTap.IsEnabled() {
+		activity = "active"
+	}
+
+	if checker, ok := eventTap.(ports.EventTapLivenessChecker); ok {
+		live := checker.CheckLiveness()
+		if live.Stuck {
+			return "off: macOS turned a tap off and it stayed off", false
+		}
+
+		if live.Reenabled > 0 {
+			return fmt.Sprintf(
+				"ok (%s, turned back on %d times after macOS turned it off)",
+				activity,
+				live.Reenabled,
+			), true
+		}
+	}
+
+	return "ok (" + activity + ")", true
 }
 
 // keyboardLayoutsStatus renders the keyboard_layouts row: the layouts keys are

@@ -65,6 +65,18 @@ void NeruDisableEventTap(EventTap tap);
 /// @param tap Event tap handle
 void NeruDestroyEventTap(EventTap tap);
 
+/// Turn back on, without waiting, any tap macOS turned off while Neru wants it
+/// on, or turn both off while the Accessibility permission is missing. The
+/// disable notices are the usual way back, and this catches a tap that missed
+/// one. The work runs on the main thread, where both taps live.
+void NeruRecheckEventTaps(void);
+
+/// How many times a tap was turned back on after macOS turned it off.
+int NeruEventTapReenableCount(void);
+
+/// Whether the last recheck found a tap that stayed off after being turned on.
+int NeruEventTapStuck(void);
+
 /// Set event tap hotkeys
 /// @param tap Event tap handle
 /// @param hotkeys Array of hotkey strings

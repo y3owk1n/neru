@@ -1138,6 +1138,9 @@ type simHotkeyPort struct {
 	// listenerDown makes the backend take every chord and listen for none,
 	// which is how a Wayland evdev listener fails.
 	listenerDown bool
+	// permissionDenied refuses every chord, as macOS refuses the hotkey tap
+	// without the Accessibility permission.
+	permissionDenied *atomic.Bool
 }
 
 var _ ports.HotkeyPort = (*simHotkeyPort)(nil)
@@ -1158,6 +1161,10 @@ func (p *simHotkeyPort) Register(
 
 	if keyString == p.refused {
 		return 0, derrors.New(derrors.CodeHotkeyRegisterFailed, "the chord is taken")
+	}
+
+	if p.permissionDenied != nil && p.permissionDenied.Load() {
+		return 0, derrors.New(derrors.CodeHotkeyRegisterFailed, "no accessibility permission")
 	}
 
 	if p.callbacks == nil {
@@ -1186,6 +1193,14 @@ func (p *simHotkeyPort) UnregisterAll() {
 
 	p.callbacks = nil
 	p.keys = nil
+}
+
+// registered counts the chords the backend holds.
+func (p *simHotkeyPort) registered() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	return len(p.keys)
 }
 
 // callbackFor returns the callback registered for the given canonical chord.
@@ -1283,9 +1298,34 @@ type simHarness struct {
 	system *mocks.MockSystemPort
 	// screenCapture is the fixture desktop's screen-recording permission.
 	screenCapture *simScreenCapture
+	// accessibility is the fixture desktop's Accessibility permission.
+	accessibility *simAccessibility
 	// tray is the in-memory tray the systray component builds its menu on.
 	tray    *mocks.MockSystrayPort
 	runDone chan error
+}
+
+// simAccessibility is the Accessibility permission the system port reports,
+// and the notifications the app showed.
+type simAccessibility struct {
+	denied atomic.Bool
+
+	mu            sync.Mutex
+	notifications []string
+}
+
+func (a *simAccessibility) notify(title string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	a.notifications = append(a.notifications, title)
+}
+
+func (a *simAccessibility) notified() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	return slices.Clone(a.notifications)
 }
 
 // simScreenCapture is the screen-recording permission the system port
@@ -1565,7 +1605,8 @@ func buildSimHarness(
 	cursor := &simCursor{pos: displays[0].bounds.Min.Add(
 		image.Point{X: displays[0].bounds.Dx() / 2, Y: displays[0].bounds.Dy() / 2},
 	)}
-	hotkeys := &simHotkeyPort{}
+	accessibility := &simAccessibility{}
+	hotkeys := &simHotkeyPort{permissionDenied: &accessibility.denied}
 	tap := &simEventTap{MockEventTapPort: &mocks.MockEventTapPort{}}
 	desktop := &simDesktop{}
 	desktop.set(displays)
@@ -1590,6 +1631,18 @@ func buildSimHarness(
 	system := &mocks.MockSystemPort{
 		IsDarkModeFunc: func() bool {
 			return appearance.Load()
+		},
+		CheckPermissionsFunc: func(_ context.Context) error {
+			if accessibility.denied.Load() {
+				return derrors.New(derrors.CodeAccessibilityDenied, "not granted")
+			}
+
+			return nil
+		},
+		ShowNotificationFunc: func(_ context.Context, title, _ string) error {
+			accessibility.notify(title)
+
+			return nil
 		},
 		ScreenBoundsFunc: func(_ context.Context) (image.Rectangle, error) {
 			return activeBounds(), nil
@@ -1667,6 +1720,7 @@ func buildSimHarness(
 		watcher:       watcher,
 		desktop:       desktop,
 		screenCapture: screenCapture,
+		accessibility: accessibility,
 		tray:          tray,
 		runDone:       make(chan error, 1),
 	}

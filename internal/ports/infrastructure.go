@@ -66,6 +66,26 @@ type IPCPort interface {
 	IsRunning() bool
 }
 
+// EventTapLivenessChecker is an optional EventTapPort extension for platforms
+// that can turn a tap off without Neru asking. macOS does, on a slow callback
+// and on some user input, and announces it with a notice a tap can miss.
+//
+// The rules for optional extensions are in system.go and apply here too.
+// Callers must treat a missing implementation as a live tap.
+type EventTapLivenessChecker interface {
+	// CheckLiveness turns back on, without waiting, any tap that is off while
+	// Neru wants it on, and reports what the previous check found.
+	CheckLiveness() TapLiveness
+}
+
+// TapLiveness is what an EventTapLivenessChecker reports.
+type TapLiveness struct {
+	// Reenabled counts the times a tap was turned back on since launch.
+	Reenabled int
+	// Stuck reports a tap that stayed off after being turned back on.
+	Stuck bool
+}
+
 // KeyboardLayoutReporter is an optional EventTapPort extension: the keyboard
 // layouts the tap names keys against, spelled as general.kb_layout_to_use
 // takes them, and the one it names keys in. neru doctor lists them so a user
