@@ -83,12 +83,9 @@ type Component struct {
 
 	// State update signaling (thread-safe communication)
 	configChangedSignal             chan struct{} // Signal that a new config was applied
-	stateUpdateSignal               chan struct{} // Signal that state changed
-	latestState                     atomic.Bool   // Latest enabled state
+	stateUpdateSignal               chan struct{} // Signal that the enabled state changed
 	screenShareUpdateSignal         chan struct{} // Signal for screen share state changes
-	latestScreenShareState          atomic.Bool   // Latest screen share hide state
 	scrollInvertUpdateSignal        chan struct{} // Signal for scroll invert state changes
-	latestScrollInvertState         atomic.Bool   // Latest scroll invert state
 	chanClosed                      atomic.Bool
 	enabledStateSubscriptionID      uint64 // ID for unsubscribing on cleanup
 	screenShareStateSubscriptionID  uint64 // ID for screen share state unsubscription
@@ -117,15 +114,11 @@ func NewComponent(
 	}
 
 	component.enabledStateSubscriptionID = app.OnEnabledStateChanged(
-		component.signalState(&component.latestState, component.stateUpdateSignal))
+		component.signalState(component.stateUpdateSignal))
 	component.screenShareStateSubscriptionID = app.OnScreenShareStateChanged(
-		component.signalState(&component.latestScreenShareState, component.screenShareUpdateSignal))
+		component.signalState(component.screenShareUpdateSignal))
 	component.scrollInvertStateSubscriptionID = app.OnScrollInvertStateChanged(
-		component.signalState(
-			&component.latestScrollInvertState,
-			component.scrollInvertUpdateSignal,
-		),
-	)
+		component.signalState(component.scrollInvertUpdateSignal))
 
 	return component
 }
@@ -211,11 +204,13 @@ func (c *Component) ConfigChanged() {
 	c.wake(c.configChangedSignal)
 }
 
-// signalState returns a state callback that records each value in latest and
-// wakes the menu loop through signal.
-func (c *Component) signalState(latest *atomic.Bool, signal chan struct{}) func(bool) {
-	return func(value bool) {
-		latest.Store(value)
+// signalState returns a state callback that wakes the menu loop through
+// signal and ignores the value it is handed. The app notifies each change on a
+// goroutine of its own, so the values can arrive out of order. The loop reads
+// the state from the app when it handles the signal. A change after that read
+// signals again, so the menu ends on the latest state.
+func (c *Component) signalState(signal chan struct{}) func(bool) {
+	return func(bool) {
 		c.wake(signal)
 	}
 }
@@ -333,11 +328,11 @@ func (c *Component) handleEvents() {
 		case <-c.configChangedSignal:
 			c.updateModeItems()
 		case <-c.stateUpdateSignal:
-			c.updateMenuItems(c.latestState.Load())
+			c.updateMenuItems(c.app.IsEnabled())
 		case <-c.screenShareUpdateSignal:
-			c.updateScreenShareMenuItem(c.latestScreenShareState.Load())
+			c.updateScreenShareMenuItem(c.app.IsOverlayHiddenForScreenShare())
 		case <-c.scrollInvertUpdateSignal:
-			c.updateScrollInvertMenuItem(c.latestScrollInvertState.Load())
+			c.updateScrollInvertMenuItem(c.app.IsScrollInverted())
 		}
 	}
 }
