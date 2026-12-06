@@ -41,6 +41,8 @@ typedef struct {
 	BOOL stickyModifierToggleEnabled;   ///< Whether to emit __modifier_ events
 	os_unfair_lock stickyModifierLock;  ///< Lock for sticky modifier toggle config
 	dispatch_block_t __strong pendingAddSourceBlock;  ///< Pending add source block
+	BOOL wantEnabled;  ///< Whether Neru last enabled the tap rather than disabled it. Read and written on the main
+	                   ///< thread
 } EventTapContext;
 
 /// Global event tap context for layout-change rebuild (single instance expected)
@@ -330,8 +332,12 @@ CGEventRef eventTapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef 
 		// first, because both are pseudo-events rather than input. Reading a
 		// field such as kCGEventSourceUserData from one is fragile.
 		if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
-			CGEventTapEnable(context->eventTap, true);
-			logTapReenabled(@"Event tap re-enabled after macOS disabled it", type);
+			// The notice can arrive after Neru disabled the tap on purpose. Turning
+			// the tap back on then would consume keys while no mode is open.
+			if (context->wantEnabled) {
+				CGEventTapEnable(context->eventTap, true);
+				logTapReenabled(@"Event tap re-enabled after macOS disabled it", type);
+			}
 			return event;
 		}
 
@@ -941,6 +947,8 @@ EventTap NeruCreateEventTap(EventTapCallback callback, void *userData) {
 		return NULL;
 	}
 
+	// CGEventTapCreate returns the tap enabled.
+	context->wantEnabled = YES;
 	context->runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, context->eventTap, 0);
 
 	// Add to main run loop once during creation to avoid re-entry on enable
@@ -1218,6 +1226,7 @@ void NeruEnableEventTap(EventTap tap) {
 		// hotkeys pass through (isHotkey check), so there is no need to delay.
 		// Removing the previous 150ms dispatch_after eliminates a dead window
 		// where key events are silently dropped right after mode activation.
+		context->wantEnabled = YES;
 		CGEventTapEnable(context->eventTap, true);
 	});
 }
@@ -1232,6 +1241,7 @@ void NeruDisableEventTap(EventTap tap) {
 
 	// Disable on main thread to avoid races
 	dispatch_async(dispatch_get_main_queue(), ^{
+		context->wantEnabled = NO;
 		CGEventTapEnable(context->eventTap, false);
 	});
 }
