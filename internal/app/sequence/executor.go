@@ -176,16 +176,21 @@ func (e *Executor) RunWithPolicy(
 				e.logger.Warn("Action sequence stopped at a failed step",
 					zap.String("source", source),
 					zap.String("action", stepName(trimmedStep)),
-					zap.Error(stepErr))
+					zap.Int("step", outcome.Executed),
+					zap.String("code", string(derrors.GetCode(stepErr))))
 			}
 
 			return outcome
 		}
 
+		// The error carries the step's reply, which quotes the step's arguments,
+		// such as an exec command line, a fed key or a config value. The caller
+		// reports the error. The log keeps only its code.
 		e.logger.Warn("Action sequence step failed",
 			zap.String("source", source),
 			zap.String("action", stepName(trimmedStep)),
-			zap.Error(stepErr))
+			zap.Int("step", outcome.Executed),
+			zap.String("code", string(derrors.GetCode(stepErr))))
 
 		if outcome.Err == nil {
 			outcome.Err = stepErr
