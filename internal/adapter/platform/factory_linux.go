@@ -91,6 +91,14 @@ func ShowConfigValidationErrorAlert(errorMessage, configPath string) int {
 	return ConfigValidationOK
 }
 
+// ShowStartupFailureAlert puts a startup failure in front of the user before
+// Neru exits, as a notification for the reasons above.
+func ShowStartupFailureAlert(errorMessage string) {
+	// The launcher already wrote this failure to stderr, so a missing
+	// notification daemon loses only the desktop copy.
+	_ = linux.ShowAlert(context.Background(), "Neru could not start", errorMessage)
+}
+
 // CheckAccessibilityPermissions is always true on Linux for startup gating.
 func CheckAccessibilityPermissions() bool {
 	return true

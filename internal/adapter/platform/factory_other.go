@@ -35,6 +35,10 @@ func ShowConfigValidationErrorAlert(_, _ string) int {
 	return ConfigValidationOK
 }
 
+// ShowStartupFailureAlert is a stub on unsupported platforms. The launcher
+// already wrote the failure to stderr.
+func ShowStartupFailureAlert(_ string) {}
+
 // CheckAccessibilityPermissions is always true on unsupported platforms for startup gating.
 func CheckAccessibilityPermissions() bool {
 	return true

@@ -27,6 +27,11 @@ func ShowConfigOnboardingAlert(configPath string) int {
 	return int(darwin.ShowConfigOnboardingAlert(configPath))
 }
 
+// ShowStartupFailureAlert displays a native macOS alert saying Neru failed to start.
+func ShowStartupFailureAlert(errorMessage string) {
+	darwin.ShowStartupFailure(errorMessage)
+}
+
 // ShowConfigValidationErrorAlert displays a native macOS alert for config validation errors.
 func ShowConfigValidationErrorAlert(errorMessage, configPath string) int {
 	return int(darwin.ShowConfigValidationError(errorMessage, configPath))

@@ -47,6 +47,14 @@ func ShowConfigValidationError(errorMessage, configPath string) ConfigValidation
 	return ConfigValidationChoice(C.NeruShowConfigValidationErrorAlert(cError, cPath))
 }
 
+// ShowStartupFailure displays a native macOS alert saying Neru failed to start.
+func ShowStartupFailure(errorMessage string) {
+	cError := C.CString(errorMessage)
+	defer C.free(unsafe.Pointer(cError))
+
+	C.NeruShowStartupFailureAlert(cError)
+}
+
 // ShowNotification displays a native macOS notification with a title and message.
 func ShowNotification(title, message string) {
 	cTitle := C.CString(title)
