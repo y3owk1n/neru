@@ -82,8 +82,9 @@ including Neru. Click out of the password field and try again.
 
 ### No hints on my other monitor
 
-Neru draws hints only on the display the cursor is on. Move the cursor to the
-focused window first:
+Neru draws hints only on the display the cursor is on. When every element is
+on another display, `neru hints` fails with `no hints found on this screen`.
+Move the cursor to the focused window first:
 
 ```toml
 [hotkeys]

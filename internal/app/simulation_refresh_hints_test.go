@@ -136,3 +136,47 @@ func TestSimulation_RefreshHintsReportsWhatItCouldNotDo(t *testing.T) {
 
 	sim.waitMode(domain.ModeIdle)
 }
+
+// TestSimulation_HintsRefusesWhenItFindsNothingToLabel covers an activation
+// whose scan leaves no hints on the cursor's screen, either because nothing is
+// clickable or because every element is on another display (#1982). The
+// command fails and says why, and hints stay closed. It used to answer
+// "hints mode activated" with nothing on screen.
+func TestSimulation_HintsRefusesWhenItFindsNothingToLabel(t *testing.T) {
+	second := image.Rect(1920, 0, 3840, 1080)
+
+	tests := []struct {
+		name     string
+		elements []*element.Element
+	}{
+		{name: "nothing clickable"},
+		{
+			name: "every element on the other display",
+			elements: []*element.Element{
+				simElement(t, "save", image.Rect(2000, 100, 2120, 140), "Save"),
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			sim := newSimHarnessWithDisplays(t, simConfig(), test.elements, []simDisplay{
+				{name: mainDisplayName, bounds: simScreen},
+				{name: secondDisplayName, bounds: second},
+			})
+
+			resp := sim.app.HandleCommand(
+				context.Background(),
+				ipc.Command{Action: domain.ModeNameHints},
+			)
+			if resp.Success || resp.Code != ipc.CodeActionFailed ||
+				resp.Message != "no hints found on this screen" {
+				t.Fatalf("hints = %+v, want ERR_ACTION_FAILED saying no hints were found", resp)
+			}
+
+			if mode := sim.app.CurrentMode(); mode != domain.ModeIdle {
+				t.Fatalf("a refused activation left the mode at %v", mode)
+			}
+		})
+	}
+}
