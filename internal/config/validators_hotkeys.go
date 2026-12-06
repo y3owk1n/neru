@@ -77,11 +77,13 @@ func (c *Config) ValidateHotkeys() error {
 	}
 
 	sections := c.ModeSections()
-	modeHotkeys := make([]modeTable, 0, len(sections)+len(c.Modes))
+	modeHotkeys := make([]modeTable, 0, len(sections))
 
 	for _, section := range sections {
 		modeHotkeys = append(modeHotkeys, modeTable{section.Name, *section.Hotkeys})
 	}
+
+	modeHotkeys = slices.Grow(modeHotkeys, len(c.Modes))
 
 	for name, mode := range c.Modes {
 		modeHotkeys = append(modeHotkeys, modeTable{customModeField(name), mode.Hotkeys})
@@ -148,11 +150,13 @@ func (c *Config) checkHotkeysConflicts() error {
 	}
 
 	sections := c.ModeSections()
-	modes := make([]modeTable, 0, len(sections)+len(c.Modes))
+	modes := make([]modeTable, 0, len(sections))
 
 	for _, section := range sections {
 		modes = append(modes, modeTable{section.Name, *section.Hotkeys})
 	}
+
+	modes = slices.Grow(modes, len(c.Modes))
 
 	for name, mode := range c.Modes {
 		modes = append(modes, modeTable{customModeField(name), mode.Hotkeys})

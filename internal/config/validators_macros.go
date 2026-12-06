@@ -284,7 +284,7 @@ func (c *Config) modeBindingTables() []modeBindingTable {
 
 	sections := c.ModeSections()
 	tables := make([]modeBindingTable, 0, len(sections))
-	appTables := make([]appTable, 0, len(sections)+len(c.Modes))
+	appTables := make([]appTable, 0, len(sections))
 
 	for _, section := range sections {
 		tables = append(
@@ -299,6 +299,8 @@ func (c *Config) modeBindingTables() []modeBindingTable {
 			)
 		}
 	}
+
+	appTables = slices.Grow(appTables, len(c.Modes))
 
 	// Declared modes are walked in name order so a fault is reported at the
 	// same binding on every load.
