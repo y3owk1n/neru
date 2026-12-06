@@ -283,6 +283,14 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 			return
 		}
 
+		// Refuse, so the caller learns that nothing opened. Without this the
+		// activation reported success with nothing on screen.
+		message := "no hints found on this screen"
+		if isRefresh {
+			message += ", hints mode exited"
+		}
+
+		h.activationRefusal = derrors.New(derrors.CodeActionFailed, message)
 		h.abandonHintActivation(isRefresh)
 
 		return
