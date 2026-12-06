@@ -29,6 +29,11 @@ func ShowConfigOnboardingAlert(configPath string) int {
 	return windows.ShowConfigOnboardingAlert(configPath)
 }
 
+// ShowStartupFailureAlert displays a native Windows dialog saying Neru failed to start.
+func ShowStartupFailureAlert(errorMessage string) {
+	windows.ShowAlert("Neru could not start", errorMessage)
+}
+
 // ShowConfigValidationErrorAlert displays a native Windows dialog for config validation errors.
 func ShowConfigValidationErrorAlert(errorMessage, configPath string) int {
 	return windows.ShowConfigValidationErrorAlert(errorMessage, configPath)

@@ -83,15 +83,22 @@ func LaunchDaemon(configPath string) {
 		app.WithConfigWarnings(configResult.Warnings),
 	)
 	if appErr != nil {
-		fmt.Fprintf(os.Stderr, "Error creating app: %v\n", appErr)
-		os.Exit(1)
+		exitOnStartupFailure("Error creating app", appErr)
 	}
 
 	err := newDaemonHost().Run(app)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error running app: %v\n", err)
-		os.Exit(1)
+		exitOnStartupFailure("Error running app", err)
 	}
+}
+
+// exitOnStartupFailure reports a failure that stops the daemon and exits. A
+// launch from Finder, at login or by the service manager has no terminal, so
+// the error goes in an alert as well as to stderr.
+func exitOnStartupFailure(prefix string, err error) {
+	fmt.Fprintf(os.Stderr, "%s: %v\n", prefix, err)
+	platform.ShowStartupFailureAlert(err.Error())
+	os.Exit(1)
 }
 
 // printPlatformStartupNotice prints a compact startup notice on non-macOS.

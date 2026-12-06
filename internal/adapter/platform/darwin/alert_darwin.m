@@ -18,6 +18,11 @@
 static int showAlertOnMainThread(const char *errorMessage, const char *configPath);
 static int showOnboardingAlertOnMainThread(const char *configPath);
 static int showAccessibilityPermissionStartupAlertOnMainThread(void);
+static void showStartupFailureAlertOnMainThread(const char *errorMessage);
+
+/// The startup alerts run before the tray creates the application, and without
+/// one an alert returns at once without showing. Call on the main thread.
+static void ensureApplication(void) { [NSApplication sharedApplication]; }
 
 #pragma mark - Alert Functions
 
@@ -47,6 +52,8 @@ int NeruShowConfigValidationErrorAlert(const char *errorMessage, const char *con
 /// @param configPath The path to the config file
 /// @return 1 if user clicked OK, 2 if user clicked Copy Path, 0 otherwise
 static int showAlertOnMainThread(const char *errorMessage, const char *configPath) {
+	ensureApplication();
+
 	NSString *error = errorMessage ? [NSString stringWithUTF8String:errorMessage] : @"Unknown error";
 	NSString *path = configPath ? [NSString stringWithUTF8String:configPath] : @"No config file";
 
@@ -87,6 +94,46 @@ static int showAlertOnMainThread(const char *errorMessage, const char *configPat
 	return 0;
 }
 
+/// Show an alert saying Neru failed to start, before the daemon exits.
+/// @param errorMessage The startup error to display
+void NeruShowStartupFailureAlert(const char *errorMessage) {
+	@autoreleasepool {
+		if ([NSThread isMainThread]) {
+			showStartupFailureAlertOnMainThread(errorMessage);
+		} else {
+			dispatch_sync(dispatch_get_main_queue(), ^{
+				showStartupFailureAlertOnMainThread(errorMessage);
+			});
+		}
+	}
+}
+
+/// Internal function to show the startup failure alert on main thread.
+/// @param errorMessage The startup error to display
+static void showStartupFailureAlertOnMainThread(const char *errorMessage) {
+	ensureApplication();
+
+	NSString *error = errorMessage ? [NSString stringWithUTF8String:errorMessage] : @"Unknown error";
+
+	NSAlert *alert = [[NSAlert alloc] init];
+	alert.messageText = @"Neru Could Not Start";
+	alert.informativeText = [NSString
+	    stringWithFormat:@"%@\n\nThe log has the details. Run neru doctor in a terminal to check the setup.", error];
+	alert.alertStyle = NSAlertStyleWarning;
+	alert.icon = [NSImage imageNamed:NSImageNameCaution];
+
+	[alert addButtonWithTitle:@"OK"];
+
+	[[alert window] setLevel:NSFloatingWindowLevel];
+	[NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+	[[alert window] center];
+	[[alert window] makeKeyAndOrderFront:nil];
+	[NSApp activateIgnoringOtherApps:YES];
+
+	[alert runModal];
+	[NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+}
+
 /// Show a config onboarding alert for new users
 /// @param configPath The default config path that will be created
 /// @return 1 if user clicked Create Config, 2 if user clicked Use Defaults, 3 if user clicked Quit
@@ -110,6 +157,8 @@ int NeruShowConfigOnboardingAlert(const char *configPath) {
 /// @param configPath The default config path that will be created
 /// @return 1 if user clicked Create Config, 2 if user clicked Use Defaults, 3 if user clicked Quit
 static int showOnboardingAlertOnMainThread(const char *configPath) {
+	ensureApplication();
+
 	NSString *path = configPath ? [NSString stringWithUTF8String:configPath] : @"~/.config/neru/config.toml";
 
 	NSAlert *alert = [[NSAlert alloc] init];
@@ -165,6 +214,8 @@ int NeruShowAccessibilityPermissionStartupAlert(void) {
 
 /// Internal function to show the accessibility permission alert on main thread.
 static int showAccessibilityPermissionStartupAlertOnMainThread(void) {
+	ensureApplication();
+
 	while (NeruCheckAccessibilityPermissions() != 1) {
 		NSAlert *alert = [[NSAlert alloc] init];
 		alert.messageText = @"Accessibility Permission Needed";
