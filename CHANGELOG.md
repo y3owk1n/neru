@@ -1,5 +1,56 @@
 # Changelog
 
+## [1.65.0](https://github.com/y3owk1n/neru/compare/v1.64.0...v1.65.0) (2026-12-06)
+
+
+### Features
+
+* **darwin:** log how long each key takes to reach the screen ([#2064](https://github.com/y3owk1n/neru/issues/2064)) ([4407362](https://github.com/y3owk1n/neru/commit/44073620051609432633593a9ef160b32124646b))
+* **hints,darwin:** rescanning open hints when UI changes ([#2025](https://github.com/y3owk1n/neru/issues/2025)) ([6d3a392](https://github.com/y3owk1n/neru/commit/6d3a3921a483d8fcc9f915b87e9aa6f362c150ab))
+* **hints,linux:** rescanning open hints when UI changes ([#2031](https://github.com/y3owk1n/neru/issues/2031)) ([26fbe47](https://github.com/y3owk1n/neru/commit/26fbe477ff2b2e26c1fa952123906ec33c07b573))
+* **hints,windows:** rescanning open hints when UI changes ([#2030](https://github.com/y3owk1n/neru/issues/2030)) ([9dbbf07](https://github.com/y3owk1n/neru/commit/9dbbf07a79fbf8834c9adb7359c05861b1154cd9))
+* **systray:** add vim to the modes menu ([#2033](https://github.com/y3owk1n/neru/issues/2033)) ([9a4032a](https://github.com/y3owk1n/neru/commit/9a4032ab630a89c9eda3b68c341392e6ed58ebea))
+
+
+### Bug Fixes
+
+* **config:** keep hotkeys off in excluded apps after a failed reload ([#2052](https://github.com/y3owk1n/neru/issues/2052)) ([68a2d8c](https://github.com/y3owk1n/neru/commit/68a2d8c12a7e6359b33d98c726031f7cac46649a))
+* **daemon:** show startup failures and config errors in an alert ([#2057](https://github.com/y3owk1n/neru/issues/2057)) ([fe7529b](https://github.com/y3owk1n/neru/commit/fe7529b78d7868397c6ee9fd4f1458ad5a166334))
+* **darwin,vim:** time keys to the painted frame ([#2066](https://github.com/y3owk1n/neru/issues/2066)) ([bc71245](https://github.com/y3owk1n/neru/commit/bc712453666c229ba1b6f65f719d83fb48e33427))
+* **darwin:** keep the keyboard working when neru loses accessibility ([#2058](https://github.com/y3owk1n/neru/issues/2058)) ([57b5256](https://github.com/y3owk1n/neru/commit/57b5256ddb320a2bd122906f813bfe9ba9f56c0e))
+* **darwin:** quit dismiss an open alert instead of hanging ([#2060](https://github.com/y3owk1n/neru/issues/2060)) ([4242d5f](https://github.com/y3owk1n/neru/commit/4242d5fb2d95234059ef11ace7bbd08c71bcc781))
+* **darwin:** stop hints warm-up using CPU after every app switch ([#2028](https://github.com/y3owk1n/neru/issues/2028)) ([bca266a](https://github.com/y3owk1n/neru/commit/bca266a6ca1199781000913cb3707ed5602c6132))
+* **darwin:** stop overlay draws waiting on the main thread ([#2050](https://github.com/y3owk1n/neru/issues/2050)) ([971b62e](https://github.com/y3owk1n/neru/commit/971b62ee4c7f3ea25d4c10e2deead283f49fa7a4))
+* **darwin:** stop quit hanging on a hotkey refresh in progress ([#2059](https://github.com/y3owk1n/neru/issues/2059)) ([f69bbb7](https://github.com/y3owk1n/neru/commit/f69bbb74fcc5e078b340ecdaf25d9f3827645257))
+* **darwin:** stop the grid vanishing for a frame on the first key ([#2067](https://github.com/y3owk1n/neru/issues/2067)) ([4ad374d](https://github.com/y3owk1n/neru/commit/4ad374dfde34de87ace3ed5344af17b432490c1d))
+* **darwin:** turn the key taps back on when macOS disables them for user input ([#2051](https://github.com/y3owk1n/neru/issues/2051)) ([52fbdf5](https://github.com/y3owk1n/neru/commit/52fbdf5b7522de4d96446a4c47a31d1ca28683b0))
+* **doctor:** report refused hotkeys and a macOS overlay that never came up ([#2056](https://github.com/y3owk1n/neru/issues/2056)) ([bc02255](https://github.com/y3owk1n/neru/commit/bc02255227eb3d541aadcf0f90468f06e6c02a56))
+* **hints:** reject when hints find nothing to label ([#2046](https://github.com/y3owk1n/neru/issues/2046)) ([f48c303](https://github.com/y3owk1n/neru/commit/f48c3032f98c6a5859776a81b807db3dd1f5cc0f))
+* **ipc:** refuse a second daemon while one is starting ([#2049](https://github.com/y3owk1n/neru/issues/2049)) ([bb33350](https://github.com/y3owk1n/neru/commit/bb33350c9c97ca85ade5403847dcb9f726d7864d))
+* **linux:** bring Wayland hotkeys back when their listener stops mid-session ([#2061](https://github.com/y3owk1n/neru/issues/2061)) ([3c72701](https://github.com/y3owk1n/neru/commit/3c727016f49b635dbd73ed779f7561f314a396ec))
+* **linux:** check the font before drawing X11 overlay text ([#2055](https://github.com/y3owk1n/neru/issues/2055)) ([9b7c015](https://github.com/y3owk1n/neru/commit/9b7c015a41d919db1a58f0cd1fa1036ea87a7326))
+* **linux:** leave a running hotkey listener alone while it has no keyboards ([#2063](https://github.com/y3owk1n/neru/issues/2063)) ([de3baae](https://github.com/y3owk1n/neru/commit/de3baae1caaa07310451157f5c3949b1ed5d053d))
+* **linux:** stop X11 clicks opening a second display connection ([#2054](https://github.com/y3owk1n/neru/issues/2054)) ([861bbfe](https://github.com/y3owk1n/neru/commit/861bbfec7d7c444990b1e26c33a86a4304000306))
+* **sequence:** keep a failed step's reply out of the log ([#2048](https://github.com/y3owk1n/neru/issues/2048)) ([44ec35a](https://github.com/y3owk1n/neru/commit/44ec35a2c210dc477de46a472fa88e2e7355a5f7))
+* **systray:** keep mode items in step with config and pause state ([#2032](https://github.com/y3owk1n/neru/issues/2032)) ([1d4bf40](https://github.com/y3owk1n/neru/commit/1d4bf402c2735e57a7f93c42732c91746b0f37aa))
+* **systray:** stop the tray showing a stale state ([#2045](https://github.com/y3owk1n/neru/issues/2045)) ([a4cc062](https://github.com/y3owk1n/neru/commit/a4cc062af634aade8cb3abb1d196a44b5155bede))
+* **vim,darwin:** read text where it is on non-Retina displays ([#2047](https://github.com/y3owk1n/neru/issues/2047)) ([ff77e3f](https://github.com/y3owk1n/neru/commit/ff77e3fca7171ae2dc439ca97100678b542e14fa))
+
+
+### Performance Improvements
+
+* **darwin:** make the first grid key faster ([#2069](https://github.com/y3owk1n/neru/issues/2069)) ([10be5af](https://github.com/y3owk1n/neru/commit/10be5af1abb1c4fb93e2eff087ea6ef0eb3e9987))
+* **darwin:** reopen the grid without redrawing every cell ([#2065](https://github.com/y3owk1n/neru/issues/2065)) ([1cc2f5d](https://github.com/y3owk1n/neru/commit/1cc2f5d84c6a270aa25234e9166172a1834bb9b0))
+* **grid:** draw the grid once when it opens ([#2068](https://github.com/y3owk1n/neru/issues/2068)) ([abdd217](https://github.com/y3owk1n/neru/commit/abdd21705c7b914a9212cff70f38aa23772856ea))
+* **hints:** open hints faster in Finder's column view ([#2040](https://github.com/y3owk1n/neru/issues/2040)) ([6a9afe0](https://github.com/y3owk1n/neru/commit/6a9afe06ef7f7103887f9f0c9d34f4c457297a98))
+* **hints:** open menu bar hints faster on macOS ([#2042](https://github.com/y3owk1n/neru/issues/2042)) ([29f51c4](https://github.com/y3owk1n/neru/commit/29f51c46d5c51bbae7486e37ad31668d5b571a94))
+
+
+### Improvements
+
+* **systray:** show the screen share and scroll invert toggles as checkmarks ([#2034](https://github.com/y3owk1n/neru/issues/2034)) ([55cce74](https://github.com/y3owk1n/neru/commit/55cce74109cc974c89551f33ca5b79f6613300ff))
+* **systray:** tell the user when a mode refuses or a reload succeeds ([#2035](https://github.com/y3owk1n/neru/issues/2035)) ([f4494cc](https://github.com/y3owk1n/neru/commit/f4494cc71df62b30fa4df8efb9ed2e2edbcedd07))
+
 ## [1.64.0](https://github.com/y3owk1n/neru/compare/v1.63.0...v1.64.0) (2026-11-30)
 
 
