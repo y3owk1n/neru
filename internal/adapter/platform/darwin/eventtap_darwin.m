@@ -7,6 +7,7 @@
 
 #import "eventtap.h"
 #import "keymap.h"
+#import "nativelog.h"
 
 #import <CoreGraphics/CoreGraphics.h>
 #import <os/lock.h>
@@ -40,6 +41,8 @@ typedef struct {
 	BOOL stickyModifierToggleEnabled;   ///< Whether to emit __modifier_ events
 	os_unfair_lock stickyModifierLock;  ///< Lock for sticky modifier toggle config
 	dispatch_block_t __strong pendingAddSourceBlock;  ///< Pending add source block
+	BOOL wantEnabled;  ///< Whether Neru last enabled the tap rather than disabled it. Read and written on the main
+	                   ///< thread
 } EventTapContext;
 
 /// Global event tap context for layout-change rebuild (single instance expected)
@@ -307,6 +310,11 @@ char *NeruCopySpecialKeyName(int keyCode) {
 
 #pragma mark - Event Tap Callback
 
+/// Logs that macOS disabled a tap and Neru turned it back on.
+static void logTapReenabled(NSString *message, CGEventType type) {
+	NeruLog(NeruLogLevelWarn, message, type == kCGEventTapDisabledByTimeout ? @"reason=timeout" : @"reason=user_input");
+}
+
 /// Event tap callback function
 /// @param proxy Event tap proxy
 /// @param type Event type
@@ -319,13 +327,17 @@ CGEventRef eventTapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef 
 		return event;
 
 	@autoreleasepool {
-		// macOS disables the event tap if the callback takes too long.
-		// Re-enable it automatically so key events keep flowing.
-		// This must be checked first, because timeout is a special pseudo-event,
-		// not a real input event, so reading arbitrary fields from it
-		// (e.g., kCGEventSourceUserData) is unnecessary and fragile.
-		if (type == kCGEventTapDisabledByTimeout) {
-			CGEventTapEnable(context->eventTap, true);
+		// macOS disables the event tap when a callback takes too long, and on
+		// some user input. Re-enable it so Neru keeps receiving keys. Check this
+		// first, because both are pseudo-events rather than input. Reading a
+		// field such as kCGEventSourceUserData from one is fragile.
+		if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
+			// The notice can arrive after Neru disabled the tap on purpose. Turning
+			// the tap back on then would consume keys while no mode is open.
+			if (context->wantEnabled) {
+				CGEventTapEnable(context->eventTap, true);
+				logTapReenabled(@"Event tap re-enabled after macOS disabled it", type);
+			}
 			return event;
 		}
 
@@ -653,8 +665,9 @@ static uint64_t cgFlagsForModifiers(uint8_t modifiers) {
 /// CGEventTap callback shared by every registered hotkey. It checks entries
 /// newest first.
 static CGEventRef hotkeyTapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *userInfo) {
-	if (type == kCGEventTapDisabledByTimeout) {
+	if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
 		CGEventTapEnable(gHotkeyEventTap, true);
+		logTapReenabled(@"Hotkey tap re-enabled after macOS disabled it", type);
 		return event;
 	}
 
@@ -934,6 +947,8 @@ EventTap NeruCreateEventTap(EventTapCallback callback, void *userData) {
 		return NULL;
 	}
 
+	// CGEventTapCreate returns the tap enabled.
+	context->wantEnabled = YES;
 	context->runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, context->eventTap, 0);
 
 	// Add to main run loop once during creation to avoid re-entry on enable
@@ -1211,6 +1226,7 @@ void NeruEnableEventTap(EventTap tap) {
 		// hotkeys pass through (isHotkey check), so there is no need to delay.
 		// Removing the previous 150ms dispatch_after eliminates a dead window
 		// where key events are silently dropped right after mode activation.
+		context->wantEnabled = YES;
 		CGEventTapEnable(context->eventTap, true);
 	});
 }
@@ -1225,6 +1241,7 @@ void NeruDisableEventTap(EventTap tap) {
 
 	// Disable on main thread to avoid races
 	dispatch_async(dispatch_get_main_queue(), ^{
+		context->wantEnabled = NO;
 		CGEventTapEnable(context->eventTap, false);
 	});
 }
