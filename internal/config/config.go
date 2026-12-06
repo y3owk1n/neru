@@ -865,45 +865,22 @@ type LoadResult struct {
 // entered. Scroll, idle and declared modes have no enabled switch, so they are
 // always enabled.
 func (c *Config) ModeEnabled(modeName string) bool {
-	switch modeName {
-	case ModeNameHints:
-		return c.Hints.Enabled
-	case ModeNameGrid:
-		return c.Grid.Enabled
-	case ModeNameRecursiveGrid:
-		return c.RecursiveGrid.Enabled
-	case ModeNameBisect:
-		return c.Bisect.Enabled
-	case ModeNameMonitorSelect:
-		return c.MonitorSelect.Enabled
-	case ModeNameVim:
-		return c.Vim.Enabled
-	default:
+	section, builtIn := c.modeSection(modeName)
+	if !builtIn || section.Enabled == nil {
 		return true
 	}
+
+	return *section.Enabled
 }
 
 func (c *Config) baseHotkeysForMode(modeName string) map[string]StringOrStringArray {
-	switch modeName {
-	case ModeNameHints:
-		return c.Hints.Hotkeys
-	case ModeNameGrid:
-		return c.Grid.Hotkeys
-	case ModeNameRecursiveGrid:
-		return c.RecursiveGrid.Hotkeys
-	case ModeNameBisect:
-		return c.Bisect.Hotkeys
-	case ModeNameScroll:
-		return c.Scroll.Hotkeys
-	case ModeNameMonitorSelect:
-		return c.MonitorSelect.Hotkeys
-	case ModeNameVim:
-		return c.Vim.Hotkeys
-	default:
-		// A name no built-in mode answers to is a declared one, or nothing.
-		// An undeclared name reads the zero value, whose table is nil.
-		return c.Modes[modeName].Hotkeys
+	if section, builtIn := c.modeSection(modeName); builtIn {
+		return *section.Hotkeys
 	}
+
+	// A name no built-in mode answers to is a declared one, or nothing. An
+	// undeclared name reads the zero value, whose table is nil.
+	return c.Modes[modeName].Hotkeys
 }
 
 // LabelDirectionForApp returns the label direction for the given bundle ID.
