@@ -232,8 +232,10 @@ issue with the log.
 
 Run `neru doctor`, then `neru launch`, then `neru status`. Neru removes a stale
 socket file itself, so there is nothing to delete. If `neru launch` says Neru
-is already running but other commands still cannot reach it, the daemon has
-stopped answering. See
+is already running but other commands still cannot reach it, look for a Neru
+dialog first. The daemon only starts answering once its config and
+Accessibility prompts are closed. With no dialog open, the daemon has stopped
+answering. See
 [The daemon stops responding](#the-daemon-stops-responding-or-will-not-quit).
 
 A daemon started with a different `XDG_RUNTIME_DIR` or `TMPDIR`, such as a
