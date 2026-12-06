@@ -34,6 +34,7 @@ type EnabledState interface {
 	IsEnabled() bool
 	HotkeysRegistered() bool
 	SetHotkeysRegistered(registered bool)
+	SetHotkeyCounts(taken, requested int)
 }
 
 // FocusedApp reports the frontmost application, which selects the per-app

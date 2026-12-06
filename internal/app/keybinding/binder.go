@@ -59,11 +59,14 @@ func (b *Binder) registerHotkeys(bundleID string) {
 	// mechanism that owns it, and one nobody owns has to be dispatched instead
 	// (see Deps.PublishRegisteredHotkeys).
 	registered := make([]string, 0, len(bindings))
+	requested := 0
 
 	defer func() {
 		if b.publishRegistered != nil {
 			b.publishRegistered(registered)
 		}
+
+		b.appState.SetHotkeyCounts(len(registered), requested)
 	}()
 
 	for key, actions := range bindings {
@@ -76,6 +79,8 @@ func (b *Binder) registerHotkeys(bundleID string) {
 		if ActionsReferenceDisabledMode(actions, cfg) {
 			continue
 		}
+
+		requested++
 
 		bindKey := keyvocab.CanonicalHotkeyForPlatform(trimmedKey)
 		bindActions := actions

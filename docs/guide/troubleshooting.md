@@ -162,7 +162,10 @@ additional_menubar_hints_targets = [
 3. Check the app is not in `excluded_apps`.
 4. Run `neru config validate`, and check the binding against the
    [hotkey syntax](../reference/configuration.md#global-hotkeys).
-5. Try another chord, in case another app owns this one.
+5. Run `neru doctor`. Its `hotkeys` row counts the bindings the system
+   refused, and the log names each one. On Linux X11 and Windows a binding is
+   refused when another app owns the chord, so try another chord. On macOS
+   a binding is refused only when Neru lacks the Accessibility permission.
 
 On Linux, see [Bind your first hotkey](getting-started.md#bind-your-first-hotkey)
 first.

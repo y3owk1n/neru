@@ -36,6 +36,7 @@ type Controller struct {
 	IPCServer ports.IPCPort
 	KeyFeed   ports.KeyFeedPort
 	Clipboard ports.ClipboardPort
+	Hotkeys   ports.HotkeyPort
 
 	// Mode management
 	Modes *modes.Handler
@@ -105,6 +106,8 @@ type Deps struct {
 	IPCServer ports.IPCPort
 	KeyFeed   ports.KeyFeedPort
 	Clipboard ports.ClipboardPort
+	// Health asks Hotkeys whether its listener is running.
+	Hotkeys ports.HotkeyPort
 
 	// ReloadConfig performs a full app-level config reload.
 	ReloadConfig func(ctx context.Context, configPath string) error
@@ -147,6 +150,7 @@ func New(deps Deps) *Controller {
 		IPCServer:       deps.IPCServer,
 		KeyFeed:         deps.KeyFeed,
 		Clipboard:       deps.Clipboard,
+		Hotkeys:         deps.Hotkeys,
 		ReloadConfig:    deps.ReloadConfig,
 		ExecuteSequence: deps.ExecuteSequence,
 		ExecuteMacro:    deps.ExecuteMacro,
@@ -302,6 +306,7 @@ func (c *Controller) registerHandlers(cfg *config.Config) {
 		Overlay:       c.Overlay,
 		EventTap:      c.EventTap,
 		IPCServer:     c.IPCServer,
+		Hotkeys:       c.Hotkeys,
 		ReloadConfig:  c.ReloadConfig,
 		CursorSlots:   cursorSlots,
 		Logger:        c.Logger,

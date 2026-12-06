@@ -52,6 +52,15 @@ func TestManager_WithoutAWindowDeclaresItselfHeadless(t *testing.T) {
 					built,
 				)
 			}
+
+			// neru doctor reads this, and a window that never came up must not
+			// read as an overlay that draws.
+			if capability := mgr.OverlayCapabilities(); capability.Supported() {
+				t.Errorf(
+					"OverlayCapabilities() = %+v, want it unsupported without a window",
+					capability,
+				)
+			}
 		})
 	}
 }

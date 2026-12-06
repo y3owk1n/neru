@@ -25,7 +25,7 @@ var DoctorCmd = &cobra.Command{
 
 This command runs client-side checks (IPC socket, config) first,
 then queries the running daemon for component-level health status
-(accessibility permissions, overlay state, input monitoring).
+(accessibility permission, overlay, hotkeys, platform capabilities).
 
 The platform_support row is a different question from the component
 health below it. It names the options, actions and mode flags your

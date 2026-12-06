@@ -51,6 +51,8 @@ type AppState struct {
 
 	// Operational flags
 	hotkeysRegistered        bool
+	hotkeysTaken             int
+	hotkeysRequested         int
 	screenChangeProcessing   bool
 	screenChangePendingRetry bool
 	hotkeyRefreshPending     bool
@@ -481,6 +483,24 @@ func (s *AppState) SetHotkeysRegistered(registered bool) {
 	defer s.mu.Unlock()
 
 	s.hotkeysRegistered = registered
+}
+
+// HotkeyCounts returns how many hotkeys the last registration took and how
+// many it asked the platform for.
+func (s *AppState) HotkeyCounts() (int, int) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	return s.hotkeysTaken, s.hotkeysRequested
+}
+
+// SetHotkeyCounts records the result of a registration.
+func (s *AppState) SetHotkeyCounts(taken, requested int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.hotkeysTaken = taken
+	s.hotkeysRequested = requested
 }
 
 // TrySetScreenChangeProcessing atomically sets the processing flag to true only if it's

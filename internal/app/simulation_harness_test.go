@@ -1133,9 +1133,21 @@ type simHotkeyPort struct {
 	nextID    ports.HotkeyID
 	callbacks map[ports.HotkeyID]ports.HotkeyCallback
 	keys      map[ports.HotkeyID]string
+	// refused is a chord another program holds, which Register turns down.
+	refused string
+	// listenerDown makes the backend take every chord and listen for none,
+	// which is how a Wayland evdev listener fails.
+	listenerDown bool
 }
 
 var _ ports.HotkeyPort = (*simHotkeyPort)(nil)
+
+func (p *simHotkeyPort) HealthCheck() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	return !p.listenerDown
+}
 
 func (p *simHotkeyPort) Register(
 	keyString string,
@@ -1143,6 +1155,10 @@ func (p *simHotkeyPort) Register(
 ) (ports.HotkeyID, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+
+	if keyString == p.refused {
+		return 0, derrors.New(derrors.CodeHotkeyRegisterFailed, "the chord is taken")
+	}
 
 	if p.callbacks == nil {
 		p.callbacks = make(map[ports.HotkeyID]ports.HotkeyCallback)
