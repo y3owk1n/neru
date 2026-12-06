@@ -280,6 +280,104 @@ func stopCursorFollowing(sim *simHarness) {
 	})
 }
 
+// TestSimulation_GridReopenSendsNoMatchUpdateBeforeItsFrame covers opening the
+// grid again after a session with a key typed, from idle and straight from
+// another mode. The frame draws every cell. A match update sent before it
+// repaints the old grid first, and on Linux that is a second paint of the
+// whole overlay.
+func TestSimulation_GridReopenSendsNoMatchUpdateBeforeItsFrame(t *testing.T) {
+	tests := []struct {
+		name   string
+		hotkey string
+		mode   domain.Mode
+	}{
+		{name: "from idle"},
+		{name: "straight from hints", hotkey: hintsHotkey, mode: domain.ModeHints},
+		{
+			name:   "straight from recursive grid",
+			hotkey: recursiveGridHotkey,
+			mode:   domain.ModeRecursiveGrid,
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			sim := newSimHarness(t, simConfig(), threeButtons(t))
+
+			sim.pressHotkey(gridHotkey)
+			sim.waitMode(domain.ModeGrid)
+			sim.waitFor("grid drawn", func() bool { return sim.overlay.lastGrid() != nil })
+
+			label := sim.overlay.lastGrid().Cells()[0].Coordinate()
+			sim.press(strings.ToLower(string([]rune(label)[0])))
+			sim.waitFor("grid narrowed", func() bool {
+				prefix, narrowed := sim.overlay.lastMatchPrefix()
+
+				return narrowed && prefix != ""
+			})
+
+			sim.press("Escape")
+			sim.waitMode(domain.ModeIdle)
+
+			if testCase.hotkey != "" {
+				sim.pressHotkey(testCase.hotkey)
+				sim.waitMode(testCase.mode)
+			}
+
+			updatesBefore := sim.overlay.matchUpdateCount()
+			drawsBefore := sim.overlay.gridDrawCount()
+
+			sim.pressHotkey(gridHotkey)
+			sim.waitMode(domain.ModeGrid)
+			sim.waitFor(
+				"grid drawn again",
+				func() bool { return sim.overlay.gridDrawCount() > drawsBefore },
+			)
+
+			if got := sim.overlay.matchUpdateCount(); got != updatesBefore {
+				t.Errorf("match updates = %d after reopening, want %d: the reopen repainted the "+
+					"grid before its frame", got, updatesBefore)
+			}
+		})
+	}
+}
+
+// TestSimulation_GridRefreshClearsTheNarrowing covers opening the grid again
+// while it is open with a key typed. A refresh keeps the overlay up and does
+// not clear it. Unless the refresh drops the narrowing, hide_unmatched keeps
+// hiding every cell the typed prefix ruled out.
+func TestSimulation_GridRefreshClearsTheNarrowing(t *testing.T) {
+	sim := newSimHarness(t, simConfig(), nil)
+
+	sim.pressHotkey(gridHotkey)
+	sim.waitMode(domain.ModeGrid)
+	sim.waitFor("grid drawn", func() bool { return sim.overlay.lastGrid() != nil })
+
+	label := sim.overlay.lastGrid().Cells()[0].Coordinate()
+	sim.press(strings.ToLower(string([]rune(label)[0])))
+	sim.waitFor("unmatched cells hidden", func() bool {
+		hidden, asked := sim.overlay.lastHideUnmatched()
+
+		return asked && hidden
+	})
+
+	drawsBefore := sim.overlay.gridDrawCount()
+
+	sim.pressHotkey(gridHotkey)
+	sim.waitFor(
+		"grid drawn again",
+		func() bool { return sim.overlay.gridDrawCount() > drawsBefore },
+	)
+
+	if hidden, _ := sim.overlay.lastHideUnmatched(); hidden {
+		t.Error("unmatched cells still asked to hide after the refresh")
+	}
+
+	if prefix, _ := sim.overlay.lastMatchPrefix(); prefix != "" {
+		t.Errorf("match prefix = %q after the refresh, want it cleared", prefix)
+	}
+}
+
 // TestSimulation_GridSelectionUpdatesTheSurfaceOnce is the other half of what
 // ADR 0003 promises, and what #1492 was. The keystroke that picks a cell opens
 // the subgrid *and* moves the selection, and where both are painted onto one
