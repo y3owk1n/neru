@@ -40,25 +40,16 @@ func (c *Config) HotkeysForModeAndApp(
 		return base
 	}
 
-	var appConfig *AppConfig
-	switch modeName {
-	case ModeNameHints:
-		appConfig = c.Hints.AppConfigForBundleID(bundleID)
-	case ModeNameGrid:
-		appConfig = c.Grid.AppConfigForBundleID(bundleID)
-	case ModeNameRecursiveGrid:
-		appConfig = c.RecursiveGrid.AppConfigForBundleID(bundleID)
-	case ModeNameBisect:
-		appConfig = c.Bisect.AppConfigForBundleID(bundleID)
-	case ModeNameScroll:
-		appConfig = c.Scroll.AppConfigForBundleID(bundleID)
-	case ModeNameVim:
-		appConfig = c.Vim.AppConfigForBundleID(bundleID)
-	case ModeNameMonitorSelect:
-		return base
-	default:
-		appConfig = c.Modes[modeName].AppConfigForBundleID(bundleID)
+	appConfigs := c.Modes[modeName].AppConfigs
+	if section, builtIn := c.modeSection(modeName); builtIn {
+		if section.AppConfigs == nil {
+			return base
+		}
+
+		appConfigs = *section.AppConfigs
 	}
+
+	appConfig := appConfigForBundleID(appConfigs, bundleID)
 
 	if appConfig == nil || len(appConfig.Hotkeys) == 0 {
 		return base
@@ -112,38 +103,31 @@ func (c *Config) GlobalHotkeysForApp(bundleID string) map[string][]string {
 		return base
 	}
 
-	lowerBundleID := strings.ToLower(strings.TrimSpace(bundleID))
-	for idx := range c.AppConfigs {
-		if strings.ToLower(strings.TrimSpace(c.AppConfigs[idx].BundleID)) == lowerBundleID {
-			appConfig := &c.AppConfigs[idx]
-			if len(appConfig.Hotkeys) == 0 {
-				return base
-			}
-
-			merged := make(map[string][]string, len(base))
-			for key, actions := range base {
-				copied := make([]string, len(actions))
-				copy(copied, actions)
-				merged[key] = copied
-			}
-
-			for key, sosa := range appConfig.Hotkeys {
-				canonicalKey := FindNormalizedMapKey(merged, key, c.General.PrimaryModifier)
-				if len(sosa) == 1 && sosa[0] == DisabledSentinel {
-					delete(merged, canonicalKey)
-
-					continue
-				}
-
-				delete(merged, canonicalKey)
-				merged[key] = []string(sosa)
-			}
-
-			return merged
-		}
+	appConfig := appConfigForBundleID(c.AppConfigs, bundleID)
+	if appConfig == nil || len(appConfig.Hotkeys) == 0 {
+		return base
 	}
 
-	return base
+	merged := make(map[string][]string, len(base))
+	for key, actions := range base {
+		copied := make([]string, len(actions))
+		copy(copied, actions)
+		merged[key] = copied
+	}
+
+	for key, sosa := range appConfig.Hotkeys {
+		canonicalKey := FindNormalizedMapKey(merged, key, c.General.PrimaryModifier)
+		if len(sosa) == 1 && sosa[0] == DisabledSentinel {
+			delete(merged, canonicalKey)
+
+			continue
+		}
+
+		delete(merged, canonicalKey)
+		merged[key] = []string(sosa)
+	}
+
+	return merged
 }
 
 // HasGlobalAppHotkeyOverrides reports whether any [[app_configs]] entry
@@ -151,62 +135,32 @@ func (c *Config) GlobalHotkeysForApp(bundleID string) map[string][]string {
 // operations (e.g. accessibility API calls) when no per-app hotkey overrides
 // are configured.
 func (c *Config) HasGlobalAppHotkeyOverrides() bool {
-	for idx := range c.AppConfigs {
-		if len(c.AppConfigs[idx].Hotkeys) > 0 {
-			return true
-		}
-	}
-
-	return false
+	return hasAppHotkeyOverrides(c.AppConfigs)
 }
 
 // HasAppHotkeyOverrides reports whether any [[hints.app_configs]] entry has a
 // non-empty Hotkeys map. Callers can use this to skip expensive operations
 // (e.g. accessibility API calls) when no per-app hotkey overrides are configured.
 func (c *HintsConfig) HasAppHotkeyOverrides() bool {
-	for idx := range c.AppConfigs {
-		if len(c.AppConfigs[idx].Hotkeys) > 0 {
-			return true
-		}
-	}
-
-	return false
+	return hasAppHotkeyOverrides(c.AppConfigs)
 }
 
 // HasAppHotkeyOverrides reports whether any [[grid.app_configs]] entry has a
 // non-empty Hotkeys map.
 func (c *GridConfig) HasAppHotkeyOverrides() bool {
-	for idx := range c.AppConfigs {
-		if len(c.AppConfigs[idx].Hotkeys) > 0 {
-			return true
-		}
-	}
-
-	return false
+	return hasAppHotkeyOverrides(c.AppConfigs)
 }
 
 // HasAppHotkeyOverrides reports whether any [[recursive_grid.app_configs]] entry has a
 // non-empty Hotkeys map.
 func (c *RecursiveGridConfig) HasAppHotkeyOverrides() bool {
-	for idx := range c.AppConfigs {
-		if len(c.AppConfigs[idx].Hotkeys) > 0 {
-			return true
-		}
-	}
-
-	return false
+	return hasAppHotkeyOverrides(c.AppConfigs)
 }
 
 // HasAppHotkeyOverrides reports whether any [[scroll.app_configs]] entry has a
 // non-empty Hotkeys map.
 func (c *ScrollConfig) HasAppHotkeyOverrides() bool {
-	for idx := range c.AppConfigs {
-		if len(c.AppConfigs[idx].Hotkeys) > 0 {
-			return true
-		}
-	}
-
-	return false
+	return hasAppHotkeyOverrides(c.AppConfigs)
 }
 
 // CustomModeIndicators returns the indicator label of every declared mode, by
@@ -229,68 +183,32 @@ func (c *Config) CustomModeIndicators() map[string]string {
 // what the mode binds, which is what lets the keymap settle without asking
 // the platform which app is focused.
 func (m CustomModeConfig) HasAppHotkeyOverrides() bool {
-	for idx := range m.AppConfigs {
-		if len(m.AppConfigs[idx].Hotkeys) > 0 {
-			return true
-		}
-	}
-
-	return false
+	return hasAppHotkeyOverrides(m.AppConfigs)
 }
 
 // AppConfigForBundleID returns the matching app config of a declared mode for
 // the given bundle ID, nil when none matches. Bundle ID matching is
 // case-insensitive after trimming whitespace, as it is for every mode.
 func (m CustomModeConfig) AppConfigForBundleID(bundleID string) *AppConfig {
-	lowerBundleID := strings.ToLower(strings.TrimSpace(bundleID))
-
-	for idx := range m.AppConfigs {
-		if strings.ToLower(strings.TrimSpace(m.AppConfigs[idx].BundleID)) == lowerBundleID {
-			return &m.AppConfigs[idx]
-		}
-	}
-
-	return nil
+	return appConfigForBundleID(m.AppConfigs, bundleID)
 }
 
 // AppConfigForBundleID returns the matching hints app config for the given bundle ID.
 // Bundle ID matching is case-insensitive (after trimming whitespace).
 func (c *HintsConfig) AppConfigForBundleID(bundleID string) *AppConfig {
-	lowerBundleID := strings.ToLower(strings.TrimSpace(bundleID))
-
-	for idx := range c.AppConfigs {
-		if strings.ToLower(strings.TrimSpace(c.AppConfigs[idx].BundleID)) == lowerBundleID {
-			return &c.AppConfigs[idx]
-		}
-	}
-
-	return nil
+	return appConfigForBundleID(c.AppConfigs, bundleID)
 }
 
 // AppConfigForBundleID returns the matching grid app config for the given bundle ID.
 // Bundle ID matching is case-insensitive (after trimming whitespace).
 func (c *GridConfig) AppConfigForBundleID(bundleID string) *AppConfig {
-	lowerBundleID := strings.ToLower(strings.TrimSpace(bundleID))
-
-	for idx := range c.AppConfigs {
-		if strings.ToLower(strings.TrimSpace(c.AppConfigs[idx].BundleID)) == lowerBundleID {
-			return &c.AppConfigs[idx]
-		}
-	}
-
-	return nil
+	return appConfigForBundleID(c.AppConfigs, bundleID)
 }
 
 // HasAppHotkeyOverrides reports whether any [[bisect.app_configs]] entry has a
 // non-empty Hotkeys map.
 func (c *BisectConfig) HasAppHotkeyOverrides() bool {
-	for idx := range c.AppConfigs {
-		if len(c.AppConfigs[idx].Hotkeys) > 0 {
-			return true
-		}
-	}
-
-	return false
+	return hasAppHotkeyOverrides(c.AppConfigs)
 }
 
 // HasAppCaptureScopeOverrides reports whether any [[bisect.app_configs]]
@@ -357,55 +275,25 @@ func captureScopeForApp(appConfig *AppConfig, sectionScope string) string {
 // AppConfigForBundleID returns the matching bisect app config for the given
 // bundle ID. Bundle ID matching is case-insensitive (after trimming whitespace).
 func (c *BisectConfig) AppConfigForBundleID(bundleID string) *AppConfig {
-	lowerBundleID := strings.ToLower(strings.TrimSpace(bundleID))
-
-	for idx := range c.AppConfigs {
-		if strings.ToLower(strings.TrimSpace(c.AppConfigs[idx].BundleID)) == lowerBundleID {
-			return &c.AppConfigs[idx]
-		}
-	}
-
-	return nil
+	return appConfigForBundleID(c.AppConfigs, bundleID)
 }
 
 // AppConfigForBundleID returns the matching recursive grid app config for the given bundle ID.
 // Bundle ID matching is case-insensitive (after trimming whitespace).
 func (c *RecursiveGridConfig) AppConfigForBundleID(bundleID string) *AppConfig {
-	lowerBundleID := strings.ToLower(strings.TrimSpace(bundleID))
-
-	for idx := range c.AppConfigs {
-		if strings.ToLower(strings.TrimSpace(c.AppConfigs[idx].BundleID)) == lowerBundleID {
-			return &c.AppConfigs[idx]
-		}
-	}
-
-	return nil
+	return appConfigForBundleID(c.AppConfigs, bundleID)
 }
 
 // AppConfigForBundleID returns the matching scroll app config for the given bundle ID.
 // Bundle ID matching is case-insensitive (after trimming whitespace).
 func (c *ScrollConfig) AppConfigForBundleID(bundleID string) *AppConfig {
-	lowerBundleID := strings.ToLower(strings.TrimSpace(bundleID))
-
-	for idx := range c.AppConfigs {
-		if strings.ToLower(strings.TrimSpace(c.AppConfigs[idx].BundleID)) == lowerBundleID {
-			return &c.AppConfigs[idx]
-		}
-	}
-
-	return nil
+	return appConfigForBundleID(c.AppConfigs, bundleID)
 }
 
 // HasAppHotkeyOverrides reports whether any [[vim.app_configs]] entry binds a
 // hotkey.
 func (c *VimConfig) HasAppHotkeyOverrides() bool {
-	for idx := range c.AppConfigs {
-		if len(c.AppConfigs[idx].Hotkeys) > 0 {
-			return true
-		}
-	}
-
-	return false
+	return hasAppHotkeyOverrides(c.AppConfigs)
 }
 
 // HasAppCaptureScopeOverrides reports whether any [[vim.app_configs]] entry
@@ -424,13 +312,5 @@ func (c *VimConfig) CaptureScopeForApp(bundleID string) string {
 // AppConfigForBundleID returns the matching vim app config for the given
 // bundle ID.
 func (c *VimConfig) AppConfigForBundleID(bundleID string) *AppConfig {
-	lowerBundleID := strings.ToLower(strings.TrimSpace(bundleID))
-
-	for idx := range c.AppConfigs {
-		if strings.ToLower(strings.TrimSpace(c.AppConfigs[idx].BundleID)) == lowerBundleID {
-			return &c.AppConfigs[idx]
-		}
-	}
-
-	return nil
+	return appConfigForBundleID(c.AppConfigs, bundleID)
 }
