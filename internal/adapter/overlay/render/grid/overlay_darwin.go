@@ -282,11 +282,6 @@ func (o *Overlay) Destroy() {
 	}
 }
 
-// ReplaceWindow atomically replaces the underlying overlay window on the main thread.
-func (o *Overlay) ReplaceWindow() {
-	C.NeruReplaceOverlayWindow(&o.window)
-}
-
 // ResizeToMainScreen resizes the overlay window to the current main screen.
 func (o *Overlay) ResizeToMainScreen() {
 	C.NeruResizeOverlayToMainScreen(o.window)

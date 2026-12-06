@@ -101,7 +101,7 @@ func (o *Overlay) Clear() {
 // ResizeToActiveScreen makes the next draw go through, because a display change
 // can move the same Quartz point to a different Cocoa frame.
 // The sticky indicator uses a small window positioned dynamically by Draw via
-// NeruPositionAndSizeOverlayToFitHint, so full-screen resizing is unnecessary and
+// NeruShowHintIndicator, so full-screen resizing is unnecessary and
 // would defeat the small-window memory optimization.
 func (o *Overlay) ResizeToActiveScreen() {
 	o.memo.Invalidate()
@@ -200,36 +200,15 @@ func (o *Overlay) Draw(xCoordinate, yCoordinate int, symbols string) {
 		forceFlush:       1, // Indicator must flush synchronously to avoid first-show empty-badge flash
 	}
 
-	// Position the small window centered on the indicator's absolute position.
-	// We calculate the hint size dynamically and size/position the window accordingly,
-	// returning the calculated width and height.
-	indicatorAbsX := xCoordinate + xOffset
-	indicatorAbsY := yCoordinate + yOffset
-	var windowWidth, windowHeight C.double
-	C.NeruPositionAndSizeOverlayToFitHint(
+	// Must not wait on the main queue. A mode exit waits for this draw while
+	// holding the mode handler's lock.
+	C.NeruShowHintIndicator(
 		o.window,
-		C.double(indicatorAbsX),
-		C.double(indicatorAbsY),
+		C.double(xCoordinate+xOffset),
+		C.double(yCoordinate+yOffset),
 		label,
 		style,
-		&windowWidth,
-		&windowHeight,
 	)
-
-	hint := C.HintData{
-		label: label,
-		position: C.CGPoint{
-			x: C.double(windowWidth / 2),  //nolint:mnd
-			y: C.double(windowHeight / 2), //nolint:mnd
-		},
-		size: C.CGSize{
-			width:  windowWidth,
-			height: windowHeight,
-		},
-		matchedPrefixLength: 0,
-	}
-
-	C.NeruDrawHints(o.window, &hint, 1, style)
 
 	o.memo.EndDraw(draw, epoch)
 }
