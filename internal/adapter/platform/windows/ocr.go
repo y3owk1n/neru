@@ -538,10 +538,17 @@ func WideOCRReady() (bool, error) {
 // the runtime is up and an OCR language pack is installed for one of the
 // account's languages. A caller that asks is also warming the engine. The
 // handle is kept for the process, and a later recognition finds it made.
-func OCRHealth() error {
+//
+// Hints and vim call this before every read, under the mode handler's lock.
+// Once the engine is made it answers without queuing behind a read on the
+// worker. Before that, the wait for the worker ends with ctx.
+func OCRHealth(ctx context.Context) error {
 	bridge := profileOCR.start()
+	if bridge.made.Load() {
+		return nil
+	}
 
-	return bridge.do(context.Background(), bridge.ensureEngine)
+	return bridge.do(ctx, bridge.ensureEngine)
 }
 
 // RecognizeText reads the text in img and returns each run with its box, in

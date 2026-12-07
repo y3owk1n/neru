@@ -25,7 +25,7 @@ import (
 // one piece per character, in reading order, with cells that never overlap
 // and all fall inside the word's own box.
 func TestLinesFromWords_ReadsALineACharacterAtATime(t *testing.T) {
-	err := platformwindows.OCRHealth()
+	err := platformwindows.OCRHealth(t.Context())
 	if err != nil {
 		t.Skipf("skipping: no OCR engine (%v)", err)
 	}

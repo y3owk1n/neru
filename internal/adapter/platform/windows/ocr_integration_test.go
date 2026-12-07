@@ -31,7 +31,7 @@ import (
 func requireEngine(t *testing.T) {
 	t.Helper()
 
-	err := OCRHealth()
+	err := OCRHealth(t.Context())
 	if err == nil {
 		return
 	}
