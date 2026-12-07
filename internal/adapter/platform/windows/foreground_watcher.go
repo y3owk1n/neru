@@ -30,7 +30,8 @@ var (
 	procUnhookWinEvent  = user32.NewProc("UnhookWinEvent")
 
 	// activeForegroundWatcher is the watcher foregroundEventProc dispatches to.
-	// Atomic because Stop reads it from the caller's goroutine.
+	// Atomic because each watcher sets and clears it on its own pump thread,
+	// and a new watcher can start before an old one's thread exits.
 	activeForegroundWatcher atomic.Pointer[ForegroundWatcher]
 
 	// foregroundEventProcPtr is allocated once per process. Callback slots are
