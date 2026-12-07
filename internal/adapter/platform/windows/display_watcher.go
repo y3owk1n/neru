@@ -32,7 +32,8 @@ const (
 
 var (
 	// activeDisplayWatcher is the watcher displayWndProc dispatches to.
-	// Atomic because Stop reads it from the caller's goroutine.
+	// Atomic because each watcher sets and clears it on its own pump thread,
+	// and a new watcher can start before an old one's thread exits.
 	activeDisplayWatcher atomic.Pointer[DisplayWatcher]
 
 	// displayWndProcPtr is allocated once per process. Callback slots are
