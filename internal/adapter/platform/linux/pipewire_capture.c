@@ -10,21 +10,20 @@
 #include <string.h>
 #include <unistd.h>
 
-// Largest frame dimension accepted from the compositor. Far above any real
-// display, and small enough that width * height * 4 cannot overflow.
+// Largest frame dimension accepted. Far above any display, and small enough
+// that width * height * 4 can't overflow.
 #define NERU_PIPEWIRE_MAX_DIMENSION 32768
 
-// Only reached for a non-positive budget, since the Go wrapper passes at least
-// 1 ms. Never zero, because a zero value disarms a PipeWire timer.
+// Used only for a non-positive budget, since Go passes at least 1 ms. Never
+// zero, which disarms a PipeWire timer.
 #define NERU_PIPEWIRE_FALLBACK_TIMEOUT_MS 2000
 
 #define NERU_PIPEWIRE_NSEC_PER_MSEC 1000000L
 #define NERU_PIPEWIRE_MSEC_PER_SEC 1000
 
-// How many values the format choice carries: the four layouts a portal
-// ScreenCast stream offers, plus the leading default copy a SPA enum choice
-// needs. xRGB/ARGB is not negotiated, because its green channel sits at
-// another offset and nothing sends it.
+// Values in the format choice: the four layouts a portal ScreenCast offers,
+// plus the leading default a SPA enum choice needs. xRGB/ARGB is left out,
+// since its green sits elsewhere and nothing sends it.
 #define NERU_PIPEWIRE_FORMAT_CHOICES 5
 
 typedef struct {
@@ -40,22 +39,20 @@ typedef struct {
 	const NeruPipewireRequest *request;
 	NeruCapture *out;
 
-	// status is what the capture will return, and finished says the loop has an
-	// answer. Both are written only from listener callbacks, which run on the
-	// loop's own thread.
+	// status is the capture's result, and finished means the loop has one.
+	// Written only from listener callbacks on the loop thread.
 	int status;
 	int finished;
 } NeruPipewireCtx;
 
-// pw_init is process-global and not concurrency-safe, so it runs once. There is
-// no pw_deinit, which would tear the library down under a running capture.
+// pw_init is process global and not concurrency safe, so it runs once. No
+// pw_deinit, which would tear the library down under a running capture.
 static pthread_once_t neru_pipewire_init_once = PTHREAD_ONCE_INIT;
 
 static void neru_pipewire_init(void) { pw_init(NULL, NULL); }
 
-// neru_pipewire_finish records an answer and stops the loop. The first answer
-// wins. A stream error arriving after a frame was already converted must not
-// turn a good capture into a failure.
+// Records an answer and stops the loop. First answer wins, so a stream error
+// after a converted frame doesn't fail a good capture.
 static void neru_pipewire_finish(NeruPipewireCtx *ctx, int status) {
 	if (ctx->finished) {
 		return;
@@ -67,9 +64,8 @@ static void neru_pipewire_finish(NeruPipewireCtx *ctx, int status) {
 	pw_main_loop_quit(ctx->loop);
 }
 
-// neru_pipewire_channel_offsets maps a negotiated SPA format onto the byte
-// offsets of red and blue inside each 4-byte pixel. Green is always at offset 1
-// for the formats accepted here, which is why it is not returned.
+// Maps a SPA format to the red and blue byte offsets in a 4 byte pixel. Green
+// is always at offset 1 for the accepted formats.
 static int neru_pipewire_channel_offsets(uint32_t format, int *red_offset, int *blue_offset) {
 	switch (format) {
 	case SPA_VIDEO_FORMAT_BGRx:
@@ -91,8 +87,8 @@ static int neru_pipewire_channel_offsets(uint32_t format, int *red_offset, int *
 	}
 }
 
-// neru_pipewire_scale maps one logical coordinate onto the physical grid,
-// rounding to nearest. Coordinates are monitor-local and never negative.
+// Maps a logical coordinate to the physical grid, rounding to nearest.
+// Coordinates are monitor local and never negative.
 static int64_t neru_pipewire_scale(int value, int physical, int logical) {
 	if (logical <= 0) {
 		return value;
@@ -101,14 +97,12 @@ static int64_t neru_pipewire_scale(int value, int physical, int logical) {
 	return ((int64_t)value * (int64_t)physical + (int64_t)logical / 2) / (int64_t)logical;
 }
 
-// neru_pipewire_crop turns the caller's logical rectangle into physical pixels
-// inside the frame.
+// Turns the caller's logical rectangle into physical pixels in the frame.
 //
-// A scaled output streams more pixels than its logical size, so the ratio is
-// the scale. Both edges are scaled and rounded, rather than origin and size, so
-// a rectangle ending on the monitor's edge ends on the frame's edge. Integer
-// arithmetic keeps the rounding exact. A crop that does not fit is refused
-// rather than clamped, since a clipped frame cannot say where its top-left is.
+// The physical to logical ratio is the scale. Both edges are scaled and
+// rounded, so a rectangle ending on the monitor edge ends on the frame edge.
+// Integer math keeps rounding exact. A crop that doesn't fit is refused, since
+// a clipped frame can't say where its top left is.
 static int neru_pipewire_crop(
     const NeruPipewireRequest *request, int frame_width, int frame_height, int *crop_x, int *crop_y, int *crop_width,
     int *crop_height) {
@@ -140,14 +134,13 @@ static int neru_pipewire_crop(
 	return NERU_CAPTURE_OK;
 }
 
-// neru_pipewire_convert copies the requested rectangle out of the mapped frame
-// as packed RGBA8888.
+// Copies the requested rectangle out of the mapped frame as packed RGBA8888.
 static int neru_pipewire_convert(NeruPipewireCtx *ctx, const struct spa_buffer *buffer) {
 	int frame_width = (int)ctx->format.size.width;
 	int frame_height = (int)ctx->format.size.height;
 
-	// Frame metadata comes from the compositor, so the dimensions are capped and
-	// every product is computed in 64 bits, so no size can wrap.
+	// Dimensions come from the compositor, so they're capped and products use
+	// 64 bits.
 	if (frame_width <= 0 || frame_height <= 0 || frame_width > NERU_PIPEWIRE_MAX_DIMENSION ||
 	    frame_height > NERU_PIPEWIRE_MAX_DIMENSION) {
 		return NERU_CAPTURE_ERR_FORMAT;
@@ -165,9 +158,8 @@ static int neru_pipewire_convert(NeruPipewireCtx *ctx, const struct spa_buffer *
 		return NERU_CAPTURE_ERR_FORMAT;
 	}
 
-	// The pixels start at chunk->offset, and offset and stride come from the
-	// compositor. Everything the loop touches must fit inside maxsize, checked
-	// in 64 bits so no product can wrap into a passing check.
+	// Offset and stride come from the compositor. Everything the loop touches
+	// must fit in maxsize, checked in 64 bits so no product wraps.
 	int64_t offset = (int64_t)buffer->datas[0].chunk->offset;
 	if (offset < 0) {
 		return NERU_CAPTURE_ERR_FORMAT;
@@ -246,9 +238,8 @@ static void neru_pipewire_on_param_changed(void *data, uint32_t id, const struct
 static void neru_pipewire_on_process(void *data) {
 	NeruPipewireCtx *ctx = (NeruPipewireCtx *)data;
 
-	// Enforced here, not only in neru_pipewire_finish. Converting a second frame
-	// would overwrite out->pixels and strand the first allocation unwiped, the
-	// one way screen content could survive in freed heap.
+	// Checked here too. A second frame would overwrite out->pixels and strand
+	// the first allocation unwiped in freed heap.
 	if (ctx->finished) {
 		return;
 	}
@@ -263,21 +254,20 @@ static void neru_pipewire_on_process(void *data) {
 	int status = NERU_CAPTURE_ERR_FAILED;
 
 	if (!ctx->have_format) {
-		// A frame before the format was parsed cannot be read. Wait for the next
-		// one rather than failing, since param_changed normally precedes process.
+		// A frame before the format was parsed can't be read. Wait for the next,
+		// since param_changed normally comes first.
 		pw_stream_queue_buffer(ctx->stream, pw_buf);
 
 		return;
 	}
 
 	if (buffer->n_datas == 0 || buffer->datas[0].data == NULL) {
-		// PW_STREAM_FLAG_MAP_BUFFERS maps MemFd and MemPtr buffers, and the
-		// negotiated dataType excludes everything else, so a null mapping means
-		// the compositor sent a buffer kind this backend cannot read.
+		// PW_STREAM_FLAG_MAP_BUFFERS maps MemFd and MemPtr, and the negotiated
+		// dataType allows nothing else, so a null mapping is a buffer kind we
+		// can't read.
 		status = NERU_CAPTURE_ERR_FORMAT;
 	} else if (buffer->datas[0].chunk == NULL || buffer->datas[0].chunk->size == 0) {
-		// An empty chunk is a frame the compositor had nothing new for, and the next
-		// one will carry pixels.
+		// Empty chunk, nothing new this frame. The next one has pixels.
 		pw_stream_queue_buffer(ctx->stream, pw_buf);
 
 		return;
@@ -297,8 +287,8 @@ static void neru_pipewire_on_state_changed(
 
 	NeruPipewireCtx *ctx = (NeruPipewireCtx *)data;
 
-	// A stream that errors or disconnects before a frame will never produce
-	// one, so answer now rather than wait out the budget.
+	// A stream that errors or disconnects before a frame never sends one, so
+	// answer now.
 	if (state == PW_STREAM_STATE_ERROR || state == PW_STREAM_STATE_UNCONNECTED) {
 		neru_pipewire_finish(ctx, NERU_CAPTURE_ERR_FAILED);
 	}
@@ -317,9 +307,8 @@ static void neru_pipewire_on_timeout(void *data, uint64_t expirations) {
 	neru_pipewire_finish((NeruPipewireCtx *)data, NERU_CAPTURE_ERR_TIMEOUT);
 }
 
-// neru_pipewire_arm_timeout puts the caller's budget on the loop, so a
-// compositor that accepts the stream and then sends nothing surfaces as a
-// timed-out capture instead of hanging the caller.
+// Puts the caller's budget on the loop, so a compositor that accepts the
+// stream and sends nothing times out and doesn't hang the caller.
 static struct spa_source *neru_pipewire_arm_timeout(NeruPipewireCtx *ctx, int timeout_ms) {
 	struct pw_loop *loop = pw_main_loop_get_loop(ctx->loop);
 
@@ -338,10 +327,9 @@ static struct spa_source *neru_pipewire_arm_timeout(NeruPipewireCtx *ctx, int ti
 	return timer;
 }
 
-// neru_pipewire_connect_stream asks for the node the portal named. The format
-// enumeration lists only the layouts the conversion handles, so others are
-// refused during negotiation. The buffer param restricts data to shared memory,
-// keeping out dmabuf, which would need a GPU context for one memcpy.
+// Asks for the node the portal named. The format enum lists only layouts the
+// conversion handles. The buffer param allows shared memory only, keeping out
+// dmabuf, which would need a GPU context for one memcpy.
 static int neru_pipewire_connect_stream(NeruPipewireCtx *ctx, unsigned int node_id) {
 	uint8_t builder_buffer[1024];
 	struct spa_pod_builder builder = SPA_POD_BUILDER_INIT(builder_buffer, sizeof(builder_buffer));
@@ -430,9 +418,8 @@ int neru_pipewire_capture(const NeruPipewireRequest *request, NeruCapture *out) 
 		return NERU_CAPTURE_ERR_ALLOC;
 	}
 
-	// From here the descriptor belongs to PipeWire, since
-	// pw_context_connect_fd closes it on disconnect and on its own failure, so
-	// no path below may close it.
+	// PipeWire owns the descriptor from here. pw_context_connect_fd closes it
+	// on disconnect and on failure, so nothing below may close it.
 	ctx.core = pw_context_connect_fd(ctx.context, request->fd, NULL, 0);
 	if (!ctx.core) {
 		neru_pipewire_teardown(&ctx);
@@ -473,7 +460,7 @@ int neru_pipewire_capture(const NeruPipewireRequest *request, NeruCapture *out) 
 	neru_pipewire_teardown(&ctx);
 
 	if (status != NERU_CAPTURE_OK) {
-		// A partially filled capture must never reach Go beside an error code.
+		// Never hand Go a partial capture beside an error code.
 		neru_capture_free(out);
 	}
 

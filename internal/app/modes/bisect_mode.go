@@ -8,8 +8,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/modecmd"
 )
 
-// Compile-time interface compliance checks: the core interface, then every
-// optional extension bisect mode opts into (extensions.go).
+// Mode, then the optional extensions bisect implements (extensions.go).
 var (
 	_ Mode                    = (*BisectMode)(nil)
 	_ bisector                = (*BisectMode)(nil)
@@ -40,18 +39,17 @@ func (m *BisectMode) Activate(activation modecmd.Activation) {
 	m.handler.startBisect(activation)
 }
 
-// HandleKey processes a key press within bisect mode. Every key the mode
-// answers is bound in its hotkey table, so a bare key does nothing here.
+// HandleKey does nothing. Bisect keys all live in its hotkey table.
 func (m *BisectMode) HandleKey(_ string) {}
 
-// RefreshForMonitorMove remaps the region onto the display the cursor landed
-// on and hands it over as a Frame there.
+// RefreshForMonitorMove remaps the region onto the display the cursor moved
+// to.
 func (m *BisectMode) RefreshForMonitorMove(_ context.Context, targetBounds image.Rectangle) {
 	m.handler.refreshBisectForMonitorMove(targetBounds)
 }
 
-// RefreshForThemeChange draws the region again so it picks up the colors the
-// overlay just re-resolved. A mode with no session has nothing to draw.
+// RefreshForThemeChange redraws the region in the new colors. Returns false
+// with no session.
 func (m *BisectMode) RefreshForThemeChange() bool {
 	if m.handler.bisect == nil || m.handler.bisect.Region == nil {
 		return false
@@ -62,9 +60,8 @@ func (m *BisectMode) RefreshForThemeChange() bool {
 	return true
 }
 
-// RefreshForScreenChange remaps the region onto the display as it now is and
-// hands it over as a transition onto that display. Bisect switched off in
-// configuration leaves the overlay for the caller to resize.
+// RefreshForScreenChange remaps the region onto the changed display. With
+// bisect disabled it returns false and the caller resizes the overlay.
 func (m *BisectMode) RefreshForScreenChange(_ context.Context) bool {
 	if m.handler.config == nil || !m.handler.config.Bisect.Enabled || m.handler.bisect == nil {
 		return false
@@ -80,8 +77,8 @@ func (m *BisectMode) Exit() {
 	m.handler.cleanupBisectMode()
 }
 
-// Bisect keeps the half or quadrant cut names, count times over as one
-// press, and moves the cursor to the center of what is left.
+// Bisect applies cut count times as one press and moves the cursor to the
+// remaining center.
 func (m *BisectMode) Bisect(cut bisect.Cut, count int) {
 	m.handler.bisectCut(cut, count)
 }
@@ -96,8 +93,7 @@ func (m *BisectMode) ResetInput() {
 	m.handler.settleBisect("Failed to move cursor after bisect reset")
 }
 
-// Backspace takes the last cut back. Nothing to take back leaves the region,
-// and the cursor, where they are.
+// Backspace undoes the last cut, if any.
 func (m *BisectMode) Backspace() {
 	if m.handler.bisect == nil || m.handler.bisect.Region == nil ||
 		!m.handler.bisect.Region.Backtrack() {
@@ -116,8 +112,8 @@ func (m *BisectMode) SelectionWrites() uint64 {
 	return m.handler.bisect.Context.SelectionWrites()
 }
 
-// SelectionRegion reports the region the cuts have left. Before the first cut
-// it is the whole area the session started from, which narrows nothing.
+// SelectionRegion reports the region the cuts left. False before the first
+// cut.
 func (m *BisectMode) SelectionRegion() (image.Rectangle, bool) {
 	if m.handler.bisect == nil || m.handler.bisect.Region == nil ||
 		m.handler.bisect.Region.Depth() == 0 {
@@ -136,8 +132,8 @@ func (m *BisectMode) SelectionPoint() (image.Point, bool) {
 	return m.handler.bisect.Context.SelectionPoint()
 }
 
-// ClearSelectionPoint forgets the selected center and takes the virtual
-// pointer that stood on it off the screen.
+// ClearSelectionPoint forgets the selected center and hides the virtual
+// pointer.
 func (m *BisectMode) ClearSelectionPoint() bool {
 	if m.handler.bisect == nil || m.handler.bisect.Context == nil {
 		return false
@@ -160,8 +156,8 @@ func (m *BisectMode) PlaceSelectionPoint(point image.Point) {
 	m.handler.refreshBisectVirtualPointer()
 }
 
-// SelectionAnchor anchors to the region center whenever the real cursor is
-// not following the selection itself.
+// SelectionAnchor returns the region center when the real cursor isn't
+// following the selection.
 func (m *BisectMode) SelectionAnchor() (image.Point, bool) {
 	if m.handler.bisect == nil || m.handler.bisect.Context == nil ||
 		m.handler.bisect.Context.CursorFollowSelection() {
@@ -171,8 +167,8 @@ func (m *BisectMode) SelectionAnchor() (image.Point, bool) {
 	return m.handler.bisect.Context.SelectionPoint()
 }
 
-// CursorFollowSelection reports whether the real cursor rides along with the
-// region's center.
+// CursorFollowSelection reports whether the real cursor follows the region's
+// center.
 func (m *BisectMode) CursorFollowSelection() (bool, bool) {
 	if m.handler.bisect == nil || m.handler.bisect.Context == nil {
 		return false, false
@@ -181,9 +177,9 @@ func (m *BisectMode) CursorFollowSelection() (bool, bool) {
 	return m.handler.bisect.Context.CursorFollowSelection(), true
 }
 
-// ApplyCursorFollowSelection sets or toggles the preference and then settles
-// what the change owes. The virtual pointer stands in only while the cursor
-// is held back, and turning following on puts the cursor on the center.
+// ApplyCursorFollowSelection sets or toggles the preference. The virtual
+// pointer shows only while the cursor stays put, and turning following on
+// moves the cursor to the center.
 func (m *BisectMode) ApplyCursorFollowSelection(desired *bool) (bool, bool) {
 	if m.handler.bisect == nil || m.handler.bisect.Context == nil {
 		return false, false

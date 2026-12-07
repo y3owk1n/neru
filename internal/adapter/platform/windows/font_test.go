@@ -10,8 +10,8 @@ const (
 )
 
 func TestWinFontResolver_GenericAliases(t *testing.T) {
-	// Which spellings count as generic is pinned by the shared parser
-	// (platform/fontgeneric). This pins what each generic means on Windows.
+	// platform/fontgeneric decides which spellings are generic. These are what
+	// each means on Windows.
 	cases := map[string]string{
 		"":           defaultWindowsSans,
 		"sans":       defaultWindowsSans,
@@ -31,9 +31,9 @@ func TestWinFontResolver_GenericAliases(t *testing.T) {
 	}
 }
 
-func TestWinFontResolver_InstalledFamilyResolvesToItself(t *testing.T) {
-	// A family GDI has resolves to the name as written, surrounding whitespace
-	// removed and case kept. Arial and Courier New ship with every Windows.
+func TestWinFontResolver_InstalledFamily(t *testing.T) {
+	// A family GDI has resolves to the trimmed name, case kept. Arial and
+	// Courier New ship with every Windows.
 	cases := map[string]string{
 		arial:         arial,
 		arialUpper:    arialUpper,
@@ -50,9 +50,9 @@ func TestWinFontResolver_InstalledFamilyResolvesToItself(t *testing.T) {
 	}
 }
 
-func TestWinFontResolver_MissingFamilyFallsBackToSans(t *testing.T) {
-	// A family GDI does not have lands on the sans baseline whatever face the
-	// name suggests, the rule docs/reference/configuration.md (Fonts) states.
+func TestWinFontResolver_MissingFamily(t *testing.T) {
+	// A family GDI doesn't have falls back to sans, per
+	// docs/reference/configuration.md (Fonts).
 	cases := []string{
 		"Neru Test Font That Does Not Exist",
 		"Neru Missing Serif",
@@ -68,9 +68,9 @@ func TestWinFontResolver_MissingFamilyFallsBackToSans(t *testing.T) {
 	}
 }
 
-func TestWinFontResolver_AnswersEachSpellingFromItsOwnName(t *testing.T) {
-	// Caching must not rewrite a caller's spelling. The shared rule is pinned
-	// on every CI leg in platform/fontcache, and this pins that Windows uses it.
+func TestWinFontResolver_KeepsSpelling(t *testing.T) {
+	// Caching must keep the caller's spelling. platform/fontcache has the
+	// shared rule. This tests that Windows uses it.
 	fontResolver := NewFontResolver()
 	if got := fontResolver.Resolve(arial); got != arial {
 		t.Fatalf("Resolve(%q) = %q, want %q", arial, got, arial)

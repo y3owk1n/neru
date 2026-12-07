@@ -38,8 +38,8 @@ type SystrayComponent interface {
 	OnReady()
 	OnExit()
 	Close()
-	// ConfigChanged tells the menu that a new configuration was applied, so it
-	// can update the mode items. It never blocks.
+	// ConfigChanged tells the menu a new config was applied so it can update
+	// the mode items. Never blocks.
 	ConfigChanged()
 }
 
@@ -47,16 +47,15 @@ type SystrayComponent interface {
 type App struct {
 	ctx    context.Context //nolint:containedctx // Root context for all App operations
 	cancel context.CancelFunc
-	// linesHelper is the hidden command the vision adapter reads text lines
-	// accurately with, in a process of its own.
+	// linesHelper is the hidden command the vision adapter runs as a separate
+	// process to read text lines.
 	linesHelper string
 	config      *config.Config
-	// writtenConfig is config before the loader settled its derived values,
-	// handed to the config service so a later `neru config set` derives from
-	// what the user wrote rather than from what was derived for them.
+	// writtenConfig is config before derived values were filled in, so a later
+	// `neru config set` derives from what the user wrote.
 	writtenConfig *config.Config
-	// configWarnings are what the launch-time load found wrong but loadable,
-	// logged once the logger exists (WithConfigWarnings).
+	// configWarnings are warnings from the launch load, logged once the logger
+	// exists (WithConfigWarnings).
 	configWarnings []string
 	ConfigPath     string
 	logger         *zap.Logger
@@ -68,21 +67,17 @@ type App struct {
 
 	appState    *state.AppState
 	cursorState *state.CursorState
-	// events carries every lifecycle event the daemon raises (Events).
+	// events is the bus for the daemon's lifecycle events.
 	events *event.Bus
-	// hookRunner runs the [hooks] steps for those events (hooks.go).
+	// hookRunner runs the [hooks] steps for those events.
 	hookRunner *hookRunner
 
 	// Core services
 	//
-	// overlayManager is the backend the composition root built the port over.
-	// Only the composition root names it, with construction in phase 1, the port
-	// in phase 3 and its render components in phase 4. Everything the running
-	// app says to the overlay goes through overlayPort instead.
+	// overlayManager is the backend behind overlayPort. Only startup touches
+	// it. Everything else goes through overlayPort.
 	overlayManager OverlayManager
-	// overlayPort is the one contract the app has with the overlay: frames for
-	// transitions, calls for updates, and the configuration and theme changes
-	// the overlay resolves its own Styles from (ADR 0003).
+	// overlayPort is the app's only contract with the overlay. See ADR 0003.
 	overlayPort   ports.OverlayPort
 	hotkeyManager HotkeyService
 	hotkeys       *keybinding.Binder
@@ -96,13 +91,11 @@ type App struct {
 
 	modes *modes.Handler
 
-	// sequenceExecutor runs action sequences. It is built during initialization
-	// from the App's own components. See newSequenceExecutor.
+	// sequenceExecutor runs action sequences. See newSequenceExecutor.
 	sequenceExecutor *sequence.Executor
 
-	// axClient is stored so it can be closed during Cleanup.
-	// On Linux this resets AT-SPI accessibility status and releases the
-	// D-Bus connection. On other platforms it is a no-op.
+	// axClient is closed in Cleanup. On Linux that resets AT-SPI status and
+	// drops the D-Bus connection. Elsewhere it's a no-op.
 	axClient io.Closer
 
 	// Control channels
@@ -110,24 +103,22 @@ type App struct {
 	stopOnce    sync.Once
 	cleanupOnce sync.Once
 
-	// configMu serializes access to config-dependent component state between
-	// concurrent writers (theme change observer, IPC config reload, systray reload).
+	// configMu protects config-dependent component state from concurrent
+	// writers (theme observer, IPC reload, systray reload).
 	configMu sync.RWMutex
 
-	// configApplyMu is held by `config set` and reload from reading the new
-	// config until every reader has it. Two commands arriving together then
-	// apply one after the other, and the later one wins. They take it after
-	// the active mode has exited, since an on-exit step may itself change the
-	// config.
+	// configApplyMu serializes `config set` and reload from read to apply, so
+	// the later one wins. Taken after the active mode exits, since an on-exit
+	// step may change the config.
 	configApplyMu sync.Mutex
 
-	// enabledMu orders a pause or resume with its effects on the mode handler
-	// and the hotkey binder, so a stop racing a start cannot exit a mode the
-	// start allowed. It is taken before modes.Handler's lock and never under it.
+	// enabledMu serializes pause and resume with their effects on the mode
+	// handler and hotkey binder. Take it before modes.Handler's lock, never
+	// under it.
 	enabledMu sync.Mutex
 
-	// primingMu guards primingCancel, which stops the accessibility priming
-	// the last application activation started.
+	// primingMu protects primingCancel, which stops the accessibility priming
+	// started by the last app activation.
 	primingMu     sync.Mutex
 	primingCancel context.CancelFunc
 
@@ -136,7 +127,7 @@ type App struct {
 	gridService   *services.GridService
 	actionService *services.ActionService
 	scrollService *services.ScrollService
-	// indicators owns one service per indicator: mode, sticky modifiers,
+	// indicators holds one service each for mode, sticky modifiers and
 	// virtual pointer.
 	indicators    indicatorServices
 	configService *loader.Service
@@ -153,18 +144,15 @@ type App struct {
 	gcCancel         context.CancelFunc
 	gcAggressiveMode bool
 
-	// Per-instance observer teardown and hooks, assigned by the platform
-	// setup functions and consumed by the shared entry points in
-	// observers.go. Closures keep platform types off this struct.
-	//
-	// observerMu guards the two. Run assigns them after the IPC server is
-	// already accepting commands.
+	// Observer teardown funcs, set by platform setup and used by observers.go.
+	// Closures keep platform types off this struct. observerMu protects them
+	// because Run sets them after IPC is already serving.
 	observerMu        sync.Mutex
 	themeObserverStop func()
 	sleepObserverStop func()
 
-	// livenessDone closes when the liveness watcher has returned, and liveness
-	// is what its last check found.
+	// livenessDone closes when the liveness watcher returns. liveness is its
+	// last result.
 	livenessDone chan struct{}
 	livenessMu   sync.Mutex
 	liveness     livenessState

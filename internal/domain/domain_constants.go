@@ -25,10 +25,8 @@ const (
 	ModeBisect
 	// ModeMonitorSelect is the interactive monitor selection mode.
 	ModeMonitorSelect
-	// ModeCustom is a mode the user declared in [modes.<name>]. It has no
-	// logic of its own, only a keymap and an indicator label, and the declared
-	// name says which. One value serves every declared mode, so the switches
-	// that name a mode gain one arm rather than one per declaration.
+	// ModeCustom is any mode the user declared in [modes.<name>], a keymap and
+	// an indicator label. The declared name says which one.
 	ModeCustom
 	// ModeVim moves a cursor over the text read off the screen with vim's
 	// motions, search and operators.
@@ -37,10 +35,8 @@ const (
 
 // IPC Commands.
 //
-// CommandMacro deliberately spells the same word as config.MacroCommand, which
-// names the step keyword inside a binding. A macro is invoked the same way
-// wherever it is written, so the two must not drift apart. They are separate
-// constants only because the domain package cannot import config.
+// CommandMacro must match config.MacroCommand, the binding step keyword. It's
+// a separate constant because domain can't import config.
 const (
 	CommandPing                        = "ping"
 	CommandStart                       = "start"
@@ -88,21 +84,16 @@ const (
 	UnknownMode   = "unknown"
 )
 
-// The values a mode command's options accept.
-//
-// They live here rather than beside the configuration fields or the mode that
-// reads them because a mode command reaches the daemon from the CLI, a hotkey
-// binding, and a direct IPC caller, and all three have to agree on the
-// vocabulary. Config validates bindings, so the module that parses a mode
-// command cannot import config. Putting the values beneath both lets every
-// reader name the same constant.
+// The values a mode command's options accept. They live here so the CLI,
+// bindings, IPC and config all share them, since the mode command parser
+// can't import config.
 
 // Element detection strategies, the values hints.strategy accepts.
 const (
 	// StrategyAXTree walks the accessibility tree. This is the default.
 	StrategyAXTree = "axtree"
 
-	// StrategyVision detects elements from the screen image instead.
+	// StrategyVision detects elements from the screen image.
 	StrategyVision = "vision"
 
 	// CaptureScopeWindow scans the focused window, or the whole screen when
@@ -138,12 +129,12 @@ const (
 
 // Hint label enumeration orders, the values hints.label_direction accepts.
 const (
-	// LabelDirectionReverse spreads labels across the alphabet by varying the
-	// first character so same-prefix labels never cluster together.
+	// LabelDirectionReverse varies the first character so labels sharing a
+	// prefix don't cluster.
 	LabelDirectionReverse = "reverse"
 
-	// LabelDirectionNormal uses the original prefix-avoidance algorithm that
-	// prefers shorter labels. This is the default.
+	// LabelDirectionNormal prefers shorter labels with no shared prefixes.
+	// This is the default.
 	LabelDirectionNormal = "normal"
 )
 

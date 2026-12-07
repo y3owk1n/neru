@@ -168,8 +168,7 @@ func validateRawHotkeyTable(
 		)
 	}
 
-	// Sorted, so the pair named in the message below is the same on every run
-	// rather than whichever two the map happened to yield first.
+	// Sorted so the error reports the same pair each run.
 	keys := slices.Sorted(maps.Keys(hotkeyMap))
 
 	seenRaw := make(map[string]string, len(hotkeyMap))
@@ -191,22 +190,21 @@ func validateRawHotkeyTable(
 	return nil
 }
 
-// AlertProvider is the interface for displaying native system alerts.
-// This is used to break the import cycle between config and ports.
+// AlertProvider shows native system alerts. It breaks the import cycle
+// between config and ports.
 type AlertProvider interface {
 	ShowAlert(ctx context.Context, title, message string) error
 }
 
-// safeSendConfig attempts to send a config without blocking.
-// Returns true if sent successfully, false if channel is full or closed.
+// safeSendConfig sends cfg without blocking. It returns false if the channel
+// is full or closed.
 func safeSendConfig(channel chan<- *config.Config, cfg *config.Config) bool {
 	sent := true
 	func() {
 		defer func() {
 			if r := recover(); r != nil {
-				// Channel was closed between copying watchers and sending.
-				// This is expected when a watcher's context is canceled
-				// concurrently with a Reload or Update.
+				// A watcher's context was canceled after the watchers were
+				// copied, so its channel closed. Expected.
 				sent = false
 			}
 		}()
@@ -214,7 +212,7 @@ func safeSendConfig(channel chan<- *config.Config, cfg *config.Config) bool {
 		select {
 		case channel <- cfg:
 		default:
-			// Channel is full
+			// Channel full.
 			sent = false
 		}
 	}()
@@ -222,38 +220,30 @@ func safeSendConfig(channel chan<- *config.Config, cfg *config.Config) bool {
 	return sent
 }
 
-// Service manages application configuration with thread-safe access and change notifications.
-// This replaces the global configuration pattern with dependency injection.
+// Service holds the running config with locked access and change
+// notifications.
 type Service struct {
 	config *config.Config
-	// written is config before any derived value was settled. See
-	// [config.LoadResult.Written]. It moves under the same lock and in the same
-	// call as config, because a running configuration paired with a stale
-	// written one would have `neru config set` deriving from values nobody
-	// wrote. Nil until a load or a WithWritten supplies one. Written() says
-	// what that falls back to.
+	// written is config before derivation (see [config.LoadResult.Written]).
+	// It changes with config under mu, so `neru config set` never derives from
+	// a stale copy. Nil until a load or WithWritten sets it.
 	written       *config.Config
 	path          string
 	mu            sync.RWMutex
 	watchers      []chan<- *config.Config
 	logger        *zap.Logger
 	alertProvider AlertProvider
-	// alertShowing keeps at most one validation alert outstanding. The dialog
-	// is modal and no longer blocks the reload, so without this a run of
-	// failed reloads would stack dialogs and park a goroutine behind each.
+	// alertShowing allows one validation alert at a time, so repeated failed
+	// reloads don't stack modal dialogs and goroutines.
 	alertShowing atomic.Bool
 
-	// defaults is the base configuration used as the starting point by
-	// LoadWithValidation. It is initialized from config.DefaultConfigForDecoding()
-	// in NewService, but can be overridden by tests via withDefaults.
+	// defaults is LoadWithValidation's starting config.
+	// config.DefaultConfigForDecoding() unless a test calls WithDefaults.
 	defaults *config.Config
 
-	// backendInert reports the words a configuration writes that the display
-	// backend this process runs under cannot honor, a limit finer than the
-	// platform column InertWords judges by. Nil, the default, means the
-	// backend keeps every promise the column makes. It is injected rather than
-	// detected here, because the detector is an adapter and this package sits
-	// below the adapters. WithBackendInert says who supplies it.
+	// backendInert reports written settings the display backend can't honor.
+	// It's finer than InertWords' platform column. Nil means none. Backend
+	// detection lives in an adapter, so it's injected (see WithBackendInert).
 	backendInert func(*config.Config, config.Written) parity.Declaration
 }
 
@@ -281,11 +271,9 @@ func NewService(
 	}
 }
 
-// WithBackendInert names the words the display backend this process runs
-// under cannot honor, for LoadWithValidation to warn about beside the
-// platform-inert ones. The only one today is [config.X11InertWords], which the
-// composition roots pass when the detected backend is X11, and a test passes it
-// to stand in for that detection.
+// WithBackendInert sets the backend inert check LoadWithValidation warns
+// with. The only one is [config.X11InertWords], passed by the composition
+// roots on X11 and by tests.
 func (s *Service) WithBackendInert(
 	inert func(*config.Config, config.Written) parity.Declaration,
 ) *Service {
@@ -294,8 +282,8 @@ func (s *Service) WithBackendInert(
 	return s
 }
 
-// WithDefaults sets the base defaults used by LoadWithValidation. This is
-// intended for tests that need to override platform-specific default hotkeys.
+// WithDefaults sets the base defaults used by LoadWithValidation, for tests
+// that override the platform default hotkeys.
 func (s *Service) WithDefaults(cfg *config.Config) *Service {
 	if cfg != nil {
 		s.defaults = cfg
@@ -304,10 +292,8 @@ func (s *Service) WithDefaults(cfg *config.Config) *Service {
 	return s
 }
 
-// WithWritten records what the configuration the service was constructed with
-// was written as, for the caller that loaded it somewhere else. The daemon
-// loads once at startup and hands both halves to the app, which builds this
-// service from them.
+// WithWritten sets the written form of the config the service was built
+// with. The daemon loads once at startup and passes both to the app.
 func (s *Service) WithWritten(cfg *config.Config) *Service {
 	if cfg != nil {
 		s.written = cfg
@@ -316,14 +302,9 @@ func (s *Service) WithWritten(cfg *config.Config) *Service {
 	return s
 }
 
-// Written returns the configuration the running one was derived from, which is
-// what a field change has to be applied to. See [config.LoadResult.Written].
-//
-// It falls back to the running configuration when nothing supplied one, which
-// is a service that was handed a config rather than loading one. Deriving from
-// an already-derived configuration is what this whole pair exists to avoid, but
-// it settles to itself rather than to something wrong. What is lost is the
-// re-inference, not the value.
+// Written returns the config the running one was derived from. Field changes
+// apply to it (see [config.LoadResult.Written]). Without one it returns the
+// running config, and derived values aren't inferred again.
 func (s *Service) Written() *config.Config {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -338,8 +319,8 @@ func (s *Service) Written() *config.Config {
 // FindConfigFile searches for a configuration file in standard locations.
 // Returns the path to the config file, or an empty string if not found.
 func (s *Service) FindConfigFile() string {
-	// Try preferred config directory first (XDG_CONFIG_HOME, %APPDATA% on
-	// Windows, or ~/.config)
+	// Preferred config directory first (XDG_CONFIG_HOME, %APPDATA% on
+	// Windows, or ~/.config).
 	preferredDir := ""
 
 	configDir, dirErr := config.DefaultConfigDir()
@@ -359,10 +340,8 @@ func (s *Service) FindConfigFile() string {
 		s.logger.Warn("Failed to get user home directory", zap.Error(homeErr))
 	}
 
-	// Also check ~/.config/neru whenever it is not already the preferred
-	// directory. That covers XDG_CONFIG_HOME pointing elsewhere, and Windows,
-	// where the preferred directory is %APPDATA%\neru, so cross-platform
-	// dotfiles keep working there without setting XDG_CONFIG_HOME.
+	// Also check ~/.config/neru when it isn't the preferred directory, so
+	// shared dotfiles work on Windows and with a custom XDG_CONFIG_HOME.
 	if homeErr == nil {
 		dotConfigDir := filepath.Join(homeDir, ".config", "neru")
 		if dotConfigDir != preferredDir {
@@ -373,7 +352,7 @@ func (s *Service) FindConfigFile() string {
 		}
 	}
 
-	// Try legacy and current-directory locations
+	// Legacy location.
 	if homeErr == nil {
 		path := filepath.Join(homeDir, ".neru.toml")
 		if found := s.tryConfigPath(path); found != "" {
@@ -381,7 +360,7 @@ func (s *Service) FindConfigFile() string {
 		}
 	}
 
-	// Try current directory
+	// Current directory.
 	if found := s.tryConfigPath("neru.toml"); found != "" {
 		return found
 	}
@@ -410,7 +389,7 @@ func (s *Service) LoadAndApply(path string) error {
 	return nil
 }
 
-// Get returns the current configuration (thread-safe).
+// Get returns the current configuration. Safe for concurrent use.
 func (s *Service) Get() *config.Config {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -493,10 +472,9 @@ func (s *Service) Watch(ctx context.Context) <-chan *config.Config {
 	s.watchers = append(s.watchers, channel)
 	s.mu.Unlock()
 
-	// Send current config immediately
+	// Send the current config now.
 	channel <- s.Get()
 
-	// Clean up when context is done
 	go func() {
 		<-ctx.Done()
 
@@ -511,19 +489,16 @@ func (s *Service) Watch(ctx context.Context) <-chan *config.Config {
 			}
 		}
 
-		// Close channel to honor interface contract
+		// The contract says the channel closes.
 		close(channel)
 	}()
 
 	return channel
 }
 
-// Update updates the configuration (for testing/internal use).
-//
-// written is the configuration cfg was derived from, kept for the next field
-// change. It is not optional. A running configuration left paired with the
-// previous written one would have that next change deriving from values nobody
-// wrote. A caller with no separate written form passes cfg for both.
+// Update validates and sets the configuration (for testing/internal use).
+// written is what cfg was derived from and is required. Pass cfg for both if
+// there is no separate written form.
 func (s *Service) Update(cfg, written *config.Config) error {
 	validateErr := cfg.Validate()
 	if validateErr != nil {
@@ -541,7 +516,7 @@ func (s *Service) Update(cfg, written *config.Config) error {
 		if !safeSendConfig(watcher, cfg) {
 			s.logger.Debug("Watcher channel full, skipping notification")
 		}
-		// Note: Update doesn't check context cancellation as it's a synchronous operation
+		// Synchronous, so no context check.
 	}
 
 	return nil
@@ -551,10 +526,8 @@ func (s *Service) Update(cfg, written *config.Config) error {
 // notification. Use only when callers manage consistency themselves
 // (e.g. --no-reload batches multiple changes before a final reload).
 //
-// written is the configuration cfg was derived from, kept for the next field
-// change, and not optional for the same reason as in Update. A batch of
-// --no-reload changes is exactly where it matters. Each one derives from the
-// last one's written half, not from its resolved output.
+// written is required, as in Update. Each --no-reload change derives from the
+// previous one's written config.
 func (s *Service) Replace(cfg, written *config.Config) {
 	s.mu.Lock()
 	s.config = cfg
@@ -562,9 +535,8 @@ func (s *Service) Replace(cfg, written *config.Config) {
 	s.mu.Unlock()
 }
 
-// SaveOverrideField persists a single config field change to the override file.
-// It reads any existing overrides, applies the new field, and writes the result.
-// Returns nil if there is no config path (daemon was started without a file).
+// SaveOverrideField writes one field change into the override file. It does
+// nothing if the daemon has no config path.
 func (s *Service) SaveOverrideField(key, value string) error {
 	s.mu.RLock()
 	configPath := s.path
@@ -587,8 +559,8 @@ func (s *Service) SaveOverrideField(key, value string) error {
 		)
 	}
 
-	// Parse the value to the correct type by setting it on a throwaway Config
-	// and reading it back via reflection.
+	// Get the typed value by setting it on a scratch Config and reading it
+	// back.
 	scratch := &config.Config{}
 
 	setErr := SetField(scratch, key, value)
@@ -608,8 +580,7 @@ func (s *Service) SaveOverrideField(key, value string) error {
 		return saveErr
 	}
 
-	// The key names a schema field, which is not the user's content. The value
-	// is, and a value can be an exec command line, so only its length is logged.
+	// The value may be an exec command line, so log only its length.
 	s.logger.Debug("Config override persisted",
 		zap.String("key", key),
 		zap.Int("value_length", len(value)),
@@ -618,9 +589,8 @@ func (s *Service) SaveOverrideField(key, value string) error {
 	return nil
 }
 
-// RemoveOverrideField removes a single config field from the override file.
-// After the next reload, the field will revert to its value from the base
-// config file (or the code default).
+// RemoveOverrideField removes one field from the override file. The next
+// reload reverts it to the config file or default value.
 func (s *Service) RemoveOverrideField(key string) error {
 	s.mu.RLock()
 	configPath := s.path
@@ -657,8 +627,7 @@ func (s *Service) RemoveOverrideField(key string) error {
 	return nil
 }
 
-// tryConfigPath attempts to find a config file at the given path.
-// Returns the path if it exists, empty string otherwise.
+// tryConfigPath returns path if it exists, else "".
 func (s *Service) tryConfigPath(path string) string {
 	_, err := os.Stat(path)
 	if err == nil {

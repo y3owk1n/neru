@@ -52,8 +52,8 @@ func TestEvdevKeyName(t *testing.T) {
 		}
 	}
 
-	// F13-F24 are read by kernel code rather than through the package constants,
-	// because they are not adjacent to the F1-F12 block (KEY_F13 is 183, not 89).
+	// F13-F24 use the kernel code because they aren't adjacent to F1-F12 (KEY_F13 is
+	// 183, not 89).
 	const firstHighFunctionKeyCode = 183
 
 	for index := 13; index <= 24; index++ {
@@ -66,9 +66,8 @@ func TestEvdevKeyName(t *testing.T) {
 	}
 }
 
-// keypadKeys lists every keypad key with the kernel code the evdev fallback
-// reads (linux/input-event-codes.h) and the keysym the key reports with NumLock
-// off. X11 and XKB use the same keysym numbers.
+// keypadKeys lists each keypad key with its kernel code
+// (linux/input-event-codes.h) and its keysym with NumLock off.
 var keypadKeys = []struct {
 	name   string
 	code   uint16
@@ -92,11 +91,7 @@ var keypadKeys = []struct {
 	{name: "KEY_KPDOT", code: 83, keysym: x11KeysymKPDelete},
 }
 
-// TestEvdevKeyName_KeypadMatchesWayland checks the evdev fallback against the
-// Wayland keymap for every keypad key. The evdev tap uses the fallback when xkb
-// state creation fails, and a name that differs sends one physical key to a
-// different binding.
-func TestEvdevKeyName_KeypadMatchesWayland(t *testing.T) {
+func TestEvdevKeyName_KeypadWayland(t *testing.T) {
 	t.Parallel()
 
 	for _, testCase := range keypadKeys {
@@ -116,14 +111,9 @@ func TestEvdevKeyName_KeypadMatchesWayland(t *testing.T) {
 	}
 }
 
-// TestEvdevKeyName_KeypadNamesAreVocabularySpellings checks the other half of
-// naming the keypad. The dispatch path runs every name through
-// keyvocab.NormalizeKey, and a name that is neither a named key nor a single
-// character survives it unchanged and then matches no binding. That is the
-// silent failure ADR 0008 was written about, so it is pinned rather than
-// assumed. It says nothing about whether a chord can be *written* with the
-// name, since "+" is a single character and also the chord separator.
-func TestEvdevKeyName_KeypadNamesAreVocabularySpellings(t *testing.T) {
+// TestEvdevKeyName_KeypadVocabulary follows ADR 0008. It
+// doesn't test chords, since "+" is also the separator.
+func TestEvdevKeyName_KeypadVocabulary(t *testing.T) {
 	t.Parallel()
 
 	for _, testCase := range keypadKeys {

@@ -4,12 +4,8 @@ package linux
 
 import "testing"
 
-// TestLinuxOverlayManager_Clear_LeavesTheIndicatorBadgesUp pins that an
-// indicator badge is not on the surface a mode clears. It used to be painted
-// there, so every clear blinked it off until the next indicator tick, and
-// erasing it cleared part of what the mode drew under it, which left a line
-// of holes across a bisect region as the badge followed the cursor.
-func TestLinuxOverlayManager_Clear_LeavesTheIndicatorBadgesUp(t *testing.T) {
+// Painted on the mode's surface, the badges blinked off on each clear.
+func TestLinuxOverlayManager_ClearBadges(t *testing.T) {
 	t.Parallel()
 
 	surface := &recordingSurface{scale: 1}

@@ -26,7 +26,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// initializeLogger initializes the application logger with the given configuration.
+// initializeLogger builds the app logger from cfg.
 func initializeLogger(cfg *config.Config) (*zap.Logger, error) {
 	initConfigErr := logger.Init(
 		cfg.Logging.LogLevel,
@@ -47,14 +47,11 @@ func initializeLogger(cfg *config.Config) (*zap.Logger, error) {
 	return logger, nil
 }
 
-// OverlayManager is the overlay backend the port is built over.
-//
-// It is named here, in the composition root, and nowhere else. Choosing which
-// implementation exists is this file's job, and everything the running
-// application says to the overlay it says through ports.OverlayPort.
+// OverlayManager is the overlay backend behind the port. Only the
+// composition root names it. Everything else uses ports.OverlayPort.
 type OverlayManager = overlay.ManagerInterface
 
-// initializeOverlayManager creates and initializes the overlay manager.
+// initializeOverlayManager creates the overlay manager.
 func initializeOverlayManager(logger *zap.Logger) OverlayManager {
 	return overlay.Init(logger.Named("overlay"))
 }
@@ -69,7 +66,8 @@ func initializeAppWatcher(logger *zap.Logger) Watcher {
 	return appwatcher.NewWatcher(logger)
 }
 
-// initializeAdapters creates and initializes the accessibility and overlay adapters.
+// initializeAdapters creates the accessibility and overlay adapters, unless
+// they were injected.
 func initializeAdapters(
 	app *App,
 	cfg *config.Config,
@@ -78,8 +76,6 @@ func initializeAdapters(
 	overlayManager OverlayManager,
 	systemPort ports.SystemPort,
 ) (ports.AccessibilityPort, ports.OverlayPort) {
-	// Respect an injected accessibility port (WithAccessibility). Only build
-	// the real adapter and its platform AX client when none was provided.
 	accAdapter := app.accessibility
 	if accAdapter == nil {
 		axClient := accessibilityAdapter.NewPlatformAXClient(
@@ -87,7 +83,7 @@ func initializeAdapters(
 			accessibilitySettings(cfgService),
 		)
 
-		// Store axClient so Cleanup can release its resources (D-Bus conn, a11y status).
+		// So Cleanup can release it.
 		app.axClient = axClient
 
 		accAdapter = accessibilityAdapter.NewAdapter(
@@ -97,15 +93,10 @@ func initializeAdapters(
 		)
 	}
 
-	// Respect an injected overlay port (WithOverlayPort) the same way. A caller
-	// that brought its own screen has no backend behind it to build an adapter
-	// over, and phase 1 built none.
 	overlayPort := app.overlayPort
 	if overlayPort == nil {
-		// The overlay owns config + theme -> Style. Building the resolver here
-		// and handing it straight to the adapter is what leaves the app with
-		// one overlay reference. A reload or a theme change tells the port, and
-		// the port tells its own resolver.
+		// The adapter holds the style resolver. Reloads and theme changes go
+		// through the port alone.
 		overlayPort = overlay.NewAdapter(
 			overlayManager,
 			overlay.NewStyleResolver(
@@ -121,9 +112,8 @@ func initializeAdapters(
 	return accAdapter, overlayPort
 }
 
-// indicatorServices are the three services that each own one indicator end to
-// end: whether it is on screen, how big its surface is, and what it draws.
-// They are built the same way from the same ports, so they travel together.
+// indicatorServices holds the mode, sticky modifier and virtual pointer
+// indicator services. Each service shows and hides its own indicator.
 type indicatorServices struct {
 	mode           *modeindicator.Service
 	sticky         *stickyindicator.Service
@@ -142,7 +132,7 @@ func newIndicatorServices(
 	}
 }
 
-// initializeServices creates and initializes the domain services.
+// initializeServices creates the domain services.
 func initializeServices(
 	cfg *config.Config,
 	accAdapter ports.AccessibilityPort,
@@ -164,7 +154,7 @@ func initializeServices(
 		)
 	}
 
-	// Vision-based element detection, used by the "vision" hint strategy.
+	// For the vision hint strategies.
 	if visionPort == nil {
 		visionPort = visionAdapter.NewAdapter(logger)
 	}
@@ -204,7 +194,8 @@ func initializeServices(
 	return hintService, gridService, actionService, scrollService, indicators, nil
 }
 
-// processHotkeyBindings processes and filters hotkey bindings from configuration.
+// processHotkeyBindings returns the canonical keys of the active hotkey
+// bindings.
 func processHotkeyBindings(cfg *config.Config, logger *zap.Logger) []string {
 	keys := make([]string, 0, len(cfg.Hotkeys.Bindings))
 	for key, actions := range cfg.Hotkeys.Bindings {
@@ -222,7 +213,7 @@ func processHotkeyBindings(cfg *config.Config, logger *zap.Logger) []string {
 			continue
 		}
 
-		// Canonicalize the key to convert "Primary" to platform-specific modifier ("Cmd" on macOS)
+		// Turns "Primary" into the platform modifier ("Cmd" on macOS).
 		canonicalKey := keyvocab.CanonicalHotkeyForPlatform(key)
 		keys = append(keys, canonicalKey)
 	}
@@ -230,7 +221,7 @@ func processHotkeyBindings(cfg *config.Config, logger *zap.Logger) []string {
 	return keys
 }
 
-// configureEventTapHotkeys configures the event tap with hotkeys from the configuration.
+// configureEventTapHotkeys sets the event tap's layout and hotkeys from cfg.
 func (a *App) configureEventTapHotkeys(cfg *config.Config, logger *zap.Logger) {
 	layoutID := strings.TrimSpace(cfg.General.KBLayoutToUse.ForOS(runtime.GOOS))
 
@@ -254,10 +245,9 @@ func (a *App) configureEventTapHotkeys(cfg *config.Config, logger *zap.Logger) {
 	}
 }
 
-// accessibilitySettings gives the accessibility backends the live
-// configuration on each read. It returns an untyped nil before one is loaded.
-// Each reload loads a new pointer, and that is what clears the darwin
-// visible-check cache.
+// accessibilitySettings gives the accessibility backends the live config on
+// each read, or an untyped nil before one loads. A new pointer per reload
+// clears the darwin visible-check cache.
 func accessibilitySettings(cfgService *loader.Service) ax.SettingsSource {
 	return func() ax.Settings {
 		cfg := cfgService.Get()

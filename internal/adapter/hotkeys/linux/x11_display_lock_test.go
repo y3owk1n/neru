@@ -11,30 +11,19 @@ import (
 	"testing"
 )
 
-// The X11 hotkey backend owns one Xlib connection and two goroutines that use
-// it: whichever one calls Register or Unregister, and the poll loop that reads
-// key events off it. Xlib is thread-safe only when XInitThreads runs before the
-// first XOpenDisplay, and nothing in this process calls it, so those two must
-// never be inside the connection at the same time. Manager.mu does not buy
-// that. It guards the Go maps, and the poll loop deliberately does not hold it
-// while reading the connection.
+// The X11 hotkey backend shares one Xlib connection between two goroutines: the
+// Register/Unregister caller and the poll loop. Xlib is thread-safe only if
+// XInitThreads runs before the first XOpenDisplay, and Neru never calls it, so
+// the two must never be in the connection at once. Manager.mu is held only for
+// the Go maps, and the poll loop doesn't take it while reading. It takes
+// displayMu.
 //
-// The rule is therefore about a lock the compiler cannot see the need for, in
-// C calls no race detector watches, on a path that misbehaves as a corrupted
-// connection rather than as a crash at the call site. These tests are what
-// keeps it true.
-//
-// They read the sources instead of running them, and carry no build tag for
-// the same reason. The edit they exist to catch, a new Xlib call added to
-// x11_cgo.go, is made on the maintainer's macOS host, where neither the file
-// nor a Linux-tagged test compiles. A rule checked only on the CI leg is a rule
-// found broken later than it was written.
+// These tests read the sources and have no build tag, so the check runs on a
+// macOS host, where x11_cgo.go doesn't compile.
 
-// x11DisplayCalls are the cgo entry points that speak on the hotkey connection.
-// Each takes the Display as an argument, and each therefore writes to or reads
-// from its buffers. That includes neru_hotkeys_pending, which is XPending, which
-// flushes the request buffer and reads the socket rather than peeking at a
-// counter.
+// x11DisplayCalls are the cgo entry points that use the hotkey connection. Each
+// takes the Display. neru_hotkeys_pending is XPending, which flushes the request
+// buffer and reads the socket.
 var x11DisplayCalls = map[string]struct{}{
 	"XCloseDisplay":        {},
 	"XFlush":               {},
@@ -45,21 +34,17 @@ var x11DisplayCalls = map[string]struct{}{
 	"XSelectInput":         {},
 	"XUngrabKey":           {},
 	"neru_hotkeys_pending": {},
-	// XkbGetMap and XkbGetNames: requests on the connection.
+	// XkbGetMap and XkbGetNames are requests on the connection.
 	"neru_hotkeys_keycode_in_layout": {},
 	"neru_hotkeys_root_window":       {},
-	// XkbSetDetectableAutoRepeat: a request on the connection.
+	// XkbSetDetectableAutoRepeat is a request on the connection.
 	"neru_hotkeys_set_detectable_autorepeat": {},
 }
 
 // x11ConnectionFreeCalls are the cgo calls that touch no connection: type
-// conversions, C memory, the keysym table (XStringToKeysym is a lookup in the
-// client's own static table and takes no Display), and the accessors that read
-// a field out of an XEvent already copied into Go memory.
-//
-// Anything not in this list and not in x11DisplayCalls fails the classification
-// test rather than being assumed harmless. A new Xlib call would arrive on that
-// assumption.
+// conversions, C memory, the keysym table (XStringToKeysym takes no Display),
+// and accessors on an XEvent already copied into Go memory. A call in neither
+// list fails the classification test.
 var x11ConnectionFreeCalls = map[string]struct{}{
 	"CString":           {},
 	"KeySym":            {},
@@ -72,10 +57,9 @@ var x11ConnectionFreeCalls = map[string]struct{}{
 	"uint":              {},
 }
 
-// x11DisplayLockHolders are the functions allowed to call into the connection,
-// each of which must take displayMu for the length of its call sequence. They
-// are methods on x11HotkeyState rather than on Manager so that the lock and the
-// Display it protects are reached through the same receiver.
+// x11DisplayLockHolders are the functions allowed to call into the connection.
+// Each must hold displayMu for its whole call sequence. They are methods on
+// x11HotkeyState so the lock and its Display share a receiver.
 var x11DisplayLockHolders = map[string]string{
 	"grab":         "resolves the keycode and installs the grabs as one sequence",
 	"ungrab":       "releases one binding's grabs and flushes them",
@@ -83,19 +67,17 @@ var x11DisplayLockHolders = map[string]string{
 	"closeDisplay": "tears the connection down after the poll loop has exited",
 }
 
-// x11DisplayLockCallees are the helpers that speak on the connection without
-// taking the lock themselves because every caller already holds it. The claim
-// each entry makes is checked, not trusted.
-// TestEveryDisplayTouchingHelperIsCalledOnlyFromALockHolder fails on a call
-// site outside a holder.
+// x11DisplayLockCallees are helpers that use the connection without locking
+// because every caller already holds displayMu.
+// TestDisplayHelperCallers checks that.
 var x11DisplayLockCallees = map[string]string{
 	"parseX11Hotkey": "resolves a hotkey string to a keycode against this " +
 		"connection's keymap, from inside grab's critical section",
 }
 
-// x11DisplayLockExemptions are the functions that reach the connection without
-// the lock, with the reason each is sound. An entry here is a claim that no
-// second goroutine can be inside the connection at that moment.
+// x11DisplayLockExemptions are the functions that use the connection without the
+// lock, each with why that's safe. An entry claims no second goroutine can be in
+// the connection at that point.
 var x11DisplayLockExemptions = map[string]string{
 	"ensureX11State": "opens the connection, asks it for detectable autorepeat " +
 		"and reads the root window before the state is published to x11States " +
@@ -103,18 +85,14 @@ var x11DisplayLockExemptions = map[string]string{
 		"connection yet and no lock to take",
 }
 
-// x11HotkeySourceFile is the only file in this package permitted to speak on
-// the connection. Scanning the whole directory rather than this file alone is
-// what stops the rule being sidestepped by a second cgo file.
+// x11HotkeySourceFile is the only file in this package allowed to use the
+// connection. The tests scan the whole directory so a second cgo file can't
+// sidestep the rule.
 const x11HotkeySourceFile = "x11_cgo.go"
 
-// TestEveryXlibCallOnTheHotkeyDisplayHoldsTheDisplayLock pins the serialization
-// itself. A call into the connection happens in a function that holds
-// displayMu, or in one of the exemptions above with its reason written down.
-func TestEveryXlibCallOnTheHotkeyDisplayHoldsTheDisplayLock(t *testing.T) {
-	// A walk that matched nothing would pass whatever the code did, so what it
-	// found is asserted alongside what it judged. A rename in the C bridge that
-	// emptied x11DisplayCalls would otherwise turn this green.
+func TestXlibCallsHoldDisplayLock(t *testing.T) {
+	// Count matches too. A C bridge rename that emptied x11DisplayCalls would
+	// otherwise pass.
 	seen := 0
 
 	for _, file := range packageSourceFiles(t) {
@@ -171,15 +149,7 @@ func TestEveryXlibCallOnTheHotkeyDisplayHoldsTheDisplayLock(t *testing.T) {
 	}
 }
 
-// TestEveryDisplayLockHolderStillTakesTheLock is the other half. A holder that
-// stops locking would leave the first test green, because it only asks which
-// function the call is in.
-//
-// It asks for the deferred unlock as well as the lock, and for the lock to come
-// before the first call on the connection. A holder that unlocked early, or
-// locked after its first call, would satisfy a bare "does it lock" and protect
-// nothing.
-func TestEveryDisplayLockHolderStillTakesTheLock(t *testing.T) {
+func TestDisplayLockHoldersLock(t *testing.T) {
 	found := map[string]bool{}
 
 	for _, file := range packageSourceFiles(t) {
@@ -231,11 +201,7 @@ func TestEveryDisplayLockHolderStillTakesTheLock(t *testing.T) {
 	}
 }
 
-// TestEveryDisplayLockExemptionIsStillReal keeps the one list that weakens the
-// rule from outliving what it excuses. An exemption for a function that no
-// longer exists, or that no longer touches the connection, is a hole nobody
-// meant to leave open, so the list can only shrink.
-func TestEveryDisplayLockExemptionIsStillReal(t *testing.T) {
+func TestDisplayLockExemptions(t *testing.T) {
 	touching := map[string]bool{}
 
 	for _, file := range packageSourceFiles(t) {
@@ -257,12 +223,7 @@ func TestEveryDisplayLockExemptionIsStillReal(t *testing.T) {
 	}
 }
 
-// TestEveryDisplayTouchingHelperIsCalledOnlyFromALockHolder checks the claim
-// each x11DisplayLockCallees entry makes. A helper that speaks on the
-// connection is safe only for as long as nothing calls it from outside a
-// critical section, and that is a property of its call sites, not of the
-// helper. A second caller is therefore exactly the change this has to catch.
-func TestEveryDisplayTouchingHelperIsCalledOnlyFromALockHolder(t *testing.T) {
+func TestDisplayHelperCallers(t *testing.T) {
 	callSites := map[string]int{}
 
 	for _, file := range packageSourceFiles(t) {
@@ -301,11 +262,7 @@ func TestEveryDisplayTouchingHelperIsCalledOnlyFromALockHolder(t *testing.T) {
 	}
 }
 
-// TestEveryCgoCallInTheHotkeyPackageIsClassified refuses to let a new cgo call
-// arrive unclassified. Without it the rule would only cover the calls that
-// existed when it was written, and the next Xlib call added to this package
-// would be silently outside it.
-func TestEveryCgoCallInTheHotkeyPackageIsClassified(t *testing.T) {
+func TestCgoCallsClassified(t *testing.T) {
 	for _, file := range packageSourceFiles(t) {
 		unknown := map[string]struct{}{}
 
@@ -337,9 +294,8 @@ type parsedFile struct {
 	functions []parsedFunction
 }
 
-// parsedFunction is one function: its name, its source text (for the lock
-// check), every C.<name>(...) call it makes and every package-level function it
-// calls by plain name.
+// parsedFunction is one function: its name, its source text for the lock check,
+// its C.<name>(...) calls, and the package functions it calls by plain name.
 type parsedFunction struct {
 	name     string
 	source   string
@@ -347,8 +303,8 @@ type parsedFunction struct {
 	calls    []string
 }
 
-// cgoCallsMatching returns the function's cgo calls that appear in want,
-// deduplicated and ordered so a failure message reads the same on every run.
+// cgoCallsMatching returns the function's cgo calls that appear in want, deduped
+// and sorted for stable failure messages.
 func (f parsedFunction) cgoCallsMatching(want map[string]struct{}) []string {
 	matched := map[string]struct{}{}
 
@@ -361,9 +317,8 @@ func (f parsedFunction) cgoCallsMatching(want map[string]struct{}) []string {
 	return sortedKeys(matched)
 }
 
-// packageSourceFiles parses this package's non-test Go sources regardless of
-// build tags. x11_cgo.go is behind linux && cgo, so a build without cgo would
-// otherwise leave the rule unchecked on the one file it is about.
+// packageSourceFiles parses this package's non-test Go sources ignoring build
+// tags, so x11_cgo.go (linux && cgo) is checked without cgo.
 func packageSourceFiles(t *testing.T) []parsedFile {
 	t.Helper()
 
@@ -430,8 +385,8 @@ func parseFunctions(fileSet *token.FileSet, file *ast.File, contents []byte) []p
 }
 
 // callsIn collects a function body's C.<name>(...) calls and its plain
-// name(...) calls. Type conversions such as C.int(x) parse as calls too, which
-// is why the classification lists name them.
+// name(...) calls. Type conversions such as C.int(x) parse as calls too, so the
+// classification lists include them.
 func callsIn(function *ast.FuncDecl) ([]string, []string) {
 	var cgoCalls, calls []string
 

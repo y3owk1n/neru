@@ -16,24 +16,19 @@ import (
 )
 
 const (
-	// DefaultDirPerms is the default directory permissions.
+	// DefaultDirPerms is the log directory mode.
 	DefaultDirPerms = 0o750
 )
 
 var (
-	// globalLogger is the global logger instance.
 	globalLogger *zap.Logger
-	// logFile is the rotating file sink underneath the global logger, held as an
-	// io.WriteCloser because writing to it and closing it is all this package
-	// asks of it, and because a test can then stand in for it.
+	// logFile is the rotating file sink. An io.WriteCloser so tests can swap it.
 	logFile   io.WriteCloser
 	logFileMu sync.RWMutex
 )
 
-// Init configures and initializes the global logger with the specified settings.
-// It supports both console and file output with configurable log levels and file rotation.
-// Console output is one tracing-style line per entry, colored on a terminal.
-// File output is JSON for machine parsing.
+// Init configures the global logger. Console output is one line per entry,
+// colored on a terminal. File output is rotated JSON.
 func Init(
 	logLevel, logFilePath string,
 	disableFileLogging bool,
@@ -69,8 +64,7 @@ func Init(
 		level = zapcore.ErrorLevel
 	}
 
-	// Determine the effective console writer early so terminal detection
-	// targets the actual output rather than always checking os.Stdout.
+	// Detect a terminal on the writer actually used.
 	if consoleWriter == nil {
 		consoleWriter = os.Stdout
 	}
@@ -117,10 +111,10 @@ func Init(
 
 		logFile = &lumberjack.Logger{
 			Filename:   logFilePath,
-			MaxSize:    maxFileSize, // Size in MB
-			MaxBackups: maxBackups,  // Maximum number of old log files to retain
-			MaxAge:     maxAge,      // Maximum number of days to retain old log files
-			Compress:   true,        // Compress old log files
+			MaxSize:    maxFileSize, // MB
+			MaxBackups: maxBackups,
+			MaxAge:     maxAge, // days
+			Compress:   true,
 		}
 
 		fileEncoder := zapcore.NewJSONEncoder(fileEncoderConfig)
@@ -135,8 +129,7 @@ func Init(
 	return nil
 }
 
-// Get retrieves the global logger instance.
-// If the logger hasn't been initialized, it returns a development logger as a fallback.
+// Get returns the global logger, or a development logger before Init.
 func Get() *zap.Logger {
 	logFileMu.RLock()
 
@@ -160,7 +153,7 @@ func Get() *zap.Logger {
 	return globalLogger
 }
 
-// Reset resets the global logger instance.
+// Reset clears the global logger.
 func Reset() {
 	logFileMu.Lock()
 	defer logFileMu.Unlock()
@@ -168,8 +161,7 @@ func Reset() {
 	globalLogger = nil
 }
 
-// Sync flushes any buffered log entries to their outputs.
-// Pending log messages are written before the process exits.
+// Sync flushes buffered entries.
 func Sync() error {
 	logFileMu.RLock()
 
@@ -185,14 +177,8 @@ func Sync() error {
 	return nil
 }
 
-// Close releases all logger resources and ensures all pending log entries are written.
-// It synchronizes the logger and closes the log file if file logging is enabled.
-//
-// Every teardown step runs even when an earlier one fails, and the failures are
-// reported together. A logger that could not be flushed still gets its log file
-// closed and its global cleared, rather than leaking the file handle behind a
-// stale logger. Close therefore leaves nothing behind to close twice, so the
-// second Close of a shutdown path that already failed is a quiet no-op.
+// Close flushes the logger and closes the log file. Every step runs even if
+// an earlier one fails, and failures are joined. A second Close is a no-op.
 func Close() error {
 	logFileMu.Lock()
 	defer logFileMu.Unlock()
@@ -210,7 +196,7 @@ func Close() error {
 	}
 
 	if logFile != nil {
-		// lumberjack.Logger doesn't have a Sync method, but Close will flush
+		// lumberjack has no Sync. Close flushes.
 		failures = appendLoggingFailure(failures, logFile.Close(), "failed to close log file")
 
 		logFile = nil
@@ -219,9 +205,8 @@ func Close() error {
 	return failures
 }
 
-// appendLoggingFailure adds err, under the given message, to the failures a
-// teardown has collected so far. A step that succeeded adds nothing, so the
-// caller can run every step and report whatever the run collected.
+// appendLoggingFailure wraps err with message and appends it to failures.
+// A nil err adds nothing.
 func appendLoggingFailure(failures, err error, message string) error {
 	if err == nil {
 		return failures

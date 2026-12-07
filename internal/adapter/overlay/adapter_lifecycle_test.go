@@ -9,9 +9,8 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-// lifecycleManager records the backend calls the lifecycle half of the port is
-// supposed to reach: the screen-share toggle and the one notification a
-// configuration change owes the render components.
+// lifecycleManager records the screen-share toggle and the config
+// notifications sent to the render components.
 type lifecycleManager struct {
 	headlessManager
 
@@ -31,14 +30,7 @@ func (m *lifecycleManager) ConfigureComponents(cfg *config.Config, _ overlay.Poi
 	m.configuredFor = cfg.Hints.UI.FontSize
 }
 
-// TestAdapterApplyConfig_ReachesTheRenderComponents is the acceptance for the
-// half of #1213 a user notices. A config reload or a theme change is one call
-// on the port, and it has to arrive at the components the backend draws
-// through, carrying the reloaded values. The nil case is the
-// degradation an adapter built without a resolver has to make. The app calls
-// this on every reload, and it must be inert rather than a daemon that dies
-// when the theme changes.
-func TestAdapterApplyConfig_ReachesTheRenderComponents(t *testing.T) {
+func TestAdapterApplyConfig_Components(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -94,10 +86,7 @@ func TestAdapterApplyConfig_ReachesTheRenderComponents(t *testing.T) {
 	}
 }
 
-// TestAdapterSetHiddenInScreenShare_ReachesTheBackend covers the screen-share
-// toggle, which is the one overlay state a user drives from the systray and
-// the CLI rather than from a mode.
-func TestAdapterSetHiddenInScreenShare_ReachesTheBackend(t *testing.T) {
+func TestAdapterSetHiddenInScreenShare(t *testing.T) {
 	t.Parallel()
 
 	manager := &lifecycleManager{}

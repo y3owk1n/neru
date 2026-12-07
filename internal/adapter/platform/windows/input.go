@@ -14,13 +14,11 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-// heldButtons records which mouse buttons Neru is currently holding down. A
-// cursor move while any is down has to reach the input pipeline as a drag
-// motion (see moveCursorTo), so the press and release keep it current.
+// heldButtons tracks the mouse buttons Neru holds. A cursor move while any is
+// down must go out as drag motion (see moveCursorTo).
 var heldButtons mousestate.Tracker
 
 // Mouse and keyboard synthesis via SendInput.
-// Does not implement accessibility element actions.
 const (
 	inputMouse    = 0
 	inputKeyboard = 1
@@ -37,9 +35,8 @@ const (
 	mouseeventfAbsolute    = 0x8000
 	mouseeventfVirtualDesk = 0x4000
 
-	// absoluteCoordinateRange is the span an absolute mouse event's dx and dy
-	// address across the virtual desktop. Windows maps a value back to a
-	// pixel as value * width / 65536, floored.
+	// absoluteCoordinateRange spans the virtual desktop in absolute mouse
+	// coordinates. Windows maps a value to floor(value * width / 65536).
 	absoluteCoordinateRange = 65536
 
 	smXVirtualScreen  = 76
@@ -47,60 +44,39 @@ const (
 	smCxVirtualScreen = 78
 	smCyVirtualScreen = 79
 
-	// dragGlideSteps and dragGlideInterval shape the motion a warp becomes
-	// while a button is held. Applications do not turn a single move into a
-	// drag. A press, one jump, and a release select nothing in Notepad and
-	// only sometimes in Edge, whether the jump is SetCursorPos or an
-	// injected absolute move. Interpolated motion between the two points
-	// selects the whole range every time in both, so a held warp is spread
-	// over this many steps (dragGlidePath).
+	// dragGlideSteps and dragGlideInterval spread a warp into interpolated
+	// motion while a button is held (dragGlidePath). A single jump selects
+	// nothing in Notepad and only sometimes in Edge.
 	dragGlideSteps    = 20
 	dragGlideInterval = 6 * time.Millisecond
 
-	// dragLandingApproach is how much of a drag step is left to the short
-	// relative move that ends it (dragApproachPoint). The pointer speed and
-	// threshold settings scale relative motion, and Windows doubles a move
-	// whose distance along either axis is greater than the first threshold, 6
-	// pixels by default. The warp that follows each move corrects its drift,
-	// but the last move of a drag is the one the application reads as the end
-	// of it, and no warp can take that back, so every step ends with a move
-	// both axes of which stay under those thresholds. Rounding the approach
-	// point to a pixel can stretch the move past this figure diagonally, never
-	// past it on an axis.
+	// dragLandingApproach is the length of the short relative move that ends
+	// each drag step (dragApproachPoint). Windows doubles relative moves past
+	// the first threshold (6 px by default), and a warp can't correct the
+	// final move the app reads, so it stays under the threshold on each axis.
 	dragLandingApproach = 4
 
-	// dragReleaseSettle is how long a release waits after its last motion
-	// so the application processes the move at the release point before
-	// the button-up. Only a drag this process holds pays it, on a mode-exit
-	// path, so it never sits on a keystroke.
+	// dragReleaseSettle lets the app process the last move before the button
+	// up. Only Neru's own drags pay it, on mode exit, never on a keystroke.
 	dragReleaseSettle    = 20 * time.Millisecond
 	keyeventfExtendedKey = 0x0001
 	keyeventfKeyUp       = 0x0002
 
-	// neruInjectedTag rides in dwExtraInfo on every keyboard event this
-	// process synthesizes, so the low-level keyboard hook can tell Neru's own
-	// injection apart from a real keypress. Without it a modified scroll's
-	// ctrl comes straight back through the hook and is read as the user
-	// tapping ctrl. Deliberately narrower than filtering LLKHF_INJECTED, which
-	// would also hide injection by other tools.
+	// neruInjectedTag goes in dwExtraInfo on every keyboard event Neru sends,
+	// so the keyboard hook can skip it. LLKHF_INJECTED would also hide other
+	// tools' input.
 	neruInjectedTag = 0x4E455255 // 'N','E','R','U'
 
 	wheelDelta = 120
 
-	// scrollPixelsPerNotch maps the pixel delta every caller sends to wheel
-	// notches. Linux uses the same figure for its X11 button clicks, so one
-	// scroll_step travels the same number of notches on both. Before it the
-	// pixel count was sent as a notch count and one scroll_step of 50 pixels
-	// was fifty notches.
+	// scrollPixelsPerNotch maps pixel deltas to wheel notches. Linux uses the
+	// same figure for X11 button clicks.
 	scrollPixelsPerNotch = 30
-	// wheelUnitsPerPixel is that mapping in mouseData units. WHEEL_DELTA is
-	// 120 per notch, so a pixel is four units and an application accumulates
-	// the fraction the way it does for a high-resolution wheel.
+	// wheelUnitsPerPixel is that mapping in mouseData units, 120 per notch.
+	// Apps accumulate fractions like a high resolution wheel.
 	wheelUnitsPerPixel = wheelDelta / scrollPixelsPerNotch
-	// maxWheelRecord is the most one wheel record carries, in whole notches
-	// that fit the signed 16-bit wheel delta an application reads. A larger
-	// value wraps, and the application then scrolls a fraction of the distance
-	// or the opposite way.
+	// maxWheelRecord is the largest whole notch count that fits the signed
+	// 16 bit wheel delta. Larger values wrap and scroll short or backwards.
 	maxWheelRecord = math.MaxInt16 / wheelDelta * wheelDelta
 )
 
@@ -122,9 +98,8 @@ type input struct {
 	mi        mouseInput
 }
 
-// keyboardInput and keyInput mirror Win32 KEYBDINPUT/INPUT. KEYBDINPUT is the
-// smaller arm of the INPUT union, so the trailing padding is what keeps the
-// struct at the 40 bytes SendInput's cbSize demands.
+// keyboardInput and keyInput mirror Win32 KEYBDINPUT/INPUT. The trailing pad
+// keeps the struct at the 40 bytes SendInput's cbSize demands.
 type keyboardInput struct {
 	wVk         uint16
 	wScan       uint16
@@ -140,8 +115,7 @@ type keyInput struct {
 	_         [8]byte
 }
 
-// Compile-time guards: INPUT must be 40 bytes on 64-bit Windows targets,
-// whichever arm of the union is in use.
+// INPUT must be 40 bytes on 64 bit Windows for either union arm.
 var (
 	_ [40 - unsafe.Sizeof(input{})]byte
 	_ [40 - unsafe.Sizeof(keyInput{})]byte
@@ -151,8 +125,7 @@ var procSendInput = user32.NewProc("SendInput")
 
 var errSendInputFailed = errors.New("SendInput failed")
 
-// sendOneInput posts a single already-filled INPUT record. Both union arms go
-// through here so the call convention and the failure reporting are stated once.
+// sendOneInput posts one filled INPUT record, for either union arm.
 func sendOneInput(event unsafe.Pointer, size uintptr) error {
 	ret, _, err := procSendInput.Call(1, uintptr(event), size)
 	if ret == 0 {
@@ -181,8 +154,7 @@ func sendKeyboardInput(virtualKey uint16, isUp bool) error {
 	return sendKeyEvent(virtualKey, 0, keyUpFlag(isUp))
 }
 
-// sendKeyEvent posts one KEYBDINPUT record, tagged as Neru's own so the
-// keyboard hook does not read it back as the user typing.
+// sendKeyEvent posts one KEYBDINPUT record tagged with neruInjectedTag.
 func sendKeyEvent(virtualKey uint16, scanCode uint16, flags uint32) error {
 	var event keyInput
 
@@ -214,7 +186,7 @@ type buttonFlags struct {
 	up   uint32
 }
 
-// flagsForButton returns the SendInput flags addressing the given button.
+// flagsForButton returns the SendInput flags for button.
 func flagsForButton(button action.MouseButton) buttonFlags {
 	switch button {
 	case action.ButtonRight:
@@ -228,11 +200,10 @@ func flagsForButton(button action.MouseButton) buttonFlags {
 	}
 }
 
-// ClickAt presses and releases the given button at the given point, with
-// exactly modifiers presented as held for both events. A SendInput button
-// event carries no modifier field any more than a wheel event does, so the
-// same hold scrollWheelNow takes is what keeps a hotkey chord still held while
-// a hint is chosen from turning the click into a ctrl+click.
+// ClickAt presses and releases button at point with exactly modifiers held.
+// SendInput button events have no modifier field, so this takes the same hold
+// as scrollWheelNow. A chord still held from the hotkey won't turn the click
+// into a ctrl+click.
 func ClickAt(point image.Point, button action.MouseButton, modifiers action.Modifiers) error {
 	hold, err := holdModifiers(modifiers)
 	if err != nil {
@@ -261,9 +232,8 @@ func buttonEventAt(point image.Point, flags uint32) error {
 	return sendMouseInput(flags, 0)
 }
 
-// MouseDown presses the given button at the given point and keeps modifiers
-// presented until the matching MouseUp, so the drag in between carries them.
-// A press that fails undoes its own hold, because no release is coming to do it.
+// MouseDown presses button at point and holds modifiers until the matching
+// MouseUp. They stay down for the drag. A failed press undoes its hold.
 func MouseDown(point image.Point, button action.MouseButton, modifiers action.Modifiers) error {
 	hold, err := holdModifiers(modifiers)
 	if err != nil {
@@ -310,10 +280,9 @@ func mouseUpAtCursor(button action.MouseButton) error {
 	return MouseUp(pos, button, 0)
 }
 
-// MouseUp releases the given button at the given point, undoing the hold its
-// press kept, or presenting modifiers for the length of the release event
-// when no press of this process is behind it. Releasing a drag does not depend
-// on the move to the release point succeeding (dragReleaseAt).
+// MouseUp releases button at point and drops the press's modifier hold. With
+// no Neru press behind it, modifiers are held for the release only. The
+// release goes out even if the move fails (dragReleaseAt).
 func MouseUp(point image.Point, button action.MouseButton, modifiers action.Modifiers) error {
 	hold, err := resumeModifierHold(button, modifiers)
 	if err != nil {
@@ -332,9 +301,8 @@ func MouseUp(point image.Point, button action.MouseButton, modifiers action.Modi
 		released = err == nil
 	}
 
-	// The tracker follows the button-up, not the error. A release that went out
-	// after a failed move still left the button up, and leaving it recorded as
-	// held would make every later click a drag.
+	// Track the button up even on error. A stale held button turns every later
+	// click into a drag.
 	if released {
 		heldButtons.Clear(button)
 	}
@@ -342,8 +310,8 @@ func MouseUp(point image.Point, button action.MouseButton, modifiers action.Modi
 	return err
 }
 
-// dragGlideTo moves the pointer from where it is to target along the glide
-// path, one step every dragGlideInterval, ending on target exactly.
+// dragGlideTo moves the pointer to target along the glide path, one step per
+// dragGlideInterval, ending exactly on target.
 func dragGlideTo(target image.Point) error {
 	from, err := cursorPosition()
 	if err != nil {
@@ -365,21 +333,15 @@ func dragGlideTo(target image.Point) error {
 	return nil
 }
 
-// dragStepTo moves the pointer one drag step onto point. With nothing held
-// there is no drag for an application to read, so it warps instead.
+// dragStepTo moves the pointer one drag step onto point. With nothing held it
+// just warps.
 //
-// A WinUI text control, and Windows Terminal's is one, extends a selection
-// only on relative pointer motion. It reads nothing out of SetCursorPos or an
-// absolute injected move, however finely Neru interpolates either one, though
-// it does register the press, so a drag made of absolute motion selects the
-// single character under it. A Win32 control takes the selection from the two
-// endpoints instead, so absolute motion is enough for it.
+// WinUI text controls (Windows Terminal too) extend a selection only on
+// relative motion. Absolute moves select just the character under the press.
+// Win32 controls read the endpoints, so absolute works there.
 //
-// The step goes out as two relative moves, the second no longer than
-// dragLandingApproach, because the move that ends a step may also be the move
-// that ends the whole drag. Every caller lands on a pixel through here, the
-// smooth-cursor animator included, and an animator's own step is as long as
-// its interpolation makes it.
+// The step is two relative moves, the second at most dragLandingApproach,
+// since it may end the drag. The smooth cursor animator also calls this.
 func dragStepTo(point image.Point) error {
 	if !heldButtons.AnyDown() {
 		return warpCursor(point)
@@ -403,14 +365,11 @@ func dragStepTo(point image.Point) error {
 	return dragMotionOnto(from, point)
 }
 
-// dragMotionOnto posts the relative motion from one pixel to another, then
-// warps to correct whatever the pointer thresholds made of the delta, so the
-// error cannot accumulate over the moves that follow.
+// dragMotionOnto posts relative motion between two pixels, then warps to undo
+// pointer acceleration so error doesn't accumulate.
 //
-// The relative move's failure reaches the caller, unlike the redraw warpCursor
-// posts. The redraw is cosmetic. This is the motion the drag is made of, and a
-// caller that releases the button believing the drag happened would select the
-// single character under the press instead.
+// A failed relative move is returned, since the drag is made of it. The
+// redraw from warpCursor is cosmetic and isn't.
 func dragMotionOnto(from, onto image.Point) error {
 	if from != onto {
 		err := dragMotionBy(onto.Sub(from))
@@ -422,10 +381,9 @@ func dragMotionOnto(from, onto image.Point) error {
 	return warpCursor(onto)
 }
 
-// dragApproachPoint returns the pixel a drag step passes through before landing
-// on target, leaving dragLandingApproach of travel for the move that lands. A
-// step that short already, or one whose approach rounds onto an endpoint, lands
-// in a single move and reports false.
+// dragApproachPoint returns the pixel a drag step passes before target,
+// leaving dragLandingApproach for the final move. False when the step is
+// already that short or the approach rounds onto an endpoint.
 func dragApproachPoint(from, target image.Point) (image.Point, bool) {
 	total := math.Hypot(float64(target.X-from.X), float64(target.Y-from.Y))
 	if total <= dragLandingApproach {
@@ -440,10 +398,8 @@ func dragApproachPoint(from, target image.Point) (image.Point, bool) {
 	return approach, true
 }
 
-// dragGlidePath returns the points a glide from one point to another passes
-// through, target last, in the given number of even steps. A glide of no
-// distance has no path. Each point is landed on by dragStepTo, which is what
-// keeps the motion onto it short.
+// dragGlidePath returns the glide points from one point to another in even
+// steps, target last. Zero distance gives no path.
 func dragGlidePath(from, target image.Point, steps int) []image.Point {
 	if from == target || steps < 1 {
 		return nil
@@ -462,10 +418,8 @@ func dragGlidePath(from, target image.Point, steps int) []image.Point {
 	return appendGlideStep(points, from, target)
 }
 
-// appendGlideStep adds one glide step to the path, unless it is the pixel the
-// path is already on. A glide shorter than its step count rounds several steps
-// onto the same pixel, and posting them would sleep dragGlideInterval for each
-// one while no application sees any motion.
+// appendGlideStep adds a glide step unless it repeats the last pixel. Short
+// glides round several steps onto one pixel, each costing a dragGlideInterval.
 func appendGlideStep(points []image.Point, from, step image.Point) []image.Point {
 	current := from
 	if len(points) > 0 {
@@ -479,8 +433,8 @@ func appendGlideStep(points []image.Point, from, step image.Point) []image.Point
 	return append(points, step)
 }
 
-// pointAlong returns the point the given fraction of the way from one point to
-// another, rounded to the nearest pixel.
+// pointAlong returns the point fraction of the way between two points, rounded
+// to the nearest pixel.
 func pointAlong(from, target image.Point, fraction float64) image.Point {
 	return image.Point{
 		X: from.X + int(math.Round(float64(target.X-from.X)*fraction)),
@@ -488,21 +442,16 @@ func pointAlong(from, target image.Point, fraction float64) image.Point {
 	}
 }
 
-// dragMotionBy posts one relative MOUSEEVENTF_MOVE of delta through SendInput.
-// This is the motion an application reads a drag out of. dragStepTo says why a
-// drag needs it, and why Windows does not deliver the delta verbatim.
+// dragMotionBy posts one relative MOUSEEVENTF_MOVE of delta. See dragStepTo.
 func dragMotionBy(delta image.Point) error {
 	return sendMouseMove(mouseeventfMove, int32(delta.X), int32(delta.Y))
 }
 
-// dragMotionTo posts one absolute MOUSEEVENTF_MOVE at point through SendInput.
+// dragMotionTo posts one absolute MOUSEEVENTF_MOVE at point.
 //
-// While a button this process holds is down, Windows updates the pointer's
-// position for SetCursorPos but does not redraw the pointer image. The drag
-// lands and GetCursorPos reports the target, and the arrow on screen stays
-// where the press was. An injected move at the same pixel is what redraws
-// it. The absolute coordinate is chosen so Windows floors it back to the
-// exact pixel, and it follows the warp so the pointer is drawn where it is.
+// While Neru holds a button, SetCursorPos moves the pointer but doesn't redraw
+// it. This injected move at the same pixel redraws it. The coordinate floors
+// back to the exact pixel.
 func dragMotionTo(point image.Point) error {
 	desktop := virtualScreenMetrics()
 
@@ -513,9 +462,8 @@ func dragMotionTo(point image.Point) error {
 	)
 }
 
-// sendMouseMove posts one MOUSEEVENTF_MOVE with the given deltas. The flags
-// decide what they mean: absolute virtual-desktop coordinates, or a relative
-// delta.
+// sendMouseMove posts one MOUSEEVENTF_MOVE. flags decide whether dx and dy are
+// absolute virtual desktop coordinates or a relative delta.
 func sendMouseMove(flags uint32, deltaX, deltaY int32) error {
 	var event input
 
@@ -527,8 +475,8 @@ func sendMouseMove(flags uint32, deltaX, deltaY int32) error {
 	return sendOneInput(unsafe.Pointer(&event), unsafe.Sizeof(event))
 }
 
-// virtualScreenMetrics reads the virtual desktop rectangle from the same
-// system metrics Windows maps absolute mouse coordinates against.
+// virtualScreenMetrics reads the virtual desktop rectangle Windows maps
+// absolute mouse coordinates against.
 func virtualScreenMetrics() image.Rectangle {
 	left, _, _ := procGetSystemMetrics.Call(smXVirtualScreen)
 	top, _, _ := procGetSystemMetrics.Call(smYVirtualScreen)
@@ -543,9 +491,8 @@ func virtualScreenMetrics() image.Rectangle {
 	}
 }
 
-// absoluteCoordinate maps a pixel on one axis of the virtual desktop onto the
-// absolute range so that Windows' floor(value * size / 65536) lands on that
-// pixel again, which is the smallest value whose product reaches the pixel.
+// absoluteCoordinate returns the smallest absolute value that Windows'
+// floor(value * size / 65536) maps back to pixel.
 func absoluteCoordinate(pixel, origin, size int) int32 {
 	if size <= 0 {
 		return 0
@@ -557,16 +504,12 @@ func absoluteCoordinate(pixel, origin, size int) int32 {
 	return int32(min(value, absoluteCoordinateRange-1))
 }
 
-// dragReleaseAt posts the release of a drag this process holds. It brings the
-// pointer to point, gives the application dragReleaseSettle to process the
-// motion, and only then releases. It reports whether the button-up went out,
-// and the first error behind it.
+// dragReleaseAt moves to point, waits dragReleaseSettle, then releases. It
+// reports whether the button up went out, and the first error.
 //
-// A failed move does not hold the release back. Losing the drag's last stretch
-// selects the wrong range, which is recoverable. Skipping the button-up leaves
-// a button held that every later click inherits, and EnsureMouseUp cannot get
-// it back, because its own MouseUp comes through here and fails the same way.
-// The release's own error outranks the move's.
+// A failed move doesn't block the release. A wrong selection is recoverable,
+// a stuck button isn't, since EnsureMouseUp comes through here too. The
+// release error outranks the move error.
 func dragReleaseAt(point image.Point, flags uint32) (bool, error) {
 	moveErr := moveCursorTo(point)
 
@@ -580,26 +523,21 @@ func dragReleaseAt(point image.Point, flags uint32) (bool, error) {
 	return true, moveErr
 }
 
-// wheelEvent is one MOUSEEVENTF_WHEEL or MOUSEEVENTF_HWHEEL record, before
-// it is posted.
+// wheelEvent is one unposted MOUSEEVENTF_WHEEL or MOUSEEVENTF_HWHEEL record.
 type wheelEvent struct {
 	flags uint32
 	data  uint32
 }
 
-// wheelEvents turns a pixel scroll delta into the wheel records SendInput
-// needs, one per axis that moves. Deltas follow Neru's shared convention.
-// Positive deltaY scrolls up and positive deltaX scrolls left, which is what
-// macOS posts verbatim and what X11 maps to buttons 4 and 6. MOUSEEVENTF_WHEEL
-// agrees on the vertical sign, but MOUSEEVENTF_HWHEEL reads positive as
-// right, so the horizontal component is negated.
+// wheelEvents turns a pixel scroll delta into wheel records. Neru's convention
+// is positive deltaY up and positive deltaX left (macOS, X11 buttons 4 and 6).
+// MOUSEEVENTF_HWHEEL reads positive as right, so horizontal is negated.
 func wheelEvents(deltaX, deltaY int) []wheelEvent {
 	return wheelRecords(int32(deltaY)*wheelUnitsPerPixel, int32(-deltaX)*wheelUnitsPerPixel)
 }
 
-// wheelRecords is wheelEvents below the sign convention. Vertical and
-// horizontal are already in WHEEL_DELTA units with Win32's signs, and a zero
-// axis sends nothing.
+// wheelRecords takes WHEEL_DELTA units with Win32 signs. A zero axis sends
+// nothing.
 func wheelRecords(vertical, horizontal int32) []wheelEvent {
 	var events []wheelEvent
 
@@ -610,8 +548,7 @@ func wheelRecords(vertical, horizontal int32) []wheelEvent {
 }
 
 // appendWheelRecords splits one axis into records of at most maxWheelRecord
-// units each, so a long scroll such as go_top travels its whole distance in
-// the direction asked.
+// units, so long scrolls like go_top don't wrap.
 func appendWheelRecords(events []wheelEvent, flags uint32, units int32) []wheelEvent {
 	for units != 0 {
 		step := min(max(units, -maxWheelRecord), maxWheelRecord)
@@ -622,15 +559,11 @@ func appendWheelRecords(events []wheelEvent, flags uint32, units int32) []wheelE
 	return events
 }
 
-// ScrollWheel scrolls at the current cursor position on both axes, presenting
-// exactly modifiers as held for the duration. holdModifiers says why a
-// modifier the user is physically holding has to be suppressed rather than
-// merely not pressed.
+// ScrollWheel scrolls at the cursor on both axes with exactly modifiers held
+// (see holdModifiers).
 //
-// With smooth_scroll.enabled the scroll is handed to the animator instead and
-// arrives as a sequence of eased chunks, which is what the same setting does
-// on macOS and Linux. The chunks are integer 120ths of a notch, so unlike X11
-// the steps go below a wheel notch.
+// With smooth_scroll.enabled the animator sends eased chunks, as on macOS and
+// Linux. Chunks are whole 120ths of a notch, finer than X11.
 func ScrollWheel(deltaX, deltaY int, modifiers action.Modifiers) error {
 	if deltaX == 0 && deltaY == 0 {
 		return nil
@@ -650,16 +583,13 @@ func ScrollWheel(deltaX, deltaY int, modifiers action.Modifiers) error {
 		return nil
 	}
 
-	// A scroll arriving with the animation switched off must not be chased by
-	// chunks scheduled before the reload.
+	// Cancel chunks scheduled before animation was switched off.
 	scrollAnim.Stop()
 
 	return scrollWheelNow(deltaX, deltaY, modifiers)
 }
 
-// scrollWheelNow injects the whole scroll in one go, which is what every
-// caller got before smooth scroll existed and what a caller still gets with
-// it switched off.
+// scrollWheelNow injects the whole scroll at once.
 func scrollWheelNow(deltaX, deltaY int, modifiers action.Modifiers) error {
 	hold, err := holdModifiers(modifiers)
 	if err != nil {

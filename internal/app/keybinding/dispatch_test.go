@@ -18,9 +18,9 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// fakeReleaseHotkeyManager implements both ports.HotkeyPort and
-// ports.HotkeyReleaseRegistrar so registerHotkeys drives the release path, and captures
-// the press/release callbacks per key so tests can invoke them.
+// fakeReleaseHotkeyManager implements ports.HotkeyPort and
+// ports.HotkeyReleaseRegistrar so registerHotkeys takes the release path. It
+// captures the press and release callbacks per key for tests to invoke.
 type fakeReleaseHotkeyManager struct {
 	mu         sync.Mutex
 	press      map[string]hotkeys.Callback
@@ -68,8 +68,8 @@ func (f *fakeReleaseHotkeyManager) RegisterWithRelease(
 	return f.nextID, nil
 }
 
-// Unregister satisfies ports.HotkeyPort. The fake keys its maps by hotkey
-// string rather than ID, so this drops the single entry holding the ID.
+// Unregister satisfies ports.HotkeyPort. The fake keys maps by hotkey string,
+// so this drops the one entry holding the ID.
 func (f *fakeReleaseHotkeyManager) Unregister(hotkeyID hotkeys.HotkeyID) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -121,11 +121,8 @@ func (f *fakeReleaseHotkeyManager) registeredViaRelease(key string) (bool, bool)
 	return via, ok
 }
 
-// newDispatchTestBinder builds a binder wired with just enough for the
-// registration and dispatch paths: a config, app state, a nop logger, a
-// cancelable context, the given hotkey manager, and a sequence executor backed
-// by a real IPC controller over nil services (so an action step resolves
-// built-in commands without any system dependency). Modes is left nil.
+// newDispatchTestBinder builds a binder on hkm whose sequence executor uses a
+// real IPC controller with nil services. Modes is nil.
 func newDispatchTestBinder(t *testing.T, cfg *config.Config, hkm ports.HotkeyPort) *Binder {
 	t.Helper()
 
@@ -249,7 +246,7 @@ func TestEffectiveHeldHotkey(t *testing.T) {
 	}
 }
 
-func TestRegisterHotkeysUsesReleasePathWhenSupported(t *testing.T) {
+func TestRegisterHotkeys_ReleasePath(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.DefaultConfig()
@@ -290,8 +287,8 @@ func TestDispatchModeAwareHeldHotkey_RepeatVsOnce(t *testing.T) {
 
 	cfg := config.DefaultConfig()
 	cfg.HeldRepeat.Enabled = true
-	// Large delays so the repeat goroutine parks before ticking. The test
-	// cancels via the release callback (and the deferred ctx cancel) first.
+	// Long delays so the repeat goroutine parks before ticking. The release
+	// callback cancels it first.
 	cfg.HeldRepeat.InitialDelay = 60000
 	cfg.HeldRepeat.Interval = 60000
 	cfg.Hotkeys.Bindings = map[string][]string{
@@ -319,7 +316,7 @@ func TestDispatchModeAwareHeldHotkey_RepeatVsOnce(t *testing.T) {
 		t.Fatalf("expected held-repeat to be cleared after release on %q", repeatKey)
 	}
 
-	// Non-repeat binding: press dispatches once, never starts a repeat.
+	// Non-repeat binding: press dispatches once, never repeats.
 	fake.pressCallback(onceKey)()
 
 	if app.repeatActive(onceKey) {

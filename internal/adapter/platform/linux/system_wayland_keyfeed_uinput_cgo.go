@@ -100,8 +100,8 @@ func feedKeyUinput(modifiers []string, keycode uint32) error {
 		return errUinputKeyboardSend
 	}
 
-	// Attempt every release and surface any failure, since a lost one latches
-	// a key on the reused device.
+	// Try every release and report any failure. A lost one sticks a key down
+	// on the reused device.
 	releasedOK := C.neru_uinput_key(uinputKeyboardFd, C.int(keycode), 0) != 0
 	if !releaseUinputKeys(pressed) {
 		releasedOK = false

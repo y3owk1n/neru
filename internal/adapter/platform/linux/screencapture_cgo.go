@@ -15,10 +15,9 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Test files cannot use cgo, so screencapture_common.go mirrors the
-// NERU_CAPTURE_* codes as Go constants. Each line converts the difference to
-// uint both ways, so a drifted value stops compiling rather than mapping a
-// failure to the wrong sentence.
+// screencapture_common.go mirrors the NERU_CAPTURE_* codes for cgo-free
+// tests. Each line converts the difference to uint both ways, so any drift
+// fails to compile.
 const (
 	_ = uint(C.NERU_CAPTURE_OK-captureStatusOK) + uint(captureStatusOK-C.NERU_CAPTURE_OK)
 	_ = uint(C.NERU_CAPTURE_ERR_NO_DISPLAY-captureStatusNoDisplay) +
@@ -39,14 +38,13 @@ const (
 		uint(captureStatusTimeout-C.NERU_CAPTURE_ERR_TIMEOUT)
 )
 
-// bytesPerCapturedPixel matches the RGBA8888 layout documented on NeruCapture
-// in screencapture.h, which is also image.RGBA's layout.
+// bytesPerCapturedPixel matches NeruCapture's RGBA8888 layout in
+// screencapture.h, same as image.RGBA.
 const bytesPerCapturedPixel = 4
 
-// captureResult copies a filled NeruCapture into an image.RGBA and releases the
-// native buffer, which neru_capture_free wipes first. The Go image is then the
-// only copy in the process. Never log its content, write it to a file, or keep
-// a package-level reference, because a capture cache caches the user's screen.
+// captureResult copies a NeruCapture into an image.RGBA and frees the native
+// buffer (neru_capture_free wipes it first). Never log the image, write it to
+// disk, or keep a package level reference to it.
 func captureResult(capture *C.NeruCapture) (*image.RGBA, error) {
 	defer C.neru_capture_free(capture)
 

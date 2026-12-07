@@ -11,16 +11,13 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// dwmCloak is DWMWA_CLOAK, which a process may set on its own windows.
+// dwmCloak is DWMWA_CLOAK, which a process may set on its windows.
 const dwmCloak = 13
 
-// TestUsableWindowHandle_RefusesACloakedWindow pins that a window DWM keeps
-// off the screen does not count as the focused window. The shell leaves its
-// Search host in the foreground, cloaked, after it is dismissed, and vim took
-// its frame for the window's, drawing its status bar along a window nobody
-// could see. The test checks the handle, because Windows does not reliably
-// let a test process take the foreground.
-func TestUsableWindowHandle_RefusesACloakedWindow(t *testing.T) {
+// TestUsableWindowHandle_Cloaked tests the handle because tests
+// can't reliably take the foreground. The shell leaves its cloaked Search host
+// in the foreground after dismissal.
+func TestUsableWindowHandle_Cloaked(t *testing.T) {
 	for _, scenario := range []struct {
 		name  string
 		cloak bool

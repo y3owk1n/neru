@@ -9,10 +9,9 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
-// detectionFrame is one capture handed to a pixel detector: the frame, where
-// its top-left corner sits on the global desktop, the region the caller asked
-// for, and how many frame pixels make one logical pixel. The frame may be
-// wider than the region (macOS falls back to capturing the whole display) but
+// detectionFrame is one capture for a pixel detector. origin is the frame's
+// top-left on the desktop and scale is frame pixels per logical pixel. The
+// frame may be wider than region (macOS can fall back to the whole display),
 // never narrower.
 type detectionFrame struct {
 	img    *image.RGBA
@@ -21,9 +20,8 @@ type detectionFrame struct {
 	scale  float64
 }
 
-// detectionRegion is the shared preamble of every pixel detector: honor a
-// canceled context, and refuse an empty region, which a capture underneath
-// would otherwise read as "the whole screen".
+// detectionRegion checks ctx and refuses an empty region, which a capture
+// would read as the whole screen.
 func detectionRegion(
 	ctx context.Context,
 	screenBounds image.Rectangle,
@@ -43,7 +41,7 @@ func detectionRegion(
 	if region.Empty() {
 		return image.Rectangle{}, derrors.Newf(
 			derrors.CodeActionFailed,
-			"%s detection needs a region to read; %v is empty",
+			"%s detection needs a region to read, but %v is empty",
 			detector,
 			screenBounds,
 		)
@@ -52,11 +50,8 @@ func detectionRegion(
 	return region, nil
 }
 
-// targetElements turns detector rectangles, which are logical pixels relative
-// to the frame's top-left corner, into clickable vision-only buttons in global
-// coordinates. Rectangles are clipped to the frame's region, so a frame wider
-// than the region asked for yields nothing outside it, and a target straddling
-// the edge cannot put its hint, and its click, outside.
+// targetElements turns frame-relative logical rects into clickable buttons in
+// global coordinates, clipped to frame.region.
 func targetElements(
 	frame detectionFrame,
 	rects []image.Rectangle,

@@ -13,13 +13,10 @@ const (
 	rightButton = 3
 )
 
-// stashScenario is the presses a scenario makes followed by the releases that
-// answer them, because nothing a Put does is observable except through the Take
-// that undoes it.
+// stashScenario is a run of presses followed by the releases that match them.
+// A Put is only observable through its Take.
 //
-// why says what the behavior is for. It prints when the case breaks, so a
-// failure reports the reason the expectation was written rather than only the
-// keycodes that missed it.
+// why explains the expectation and prints when the case fails.
 type stashScenario struct {
 	name     string
 	why      string
@@ -27,14 +24,13 @@ type stashScenario struct {
 	releases []expectedRelease
 }
 
-// stashedPress is one Put: a button going down, and the plan that press took to
-// present the modifiers it was asked for.
+// stashedPress is one Put, a button going down with the plan it used.
 type stashedPress struct {
 	button uint32
 	plan   modifierstate.Plan
 }
 
-// expectedRelease is one Take, and what the stash owes it.
+// expectedRelease is one Take and what it should get back.
 type expectedRelease struct {
 	button       uint32
 	wantHeld     bool
@@ -42,10 +38,7 @@ type expectedRelease struct {
 	wantPress    []modifierstate.Edit
 }
 
-// TestStash_Take_AnswersEachReleaseWithItsOwnPress covers what a release gets
-// back: the plan its own press stashed, once, and nothing at all where no press
-// stashed one.
-func TestStash_Take_AnswersEachReleaseWithItsOwnPress(t *testing.T) {
+func TestStash_TakeMatchesPress(t *testing.T) {
 	runStashScenarios(t, []stashScenario{
 		{
 			name: "reports the plan the press stashed",
@@ -122,9 +115,7 @@ func TestStash_Take_AnswersEachReleaseWithItsOwnPress(t *testing.T) {
 	})
 }
 
-// TestStash_Put_MergesASecondPressOfAButtonAlreadyDown covers a button pressed
-// again while it is still down, which leaves one release to undo both presses.
-func TestStash_Put_MergesASecondPressOfAButtonAlreadyDown(t *testing.T) {
+func TestStash_PutSecondPress(t *testing.T) {
 	runStashScenarios(t, []stashScenario{
 		{
 			name: "carries both presses forward for one button",
@@ -163,8 +154,8 @@ func TestStash_Put_MergesASecondPressOfAButtonAlreadyDown(t *testing.T) {
 				"repeats, the earlier one already describes what the key was " +
 				"before Neru touched it, and that is the state the release has " +
 				"to land on.",
-			// The first press pressed shift itself and released the ctrl the
-			// user was holding. The second sees exactly the opposite of both.
+			// The first press pressed shift and released the user's ctrl. The
+			// second sees the opposite.
 			presses: []stashedPress{
 				{
 					button: leftButton,
@@ -181,8 +172,8 @@ func TestStash_Put_MergesASecondPressOfAButtonAlreadyDown(t *testing.T) {
 					},
 				},
 			},
-			// Only the ctrl the user is holding, and only the shift Neru
-			// pressed. That is the state before Neru touched either key.
+			// Restore the user's ctrl and release Neru's shift, the state
+			// before either press.
 			releases: []expectedRelease{{
 				button:       leftButton,
 				wantHeld:     true,
@@ -193,14 +184,7 @@ func TestStash_Put_MergesASecondPressOfAButtonAlreadyDown(t *testing.T) {
 	})
 }
 
-// TestStash_Put_SerializesConcurrentPresses pins the lock. Presses and releases
-// arrive on whichever goroutine ran the action, so the map behind the stash is
-// reachable from more than one at a time.
-//
-// This one stays off the scenario table, because what it asserts is that
-// concurrent callers do not lose each other's plans, which no ordered list of
-// presses and releases can describe.
-func TestStash_Put_SerializesConcurrentPresses(t *testing.T) {
+func TestStash_PutConcurrent(t *testing.T) {
 	var (
 		stash modifierstate.Stash
 		wait  sync.WaitGroup
@@ -208,7 +192,7 @@ func TestStash_Put_SerializesConcurrentPresses(t *testing.T) {
 
 	const buttons = 8
 
-	// One slot per goroutine, so the answers say which button lost its plan.
+	// One slot per goroutine, to show which button lost its plan.
 	restored := make([]bool, buttons)
 
 	for button := range uint32(buttons) {
@@ -229,16 +213,14 @@ func TestStash_Put_SerializesConcurrentPresses(t *testing.T) {
 	}
 }
 
-// runStashScenarios plays each scenario against a stash of its own: every press
-// in order, then every release in order, checking what each one is answered
-// with.
+// runStashScenarios plays each scenario on a fresh stash, presses then
+// releases, checking each result.
 func runStashScenarios(t *testing.T, scenarios []stashScenario) {
 	t.Helper()
 
 	for _, testCase := range scenarios {
 		t.Run(testCase.name, func(t *testing.T) {
-			// The rationale is only worth reading when the case breaks, and
-			// that is exactly when a t.Log reaches whoever broke it.
+			// Log the rationale only when the case fails.
 			t.Cleanup(func() {
 				if t.Failed() {
 					t.Log(testCase.why)

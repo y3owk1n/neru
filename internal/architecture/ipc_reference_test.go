@@ -20,11 +20,8 @@ const ipcReferenceDoc = "docs/reference/ipc.md"
 // backtickedWord matches one `word` in a table cell.
 var backtickedWord = regexp.MustCompile("`([^`]+)`")
 
-// The IPC reference is the only list of commands a third-party client has, so
-// a command the daemon registers and the table leaves out is one nobody outside
-// the source can find, and a row the daemon no longer answers is a promise it
-// broke without a protocol bump.
-func TestEveryIPCCommandIsInTheIPCReference(t *testing.T) {
+// Third party clients have no other list of commands.
+func TestIPCReferenceCommands(t *testing.T) {
 	controller := ipcctrl.New(ipcctrl.Deps{
 		AppState: state.NewAppState(),
 		Config:   config.DefaultConfig(),
@@ -56,9 +53,7 @@ func TestEveryIPCCommandIsInTheIPCReference(t *testing.T) {
 	}
 }
 
-// A client checks the protocol it was written against with the number the
-// reference states, so a bump the reference does not repeat misleads it.
-func TestTheIPCReferenceStatesTheProtocolVersion(t *testing.T) {
+func TestIPCReferenceVersion(t *testing.T) {
 	want := fmt.Sprintf("speaks. It is `%d`.", ipc.ProtocolVersion)
 	if !strings.Contains(readIPCReference(t), want) {
 		t.Errorf("%s: the Compatibility section must say %q, matching ipc.ProtocolVersion",

@@ -15,7 +15,7 @@ const (
 	Path = "schemas/config.schema.json"
 	// referenceURL is the page each top-level table's description links to.
 	referenceURL = "https://github.com/y3owk1n/neru/blob/main/docs/reference/configuration.md"
-	// The definitions name the shapes many fields share.
+	// Shared definitions for shapes many fields use.
 	colorDefinition      = "color"
 	solidColorDefinition = "solid_color"
 	stepsDefinition      = "steps"
@@ -30,8 +30,8 @@ const (
 	typeString    = "string"
 )
 
-// sectionAnchors names the reference heading for a top-level key whose
-// heading is not the key itself.
+// sectionAnchors maps a top-level key to its reference heading when the
+// heading differs from the key.
 var sectionAnchors = map[string]string{
 	"app_configs": "per-app-global-hotkey-overrides",
 }
@@ -41,14 +41,13 @@ var (
 	stepsType = reflect.TypeFor[config.StringOrStringArray]()
 	// paletteType holds plain strings that ValidateTheme reads as solid colors.
 	paletteType = reflect.TypeFor[config.ThemePalette]()
-	// perPlatformType is what every config.PerPlatform instantiation, and each
-	// type defined from one, implements.
+	// perPlatformType is implemented by every config.PerPlatform instantiation
+	// and every type defined from one.
 	perPlatformType = reflect.TypeFor[interface{ PlatformValueType() reflect.Type }]()
 )
 
-// URL is where the schema for a build of the given version is published: its
-// release tag's copy, or main's for any other build. It is what a config's
-// #:schema line names.
+// URL returns the schema URL a config's #:schema line names. Release builds
+// get their tag's copy, other builds get main's.
 func URL(version string) string {
 	return buildinfo.RawURL(Path, version)
 }

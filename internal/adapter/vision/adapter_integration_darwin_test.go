@@ -15,8 +15,7 @@ import (
 )
 
 // requireScreenCapture skips unless this process may read the screen. CI
-// runners have no Screen Recording grant, and a capture refused there is a
-// fact about the machine, not the code.
+// runners have no Screen Recording grant.
 func requireScreenCapture(t *testing.T) {
 	t.Helper()
 
@@ -30,10 +29,7 @@ func requireScreenCapture(t *testing.T) {
 	}
 }
 
-// TestVisionAdapter_PixelDetectorsStayInTheirRegion runs both pixel detectors
-// over a real region of the main display and checks every target lands inside
-// it, whichever capture path the system took.
-func TestVisionAdapter_PixelDetectorsStayInTheirRegion(t *testing.T) {
+func TestVisionAdapter_PixelDetectorsInRegion(t *testing.T) {
 	requireScreenCapture(t)
 
 	adapter := vision.NewAdapter(nil)

@@ -9,8 +9,8 @@ import (
 	"github.com/clipperhouse/uax29/v2/graphemes"
 )
 
-// Characters splits s into the characters an app moves over one at a time,
-// its grapheme clusters, so a Thai vowel sign stays with its consonant.
+// Characters splits s into grapheme clusters, the units a caret moves over,
+// so a Thai vowel sign stays with its consonant.
 func Characters(s string) []string {
 	var chars []string
 
@@ -21,14 +21,13 @@ func Characters(s string) []string {
 	return chars
 }
 
-// cellsOf is how many cells char takes on screen: two for a wide character
-// such as 中 or 한, and one for the rest.
+// cellsOf is how many cells char takes on screen, two for a wide character
+// such as 中 or 한 and one otherwise.
 func cellsOf(char string) int {
 	return max(displaywidth.String(char), 1)
 }
 
-// rightToLeftScripts are the scripts written right to left that the screen
-// is read in.
+// rightToLeftScripts are the right to left scripts we recognize.
 var rightToLeftScripts = []*unicode.RangeTable{
 	unicode.Arabic, unicode.Hebrew, unicode.Syriac, unicode.Thaana, unicode.Nko,
 }

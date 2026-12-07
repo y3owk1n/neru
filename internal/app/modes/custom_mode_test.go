@@ -22,8 +22,8 @@ const (
 	stepNextTab    = "action feed ctrl+tab"
 )
 
-// configDeclaring is a configuration declaring window and tabs, each with one
-// bare-letter binding over the default Escape.
+// configDeclaring declares window and tabs, each with one bare letter binding
+// over the default Escape.
 func configDeclaring() *configpkg.Config {
 	declare := func(key, step string) configpkg.CustomModeConfig {
 		table := configpkg.DefaultCustomModeHotkeys()
@@ -40,8 +40,8 @@ func configDeclaring() *configpkg.Config {
 	}
 }
 
-// newCustomModeHandler builds a handler on the declared configuration that
-// records every sequence a key dispatches.
+// newCustomModeHandler builds a handler on the declared config that records
+// every sequence a key dispatches.
 func newCustomModeHandler(cfg *configpkg.Config) (*Handler, chan string) {
 	ran := make(chan string, 4)
 
@@ -72,11 +72,7 @@ func activate(name string, toggle bool) modecmd.Activation {
 	return activation
 }
 
-// TestCustomMode_Activate_SwitchesBetweenDeclarations pins that two declared
-// modes are two modes even though they share one enum value. Entering the
-// second from the first switches the keymap, and --toggle exits only when the
-// name matches the one already open.
-func TestCustomMode_Activate_SwitchesBetweenDeclarations(t *testing.T) {
+func TestCustomMode_ActivateSwitch(t *testing.T) {
 	t.Parallel()
 
 	handler, ran := newCustomModeHandler(configDeclaring())
@@ -102,10 +98,7 @@ func TestCustomMode_Activate_SwitchesBetweenDeclarations(t *testing.T) {
 	}
 }
 
-// TestCustomMode_Activate_RefusesAnUndeclaredName pins that an activation the
-// grammar never saw cannot enter a mode nothing declares. The daemon stays
-// idle with the keyboard uncaptured rather than in a mode that answers nothing.
-func TestCustomMode_Activate_RefusesAnUndeclaredName(t *testing.T) {
+func TestCustomMode_ActivateUndeclared(t *testing.T) {
 	t.Parallel()
 
 	handler, _ := newCustomModeHandler(configDeclaring())
@@ -121,10 +114,7 @@ func TestCustomMode_Activate_RefusesAnUndeclaredName(t *testing.T) {
 	}
 }
 
-// TestUpdateConfig_ExitsADeclaredModeTheReloadDropped pins the reload rule. A
-// mode the new configuration no longer declares has no keymap to settle, so
-// the session ends rather than leaving the keyboard captured.
-func TestUpdateConfig_ExitsADeclaredModeTheReloadDropped(t *testing.T) {
+func TestUpdateConfig_DroppedCustomMode(t *testing.T) {
 	t.Parallel()
 
 	handler, _ := newCustomModeHandler(configDeclaring())

@@ -14,26 +14,17 @@
 
 #pragma mark - Accessibility Zoom Viewport
 
-// When macOS Accessibility Zoom is zoomed in, only a sub-rectangle of the
-// display is on screen. Moving a real mouse to the edge of that rectangle pans
-// it, but synthetic events never do, at either event tap. So a cursor we position
-// outside the viewport is correct but invisible, and the user is left with no
-// idea where it went.
+// With Accessibility Zoom on, only part of the display is visible. A real
+// mouse at the edge pans it, synthetic events never do, so a cursor we place
+// outside the viewport is invisible.
 //
-// UAZoomChangeFocus() is the public API for this and is a no-op when the user's
-// zoom is set to follow the pointer (it drives the keyboard-focus and
-// insertion-point paths only), so the viewport can only be moved through SkyLight's zoom
-// SPI. Those symbols are resolved with dlsym and every entry point degrades to
-// "leave the viewport alone" when they are missing, so a future macOS that drops
-// them costs the follow behavior and nothing else.
+// UAZoomChangeFocus() is a no-op when zoom follows the pointer, so we pan
+// through SkyLight's zoom SPI, resolved with dlsym. If the symbols are gone
+// every entry point leaves the viewport alone.
 //
-// The per-display entry points are the ones to use. Zoom magnifies one display
-// at a time, and the display-agnostic variants report whichever display the
-// pointer is over while clamping a requested origin against the bounding box of
-// all displays. With a second display stacked below the main one that lower
-// bound sits well inside the main display, leaving a band at its top edge that
-// can never be brought into view. The per-display variants clamp against the
-// display itself, which is both correct and what the geometry below assumes.
+// Use the per-display variants. The display-agnostic ones clamp against the
+// bounding box of all displays, which leaves part of a stacked main display
+// unreachable.
 
 typedef int NeruCGSConnectionID;
 
@@ -43,12 +34,11 @@ typedef NeruCGSConnectionID (*NeruSLSMainConnectionIDFn)(void);
 typedef CGError (*NeruSLSGetZoomParametersForDisplayFn)(
     NeruCGSConnectionID cid, CGDirectDisplayID display, CGPoint *outOrigin, double *outFactor, bool *outSmoothing);
 
-/// Moves one display's zoom viewport. The two reserved arguments are
-/// undocumented, and zero reproduces the behavior of the system's own panning.
+/// Moves one display's zoom viewport. The reserved arguments are
+/// undocumented. Zero matches the system's own panning.
 ///
-/// @note smoothing is persistent user state rather than a per-call option.
-///       Passing anything other than the value just read from the getter
-///       silently rewrites the user's preference.
+/// @note smoothing is persistent user state. Pass back the value the getter
+///       read, or the user's preference changes.
 typedef CGError (*NeruSLSSetZoomParametersForDisplayFn)(
     NeruCGSConnectionID cid, CGDirectDisplayID display, CGPoint *origin, int smoothing, int reserved, double factor,
     double reserved2);
@@ -125,9 +115,7 @@ static CGDirectDisplayID neruZoomedDisplayForPoint(
 	if (gNeruGetZoomParametersForDisplay(gNeruZoomConnection, display, &origin, &factor, &smoothing) != kCGErrorSuccess)
 		return kCGNullDirectDisplay;
 
-	// A factor of 1 means this display is not magnified. Either zoom is on a
-	// different display, or it is zoomed all the way out. Either way there is no
-	// viewport to pan, and the point is already displayed normally.
+	// Factor 1 means this display isn't magnified, so there's nothing to pan.
 	if (factor <= 1.0)
 		return kCGNullDirectDisplay;
 
@@ -174,10 +162,9 @@ void NeruEnsureZoomViewportContainsPoint(CGPoint target) {
 	CGFloat halfWidth = bounds.size.width / (2 * factor);
 	CGFloat halfHeight = bounds.size.height / (2 * factor);
 
-	// Nudge by the smallest amount that brings the target inside, so that a
-	// cursor already on screen never shifts the viewport. This is what dragging
-	// a real mouse into the edge of the viewport does. The margin is clamped so
-	// that it can never exceed the viewport itself at extreme zoom factors.
+	// Pan the least amount that brings the target inside, like a real mouse at
+	// the edge. A visible cursor never moves the viewport. The margin is capped
+	// for extreme zoom factors.
 	CGFloat marginX = fmin(kNeruZoomViewportMarginPoints, halfWidth / 2);
 	CGFloat marginY = fmin(kNeruZoomViewportMarginPoints, halfHeight / 2);
 	CGFloat insetWidth = halfWidth - marginX;
@@ -194,18 +181,15 @@ void NeruEnsureZoomViewportContainsPoint(CGPoint target) {
 	else if (target.y > origin.y + insetHeight)
 		wanted.y = target.y - insetHeight;
 
-	// The viewport cannot leave its display, and the window server clamps a
-	// requested origin to exactly this range. Clamping here too means an
-	// unreachable target compares equal to the current origin and costs nothing
-	// instead of re-pinning the viewport to the same edge on every move.
+	// Clamp to the display like the window server does, so an unreachable
+	// target equals the current origin and skips the SPI call.
 	wanted.x = fmax(CGRectGetMinX(bounds) + halfWidth, fmin(CGRectGetMaxX(bounds) - halfWidth, wanted.x));
 	wanted.y = fmax(CGRectGetMinY(bounds) + halfHeight, fmin(CGRectGetMaxY(bounds) - halfHeight, wanted.y));
 
 	if (CGPointEqualToPoint(wanted, origin))
 		return;
 
-	// The window server keeps the cursor at a fixed position within the
-	// viewport, so panning drags the cursor with it. Callers must pan first and
-	// position the cursor afterwards, never the other way round.
+	// Panning drags the cursor with the viewport. Callers pan first, then
+	// position the cursor.
 	gNeruSetZoomParametersForDisplay(gNeruZoomConnection, display, &wanted, smoothing ? 1 : 0, 0, factor, 0.0);
 }

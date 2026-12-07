@@ -20,9 +20,9 @@ on:
 name: Website
 permissions:
     contents: read
-# Each deploy replaces the whole site, so pushes to main and releases wait in
-# one queue and the newest run deploys last. Each pull request builds in its
-# own group, where a newer push cancels the older build.
+# Each deploy replaces the whole site, so pushes to main and releases share one
+# queue and the newest run deploys last. Each PR builds in its own group, and a
+# newer push cancels the older build.
 concurrency:
     group: ${{ github.event_name == 'pull_request' && format('website-pr-{0}', github.ref) || 'website-deploy' }}
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -33,15 +33,15 @@ jobs:
             ASTRO_TELEMETRY_DISABLED: "1"
             NERU_SITE: https://neru.kylewong.my
         steps:
-            # The latest channel builds the newest v* tag's docs/, so the
-            # checkout needs every tag. Nightly is the checkout, which a
-            # release event would otherwise set to the tag instead of main.
+            # The latest channel builds the newest v* tag's docs/, so fetch every tag.
+            # Nightly is the checkout, so release events check out main instead of the
+            # tag.
             - uses: actions/checkout@v7
               with:
                   fetch-depth: 0
                   ref: ${{ github.event_name == 'release' && 'main' || '' }}
 
-            # Node comes from website/oku.toml, apart from the Go toolchain.
+            # Node comes from website/oku.toml, separate from the Go toolchain.
             - name: Setup Node
               uses: y3owk1n/oku@v0.18.5
               with:

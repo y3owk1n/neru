@@ -22,8 +22,8 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// testStyles is a StyleOwner for the tests that never assert on appearance.
-// Every Style it hands out is the zero one, and re-resolving is a no-op.
+// testStyles is a StyleOwner for tests that don't check appearance. Every Style
+// is the zero one and re-resolving does nothing.
 type testStyles struct{}
 
 func (testStyles) Style() overlay.Style   { return overlay.Style{} }
@@ -52,10 +52,7 @@ func (m *stubManager) OverlayCapabilities() ports.FeatureCapability {
 	}
 }
 
-// TestAdapterHealth_FollowsTheBackendsCapability pins what neru doctor and
-// neru info read. A headless backend counts as healthy, the same as a
-// supported one, and a stub backend reports CodeNotSupported.
-func TestAdapterHealth_FollowsTheBackendsCapability(t *testing.T) {
+func TestAdapterHealth_BackendCapability(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -94,10 +91,9 @@ func TestAdapterHealth_FollowsTheBackendsCapability(t *testing.T) {
 	}
 }
 
-// screenManager records the state a user could observe: whether the overlay is
-// on screen, which mode it is in, and what was last drawn on it. It deliberately
-// records no call sequence, because which calls the adapter uses to realize a Frame is
-// exactly what the Frame port exists to be free to change.
+// screenManager records what a user could see: whether the overlay is up, its
+// mode, and what was last drawn. It doesn't record call order, which the Frame
+// port may change.
 type screenManager struct {
 	headlessManager
 
@@ -129,8 +125,8 @@ type screenManager struct {
 	pointer gridPointerDraw
 }
 
-// recursiveGridDraw is one recursive-grid drawn on the overlay, kept as the
-// values a caller handed over rather than as the call that carried them.
+// recursiveGridDraw is one recursive grid drawn on the overlay, kept as the
+// values the caller passed.
 type recursiveGridDraw struct {
 	bounds   image.Rectangle
 	depth    int
@@ -141,7 +137,7 @@ type recursiveGridDraw struct {
 	pointer  renderrecursivegrid.VirtualPointerState
 }
 
-// gridPointerDraw is the pointer stand-in a grid surface was last asked for.
+// gridPointerDraw is the last virtual pointer drawn on a grid surface.
 type gridPointerDraw struct {
 	mode       overlay.Mode
 	visible    bool
@@ -243,8 +239,8 @@ func (m *screenManager) DrawRecursiveGrid(
 	return nil
 }
 
-// DrawBisect records the region the way DrawRecursiveGrid does, under the
-// shape the adapter draws bisect in.
+// DrawBisect records the region like DrawRecursiveGrid, with bisect's 2x2
+// shape.
 func (m *screenManager) DrawBisect(
 	bounds image.Rectangle,
 	depth int,
@@ -290,8 +286,8 @@ func (m *screenManager) drawnLabels() []string {
 	return labels
 }
 
-// hintsFrame builds a one-label hints Frame on the screen given, with the
-// label positioned at the point given in global coordinates.
+// hintsFrame builds a one-label hints Frame on screen, with the label at point
+// in global coordinates.
 func hintsFrame(
 	t *testing.T,
 	screen image.Rectangle,
@@ -317,11 +313,7 @@ func hintsFrame(
 	return ports.HintsFrame{Screen: screen, Hints: []*hint.Interface{drawn}}
 }
 
-// TestAdapterShowFrame_PutsTheFrameOnScreenInItsMode is the acceptance the
-// Frame port exists for. A caller hands over what should be on screen, and
-// what ends up there is visible, in the frame's mode, showing the frame's
-// content. Nothing about the order the adapter got there in is asserted.
-func TestAdapterShowFrame_PutsTheFrameOnScreenInItsMode(t *testing.T) {
+func TestAdapterShowFrame_HintsMode(t *testing.T) {
 	t.Parallel()
 
 	manager := newScreenManager()
@@ -351,10 +343,7 @@ func TestAdapterShowFrame_PutsTheFrameOnScreenInItsMode(t *testing.T) {
 	}
 }
 
-// TestAdapterShowFrame_DrawsHintsInScreenLocalCoordinates pins the one
-// conversion a Frame deliberately does not carry. Hints arrive in global
-// coordinates and the overlay draws in the active screen's own.
-func TestAdapterShowFrame_DrawsHintsInScreenLocalCoordinates(t *testing.T) {
+func TestAdapterShowFrame_HintsScreenLocal(t *testing.T) {
 	t.Parallel()
 
 	manager := newScreenManager()
@@ -377,10 +366,8 @@ func TestAdapterShowFrame_DrawsHintsInScreenLocalCoordinates(t *testing.T) {
 	}
 }
 
-// TestAdapterRedrawFrame_DrawsWithoutTheWindowSequence pins the decision that
-// keeps grid narrowing and hint narrowing as fast as they are. A redraw of a
-// surface already up costs a draw and nothing else (ADR 0003).
-func TestAdapterRedrawFrame_DrawsWithoutTheWindowSequence(t *testing.T) {
+// Keeps grid and hint narrowing fast (ADR 0003).
+func TestAdapterRedrawFrame_NoWindowSequence(t *testing.T) {
 	t.Parallel()
 
 	manager := newScreenManager()
@@ -437,10 +424,7 @@ func gridFrame(t *testing.T, input string) ports.GridFrame {
 	return ports.GridFrame{Grid: drawn, Input: input}
 }
 
-// TestAdapterShowFrame_PutsTheGridOnScreenInGridMode is the grid half of the
-// acceptance the Frame port exists for. A mode says a grid should be on
-// screen, and the adapter owns everything it takes to get it there.
-func TestAdapterShowFrame_PutsTheGridOnScreenInGridMode(t *testing.T) {
+func TestAdapterShowFrame_GridMode(t *testing.T) {
 	t.Parallel()
 
 	manager := newScreenManager()
@@ -470,11 +454,7 @@ func TestAdapterShowFrame_PutsTheGridOnScreenInGridMode(t *testing.T) {
 	}
 }
 
-// TestAdapterShowFrame_DrawsAGridOnACleanSurface pins the one thing a grid
-// transition needs that a hint one does not. The surface may be holding a
-// subgrid this grid replaces, and the backend's incremental path cannot diff
-// that away.
-func TestAdapterShowFrame_DrawsAGridOnACleanSurface(t *testing.T) {
+func TestAdapterShowFrame_GridCleanSurface(t *testing.T) {
 	t.Parallel()
 
 	manager := newScreenManager()
@@ -494,10 +474,7 @@ func TestAdapterShowFrame_DrawsAGridOnACleanSurface(t *testing.T) {
 	}
 }
 
-// TestAdapterRedrawFrame_DrawsAGridWithoutClearingIt is the other half. A
-// redraw leaves the surface alone, so the indicators painted on it survive a
-// theme change instead of blinking out until the next poll.
-func TestAdapterRedrawFrame_DrawsAGridWithoutClearingIt(t *testing.T) {
+func TestAdapterRedrawFrame_GridNoClear(t *testing.T) {
 	t.Parallel()
 
 	manager := newScreenManager()
@@ -517,11 +494,7 @@ func TestAdapterRedrawFrame_DrawsAGridWithoutClearingIt(t *testing.T) {
 	}
 }
 
-// TestAdapterRedrawFrame_ErasesASubgridTheGridReplaces is what a user sees on
-// the keystroke that leaves a subgrid. The main grid comes back and the
-// subgrid does not stay drawn over it. The overlay knows a subgrid is up
-// because it drew it, so no caller has to tell it.
-func TestAdapterRedrawFrame_ErasesASubgridTheGridReplaces(t *testing.T) {
+func TestAdapterRedrawFrame_ErasesSubgrid(t *testing.T) {
 	t.Parallel()
 
 	manager := newScreenManager()
@@ -543,8 +516,7 @@ func TestAdapterRedrawFrame_ErasesASubgridTheGridReplaces(t *testing.T) {
 		t.Error("the subgrid was left on the surface the grid was redrawn onto")
 	}
 
-	// And only that once. The subgrid is gone, so the next redraw is a plain
-	// one again.
+	// Only once. The subgrid is gone, so the next redraw is plain again.
 	clearedAfterRestore := manager.cleared
 
 	redrawErr := adapter.RedrawFrame(context.Background(), gridFrame(t, "a"))
@@ -558,19 +530,14 @@ func TestAdapterRedrawFrame_ErasesASubgridTheGridReplaces(t *testing.T) {
 	}
 }
 
-// TestAdapterShowFrame_PutsTheRecursiveGridOnScreen pins that every value the
-// recursive-grid draw needs travels on the frame, including the pointer that
-// rides the same surface.
-func TestAdapterShowFrame_PutsTheRecursiveGridOnScreen(t *testing.T) {
+func TestAdapterShowFrame_RecursiveGrid(t *testing.T) {
 	t.Parallel()
 
 	manager := newScreenManager()
 	adapter := overlay.NewAdapter(manager, testStyles{}, zap.NewNop())
 
-	// The two layouts are deliberately non-square, and transposes of each
-	// other. A draw that swapped a layout's rows for its columns on the way
-	// through would still divide the region into the same number of cells, and
-	// only a shape this asymmetric fails on it.
+	// Non-square layouts, each the transpose of the other. Swapped rows and
+	// columns give the same cell count, so only an asymmetric shape shows a swap.
 	frame := ports.RecursiveGridFrame{
 		Bounds: image.Rect(10, 20, 210, 220),
 		Depth:  2,
@@ -615,11 +582,7 @@ func TestAdapterShowFrame_PutsTheRecursiveGridOnScreen(t *testing.T) {
 	}
 }
 
-// TestAdapterRedrawFrame_DrawsTheRecursiveGridWithoutClearingIt pins the
-// difference from grid. The recursive-grid draw repaints its whole surface, so
-// a redraw that cleared first would throw away the animation state a user sees
-// as the grid zooming in.
-func TestAdapterRedrawFrame_DrawsTheRecursiveGridWithoutClearingIt(t *testing.T) {
+func TestAdapterRedrawFrame_RecursiveNoClear(t *testing.T) {
 	t.Parallel()
 
 	manager := newScreenManager()
@@ -655,10 +618,7 @@ func TestAdapterRedrawFrame_DrawsTheRecursiveGridWithoutClearingIt(t *testing.T)
 	}
 }
 
-// TestAdapterGridUpdates_ReachTheOverlayWithoutAFrame is ADR 0003's hot half.
-// The values that change on every keystroke in grid mode travel as plain
-// calls, and none of them costs a frame or the window sequence.
-func TestAdapterGridUpdates_ReachTheOverlayWithoutAFrame(t *testing.T) {
+func TestAdapterGridUpdates_NoFrame(t *testing.T) {
 	t.Parallel()
 
 	manager := newScreenManager()
@@ -680,15 +640,8 @@ func TestAdapterGridUpdates_ReachTheOverlayWithoutAFrame(t *testing.T) {
 	}
 }
 
-// TestAdapterShowGridSubgrid_CarriesThePointerIntoTheSameCall is what #1492
-// asks of this seam. The keystroke that picks a cell moves the selection too,
-// and a backend that paints both into one surface must be told both at once or
-// it repaints that surface twice for one key.
-//
-// The appearance is asserted with the cell, because the pointer travels as
-// position alone from a mode. A subgrid open that carried the position and left
-// the Style behind would draw the default glyph rather than the user's.
-func TestAdapterShowGridSubgrid_CarriesThePointerIntoTheSameCall(t *testing.T) {
+// #1492 (one repaint per key).
+func TestAdapterShowGridSubgrid_WithPointer(t *testing.T) {
 	t.Parallel()
 
 	manager := newScreenManager()
@@ -726,13 +679,7 @@ func TestAdapterShowGridSubgrid_CarriesThePointerIntoTheSameCall(t *testing.T) {
 	}
 }
 
-// TestAdapterUpdateGridPointer_PlacesThePointerOnTheNamedSurface pins that the
-// caller says which grid surface the pointer belongs to and where it sits, and
-// nothing else. Its appearance is the Style the overlay already resolved, all
-// of it. The char and the font family travel with the size and the fill, so a
-// backend with no render component holding the pointer's configuration can
-// still draw the pointer the user configured rather than a hardcoded fallback.
-func TestAdapterUpdateGridPointer_PlacesThePointerOnTheNamedSurface(t *testing.T) {
+func TestAdapterUpdateGridPointer(t *testing.T) {
 	t.Parallel()
 
 	manager := newScreenManager()
@@ -769,8 +716,8 @@ func TestAdapterUpdateGridPointer_PlacesThePointerOnTheNamedSurface(t *testing.T
 	}
 }
 
-// pointerSize and pointerFill are the resolved virtual-pointer style the
-// pointer test expects to arrive without the caller naming it.
+// pointerSize and pointerFill are the virtual pointer style pointerStyles
+// resolves.
 const (
 	pointerSize       = 24
 	pointerFill       = "#abcdef"
@@ -795,10 +742,7 @@ func (pointerStyles) Style() overlay.Style {
 	}
 }
 
-// TestAdapterClearFrame_TakesTheFrameOffScreen is the leaving half. The
-// content goes, the window goes, and the overlay is idle again. It is one call, so
-// no caller can do two of the three and leave the last mode on screen.
-func TestAdapterClearFrame_TakesTheFrameOffScreen(t *testing.T) {
+func TestAdapterClearFrame_OffScreen(t *testing.T) {
 	t.Parallel()
 
 	manager := newScreenManager()
@@ -836,16 +780,8 @@ func TestAdapterClearFrame_TakesTheFrameOffScreen(t *testing.T) {
 	}
 }
 
-// TestAdapterClearFrame_DropsWhatTheGridUpdatesLeft is the other half of "content
-// and all" (#1492). The hide-unmatched flag and the pointer stand-in outlive a
-// clear unless this call drops them, and grid mode used to drop them itself,
-// which meant repainting a grid on the way to taking it off the screen.
-//
-// It is also what makes that free. Both run after the surface is cleared, so a
-// backend that repaints on a pointer change has nothing left to repaint and its
-// own record is already empty. Losing this call would put the flag back on the
-// next session's first draw.
-func TestAdapterClearFrame_DropsWhatTheGridUpdatesLeft(t *testing.T) {
+// #1492. Otherwise the hide unmatched flag returns next session.
+func TestAdapterClearFrame_GridUpdates(t *testing.T) {
 	t.Parallel()
 
 	manager := newScreenManager()
@@ -877,9 +813,7 @@ func TestAdapterClearFrame_DropsWhatTheGridUpdatesLeft(t *testing.T) {
 	}
 }
 
-// TestAdapterFrame_ReportsACanceledContext keeps a canceled activation from
-// drawing over whatever replaced it, and reports the cancellation as such.
-func TestAdapterFrame_ReportsACanceledContext(t *testing.T) {
+func TestAdapterFrame_CanceledContext(t *testing.T) {
 	t.Parallel()
 
 	manager := newScreenManager()
@@ -910,8 +844,8 @@ func TestAdapterFrame_ReportsACanceledContext(t *testing.T) {
 	}
 }
 
-// searchStyles is a StyleSource that resolves only the search input's
-// geometry, which is the half of the Style the placement depends on.
+// searchStyles is a StyleSource that resolves only the search input's geometry,
+// the part placement depends on.
 type searchStyles struct {
 	layout overlay.SearchInputLayout
 }
@@ -923,16 +857,9 @@ func (s searchStyles) Style() overlay.Style {
 	return overlay.Style{HintSearchLayout: s.layout}
 }
 
-// wantSearchInputBounds is where a 200x40 input with a 10/20 inset lands on a
-// 1000x800 screen for each accepted anchor, worked out from the anchor's name
-// rather than from the code: top_left is the insets themselves, a centered axis
-// is the space left over halved and then inset the same way, and a far edge is
-// the screen less the box less the inset.
-//
-// It is keyed by config.SearchInputPositions() and the test below fails when
-// the two disagree, so a position added to the vocabulary has to be given a
-// place here. Since an anchor the placement does not recognize is now refused
-// rather than drawn, it also needs a branch in the overlay to go with it.
+// wantSearchInputBounds maps each accepted anchor to where a 200x40 input with
+// a 10/20 inset goes on a 1000x800 screen. A new position needs an entry here
+// and a branch in the overlay.
 func wantSearchInputBounds() map[string]image.Rectangle {
 	return map[string]image.Rectangle{
 		config.SearchInputPositionTopLeft:      image.Rect(10, 20, 210, 60),
@@ -955,14 +882,8 @@ func drawnSearchBounds(manager *screenManager, height int) image.Rectangle {
 	}
 }
 
-// TestAdapterDrawHintSearch_PlacesTheInputFromConfiguration pins where the
-// search input lands for each accepted anchor. The maths moved out of the mode
-// layer with #1210. A caller says which screen, and the overlay says where on
-// it.
-//
-// It walks config.SearchInputPositions() rather than a list of its own, so an
-// anchor the validator accepts and the overlay does not place fails here.
-func TestAdapterDrawHintSearch_PlacesTheInputFromConfiguration(t *testing.T) {
+// #1210.
+func TestAdapterDrawHintSearch_AllPositions(t *testing.T) {
 	t.Parallel()
 
 	screen := image.Rect(0, 0, 1000, 800)
@@ -1012,10 +933,8 @@ func TestAdapterDrawHintSearch_PlacesTheInputFromConfiguration(t *testing.T) {
 	}
 }
 
-// TestAdapterDrawHintSearch_KeepsTheInputOnScreen pins the clamp. An offset
-// larger than the display cannot push the input off it, because a search box
-// the user cannot see is a search they cannot cancel.
-func TestAdapterDrawHintSearch_KeepsTheInputOnScreen(t *testing.T) {
+// A search box off screen couldn't be canceled.
+func TestAdapterDrawHintSearch_OnScreen(t *testing.T) {
 	t.Parallel()
 
 	styles := searchStyles{layout: overlay.SearchInputLayout{
@@ -1042,10 +961,7 @@ func TestAdapterDrawHintSearch_KeepsTheInputOnScreen(t *testing.T) {
 	}
 }
 
-// TestAdapterDrawHintSearch_PutsTheQueryAndCountWhereTheStyleSaid is the
-// search input's half of the same move. The caller says what is in the box and
-// which screen it is on, and the overlay decides where the box goes.
-func TestAdapterDrawHintSearch_PutsTheQueryAndCountWhereTheStyleSaid(t *testing.T) {
+func TestAdapterDrawHintSearch_QueryAndCount(t *testing.T) {
 	t.Parallel()
 
 	manager := newScreenManager()
@@ -1083,14 +999,13 @@ func TestAdapterDrawHintSearch_PutsTheQueryAndCountWhereTheStyleSaid(t *testing.
 	}
 }
 
-// unknownSearchAnchor is a `hints.search_input_ui.position` value the vocabulary
-// does not declare. It has the shape an eighth anchor would have on the day someone
-// adds it to config and forgets the overlay.
+// unknownSearchAnchor is a `hints.search_input_ui.position` value the
+// vocabulary doesn't declare, shaped like a new anchor added to config without
+// the overlay.
 const unknownSearchAnchor = "floating"
 
-// anchoredSearchStyles is a resolved search-input geometry that differs from
-// the next one only in where it is anchored, which is the whole of what the
-// refusal tests below vary.
+// anchoredSearchStyles is a resolved search input geometry that varies only by
+// anchor.
 func anchoredSearchStyles(position string) searchStyles {
 	return searchStyles{layout: overlay.SearchInputLayout{
 		Position: position,
@@ -1099,19 +1014,7 @@ func anchoredSearchStyles(position string) searchStyles {
 	}}
 }
 
-// TestAdapterDrawHintSearch_UnknownAnchorIsRefusedNotDrawn pins the other half
-// of the vocabulary. An anchor the placement has no branch for is refused
-// before anything is drawn, rather than being placed in the top-left corner.
-// Top-left used to be where an unrecognized anchor landed, which made an anchor
-// nobody implemented indistinguishable from `top_left`, silent everywhere and
-// wrong on screen.
-//
-// The empty string is refused with the rest rather than settled to a default,
-// and deliberately so. Unlike `hints.ui.placement`, an unset
-// `hints.search_input_ui.position` is not settled anywhere. The validator
-// refuses it (config/search_input_position.go), so the only Style that
-// carries one is a Style nothing ever resolved.
-func TestAdapterDrawHintSearch_UnknownAnchorIsRefusedNotDrawn(t *testing.T) {
+func TestAdapterDrawHintSearch_UnknownAnchor(t *testing.T) {
 	t.Parallel()
 
 	screen := image.Rect(0, 0, 1000, 800)
@@ -1141,8 +1044,7 @@ func TestAdapterDrawHintSearch_UnknownAnchorIsRefusedNotDrawn(t *testing.T) {
 		}
 	}
 
-	// The vocabulary's own anchors still draw. A guard that refused everything
-	// would pass the assertion above and leave every user with no search box.
+	// Declared anchors still draw.
 	for _, position := range config.SearchInputPositions() {
 		drawn := newScreenManager()
 
@@ -1158,8 +1060,8 @@ func TestAdapterDrawHintSearch_UnknownAnchorIsRefusedNotDrawn(t *testing.T) {
 	}
 }
 
-// monitorSelectManager is a backend that declares the optional monitor-select
-// capability, the way the darwin and Linux ones do.
+// monitorSelectManager is a backend with the optional monitor select
+// capability, like the darwin and Linux ones.
 type monitorSelectManager struct {
 	*screenManager
 
@@ -1186,9 +1088,8 @@ func (m *monitorSelectManager) DrawMonitorSelect(
 
 func (m *monitorSelectManager) HideMonitorSelect() { m.hides++ }
 
-// monitorSelectStyles resolves a monitor-select Style, so a test can tell that
-// the panels were met with the appearance the overlay owns rather than with
-// one a caller carried.
+// monitorSelectStyles resolves a monitor select Style, so a test can tell the
+// panels got the overlay's own appearance.
 type monitorSelectStyles struct{}
 
 func (monitorSelectStyles) Apply(_ *config.Config) {}
@@ -1200,11 +1101,7 @@ func (monitorSelectStyles) Style() overlay.Style {
 	}
 }
 
-// TestAdapterShowFrame_PutsTheMonitorPickerOnScreen is the acceptance for the
-// last surface to convert. A mode says which displays are on offer, and the
-// overlay meets that with the Style it resolved and the capability the backend
-// declared.
-func TestAdapterShowFrame_PutsTheMonitorPickerOnScreen(t *testing.T) {
+func TestAdapterShowFrame_MonitorPicker(t *testing.T) {
 	t.Parallel()
 
 	manager := newMonitorSelectManager()
@@ -1248,17 +1145,13 @@ func TestAdapterShowFrame_PutsTheMonitorPickerOnScreen(t *testing.T) {
 		t.Errorf("panel style = %+v, want the Style the overlay resolved", manager.style)
 	}
 
-	// The picker draws on panels of its own, so the shared overlay window is
-	// left alone rather than brought up empty behind them.
+	// The picker uses separate panels, so the shared overlay window stays down.
 	if manager.visible {
 		t.Error("the shared overlay window was shown for a surface that does not draw on it")
 	}
 }
 
-// TestAdapterShowFrame_ReportsAMonitorPickerTheBackendCannotDraw pins the
-// extension pattern. Drawing the picker is an optional capability reached by
-// type assertion, and a backend without it degrades rather than fails.
-func TestAdapterShowFrame_ReportsAMonitorPickerTheBackendCannotDraw(t *testing.T) {
+func TestAdapterShowFrame_PickerUnsupported(t *testing.T) {
 	t.Parallel()
 
 	adapter := overlay.NewAdapter(newScreenManager(), testStyles{}, zap.NewNop())
@@ -1271,10 +1164,7 @@ func TestAdapterShowFrame_ReportsAMonitorPickerTheBackendCannotDraw(t *testing.T
 	}
 }
 
-// TestAdapterShowFrame_ReportsAVimSurfaceTheBackendCannotDraw pins the same
-// pattern for vim mode. A backend that cannot draw the surface refuses it, so
-// the mode refuses rather than holding the keyboard over nothing.
-func TestAdapterShowFrame_ReportsAVimSurfaceTheBackendCannotDraw(t *testing.T) {
+func TestAdapterShowFrame_VimUnsupported(t *testing.T) {
 	t.Parallel()
 
 	adapter := overlay.NewAdapter(newScreenManager(), testStyles{}, zap.NewNop())
@@ -1289,11 +1179,7 @@ func TestAdapterShowFrame_ReportsAVimSurfaceTheBackendCannotDraw(t *testing.T) {
 	}
 }
 
-// TestAdapterClearFrame_TakesTheMonitorPanelsDown covers the failure the
-// Indicator work exists to prevent, one surface further. The panels are not on
-// the shared surface, so clearing that surface is not enough to take them off
-// the screen.
-func TestAdapterClearFrame_TakesTheMonitorPanelsDown(t *testing.T) {
+func TestAdapterClearFrame_MonitorPanels(t *testing.T) {
 	t.Parallel()
 
 	manager := newMonitorSelectManager()
@@ -1325,15 +1211,8 @@ func TestAdapterClearFrame_TakesTheMonitorPanelsDown(t *testing.T) {
 	}
 }
 
-// TestAdapterShowFrame_ScrollTakesTheSurfaceOverWithoutDrawing pins what
-// entering scroll mode means for the overlay. The mode the indicators name
-// changes and whatever the previous mode drew comes off the surface, but
-// nothing of scroll's own is drawn on it.
-//
-// The window still comes up, because on Linux the indicators that report the
-// mode are painted on that surface, and a hidden window is an invisible
-// indicator.
-func TestAdapterShowFrame_ScrollTakesTheSurfaceOverWithoutDrawing(t *testing.T) {
+// The window still comes up because Linux paints the mode indicators on it.
+func TestAdapterShowFrame_ScrollNoDraw(t *testing.T) {
 	t.Parallel()
 
 	manager := newScreenManager()
@@ -1378,11 +1257,9 @@ func (vimFontStyles) Style() overlay.Style {
 	return overlay.Style{Vim: overlay.VimStyle{FontSize: 13}}
 }
 
-// TestAdapter_VimStatusBar_ScalesWithTheBackendsFont pins that the strip vim
-// leaves for its status bar is as tall as the bar a backend draws with
-// scaled fonts. Unscaled, the strip at 200% was shorter than the bar, so vim
-// moved over text hidden behind it.
-func TestAdapter_VimStatusBar_ScalesWithTheBackendsFont(t *testing.T) {
+// Unscaled, the strip at 200% was shorter than the bar and vim moved over
+// hidden text.
+func TestAdapter_VimStatusBarFontScale(t *testing.T) {
 	t.Parallel()
 
 	region := image.Rect(0, 0, 1000, 800)

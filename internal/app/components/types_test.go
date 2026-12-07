@@ -15,10 +15,8 @@ import (
 // testCharacters is the label alphabet the grid fixtures are built from.
 const testCharacters = "abcd"
 
-// newGridComponent builds a GridComponent whose Manager holds a grid created
-// from the given labels. Overlay is deliberately nil. The overlay is a native
-// type, and the logic worth pinning here, deciding when the grid gets recreated,
-// lives entirely on the Manager side and is guarded by its own nil check.
+// newGridComponent builds a GridComponent whose Manager holds a grid from the
+// given labels. Overlay is nil, which the Manager checks for.
 func newGridComponent(
 	t *testing.T,
 	characters, rowLabels, colLabels string,
@@ -47,11 +45,8 @@ func newGridComponent(
 	return &components.GridComponent{Manager: manager}
 }
 
-// gridConfig returns a default config with the grid enabled and the given
-// labels applied, resolved the way the loader resolves one before any consumer
-// sees it. UpdateConfig reads the labels rather than inferring them, so a
-// fixture that skipped the resolution would be testing a config the daemon
-// never runs on.
+// gridConfig returns a default config with the grid on and the labels resolved
+// as the loader resolves them. UpdateConfig reads resolved labels.
 func gridConfig(characters, rowLabels, colLabels string) *config.Config {
 	cfg := config.DefaultConfig()
 	cfg.Grid.Enabled = true
@@ -63,27 +58,21 @@ func gridConfig(characters, rowLabels, colLabels string) *config.Config {
 	return cfg
 }
 
-// TestGridComponent_UpdateConfig_RecreatesGridOnLabelChanges pins exactly when a
-// config reload rebuilds the grid. Rebuilding drops the user's in-flight
-// coordinate input, so doing it too eagerly is as much a bug as not doing it at
-// all. In particular, the comparison is case-insensitive, because the grid
-// stores its labels upper-cased while config keeps whatever the user typed.
-func TestGridComponent_UpdateConfig_RecreatesGridOnLabelChanges(t *testing.T) {
+func TestGridComponent_UpdateConfigLabels(t *testing.T) {
 	tests := []struct {
 		name string
-		// initial labels the component starts with.
+		// Labels the component starts with.
 		characters, rowLabels, colLabels string
-		// newCharacters etc. are what the reloaded config carries.
+		// Labels in the reloaded config.
 		newCharacters, newRowLabels, newColLabels string
-		// wantCharacters is the set the grid must end up describing, for the
-		// cases where that is not just newCharacters upper-cased.
+		// wantCharacters is the set the grid must end up with, when that isn't just
+		// newCharacters upper-cased.
 		wantCharacters string
 		wantRecreate   bool
 	}{
 		{
-			// Empty labels mean "infer from characters". The grid holds the
-			// inferred labels and the reloaded config arrives resolved, so the
-			// two must compare equal or every reload drops grid input.
+			// Empty labels are inferred from characters. The grid's inferred labels and
+			// the resolved config must compare equal, or every reload drops grid input.
 			name:       "identical config keeps the existing grid",
 			characters: testCharacters, rowLabels: "", colLabels: "",
 			newCharacters: testCharacters, newRowLabels: "", newColLabels: "",
@@ -120,9 +109,8 @@ func TestGridComponent_UpdateConfig_RecreatesGridOnLabelChanges(t *testing.T) {
 			wantRecreate: false,
 		},
 		{
-			// A repeat is dropped when the grid is built, so a set that only
-			// gained one is the same set. Comparing the string as written would
-			// see a change on every reload and rebuild the grid each time.
+			// Repeats are dropped when the grid is built, so this is the same set.
+			// Comparing the raw string would rebuild on every reload.
 			name:       "a character listed twice keeps the existing grid",
 			characters: testCharacters, rowLabels: "", colLabels: "",
 			newCharacters: "abcda", newRowLabels: "", newColLabels: "",
@@ -130,9 +118,8 @@ func TestGridComponent_UpdateConfig_RecreatesGridOnLabelChanges(t *testing.T) {
 			wantRecreate:   false,
 		},
 		{
-			// The same for a label set, which the derivation settles with its
-			// repeats still in it so the config can report them. The grid dropped
-			// the repeat, so the two describe the same labels.
+			// Same for a label set. The derivation keeps repeats so config can report
+			// them, but the grid dropped it.
 			name:       "a row label listed twice keeps the existing grid",
 			characters: testCharacters, rowLabels: "ab", colLabels: "cd",
 			newCharacters: testCharacters, newRowLabels: "aba", newColLabels: "cd",
@@ -166,14 +153,13 @@ func TestGridComponent_UpdateConfig_RecreatesGridOnLabelChanges(t *testing.T) {
 				t.Errorf("grid recreated = %t, want %t", recreated, testCase.wantRecreate)
 			}
 
-			// A rebuild reuses the old bounds. A zero rectangle would put every
-			// cell off-screen after the reload.
+			// A rebuild reuses the old bounds. A zero rectangle would put every cell off
+			// screen.
 			if got := after.Bounds(); got != before.Bounds() {
 				t.Errorf("grid bounds = %v after UpdateConfig, want %v", got, before.Bounds())
 			}
 
-			// Whether or not it was rebuilt, the grid must end up describing
-			// the labels the reloaded config asked for.
+			// Rebuilt or not, the grid must match the reloaded labels.
 			want := testCase.wantCharacters
 			if want == "" {
 				want = upper(testCase.newCharacters)
@@ -186,10 +172,7 @@ func TestGridComponent_UpdateConfig_RecreatesGridOnLabelChanges(t *testing.T) {
 	}
 }
 
-// TestGridComponent_UpdateConfig_RecreatesGridOnMaxLabelLengthChange pins hot
-// reload for the geometry option. The manager must start using the new coarse
-// label bound immediately, and an unchanged follow-up reload must keep it.
-func TestGridComponent_UpdateConfig_RecreatesGridOnMaxLabelLengthChange(t *testing.T) {
+func TestGridComponent_UpdateConfigMaxLen(t *testing.T) {
 	component := newGridComponent(t, testCharacters, "", "")
 	before := component.Manager.Grid()
 
@@ -213,9 +196,7 @@ func TestGridComponent_UpdateConfig_RecreatesGridOnMaxLabelLengthChange(t *testi
 	}
 }
 
-// TestGridComponent_UpdateConfig_DisabledGridIsLeftAlone makes sure a disabled
-// grid is not silently rebuilt behind the user's back.
-func TestGridComponent_UpdateConfig_DisabledGridIsLeftAlone(t *testing.T) {
+func TestGridComponent_UpdateConfigDisabled(t *testing.T) {
 	component := newGridComponent(t, testCharacters, "", "")
 	before := component.Manager.Grid()
 
@@ -229,10 +210,7 @@ func TestGridComponent_UpdateConfig_DisabledGridIsLeftAlone(t *testing.T) {
 	}
 }
 
-// TestGridComponent_UpdateConfig_NilManagerAndGrid covers the guarded paths.
-// Config reload runs on a live daemon, so a component that is not fully wired
-// yet must be skipped rather than panicking and taking the daemon down.
-func TestGridComponent_UpdateConfig_NilManagerAndGrid(t *testing.T) {
+func TestGridComponent_UpdateConfigNil(t *testing.T) {
 	t.Run("nil manager", func(t *testing.T) {
 		component := &components.GridComponent{}
 
@@ -275,7 +253,7 @@ func TestGridComponent_UpdateConfig_NilManagerAndGrid(t *testing.T) {
 	})
 }
 
-// upper mirrors the upper-casing the grid applies to its labels.
+// upper matches the upper-casing the grid applies to labels.
 func upper(s string) string {
 	out := []rune(s)
 	for i, r := range out {

@@ -2,11 +2,9 @@
 
 package linux
 
-// SubscribeScreenChange returns an fd that becomes readable when the display
-// configuration changes on the given backend (RandR on X11, wl_output
-// add/remove on Wayland). ok is false when there is no such fd, and the overlay
-// still follows the cursor. The platform layer owns the fd for the process
-// lifetime, so callers poll it read-only and never close it.
+// SubscribeScreenChange returns an fd that turns readable when the display
+// layout changes (RandR on X11, wl_output add and remove on Wayland). ok is
+// false when there's none. The platform owns the fd, so never close it.
 func SubscribeScreenChange(backend string) (int, bool) {
 	switch backend {
 	case backendX11:
@@ -18,9 +16,8 @@ func SubscribeScreenChange(backend string) (int, bool) {
 	}
 }
 
-// RefreshScreens re-reads the display layout into the wlroots client's screen
-// cache after a screen-change event. It is a no-op elsewhere, since X11
-// enumerates live.
+// RefreshScreens reloads the wlroots screen cache after a screen change. No-op
+// on X11, which enumerates live.
 func RefreshScreens(backend string) {
 	switch backend {
 	case backendWaylandWlroots, backendWaylandKDE, backendWaylandCOSMIC, backendWaylandGNOME:

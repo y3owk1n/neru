@@ -12,7 +12,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// Manager handles the registration, unregistration, and dispatching of global hotkeys.
+// Manager registers global hotkeys and dispatches their callbacks.
 type Manager struct {
 	callbacks map[ports.HotkeyID]ports.HotkeyCallback
 	keys      map[ports.HotkeyID]string
@@ -54,14 +54,13 @@ func (m *Manager) Register(
 	return m.RegisterWithRelease(keyString, callback, nil)
 }
 
-// RegisterHotKey reports the press only. The registry finds the release by
-// polling the key's state while it is held (HotkeyRegistry.RegisterWithRelease).
-// The binder reaches this by type assertion, so a signature drift would
-// silently return every hotkey to press-only instead of failing to compile.
+// RegisterHotKey reports only the press, so the registry polls for the
+// release (HotkeyRegistry.RegisterWithRelease). The binder finds this by type
+// assertion, so this check catches signature drift at compile time.
 var _ ports.HotkeyReleaseRegistrar = (*Manager)(nil)
 
-// RegisterWithRelease adds a new global hotkey with press and optional release
-// callbacks. A held chord is one press and one release, however long it is held.
+// RegisterWithRelease adds a global hotkey with press and optional release
+// callbacks. A held chord gives one press and one release.
 func (m *Manager) RegisterWithRelease(
 	keyString string,
 	pressCallback ports.HotkeyCallback,

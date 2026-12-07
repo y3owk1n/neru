@@ -26,11 +26,9 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// Manager manages overlay rendering on Windows, backed by a click-through
-// Win32 HWND, drawing grid, hints, and recursive-grid overlays. It uses
-// DirectComposition and Direct2D where they come up, and a layered window
-// updated from GDI otherwise.
-// Does not implement keyboard capture (handled by the low-level keyboard hook).
+// Manager draws the overlays on Windows, on a click through HWND using
+// DirectComposition and Direct2D, or GDI as a fallback. Keyboard capture is
+// the low level keyboard hook's job.
 type Manager struct {
 	manager.Base
 
@@ -39,37 +37,32 @@ type Manager struct {
 	renderMu sync.Mutex
 	win      *winOverlay
 
-	// vimScene and vimStyle are the vim frame last drawn, and vimSpin turns
-	// its notice spinner while it shows a notice. renderMu guards all three.
+	// vimScene and vimStyle are the last vim frame, and vimSpin spins its
+	// notice. renderMu guards all three.
 	vimSpin  *manager.VimSpin
 	vimScene manager.VimScene
 	vimStyle manager.VimStyle
 
-	// indicatorWin is a small dedicated layered window for the mode
-	// indicator badge. It is created lazily on first use and repositioned
-	// every tick. Keeping it separate from the main overlay avoids the
-	// clear-then-flush blink caused by drawing transient badges into the
-	// shared full-screen pixel buffer.
+	// indicatorWin is a small layered window for the mode indicator, created
+	// on first use. A separate window avoids blinking the main overlay.
 	indicatorWin *winplatform.OverlayWindow
 
-	// stickyWin is a small dedicated layered window for the sticky modifiers
-	// indicator badge, same pattern as indicatorWin.
+	// stickyWin is the same for the sticky modifiers indicator.
 	stickyWin *winplatform.OverlayWindow
 
-	// mouseWin is a small dedicated layered window for mouse action indicators.
+	// mouseWin is a small layered window for mouse action indicators.
 	mouseWin *winplatform.OverlayWindow
 
-	// indicatorFailure, stickyFailure and mouseFailure limit a badge window
-	// that fails on every poll to one warning until it draws again.
+	// indicatorFailure, stickyFailure and mouseFailure warn once per run of
+	// failures.
 	indicatorFailure logonce.Latch
 	stickyFailure    logonce.Latch
 	mouseFailure     logonce.Latch
-	// placementRefusal warns once per hint placement this overlay refuses,
-	// rather than on every hints draw.
+	// placementRefusal warns once per refused hint placement.
 	placementRefusal logonce.Latch
 
-	// monitorWins are the monitor_select panels, one layered window per
-	// display, in target order (monitor_select.go).
+	// monitorWins are the monitor_select panels, one per display, in target
+	// order.
 	monitorWins []*winplatform.OverlayWindow
 	// mouseActionCancel cancels any running mouse action animation.
 	mouseActionCancel context.CancelFunc
@@ -160,9 +153,8 @@ func (m *Manager) Clear() {
 	}
 }
 
-// ClearCache invalidates cached grid and hints state on the Windows overlay
-// so that a subsequent Show() does not redraw stale content from a previous
-// mode. Called during mode cleanup to prevent ghost artifacts.
+// ClearCache drops cached grid and hint state so Show doesn't redraw a
+// previous mode. Called on mode cleanup.
 func (m *Manager) ClearCache() {
 	m.renderMu.Lock()
 	defer m.renderMu.Unlock()
@@ -184,9 +176,8 @@ func (m *Manager) ResizeToActiveScreen() {
 	}
 }
 
-// SetActiveScreenOrigin is a no-op on Windows. The overlay window is resized
-// and repositioned to the active screen, so its content uses window-local
-// coordinates and needs no global translation.
+// SetActiveScreenOrigin is a no-op on Windows. The window moves to the active
+// screen, so content is already window local.
 func (m *Manager) SetActiveScreenOrigin(_ image.Point) {}
 
 // ActiveScreenBounds returns the overlay window bounds in screen coordinates.
@@ -245,13 +236,8 @@ func (m *Manager) WindowPtr() unsafe.Pointer {
 	return m.win.WindowPtr()
 }
 
-// BuildComponents constructs the render components this manager draws through.
-//
-// It never reports itself headless, and deliberately does not declare the
-// HeadlessReporter capability at all. The surface is recreated on demand at
-// draw time, so having no window while components are built is not a verdict
-// on whether it can render. The components here only store the handle they are
-// given, so building them against a missing surface costs nothing.
+// BuildComponents builds the render components. It never reports headless,
+// since the surface is recreated on demand at draw time.
 func (m *Manager) BuildComponents(
 	cfg *config.Config,
 	theme config.ThemeProvider,
@@ -269,11 +255,8 @@ func (m *Manager) BuildComponents(
 	})
 }
 
-// ConfigureComponents hands the configuration to the render components, as
-// Base does, and then measures the characters this backend sizes its badges
-// around (manager.WarmBadgeTextWidths). This is where a configuration arrives,
-// at startup and on every reload, so the measuring is done here and a draw,
-// which runs with a key waiting on it, measures nothing.
+// ConfigureComponents configures the render components like Base, then warms
+// the badge text widths (manager.WarmBadgeTextWidths) so draws measure nothing.
 func (m *Manager) ConfigureComponents(cfg *config.Config, pointer manager.PointerAppearance) {
 	if m == nil {
 		return
@@ -313,13 +296,8 @@ func (m *Manager) OverlayCapabilities() ports.FeatureCapability {
 	}
 }
 
-// DrawHintsWithStyle draws the hints overlay on the Windows overlay window.
-//
-// The placement is resolved once, before anything is drawn. It is the same for
-// every badge in the frame, and a placement this overlay cannot draw is
-// reported rather than approximated. Drawing every hint centered instead would
-// leave the user looking at labels in a placement they did not choose, with
-// nothing anywhere saying so.
+// DrawHintsWithStyle draws the hints overlay. The placement is resolved once
+// before drawing, and an unknown one is refused (#1331).
 func (m *Manager) DrawHintsWithStyle(hintsSlice []*hints.Hint, style hints.StyleMode) error {
 	m.renderMu.Lock()
 	defer m.renderMu.Unlock()
@@ -335,10 +313,8 @@ func (m *Manager) DrawHintsWithStyle(hintsSlice []*hints.Hint, style hints.Style
 
 	offset, offsetErr := badge.ResolveHintOffset(style.Placement())
 	if offsetErr != nil {
-		// The error reaches the mode handler, which degrades quietly on
-		// CodeNotSupported, so say it here too, or a placement this overlay
-		// cannot draw costs the user every hint with only a debug line to
-		// explain it. The placement is a fixed configuration keyword.
+		// Warn here, since the mode handler is quiet on CodeNotSupported.
+		// The placement is a config keyword, safe to log.
 		m.placementRefusal.Warn(m.logger, style.Placement(),
 			"Hint placement not drawn by the windows overlay",
 			zap.String("placement", style.Placement()),
@@ -349,23 +325,21 @@ func (m *Manager) DrawHintsWithStyle(hintsSlice []*hints.Hint, style hints.Style
 
 	m.placementRefusal.Reset()
 
-	// Shared activation may draw before the resize, so enforce monitor bounds here.
+	// Activation may draw before the resize.
 	m.win.Resize()
 	m.win.DrawHints(hintsSlice, style, offset)
 
 	return nil
 }
 
-// VimScale is the DPI factor of the monitor region is on, which DrawVim
-// scales the vim surface's fonts by.
+// VimScale is the DPI factor of the monitor region is on.
 func (m *Manager) VimScale(region image.Rectangle) float64 {
 	const halves = 2
 
 	return winplatform.DPIScaleAt(region.Min.Add(region.Size().Div(halves)))
 }
 
-// DrawVim paints vim mode's surface. The adapter has already brought the
-// window up, so this only draws.
+// DrawVim paints vim mode. The adapter already showed the window.
 func (m *Manager) DrawVim(scene manager.VimScene, style manager.VimStyle) error {
 	m.renderMu.Lock()
 	defer m.renderMu.Unlock()
@@ -430,7 +404,7 @@ func (m *Manager) DrawHintSearchInput(
 	paddingX := badge.AutoPadding(fontSize, scaledConfig(style.PaddingX(), scale), true)
 	paddingY := badge.AutoPadding(fontSize, scaledConfig(style.PaddingY(), scale), false)
 
-	// / query  count /  format
+	// "/ query  count /"
 	label := "/ " + query
 	if resultCount >= 0 {
 		label += "  " + strconv.Itoa(resultCount) + " /"
@@ -479,15 +453,13 @@ func (m *Manager) HideHintSearchInput() {
 
 	if m.win.lastHints != nil {
 		m.win.Resize()
-		// DrawHints clears and redraws, so using it erases the search overlay.
+		// DrawHints clears first, which erases the search input.
 		m.win.DrawHints(m.win.lastHints, m.win.lastHintStyle, m.win.lastHintOffset)
 	}
 }
 
-// DrawModeIndicator renders a mode indicator badge in its own dedicated
-// layered window that repositions every tick to follow the cursor. This
-// avoids the clear-then-flush blink that occurs when drawing transient
-// badges into the shared full-screen overlay pixel buffer.
+// DrawModeIndicator draws the mode badge in its own layered window, which
+// follows the cursor.
 func (m *Manager) DrawModeIndicator(cursorX, cursorY int) {
 	if m.ModeIndicatorOverlay() == nil {
 		return
@@ -508,8 +480,7 @@ func (m *Manager) DrawModeIndicator(cursorX, cursorY int) {
 	m.renderMu.Lock()
 	defer m.renderMu.Unlock()
 
-	// The badge follows the cursor, so it is sized for the monitor the
-	// cursor is on rather than the one the window was last on.
+	// Scale for the cursor's monitor.
 	scale := winplatform.DPIScaleAt(image.Pt(cursorX, cursorY))
 	offsetX := cfg.UI.IndicatorXOffset
 	offsetY := cfg.UI.IndicatorYOffset
@@ -528,7 +499,6 @@ func (m *Manager) DrawModeIndicator(cursorX, cursorY int) {
 	sizeX := badgeWidth + borderWidth*2  //nolint:mnd // simple arithmetic
 	sizeY := badgeHeight + borderWidth*2 //nolint:mnd // simple arithmetic
 
-	// Lazily create the small indicator overlay window.
 	if m.indicatorWin == nil || !m.indicatorWin.Healthy() {
 		if m.indicatorWin != nil {
 			m.indicatorWin.Destroy()
@@ -551,7 +521,6 @@ func (m *Manager) DrawModeIndicator(cursorX, cursorY int) {
 		_ = m.indicatorWin.ResizeTo(posX, posY, sizeX, sizeY)
 	}
 
-	// Clear and draw the badge into the small window.
 	m.indicatorWin.Clear()
 
 	// ResolveLabelText already returned non-empty, so the mode config exists.
@@ -602,9 +571,7 @@ func (m *Manager) DrawModeIndicator(cursorX, cursorY int) {
 		true,
 	)
 
-	// Flush composites fills/strokes/texts into the pixel buffer and sends
-	// the frame to the HWND via UpdateLayeredWindow. Must be called before
-	// Show() so the window appears with the badge already rendered.
+	// Flush before Show, so the window appears with the badge drawn.
 	err := m.indicatorWin.Flush()
 	if err != nil {
 		m.indicatorFailure.Warn(m.logger, "", "Indicator flush failed", zap.Error(err))
@@ -615,15 +582,13 @@ func (m *Manager) DrawModeIndicator(cursorX, cursorY int) {
 	m.indicatorWin.Show()
 }
 
-// HideIndicator takes an indicator off the screen. The mode and sticky badges
-// are windows this manager owns, and their render components are stubs, so
-// Base's hide reaches nothing and this hides the window itself.
+// HideIndicator hides an indicator. The mode and sticky badge windows belong
+// to this manager, so it hides them itself.
 func (m *Manager) HideIndicator(indicator ports.Indicator) {
 	m.Base.HideIndicator(indicator)
 
-	// Windows draws no cursor-following virtual pointer, so there is nothing to
-	// hide. Return before the lock, because the cursor-visibility path calls
-	// this with the mode handler's lock held and every draw contends renderMu.
+	// No virtual pointer on Windows. Return before renderMu, since this is
+	// called with the mode handler's lock held.
 	if indicator == ports.VirtualPointerIndicator {
 		return
 	}
@@ -631,8 +596,8 @@ func (m *Manager) HideIndicator(indicator ports.Indicator) {
 	m.renderMu.Lock()
 	defer m.renderMu.Unlock()
 
-	// The poller hides an idle badge on every tick, and a hide waits on the
-	// overlay UI thread, so this skips a window that is hidden or never made.
+	// The poller hides on every tick and a hide waits on the UI thread, so
+	// skip windows already hidden.
 	switch indicator {
 	case ports.ModeIndicator:
 		if m.indicatorWin.Visible() {
@@ -647,9 +612,8 @@ func (m *Manager) HideIndicator(indicator ports.Indicator) {
 	}
 }
 
-// DrawStickyModifiersIndicator renders a sticky modifiers indicator badge in
-// its own dedicated layered window, following the cursor without touching the
-// shared overlay.
+// DrawStickyModifiersIndicator draws the sticky modifiers badge in its own
+// layered window, which follows the cursor.
 func (m *Manager) DrawStickyModifiersIndicator(cursorX, cursorY int, symbols string) {
 	if m.StickyModifiersOverlay() == nil || symbols == "" {
 		return
@@ -678,7 +642,6 @@ func (m *Manager) DrawStickyModifiersIndicator(cursorX, cursorY int, symbols str
 	m.renderMu.Lock()
 	defer m.renderMu.Unlock()
 
-	// Lazily create the small sticky overlay window.
 	if m.stickyWin == nil || !m.stickyWin.Healthy() {
 		if m.stickyWin != nil {
 			m.stickyWin.Destroy()
@@ -761,7 +724,7 @@ func (m *Manager) DrawStickyModifiersIndicator(cursorX, cursorY int, symbols str
 	m.stickyWin.Show()
 }
 
-// DrawVirtualPointer renders the cursor-following virtual pointer overlay.
+// DrawVirtualPointer draws the virtual pointer that follows the cursor.
 func (m *Manager) DrawVirtualPointer(xCoordinate, yCoordinate, size int, fillColor string) {
 	if m.VirtualPointerOverlay() == nil {
 		return
@@ -770,7 +733,7 @@ func (m *Manager) DrawVirtualPointer(xCoordinate, yCoordinate, size int, fillCol
 	m.VirtualPointerOverlay().Draw(xCoordinate, yCoordinate, size, fillColor)
 }
 
-// DrawMouseActionIndicator renders a transient mouse action indicator on the Windows overlay.
+// DrawMouseActionIndicator draws a short lived mouse action indicator.
 func (m *Manager) DrawMouseActionIndicator(
 	point image.Point,
 	style ports.MouseActionIndicatorStyle,
@@ -797,15 +760,13 @@ func (m *Manager) DrawMouseActionIndicator(
 	maxIndicatorSize := baseSize * maxScale
 	borderWidth := float64(max(style.BorderWidth, 0))
 
-	// Create window bounds to fit the maximum indicator size plus border.
+	// Fit the largest indicator size plus border.
 	const paddingFactor = 4
 
 	winSize := int(maxIndicatorSize) + int(borderWidth)*2 + paddingFactor
 	halfWinSize := winSize / 2 //nolint:mnd // divide by 2
 
-	// Not badge.CenteredOn, because this places a native window, which takes an origin
-	// and a size rather than a rectangle, and the animation inside it measures
-	// from the same half.
+	// The native window takes an origin and size, so no badge.CenteredOn.
 	posX := point.X - halfWinSize
 	posY := point.Y - halfWinSize
 
@@ -854,7 +815,7 @@ func (m *Manager) DrawGrid(gridValue *domainGrid.Grid, input string, style grid.
 		)
 	}
 
-	// Shared activation may call draw before resize, so enforce monitor bounds here.
+	// Activation may draw before the resize.
 	m.win.Resize()
 
 	if m.logger != nil {
@@ -873,13 +834,8 @@ func (m *Manager) DrawGrid(gridValue *domainGrid.Grid, input string, style grid.
 	return nil
 }
 
-// DrawRecursiveGrid draws the recursive-grid overlay on the Windows overlay window.
-//
-// The next-depth keys and dimensions are handed on to the draw, which previews
-// them as a mini-grid inside each cell. So is the depth. The surface compares
-// it against the last one drawn and zooms between them when
-// recursive_grid.animation says to (transition.go), the way the Linux
-// backends do.
+// DrawRecursiveGrid draws the recursive grid overlay. A depth change zooms
+// when recursive_grid.animation is on (transition.go), as on Linux.
 func (m *Manager) DrawRecursiveGrid(
 	bounds image.Rectangle,
 	depth int,
@@ -913,8 +869,7 @@ func (m *Manager) DrawBisect(
 	)
 }
 
-// bisectDimensions is the one shape a bisect region is drawn in: four
-// quadrants.
+// bisectDimensions is the bisect shape, four quadrants.
 func bisectDimensions() domain.GridDimensions {
 	return domain.GridDimensions{Rows: 2, Cols: 2} //nolint:mnd // four quadrants
 }
@@ -929,14 +884,9 @@ func (m *Manager) UpdateGridMatches(prefix string) {
 	}
 }
 
-// ShowSubgrid shows a subgrid inside the selected cell, with the pointer
-// stand-in that belongs on the same surface once the cell has been picked.
-//
-// Both are painted into one pixel buffer here, so the pointer is painted with
-// the open (#1492) rather than following it as a call of its own. Applied afterwards
-// through Base.ApplyGridPointer it would dispatch statically past the
-// DrawGridPointer override below and repaint the surface a second time for
-// one keystroke, arrow keys inside a subgrid included.
+// ShowSubgrid shows a subgrid inside the selected cell and paints the virtual
+// pointer in the same pass (#1492). Base.ApplyGridPointer would skip the
+// DrawGridPointer override and repaint twice.
 func (m *Manager) ShowSubgrid(
 	cell *domainGrid.Cell,
 	style grid.Style,
@@ -951,13 +901,8 @@ func (m *Manager) ShowSubgrid(
 	}
 }
 
-// DrawGridPointer puts grid mode's pointer stand-in on the layered window.
-//
-// Overrides the Base method, which resolves a mode to a render component. Off
-// darwin those components own no surface, which is why the pointer was a no-op
-// in grid mode here while recursive grid, whose pointer travels in the frame every
-// keystroke hands over, drew it. Recursive grid is still delegated so the Base
-// keeps answering for a mode this backend does not paint on its own.
+// DrawGridPointer draws grid mode's virtual pointer. It overrides Base, whose
+// render components own no surface off darwin (#1463). Other modes go to Base.
 func (m *Manager) DrawGridPointer(
 	mode manager.Mode,
 	point image.Point,
@@ -983,10 +928,7 @@ func (m *Manager) DrawGridPointer(
 	})
 }
 
-// HideGridPointer takes grid mode's pointer stand-in off the window, leaving
-// the grid on it. Mode teardown reaches it through ClearFrame, after the
-// window is cleared, and the mode's own selection going away is the other
-// caller.
+// HideGridPointer removes grid mode's virtual pointer and keeps the grid.
 func (m *Manager) HideGridPointer(mode manager.Mode) {
 	if m == nil {
 		return
@@ -1008,9 +950,8 @@ func (m *Manager) SetHideUnmatched(hide bool) {
 	}
 }
 
-// SetSharingType hides every overlay window from screen shares and recordings,
-// or shows them again, through the display affinity the platform package keeps
-// on each window. The windows stay on the monitor either way.
+// SetSharingType hides every overlay window from screen shares and
+// recordings, or shows them again, through display affinity.
 func (m *Manager) SetSharingType(hide bool) {
 	err := winplatform.SetOwnWindowsHiddenFromCapture(hide)
 	if err != nil {
@@ -1028,13 +969,12 @@ func (m *Manager) Flush() {
 	}
 }
 
-// SetKeyboardCaptureEnabled is a no-op on Windows. The low-level keyboard hook
-// manages capture directly and has no scroll-passthrough toggle.
+// SetKeyboardCaptureEnabled is a no-op on Windows. The low level keyboard hook
+// handles capture.
 func (m *Manager) SetKeyboardCaptureEnabled(_ bool) {}
 
-// drawRegionGrid paints one region divided into cells on the overlay window,
-// reading the transition settings from the render component that owns the
-// mode being drawn. what names the mode for the refusal.
+// drawRegionGrid draws a region divided into cells, with transition settings
+// from component. what is the mode name used in the error.
 func (m *Manager) drawRegionGrid(
 	component *recursivegrid.Overlay,
 	what string,
@@ -1070,7 +1010,7 @@ func (m *Manager) drawRegionGrid(
 		animDuration = time.Duration(animCfg.DurationMS) * time.Millisecond
 	}
 
-	// Shared activation may draw before the resize, so enforce monitor bounds here.
+	// Activation may draw before the resize.
 	m.win.Resize()
 	m.win.DrawRecursiveGrid(
 		bounds, depth, keys, dims, nextKeys, nextDims, style, virtualPointer,
@@ -1221,11 +1161,8 @@ func scaleColorAlpha(hexColor string, opacity float64) uint32 {
 	return res
 }
 
-// dispatchGridPointer hands the pointer state to the backend, which keeps it
-// and repaints the grid surface with it. It takes renderMu the way
-// UpdateGridMatches does for the same repaint, and no caller holds the lock
-// already. The adapter reaches it directly from UpdateGridPointer and
-// ClearFrame.
+// dispatchGridPointer hands the pointer state to the backend, which repaints.
+// Takes renderMu, so the caller must not hold it.
 func (m *Manager) dispatchGridPointer(pointer recursivegrid.VirtualPointerState) {
 	m.renderMu.Lock()
 	defer m.renderMu.Unlock()
@@ -1248,11 +1185,8 @@ func (m *Manager) ensureWinOverlayLocked() {
 	m.win = newWinOverlay(m.logger, &m.renderMu)
 }
 
-// syncSublayerKeysLocked hands the surface the keys the subgrid is drawn with.
-// Every draw that can put a subgrid on screen calls it, because the surface is
-// rebuilt behind this manager (ensureWinOverlayLocked) and a rebuilt one starts
-// with no keys. A surface with no keys draws a subgrid the user cannot see
-// but can still act on.
+// syncSublayerKeysLocked hands the surface the subgrid keys. Call it on every
+// draw that can show a subgrid, since a rebuilt surface starts with none.
 func (m *Manager) syncSublayerKeysLocked() {
 	if m.win == nil || m.GridOverlay() == nil {
 		return

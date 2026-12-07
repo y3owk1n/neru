@@ -5,10 +5,7 @@ import (
 	"testing"
 )
 
-// TestLoadWithValidation_PrimaryModifierKeepsUnwrittenEntries pins that a
-// table naming one platform leaves the other two at their defaults, so a user
-// changing Linux does not silently unbind macOS.
-func TestLoadWithValidation_PrimaryModifierKeepsUnwrittenEntries(t *testing.T) {
+func TestLoadWithValidation_PrimaryModMerge(t *testing.T) {
 	result, _ := loadWithObservedLogger(t, `
 [general]
 primary_modifier = { linux = "Super" }
@@ -27,11 +24,7 @@ primary_modifier = { linux = "Super" }
 	}
 }
 
-// TestLoadWithValidation_PrimaryModifierComparesUnderTheFilesOwnTable pins
-// that a file's hotkeys are compared under the table it declares, not the one
-// the running daemon was started with. Primary as Alt makes these two the same
-// chord, and only one of them could ever fire.
-func TestLoadWithValidation_PrimaryModifierComparesUnderTheFilesOwnTable(t *testing.T) {
+func TestLoadWithValidation_PrimaryModTable(t *testing.T) {
 	tests := []struct {
 		name    string
 		general string
@@ -68,11 +61,7 @@ func TestLoadWithValidation_PrimaryModifierComparesUnderTheFilesOwnTable(t *test
 	}
 }
 
-// TestLoadWithValidation_PrimaryModifierFromTheOverrideAppliesToTheFile pins
-// that a table `neru config set` saved is in force when the main file's
-// hotkeys are compared. Primary as Alt keeps these two apart. Compared under
-// the file's own Ctrl they collide, and the load would be refused.
-func TestLoadWithValidation_PrimaryModifierFromTheOverrideAppliesToTheFile(t *testing.T) {
+func TestLoadWithValidation_PrimaryModOverride(t *testing.T) {
 	result, _ := loadWithObservedLogger(t, `
 [general]
 primary_modifier = { darwin = "Ctrl", linux = "Ctrl", windows = "Ctrl" }

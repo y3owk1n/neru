@@ -15,12 +15,11 @@ const (
 	ctrlUp   = "ctrl up"
 )
 
-// errVirtualKeyboardRefused is what the recorder answers when a test asks it to
-// fail a key event.
+// errVirtualKeyboardRefused is the recorder's error for a failed key event.
 var errVirtualKeyboardRefused = errors.New("virtual keyboard refused the event")
 
-// modifierRecorder stands in for the virtual keyboard, remembering every key
-// event in order and failing whichever press the test names.
+// modifierRecorder fakes the virtual keyboard, recording key events in order
+// and failing the press the test names.
 type modifierRecorder struct {
 	failPress string
 	events    []string
@@ -58,14 +57,10 @@ func assertEvents(t *testing.T, got []string, want []string) {
 	}
 }
 
-// TestPressWaylandModifiers_UnwindsOnlyWhatWentDown is the reason the press
-// reports a set instead of trusting the one it was handed.
-//
-// The dispatcher behind the virtual keyboard refcounts holders and emits a real
-// key-up when the count reaches zero, so an unwind that releases the modifier
-// whose press just failed, or one it never reached, lets go of a key the user
-// may be physically holding rather than canceling out.
-func TestPressWaylandModifiers_UnwindsOnlyWhatWentDown(t *testing.T) {
+// TestPressWaylandModifiers_Unwind exists because the virtual
+// keyboard dispatcher refcounts holders. Releasing a modifier that never went
+// down can release a key the user is holding.
+func TestPressWaylandModifiers_Unwind(t *testing.T) {
 	recorder := &modifierRecorder{failPress: "alt"}
 	withModifierRecorder(t, recorder)
 
@@ -85,9 +80,7 @@ func TestPressWaylandModifiers_UnwindsOnlyWhatWentDown(t *testing.T) {
 	})
 }
 
-// TestPressWaylandModifiers_ReportsWhatTheCallerMustRelease pins the set a
-// caller defers on: what went down, in press order, and nothing else.
-func TestPressWaylandModifiers_ReportsWhatTheCallerMustRelease(t *testing.T) {
+func TestPressWaylandModifiers_ToRelease(t *testing.T) {
 	recorder := &modifierRecorder{}
 	withModifierRecorder(t, recorder)
 
@@ -103,10 +96,7 @@ func TestPressWaylandModifiers_ReportsWhatTheCallerMustRelease(t *testing.T) {
 	assertEvents(t, recorder.events, []string{ctrlDown, "cmd down"})
 }
 
-// TestReleaseWaylandModifiers_LetsGoOfEveryKeyDespiteAFailure keeps a failed
-// release from stranding the modifiers behind it. Stopping at the first error
-// would leave them held with nobody left to undo them.
-func TestReleaseWaylandModifiers_LetsGoOfEveryKeyDespiteAFailure(t *testing.T) {
+func TestReleaseWaylandModifiers_OnFailure(t *testing.T) {
 	recorder := &modifierRecorder{}
 	withModifierRecorder(t, recorder)
 

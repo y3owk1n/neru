@@ -10,8 +10,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// Compile-time interface compliance checks: the core interface, then every
-// optional extension hints mode opts into (extensions.go).
+// Mode, then each optional extension hints implements (extensions.go).
 var (
 	_ Mode                   = (*HintsMode)(nil)
 	_ cursorFollowSelector   = (*HintsMode)(nil)
@@ -36,7 +35,7 @@ func NewHintsMode(handler *handlerState) *HintsMode {
 	}
 }
 
-// Activate enters hints mode with the flags the activation carries.
+// Activate enters hints mode with the activation's flags.
 func (m *HintsMode) Activate(activation modecmd.Activation) {
 	m.handler.activateHintModeWithAction(activation)
 }
@@ -46,24 +45,15 @@ func (m *HintsMode) HandleKey(key string) {
 	m.handler.handleHintsModeKey(key)
 }
 
-// RefreshForMonitorMove regenerates the labels against the display the cursor
-// landed on. The elements the old labels pointed at are on a screen the user
-// has left, so the collection is rebuilt from the accessibility tree with the
-// session's filters preserved. Nothing to label there exits the mode rather
-// than leaving stale labels behind.
+// RefreshForMonitorMove rescans hints on the display the cursor landed on,
+// keeping the session's filters. Nothing to label exits the mode.
 func (m *HintsMode) RefreshForMonitorMove(ctx context.Context, targetBounds image.Rectangle) {
 	m.handler.refreshHintsForMonitorMove(ctx, targetBounds)
 }
 
-// RefreshForThemeChange draws the labels the session already holds again, so
-// they pick up the colors the overlay just re-resolved. Nothing is regenerated,
-// because the elements have not moved and only the palette changed.
-//
-// An open search is redrawn with them. The labels and the search box are one
-// surface on the backends that paint the box themselves, so redrawing the
-// labels alone takes the box off the screen. A search whose box vanished
-// on a theme change looks like a search that ended, while the next key still
-// goes to it.
+// RefreshForThemeChange redraws the current labels in the new colors without
+// rescanning. An open search box is redrawn too, since some backends paint it
+// on the same surface and would otherwise drop it.
 func (m *HintsMode) RefreshForThemeChange() bool {
 	handler := m.handler
 
@@ -91,14 +81,9 @@ func (m *HintsMode) RefreshForThemeChange() bool {
 	return true
 }
 
-// RefreshForScreenChange regenerates the labels against the display as it now
-// is. The arrangement changed under them, so the elements the old labels
-// pointed at have moved or gone. The collection is built again from the
-// accessibility tree with the session's filters preserved, and nothing left to
-// label leaves the mode rather than stranding labels that point nowhere.
-//
-// Hints switched off in configuration is the one answer that leaves the overlay
-// still sized for the display that is gone, so the caller resizes it.
+// RefreshForScreenChange rescans hints on the changed display with the
+// session's filters. Nothing to label exits the mode. Returns false only when
+// hints are disabled, so the caller resizes the overlay.
 func (m *HintsMode) RefreshForScreenChange(ctx context.Context) bool {
 	handler := m.handler
 
@@ -131,11 +116,8 @@ func (m *HintsMode) CursorFollowSelection() (bool, bool) {
 	return modeContext.CursorFollowSelection(), true
 }
 
-// ApplyCursorFollowSelection sets or toggles the preference.
-//
-// Unlike the grids, hints owes the change nothing after it. It draws no virtual
-// pointer and holds no selection point to jump the cursor to, so the preference
-// only affects the selections made after it.
+// ApplyCursorFollowSelection sets or toggles the preference. It only affects
+// later selections, since hints has no virtual pointer or selection point.
 func (m *HintsMode) ApplyCursorFollowSelection(desired *bool) (bool, bool) {
 	modeContext, ok := m.cursorFollowContext()
 	if !ok {
@@ -154,9 +136,7 @@ func (m *HintsMode) ExitSteps() []string {
 	return m.handler.hints.Context.OnExit()
 }
 
-// ResetInput does nothing, and that is hints mode's answer rather than an
-// absence. The labels are generated from the accessibility tree once per
-// activation, so there is no input state to clear that would not amount to
+// ResetInput is a deliberate no-op. Hints has no input to clear short of
 // re-entering the mode.
 func (m *HintsMode) ResetInput() {}
 
@@ -175,14 +155,12 @@ func (m *HintsMode) Backspace() {
 
 	handler.cycleHintIndex = -1
 
-	// A backspace that empties the label ends the typing, so a scan held for
-	// it can run now.
+	// An emptied label ends typing, so a held scan can run.
 	handler.resumeAutoRefreshIfIdle()
 }
 
-// HasAppHotkeyOverrides reports whether [[hints.app_configs]] binds any
-// per-app hotkey or select_with entry, either of which makes the focused app
-// part of what a keystroke runs.
+// HasAppHotkeyOverrides reports whether [[hints.app_configs]] binds any per-app
+// hotkey or select_with entry.
 func (m *HintsMode) HasAppHotkeyOverrides() bool {
 	if m.handler.config == nil {
 		return false

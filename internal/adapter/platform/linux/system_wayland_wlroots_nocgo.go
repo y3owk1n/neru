@@ -123,9 +123,8 @@ func wlrootsHasVirtualPointer() (bool, error) {
 	)
 }
 
-// wlrootsFocusedAppID is unavailable without CGO, because the foreign-toplevel
-// client lives in the CGO build. Reports "no focused app_id" so callers fall
-// through to their XWayland fallback.
+// wlrootsFocusedAppID reports no app_id without CGO, so callers use their
+// XWayland fallback.
 func wlrootsFocusedAppID() (string, bool) {
 	return "", false
 }
@@ -134,20 +133,18 @@ func wlrootsFocusedAppIdentity() (string, string, bool) {
 	return "", "", false
 }
 
-// wlrootsFocusEventFD is unavailable without CGO, because the foreign-toplevel
-// client lives in the CGO build. Callers fall back to polling.
+// wlrootsFocusEventFD is unavailable without CGO. Callers poll.
 func wlrootsFocusEventFD() (int, bool) {
 	return -1, false
 }
 
-// wlrootsScreenEventFD is unavailable without CGO, because the wlroots client
-// lives in the CGO build. Callers receive no display-configuration-change events.
+// wlrootsScreenEventFD is unavailable without CGO, so there are no screen
+// change events.
 func wlrootsScreenEventFD() (int, bool) {
 	return -1, false
 }
 
-// wlrootsRefreshScreens is a no-op without CGO, because there is no wlroots
-// client to re-enumerate.
+// wlrootsRefreshScreens is a no-op without CGO.
 func wlrootsRefreshScreens() {}
 
 func wlrootsSetCursor(point image.Point) error {
@@ -182,15 +179,14 @@ func wlrootsKey(keycode uint32, pressed bool) error {
 	)
 }
 
-// Button constants matching the CGo version.
+// Button constants matching the cgo build.
 const (
 	WlrBtnLeft   = 0x110
 	WlrBtnRight  = 0x111
 	WlrBtnMiddle = 0x112
 )
 
-// wlrootsFocusedWindowGeometry needs the wlroots client, which lives in the
-// CGO build.
+// wlrootsFocusedWindowGeometry needs CGO.
 func wlrootsFocusedWindowGeometry() (image.Rectangle, bool, error) {
 	return image.Rectangle{}, false, derrors.New(
 		derrors.CodeNotSupported,

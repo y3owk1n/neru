@@ -19,8 +19,8 @@ const (
 	toolXsel   = "xsel"
 )
 
-// fakeCopier installs an executable named name in dir that writes its standard
-// input to out, standing in for a real clipboard tool.
+// fakeCopier installs an executable called name in dir that writes its stdin to
+// out, standing in for a real clipboard tool.
 func fakeCopier(t *testing.T, dir, name, out string) {
 	t.Helper()
 
@@ -32,7 +32,7 @@ func fakeCopier(t *testing.T, dir, name, out string) {
 	}
 }
 
-func TestAdapter_WriteText_UsesTheCopierForTheSession(t *testing.T) {
+func TestAdapter_WriteTextCopier(t *testing.T) {
 	tests := []struct {
 		name     string
 		wayland  string
@@ -93,7 +93,7 @@ func TestAdapter_WriteText_UsesTheCopierForTheSession(t *testing.T) {
 	}
 }
 
-func TestAdapter_WriteText_WithoutACopierIsNotSupported(t *testing.T) {
+func TestAdapter_WriteTextNoCopier(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	t.Setenv("WAYLAND_DISPLAY", "wayland-0")
 	t.Setenv("DISPLAY", ":0")

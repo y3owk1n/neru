@@ -13,12 +13,7 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-// TestWinOverlay_DrawHints_BadgeGrowsWithTheMonitorScale pins the fix for a
-// 150% display showing hints a third too small. The window's DPI scale sizes
-// the badge a hint draws, so the same config draws the same apparent size on
-// every monitor. The hint's position is a physical pixel and stays put. Only
-// the badge around it grows.
-func TestWinOverlay_DrawHints_BadgeGrowsWithTheMonitorScale(t *testing.T) {
+func TestWinOverlay_HintsMonitorScale(t *testing.T) {
 	t.Parallel()
 
 	const scale = 2.0

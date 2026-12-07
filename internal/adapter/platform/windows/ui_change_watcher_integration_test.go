@@ -19,11 +19,7 @@ const (
 	uiChangeSilence       = 500 * time.Millisecond
 )
 
-// TestUIChangeWatcher_ReportsWindowsButNotText drives the real WinEvent hook
-// against this process. A child control created in a watched process is a
-// change, retitling a window is not, and nothing is reported once the watch
-// stops.
-func TestUIChangeWatcher_ReportsWindowsButNotText(t *testing.T) {
+func TestUIChangeWatcher_WindowsNotText(t *testing.T) {
 	runtime.LockOSThread()
 
 	defer runtime.UnlockOSThread()
@@ -67,10 +63,7 @@ func TestUIChangeWatcher_ReportsWindowsButNotText(t *testing.T) {
 	expectSilence(t, changes, "a child control created after the watch stopped")
 }
 
-// TestAccessibleRole_ReadsTheRoleOfAControl runs the COM role lookup the
-// classifier makes, VARIANT passing included, against two controls whose
-// roles are fixed.
-func TestAccessibleRole_ReadsTheRoleOfAControl(t *testing.T) {
+func TestAccessibleRole_Control(t *testing.T) {
 	runtime.LockOSThread()
 
 	defer runtime.UnlockOSThread()

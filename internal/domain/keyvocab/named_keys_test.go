@@ -9,10 +9,9 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/keyvocab"
 )
 
-// Spellings the tests in this package assert against, written out rather than
-// read from the table under test. The key* constants are display forms, the
-// spelling a config file writes, and the name* constants are the lowercase
-// inputs a caller may pass instead.
+// Spellings the tests assert against, written out by hand. key* constants are
+// display forms as a config writes them, name* constants the lowercase inputs a
+// caller may pass.
 const (
 	keyReturn    = "Return"
 	keyEnter     = "Enter"
@@ -30,8 +29,8 @@ const (
 	nameEsc       = "esc"
 )
 
-// documentedNamedKeys is the vocabulary as docs/reference/configuration.md lists it,
-// written out rather than derived from the table under test.
+// documentedNamedKeys is the vocabulary as docs/reference/configuration.md
+// lists it, written out by hand.
 func documentedNamedKeys() []string {
 	keys := []string{
 		"Space", keyReturn, keyEnter, keyEscape, "Tab", keyDelete, keyBackspace,
@@ -45,10 +44,7 @@ func documentedNamedKeys() []string {
 	return keys
 }
 
-// TestNamedKeys_IsExactlyTheDocumentedSet is the pin. The declared vocabulary
-// and the one docs/reference/configuration.md promises are the same set, so adding a key
-// in one place without the other fails here rather than in a config file.
-func TestNamedKeys_IsExactlyTheDocumentedSet(t *testing.T) {
+func TestNamedKeys_DocumentedSet(t *testing.T) {
 	t.Parallel()
 
 	want := documentedNamedKeys()
@@ -59,8 +55,6 @@ func TestNamedKeys_IsExactlyTheDocumentedSet(t *testing.T) {
 	}
 }
 
-// TestIsNamedKey_TheDeclaredSet checks every documented spelling is recognized,
-// case-insensitively.
 func TestIsNamedKey_TheDeclaredSet(t *testing.T) {
 	t.Parallel()
 
@@ -79,9 +73,7 @@ func TestIsNamedKey_TheDeclaredSet(t *testing.T) {
 	}
 }
 
-// TestIsNamedKey_OutsideTheSet pins the closed edges of the vocabulary: the
-// function key range stops at F24, "esc" is a comparison shorthand rather than
-// a spelling a binding may use, and CapsLock is declined (ADR 0008).
+// CapsLock is left out on purpose (ADR 0008).
 func TestIsNamedKey_OutsideTheSet(t *testing.T) {
 	t.Parallel()
 
@@ -96,10 +88,7 @@ func TestIsNamedKey_OutsideTheSet(t *testing.T) {
 	}
 }
 
-// TestNamedKeyDisplay_KeepsTheSpellingWritten checks that an alias reports its
-// own display form rather than the key it means. "Enter" is what a config file
-// wrote and what a diagnostic should echo back.
-func TestNamedKeyDisplay_KeepsTheSpellingWritten(t *testing.T) {
+func TestNamedKeyDisplay_KeepsSpelling(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -133,8 +122,6 @@ func TestNamedKeyDisplay_KeepsTheSpellingWritten(t *testing.T) {
 	}
 }
 
-// TestResolveAlias_MeansAnotherKey pins the two aliases the vocabulary carries
-// plus the "esc" shorthand, and that a key meaning itself is not an alias.
 func TestResolveAlias_MeansAnotherKey(t *testing.T) {
 	t.Parallel()
 

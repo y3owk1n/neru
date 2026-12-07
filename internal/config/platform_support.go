@@ -8,30 +8,24 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/parity"
 )
 
-// Why a config option's platform column is narrower than every platform.
-//
-// Each note is worded as the sentence a user reads in the load-time warning and
-// in the published table, so it names the gap rather than the code that has it.
+// Why an option's platform column is narrower than every platform. Users read
+// these in the load warning and the published table, so they name the gap.
 const (
 	noteScreenShareHide = "hiding the overlay from a screen share is an NSWindow sharing level " +
 		"on macOS and a display affinity on Windows, with no X11 or Wayland counterpart"
 	noteVisionConfidence = "Windows.Media.Ocr reports no per-word confidence, so every word " +
-		"scores one there and a floor keeps everything; the Vision framework and tesseract " +
+		"scores one there and a floor keeps everything, while the Vision framework and tesseract " +
 		"score each word"
 	noteMacOSSurfaces = "the menu bar, the Dock, Notification Center, Stage Manager, " +
 		"picture-in-picture and the screen-capture chrome are macOS surfaces with no counterpart"
 	noteMissionControl = "Mission Control is a macOS concept, so the detection never fires " +
 		"and the hooks never run"
-	noteGridPrewarm = "only the darwin grid overlay prewarms its layers; the other backends " +
+	noteGridPrewarm = "only the darwin grid overlay prewarms its layers, and the other backends " +
 		"draw on demand"
 )
 
-// captureScopeOptions are the paths for capture_scope, which shadows the hints
-// section per app the way strategy does, and the grid, recursive_grid and
-// bisect sections, whose region starts as the scope names. They are declared
-// everywhere. The option shapes the capture strategies and where a region
-// mode starts, every platform has a capture backend now, and a platform with
-// no focused-window source warns and starts from the screen.
+// captureScopeOptions are every capture_scope path. Declared everywhere. A
+// platform with no focused window source warns and starts from the screen.
 var captureScopeOptions = []string{
 	"hints.capture_scope",
 	"hints.app_configs.capture_scope",
@@ -46,40 +40,22 @@ var captureScopeOptions = []string{
 	"app_configs.capture_scope",
 }
 
-// darwinOnly, darwinAndLinux and darwinAndWindows are the narrow columns this
-// schema uses today, named so a reader compares two options by the same words.
-// A linux-only column existed for contour until macOS fed it a frame. Add one
-// back the moment an option needs it rather than reaching for the nearest fit.
+// darwinOnly, darwinAndLinux and darwinAndWindows are the narrow columns in
+// use. Add a new one when an option needs it. Don't reuse the nearest fit.
 var (
 	darwinOnly       = parity.Platforms{parity.Darwin}
 	darwinAndLinux   = parity.Platforms{parity.Darwin, parity.Linux}
 	darwinAndWindows = parity.Platforms{parity.Darwin, parity.Windows}
 )
 
-// PlatformSupport declares, for every option in the schema, the platforms on
-// which writing it does something.
+// PlatformSupport declares, for every option in the schema, the platforms
+// where writing it does something. Every option is listed explicitly, even
+// when supported everywhere (ADR 0013).
+// TestConfigOptionPlatforms checks both directions.
 //
-// It is exhaustive on purpose. Being supported everywhere is written down
-// rather than inherited from a section or assumed by omission, for the reason
-// newDefaultConfig() assigns a field even when the value is Go's zero. A column
-// nobody wrote cannot be told from a forgotten one, and the forgotten one is
-// exactly how smooth_scroll reached the schema, the validators and the
-// documentation with no Linux code path
-// (docs/adr/0013-parity-is-measured-in-words-not-subsystems.md).
-//
-// TestEveryConfigOptionDeclaresItsPlatformSupport holds it to the schema in
-// both directions, so an option added without a decision here fails the build
-// rather than shipping as a silent no-op.
-//
-// A config.Color is declared at the field rather than at its light and dark
-// leaves, because that is the option a person writes, and a Color takes one
-// value as readily as a table of two.
-//
-// The narrow columns below are the ones the tree can point at today. Each is an
-// entry in the Platform Exclusives table of docs/reference/platform-support.md, or a Known
-// Gaps entry naming the whole option rather than part of its behavior. A
-// capability that is partly there is not a column this type can state, and
-// stays a Known Gaps entry.
+// A config.Color is declared at the field, not its light and dark leaves.
+// Each narrow column matches a Platform Exclusives or Known Gaps entry in
+// docs/reference/platform-support.md. Partial support stays a Known Gaps entry.
 func PlatformSupport() parity.Declaration {
 	return parity.Join(
 		parity.On(parity.KindOption, darwinAndWindows, noteScreenShareHide,
@@ -182,9 +158,8 @@ func PlatformSupport() parity.Declaration {
 		),
 
 		parity.Everywhere(parity.KindOption, captureScopeOptions...),
-		// The vision strategy's text half runs everywhere: the Vision framework
-		// on macOS, tesseract on Linux, Windows.Media.Ocr on Windows. The
-		// strategy value itself carries no declaration, like contour.
+		// Vision text runs everywhere: Vision on macOS, tesseract on Linux,
+		// Windows.Media.Ocr on Windows. The strategy value has no declaration.
 		parity.Everywhere(parity.KindOption,
 			"hints.vision.detect_text",
 			"hints.vision.detect_rectangles",
@@ -203,8 +178,7 @@ func PlatformSupport() parity.Declaration {
 			"hints.vision.image_min_size",
 			"hints.vision.checkbox_max_size",
 		),
-		// The contour and segment detectors are pure Go and every capture
-		// backend feeds them.
+		// Contour and segment detectors are pure Go.
 		parity.Everywhere(parity.KindOption,
 			"hints.segment.targets",
 			"hints.contour.request_timeout_ms",
@@ -220,20 +194,16 @@ func PlatformSupport() parity.Declaration {
 			"hints.contour.square_icon_size",
 			"hints.contour.square_icon_slack",
 		),
-		// Unbound modifier chords reach the focused application on macOS, on
-		// the Wayland evdev tap and on Windows. X11 cannot pass them through
-		// at all, which is a display-server limit rather than a column, because the
-		// blessed Linux stack is Wayland (Known Gaps, docs/reference/platform-support.md).
-		// X11InertWords is where that limit is said.
+		// Passthrough works on macOS, Wayland evdev and Windows. X11 can't do
+		// it, which X11InertWords reports since Wayland is the main Linux stack
+		// (Known Gaps, docs/reference/platform-support.md).
 		parity.Everywhere(parity.KindOption, passthroughOptions...),
 		parity.Everywhere(parity.KindOption,
 			"general.excluded_apps",
 			"general.exec_shell",
 			"general.exec_shell_args",
-			// A PerPlatform option's entries are each read only on the
-			// platform they name. A file shared across machines carries all
-			// three on purpose, so none of them warns on a platform that does
-			// not read it.
+			// Each PerPlatform entry is read only on its platform. Shared files
+			// carry all three, so none of them warns.
 			"general.kb_layout_to_use.darwin",
 			"general.kb_layout_to_use.linux",
 			"general.kb_layout_to_use.windows",
@@ -577,58 +547,41 @@ func PlatformSupport() parity.Declaration {
 	)
 }
 
-// Written is a configuration as the person who wrote it left it: the TOML paths
-// their files carry, mapped to the value at each, and the steps their bindings,
-// macros and hooks are written with.
+// Written is the config as the user wrote it: TOML paths with their values,
+// and the steps in their bindings, macros and hooks.
 //
-// It is what the platform-support warning is judged against, and it is the
-// user's files rather than the loaded configuration on purpose. Only what
-// somebody wrote can be reported to them. The shipped scroll bindings name
-// scroll_left, which injects nothing on Windows, and telling every Windows user
-// about a line they never typed is noise about somebody else's bug
-// (docs/reference/platform-support.md, Known Gaps).
+// The platform warning checks this, not the loaded config, so users are only
+// warned about lines they typed. The shipped scroll_left binding does nothing
+// on Windows, for example (docs/reference/platform-support.md, Known Gaps).
 type Written struct {
-	// Options maps a TOML path to the value written at it. A non-scalar value
-	// is present with an empty string. The path is what says the option was
-	// written, and only a declaration about a specific value needs more.
+	// Options maps a TOML path to its written value. Non-scalars map to "".
 	Options map[string]string
 	// Steps are the action strings the files write, in no particular order.
 	Steps []string
 }
 
-// passthroughOptions are the options that mean nothing without modifier
-// passthrough, declared once so the column and the X11 limit below cannot
-// disagree about which they are.
+// passthroughOptions only work with modifier passthrough. Shared by the
+// column and the X11 limit.
 var passthroughOptions = []string{
 	"general.passthrough_unbounded_keys",
 	"general.passthrough_unbounded_keys_blacklist",
 	"general.should_exit_after_passthrough",
 }
 
-// noteX11Passthrough is why the X11 backend cannot honor the options above. It
-// is read by a user in a warning and in the doctor row, so it names the gap in
-// the display server's own words.
+// noteX11Passthrough says why X11 can't honor the options above. Shown in the
+// warning and the doctor row.
 const noteX11Passthrough = "the X11 backend cannot pass an unbound chord " +
 	"through: XGrabKeyboard is all-or-nothing and XSendEvent is ignored by most " +
 	"applications, so passthrough needs the Wayland evdev backend " +
 	"(Known Gaps, docs/reference/platform-support.md)"
 
-// X11InertWords reports the passthrough options a configuration writes that
-// the X11 backend cannot honor.
+// X11InertWords reports the passthrough options a config writes that the X11
+// backend can't honor. Columns are per OS, so this X11-only limit lives here
+// and the loader appends it to InertWords (#1613).
 //
-// The platform column is per OS and cannot say "Linux, except X11", and
-// teaching the declaration a backend axis is far too much machinery for one
-// row. So the one limit finer than a column is declared beside the column, with
-// the same Word shape and the same Note. The loader appends the findings to the
-// ones InertWords made, which is what gets them the same warning voice and the
-// same doctor row (#1613).
-//
-// It reads the loaded configuration for whether passthrough is on, because a
-// written bool arrives as a bare path with no value (Written.Options), and a
-// `passthrough_unbounded_keys = false` a user left in the file is not a promise
-// this backend is failing to keep. The dependents are reported only when they
-// were written, since they are inert everywhere without passthrough, which is a
-// cross-field question and not this one.
+// It checks the loaded config for whether passthrough is on, since a written
+// bool has no value in Written.Options. Options are reported only when
+// written.
 func X11InertWords(cfg *Config, written Written) parity.Declaration {
 	if !cfg.General.PassthroughUnboundedKeys {
 		return nil
@@ -652,12 +605,9 @@ func X11InertWords(cfg *Config, written Written) parity.Declaration {
 	return inert
 }
 
-// InertWords reports every word a configuration writes that does nothing on the
-// given platform, options first and in declaration order.
-//
-// It is the one reading the load-time warning, `neru doctor` and any other
-// projection share, so none of them can decide differently what "this does
-// nothing here" means.
+// InertWords reports every word a config writes that does nothing on target,
+// options first, in declaration order. The load warning and `neru doctor`
+// both use it.
 func InertWords(written Written, target parity.Platform) parity.Declaration {
 	return parity.Join(
 		inertOptions(written.Options, target),
@@ -665,12 +615,9 @@ func InertWords(written Written, target parity.Platform) parity.Declaration {
 	)
 }
 
-// inertOptions reports the options a user wrote that do nothing on the given
-// platform.
-//
-// A path below a declared option resolves to that option, as when a Color
-// written as a table reaches its light and dark leaves, so the warning names
-// the option rather than the leaf.
+// inertOptions reports the options a user wrote that do nothing on target. A
+// path below a declared option (a Color's light and dark leaves) counts as the
+// option.
 func inertOptions(written map[string]string, target parity.Platform) parity.Declaration {
 	declaration := PlatformSupport()
 
@@ -682,8 +629,7 @@ func inertOptions(written map[string]string, target parity.Platform) parity.Decl
 			continue
 		}
 
-		// A declaration about one value of an option says nothing about the
-		// option written with any other.
+		// A value-specific declaration only matches that value.
 		if word.Value != "" && word.Value != value {
 			continue
 		}
@@ -694,10 +640,8 @@ func inertOptions(written map[string]string, target parity.Platform) parity.Decl
 	return inert
 }
 
-// writtenValue finds what the user wrote at an option's path, counting a path
-// written below it, such as the light and dark leaves of a Color, as writing
-// the option itself. The value it returns is the one written at the option's own
-// path, empty when only a leaf below it was.
+// writtenValue returns what the user wrote at path. A leaf below path counts
+// as writing it, with an empty value.
 func writtenValue(written map[string]string, path string) (string, bool) {
 	if value, wrote := written[path]; wrote {
 		return value, true
@@ -712,12 +656,8 @@ func writtenValue(written map[string]string, path string) (string, bool) {
 	return "", false
 }
 
-// inertSteps reports the actions and mode flags a set of steps names that do
-// nothing on the given platform.
-//
-// A word is reported once however many steps carry it. The answer is about the
-// word, and a person who bound hide_cursor to four keys has one thing to learn,
-// not four.
+// inertSteps reports the actions and mode flags in steps that do nothing on
+// target. Each word is reported once, however many steps use it.
 func inertSteps(steps []string, target parity.Platform) parity.Declaration {
 	declaration := parity.Join(action.PlatformSupport(), modecmd.PlatformSupport())
 
@@ -729,8 +669,7 @@ func inertSteps(steps []string, target parity.Platform) parity.Declaration {
 		for _, written := range wordsWritten(step) {
 			word, declared := declaration.Lookup(written.Kind, written.Name, written.Value)
 			if !declared {
-				// A value nothing declares narrows nothing, so the answer is
-				// the word's own column.
+				// Undeclared value, fall back to the word's column.
 				word, declared = declaration.Lookup(written.Kind, written.Name, "")
 			}
 
@@ -747,17 +686,9 @@ func inertSteps(steps []string, target parity.Platform) parity.Declaration {
 	return inert
 }
 
-// wordsWritten reads the vocabulary out of one step: the action it names, or
-// the mode flags it is written with.
-//
-// The flags come back through the same rendering the grammar writes them with,
-// so there is one answer to what a flag written with a value looks like rather
-// than a second parser here that could disagree with it.
-//
-// Only the step's own flags, and not the steps nested inside an --on-exit.
-// Reading those means reading a step out of the argument list it was quoted
-// into, which is the runtime's job at the moment it dispatches them, and is the
-// same line ValidateModeCommands draws.
+// wordsWritten returns the action a step names, or its mode flags, rendered
+// by the modecmd grammar. Steps nested in --on-exit are skipped, like
+// ValidateModeCommands skips them.
 func wordsWritten(actionStr string) []parity.Word {
 	tokens := SplitStepArgs(strings.TrimSpace(actionStr))
 	if len(tokens) == 0 {

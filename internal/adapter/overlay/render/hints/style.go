@@ -5,12 +5,9 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// StyleMode is the visual styling for hint overlays, one type for every
-// platform, because nothing about a hint's appearance differs by operating system.
-//
-// Colors are the hex strings the configuration uses. A backend drawing with
-// packed ARGB converts at draw time, that being a property of the drawing API
-// rather than of the style.
+// StyleMode is the visual styling for hint overlays, shared by every
+// platform. Colors are config hex strings. Backends that draw with packed ARGB
+// convert at draw time.
 type StyleMode struct {
 	fontSize                 int
 	fontFamily               string

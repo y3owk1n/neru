@@ -9,28 +9,20 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
 )
 
-// What this backend decides about hint placement on its own: how the connector
-// arrow is outset to give its slanted edges a border. Which offset each
-// placement resolves to, and the geometry it selects, are shared with the
-// Linux backend and tested beside them (render/badge).
+// This backend has only the arrow outset for its slanted edges. Placement
+// offsets and geometry are shared with Linux and tested in render/badge.
 //
-// There is no manager-level draw test here, unlike the Linux one. Reaching
-// DrawHintsWithStyle's placement branch means getting past
-// ensureWinOverlayLocked, which creates a real layered window.
+// No manager-level draw test here. DrawHintsWithStyle's placement branch sits
+// behind ensureWinOverlayLocked, which creates a real layered window.
 
-// TestOutsetHintArrow_GrowsAwayFromTheBadge pins the border triangle drawn
-// under the arrow. It has to be strictly larger on the two slanted edges and
-// pushed back into the badge at the base, so the arrow drawn over it leaves an
-// even border and nothing pokes out past the badge edge.
-func TestOutsetHintArrow_GrowsAwayFromTheBadge(t *testing.T) {
+func TestOutsetHintArrow(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
 		name   string
 		offset badge.HintOffset
-		// toward is the sign of the direction the arrow points, spelled out
-		// rather than re-derived. Deriving it here would be the production
-		// inference asserting itself.
+		// toward is the sign of the arrow's direction, spelled out so the
+		// test doesn't reuse the production inference.
 		toward int
 	}{
 		{

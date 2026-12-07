@@ -6,12 +6,16 @@ description: "Answer a Neru user's question about what Neru does, which command,
 # Answering questions about Neru
 
 Neru is a keyboard-driven mouse replacement. A daemon watches global hotkeys
-and draws overlays, and a CLI sends it commands over a socket. Modes take the
-keyboard until a target is picked. Hints label clickable elements, grid and
-recursive grid divide the screen, scroll moves content, monitor select jumps
-between displays. Actions click, scroll, and move the cursor without a mode.
-Every answer should come from the installed version, since commands, flags,
-and keys change between releases.
+and draws overlays, and a CLI sends it commands over a socket. A mode takes
+the keyboard until a target is picked:
+
+- hints label clickable elements
+- grid and recursive grid divide the screen
+- scroll moves content
+- monitor select jumps between displays
+
+Actions click, scroll, and move the cursor without a mode. Commands, flags,
+and keys change between releases, so answer from the installed version.
 
 ## What every install has
 
@@ -20,23 +24,23 @@ source build all ship them.
 
 - `neru agent-guide` and `neru describe`, on a build that has them. The
   guide names the installed build's version and docs. `neru describe --json`
-  lists every mode, mode flag, action, config key and event the build reads,
-  with `here` saying whether each works on this machine. An older build
-  answers `unknown command`, so fall back to the help below.
+  lists every mode, mode flag, action, config key and event the build reads.
+  Its `here` field says whether each one works on this machine. An older
+  build prints `unknown command`, so fall back to the help below.
 - `neru --help`, then `neru <command> --help`. The help lists the flags and
   accepted values of the installed version.
 - `man neru` on macOS and Linux, and one page per subcommand such as
   `man neru-hints`, `man neru-config-set`, and `man neru-action-left_click`.
-  `apropos neru` lists them. Windows has no `man`, and `--help` carries the
+  `apropos neru` lists them. Windows has no `man`, but `--help` has the
   same text.
 - `neru status` for whether the daemon runs and which mode is open.
 - `neru doctor` for config validity, socket health, permissions, and which
   capabilities this platform has. It runs without the daemon.
-- `neru query hints` for every element hints would label in the focused
-  window, with its role and text, without drawing anything. Run it first
-  for any "hints show nothing in app X" report. From a terminal it reports
-  the terminal, so run it from a hotkey or as `sleep 3; neru query hints`.
-  Versions before it have `neru hints --debug`, which prints a sample.
+- `neru query hints` lists every element hints would label in the focused
+  window, with its role and text. It draws nothing. Run it first for any
+  "hints show nothing in app X" report. From a terminal it reports the
+  terminal, so run it from a hotkey or as `sleep 3; neru query hints`.
+  Older versions have `neru hints --debug` instead, which prints a sample.
 - `neru config dump` for the config in force, defaults filled in.
 - `neru roles --explain` for the clickable roles and how each resolves here.
 - `neru docs cli` and `neru docs config` open the two references in a
@@ -62,9 +66,9 @@ $base = "https://raw.githubusercontent.com/y3owk1n/neru/$tag/docs"
 try { Invoke-RestMethod "$base/reference/cli.md" } catch { Invoke-RestMethod "$base/CLI.md" }
 ```
 
-Each doc, with the name it had in releases before the docs moved. When the
-new path returns 404, the installed release predates the move, so fetch the
-old name from the same `docs/` URL:
+The table lists each doc with its name before the docs moved. A 404 on the
+new path means the installed release is older than the move. Fetch the old
+name from the same `docs/` URL:
 
 | Doc | Before the move | What it covers |
 | :-- | :-- | :-- |
@@ -108,35 +112,35 @@ old name from the same `docs/` URL:
 Things a user often does not know:
 
 - **Hints have four strategies.** `axtree` reads the accessibility tree
-  and is the default. `vision` recognises text on a screen capture, and on
-  macOS rectangles too. `contour` finds edges on every platform, and
-  `segment` finds controls and words from pixels on every platform. An app
-  with a poor tree, such as an Electron app or a game, gets `--strategy
-  vision` for one call or a per-app strategy in config.
+  and is the default. `vision` recognises text on a screen capture, and
+  rectangles too on macOS. `contour` finds edges on every platform.
+  `segment` finds controls and words from pixels on every platform. For an
+  app with a poor tree, such as an Electron app or a game, use `--strategy
+  vision` for one call or set a per-app strategy in config.
 - **Grid modes need no accessibility tree.** When hints show nothing in an
-  app, grid and recursive grid still work, because they divide the screen
-  rather than read elements.
+  app, grid and recursive grid still work. They divide the screen and read
+  no elements.
 - **Hints only label roles in `hints.clickable_roles`.** A missing hint is
   usually a role outside that list. `neru query hints` shows what was
   collected, `neru roles --explain` shows what the platform can name, and
   `neru hints --role` overrides the list for one call.
 - **Inside a mode the keys are bindable too.** Each mode has its own
-  `[<mode>.hotkeys]` table, so Shift+L for a left click inside hints, Tab to
-  cycle, and the arrow keys to nudge are defaults, not fixed.
+  `[<mode>.hotkeys]` table. Shift+L for a left click inside hints, Tab to
+  cycle, and the arrow keys to nudge are all defaults that can be changed.
 - **Linux ships no default global hotkeys.** The modes exist but nothing is
-  bound until `[hotkeys]` or the compositor binds them. That is by design.
+  bound until `[hotkeys]` or the compositor binds them. This is on purpose.
 - **One config works on every platform.** A key, flag, or action the current
-  platform cannot act on loads with a warning, listed under `platform_support`
-  in `neru doctor`. It is not an error.
+  platform cannot use loads with a warning, not an error. `neru doctor` lists
+  it under `platform_support`.
 - **Runtime toggles do not persist.** `toggle-scroll-invert`,
   `toggle-cursor-follow-selection`, and `toggle-screen-share` last until the
-  daemon restarts. The lasting form is the config key.
+  daemon restarts. To keep the setting, use the config key.
 - **The CLI needs the daemon for most things.** Modes, actions, `config set`,
   `config dump`, and `status` all talk to it. `config init`, `config validate`,
   `doctor`, and `roles` run without it.
 - **There is no log file by default.** `logging.disable_file_logging` is
-  `true` out of the box. Before telling a user to read the log, have them
-  set it to `false` and restart, then read `~/Library/Logs/neru/app.log`
+  `true` by default. Before you tell a user to read the log, have them set
+  it to `false` and restart. Then read `~/Library/Logs/neru/app.log`
   on macOS, `~/.local/state/neru/log/app.log` on Linux, or
   `%LOCALAPPDATA%\neru\log\app.log` on Windows.
 
@@ -148,16 +152,17 @@ Things a user often does not know:
   that reads its state or drives it, goes to `neru-build-integration`.
 - A question with a one-command answer gets the command and the help page
   that documents it.
-- When something does not work, in this order: `neru status`, `neru doctor`,
-  then `neru query hints` for a hints report or `neru config validate` for
-  a hotkey report, then the Troubleshooting doc as above, before guessing at
-  a cause. Its Permissions and Hotkeys Not Working sections cover most
-  reports. On macOS, a hotkey that never fires after an update is usually a
-  stale Accessibility grant. Remove Neru from the list and add it again.
+- When something does not work, check these in order before guessing at a
+  cause: `neru status`, `neru doctor`, then `neru query hints` for a hints
+  report or `neru config validate` for a hotkey report, then the
+  Troubleshooting doc as above. Its Permissions and Hotkeys Not Working
+  sections cover most reports. On macOS, a hotkey that never fires after an
+  update is usually a stale Accessibility grant. Remove Neru from the list
+  and add it again.
 - A bug or a missing feature goes to a GitHub issue on `y3owk1n/neru`.
-  Blank issues are disabled, so use the issue forms, and include
-  `neru --version` and `neru doctor` output. Questions and config help
-  belong in Discussions.
+  Blank issues are disabled, so use the issue forms. Include
+  `neru --version` and `neru doctor` output. Questions and config help go
+  in Discussions.
 
 Do not answer flags or key names from memory. Run `--help` or read the man
 page first.

@@ -8,25 +8,23 @@ import (
 	"github.com/y3owk1n/neru/internal/domain"
 )
 
-// Orthogonal weights for Toward, from the CSS Spatial Navigation draft's
-// distance function. Drifting off the axis costs far more on a horizontal
-// move, because a horizontal move is a move along a row.
+// Off-axis weights for Toward, from the CSS Spatial Navigation draft. Drift
+// costs more on a horizontal move, since that moves along a row.
 const (
 	horizontalDriftWeight = 30
 	verticalDriftWeight   = 2
 )
 
-// The bounds on how much more Nearest charges for vertical distance than for
-// horizontal. Never less, so a tall region does not favor the row above, and
-// at most three times, so a stacked sidebar icon just above still beats a
-// button far along the row.
+// Bounds on Nearest's vertical distance weight. At least 1 so a tall region
+// doesn't favor the row above. At most 3 so a sidebar icon just above still
+// beats a button far along the row.
 const (
 	minVerticalWeight = 1
 	maxVerticalWeight = 3
 )
 
-// Target is where a snap lands: the element it chose, and the point on it,
-// the center of the part of the element inside the search region.
+// Target is a snap result. It holds the element and the center of the part of
+// it inside the search region.
 type Target struct {
 	Element *Element
 	Point   image.Point
@@ -38,22 +36,14 @@ type candidate struct {
 	rect image.Rectangle
 }
 
-// Nearest picks the element a snap from origin lands on, among the elements
-// overlapping region. It reports false when no element overlaps region.
+// Nearest picks the element a snap from origin moves to, among the elements
+// overlapping region. Reports false when none overlaps.
 //
-// Each element is first clipped to region, so a wide element only partly
-// inside lands the cursor on its part inside. An element that holds others,
-// such as a row or a list, is a target only when the region has nothing
-// smaller. Clipped to a grid cell it covers, its center is the cell's center,
-// so it would win every time and the cursor would never move.
-//
-// Among the rest, an element containing origin beats any that do not, and the
-// smallest of those wins. Otherwise the element coming closest to origin wins,
-// with the smaller one breaking a tie. Vertical distance counts the region's
-// width over its height times as much as horizontal, held between one and
-// three. Most interfaces run in rows, and a grid cell wider than it is tall
-// left the starting point that much less certain across than down, so an
-// element in the same row beats a slightly nearer one in the next.
+// Elements are clipped to region. A container (row, list) wins only when
+// nothing smaller is there, or it would always win at the cell center. An
+// element containing origin wins, smallest first. Otherwise the closest wins,
+// then the smaller. Vertical distance is weighted by region width over height
+// (see verticalWeight), so the same row beats a slightly nearer next row.
 func Nearest(elements []*Element, origin image.Point, region image.Rectangle) (Target, bool) {
 	candidates := clipCandidates(elements, region)
 	weight := verticalWeight(region)
@@ -88,18 +78,12 @@ func Nearest(elements []*Element, origin image.Point, region image.Rectangle) (T
 }
 
 // Toward picks the element a snap from origin steps to in dir, among the
-// elements overlapping region. It reports false when nothing lies that way.
+// elements overlapping region. Reports false when nothing lies that way.
 //
-// The step starts from the smallest element under origin that holds no other,
-// or from origin itself when there is none, so stepping from a toolbar's empty
-// space is not ruled out by the toolbar's whole width. Only an element whose
-// center lies past that start's leading edge counts, and never one containing
-// origin. As for Nearest, an element holding others is a step only when
-// nothing smaller lies that way, so stepping down onto a list lands on its
-// first item. The winner has the smallest gap along dir plus a weighted gap
-// across it, so an element in the same row or column beats a nearer one
-// beside it. A tie goes to the element whose center sits closer to the
-// start's across the axis, then to the smaller.
+// The step starts from stepStart. Candidates have their center past its
+// leading edge and don't contain origin. Containers lose to anything smaller,
+// as in Nearest. Lowest stepCost wins, then the closer center across the
+// axis, then the smaller.
 func Toward(
 	elements []*Element,
 	origin image.Point,
@@ -159,12 +143,9 @@ func stepStart(candidates []candidate, origin image.Point) image.Rectangle {
 	return image.Rectangle{Min: origin, Max: origin.Add(image.Pt(1, 1))}
 }
 
-// firstHoldingNothing sorts ranked by compare, which takes indices into
-// ranked, and returns the best one that holds none of all, or the best one
-// when every one holds something.
-//
-// Only the best few are ever checked for holding, which is what keeps a busy
-// page from paying a comparison of every element against every other.
+// firstHoldingNothing sorts ranked by compare (indices into ranked) and
+// returns the best one holding none of all, or the best one if all hold
+// something. Checks holding in rank order, so a busy page skips most checks.
 func firstHoldingNothing(
 	ranked []candidate,
 	all []candidate,
@@ -191,8 +172,7 @@ func firstHoldingNothing(
 }
 
 // holdsAnother reports whether another candidate lies inside cand. Of two with
-// the same bounds, such as a row and its only cell, the one listed later holds
-// the earlier, so the pair still offers a target that holds nothing.
+// equal bounds (a row and its only cell), the later one holds the earlier.
 func holdsAnother(cand candidate, all []candidate) bool {
 	beforeCand := true
 
@@ -252,9 +232,9 @@ func beyond(candidate, from image.Rectangle, dir domain.Direction) bool {
 	}
 }
 
-// stepCost scores a step from to candidate in dir: the gap along dir plus
-// the weighted gap across it, and how far apart the two centers sit across
-// it, for breaking a tie.
+// stepCost scores stepping to candidate in dir. Returns the gap along
+// dir plus the weighted gap across it, and the center offset across it as a
+// tiebreak.
 func stepCost(candidate, from image.Rectangle, dir domain.Direction) (int, int) {
 	fromMid, candMid := center(from), center(candidate)
 
@@ -274,15 +254,13 @@ func stepCost(candidate, from image.Rectangle, dir domain.Direction) (int, int) 
 	}
 }
 
-// verticalWeight is how much more Nearest charges for vertical distance in
-// region: its width over its height, held between the two bounds.
+// verticalWeight is region's width over height, clamped to the bounds above.
 func verticalWeight(region image.Rectangle) float64 {
 	return min(max(float64(region.Dx())/float64(region.Dy()), minVerticalWeight), maxVerticalWeight)
 }
 
-// weightedDistanceSquared is the squared distance from point to the nearest
-// point of rect, with the vertical part scaled by weight, and zero when rect
-// contains point.
+// weightedDistanceSquared is the squared distance from point to rect, with
+// the vertical part scaled by weight. Zero when rect contains point.
 func weightedDistanceSquared(point image.Point, rect image.Rectangle, weight float64) float64 {
 	dx := float64(max(rect.Min.X-point.X, 0, point.X-(rect.Max.X-1)))
 	dy := weight * float64(max(rect.Min.Y-point.Y, 0, point.Y-(rect.Max.Y-1)))

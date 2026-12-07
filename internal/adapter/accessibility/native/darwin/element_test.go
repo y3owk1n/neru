@@ -8,13 +8,10 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
-// AppKit reports several vocabulary names as subroles, among them
-// AXSearchField, AXSwitch, AXToolbarButton and AXTabButton. The element's
-// AXRole is something more generic and the configured name arrives in AXSubrole
-// (element.AXSubroleNames). These pin the role filter that IsClickable
-// applies, through the same ElementInfo bundle the AX bridge fills in.
+// AppKit reports some vocabulary names as subroles (element.AXSubroleNames).
+// These test IsClickable's role filter through the ElementInfo the bridge fills.
 
-func TestElementInfo_MatchesRoleFilter_Subroles(t *testing.T) {
+func TestElementInfo_SubroleFilter(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -74,9 +71,8 @@ func TestElementInfo_MatchesRoleFilter_Subroles(t *testing.T) {
 			want:    false,
 		},
 		{
-			// The filter is a single yes/no per element, so a search field
-			// stays one hint target when text_field and search_field are
-			// both configured.
+			// The filter is one yes or no per element, so a search field stays one hint
+			// target with text_field and search_field both configured.
 			name:    "text_field and search_field together still yield one match",
 			role:    string(element.RoleTextField),
 			subrole: string(element.RoleSearchField),

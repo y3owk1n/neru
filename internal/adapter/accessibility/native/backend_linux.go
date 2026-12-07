@@ -4,9 +4,8 @@ package native
 
 import "github.com/y3owk1n/neru/internal/adapter/accessibility/native/linux"
 
-// These aliases and forwards are the dispatch slot. The shell in client.go
-// and query.go is written once against these names, and the directory an
-// implementation lives in says which platform it is.
+// These aliases and forwards bind the shell in client.go and query.go to this
+// platform.
 type (
 	// Element is this platform's accessibility element.
 	Element = linux.Element
@@ -32,8 +31,7 @@ var (
 	SetClickableRoles             = linux.SetClickableRoles
 )
 
-// The shell calls these by their unexported names, so the dispatch slot binds
-// them here rather than renaming every call site.
+// Bound here so the shell's call sites keep these names.
 var (
 	ReleaseTreeExcept = linux.ReleaseTreeExcept
 )

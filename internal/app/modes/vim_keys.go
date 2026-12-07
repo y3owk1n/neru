@@ -21,39 +21,34 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/screentext"
 )
 
-// vimReturn is Return in vim's notation, and vimEscape Escape.
+// Keys in vim notation.
 const (
 	vimReturn vim.Key = "<CR>"
 	vimEscape vim.Key = "<Esc>"
-	// vimTab and vimShiftTab cycle through the ex commands on the command
-	// line.
+	// vimTab and vimShiftTab cycle ex commands on the command line.
 	vimTab      vim.Key = "\t"
 	vimShiftTab vim.Key = "<S-Tab>"
 )
 
-// vimControlKeys are the Ctrl chords vim's own commands read, held back from
-// the focused app while a session is open so they reach the machine, or while
-// typing, so they reach the app through the key feed. The chords the keymap
-// maps are held back with them.
+// vimControlKeys are the Ctrl chords vim commands use. An open session holds
+// them back from the app, along with the keymap's chords. While typing they
+// reach the app through the key feed.
 const vimControlKeys = "abdefgilnoprtuvwxy["
 
-// vimMapTimeout is how long the machine holds keys that start a longer
-// mapping before it runs them as typed, vim's own timeoutlen.
+// vimMapTimeout is how long keys that start a longer mapping wait before
+// running as typed. Vim's timeoutlen.
 const vimMapTimeout = time.Second
 
 const (
-	// vimMaxCountDigits is the longest count a key may extend. A longer one
-	// would run a motion or a macro for minutes under h.mu, with the keyboard
-	// held.
+	// vimMaxCountDigits caps count length. Longer counts could run for
+	// minutes under h.mu with the keyboard held.
 	vimMaxCountDigits = 4
-	// vimMaxCount is the largest count a command may run with. The counts
-	// in one command multiply, as 99d99j moves 9801 lines, so it caps their
-	// product.
+	// vimMaxCount caps the product of a command's counts (99d99j is 9801).
 	vimMaxCount = 9999
 	// vimCountBase is the base a count is typed in.
 	vimCountBase = 10
-	// The scroll keys' distances: line heights for Ctrl+E and Ctrl+Y, and
-	// shares of the region read for the rest and for j and k past an edge.
+	// Scroll distances: line heights for Ctrl+E and Ctrl+Y, fractions of the
+	// read region for the rest and for j and k past an edge.
 	vimScrollLines    = 2
 	vimScrollHalfPage = 0.5
 	vimScrollPage     = 0.85
@@ -77,9 +72,7 @@ func (h *handlerState) vimChords() []string {
 }
 
 // handleVimKey runs one key. With nothing pending, Escape leaves the mode.
-// Everything else goes to the machine, which runs vim mode's own commands
-// through the keymap like its own, and what it asks of the app is done once
-// it returns.
+// Everything else goes to the machine, and what it asks of the app runs after.
 func (h *handlerState) handleVimKey(key string) {
 	session := h.vim
 
@@ -103,10 +96,8 @@ func (h *handlerState) handleVimKey(key string) {
 			return
 		}
 
-		// Every key but another scroll, or Escape, acts on the text, so it
-		// first reads the screen the scrolls left. Without that read the
-		// text is the screen before the scroll, where an edit would select
-		// other text, so vim mode drops the key and the next one reads again.
+		// Any key but Escape or another scroll acts on the text, so read the
+		// scrolled screen first. If the read fails, drop the key.
 		if vimKey != vimEscape && !h.vimContinuesScroll(vimKey) {
 			read := h.readScrolledVim()
 
@@ -133,9 +124,8 @@ func (h *handlerState) handleVimKey(key string) {
 	h.handleVimMachineKey(vimKey)
 }
 
-// handleVimMachineKey runs a key in vim's notation: the keys vim mode keeps
-// from the machine, or the machine's, and what the machine asks of the app
-// once it returns.
+// handleVimMachineKey runs a key in vim notation, handling the keys vim mode
+// intercepts and feeding the rest to the machine.
 func (h *handlerState) handleVimMachineKey(vimKey vim.Key) {
 	session := h.vim
 	machine := session.machine
@@ -188,17 +178,16 @@ func (h *handlerState) handleVimMachineKey(vimKey vim.Key) {
 	h.vimStep(vimKey, func() error { return machine.Feed(vimKey) })
 }
 
-// vimStep runs step, which feeds key to the machine, or with no key ends its
-// wait for a longer mapping, and then does what the machine asked of the app.
+// vimStep runs step (feeding key, or with no key ending a mapping wait), then
+// does what the machine asked of the app.
 func (h *handlerState) vimStep(key vim.Key, step func() error) {
 	session := h.vim
 	machine := session.machine
 
 	line := session.host.Screen().LineOf(session.host.Cursor())
 
-	// The keymap applies only between commands in normal and visual mode,
-	// and only then does vimStep track the held keys and the j or k a key
-	// comes to.
+	// The keymap applies only between commands in normal and visual mode, so
+	// track held keys and the edge key only then.
 	var held []vim.Key
 
 	edge := vim.Key("")
@@ -214,9 +203,8 @@ func (h *handlerState) vimStep(key vim.Key, step func() error) {
 		return
 	}
 
-	// The keymap guesses from the keys alone, and the machine maps nothing
-	// while a command is pending, as after the first g of gg, so it holds
-	// nothing then whatever the guess.
+	// The keymap guesses from keys alone. The machine maps nothing while a
+	// command is pending (after the first g of gg), so clear held then.
 	session.held = held
 	if !machine.Waiting() {
 		session.held = nil
@@ -269,9 +257,8 @@ func (h *handlerState) vimStep(key vim.Key, step func() error) {
 	h.vimCursorMoved()
 }
 
-// vimAwaitMapping gives keys the machine holds for a longer mapping
-// vimMapTimeout for the rest of it, then runs them as typed. Each key starts
-// the wait over, and one that ends the hold ends it.
+// vimAwaitMapping restarts the vimMapTimeout wait for keys held for a longer
+// mapping. When it fires they run as typed.
 func (h *handlerState) vimAwaitMapping() {
 	session := h.vim
 	session.mapWait++
@@ -289,9 +276,8 @@ func (h *handlerState) vimAwaitMapping() {
 	session.mapTimer = time.AfterFunc(vimMapTimeout, func() { outer.endVimMapWait(session, wait) })
 }
 
-// endVimMapWait runs the keys the machine held for a mapping that never came,
-// for the session and the wait that started the timer. Text a scroll left
-// stale is read first, since the keys may act on it.
+// endVimMapWait runs held keys when the mapping wait times out, if session and
+// wait still match. Stale text is read first.
 func (h *Handler) endVimMapWait(session *vimSession, wait uint64) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -329,10 +315,9 @@ func (h *handlerState) vimMapsKey(key vim.Key) bool {
 	return session.keymap.Leads(session.machine.Mode(), keys, func([]vim.Key) bool { return true })
 }
 
-// vimEdgeKey returns the key that key comes to through the keymap, so a key
-// mapped to j or k scrolls at the edge as they do. That is the one key a
-// mapping of the held keys and key runs, key itself when no mapping takes
-// it, and nothing otherwise.
+// vimEdgeKey returns what key maps to, so a key mapped to j or k scrolls at
+// the edge too. Returns key itself when unmapped, and "" when the mapping runs
+// more than one key or keys are held without a match.
 func (h *handlerState) vimEdgeKey(key vim.Key) vim.Key {
 	session := h.vim
 	keys := append(slices.Clone(session.held), key)
@@ -353,7 +338,7 @@ func (h *handlerState) vimEdgeKey(key vim.Key) vim.Key {
 }
 
 // vimCursorMoved moves the real cursor to the machine's cursor, then swaps in
-// an accurate read that is waiting, or redraws the overlay when none is.
+// a waiting accurate read or redraws.
 func (h *handlerState) vimCursorMoved() {
 	h.followVimCursor()
 
@@ -362,16 +347,15 @@ func (h *handlerState) vimCursorMoved() {
 	}
 }
 
-// vimInsert is a command that typed into the app, and what it typed.
+// vimInsert is a command that typed into the app, plus what was typed.
 type vimInsert struct {
 	command []vim.Key
 	typed   []string
 }
 
-// vimRepeatInsert repeats the last command that typed into the app, with
-// what it typed, for . after such a command. The machine never saw the
-// typing, so its own . would repeat the command alone. A count replaces the
-// command's own, as 3. after ciw changes three words.
+// vimRepeatInsert repeats the last typing command with its text, for . The
+// machine never saw the typing. A count replaces the command's own (3. after
+// ciw changes three words).
 func (h *handlerState) vimRepeatInsert(count int) {
 	session := h.vim
 	last := session.lastInsert
@@ -385,8 +369,7 @@ func (h *handlerState) vimRepeatInsert(count int) {
 		command = slices.Concat(vimCountKeys(count), command)
 	}
 
-	// The replay runs the machine's own . for a . inside the command, rather
-	// than this one again.
+	// A . inside the replayed command goes to the machine.
 	session.repeating = true
 	for _, key := range command {
 		h.handleVimMachineKey(key)
@@ -412,8 +395,7 @@ func (h *handlerState) vimRepeatInsert(count int) {
 	h.handleVimTypingKey(keyvocab.KeyNameEscape)
 }
 
-// vimPendingCount returns the count typed so far when a count is all the
-// machine holds.
+// vimPendingCount returns the typed count when that's all the machine holds.
 func vimPendingCount(machine *vim.Machine) (int, bool) {
 	shown := machine.Shown()
 	if shown == "" || strings.TrimFunc(shown, unicode.IsDigit) != "" ||
@@ -440,9 +422,8 @@ func vimCountKeys(count int) []vim.Key {
 	return keys
 }
 
-// feedVim feeds key to the machine, and reports whether the session is still
-// open. It feeds past vimStep, so it clears the held keys vimStep tracks once
-// the machine holds none.
+// feedVim feeds key to the machine, bypassing vimStep, and reports whether the
+// session is still open. It clears held once the machine holds nothing.
 func (h *handlerState) feedVim(key vim.Key) bool {
 	session := h.vim
 	if !h.runVim(func() error { return session.machine.Feed(key) }) {
@@ -456,8 +437,8 @@ func (h *handlerState) feedVim(key vim.Key) bool {
 	return true
 }
 
-// dropVimHeld drops the keys the machine holds for a longer mapping, running
-// none of them, and stops the wait for the rest. It returns them.
+// dropVimHeld drops and returns the keys held for a longer mapping without
+// running them, and stops the wait.
 func (h *handlerState) dropVimHeld() []vim.Key {
 	session := h.vim
 	held := session.held
@@ -470,8 +451,8 @@ func (h *handlerState) dropVimHeld() []vim.Key {
 	return held
 }
 
-// startVimJump starts a jump. Keys held for a longer mapping when it starts
-// were typed after it, so the characters among them begin its text.
+// startVimJump starts a jump. Held characters were typed after s, so they
+// start the query.
 func (h *handlerState) startVimJump() {
 	session := h.vim
 	session.jump = &vimJump{}
@@ -489,9 +470,9 @@ func (h *handlerState) startVimJump() {
 	h.redrawFrame(h.vimFrame(), "update vim overlay")
 }
 
-// runVim runs step, which hands the machine a key. A panic inside it would
-// take the daemon down with the keyboard held, so it is recovered, logged and
-// the mode left. It reports whether the session is still open.
+// runVim runs step and reports whether the session is still open. A panic is
+// recovered and exits the mode, since it would otherwise kill the daemon with
+// the keyboard held.
 func (h *handlerState) runVim(step func() error) bool {
 	failed := false
 
@@ -505,10 +486,9 @@ func (h *handlerState) runVim(step func() error) bool {
 			}
 		}()
 
-		// The error can quote the search pattern, which is never logged. The
-		// machine shows it as its message. A refusal from vim mode itself,
-		// such as a change too big to make, is a domain error the machine
-		// does not show, so the status line says it.
+		// Don't log the error. It can quote the search pattern. A derrors
+		// refusal (e.g. a change too big) isn't shown by the machine, so the
+		// status line shows it.
 		err := step()
 		if err != nil {
 			h.logger.Debug("Vim key failed")
@@ -529,15 +509,14 @@ func (h *handlerState) runVim(step func() error) bool {
 	return true
 }
 
-// vimCountTooLong reports a digit that would make the counts of the command
-// being typed multiply past vimMaxCount.
+// vimCountTooLong reports whether digit key would push the command's count
+// product past vimMaxCount.
 func vimCountTooLong(machine *vim.Machine, key vim.Key) bool {
 	if len(key) != 1 || key[0] < '0' || key[0] > '9' {
 		return false
 	}
 
-	// A digit after a key that waits for a character is that character, and
-	// ends the command, so no digit before it is that character too.
+	// A digit after a key that takes a character is that character.
 	shown := machine.Shown()
 	if last, _ := utf8.DecodeLastRuneInString(shown); strings.ContainsRune(vimCharKeys, last) {
 		return false
@@ -568,12 +547,12 @@ func vimCountTooLong(machine *vim.Machine, key vim.Key) bool {
 	return false
 }
 
-// vimCharKeys are the keys that take the next key as a character, such as
-// the register after " or the target of f.
+// vimCharKeys take the next key as a character (a register after ", the
+// target of f).
 const vimCharKeys = `"fFtTrm'` + "`@q"
 
-// handleVimTypingKey sends a key to the app while typing, until Escape,
-// which goes back to normal mode and reads the screen the typing changed.
+// handleVimTypingKey sends a key to the app while typing. Escape returns to
+// normal mode and re-reads the screen.
 func (h *handlerState) handleVimTypingKey(key string) {
 	session := h.vim
 
@@ -585,11 +564,9 @@ func (h *handlerState) handleVimTypingKey(key string) {
 		session.typing, session.eraseOnEscape = false, false
 		session.lastInsert = &vimInsert{command: session.insertCommand, typed: session.typedKeys}
 
-		// The command that started the typing made this key's edit. Escape
-		// can make one of its own, as when it drops an autoindent the machine
-		// believes nothing was typed after, and a refused edit would leave
-		// the machine in insert mode. Its edit is dropped below, since the
-		// screen is read again instead.
+		// Escape can make an edit (dropping an autoindent), and a refused edit
+		// would leave the machine in insert mode. Drop it, since the screen is
+		// re-read.
 		session.edits, session.edited = nil, false
 
 		if !h.feedVim(vimEscape) {
@@ -617,12 +594,11 @@ func (h *handlerState) handleVimTypingKey(key string) {
 	h.vimFeed(key)
 }
 
-// vimCursorAfterTyping is where vim's cursor goes when typing that began at
-// caret ends: on the last character typed, as vim leaves it. When a key other
-// than a character, Space or Backspace moved the app's caret in a way vim
-// mode cannot follow, it is the first character typed.
+// vimCursorAfterTyping returns the last character typed from caret, as vim
+// leaves it. If any key was not a character, Space or Backspace, it returns
+// the first character typed.
 func vimCursorAfterTyping(text *screentext.Text, caret image.Point, keys []string) int {
-	// caret is between two characters, so the first one typed is just right.
+	// caret sits between characters, so the first typed is just right of it.
 	first := text.Nearest(caret.Add(image.Pt(1, 0)))
 
 	length, known := vimTypedLength(keys)
@@ -645,9 +621,8 @@ func vimCursorAfterTyping(text *screentext.Text, caret image.Point, keys []strin
 	return pos
 }
 
-// vimTypedLength is how many characters typing keys left after where it
-// began, when every key is a character, Space or Backspace. Any other key,
-// or a Backspace past where typing began, reports false.
+// vimTypedLength returns how many characters keys left. False for any key but
+// a character, Space or Backspace, or a Backspace past the start.
 func vimTypedLength(keys []string) (int, bool) {
 	length := 0
 
@@ -670,8 +645,8 @@ func vimTypedLength(keys []string) (int, bool) {
 	return length, true
 }
 
-// vimStartTyping hands the keyboard to the app at caret, clicking there
-// first when the app's caret is not already in place.
+// vimStartTyping hands the keyboard to the app at caret, clicking there first
+// when click is set.
 func (h *handlerState) vimStartTyping(caret image.Point, click bool) {
 	session := h.vim
 
@@ -692,20 +667,18 @@ func (h *handlerState) vimStartTyping(caret image.Point, click bool) {
 	h.redrawFrame(h.vimFrame(), "update vim overlay")
 }
 
-// vimJump is an s jump. It keeps the text typed so far, its matches nearest
-// the cursor first, and each match's label. A match past the last label has
-// an empty one.
+// vimJump is an s jump: the query, its matches nearest first, and their
+// labels. Matches past the last label get "".
 type vimJump struct {
 	query   string
 	matches [][2]int
 	labels  []string
 }
 
-// handleVimJumpKey reads an s jump's keys. A label jumps to its match,
-// Return to the nearest, Backspace drops the last character typed and
-// Escape gives up. Any other character adds to the text to find, and so does
-// a label's letter until the accurate read lands, since the text may not yet
-// hold what is being typed, such as Chinese the fast read cannot read.
+// handleVimJumpKey handles an s jump key. A label jumps, Return goes to the
+// nearest, Backspace deletes, Escape cancels. Other characters extend the
+// query. Labels do too until the accurate read finishes, because the fast read
+// may miss text such as Chinese.
 func (h *handlerState) handleVimJumpKey(key vim.Key) {
 	session := h.vim
 	jump := session.jump
@@ -749,15 +722,14 @@ func (h *handlerState) handleVimJumpKey(key vim.Key) {
 	h.redrawFrame(h.vimFrame(), "update vim overlay")
 }
 
-// vimJumpLabelChars are the labels a jump's matches get, nearest first.
+// vimJumpLabelChars are jump labels in order, nearest match first.
 const vimJumpLabelChars = "asdfghjklqwertyuiopzxcvbnm"
 
-// findVimJumpTargets finds where the text typed matches the screen as
-// screentext.Fold spells it, ignoring case unless the text has a capital, as a
-// substring or by the initials of its words (screentext.Initials). A match
-// starts where a character's spelling does, so en finds no 深 (Shen).
-// It labels the matches nearest the cursor first, and never with a letter
-// that would continue a match, so typing more of the text never jumps.
+// findVimJumpTargets matches the query against the folded screen text
+// (screentext.Fold) as a substring or word initials (screentext.Initials),
+// smart case. Matches start at a character's spelling start, so en finds no
+// 深 (Shen). Labels go nearest first and skip letters that would continue a
+// match, so typing more never jumps.
 func (h *handlerState) findVimJumpTargets() {
 	session := h.vim
 	jump := session.jump
@@ -775,8 +747,8 @@ func (h *handlerState) findVimJumpTargets() {
 		query, haystack = strings.ToLower(query), strings.ToLower(haystack)
 	}
 
-	// taken holds the letters that would continue a match, the one after it
-	// or the start of the next word, which no label may be.
+	// taken holds letters that would continue a match (the next letter or the
+	// next word start). No label may use them.
 	taken := map[rune]bool{}
 	continues := func(last int) {
 		if last+1 < len(haystack) {
@@ -788,8 +760,7 @@ func (h *handlerState) findVimJumpTargets() {
 		}
 	}
 
-	// matched holds where each match starts, so the initials of the words do
-	// not match there a second time.
+	// matched holds match starts, so initials don't match there again.
 	matched := map[int]bool{}
 
 	for scanFrom := 0; ; {
@@ -805,18 +776,17 @@ func (h *handlerState) findVimJumpTargets() {
 			continue
 		}
 
-		// A match that ends inside a character's spelling takes the whole
-		// character, so sh takes all of 深.
+		// A match ending inside a character's spelling takes the whole
+		// character (sh takes 深).
 		jump.matches = append(jump.matches, [2]int{chars[start][0], chars[end-1][1]})
 		matched[start] = true
 
 		continues(end - 1)
 	}
 
-	// The initials of words match too, so sas finds Save As and sz 深圳. A
-	// match ends where its last letter lands first, and every place it can
-	// land holds back the letters that would continue it, since sa matches
-	// the Sa of Save and continues to sas through the A of As.
+	// Word initials match too (sas finds Save As, sz finds 深圳). A match ends
+	// at its first landing, and every landing reserves its continuing letters,
+	// since sa can continue to sas through the A of As.
 	for wordStart := range len(haystack) {
 		landed := screentext.Initials(haystack, starts, query, wordStart)
 		for _, last := range landed {
@@ -853,8 +823,8 @@ func (h *handlerState) findVimJumpTargets() {
 	}
 }
 
-// vimJumpLabelBox is where a jump match's label goes: over the character
-// after the match, or just past the line's end.
+// vimJumpLabelBox places a match's label over the character after it, or just
+// past the line end.
 func vimJumpLabelBox(text *screentext.Text, match [2]int) (image.Rectangle, bool) {
 	if text.Slice(match[1], min(match[1]+1, text.Len())) != "\n" {
 		if box, ok := text.Box(match[1]); ok {
@@ -867,10 +837,9 @@ func vimJumpLabelBox(text *screentext.Text, match [2]int) (image.Rectangle, bool
 	return last.Add(image.Pt(last.Dx(), 0)), ok
 }
 
-// vimJumpTo ends the jump and moves the cursor to target with go, the
-// machine's own motion to a byte, so the machine remembers the column as it
-// does after j. The count skips the cap on a typed count, since a byte offset
-// can need more digits.
+// vimJumpTo ends the jump and moves to target with the machine's go motion,
+// so the column is remembered as after j. The count bypasses the typed count
+// cap, since byte offsets can be long.
 func (h *handlerState) vimJumpTo(target int) {
 	h.vim.jump = nil
 
@@ -883,26 +852,22 @@ func (h *handlerState) vimJumpTo(target int) {
 	h.vimCursorMoved()
 }
 
-// vimScrollKey is how a scroll key scrolls the app: which way, how far as a
-// share of the region read, and whether the cursor keeps its place on screen
-// or moves with the text.
+// vimScrollKey describes a scroll: direction, distance, and whether the
+// cursor keeps its screen position.
 type vimScrollKey struct {
 	direction services.ScrollDirection
-	// pixels scrolls this far, lines this many line heights, and columns
-	// this many characters sideways, or a fraction of the region when all
-	// are zero.
+	// Distance in pixels, line heights or characters sideways. When all are
+	// zero, fraction of the region.
 	pixels   int
 	lines    int
 	columns  int
 	fraction float64
-	// stays keeps the cursor at the same point on screen, as Ctrl+D does.
+	// stays keeps the cursor at the same screen point, like Ctrl+D.
 	stays bool
 }
 
-// vimScrollPlugs are vim mode's commands that scroll the app rather than the
-// text, since the whole screen is already in view: by line heights or a share
-// of the region read up and down, and by characters or half the region
-// sideways.
+// vimScrollPlugs are the commands that scroll the app, since the whole screen
+// is already in view.
 var vimScrollPlugs = map[string]vimScrollKey{
 	screentext.PlugScrollLineDown: {direction: services.ScrollDirectionDown, lines: vimScrollLines},
 	screentext.PlugScrollLineUp:   {direction: services.ScrollDirectionUp, lines: vimScrollLines},
@@ -932,12 +897,11 @@ var vimScrollPlugs = map[string]vimScrollKey{
 	},
 }
 
-// vimSideScrollColumns is how far the sideways scroll by characters goes
-// without a count. One character, vim's own default, barely moves a screen.
+// vimSideScrollColumns is the default sideways scroll in characters. Vim's 1
+// barely moves.
 const vimSideScrollColumns = 8
 
-// vimScrollPlug returns the scroll a key runs when it is one of
-// vimScrollPlugs.
+// vimScrollPlug returns key's scroll if it is in vimScrollPlugs.
 func vimScrollPlug(key vim.Key) (vimScrollKey, bool) {
 	name, isPlug := strings.CutPrefix(string(key), "<Plug>(")
 	if !isPlug {
@@ -949,9 +913,8 @@ func vimScrollPlug(key vim.Key) (vimScrollKey, bool) {
 	return scroll, found
 }
 
-// vimCenterLine scrolls the app until the cursor's line sits in the middle
-// of the region read, and the cursor stays on its text. When the line is
-// already there it only redraws, since a count may have moved the cursor.
+// vimCenterLine scrolls the cursor's line to the middle of the region, keeping
+// the cursor on its text. Already centered, it only redraws.
 func (h *handlerState) vimCenterLine() {
 	session := h.vim
 	region := session.region
@@ -971,10 +934,9 @@ func (h *handlerState) vimCenterLine() {
 	}
 }
 
-// vimScrollAtEdge scrolls the app when key, which came to edge through the
-// keymap, was a j or k that tried to leave the text read, keeps the cursor
-// on the same text, and moves it the line it asked for. It reports whether
-// it scrolled.
+// vimScrollAtEdge scrolls the app when edge (key after the keymap) is a j or k
+// that hit the edge of the read text. The cursor moves the line after the
+// re-read. Reports whether it scrolled.
 func (h *handlerState) vimScrollAtEdge(key, edge vim.Key, lineBefore int) bool {
 	session := h.vim
 	text := session.host.Screen()
@@ -993,7 +955,7 @@ func (h *handlerState) vimScrollAtEdge(key, edge vim.Key, lineBefore int) bool {
 
 	h.vimScroll(scroll)
 
-	// The cursor moves the line once the screen is read again.
+	// Move the line after the re-read.
 	if session.stale {
 		session.afterScroll = key
 	}
@@ -1001,10 +963,9 @@ func (h *handlerState) vimScrollAtEdge(key, edge vim.Key, lineBefore int) bool {
 	return true
 }
 
-// vimCompleteEx puts the next ex command that starts with the name typed on
-// the command line, or the one before it with back. After the last match it
-// puts back the name typed. It takes the key only on the : line while only a
-// name is typed, and reports whether it did.
+// vimCompleteEx cycles the : line through ex commands starting with the typed
+// name, backwards with back, then back to the name. Only while just a name is
+// typed. Reports whether it took the key.
 func (h *handlerState) vimCompleteEx(back bool) bool {
 	session := h.vim
 	machine := session.machine
@@ -1024,7 +985,7 @@ func (h *handlerState) vimCompleteEx(back bool) bool {
 			}
 		}
 
-		// No command starts with it, so Tab does nothing, as in vim.
+		// No match, so Tab does nothing, as in vim.
 		if len(completion.matches) == 0 {
 			return true
 		}
@@ -1051,9 +1012,9 @@ func (h *handlerState) vimCompleteEx(back bool) bool {
 	return true
 }
 
-// vimBareKey reports whether the next key is a command on its own, with at
-// most a count before it, in normal or visual mode. A j or k typed on the
-// command line, or after f, is text rather than a move, so it never scrolls.
+// vimBareKey reports whether the next key starts a command, with at most a
+// count before it, in normal or visual mode. A j after f or on the command
+// line is text and never scrolls.
 func vimBareKey(machine *vim.Machine) bool {
 	mode := machine.Mode()
 
@@ -1061,9 +1022,8 @@ func vimBareKey(machine *vim.Machine) bool {
 		strings.TrimFunc(machine.Shown(), unicode.IsDigit) == ""
 }
 
-// vimEdgeScroll is the scroll a j or k makes while the text is stale from
-// that same key scrolling at an edge, so holding it keeps scrolling without
-// a read per scroll.
+// vimEdgeScroll returns the scroll for a repeated edge j or k while the text
+// is stale, so holding it scrolls without a read each time.
 func (h *handlerState) vimEdgeScroll(key vim.Key) (vimScrollKey, bool) {
 	if key != h.vim.afterScroll {
 		return vimScrollKey{}, false
@@ -1079,9 +1039,8 @@ func (h *handlerState) vimEdgeScroll(key vim.Key) (vimScrollKey, bool) {
 	}
 }
 
-// vimContinuesScroll reports a key that scrolls again without reading the
-// text: one that, after the keys the machine holds, runs a scroll of the app
-// or starts a mapping that runs one, as the z of zl does.
+// vimContinuesScroll reports whether key, after the held keys, runs an app
+// scroll or starts a mapping to one (the z of zl), so no read is needed.
 func (h *handlerState) vimContinuesScroll(key vim.Key) bool {
 	session := h.vim
 	machine := session.machine

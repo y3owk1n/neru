@@ -9,47 +9,36 @@ import (
 )
 
 const (
-	// minScrollAnimationDuration floors the animation length in ms. Shorter
-	// steps land closer than a compositor delivers them. darwin uses the same.
+	// minScrollAnimationDuration floors the animation length, in ms. Same as
+	// darwin.
 	minScrollAnimationDuration = 10
-	// minScrollStepDelay is the shortest gap between injected steps, in ms, a
-	// scheduling floor for this animator's timer rather than a config value.
+	// minScrollStepDelay is the shortest gap between steps, in ms.
 	minScrollStepDelay = 1
-	// easeOutCubicExponent shapes the curve, fast then settling, so a page scroll
-	// reads as one movement. It matches darwin's, so one config gives one shape.
+	// easeOutCubicExponent shapes the ease out curve. Same as darwin.
 	easeOutCubicExponent = 3
-	// defaultScrollSteps answers a step count <= 0 so a direct caller cannot
-	// divide by zero. ValidateSmoothScroll keeps every config from reaching it.
+	// defaultScrollSteps replaces a step count <= 0. Config can't reach it
+	// (ValidateSmoothScroll).
 	defaultScrollSteps = 12
 )
 
 // Session is one backend's hold on the injection path for one animation.
-// A modifier stays held across every step, since pressing ctrl around each of
-// twenty chunks would read as twenty zoom gestures. On X11 the session owns
-// the display connection too, because the connection that pressed the modifier
-// has to release it.
+// Modifiers stay held across every step so the scroll reads as one gesture.
 type Session interface {
 	// Granularity is the smallest distance this backend can express, in the
 	// caller's pixels. Zero means continuous.
 	Granularity() float64
-	// Inject sends one chunk. Both deltas are exact multiples of Granularity
-	// when that is non-zero, so no backend has to round.
+	// Inject sends one chunk. With nonzero Granularity both deltas are exact
+	// multiples of it.
 	Inject(deltaX, deltaY float64) error
 	// Close releases whatever begin acquired.
 	Close()
 }
 
-// scrollChunks lays out one axis of an animated scroll, what each step injects
-// so the steps together travel the requested distance.
+// scrollChunks splits one axis of a scroll into one chunk per step. Easing is
+// applied to the cumulative position, so rounding never accumulates.
 //
-// The curve is eased on the cumulative position and each chunk is the
-// difference between two positions, so rounding never accumulates and a chunk
-// too small for a granular backend goes out with a later one.
-//
-// maxUnits caps a granular backend's travel in units of granularity, as the
-// unanimated path does (a scroll_step_full of a million pixels would be tens
-// of thousands of X11 clicks). Zero means uncapped. delta is a float because
-// it can carry a preempted request's undelivered remainder (composeUndelivered).
+// maxUnits caps a granular backend's travel in units of granularity. Zero
+// means uncapped. delta can carry a preempted remainder (composeUndelivered).
 func scrollChunks(delta float64, steps int, granularity float64, maxUnits int) []float64 {
 	if steps <= 0 {
 		steps = defaultScrollSteps
@@ -62,9 +51,7 @@ func scrollChunks(delta float64, steps int, granularity float64, maxUnits int) [
 
 	total := delta
 
-	// A granular backend travels the nearest whole number of units, never fewer
-	// than one, as an unanimated scroll does. Rounding up front lets the eased
-	// chunks below truncate and still add up.
+	// Round to whole units, at least one, so truncated chunks still add up.
 	if granularity > 0 {
 		units := math.Max(math.Round(math.Abs(total)/granularity), 1)
 		if maxUnits > 0 {
@@ -74,9 +61,7 @@ func scrollChunks(delta float64, steps int, granularity float64, maxUnits int) [
 		total = math.Copysign(units*granularity, total)
 	}
 
-	// A one-unit scroll on a granular backend sends its single event on the first
-	// step. Anywhere later is pure added latency. On X11 a scroll_step under 45
-	// pixels is that case.
+	// A single unit goes out on the first step to avoid added latency.
 	if granularity > 0 && math.Abs(total) == granularity {
 		unit := granularity
 		if total < 0 {
@@ -108,12 +93,8 @@ func scrollChunks(delta float64, steps int, granularity float64, maxUnits int) [
 	return chunks
 }
 
-// scrollRequest is one animated scroll.
-//
-// The modifiers belong to the request, since a request preempts whatever is
-// in flight. A plain scroll_down arriving mid-zoom cancels the zoom and
-// finishes unmodified, as on darwin. The deltas are floats because a request
-// can absorb the undelivered remainder of a same-modifier one it preempts.
+// scrollRequest is one animated scroll. A new request preempts the one in
+// flight, so a plain scroll during a zoom cancels it, as on darwin.
 type scrollRequest struct {
 	deltaX, deltaY   float64
 	modifiers        action.Modifiers
@@ -122,13 +103,9 @@ type scrollRequest struct {
 	durationPerPixel float64
 }
 
-// composeUndelivered folds remX and remY, the part of inflight that never went
-// out, into the request preempting it, but only for the same modifiers.
-//
-// Same modifiers is a held repeat. Without this, each tick drops what the last
-// had not injected, and holding a key travels less than as many presses.
-// Different modifiers is the deliberate cancel scrollRequest describes, and
-// the zoom's remainder must not go out as a plain scroll, so it is dropped.
+// composeUndelivered adds inflight's unsent remainder (remX, remY) to next
+// when both have the same modifiers, so a held key travels as far as
+// repeated presses. With different modifiers the remainder is dropped.
 func composeUndelivered(next, inflight scrollRequest, remX, remY float64) scrollRequest {
 	if next.modifiers != inflight.modifiers {
 		return next
@@ -140,40 +117,34 @@ func composeUndelivered(next, inflight scrollRequest, remX, remY float64) scroll
 	return next
 }
 
-// Animator spreads a scroll over time on one worker goroutine, latest request
-// winning, as darwin's does. A scroll arriving mid-animation replaces the
-// first rather than queueing.
+// Animator spreads a scroll over time on one worker goroutine. The latest
+// request wins, as on darwin.
 type Animator struct {
 	// begin opens a session on the live backend.
 	begin func(action.Modifiers) (Session, error)
-	// maxUnits caps how many units of a granular session's Granularity one
-	// request travels. Zero means uncapped.
+	// maxUnits caps one request's travel in units of Granularity. Zero means
+	// uncapped.
 	maxUnits int
 
 	mu     sync.Mutex
 	reqCh  chan scrollRequest
 	stopCh chan struct{}
 
-	// injectSem is a size-1 semaphore the worker holds across opening a session,
-	// each chunk, and closing it, re-checking stopCh under it. Once Stop holds
-	// it, no chunk is in flight and none will start (the cursoranim animator
-	// uses the same fence). It also orders a stale worker's modifier release
-	// before a later worker's press. It is never held together with mu.
+	// injectSem is a size-1 semaphore held across each session open, chunk
+	// and close. Once Stop holds it, no chunk is in flight or will start. It
+	// also orders a stale worker's modifier release before the next press.
+	// Never held with mu.
 	injectSem chan struct{}
 }
 
 // New returns an animator that opens a session with begin for each request.
-// maxUnits caps the travel of a granular session, in units of its
-// Granularity, and zero leaves it uncapped. A begin error is dropped on the
-// worker goroutine, so the caller reports whether its backend can inject
-// before it calls Animate.
+// maxUnits caps travel in units of Granularity, zero for uncapped. begin
+// errors are dropped, so callers must check the backend before Animate.
 func New(begin func(action.Modifiers) (Session, error), maxUnits int) *Animator {
 	return &Animator{begin: begin, maxUnits: maxUnits, injectSem: make(chan struct{}, 1)}
 }
 
-// Stop cancels any animation in flight. The unanimated path calls it so a
-// scroll that arrives with smooth scroll switched off is not still being
-// chased by chunks from before the reload.
+// Stop cancels any animation in flight and waits for its current chunk.
 func (a *Animator) Stop() {
 	a.mu.Lock()
 	stopCh := a.stopCh
@@ -186,8 +157,8 @@ func (a *Animator) Stop() {
 
 	a.mu.Unlock()
 
-	// Wait out any chunk still in flight, one native call long, so a canceled
-	// animation cannot land after the direct scroll that replaced it.
+	// Wait out the chunk in flight so it can't land after the replacing
+	// scroll.
 	a.injectSem <- struct{}{}
 
 	<-a.injectSem
@@ -223,11 +194,9 @@ func (a *Animator) Animate(
 	a.enqueueLocked(req)
 }
 
-// enqueueLocked places req on the worker channel, folding in a request the
-// worker has not taken yet. The caller must hold a.mu, which makes this the
-// only producer, so after draining the follow-up send cannot block. A queued
-// request has injected nothing, so composeUndelivered folds all of it in, on
-// the same rule as a mid-animation preempt.
+// enqueueLocked queues req, folding in any request the worker hasn't taken.
+// Caller must hold a.mu, which makes this the only producer, so the send
+// after draining can't block.
 func (a *Animator) enqueueLocked(req scrollRequest) {
 	select {
 	case a.reqCh <- req:
@@ -247,10 +216,8 @@ func (a *Animator) enqueueLocked(req scrollRequest) {
 	}
 }
 
-// underFence runs one native call while holding injectSem, so Stop can
-// order itself after it. With a non-nil stopCh the call is skipped if the
-// session was canceled while waiting for the token. It reports whether the
-// call ran.
+// underFence runs call while holding injectSem. With a non-nil stopCh the
+// call is skipped if canceled while waiting. It reports whether call ran.
 func (a *Animator) underFence(call func(), stopCh <-chan struct{}) bool {
 	a.injectSem <- struct{}{}
 	defer func() { <-a.injectSem }()
@@ -284,9 +251,8 @@ func (a *Animator) run(reqCh <-chan scrollRequest, stopCh <-chan struct{}) {
 	}
 }
 
-// runRequest animates one request until done or preempted. The session is per
-// request, so a preempting request presses its own modifiers and the replaced
-// one releases exactly what it pressed.
+// runRequest animates one request and any that preempt it. Each request
+// opens its own session.
 func (a *Animator) runRequest(
 	req scrollRequest,
 	reqCh <-chan scrollRequest,
@@ -320,24 +286,20 @@ func (a *Animator) runOnce(
 		err     error
 	)
 
-	// Opening presses real modifier keys, so it takes the fence, or it could press
-	// ctrl before a just-stopped worker released it. It also checks stopCh under
-	// the fence, because a request the worker took just before Stop must not
-	// press a key the direct scroll that replaced it then has to wait out.
+	// Opening presses modifier keys, so it runs under the fence and checks
+	// stopCh, or it could press before a stopped worker released.
 	opened := a.underFence(func() { session, err = a.begin(req.modifiers) }, stopCh)
 	if !opened {
 		return scrollRequest{}, false
 	}
 
 	if err != nil {
-		// The backend broke after the caller checked it (a dropped KDE portal
-		// grant, a lost compositor connection). There is no caller left, so it
-		// goes unreported as on darwin.
+		// The backend broke after the caller checked it (lost portal grant or
+		// compositor). Unreported, as on darwin.
 		return scrollRequest{}, false
 	}
 
-	// Closing releases real modifier keys, so it runs under the fence and, with a
-	// nil stopCh, unconditionally, since an unclosed session leaves the key held.
+	// Close always runs (nil stopCh), or a modifier stays held.
 	defer a.underFence(session.Close, nil)
 
 	steps, stepDelay := scrollScheduleTiming(req)
@@ -351,9 +313,7 @@ func (a *Animator) runOnce(
 		case <-stopCh:
 			return scrollRequest{}, false
 		case next := <-reqCh:
-			// Chunks from step on have not gone out. What the schedule declined to
-			// send stays dropped, the sub-unit residue a discrete press drops too and
-			// the distance past maxUnits.
+			// Chunks from step on haven't gone out.
 			return composeUndelivered(
 				next, req, sumFrom(chunksX, step), sumFrom(chunksY, step),
 			), true
@@ -372,8 +332,7 @@ func (a *Animator) runOnce(
 			}
 
 			if injectErr != nil {
-				// The backend went away. Stop rather than fail once per remaining
-				// step. The deferred close releases the session.
+				// Backend gone. Stop now. The deferred close cleans up.
 				return scrollRequest{}, false
 			}
 		}
@@ -392,8 +351,7 @@ func (a *Animator) runOnce(
 		case next := <-reqCh:
 			stopAndDrainTimer(timer)
 
-			// This chunk has gone out. The undelivered remainder starts at the
-			// next one.
+			// This chunk went out. The remainder starts at the next.
 			return composeUndelivered(
 				next, req, sumFrom(chunksX, step+1), sumFrom(chunksY, step+1),
 			), true
@@ -404,8 +362,7 @@ func (a *Animator) runOnce(
 	return scrollRequest{}, false
 }
 
-// sumFrom totals the chunks from index on, the part of a schedule that has not
-// been injected yet.
+// sumFrom totals chunks from index from on.
 func sumFrom(chunks []float64, from int) float64 {
 	var total float64
 
@@ -416,9 +373,8 @@ func sumFrom(chunks []float64, from int) float64 {
 	return total
 }
 
-// scrollScheduleTiming turns a request's configuration into a step count and
-// the gap between steps, using the same arithmetic darwin's animator does so
-// one configuration produces one animation on both.
+// scrollScheduleTiming returns the step count and step gap for req, using the
+// same math as darwin.
 func scrollScheduleTiming(req scrollRequest) (int, time.Duration) {
 	magnitude := math.Hypot(req.deltaX, req.deltaY)
 

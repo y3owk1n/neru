@@ -7,11 +7,7 @@ import (
 	"testing"
 )
 
-// TestFiniteFloats_ReachesEveryShape pins that the walk sees a float behind
-// a pointer, inside a slice element and inside a map entry, and reports the
-// toml path of each, so the schema sweep's coverage of those shapes rests on
-// the walker and not on which shapes the schema happens to use today.
-func TestFiniteFloats_ReachesEveryShape(t *testing.T) {
+func TestFiniteFloats_Shapes(t *testing.T) {
 	type leaf struct {
 		Ratio float64 `toml:"ratio"`
 	}

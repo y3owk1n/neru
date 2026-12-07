@@ -11,7 +11,7 @@ import (
 // unknownScope is a capture scope no vocabulary declares.
 const unknownScope = "desk"
 
-func TestConfig_ValidateBisect_RejectsBadValues(t *testing.T) {
+func TestConfig_ValidateBisectBadValues(t *testing.T) {
 	tests := []struct {
 		name   string
 		mutate func(cfg *config.Config)
@@ -44,7 +44,7 @@ func TestConfig_ValidateBisect_RejectsBadValues(t *testing.T) {
 	}
 }
 
-func TestConfig_ValidateBisect_ErrorNamesTheUIKey(t *testing.T) {
+func TestConfig_ValidateBisectUIKey(t *testing.T) {
 	tests := []struct {
 		name   string
 		mutate func(cfg *config.Config)
@@ -75,7 +75,7 @@ func TestConfig_ValidateBisect_ErrorNamesTheUIKey(t *testing.T) {
 	}
 }
 
-func TestConfig_ValidateBisect_AcceptsWindowScopeAndSkipsADisabledMode(t *testing.T) {
+func TestConfig_ValidateBisectValid(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Bisect.CaptureScope = domain.CaptureScopeWindow
 

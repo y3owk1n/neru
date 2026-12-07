@@ -1,7 +1,7 @@
-// Package motion is the velocity model behind the held-key glide, and the
-// tuning of the smooth cursor and scroll animations. A set of held direction
-// keys becomes one direction vector, and a fixed-rate tick integrates a speed
-// that may ramp toward a cap into a subpixel cursor position.
+// Package motion is the velocity model behind the held key glide, plus the
+// smooth cursor and scroll settings. Held direction keys combine into one
+// heading, and a fixed rate tick integrates a ramping speed into a subpixel
+// cursor position.
 package motion
 
 import (
@@ -11,9 +11,9 @@ import (
 	"time"
 )
 
-// Direction is a heading. FromDelta gives a binding's unit heading, and
-// Combine sums the held keys' headings. The integrator scales any non-zero
-// heading to unit length, so a diagonal is no faster than a straight line.
+// Direction is a heading. FromDelta gives a binding's unit heading and Combine
+// sums the held ones. The integrator normalizes it, so diagonals aren't
+// faster.
 type Direction struct {
 	X, Y float64
 }
@@ -23,9 +23,8 @@ func (d Direction) IsZero() bool {
 	return d.X == 0 && d.Y == 0
 }
 
-// cancelTolerance is the largest axis sum Combine treats as canceled. Unit
-// headings that cancel can leave a rounding residue near 1e-16, depending on
-// the order they are summed, and it must not glide.
+// cancelTolerance is the largest axis sum Combine treats as zero. Canceling
+// headings can leave a residue near 1e-16 that must not glide.
 const cancelTolerance = 1e-9
 
 // Combine sums the distinct headings, so opposite keys cancel, two straight
@@ -64,7 +63,7 @@ func FromDelta(deltaX, deltaY int) Direction {
 	return Direction{X: float64(deltaX) / length, Y: float64(deltaY) / length}
 }
 
-// unit scales a non-zero heading to length one.
+// unit scales a nonzero heading to length one.
 func (d Direction) unit() (float64, float64) {
 	length := math.Hypot(d.X, d.Y)
 
@@ -88,8 +87,8 @@ type Params struct {
 }
 
 // ParamsFor resolves the ramp for a binding that moves stepPx per Interval.
-// A zero Duration reaches the cap at once. A Multiplier under 1 is treated
-// as 1, so speed never ramps down.
+// With a zero Duration the speed starts at the cap. A Multiplier under 1 is
+// treated as 1, so speed never ramps down.
 func (r Ramp) ParamsFor(stepPx float64) Params {
 	base := stepPx / r.Interval.Seconds()
 	maxSpeed := base * math.Max(r.Multiplier, 1)
@@ -105,12 +104,11 @@ func (r Ramp) ParamsFor(stepPx float64) Params {
 	}
 }
 
-// Smoothing is the time constant for easing the velocity toward its target.
-// A glide from rest reaches 95% of its speed after three of them, and a turn
-// bends over the same span instead of changing heading in one tick.
+// Smoothing is the time constant for easing velocity toward its target. A
+// glide is at 95% speed after three, and a turn curves over the same span.
 const Smoothing = 40 * time.Millisecond
 
-// Integrator carries the subpixel position and velocity between ticks.
+// Integrator holds the subpixel position and velocity between ticks.
 // Bounds clamp the position, and an empty rectangle means no clamp.
 type Integrator struct {
 	bounds image.Rectangle
@@ -132,12 +130,9 @@ func NewIntegrator(start image.Point, bounds image.Rectangle) *Integrator {
 	}
 }
 
-// Step advances by elapsed in dir under params and returns the position to
-// post. Params travel with every step because the held set decides them. A
-// second key with a larger step raises the floor mid-hold. The velocity eases
-// toward the target over Smoothing, so motion builds up from rest and a turn
-// follows a curve. A zero direction stops at once and returns the integrator
-// to rest.
+// Step advances by elapsed in dir and returns the position to post. Params
+// come with every step since the held set can change mid hold. Velocity eases
+// over Smoothing. A zero direction stops at once.
 func (i *Integrator) Step(params Params, dir Direction, elapsed time.Duration) image.Point {
 	if dir.IsZero() {
 		i.speed, i.vx, i.vy = 0, 0, 0
@@ -168,9 +163,8 @@ func (i *Integrator) Moved() (float64, float64) {
 	return i.movedX, i.movedY
 }
 
-// Nudge moves distance pixels in dir at once, outside the velocity ramp,
-// and returns the position to post. It measures distance along the heading,
-// not per axis.
+// Nudge moves distance pixels along dir at once, outside the velocity ramp,
+// and returns the position to post.
 func (i *Integrator) Nudge(dir Direction, distance float64) image.Point {
 	if dir.IsZero() {
 		return i.Position()
@@ -189,10 +183,8 @@ func (i *Integrator) Position() image.Point {
 	return image.Point{X: int(math.Round(i.x)), Y: int(math.Round(i.y))}
 }
 
-// clamp keeps the subpixel position inside bounds, so holding a key at an
-// edge does not bank up distance that the next reversal has to unwind. It
-// also drops the velocity pushing into the edge, so a reversal there leaves
-// at once instead of first easing that velocity away.
+// clamp keeps the position inside bounds and zeroes velocity into the edge,
+// so a reversal there leaves at once.
 func (i *Integrator) clamp() {
 	if i.bounds.Empty() {
 		return

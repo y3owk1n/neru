@@ -23,8 +23,6 @@ void neru_badge_paint(cairo_t *cr, const NeruBadgeLook *look) {
 	cairo_paint(cr);
 	cairo_restore(cr);
 
-	// The same rectangle and stroke the shared surface used to draw the badge
-	// with, so moving it to a surface of its own changes no pixel of it.
 	cairo_save(cr);
 	cairo_rectangle(cr, look->pad, look->pad, look->width, look->height);
 	neru_badge_color(cr, look->fill);

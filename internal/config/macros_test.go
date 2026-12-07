@@ -63,8 +63,8 @@ func TestExpandMacroSteps(t *testing.T) {
 			want:  []string{"exec echo b a b"},
 		},
 		{
-			// Substitution is textual and happens before the step is split, so
-			// quoting in the body is what keeps an argument with spaces whole.
+			// Substitution is textual and runs before splitting, so body
+			// quoting keeps an argument with spaces whole.
 			name:  "quoting in the body survives",
 			steps: []string{`exec say "$1"`},
 			args:  []string{"hello world"},
@@ -143,9 +143,7 @@ func TestParseMacroCall(t *testing.T) {
 	}
 }
 
-// A mistyped macro name in a binding would otherwise do nothing at all at
-// press time, so it has to fail when the config is loaded.
-// errNoMacroNamed is the fragment reported for a call that names nothing.
+// errNoMacroNamed is reported at load for a call to an unknown macro.
 const (
 	errNoMacroNamed  = "no macro named"
 	errUnknownAction = "unknown action subcommand"
@@ -195,9 +193,8 @@ func TestValidateMacros(t *testing.T) {
 			wantErr: errNoMacroNamed,
 		},
 		{
-			// A step is not always a leaf. "run" carries its own steps, and a
-			// mode command carries the steps of its --on-exit. A macro invoked
-			// from either is still a macro this config will run.
+			// "run" and a mode command's --on-exit carry nested steps, which
+			// can call macros too.
 			name: "call nested in a run",
 			build: func(cfg *config.Config) {
 				cfg.Hints.Hotkeys["Enter"] = config.StringOrStringArray{"run 'macro nope'"}
@@ -294,11 +291,7 @@ func TestValidateMacros(t *testing.T) {
 	}
 }
 
-// Every action string the daemon can dispatch is checked when the config
-// loads, at whatever depth and on whatever surface it is written. Execution
-// has one path through the sequence executor, and validation has to have the same
-// reach or a step that names nothing real reaches a running daemon.
-func TestValidate_CoversEveryActionSurface(t *testing.T) {
+func TestValidate_ActionSurfaces(t *testing.T) {
 	t.Parallel()
 
 	const unknownAction = "action bogus_thing"
@@ -385,9 +378,7 @@ func TestValidate_CoversEveryActionSurface(t *testing.T) {
 	}
 }
 
-// The same surfaces must still accept what is valid, so the coverage above
-// cannot be passing by rejecting everything.
-func TestValidate_AcceptsValidActionsOnEverySurface(t *testing.T) {
+func TestValidate_ValidActions(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.DefaultConfig()

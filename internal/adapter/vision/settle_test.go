@@ -9,8 +9,8 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// fakeScreen is a region whose captures follow a script, one value per
-// capture, holding the last one once the script runs out.
+// fakeScreen returns scripted captures, one per call, repeating the last once
+// the script runs out.
 type fakeScreen struct {
 	script   []int
 	captures int
@@ -29,7 +29,7 @@ func (s *fakeScreen) frames() settleFrames[int] {
 	}
 }
 
-func TestCaptureOnceChanged_WaitsForTheAppToMoveAndStop(t *testing.T) {
+func TestCaptureOnceChanged_WaitsToSettle(t *testing.T) {
 	tests := []struct {
 		name      string
 		script    []int
@@ -96,7 +96,7 @@ func TestCaptureOnceChanged_WaitsForTheAppToMoveAndStop(t *testing.T) {
 	}
 }
 
-func TestCaptureOnceChanged_StopsWhenCanceled(t *testing.T) {
+func TestCaptureOnceChanged_Canceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -108,10 +108,7 @@ func TestCaptureOnceChanged_StopsWhenCanceled(t *testing.T) {
 	}
 }
 
-// TestLastRead_RememberAndRecall_AreSafeAcrossGoroutines covers the two
-// readers of the last read: the read of a scrolled screen, off the mode lock,
-// and a read for a key under it, which can overlap.
-func TestLastRead_RememberAndRecall_AreSafeAcrossGoroutines(t *testing.T) {
+func TestLastRead_Concurrent(t *testing.T) {
 	var memory lastRead
 
 	region := image.Rect(0, 0, 10, 10)
@@ -139,10 +136,7 @@ func TestLastRead_RememberAndRecall_AreSafeAcrossGoroutines(t *testing.T) {
 	writers.Wait()
 }
 
-// TestLastRead_Forget_LeavesNothingToRecall covers ForgetLastRead, which
-// vim mode calls on leaving so a whole screen's frame is not kept until the
-// next read.
-func TestLastRead_Forget_LeavesNothingToRecall(t *testing.T) {
+func TestLastRead_Forget(t *testing.T) {
 	var memory lastRead
 
 	region := image.Rect(0, 0, 10, 10)

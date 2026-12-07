@@ -12,12 +12,12 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/state"
 )
 
-// OverlayHandler handles the overlay commands, which hide the overlay from
-// screen sharing.
+// OverlayHandler handles the command that hides the overlay from screen
+// sharing.
 type OverlayHandler struct {
 	appState *state.AppState
 	logger   *zap.Logger
-	// platform names the platform the handler answers for.
+	// platform returns the platform the handler reports for.
 	platform func() (parity.Platform, bool)
 }
 
@@ -51,11 +51,10 @@ func (h *OverlayHandler) handleToggleScreenShare(
 		return *errResponse
 	}
 
-	// --state names the reported state, so "on" is hidden. Naming it after the
-	// visibility instead would invert between the flag and the status field.
+	// --state matches the reported field, so "on" means hidden.
 	newState := applyToggleState(
 		desired,
-		// Atomically toggle to avoid check-then-act race
+		// Atomic toggle, no check then act race.
 		h.appState.ToggleHiddenForScreenShare,
 		h.appState.SetHiddenForScreenShare,
 	)
@@ -73,8 +72,8 @@ func (h *OverlayHandler) handleToggleScreenShare(
 	}
 }
 
-// screenShareRefusal refuses toggle-screen-share where the option it switches
-// does nothing, rather than reporting a hidden overlay that nothing hid.
+// screenShareRefusal refuses toggle-screen-share on platforms where hiding
+// does nothing.
 func (h *OverlayHandler) screenShareRefusal() *ipc.Response {
 	platform, known := h.platform()
 	if known && config.HidesFromScreenShare(platform) {

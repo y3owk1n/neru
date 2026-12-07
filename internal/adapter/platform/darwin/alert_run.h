@@ -10,15 +10,14 @@
 
 #import <Cocoa/Cocoa.h>
 
-/// Run alert modally, or report NSModalResponseAbort without showing it once
-/// quitting has refused alerts. Every modal alert Neru shows goes through here,
-/// so quitting can dismiss one that is up and refuse one still queued.
-/// Main thread only.
+/// Run alert modally, or return NSModalResponseAbort without showing it once
+/// quitting has started. Every modal alert goes through here so quitting can
+/// dismiss or refuse it. Main thread only.
 NSModalResponse NeruRunAlert(NSAlert *alert);
 
-/// Dismiss an open modal alert and refuse every later one, from any thread.
-/// The main queue does not run while an alert is up, so the dismissal runs on
-/// the main run loop in the alert's mode. Quitting calls it.
+/// Dismiss an open modal alert and refuse later ones. Any thread. Runs on the
+/// main run loop in the modal mode, since the main queue is blocked during an
+/// alert.
 void NeruRefuseAlerts(void);
 
 #endif /* ALERT_RUN_H */

@@ -4,8 +4,8 @@ package linux
 
 import "testing"
 
-// Tests that config-side and live-evdev-side chord spellings canonicalize equal.
-// Does NOT test device reading or callback dispatch.
+// Checks config and live evdev chord spellings canonicalize equal. Device
+// reading and callback dispatch aren't tested here.
 const wantGridChord = "ctrl+shift+g"
 
 func TestCanonicalChordSignature(t *testing.T) {
@@ -15,8 +15,7 @@ func TestCanonicalChordSignature(t *testing.T) {
 		want string
 	}{
 		// The config registers "Ctrl+Shift+G" and the evdev decoder emits
-		// "Shift+Ctrl+g". Both must resolve to the same signature or the
-		// hotkey never fires.
+		// "Shift+Ctrl+g". Both must give the same signature or the hotkey never fires.
 		{"config grid", "Ctrl+Shift+G", wantGridChord},
 		{"live grid (evdev order)", "Shift+Ctrl+g", wantGridChord},
 		{"config hints space", "Ctrl+Shift+Space", "ctrl+shift+space"},
@@ -37,12 +36,10 @@ func TestCanonicalChordSignature(t *testing.T) {
 	}
 }
 
-// TestCanonicalBindingSignature_DeleteNamesTheBackspaceKey pins what a
-// configured "Delete" binds on the Wayland listener: the backspace key, as on
-// macOS and Windows and the X11 grab. The config side folds the name, and the
-// live side does not, so a press of the forward-delete key, which the
-// decoder also spells "Delete", keeps a signature no configured chord carries.
-func TestCanonicalBindingSignature_DeleteNamesTheBackspaceKey(t *testing.T) {
+// TestCanonicalBindingSignature_Delete follows macOS, Windows
+// and X11. Only the config side folds the name, so the forward delete key matches
+// no configured chord.
+func TestCanonicalBindingSignature_Delete(t *testing.T) {
 	const wantModifiedDelete = "ctrl+shift+" + canonicalKeyBackspace
 
 	cases := []struct {

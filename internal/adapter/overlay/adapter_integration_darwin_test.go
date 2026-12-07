@@ -22,9 +22,9 @@ func (t *testThemeProvider) IsDarkMode() bool {
 	return t.darkMode
 }
 
-// requireDesktop skips unless this run opted into tests that drive the real
-// desktop (cursor, keyboard, overlays). `just test-desktop` sets the variable;
-// plain `just test` stays hands-off the machine.
+// requireDesktop skips unless the run opted into tests that drive the real
+// desktop (cursor, keyboard, overlays). `just test-desktop` sets the variable.
+// Plain `just test` leaves the machine alone.
 func requireDesktop(t *testing.T) {
 	t.Helper()
 
@@ -33,7 +33,6 @@ func requireDesktop(t *testing.T) {
 	}
 }
 
-// TestOverlayAdapterIntegration tests the overlay adapter with real dependencies.
 func TestOverlayAdapterIntegration(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping integration test in short mode")
@@ -64,10 +63,8 @@ func TestOverlayAdapterIntegration(t *testing.T) {
 	})
 
 	t.Run("IsVisible tracks the frame on screen", func(t *testing.T) {
-		// Unlike the service-level tests, this runs against a real manager, so
-		// visibility is genuinely observable. The mode handler relies on this
-		// flag to decide whether an overlay still needs tearing down, so it
-		// must follow the frame rather than being constant.
+		// The mode handler reads IsVisible to decide whether an overlay still
+		// needs tearing down.
 		err := adapter.ClearFrame(ctx)
 		if err != nil {
 			t.Fatalf("ClearFrame() error = %v, want nil", err)

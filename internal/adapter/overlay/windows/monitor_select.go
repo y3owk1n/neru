@@ -14,15 +14,11 @@ import (
 	winplatform "github.com/y3owk1n/neru/internal/adapter/platform/windows"
 )
 
-// Ensure the Windows manager implements the optional monitor-select extension.
+// Manager implements the optional monitor select extension.
 var _ manager.MonitorSelector = (*Manager)(nil)
 
 const (
-	// These mirror the macOS overlay (monitor_select_overlay_darwin.m) and the
-	// Linux Cairo panels so the picker looks the same on every platform: auto
-	// padding derived from the label font when the config uses the -1
-	// sentinel, a small label/subtitle gap, an 80% cap on panel size relative
-	// to the monitor, and default font sizes.
+	// Match monitor_select_overlay_darwin.m and the Linux panels.
 	monitorSelectLabelGap       = 4
 	monitorSelectAutoPadXMin    = 24
 	monitorSelectAutoPadYMin    = 12
@@ -35,8 +31,7 @@ const (
 	monitorSelectHalfDivisor    = 2
 )
 
-// monitorSelectFontOr returns the configured font size, or a default when unset
-// (<= 0), matching the macOS overlay's fallbacks (96 label / 18 subtitle).
+// monitorSelectFontOr returns value, or fallback when value <= 0.
 func monitorSelectFontOr(value, fallback int) float64 {
 	if value <= 0 {
 		return float64(fallback)
@@ -45,12 +40,10 @@ func monitorSelectFontOr(value, fallback int) float64 {
 	return float64(value)
 }
 
-// monitorSelectPanelLayout computes, in global pixels, the panel rect centered
-// on the monitor, the label and subtitle text rects, and the corner radius.
-// It is the Linux layout. The layered windows here sit in the physical pixels
-// EnumDisplayMonitors reports, and scale is that monitor's DPI factor, which
-// multiplies the fonts, padding and radius. Padding and radius honor the same
-// "auto" (-1) config sentinels.
+// monitorSelectPanelLayout returns, in global physical pixels, the panel rect
+// centered on monitor, the label and subtitle rects, and the corner radius.
+// Same layout as Linux. scale is the monitor's DPI factor. Padding and radius
+// take -1 as "auto".
 func monitorSelectPanelLayout(
 	monitor image.Rectangle,
 	label, subtitle string,
@@ -124,13 +117,9 @@ func monitorSelectPanelLayout(
 	return panel, labelRect, subtitleRect, radius
 }
 
-// DrawMonitorSelect renders one labeled panel per monitor for the interactive
-// monitor picker. Each target gets a layered window of its own covering that
-// monitor, the way macOS gives each display an NSPanel. The shared overlay is
-// sized to the active monitor only, and the picker has to reach every one.
-// Windows are kept between draws so a narrowing keystroke repaints in place,
-// and one left over from a display that went away is hidden rather than
-// destroyed, so the next draw with more targets does not recreate it.
+// DrawMonitorSelect draws one labeled panel per monitor, each in a layered
+// window covering that monitor, like the NSPanel per display on macOS. Windows
+// are kept between draws. Extra ones are hidden, so they can be reused.
 func (m *Manager) DrawMonitorSelect(
 	targets []manager.MonitorSelectTarget,
 	style manager.MonitorSelectStyle,
@@ -153,8 +142,7 @@ func (m *Manager) DrawMonitorSelect(
 
 		win, err := m.monitorWindowLocked(drawn, target.Bounds)
 		if err != nil {
-			// The adapter records a draw only when it succeeds, so a panel
-			// already shown here would outlive the refusal.
+			// Hide panels already shown, since the failed draw isn't recorded.
 			m.hideMonitorWindowsLocked()
 
 			return err
@@ -162,8 +150,7 @@ func (m *Manager) DrawMonitorSelect(
 
 		drawn++
 
-		// Every rect below is global, and the window's own pixels start at the
-		// monitor's origin.
+		// Rects are global. Window pixels start at the monitor's origin.
 		local := target.Bounds.Sub(target.Bounds.Min)
 
 		win.Clear()
@@ -172,13 +159,10 @@ func (m *Manager) DrawMonitorSelect(
 			win.FillRect(local, backdrop)
 		}
 
-		// Each panel is on its own monitor, at that monitor's scale.
 		scale := win.Scale()
 		borderWidth := float64(style.BorderWidth) * scale
 
-		// Each monitor fits its own text, because they differ in size, in scale and in
-		// name. The panel is laid out from the fitted style, so it is sized
-		// to the text that is drawn.
+		// Fit text per monitor, then lay out the panel from the fitted style.
 		fitted := style.FittedTo(target, scale)
 		labelFont := float64(fitted.FontSize) * scale
 		subtitleFont := float64(fitted.SubtitleFontSize) * scale
@@ -220,9 +204,8 @@ func (m *Manager) DrawMonitorSelect(
 	return nil
 }
 
-// monitorWindowLocked returns the panel window for the target at index,
-// covering bounds, creating or recreating it when there is none or the last
-// one is no longer healthy.
+// monitorWindowLocked returns the panel window for index, covering bounds.
+// It creates one when missing or unhealthy.
 func (m *Manager) monitorWindowLocked(
 	index int,
 	bounds image.Rectangle,

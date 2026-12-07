@@ -14,14 +14,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/state"
 )
 
-// TestIPCControllerInfoDeps_ZeroValuesAreUsable pins the contract the deps
-// struct documents. Omitted fields are legitimate zero values, not a
-// misconfiguration.
-//
-// The constructor previously took fourteen positional arguments, most of them
-// nil at any given call site. This asserts the struct form preserves that
-// tolerance instead of panicking on a partially-filled dependency set.
-func TestIPCControllerInfoDeps_ZeroValuesAreUsable(t *testing.T) {
+func TestIPCControllerInfoDeps_ZeroValue(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.DefaultConfig()
@@ -33,7 +26,7 @@ func TestIPCControllerInfoDeps_ZeroValuesAreUsable(t *testing.T) {
 		Config:        cfg,
 		Logger:        logger,
 		// Modes, services, System, EventTap, IPCServer, ReloadConfig and
-		// SetConfigField are all deliberately omitted.
+		// SetConfigField are omitted on purpose.
 	})
 
 	if handler == nil {
@@ -59,7 +52,7 @@ func TestIPCControllerInfoDeps_ZeroValuesAreUsable(t *testing.T) {
 		}
 	}
 
-	// A command that needs an absent dependency must report it, not panic.
+	// A command needing an absent dependency reports it without panicking.
 	resp := handlers[domain.CommandReloadConfig](context.Background(), ipc.Command{
 		Action: domain.CommandReloadConfig,
 	})
@@ -67,7 +60,7 @@ func TestIPCControllerInfoDeps_ZeroValuesAreUsable(t *testing.T) {
 		t.Error("reload_config succeeded with no ReloadConfig callback wired")
 	}
 
-	// A query asked with no action service wired says so.
+	// A query with no action service wired says so.
 	resp = handlers[domain.CommandQueryCursor](context.Background(), ipc.Command{
 		Action: domain.CommandQueryCursor,
 	})
@@ -75,7 +68,7 @@ func TestIPCControllerInfoDeps_ZeroValuesAreUsable(t *testing.T) {
 		t.Error("query cursor succeeded with no action service wired")
 	}
 
-	// One that only needs what was supplied must still work.
+	// A command needing only supplied deps still works.
 	resp = handlers[domain.CommandStatus](context.Background(), ipc.Command{
 		Action: domain.CommandStatus,
 	})

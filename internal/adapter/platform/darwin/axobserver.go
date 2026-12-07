@@ -7,8 +7,8 @@ package darwin
 */
 import "C"
 
-// AXObserverNotificationHandler receives the name of the accessibility
-// notification that fired (for debug logging).
+// AXObserverNotificationHandler receives the name of the AX notification that
+// fired, for debug logs.
 type AXObserverNotificationHandler func(notif string)
 
 var axObserverHandlerSlot cgoSlot[AXObserverNotificationHandler]
@@ -24,43 +24,37 @@ func ObserverThreadRunning() bool {
 	return C.NeruObserverThreadRunning() != 0
 }
 
-// WatchFocusedAppInBackground makes the application that has focus the
-// watched process, tearing down whatever was watched before. It returns at
-// once and the bridge does the work on its own serial queue, so a caller may
-// hold a lock. When the focused application cannot be resolved, or is Neru
-// itself showing an alert, the current watch stays. messagingTimeout (seconds,
-// ignored when <= 0) bounds each accessibility call to the watched app.
+// WatchFocusedAppInBackground switches the watch to the focused app. Returns at
+// once and runs on the bridge's serial queue, so a caller may hold a lock. If
+// the focused app can't be resolved or is Neru showing an alert, the current
+// watch stays. messagingTimeout (seconds, ignored when <= 0) bounds each AX
+// call to the watched app.
 func WatchFocusedAppInBackground(messagingTimeout float64) {
 	C.NeruObserverWatchFocusedAsync(C.float(messagingTimeout))
 }
 
-// UnwatchInBackground stops watching. It returns at once, like
-// WatchFocusedAppInBackground, and runs after any watch queued before it.
+// UnwatchInBackground stops watching. Returns at once and runs after any
+// watch queued before it.
 func UnwatchInBackground() {
 	C.NeruObserverUnwatchAsync()
 }
 
-// WatchObserver makes pid the watched process and waits for the result. It
-// arms an AXObserver on pid for the fixed accessibility notification set,
-// tearing down whatever was watched before, and reports whether the watch
-// succeeded. On failure nothing is watched afterward, so a later call retries
-// from a clean state. messagingTimeout (seconds, ignored when <= 0) bounds this
-// observer's synchronous AX calls to the target app. It is scoped to that
-// app's element, not process-wide.
+// WatchObserver switches the watch to pid, waits, and reports success. On
+// failure nothing is watched, so a later call starts clean. messagingTimeout
+// (seconds, ignored when <= 0) bounds this observer's AX calls to the app's
+// element only.
 func WatchObserver(pid int, messagingTimeout float64) bool {
 	return C.NeruObserverWatch(C.int(pid), C.float(messagingTimeout)) != 0
 }
 
-// UnwatchObserver stops watching and waits for it. It tears down the watched
-// observer, if any, and stops the run-loop thread. Safe to call when nothing
-// is watched.
+// UnwatchObserver stops watching, stops the run loop thread, and waits. Safe
+// when nothing is watched.
 func UnwatchObserver() {
 	C.NeruObserverUnwatch()
 }
 
-// ObserverLiveCounts returns the created-minus-released counts of AXObserver and
-// application-element refs, for leak-balance assertions in tests. Both are zero
-// at idle.
+// ObserverLiveCounts returns live AXObserver and app element ref counts for
+// leak tests. Both are zero at idle.
 func ObserverLiveCounts() (int64, int64) {
 	return int64(C.NeruObserverLiveObserverCount()),
 		int64(C.NeruObserverLiveAppElementCount())

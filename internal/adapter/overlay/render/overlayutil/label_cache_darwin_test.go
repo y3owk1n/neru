@@ -9,11 +9,8 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/overlayutil"
 )
 
-// TestLabelCache_Get_ReturnsOneCStringPerLabelUntilFree pins what the overlays
-// rely on. The bridge keeps label pointers between draws, so asking for a label
-// again must return the pointer it already holds, and that pointer must hold
-// the label as a NUL-terminated C string.
-func TestLabelCache_Get_ReturnsOneCStringPerLabelUntilFree(t *testing.T) {
+// The bridge keeps label pointers between draws.
+func TestLabelCache_Get(t *testing.T) {
 	var cache overlayutil.LabelCache
 	t.Cleanup(cache.Free)
 

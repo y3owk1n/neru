@@ -26,15 +26,13 @@ func TestSplitBailOnError(t *testing.T) {
 			wantStep: leftClickStep,
 		},
 		{
-			// The text appears inside a quoted argument, so it belongs to the
-			// step rather than to the sequence.
+			// Inside a quoted argument, so it belongs to the step.
 			name:     "quoted text is not a directive",
 			step:     `exec sh -c "echo ` + BailOnErrorFlag + `"`,
 			wantStep: `exec sh -c "echo ` + BailOnErrorFlag + `"`,
 		},
 		{
-			// Quoted as the final argument, so the author wants the text, not the
-			// directive, and the step must reach the action unchanged.
+			// A quoted final argument is text. The step is left unchanged.
 			name:     "quoted final token is an argument",
 			step:     `exec printf '` + BailOnErrorFlag + `'`,
 			wantStep: `exec printf '` + BailOnErrorFlag + `'`,

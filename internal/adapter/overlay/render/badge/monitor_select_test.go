@@ -72,7 +72,7 @@ func TestMonitorSelectText_FitIn(t *testing.T) {
 
 				return long
 			}(),
-			// 0.8 x 300 less 60 is 180, of which 0.9 is 162: twelve runes at 13.5.
+			// 0.8 x 300 less 60 is 180, of which 0.9 is 162, so twelve runes fit at 13.5.
 			monitor:      image.Rect(0, 0, 300, 1080),
 			scale:        1,
 			wantLabel:    96,

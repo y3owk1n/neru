@@ -5,17 +5,14 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// Service owns the cursor-following virtual pointer for its whole life:
-// whether it is on screen and where it is drawn.
-//
-// The virtual pointer stands in for the system cursor while the cursor is
-// hidden, so it is the one indicator whose visibility follows cursor state
-// rather than the active mode.
+// Service manages the virtual pointer, drawn in place of the system cursor
+// while it's hidden. Its visibility follows cursor state and ignores the
+// active mode.
 type Service struct {
 	indicator.Base
 }
 
-// NewService creates a new virtual pointer service.
+// NewService creates a virtual pointer service.
 func NewService(
 	system ports.SystemPort,
 	overlay ports.OverlayPort,
@@ -25,8 +22,8 @@ func NewService(
 	}
 }
 
-// UpdateIndicatorPosition draws the virtual pointer at the given position. Its
-// size and color come from the overlay's own resolved Style.
+// UpdateIndicatorPosition draws the virtual pointer at the given position. Size
+// and color come from the overlay's Style.
 func (s *Service) UpdateIndicatorPosition(posX, posY int) {
 	overlay := s.Overlay()
 	if overlay == nil {

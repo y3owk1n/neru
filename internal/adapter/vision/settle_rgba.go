@@ -16,8 +16,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// readFrame is a capture as these platforms take it, an RGBA buffer the
-// garbage collector owns.
+// readFrame is a GC-owned RGBA capture.
 type readFrame = *image.RGBA
 
 func retainFrame(frame readFrame) readFrame { return frame }
@@ -29,11 +28,10 @@ func sameFrame(a, b readFrame) bool {
 	return a.Rect == b.Rect && bytes.Equal(a.Pix, b.Pix)
 }
 
-// probeBandDivisor is how many bands of the region's height the probe band is,
-// and probeBandMin its least height. probeInsetDivisor is the share of the
-// region's width the band leaves out at each side, and probeInsetMin the
-// least it leaves. The band is captured instead of the whole region while
-// watching it settle, since each capture copies its pixels.
+// The probe band is 1/probeBandDivisor of the region's height, at least
+// probeBandMin. It's inset 1/probeInsetDivisor of the width on each side, at
+// least probeInsetMin. The settle watch captures only the band to copy fewer
+// pixels.
 const (
 	probeBandDivisor  = 8
 	probeBandMin      = 32
@@ -43,10 +41,8 @@ const (
 	bandHalves = 2
 )
 
-// probeBand is the band through the middle of region that the watch
-// captures. Scrolled content moves through it, so it changes when the region
-// does. It stops short of both sides, where a scroll bar fades out for a
-// second after a scroll and would keep the band changing.
+// probeBand is the band through the middle of region that the watch captures.
+// It skips both sides, where a fading scroll bar would keep it changing.
 func probeBand(region image.Rectangle) image.Rectangle {
 	height := min(max(region.Dy()/probeBandDivisor, probeBandMin), region.Dy())
 	top := region.Min.Y + (region.Dy()-height)/bandHalves
@@ -59,11 +55,9 @@ func probeBand(region image.Rectangle) image.Rectangle {
 	return image.Rect(region.Min.X+inset, top, region.Max.X-inset, top+height)
 }
 
-// bandOf copies the pixels of frame, a capture of region, that band covers,
-// for comparing with a capture of band alone. A frame at another scale than
-// the region, as on a HiDPI display, maps band by that scale. A band the
-// probe captures at a slightly different size compares as changed, which
-// only reads the region sooner.
+// bandOf copies the part of frame (a capture of region) under band, scaled
+// for HiDPI. A size mismatch with the probe compares as changed, which only
+// reads sooner.
 func bandOf(frame readFrame, region, band image.Rectangle) readFrame {
 	scaleX := float64(frame.Rect.Dx()) / float64(region.Dx())
 	scaleY := float64(frame.Rect.Dy()) / float64(region.Dy())
@@ -87,13 +81,11 @@ func bandOf(frame readFrame, region, band image.Rectangle) readFrame {
 	return copied
 }
 
-// maskEdge is how far past each rectangle maskOut clears, for the
-// antialiased edge of what the overlay drew.
+// maskEdge is how far past each rect maskOut clears, for antialiased edges.
 const maskEdge = 1
 
-// maskOut zeroes the pixels of frame, a capture of shown, that drawnOn covers,
-// in global pixels. A frame at another scale than shown maps them by that
-// scale.
+// maskOut zeroes the pixels of frame (a capture of shown) under drawnOn,
+// given in global pixels and scaled to the frame.
 func maskOut(frame readFrame, shown image.Rectangle, drawnOn []image.Rectangle) {
 	if shown.Empty() {
 		return
@@ -121,10 +113,9 @@ func maskOut(frame readFrame, shown image.Rectangle, drawnOn []image.Rectangle) 
 	}
 }
 
-// DetectSegmentsAsRead runs the segment detector on the frame the last fast
-// read of region captured, so it captures nothing, which on Linux is a
-// capture that takes the overlay off the screen. With no read of region it
-// captures, as DetectSegments does.
+// DetectSegmentsAsRead runs the segment detector on the last fast read's frame
+// for region, skipping a capture (on Linux that hides the overlay). Without a
+// read it falls back to DetectSegments.
 func (a *Adapter) DetectSegmentsAsRead(
 	ctx context.Context,
 	region image.Rectangle,
@@ -143,10 +134,10 @@ func (a *Adapter) DetectSegmentsAsRead(
 	return detectSegmentsIn(ctx, detectionFrameOf(frame, region), cfg)
 }
 
-// ReadLinesOnceChanged waits for region to change from what the last fast
-// read of it captured and to settle, then reads it fast. One that never
-// changes reads the last read's lines again. The watch captures only a band
-// of region, and region is captured whole once, to compare and read.
+// ReadLinesOnceChanged waits for region to change from the last fast read and
+// stop changing, then reads it fast. If it never changes, it returns the last
+// lines.
+// The watch captures a band. The whole region is captured once at the end.
 func (a *Adapter) ReadLinesOnceChanged(
 	ctx context.Context,
 	region image.Rectangle,
@@ -165,8 +156,7 @@ func (a *Adapter) ReadLinesOnceChanged(
 		beforeBand = bandOf(before, region, band)
 	}
 
-	// The probes leave the overlay up, so what it drew is left out of each
-	// comparison, and before, captured with it off, compares the same way.
+	// Probes run with the overlay up, so mask what it drew on both sides.
 	same := func(x, y readFrame) bool {
 		drawnOn := a.overlayDrawnOn()
 		maskOut(x, band, drawnOn)
@@ -184,9 +174,8 @@ func (a *Adapter) ReadLinesOnceChanged(
 		return nil, err
 	}
 
-	// The band is only the middle of region, so a scroll elsewhere in it, as
-	// in a short panel, leaves the band unchanged. The whole region is
-	// compared once before the last read's lines are kept.
+	// A scroll outside the band (a short panel) leaves it unchanged, so
+	// compare the whole region before reusing the last lines.
 	frame, captureErr := a.captureRegion(ctx, region)
 	if captureErr != nil {
 		return nil, captureErr

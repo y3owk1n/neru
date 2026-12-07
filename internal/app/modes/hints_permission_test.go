@@ -20,8 +20,8 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// permissionModal is a system mock whose screen-capture permission is missing
-// and whose blocking permission dialog stays open until the test answers it.
+// permissionModal is a system mock missing screen capture permission, with a
+// blocking dialog that stays open until the test responds.
 type permissionModal struct {
 	system  *portmocks.MockSystemPort
 	started chan struct{}
@@ -46,7 +46,7 @@ func newPermissionModal() *permissionModal {
 	return modal
 }
 
-// awaitOpen fails the test unless the permission dialog gets requested.
+// awaitOpen fails the test unless the permission dialog is requested.
 func (m *permissionModal) awaitOpen(t *testing.T) {
 	t.Helper()
 
@@ -57,8 +57,8 @@ func (m *permissionModal) awaitOpen(t *testing.T) {
 	}
 }
 
-// newVisionHintsHandler builds a handler whose hint activation reaches the
-// screen-capture permission gate: vision strategy with permission not granted.
+// newVisionHintsHandler builds a handler whose hint activation hits the screen
+// capture permission gate (vision strategy, permission not granted).
 func newVisionHintsHandler(
 	systemMock *portmocks.MockSystemPort,
 	logger *zap.Logger,
@@ -67,8 +67,8 @@ func newVisionHintsHandler(
 	return newCaptureHintsHandler(domain.StrategyVision, systemMock, logger, shutdown)
 }
 
-// newCaptureHintsHandler builds a handler whose configured hint strategy is
-// strategy and whose screen-capture permission comes from systemMock.
+// newCaptureHintsHandler builds a handler using hint strategy strategy, with
+// screen capture permission from systemMock.
 func newCaptureHintsHandler(
 	strategy string,
 	systemMock *portmocks.MockSystemPort,
@@ -107,14 +107,14 @@ func newCaptureHintsHandler(
 	return handler
 }
 
-func TestActivateMode_PermissionDialogDoesNotBlockOrHoldLock(t *testing.T) {
+func TestActivateMode_PermissionDialog(t *testing.T) {
 	modal := newPermissionModal()
 	shutdownCalled := make(chan struct{})
 
 	handler := newVisionHintsHandler(modal.system, zap.NewNop(), func() { close(shutdownCalled) })
 
-	// Must return with the dialog still open. The blocking permission request
-	// runs on its own goroutine, never on the activation path under h.mu.
+	// Returns with the dialog still open. The blocking request runs on a separate
+	// goroutine, never on the activation path under h.mu.
 	handler.ActivateMode(modecmd.Activation{Mode: domain.ModeHints})
 
 	modal.awaitOpen(t)
@@ -133,10 +133,9 @@ func TestActivateMode_PermissionDialogDoesNotBlockOrHoldLock(t *testing.T) {
 	}
 }
 
-func TestActivateMode_PixelStrategyRequestsScreenCapturePermission(t *testing.T) {
-	// Contour and segment read the window's pixels just like vision does, so
-	// an activation without consent must raise the dialog instead of letting
-	// the capture fail under the mode handler's lock.
+func TestActivateMode_PixelPermission(t *testing.T) {
+	// Contour and segment capture pixels like vision, so activating without
+	// consent must raise the dialog before the capture can fail under h.mu.
 	for _, strategy := range []string{domain.StrategyContour, domain.StrategySegment} {
 		t.Run(strategy, func(t *testing.T) {
 			modal := newPermissionModal()
@@ -151,14 +150,13 @@ func TestActivateMode_PixelStrategyRequestsScreenCapturePermission(t *testing.T)
 	}
 }
 
-func TestResumeHintActivationAfterPermission_DoesNotRepromptWhenCheckStillFails(t *testing.T) {
+func TestResumeHintActivationAfterPermission_NoReprompt(t *testing.T) {
 	requests := make(chan struct{}, 2)
 	consent := make(chan ports.ScreenCaptureConsent)
 
 	systemMock := &portmocks.MockSystemPort{
-		// The check keeps failing even after a Granted consent, violating the
-		// SystemPort contract. The resume must drop the consent rather than
-		// re-run the activation and show the dialog again forever.
+		// The check keeps failing after consent, breaking the SystemPort contract.
+		// The resume must drop the consent so the dialog doesn't loop.
 		CheckScreenCapturePermissionFunc: func(context.Context) bool { return false },
 		RequestScreenCapturePermissionFunc: func(context.Context) ports.ScreenCaptureConsent {
 			requests <- struct{}{}
@@ -197,7 +195,7 @@ func TestResumeHintActivationAfterPermission_DoesNotRepromptWhenCheckStillFails(
 	}
 }
 
-func TestResumeHintActivationAfterPermission_DropsConsentWhenSessionMovedOn(t *testing.T) {
+func TestResumeHintActivationAfterPermission_StaleSession(t *testing.T) {
 	modal := newPermissionModal()
 	shutdownCalled := make(chan struct{})
 

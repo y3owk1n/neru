@@ -11,12 +11,11 @@ import (
 	"go.uber.org/multierr"
 )
 
-// errFileSinkFailed stands in for a log file that failed to flush.
+// errFileSinkFailed is the error from a log file that failed to flush.
 var errFileSinkFailed = errors.New("log file failed to flush")
 
-// pipeStream returns a stream standing in for a standard stream that has been
-// piped. That is the shape a test binary's stderr has, and one a flush can
-// never succeed on.
+// pipeStream returns a pipe to use as a standard stream, like a test binary's
+// stderr. A flush on it always fails.
 func pipeStream(t *testing.T) *os.File {
 	t.Helper()
 
@@ -33,8 +32,8 @@ func pipeStream(t *testing.T) *os.File {
 	return writer
 }
 
-// regularFileStream returns a stream standing in for a standard stream that has
-// been redirected to a real file, which a flush can and should succeed on.
+// regularFileStream returns a regular file to use as a redirected standard
+// stream. A flush on it should succeed.
 func regularFileStream(t *testing.T) *os.File {
 	t.Helper()
 
@@ -52,9 +51,7 @@ func syncFailure(stream *os.File, errno syscall.Errno) *fs.PathError {
 	return &fs.PathError{Op: syncOp, Path: stream.Name(), Err: errno}
 }
 
-// A tee core reports its sinks with multierr. The unflushable-stream noise must
-// be dropped without taking the file sink's real failure with it.
-func TestGenuineSyncFailure_KeepsRealFailureFromCombinedError(t *testing.T) {
+func TestGenuineSyncFailure_CombinedError(t *testing.T) {
 	stream := pipeStream(t)
 
 	combined := multierr.Append(syncFailure(stream, syscall.EBADF), errFileSinkFailed)
@@ -69,7 +66,7 @@ func TestGenuineSyncFailure_KeepsRealFailureFromCombinedError(t *testing.T) {
 	}
 }
 
-func TestGenuineSyncFailure_NilWhenEverySinkErrorIsStreamNoise(t *testing.T) {
+func TestGenuineSyncFailure_AllStreamNoise(t *testing.T) {
 	first, second := pipeStream(t), pipeStream(t)
 
 	combined := multierr.Append(
@@ -83,9 +80,7 @@ func TestGenuineSyncFailure_NilWhenEverySinkErrorIsStreamNoise(t *testing.T) {
 	}
 }
 
-// A standard stream keeps its name when it is redirected, so a real file behind
-// it must still be reported. The name alone must not silence the failure.
-func TestGenuineSyncFailure_ReportsFailureOnRedirectedRegularFile(t *testing.T) {
+func TestGenuineSyncFailure_RedirectedFile(t *testing.T) {
 	stream := regularFileStream(t)
 
 	failure := syncFailure(stream, syscall.EBADF)
@@ -96,9 +91,7 @@ func TestGenuineSyncFailure_ReportsFailureOnRedirectedRegularFile(t *testing.T) 
 	}
 }
 
-// Only a failed *flush* of a stream is noise. Anything else about it is a real
-// error.
-func TestGenuineSyncFailure_KeepsNonSyncStreamError(t *testing.T) {
+func TestGenuineSyncFailure_NonSyncError(t *testing.T) {
 	stream := pipeStream(t)
 
 	writeErr := &fs.PathError{Op: "write", Path: stream.Name(), Err: syscall.EBADF}
@@ -109,9 +102,7 @@ func TestGenuineSyncFailure_KeepsNonSyncStreamError(t *testing.T) {
 	}
 }
 
-// A flush failure with an errno that says the destination is fine stays a real
-// failure whatever the stream is.
-func TestGenuineSyncFailure_KeepsUnexpectedErrnoOnStream(t *testing.T) {
+func TestGenuineSyncFailure_UnexpectedErrno(t *testing.T) {
 	stream := pipeStream(t)
 
 	failure := syncFailure(stream, syscall.EIO)

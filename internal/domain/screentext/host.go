@@ -13,18 +13,18 @@ import (
 )
 
 var (
-	// ErrReadOnly is why the screen's text cannot change.
+	// ErrReadOnly means the screen text can't be edited.
 	ErrReadOnly = errors.New("the screen is read only")
-	// ErrNotACommand is what an ex line no one runs fails with.
+	// ErrNotACommand is returned for an ex line with no handler.
 	ErrNotACommand = errors.New("not a command")
-	// ErrNoContainer is why Ctrl+W found nowhere to go.
+	// ErrNoContainer means Ctrl+W found no container to move to.
 	ErrNoContainer = errors.New("no container that way")
 )
 
-// Host is a vim.Host over screen text. The cursor is a byte offset and a yank
-// goes to onYank. An edit is handed to OnApply, which makes it somewhere else,
-// such as in the app on screen, and is made in the text only to keep the
-// machine in step until the screen is read again.
+// Host is a vim.Host over screen text. The cursor is a byte offset and yanks
+// go to onYank. Edits go to OnApply, which applies them in the app. They're
+// also applied to the local text to keep the machine in step until the next
+// read.
 type Host struct {
 	vim.Defaults
 
@@ -33,16 +33,16 @@ type Host struct {
 	marks  map[rune]int
 	onYank func(string)
 
-	// Ex runs an ex line the machine leaves to the host, such as ":q". Nil
-	// refuses every one.
+	// Ex runs ex lines the machine doesn't handle, such as ":q". Nil refuses
+	// all of them.
 	Ex func(line string) error
 	// OnApply takes the edits a command makes, and the command's keys. Nil
 	// makes the text read only.
 	OnApply func(edits []vim.Edit, label string) error
 	// OnUndo takes u, and OnRedo takes <C-r>. Nil leaves nothing to undo.
 	OnUndo, OnRedo func()
-	// CanEdit, when set, can refuse every change, undo and redo included, as
-	// when the keys that would make it cannot reach the app.
+	// CanEdit, when set, can refuse any change, undo and redo included, such
+	// as when keys can't reach the app.
 	CanEdit func() error
 }
 
@@ -55,18 +55,17 @@ func NewHost(text *Text, pos int, onYank func(string)) *Host {
 // Screen returns the text the host holds.
 func (h *Host) Screen() *Text { return h.text }
 
-// Replace swaps in text read again, with the cursor at pos. It drops the
-// marks a user can jump to, such as the last jump and the visual marks,
-// since their offsets point into the text read before. The machine's own
-// marks stay.
+// Replace swaps in freshly read text with the cursor at pos. User marks,
+// such as the last jump and the visual marks, are dropped since their offsets
+// point into the old text. Machine marks stay.
 func (h *Host) Replace(text *Text, pos int) {
 	h.text, h.cursor = text, pos
 
 	maps.DeleteFunc(h.marks, func(name rune, _ int) bool { return name < vim.OwnMarks })
 }
 
-// Unhandled moves between containers on a Ctrl+W key, and runs any other
-// line the machine does not own through Ex.
+// Unhandled moves between containers on a Ctrl+W key, and passes any other
+// line the machine doesn't handle to Ex.
 func (h *Host) Unhandled(line string) error {
 	if count, key, ok := windowKey(line); ok {
 		return h.moveContainer(key, count)
@@ -103,9 +102,8 @@ func (h *Host) Cursor() int { return h.cursor }
 // SetCursor moves the cursor.
 func (h *Host) SetCursor(pos int) { h.cursor = pos }
 
-// Apply hands the edits to OnApply, and makes them in the text it holds so
-// the machine's reading of the text after them is right until the screen is
-// read again.
+// Apply hands edits to OnApply and applies them to the local text so the
+// machine sees the result until the next read.
 func (h *Host) Apply(edits []vim.Edit, label string) error {
 	err := h.Editable()
 	if err != nil {
@@ -203,8 +201,8 @@ func (h *Host) Viewport() (int, int, int) { return 0, h.text.Lines(), math.MaxIn
 func (h *Host) SetTop(int) {}
 
 // Goal is the pixel column at the middle of the character at pos, so j and
-// k go straight down the screen in any font. Past the end of the text
-// it is the last character's right edge.
+// k go straight down in any font. Past the end it's the last character's
+// right edge.
 func (h *Host) Goal(pos int) (int, bool) {
 	box := h.text.boxAt(pos)
 	if pos >= len(h.text.boxes) {
@@ -244,11 +242,10 @@ func (h *Host) SetClipboard(text string) error {
 	return nil
 }
 
-// moveContainer moves the cursor count containers in the direction key
-// names, as Ctrl+W moves between windows: h, j, k and l target the nearest
-// container that way, and w and W target the next and the previous in reading
-// order. The cursor lands on the character of that container nearest where it
-// was on screen.
+// moveContainer moves the cursor count containers like Ctrl+W between
+// windows. h, j, k and l pick the nearest container that way, w and W the
+// next and previous in reading order. The cursor moves to the character
+// nearest its old screen position.
 func (h *Host) moveContainer(key string, count int) error {
 	from, ok := h.text.ContainerAt(h.cursor)
 	if !ok || len(h.text.containers) < 2 {
@@ -280,11 +277,10 @@ func (h *Host) moveContainer(key string, count int) error {
 	return nil
 }
 
-// NewMachine returns a vim machine over host, set up for the screen. Search
-// ignores case unless the pattern has a capital, and matches the text as Fold
-// spells it, so the letters of any script's romanization find it. A yank goes
-// to the clipboard, and the default keymap is mapped. Of the commands it
-// maps, the caller adds all but the icon moves.
+// NewMachine returns a vim machine over host. Search is smartcase and matches
+// Fold output, so romanized letters find any script. Yanks go to the
+// clipboard and the default keymap is applied. The caller registers every
+// mapped command except the icon moves.
 func NewMachine(host *Host) *vim.Machine {
 	machine := vim.New(host)
 	machine.IgnoreCase(true, true)
@@ -310,10 +306,9 @@ func NewMachine(host *Host) *vim.Machine {
 	return machine
 }
 
-// containerObject finds the container under the cursor as a text object: its
-// text, and with around the blank line after it too. A count, or the object
-// again in visual mode, widens it to the block around it, as 2ic is the
-// container's parent.
+// containerObject is the container under the cursor as a text object. With
+// around it includes the blank line after. A count, or repeating it in visual
+// mode, widens to the parent, so 2ic is the container's parent.
 func containerObject(around bool) func(vim.Text, int, int) (int, int, bool) {
 	return func(text vim.Text, start, end int) (int, int, bool) {
 		screen, found := text.(*Text)

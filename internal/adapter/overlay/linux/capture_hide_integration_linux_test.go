@@ -19,9 +19,9 @@ const (
 	cyan    = 0xFF00FFFF
 )
 
-// paintRect puts one filled rectangle on the overlay and gives the compositor
-// time to show it. It draws through the surface every real draw goes through,
-// which records what was drawn, so the hider knows to take it off.
+// paintRect draws one filled rectangle on the overlay and waits for the
+// compositor to show it. The real surface records the draw, so the hider can
+// take it off.
 func paintRect(t *testing.T, mgr *Manager, rect image.Rectangle) {
 	t.Helper()
 
@@ -99,9 +99,8 @@ func colorShare(img *image.RGBA, argb uint32) float64 {
 	return float64(hits) / float64(total)
 }
 
-// sameShare is the share of pixels in got within a few levels of want on
-// every channel, so a capture that blacked the overlay out instead of leaving
-// it out fails where the desktop behind it shows.
+// sameShare is the share of pixels in got within a few levels of want on every
+// channel.
 func sameShare(got, want *image.RGBA) float64 {
 	const tolerance = 8
 
@@ -125,15 +124,9 @@ func sameShare(got, want *image.RGBA) float64 {
 	return float64(same) / float64(total)
 }
 
-// TestManagerHideForCapture_LeavesTheOverlayOutAndPutsItBack pins what a
-// capture through the hider sees. The raw copy shows a painted overlay, the
-// capture shows what is behind it, and afterwards the raw copy shows the
-// overlay again, unchanged.
-//
-// Run it once per process. KWin keeps a destroyed overlay's last frame on
-// screen until its client exits, so a second run in the same process starts
-// with the first run's rectangle still showing.
-func TestManagerHideForCapture_LeavesTheOverlayOutAndPutsItBack(t *testing.T) {
+// Run once per process. KWin keeps a destroyed overlay's last frame on screen
+// until its client exits.
+func TestManagerHideForCapture(t *testing.T) {
 	mgr := NewOverlayManager(zap.NewNop())
 	if mgr == nil {
 		t.Skip("skipping: no display")
@@ -143,8 +136,8 @@ func TestManagerHideForCapture_LeavesTheOverlayOutAndPutsItBack(t *testing.T) {
 
 	backend := platform.DetectLinuxBackend().String()
 
-	// The rectangle is painted in logical pixels and captured in physical
-	// ones, so the capture sits well inside it at any scale up to 2.
+	// Painted in logical pixels and captured in physical ones, so the capture sits
+	// well inside it at any scale up to 2.
 	painted := image.Rect(0, 0, 400, 400)
 	region := image.Rect(100, 100, 200, 200)
 
@@ -175,9 +168,8 @@ func TestManagerHideForCapture_LeavesTheOverlayOutAndPutsItBack(t *testing.T) {
 	}
 }
 
-// drawTestBadge puts a cyan indicator badge with its top-left corner at
-// corner, big enough to cover a 100 pixel square, through the draw the mode
-// indicator goes through.
+// drawTestBadge draws a cyan indicator badge with its top left at corner, big
+// enough to cover a 100 pixel square, through the mode indicator draw.
 func drawTestBadge(mgr *Manager, corner image.Point) {
 	colors := overlayColors{background: cyan, border: cyan, text: cyan}
 	style := overlayBadgeStyle{fontSize: 40, paddingX: 80, paddingY: 50, borderWidth: 1}
@@ -201,15 +193,9 @@ func drawTestBadge(mgr *Manager, corner image.Point) {
 	mgr.modeIndicatorBadgeVisible = true
 }
 
-// TestManagerIndicatorBadge_LeavesWhatTheOverlayDrewAlone pins the bisect
-// report. A badge used to be painted onto the overlay and erased by clearing
-// its rectangle, so a badge following the cursor across a grid left a trail
-// of holes in it. It is a surface of its own now, so moving it leaves what is
-// under it as it was, and a capture still leaves it out.
-//
-// The regions sit right of the one the test above paints, because KWin keeps
-// a destroyed overlay's last frame until the process exits.
-func TestManagerIndicatorBadge_LeavesWhatTheOverlayDrewAlone(t *testing.T) {
+// The regions sit right of the one the test above paints, since KWin keeps a
+// destroyed overlay's last frame until the process exits.
+func TestManagerIndicatorBadge(t *testing.T) {
 	mgr := NewOverlayManager(zap.NewNop())
 	if mgr == nil {
 		t.Skip("skipping: no display")
@@ -227,9 +213,9 @@ func TestManagerIndicatorBadge_LeavesWhatTheOverlayDrewAlone(t *testing.T) {
 
 	paintRect(t, mgr, painted)
 
-	// Without a compositing manager the X server keeps no window's pixels,
-	// so the overlay under a badge that moves away shows its background
-	// until it is drawn again. The overlay is not see-through there anyway.
+	// Without a compositor the X server keeps no window pixels, so the overlay
+	// under a moved badge shows its background until redrawn. It isn't see-through
+	// there anyway.
 	if mgr.x11 == nil || mgr.x11.composited() {
 		drawTestBadge(mgr, underBadge.Min.Sub(image.Pt(40, 40)))
 		time.Sleep(600 * time.Millisecond)

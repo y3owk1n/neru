@@ -13,11 +13,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
-// Element is a UI element for Windows.
-//
-// A window element carries the top-level HWND used to seed UI Automation
-// enumeration. Leaf elements (discovered controls) carry pre-extracted info
-// and hold no live COM reference, so Release is a no-op.
+// Element is a UI element for Windows. A window element holds the HWND that UI
+// Automation starts from. Controls hold extracted info and no COM reference.
 type Element struct {
 	bundleIdentifier string
 	pid              int
@@ -61,9 +58,8 @@ func (e *Element) BundleIdentifier() string {
 // MenuBar returns the menu bar element (stub).
 func (e *Element) MenuBar() *Element { return nil }
 
-// IsClickable reports whether the element is a clickable control. Clickability
-// is decided during UI Automation extraction (see extractWinElement) and stored on
-// the element info, so this just reads the cached flag.
+// IsClickable reads the clickable flag set during UI Automation extraction (see
+// extractWinElement).
 func (e *Element) IsClickable(
 	info *ElementInfo,
 	_ map[string]struct{},
@@ -180,8 +176,8 @@ func FocusedApplication() *Element {
 // ApplicationByBundleID returns an application by bundle ID (stub).
 func ApplicationByBundleID(bundleID string) *Element { return nil }
 
-// FrontmostAndPopoverWindows returns the foreground window. Popover tracking is
-// not modeled on Windows. UI Automation enumerates popups under the same root.
+// FrontmostAndPopoverWindows returns the foreground window. UI Automation
+// finds popups under the same root.
 func FrontmostAndPopoverWindows() ([]*Element, error) {
 	window := FrontmostWindow()
 	if window == nil {
@@ -191,8 +187,8 @@ func FrontmostAndPopoverWindows() ([]*Element, error) {
 	return []*Element{window}, nil
 }
 
-// FrontmostWindow returns the foreground top-level window as an Element seeded
-// with its HWND. BuildTree uses that handle to enumerate clickable controls.
+// FrontmostWindow returns the foreground window with its HWND, which BuildTree
+// enumerates.
 func FrontmostWindow() *Element {
 	hwnd, ok := winplatform.ForegroundWindowHandle()
 	if !ok {

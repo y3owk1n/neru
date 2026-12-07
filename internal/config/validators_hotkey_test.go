@@ -10,7 +10,6 @@ import (
 
 const testHotkeyFieldName = "test_hotkey"
 
-// TestValidateHotkey tests the ValidateHotkey function.
 func TestValidateHotkey(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -56,8 +55,7 @@ func TestValidateHotkey(t *testing.T) {
 			wantErr:   false,
 		},
 		{
-			// A modifier-shaped key with per-platform semantics, declined by
-			// ADR 0008.
+			// Modifier with per-platform semantics, declined by ADR 0008.
 			name:      "CapsLock is not a named key",
 			hotkey:    "CapsLock",
 			fieldName: testHotkeyFieldName,
@@ -195,9 +193,7 @@ func TestValidateHotkey(t *testing.T) {
 	}
 }
 
-// TestValidateHotkeyBindings_DuplicateNormalizedKeys tests that
-// ValidateHotkeyBindings detects duplicate keys after normalization.
-func TestValidateHotkeyBindings_DuplicateNormalizedKeys(t *testing.T) {
+func TestValidateHotkeyBindings_Duplicates(t *testing.T) {
 	tests := []struct {
 		name    string
 		cfg     func() *config.Config
@@ -237,8 +233,7 @@ func TestValidateHotkeyBindings_DuplicateNormalizedKeys(t *testing.T) {
 			name: "duplicate via alias Enter and Return",
 			cfg: func() *config.Config {
 				_config := config.DefaultConfig()
-				// "Enter" and "Return" are both valid named keys that
-				// normalize to the same canonical form "return".
+				// "Enter" and "Return" both normalize to "return".
 				_config.Hotkeys.Bindings = map[string][]string{
 					"Enter":          {"hints"},
 					config.KeyReturn: {config.ModeNameGrid},
@@ -298,9 +293,6 @@ func TestValidateHotkeyBindings_DuplicateNormalizedKeys(t *testing.T) {
 	}
 }
 
-// TestValidateHotkeyBindings_ActionChains tests that comma-separated action
-// chains (e.g. "action left_click,left_click") are accepted for mouse button
-// actions and rejected otherwise, matching the runtime chain rules.
 func TestValidateHotkeyBindings_ActionChains(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -338,11 +330,11 @@ func TestValidateHotkeyBindings_ActionChains(t *testing.T) {
 			name:    "chain with non mouse button action",
 			action:  "action left_click,scroll_down",
 			wantErr: true,
-			errMsg:  "only mouse button actions are allowed",
+			errMsg:  "takes only mouse button actions",
 		},
 		{
-			// sleep is a known action but has no executable type, so it must be
-			// reported as a chain violation rather than an unknown name.
+			// sleep is known but has no executable type, so it is a chain
+			// violation, not an unknown name.
 			name:    "chain with known but non chainable action",
 			action:  "action left_click,sleep",
 			wantErr: true,
@@ -411,8 +403,8 @@ func TestValidateHotkeys_MoveCell(t *testing.T) {
 			action: "action move_cell --direction=up --count=2",
 		},
 		{
-			// Direction values are validated by the daemon when the action
-			// runs, not by config validation, which only knows action names.
+			// The daemon validates direction values at run time. Config
+			// validation only knows action names.
 			name:   "unknown direction passes config validation",
 			action: "action move_cell --direction=sideways",
 		},

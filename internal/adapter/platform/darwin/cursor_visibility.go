@@ -17,9 +17,8 @@ func ShowSystemCursor() {
 	C.NeruShowSystemCursor()
 }
 
-// RehideSystemCursor performs a show and hide pair, so the CGDisplayHideCursor
-// count stays at 1. It recovers from Mission Control, Expose, or a workspace
-// switch revealing the cursor.
+// RehideSystemCursor shows then hides, keeping the CGDisplayHideCursor count at
+// 1. Recovers after Mission Control, Expose, or a space switch shows the cursor.
 func RehideSystemCursor() {
 	C.NeruRehideSystemCursor()
 }

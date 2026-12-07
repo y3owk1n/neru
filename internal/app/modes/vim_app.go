@@ -22,17 +22,16 @@ import (
 const (
 	// vimClipboardTimeout bounds a yank's clipboard write, which runs off h.mu.
 	vimClipboardTimeout = 2 * time.Second
-	// vimScrollSettle is the shortest time between two scrolls, so a held
-	// scroll key scrolls no faster than the app keeps up. It bounds the key,
-	// not the read, which waits for the screen to stop moving instead.
+	// vimScrollSettle is the shortest time between two scrolls, so a held key
+	// doesn't outrun the app. It limits keys. The read waits for the screen to
+	// stop moving.
 	vimScrollSettle = 150 * time.Millisecond
-	// vimClickSettle is how long the app gets to take a click before keys
-	// that act from its caret.
+	// vimClickSettle gives the app time to place its caret after a click.
 	vimClickSettle = 60 * time.Millisecond
 	// vimFlashDuration is how long a yank's flash stays on screen.
 	vimFlashDuration = 250 * time.Millisecond
-	// vimPastLineEnd is how far right of a line's last character a click
-	// lands to put the caret at the line's end.
+	// vimPastLineEnd is how far right of a line's last character to click to
+	// put the caret at the line's end.
 	vimPastLineEnd = 2
 	// vimQuarter divides a size into quarters.
 	vimQuarter = 4
@@ -41,19 +40,17 @@ const (
 	vimLineSpacing = 3
 )
 
-// vimLandLimit is how long vimAwaitLine waits for the screen to show a
-// change, and vimLandPoll how long it waits between reads. vimLandRows is
-// how many lines below the changed one it reads, besides those its new text
-// needs, for the text to wrap onto.
+// vimLandLimit bounds vimAwaitLine's wait for a change, polling every
+// vimLandPoll. vimLandRows is the extra lines below the changed one it reads,
+// for wrapping.
 const (
 	vimLandLimit = time.Second
 	vimLandPoll  = 20 * time.Millisecond
 	vimLandRows  = 2
 )
 
-// vimGlideLimit is how long a click at the cursor waits for the real cursor's
-// glide, since smooth_cursor.max_duration has no ceiling and the wait holds
-// the handler.
+// vimGlideLimit bounds a click's wait for the cursor glide, since
+// smooth_cursor.max_duration has no ceiling and the wait holds h.mu.
 const vimGlideLimit = time.Second
 
 // The chords vim mode sends the app for u and Ctrl+R, and to erase.
@@ -69,14 +66,11 @@ const (
 	vimKeyLeft = "Left"
 )
 
-// vimCaretIn is where a click puts the app's caret before the character at
-// pos in text: halfway between its middle and the middle of the character
-// before it, so a box read a little off on both sides still lands nearest
-// that boundary. Both characters count as no wider than the narrower of the
-// two. A gap between words is one wide space, so this keeps the click on the
-// boundary whether the gap comes before the character or is the character.
-// At the start of a line it is a quarter into the first character, and at the
-// end just right of the last.
+// vimCaretIn is where to click to put the app's caret before the character at
+// pos. It's halfway between that character's middle and the previous one's,
+// each capped at the narrower width, so slightly off boxes and wide word gaps
+// still land on the boundary. At a line start it's a quarter into the first
+// character, at the end just past the last.
 func vimCaretIn(text *screentext.Text, pos int) image.Point {
 	box, ok := text.Box(pos)
 	atEnd := !ok || text.Slice(pos, pos+1) == "\n"
@@ -99,16 +93,13 @@ func vimCaretIn(text *screentext.Text, pos int) image.Point {
 	}
 }
 
-// vimSelectIn selects [start, end) of text in the app from the keyboard: a
-// click puts the caret before start, and one Shift+Right per character the
-// app has extends the selection. Keys land exactly, where a Shift+click is
-// taken as a plain click by some apps.
+// vimSelectIn selects [start, end) in the app with a click before start and
+// one Shift+Right per app character. Some apps treat Shift+click as a plain
+// click.
 //
-// The click has to land on text the app has. A range that starts in a line's
-// padding clicks the line's first character. A range that starts at a line
-// break, as dd on the last line does, clicks its end and selects backwards.
-// The line above can be outside the field, such as the title over a search
-// bar.
+// A range starting in a line's padding clicks the first character. A range
+// starting at a line break (dd on the last line) clicks its end and selects
+// backwards, since the line above may be outside the field.
 func (h *handlerState) vimSelectIn(text *screentext.Text, start, end int) bool {
 	start, end = vimBreakBefore(text, start, end)
 
@@ -126,12 +117,10 @@ func (h *handlerState) vimSelectIn(text *screentext.Text, start, end int) bool {
 	return true
 }
 
-// vimBreakBefore moves whole lines [start, end) that end their container to
-// take the line break before them instead of the one after. That last break
-// is the gap vim lays out before the next container, which the app does not
-// have when the container is a field, so dd on a field's last line would
-// leave the break above it. Taking the break before leaves the same text
-// whenever the app has both.
+// vimBreakBefore shifts whole lines [start, end) that end their container to
+// take the line break before them. The break after is a gap vim adds between
+// containers that a field doesn't have, so dd on a field's last line would
+// leave a stray break.
 func vimBreakBefore(text *screentext.Text, start, end int) (int, int) {
 	if start == 0 || text.Slice(start-1, start) != "\n" || text.Slice(end-1, end) != "\n" {
 		return start, end
@@ -147,12 +136,10 @@ func vimBreakBefore(text *screentext.Text, start, end int) (int, int) {
 	return start - 1, end - 1
 }
 
-// vimAwaitLine waits until the screen shows the line edits are on with the
-// edits made. It reads the band of the screen from that line down, since a
-// longer line may wrap. An app can take a click ahead of keys sent before
-// it, as a browser does, so a click on the next line any sooner would move
-// the caret away from keys still on their way. It reports false when the
-// screen does not show the change within vimLandLimit.
+// vimAwaitLine waits until the screen shows the edited line, reading a band
+// from that line down in case it wraps. Some apps (browsers) handle a click
+// before earlier keys, so the next click must wait. False if the change
+// doesn't show within vimLandLimit.
 func (h *handlerState) vimAwaitLine(before *screentext.Text, edits []vim.Edit) bool {
 	lineEnd := func(line int) int {
 		if line+1 < before.Lines() {
@@ -162,9 +149,8 @@ func (h *handlerState) vimAwaitLine(before *screentext.Text, edits []vim.Edit) b
 		return before.Len()
 	}
 
-	// The last edit can take the line break, as J does, and the line it
-	// joins comes up onto this one, so the change runs to the end of the
-	// line that edit ends on.
+	// The last edit can take the line break (J), so the change runs to the end
+	// of the line it ends on.
 	line := before.LineOf(edits[0].Start)
 	start, shown := before.LineStart(line), lineEnd(line)
 	end := lineEnd(before.LineOf(edits[len(edits)-1].End))
@@ -220,8 +206,8 @@ func (h *handlerState) vimAwaitLine(before *screentext.Text, edits []vim.Edit) b
 	}
 }
 
-// vimLandLevel is the loosest level of vimLandKey that tells line from what
-// it changes to, and false when none does, as for a change of spaces only.
+// vimLandLevel returns the loosest vimLandKey level that tells line from
+// changed, or false if none does (e.g. a spaces only change).
 func vimLandLevel(line, changed string) (int, bool) {
 	for level := range vimLandLevels {
 		if vimLandKey(line, level) != vimLandKey(changed, level) {
@@ -232,14 +218,11 @@ func vimLandLevel(line, changed string) (int, bool) {
 	return 0, false
 }
 
-// vimLandKey is text as vimAwaitLine compares it, which never has spaces,
-// since the fast read guesses them from gaps, or other scripts, which it
-// cannot read. At level 0 it keeps Latin letters and digits in lower case,
-// with a 0 as an o, and without the thin letters the app's caret reads as,
-// since the caret sits just past the text typed. Level 1 keeps letters and
-// digits as they are, for a change of case or of a thin letter, and level 2
-// keeps punctuation too. The stricter levels match less often while the
-// caret blinks on, and wait for it to blink off.
+// vimLandKey is text as vimAwaitLine compares it, without spaces (the fast
+// read guesses them) or non-ASCII. Level 0 keeps lowercased letters and
+// digits, 0 as o, minus the thin letters a caret reads as. Level 1 keeps case
+// and thin letters. Level 2 adds punctuation. Stricter levels may wait for the
+// caret to blink off.
 func vimLandKey(text string, level int) string {
 	return strings.Map(func(char rune) rune {
 		if level == 0 {
@@ -262,8 +245,8 @@ func vimLandKey(text string, level int) string {
 	}, text)
 }
 
-// vimLandLevels is how many levels vimLandKey has, and vimLandPunctuation
-// the first that keeps punctuation.
+// vimLandLevels is vimLandKey's level count. vimLandPunctuation is the first
+// level that keeps punctuation.
 const (
 	vimLandLevels      = 3
 	vimLandPunctuation = 2
@@ -272,12 +255,9 @@ const (
 // vimCaretLike are the characters a fast read can see the app's caret as.
 const vimCaretLike = "il1"
 
-// vimWithoutIndent is text to type without the indent around its line
-// breaks: the blanks after each break, and the blanks before the first one
-// when nothing else is. The machine copies a line's indent onto the line o or
-// O opens, and an indent read off the screen is the padding before the line's
-// first character, which the app does not have as text. The app indents the
-// new line itself, as it does for Return.
+// vimWithoutIndent strips blanks after each line break, and a blank only first
+// line. An indent read off the screen is padding the app doesn't have as text,
+// and the app indents new lines itself.
 func vimWithoutIndent(text string) string {
 	if !strings.Contains(text, "\n") {
 		return text
@@ -307,10 +287,9 @@ func (h *handlerState) vimTypeOver(edit vim.Edit, keys []string) {
 	h.vimFeed(keys...)
 }
 
-// vimSameRun reports whether start and end are on one line of one
-// container, where the app's arrow keys move between them a character at a
-// time. Two fields side by side can share a line read off the screen, and
-// an arrow key never crosses from one to the other.
+// vimSameRun reports whether start and end are on one line of one container,
+// so arrow keys can move between them. Side by side fields can share a read
+// line, but arrows don't cross between them.
 func vimSameRun(text *screentext.Text, start, end int) bool {
 	first, inFirst := text.ContainerAt(start)
 	last, inLast := text.ContainerAt(end)
@@ -318,10 +297,8 @@ func vimSameRun(text *screentext.Text, start, end int) bool {
 	return inFirst == inLast && first == last && !strings.Contains(text.Slice(start, end), "\n")
 }
 
-// vimClick left clicks p, and gives the app a moment to place its caret
-// there, since the keys that follow act from wherever the caret is. It
-// reports false when the click failed, so the caret is wherever it was and
-// no key may follow.
+// vimClick left clicks p and waits for the app to place its caret. False if
+// the click failed, and then no key may follow.
 func (h *handlerState) vimClick(p image.Point) bool {
 	err := h.actionService.PerformActionAtPoint(h.ctx, string(action.NameLeftClick), p, 0)
 	if err != nil {
@@ -335,13 +312,11 @@ func (h *handlerState) vimClick(p image.Point) bool {
 	return true
 }
 
-// vimNoticeClickFailed is the status bar's notice for an edit given up
-// because its click to place the caret failed.
+// vimNoticeClickFailed is the status notice when an edit's caret click fails.
 const vimNoticeClickFailed = "stopped, the click that places the caret failed"
 
-// vimStopEdit gives up an edit whose click to place the caret failed. The
-// machine has made it already, so insert mode ends and the screen is read
-// again for what the app has.
+// vimStopEdit abandons an edit whose caret click failed. The machine already
+// made it, so it leaves insert mode and re-reads the screen.
 func (h *handlerState) vimStopEdit(anchor image.Point) {
 	session := h.vim
 	session.edits, session.lastInsert = nil, nil
@@ -355,8 +330,7 @@ func (h *handlerState) vimStopEdit(anchor image.Point) {
 	h.rereadVim(anchor)
 }
 
-// vimDragRange presses at the start of [start, end), moves to its end and
-// lets go, so the app under it selects that text itself.
+// vimDragRange drags from start to end so the app selects [start, end).
 func (h *handlerState) vimDragRange(start, end int) {
 	text := h.vim.host.Screen()
 	press, release := vimCaretIn(text, start), vimCaretIn(text, max(end, start+1))
@@ -387,7 +361,7 @@ func (h *handlerState) vimFeed(keys ...string) bool {
 	}
 
 	for _, key := range keys {
-		// A fed key is a keystream, so neither it nor the error is logged.
+		// Don't log the key or the error. It's a keystream.
 		err := h.keyFeed.Feed(h.ctx, key)
 		if err != nil {
 			h.logger.Debug("Failed to send a key to the app")
@@ -399,20 +373,17 @@ func (h *handlerState) vimFeed(keys ...string) bool {
 	return true
 }
 
-// vimApplyEdits makes a command's edits in the app with clicks and keys. A
-// deletion selects the text and erases it, a replacement selects it and
-// types over it, and an insertion, a put's among them, clicks into place and
-// types. They run last to first, so each one's place on screen has not moved
-// yet. Then the screen is read again, or the keyboard goes to the app when
-// the command left insert mode.
+// vimApplyEdits makes a command's edits in the app with clicks and keys.
+// Deletions select and erase, replacements select and type, insertions click
+// and type. They run last to first so earlier positions don't move. Then the
+// screen is re-read, or typing starts if the machine is in insert mode.
 func (h *handlerState) vimApplyEdits(edits []vim.Edit) {
 	session := h.vim
 	before := session.before
 	anchor := vimCaretIn(before, edits[0].Start)
 
-	// A change leaves its text selected for the first key typed to replace.
-	// Erasing it first would let the app's smart delete take a neighboring
-	// space with it.
+	// A change leaves its text selected for the first typed key to replace.
+	// Erasing first lets smart delete eat a neighboring space.
 	if len(edits) == 1 && edits[0].Text == "" && edits[0].End > edits[0].Start &&
 		session.machine.Mode() == vim.Insert {
 		if !h.vimSelectIn(before, edits[0].Start, edits[0].End) {
@@ -431,15 +402,14 @@ func (h *handlerState) vimApplyEdits(edits []vim.Edit) {
 
 	held, heldErr := h.actionService.CursorPosition(h.ctx)
 
-	// after is the change made last, which is later in the text, and typed
-	// how many characters the caret sits past its start.
+	// after is the previous change made (later in the text). typed is how far
+	// past its start the caret sits.
 	var after *vim.Edit
 
 	typed := 0
 
-	// lineEdits are the changes made since the last click, first to last,
-	// all on one line of before, which the screen has to show before a click
-	// on another line.
+	// lineEdits are the changes since the last click, all on one line, which
+	// must show on screen before a click on another line.
 	var lineEdits []vim.Edit
 
 	clicked := true
@@ -448,10 +418,8 @@ func (h *handlerState) vimApplyEdits(edits []vim.Edit) {
 		// OnApply refused any edit with text no key types.
 		keys, _ := vimEditKeys(edit.Text)
 
-		// A deletion of only the padding before a line's first character, as
-		// dw from column 0 makes, takes nothing the app has. Erasing with
-		// nothing selected would take the character before the caret, the
-		// line break, and join the line to the one above.
+		// Deleting only padding (dw from column 0) takes nothing the app has.
+		// Erasing with nothing selected would join the line to the one above.
 		if edit.Text == "" && before.AppChars(edit.Start, edit.End) == 0 {
 			continue
 		}
@@ -471,9 +439,8 @@ func (h *handlerState) vimApplyEdits(edits []vim.Edit) {
 
 		switch {
 		case chained:
-			// The caret is just past what the change after this one typed, on
-			// the same run of text, so arrow keys reach this one without a
-			// click, which would move the pointer and wait for the app.
+			// Same run as the last change, so arrow keys get there without a
+			// click.
 			h.vimFeed(
 				slices.Repeat(
 					[]string{vimKeyLeft},
@@ -503,8 +470,7 @@ func (h *handlerState) vimApplyEdits(edits []vim.Edit) {
 
 	session.edits = nil
 
-	// With the pointer held, the clicks that placed the caret leave it where
-	// the user had it.
+	// With the pointer held, put it back where the user had it.
 	if !session.follow && heldErr == nil {
 		_ = h.actionService.MoveCursorToPoint(h.ctx, held)
 	}
@@ -526,12 +492,10 @@ func (h *handlerState) vimApplyEdits(edits []vim.Edit) {
 	h.rereadVim(anchor)
 }
 
-// vimTypingStart is where typing begins after the edit that started insert
-// mode, which is anchor unless the edit typed a line break. Then the machine's
-// cursor is on a line the screen does not show yet: below for o, or above for
-// O, whose break leaves the app's caret on the line it pushed down, so the
-// caret goes back over what follows the cursor. Typing begins at the start
-// of that line, a line height below anchor for each break before the cursor.
+// vimTypingStart is where typing begins after the edit that entered insert
+// mode. That's anchor unless the edit typed a line break (o, O). Then the
+// caret moves back over the text after the cursor, and typing starts at the
+// new line's start, one line height below anchor per break before the cursor.
 func (h *handlerState) vimTypingStart(
 	before *screentext.Text,
 	edit vim.Edit,
@@ -543,7 +507,7 @@ func (h *handlerState) vimTypingStart(
 
 	cursor := min(max(h.vim.host.Cursor()-edit.Start, 0), len(edit.Text))
 
-	// The x keeps the text after the cursor from being read as an indent.
+	// The x stops the text after the cursor being stripped as indent.
 	back := utf8.RuneCountInString(vimWithoutIndent("x"+edit.Text[cursor:])) - 1
 	h.vimFeed(slices.Repeat([]string{vimKeyLeft}, back)...)
 
@@ -557,10 +521,9 @@ func (h *handlerState) vimTypingStart(
 	return image.Pt(box.Min.X-1, anchor.Y+breaks*box.Dy()*vimLineSpacing/vimHalf)
 }
 
-// vimEditKeys returns the keys that type an edit's text into the app, and
-// false when a character in it has no key. The text is as vim read it, so
-// it leaves out the padding that indents a line, which the app adds itself,
-// and the icons, which the app has no text for, each with the space after.
+// vimEditKeys returns the keys that type text into the app, or false if a
+// character has no key. Indent and icons (with their trailing space) are
+// dropped, since the app has neither as text.
 func vimEditKeys(text string) ([]string, bool) {
 	text = strings.ReplaceAll(text, screentext.IconGlyph+" ", "")
 	text = strings.ReplaceAll(text, screentext.IconGlyph, "")
@@ -568,9 +531,8 @@ func vimEditKeys(text string) ([]string, bool) {
 	return screentext.FeedKeys(vimWithoutIndent(text))
 }
 
-// vimYank copies the text a yank took, as it was read, without touching the
-// app, and flashes where it was taken from so the copy shows. Icons in it are
-// left out, since the app has no text for them.
+// vimYank copies the yanked text as read, without touching the app, and
+// flashes its source. Icons are left out.
 func (h *handlerState) vimYank(read string) {
 	session := h.vim
 	text := session.host.Screen()
@@ -626,8 +588,7 @@ func vimCopiedNotice(read string) string {
 	return "copied " + strconv.Itoa(utf8.RuneCountInString(read)) + " characters"
 }
 
-// clearVimFlash takes a yank's flash off the screen, for the session and
-// yank that made it.
+// clearVimFlash hides a yank's flash if session and seq still match.
 func (h *Handler) clearVimFlash(session *vimSession, seq uint64) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -650,17 +611,15 @@ func (h *handlerState) vimUndo(chord string) {
 	}
 }
 
-// vimScroll scrolls the app under the cursor and leaves the text read stale.
-// Scroll events go to the window under the pointer, so a session holding the
-// pointer still moves it there and back. The screen is read off h.mu once
-// the app has moved it and it stops moving, and the next scroll cancels that
-// read, so a run of scrolls reads only the screen it ends on.
+// vimScroll scrolls the app under the vim cursor and marks the text stale.
+// Scroll goes to the window under the pointer, so a held pointer moves there
+// and back. The screen is read off h.mu once it stops moving. The next scroll
+// cancels that read.
 func (h *handlerState) vimScroll(scroll vimScrollKey) {
 	session := h.vim
 
-	// A held key repeats faster than the app scrolls. A scroll key that
-	// arrives within vimScrollSettle of the last scroll is dropped, so a
-	// held key scrolls at a pace the app keeps up with.
+	// Drop keys within vimScrollSettle of the last scroll, so a held key
+	// doesn't outrun the app.
 	if time.Since(session.scrolled) < vimScrollSettle {
 		return
 	}
@@ -720,29 +679,26 @@ func (h *handlerState) vimScroll(scroll vimScrollKey) {
 		}
 	}
 
-	// The text read is for the screen before the scroll, so applyVimRefine
-	// drops an accurate read of it when it lands.
+	// The text is from before the scroll, so applyVimRefine drops an accurate
+	// read of it.
 	session.stale, session.staleNear = true, near
 	session.generation++
 	session.refined = nil
 	session.scrollSeq++
 
-	// The frame is drawn before the read starts, so its first capture already
-	// has the moved frame to leave out.
+	// Draw before the read starts, so its first capture excludes the moved
+	// frame.
 	h.cancelYoungRefine()
 	h.redrawFrame(h.vimFrame(), "update vim overlay")
 	h.readVimAfterScroll()
 }
 
-// vimMouseAtCursor runs a mouse action, such as a click, at the character
-// under the cursor as many times as times, at most vimMaxClicks, so two
-// clicks are a double click. The mode stays open and reads the screen again,
-// since the action most likely changed it. A press only redraws. The screen
-// changes on its release, and reading it while the button is down shows the
-// overlay again, which ends the app's drag.
+// vimMouseAtCursor runs a mouse action at the vim cursor times times, at most
+// vimMaxClicks, so two clicks make a double click. The mode stays open and
+// re-reads the screen. A press only redraws, since reading with the button
+// down shows the overlay and ends the app's drag.
 func (h *handlerState) vimMouseAtCursor(name action.Name, times int) {
-	// A move changes nothing on screen, so it needs neither the action chain
-	// nor a read.
+	// A move changes nothing on screen, so skip the chain and the read.
 	if name == action.NameMoveMouse {
 		h.moveToVimCursor()
 
@@ -758,9 +714,8 @@ func (h *handlerState) vimMouseAtCursor(name action.Name, times int) {
 		after = func() { h.redrawFrame(h.vimFrame(), "update vim overlay") }
 	}
 
-	// The real cursor glides there first when smooth_cursor asks for it, and
-	// the action waits for it to land, as an action hotkey's does. A held
-	// cursor would otherwise jump, since the click warps it.
+	// Glide the real cursor there first under smooth_cursor and wait for it,
+	// or the click's warp makes it jump.
 	point := h.vimCursorPoint()
 	ctx, cancel := context.WithTimeout(h.ctx, vimGlideLimit)
 

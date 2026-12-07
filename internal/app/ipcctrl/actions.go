@@ -25,15 +25,14 @@ type ActionsHandler struct {
 	clipboard     ports.ClipboardPort
 	logger        *zap.Logger
 
-	// cursorSlots holds the positions save_cursor_pos captured, by slot name.
-	// It is shared with the info handler, which reports the occupied slots.
+	// cursorSlots holds save_cursor_pos positions by slot name. Shared with the
+	// info handler.
 	cursorSlots *state.CursorSlots
 }
 
 const (
-	// ActionCommand is the IPC command that carries a mouse or key action.
-	// It is exported because the hotkey layer recognizes the same word when it
-	// decides whether a binding is an action step.
+	// ActionCommand is the IPC command for a mouse or key action. The hotkey
+	// layer uses it to spot action steps.
 	ActionCommand = action.PrefixAction
 
 	flagCenter         = "--center"
@@ -60,7 +59,7 @@ const (
 	flagRole           = "--role"
 	flagText           = "--text"
 
-	// slotDataKey names the slot a cursor action acted on, in its response data.
+	// slotDataKey is the response data key for the slot a cursor action used.
 	slotDataKey = "slot"
 
 	msgActionServiceNotAvailable            = "action service not available"
@@ -70,9 +69,8 @@ const (
 	msgStateOnlyOnClicks                    = "--state and --toggle are only supported with " +
 		"left_click, right_click, and middle_click"
 
-	// interActionDelay is the pause between actions in a comma-separated chain.
-	// This gives the OS time to process each click before the next one arrives,
-	// enabling the native click-counting layer to detect multi-click sequences.
+	// interActionDelay is the pause between actions in a comma separated chain,
+	// so the OS counts the clicks as a multi click.
 	interActionDelay = 75 * time.Millisecond
 )
 
@@ -87,8 +85,7 @@ func NewActionsHandler(
 	cursorSlots *state.CursorSlots,
 	logger *zap.Logger,
 ) *ActionsHandler {
-	// A nil store would make every save panic rather than degrade, and the
-	// slots have no dependencies to be missing, so build one instead.
+	// A nil store would panic on save, so build one.
 	if cursorSlots == nil {
 		cursorSlots = state.NewCursorSlots()
 	}
@@ -120,8 +117,7 @@ func (h *ActionsHandler) handleAction(ctx context.Context, cmd ipc.Command) ipc.
 
 	actionName := cmd.Args[0]
 
-	// feed and sleep take their arguments raw rather than as flags, so they are
-	// dispatched before anything tries to parse flags out of them.
+	// feed and sleep take raw arguments, so dispatch them before flag parsing.
 	if action.IsFeedAction(actionName) {
 		return h.handleFeedAction(ctx, cmd.Args[1:])
 	}
@@ -135,17 +131,15 @@ func (h *ActionsHandler) handleAction(ctx context.Context, cmd ipc.Command) ipc.
 		return refuseAction("invalid or missing flag value")
 	}
 
-	// Every action declares the flags it accepts (see actionFlagSupport), so
-	// this one check covers all of them and each handler below only has to
-	// validate combinations of the flags it does accept.
+	// Every action declares its flags (actionFlagSupport). Handlers below only
+	// validate combinations.
 	unsupported := rejectUnsupportedFlags(actionName, parsed)
 	if unsupported != nil {
 		return *unsupported
 	}
 
-	// A click action carrying --state or --toggle is a request for one half of
-	// that click, so it is dispatched as the matching press/release/toggle
-	// action from here on. The requested name is kept for the reply.
+	// A click with --state or --toggle becomes the matching press, release or
+	// toggle action. The requested name is kept for the reply.
 	requestedActionName := actionName
 
 	actionName, phaseErrResp := resolveMouseButtonPhase(actionName, parsed)
@@ -180,9 +174,8 @@ func failAction(message string) ipc.Response {
 	}
 }
 
-// dispatchByName routes the actions identified by their name alone. The second
-// result reports whether one of them matched. Anything else acts on a point and
-// is handled after.
+// dispatchByName routes actions identified by name alone and reports whether
+// one matched. The rest act on a point.
 func (h *ActionsHandler) dispatchByName(
 	ctx context.Context,
 	cmd ipc.Command,
@@ -190,8 +183,8 @@ func (h *ActionsHandler) dispatchByName(
 	parsed parsedActionArgs,
 ) (ipc.Response, bool) {
 	switch {
-	// Scrolling needs only the scroll service, so it is dispatched ahead of
-	// everything that first checks for the action service.
+	// Scrolling needs only the scroll service, so it goes before the action
+	// service checks.
 	case action.IsScrollSubAction(actionName):
 		return h.handleScrollAction(ctx, actionName, parsed), true
 
@@ -240,8 +233,7 @@ func (h *ActionsHandler) dispatchByName(
 	case action.IsHideCursorAction(actionName) || action.IsShowCursorAction(actionName):
 		return h.handleCursorVisibilityAction(action.IsHideCursorAction(actionName)), true
 
-	// A comma-separated chain produces a multi-click sequence through the
-	// native click-counting layer. Only mouse buttons may appear in one.
+	// A comma separated chain is a multi click. Mouse buttons only.
 	case strings.Contains(actionName, ","):
 		return h.handleActionChain(ctx, cmd, parsed), true
 
@@ -268,10 +260,8 @@ func (h *ActionsHandler) performTargetedAction(
 		return *flagErrResp
 	}
 
-	// Sticky modifiers merge only after the explicit --modifier validation
-	// above, so that an active sticky modifier cannot make a non-click action
-	// such as move_mouse look as though it were given a modifier it does not
-	// accept.
+	// Merge sticky modifiers after --modifier validation, so a sticky modifier
+	// can't make move_mouse fail as if given --modifier.
 	if h.modesHandler != nil {
 		modifiers |= h.modesHandler.StickyModifiers()
 	}
@@ -309,11 +299,10 @@ func (h *ActionsHandler) performTargetedAction(
 	}
 }
 
-// mouseMove is one of the mouse moves that names its own destination rather
-// than taking a point.
+// mouseMove is a mouse move that names its destination and takes no point.
 type mouseMove struct {
-	// requires is checked once the action service is known to exist, so that a
-	// missing service is still reported before a missing flag.
+	// requires runs after the action service check, so a missing service is
+	// reported before a missing flag.
 	requires func() *ipc.Response
 
 	debugMessage string
@@ -323,9 +312,8 @@ type mouseMove struct {
 	run func() error
 }
 
-// dispatchMouseMove runs the mouse moves that name their own destination: the
-// screen center, the focused window's center, or an offset from where the
-// cursor already is. The second result reports whether one of them applied.
+// dispatchMouseMove runs moves to the screen center, the focused window's
+// center, or a relative offset, and reports whether one applied.
 func (h *ActionsHandler) dispatchMouseMove(
 	ctx context.Context,
 	actionName string,
@@ -379,9 +367,8 @@ func (h *ActionsHandler) dispatchMouseMove(
 	}
 }
 
-// runMouseMove carries out one mouse move. All of them share this shape: the
-// action service has to exist, a failure is reported the same way, and a move
-// that lands may clear the selection point the mode was holding.
+// runMouseMove runs one mouse move. A successful move may clear the mode's
+// selection point.
 func (h *ActionsHandler) runMouseMove(
 	actionName string,
 	parsed parsedActionArgs,

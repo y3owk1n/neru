@@ -10,8 +10,7 @@ import (
 // Option is a functional option for configuring an App instance.
 type Option func(*App) error
 
-// WithConfig sets the application configuration.
-// Note: cfg can be nil, in which case default configuration will be used.
+// WithConfig sets the configuration. Nil means the defaults.
 func WithConfig(cfg *config.Config) Option {
 	return func(a *App) error {
 		a.config = cfg
@@ -20,13 +19,9 @@ func WithConfig(cfg *config.Config) Option {
 	}
 }
 
-// WithWrittenConfig records what the configuration passed to WithConfig was
-// written as, before the loader settled its derived values. See
-// [config.LoadResult.Written]. It is what `neru config set` applies a change
-// to, so that a change to a source option can be derived from again.
-//
-// Optional: without it the app derives from the resolved configuration
-// instead, which normalizes what was typed but cannot re-infer.
+// WithWrittenConfig sets the config as written, before derived values (see
+// [config.LoadResult.Written]). `neru config set` applies changes to it so
+// derived values follow. Optional. Without it, derives can't re-infer.
 func WithWrittenConfig(cfg *config.Config) Option {
 	return func(a *App) error {
 		a.writtenConfig = cfg
@@ -35,10 +30,8 @@ func WithWrittenConfig(cfg *config.Config) Option {
 	}
 }
 
-// WithConfigWarnings carries the warnings the launch-time load found, for the
-// app to log once its logger exists. The load runs before there is a logger to
-// hand it, and a warning nobody prints is a warning nobody can act on (ADR
-// 0002). A hot reload logs its own through the config service.
+// WithConfigWarnings passes warnings from the launch load, logged once the
+// logger exists (ADR 0002). Reload warnings go through the config service.
 func WithConfigWarnings(warnings []string) Option {
 	return func(a *App) error {
 		a.configWarnings = warnings
@@ -59,15 +52,14 @@ func WithConfigPath(path string) Option {
 // WithLogger sets the application logger.
 func WithLogger(logger *zap.Logger) Option {
 	return func(a *App) error {
-		// A nil logger makes New build the default one.
+		// Nil makes New build the default.
 		a.logger = logger
 
 		return nil
 	}
 }
 
-// WithEventTap sets the event tap implementation.
-// Note: eventTap can be nil, will be initialized during app startup if not provided.
+// WithEventTap sets the event tap. Nil builds the platform one at startup.
 func WithEventTap(eventTap ports.EventTapPort) Option {
 	return func(a *App) error {
 		a.eventTap = eventTap
@@ -76,8 +68,7 @@ func WithEventTap(eventTap ports.EventTapPort) Option {
 	}
 }
 
-// WithIPCServer sets the IPC server implementation.
-// Note: ipcServer can be nil, will be initialized during app startup if not provided.
+// WithIPCServer sets the IPC server. Nil builds the default at startup.
 func WithIPCServer(ipcServer ports.IPCPort) Option {
 	return func(a *App) error {
 		a.ipcServer = ipcServer
@@ -86,12 +77,8 @@ func WithIPCServer(ipcServer ports.IPCPort) Option {
 	}
 }
 
-// WithOverlayPort sets the overlay implementation the app draws through.
-//
-// It is the one seam between the app and the overlay. A caller that brings its
-// own port brings its own screen, and no native backend is built behind it.
-// Left unset, the composition root builds the platform backend and the adapter
-// over it during startup.
+// WithOverlayPort sets the overlay port. When set, no native overlay backend
+// is built. Unset, startup builds the platform one.
 func WithOverlayPort(overlayPort ports.OverlayPort) Option {
 	return func(a *App) error {
 		a.overlayPort = overlayPort
@@ -100,8 +87,7 @@ func WithOverlayPort(overlayPort ports.OverlayPort) Option {
 	}
 }
 
-// WithWatcher sets the app watcher implementation.
-// Note: watcher can be nil, will be initialized during app startup if not provided.
+// WithWatcher sets the app watcher. Nil builds the platform one at startup.
 func WithWatcher(watcher Watcher) Option {
 	return func(a *App) error {
 		a.appWatcher = watcher
@@ -110,8 +96,8 @@ func WithWatcher(watcher Watcher) Option {
 	}
 }
 
-// WithHotkeyService sets the hotkey service implementation.
-// Note: hotkeyService can be nil, will be initialized during app startup if not provided.
+// WithHotkeyService sets the hotkey service. Nil builds the platform one at
+// startup.
 func WithHotkeyService(hotkeyService HotkeyService) Option {
 	return func(a *App) error {
 		a.hotkeyManager = hotkeyService
@@ -120,8 +106,8 @@ func WithHotkeyService(hotkeyService HotkeyService) Option {
 	}
 }
 
-// WithAccessibility sets the accessibility port implementation.
-// Note: accessibility can be nil, will be initialized during app startup if not provided.
+// WithAccessibility sets the accessibility port. Nil builds the platform one
+// at startup.
 func WithAccessibility(accessibility ports.AccessibilityPort) Option {
 	return func(a *App) error {
 		a.accessibility = accessibility
@@ -131,8 +117,7 @@ func WithAccessibility(accessibility ports.AccessibilityPort) Option {
 }
 
 // WithVisionPort sets the vision port the vision, contour and segment hint
-// strategies detect targets with.
-// Note: vision can be nil, will be initialized during app startup if not provided.
+// strategies use. Nil builds the platform one at startup.
 func WithVisionPort(vision ports.VisionPort) Option {
 	return func(a *App) error {
 		a.vision = vision
@@ -141,10 +126,9 @@ func WithVisionPort(vision ports.VisionPort) Option {
 	}
 }
 
-// WithLinesHelper names the hidden command the vision adapter runs this
-// executable with to read text lines accurately in a process of its own.
-// Without it they are read in the daemon, where a model compiling for a new
-// script holds up every other read for seconds.
+// WithLinesHelper sets the hidden command that reads text lines in a
+// separate process. Without it they're read in the daemon, where a model
+// compile stalls other reads for seconds.
 func WithLinesHelper(command string) Option {
 	return func(a *App) error {
 		a.linesHelper = command
@@ -153,8 +137,8 @@ func WithLinesHelper(command string) Option {
 	}
 }
 
-// WithMouse sets the port clicks and scrolls are injected through.
-// Note: mouse can be nil, will be initialized during app startup if not provided.
+// WithMouse sets the port clicks and scrolls are injected through. Nil builds
+// the platform one at startup.
 func WithMouse(mouse ports.MousePort) Option {
 	return func(a *App) error {
 		a.mouse = mouse
@@ -163,8 +147,8 @@ func WithMouse(mouse ports.MousePort) Option {
 	}
 }
 
-// WithKeyFeed sets the port keys are typed into the focused app through.
-// Note: keyFeed can be nil, will be initialized during app startup if not provided.
+// WithKeyFeed sets the port that types keys into the focused app. Nil builds
+// the platform one at startup.
 func WithKeyFeed(keyFeed ports.KeyFeedPort) Option {
 	return func(a *App) error {
 		a.keyFeed = keyFeed
@@ -173,8 +157,8 @@ func WithKeyFeed(keyFeed ports.KeyFeedPort) Option {
 	}
 }
 
-// WithSystemPort sets the system port implementation.
-// Note: systemPort can be nil, will be initialized during app startup if not provided.
+// WithSystemPort sets the system port. Nil builds the platform one at
+// startup.
 func WithSystemPort(systemPort ports.SystemPort) Option {
 	return func(a *App) error {
 		a.systemPort = systemPort
@@ -183,8 +167,8 @@ func WithSystemPort(systemPort ports.SystemPort) Option {
 	}
 }
 
-// WithSystrayPort sets the tray the systray component builds its menu on. Nil
-// keeps the platform tray.
+// WithSystrayPort sets the tray the systray menu is built on. Nil keeps the
+// platform tray.
 func WithSystrayPort(systrayPort ports.SystrayPort) Option {
 	return func(a *App) error {
 		a.systrayPort = systrayPort
@@ -193,8 +177,7 @@ func WithSystrayPort(systrayPort ports.SystrayPort) Option {
 	}
 }
 
-// WithClipboard sets the clipboard implementation. Nil leaves the platform
-// adapter to be built during startup.
+// WithClipboard sets the clipboard. Nil builds the platform one at startup.
 func WithClipboard(clipboard ports.ClipboardPort) Option {
 	return func(a *App) error {
 		a.clipboard = clipboard

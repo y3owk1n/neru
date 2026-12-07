@@ -6,8 +6,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/keyvocab"
 )
 
-// The modifier names a canonical chord is spelled with, in the order they
-// appear.
+// Modifier names in canonical chord order.
 const (
 	modifierShift = "shift"
 	modifierCtrl  = "ctrl"
@@ -15,15 +14,9 @@ const (
 	modifierCmd   = "cmd"
 )
 
-// CanonicalChord normalizes a modifier chord to a stable, order-independent
-// form for passthrough matching. Aliases are resolved and tokens lowercased via
-// keyvocab.NormalizeKeyForComparison, then the modifiers are re-emitted in a
-// fixed shift+ctrl+alt+cmd order with the base key last.
-//
-// Applying it to both the configured blacklist and intercepted entries and to
-// the chord a backend reads at runtime makes lookups agree regardless of the
-// order the user wrote their hotkeys in, or the order the backend assembles
-// modifiers in.
+// CanonicalChord normalizes a modifier chord for passthrough matching. It
+// resolves aliases, lowercases, and orders modifiers shift+ctrl+alt+cmd with
+// the base key last. Use it on both config entries and runtime chords.
 func CanonicalChord(chord string) string {
 	normalized := keyvocab.NormalizeKeyForComparison(strings.TrimSpace(chord))
 	if normalized == "" {
@@ -70,8 +63,7 @@ func CanonicalChord(chord string) string {
 	return builder.String()
 }
 
-// CanonicalChordSet builds a lookup set of chords normalized via
-// CanonicalChord.
+// CanonicalChordSet builds a set of chords normalized by CanonicalChord.
 func CanonicalChordSet(chords []string) map[string]struct{} {
 	set := make(map[string]struct{}, len(chords))
 

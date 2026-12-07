@@ -15,8 +15,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/recursivegrid"
 )
 
-// Real Win32 overlay integration tests for the recursive-grid depth
-// transition. They need an interactive desktop session, which CI's
+// newTestWinOverlay backs the Win32 integration tests for the recursive grid
+// depth transition. They need an interactive desktop, which CI's
 // windows-latest runner has:
 // go test -tags=integration ./internal/adapter/overlay/windows/...
 func newTestWinOverlay(t *testing.T) (*winOverlay, *sync.Mutex) {
@@ -64,7 +64,7 @@ func drawDepth(
 	return overlay.transitionDone
 }
 
-func TestWinOverlayDrawRecursiveGrid_DepthChangeAnimatesForTheConfiguredDuration(t *testing.T) {
+func TestWinOverlayDrawRecursiveGrid_Duration(t *testing.T) {
 	overlay, renderMu := newTestWinOverlay(t)
 
 	screen := image.Rect(0, 0, 400, 400)
@@ -104,7 +104,7 @@ func TestWinOverlayDrawRecursiveGrid_DepthChangeAnimatesForTheConfiguredDuration
 	}
 }
 
-func TestWinOverlayDrawRecursiveGrid_ZeroDurationOrDisabledPaintsImmediately(t *testing.T) {
+func TestWinOverlayDrawRecursiveGrid_Instant(t *testing.T) {
 	overlay, renderMu := newTestWinOverlay(t)
 
 	screen := image.Rect(0, 0, 400, 400)
@@ -121,7 +121,7 @@ func TestWinOverlayDrawRecursiveGrid_ZeroDurationOrDisabledPaintsImmediately(t *
 	}
 }
 
-func TestWinOverlayDrawRecursiveGrid_ANewDrawCancelsTheRunningTransition(t *testing.T) {
+func TestWinOverlayDrawRecursiveGrid_Cancel(t *testing.T) {
 	overlay, renderMu := newTestWinOverlay(t)
 
 	screen := image.Rect(0, 0, 400, 400)

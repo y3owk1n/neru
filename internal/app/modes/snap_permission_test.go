@@ -18,7 +18,7 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-func TestHandler_Snap_CaptureStrategyWithoutPermissionAsksOnceAndFails(t *testing.T) {
+func TestHandler_SnapNoPermission(t *testing.T) {
 	modal := newPermissionModal()
 	shutdownCalled := make(chan struct{})
 
@@ -37,7 +37,7 @@ func TestHandler_Snap_CaptureStrategyWithoutPermissionAsksOnceAndFails(t *testin
 	handler.mu.Unlock()
 
 	// A held snap's repeat raises no second dialog. newPermissionModal closes
-	// started on each request, so a second one would panic.
+	// started each time, so a second one would panic.
 	_, err = handler.Snap(context.Background(), SnapOptions{})
 	if !derrors.IsCode(err, derrors.CodeActionFailed) {
 		t.Fatalf("second Snap() error = %v, want an action failure", err)
@@ -52,7 +52,7 @@ func TestHandler_Snap_CaptureStrategyWithoutPermissionAsksOnceAndFails(t *testin
 	}
 }
 
-func TestHandler_Snap_AXTreeNeverAsksForScreenCapturePermission(t *testing.T) {
+func TestHandler_SnapAXTreeNoPrompt(t *testing.T) {
 	var requests atomic.Int32
 
 	systemMock := &portmocks.MockSystemPort{
@@ -85,7 +85,7 @@ func TestHandler_Snap_AXTreeNeverAsksForScreenCapturePermission(t *testing.T) {
 	}
 }
 
-func TestHandler_Snap_ScansWithTheStrategyItCheckedWhenTheAppLookupRecovers(t *testing.T) {
+func TestHandler_SnapCheckedStrategy(t *testing.T) {
 	var lookups, scans atomic.Int32
 
 	// The first lookup fails, so the permission check sees the root axtree

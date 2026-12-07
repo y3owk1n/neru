@@ -13,15 +13,10 @@ import (
 	"github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// handleAction is the whole of `neru action ...`. It decides which of two dozen
-// handlers a request reaches, and the order of its checks is load-bearing. A
-// missing service is reported before a missing flag, for instance, so
-// move_mouse_relative with no --dy says the service is unavailable rather than
-// naming the flag.
-//
-// These cases pin the routing rather than the work. With no services wired, each
-// request travels as far as the branch that reports what it needs, and that
-// report identifies the branch. Reordering the checks changes these answers.
+// With no services wired, each request stops at the branch that reports what
+// it needs. The reply identifies the branch, so reordering handleAction's
+// checks changes these results. A missing service is reported before a
+// missing flag.
 //
 // The action names and messages these cases repeat.
 const (
@@ -280,7 +275,7 @@ func routeCases() []routeCase {
 	}
 }
 
-func TestHandleAction_RoutesEveryRequest(t *testing.T) {
+func TestHandleAction_Routing(t *testing.T) {
 	handler := &ActionsHandler{logger: zap.NewNop()}
 
 	for _, testCase := range routeCases() {
@@ -317,7 +312,8 @@ func TestHandleAction_RoutesEveryRequest(t *testing.T) {
 	}
 }
 
-// servedHandler is a handler whose action service works, so a move can succeed.
+// servedHandler is a handler with a working action service, so a move can
+// succeed.
 func servedHandler() *ActionsHandler {
 	screen := image.Rect(0, 0, 1000, 800)
 
@@ -339,14 +335,7 @@ func servedHandler() *ActionsHandler {
 	}
 }
 
-// The cases above run with no services wired, so each request travels only as
-// far as the branch that reports what it needs. That pins the routing but never
-// reaches a success path, and the success paths carry rules of their own. They
-// decide which name the reply quotes, and whether a landed move clears the
-// selection point.
-//
-// These cases wire a real ActionService over mocked ports so those paths run.
-func TestHandleAction_SucceedingMoveReportsTheRequestedName(t *testing.T) {
+func TestHandleAction_ReplyName(t *testing.T) {
 	tests := []struct {
 		name string
 		args []string
@@ -359,10 +348,8 @@ func TestHandleAction_SucceedingMoveReportsTheRequestedName(t *testing.T) {
 			"move_mouse_relative performed",
 		},
 
-		// --state and --toggle rewrite the action into the press, release or
-		// toggle half of the click, but the reply quotes what the user asked
-		// for. Quoting the rewritten name instead would report an action they
-		// never typed.
+		// --state and --toggle rewrite the action into a click half, but the reply
+		// quotes the name the user typed.
 		{"a click press", []string{leftClick, "--state=down"}, "left_click performed"},
 		{"a click release", []string{leftClick, "--state=up"}, "left_click performed"},
 		{"a click toggle", []string{"right_click", flagToggle}, "right_click performed"},
@@ -386,11 +373,7 @@ func TestHandleAction_SucceedingMoveReportsTheRequestedName(t *testing.T) {
 	}
 }
 
-// TestHandleAction_MissingServiceIsReportedBeforeAMissingFlag pins the order of the two
-// checks. move_mouse_relative needs both a service and its --dx/--dy. A user
-// with neither is told about the service, because that is the one they cannot
-// fix by retyping the command.
-func TestHandleAction_MissingServiceIsReportedBeforeAMissingFlag(t *testing.T) {
+func TestHandleAction_MissingServiceFirst(t *testing.T) {
 	unserved := &ActionsHandler{logger: zap.NewNop()}
 
 	resp := unserved.handleAction(context.Background(), ipc.Command{
@@ -402,7 +385,7 @@ func TestHandleAction_MissingServiceIsReportedBeforeAMissingFlag(t *testing.T) {
 		t.Errorf("Message = %q, want the missing service reported first", resp.Message)
 	}
 
-	// With the service present, the missing flag is what is left to report.
+	// With the service present, the missing flag is reported.
 	served := servedHandler().handleAction(context.Background(), ipc.Command{
 		Action: ActionCommand,
 		Args:   []string{moveMouseRelative, deltaXOne},

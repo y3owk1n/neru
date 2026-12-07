@@ -10,42 +10,31 @@ import (
 	"testing"
 )
 
-// These tests enforce the file-layout rules documented in
-// docs/contributing/porting.md ("File Layout Rules"). The rules exist so a
-// contributor can tell what a file is for from its name alone. Without a
-// guardrail they drift back into ad hoc naming one PR at a time.
+// These tests enforce the file layout rules in docs/contributing/porting.md
+// ("File Layout Rules"), so a file's name says what it's for.
 const (
 	osDarwin  = "darwin"
 	osLinux   = "linux"
 	osWindows = "windows"
 )
 
-// knownOS lists the GOOS values the repo targets. "unix" is deliberately absent.
-// It is a build-tag family, not a GOOS, and is handled as a named slot below.
+// knownOS lists the GOOS values the repo targets. "unix" is a build tag
+// family and is handled as a named slot below.
 var knownOS = []string{osDarwin, osLinux, osWindows}
 
-// wholePlatformDirs are packages that are entirely one platform's code. There
-// the directory carries the meaning, so individual files need no OS suffix,
-// but they must still declare an explicit build tag, which
-// TestPlatformPackagesTagEveryFile checks.
+// wholePlatformDirs are packages that are entirely one platform's code. Files
+// there need no OS suffix but must still declare a build tag
+// (TestPlatformPackageTags).
 //
-// The set is derived from the tree rather than listed by hand. A hand-written
-// list would have to be edited every time a backend becomes its own package,
-// and the edit would look identical whether it was correct or was papering over
-// a package that is not actually single-platform.
-//
-// A directory joins it two ways. A path segment named after an OS puts it in
-// unconditionally, because that name is what the One Rule test and depguard
-// exempt, so the tag check must judge every such directory whatever its files
-// say. Any other directory joins only when every file in it targets the same
-// single OS, which is what lets atspi or kwin skip the suffix.
+// The set is derived from the tree. A directory is in it if a path segment is
+// an OS name, or if every file in it targets the same single OS (atspi, kwin).
 func wholePlatformDirs(t *testing.T) map[string]string {
 	t.Helper()
 
 	whole := map[string]string{}
 
-	// candidates maps a directory to the single OS every constrained file in it
-	// targets, or to "" once a file contradicts that.
+	// candidates maps a directory to the single OS its constrained files
+	// target, or "" once a file disagrees.
 	candidates := map[string]string{}
 
 	for _, file := range goFiles(t) {
@@ -85,10 +74,8 @@ func wholePlatformDirs(t *testing.T) map[string]string {
 	return whole
 }
 
-// dirOS returns the OS a directory is named for, taken from its deepest path
-// segment equal to a known GOOS, or "" when no segment is one. A subdirectory
-// of linux/ is linux code, the same way "/darwin/" anywhere in a path is enough
-// for the One Rule test.
+// dirOS returns the OS named by the deepest path segment equal to a known
+// GOOS, or "". A subdirectory of linux/ is linux code.
 func dirOS(dir string) string {
 	for _, segment := range slices.Backward(strings.Split(dir, "/")) {
 		if slices.Contains(knownOS, segment) {
@@ -102,15 +89,11 @@ func dirOS(dir string) string {
 // fallbackSuffixes are the only legal names for a file whose build constraint
 // is a pure negation (no positive GOOS term).
 //
-//   - "_other.go"  the documented non-target fallback slot
-//   - "_unix.go"   the conventional Go name for the !windows side of a split.
-//     "unix" is an established build-tag family, so renaming these to _other
-//     would be less clear, not more
+//   - "_other.go"  the documented fallback slot
+//   - "_unix.go"   the usual Go name for the !windows side of a split
 var fallbackSuffixes = []string{"_other.go", "_unix.go"}
 
-// bannedFallbackSuffixes are ad hoc fallback names that have shown up in the
-// past. They all mean "_other.go". Having several spellings for one slot is
-// exactly the drift these tests exist to stop.
+// bannedFallbackSuffixes are ad hoc spellings of "_other.go".
 var bannedFallbackSuffixes = []string{
 	"_stub.go",
 	"_stubs.go",
@@ -124,8 +107,7 @@ var bannedFallbackSuffixes = []string{
 // fileConstraint holds what a file's build tag says about where it compiles.
 type fileConstraint struct {
 	// positiveOS are GOOS terms the file requires (e.g. "linux" for
-	// `linux && cgo`). A file requiring more than one is a multi-platform
-	// file and is exempt from the suffix rule.
+	// `linux && cgo`). A file with more than one is exempt from the suffix rule.
 	positiveOS []string
 	// negatedOS are GOOS terms the file excludes (e.g. "darwin" for `!darwin`).
 	negatedOS []string
@@ -136,7 +118,7 @@ type fileConstraint struct {
 	hasConstraint bool
 }
 
-func TestPlatformFilesUseTheDocumentedSlots(t *testing.T) {
+func TestPlatformFileSlots(t *testing.T) {
 	whole := wholePlatformDirs(t)
 
 	for _, file := range goFiles(t) {
@@ -170,9 +152,7 @@ func checkBannedFallbackName(t *testing.T, file goFile) {
 }
 
 // checkOSSuffixMatchesConstraint catches a file that compiles for exactly one
-// OS but whose name does not say so, the reverse of the mistake Go's implicit
-// suffix rule already prevents. A file named tree.go that is secretly
-// darwin-only is invisible to anyone scanning the directory.
+// OS but whose name doesn't say so, like a darwin-only tree.go.
 func checkOSSuffixMatchesConstraint(
 	t *testing.T,
 	file goFile,
@@ -182,8 +162,8 @@ func checkOSSuffixMatchesConstraint(
 	t.Helper()
 
 	if len(constraints.positiveOS) != 1 {
-		// No positive OS term (pure negation, handled by checkFallbackName), or
-		// several (a genuine multi-platform file like `darwin || linux`).
+		// No positive OS term (handled by checkFallbackName), or several
+		// (a multi-platform file like `darwin || linux`).
 		return
 	}
 
@@ -207,8 +187,8 @@ func checkOSSuffixMatchesConstraint(
 	)
 }
 
-// checkFallbackName requires that a file excluded from one or more platforms,
-// without targeting any specific one, uses a recognized fallback slot name.
+// checkFallbackName requires a file with a pure negation constraint to use a
+// fallback slot name.
 func checkFallbackName(t *testing.T, file goFile, constraints fileConstraint) {
 	t.Helper()
 
@@ -230,13 +210,8 @@ func checkFallbackName(t *testing.T, file goFile, constraints fileConstraint) {
 	)
 }
 
-// checkCgoSuffix requires a file gated on cgo to say so in its name.
-//
-// This one is worth the churn. Before it existed, a plain name usually meant
-// the cgo variant (system_linux_x11.go beside system_x11_nocgo.go) but
-// in internal/ui/overlay it meant the opposite. There manager_linux_wayland.go was
-// the *nocgo* file sitting beside manager_linux_wayland_cgo.go. Reading the
-// build tag was the only way to tell which convention a package followed.
+// checkCgoSuffix requires a cgo-gated file to say so in its name, so a plain
+// name has one meaning everywhere.
 func checkCgoSuffix(t *testing.T, file goFile, constraints fileConstraint) {
 	t.Helper()
 
@@ -256,14 +231,9 @@ func checkCgoSuffix(t *testing.T, file goFile, constraints fileConstraint) {
 	}
 }
 
-// TestPlatformPackagesTagEveryFile pins the other half of the whole-platform
-// package exemption. Files there may skip the OS suffix precisely because the
-// package is single-platform, which only holds if every file declares the tag.
-// An untagged file would compile into every build and break cross-compilation.
-// In a darwin/ directory it is worse. The One Rule test and depguard exempt
-// the whole directory, so an untagged file there could import the darwin
-// bridge from every build and nothing else would object.
-func TestPlatformPackagesTagEveryFile(t *testing.T) {
+// An untagged file in darwin/ could import the bridge on every build, since
+// the One Rule test and depguard exempt that directory.
+func TestPlatformPackageTags(t *testing.T) {
 	whole := wholePlatformDirs(t)
 	fileSet := token.NewFileSet()
 
@@ -273,9 +243,8 @@ func TestPlatformPackagesTagEveryFile(t *testing.T) {
 			continue
 		}
 
-		// doc.go is allowed to stay untagged so `go vet ./...` can resolve the
-		// package on other hosts. It must hold only the package comment, or it
-		// becomes the untagged file this test exists to refuse.
+		// doc.go may stay untagged so `go vet ./...` resolves the package on
+		// other hosts. It must hold only the package comment.
 		if file.base == docGoFile && !parseConstraint(t, file.absPath).hasConstraint {
 			parsed, err := parser.ParseFile(fileSet, file.absPath, nil, parser.ImportsOnly)
 			if err != nil {
@@ -327,9 +296,8 @@ type goFile struct {
 	base    string
 }
 
-// goFiles returns every non-test Go file in the repo. Test files are excluded,
-// because they follow the *_integration_<os>_test.go convention, which the suffix rules
-// here would misread.
+// goFiles returns every non-test Go file in the repo. Test files use the
+// *_integration_<os>_test.go convention, which the suffix rules would misread.
 func goFiles(t *testing.T) []goFile {
 	t.Helper()
 
@@ -445,28 +413,14 @@ func appendUnique(values []string, value string) []string {
 }
 
 // hasNameToken reports whether the filename contains token as a whole
-// underscore-separated segment, so "system_x11_cgo.go" matches both
-// "linux" and "cgo" but "linuxish.go" matches neither.
+// segment between underscores. "linuxish.go" doesn't match "linux".
 func hasNameToken(base, token string) bool {
 	name := strings.TrimSuffix(base, ".go")
 
 	return slices.Contains(strings.Split(name, "_"), token)
 }
 
-// TestPackageCommentsAreReachableOnEveryTarget catches a package comment that
-// only exists on some platforms.
-//
-// Go takes the package comment from whichever file carries it, so putting it in
-// a build-tagged file silently removes it from every other target. `go doc`
-// shows nothing, and revive's package-comments check passes only on the tagged
-// platform. This was real in four packages: platform/linux had its comment
-// under `linux && cgo`, so CGO_ENABLED=0 builds had none, and modeindicator,
-// stickyindicator and overlayutil/native each hid theirs in a per-OS file.
-//
-// The rule: if a package has any untagged file, the package comment must be in
-// an untagged one. Packages that are entirely build-tagged (platform/darwin,
-// platform/linux, wlr_protocol) are exempt, because there is nowhere else to put it.
-func TestPackageCommentsAreReachableOnEveryTarget(t *testing.T) {
+func TestPackageCommentsReachable(t *testing.T) {
 	type pkgInfo struct {
 		hasUntaggedFile    bool
 		commentFiles       []string
@@ -513,15 +467,8 @@ func TestPackageCommentsAreReachableOnEveryTarget(t *testing.T) {
 	}
 }
 
-// TestPackagesHaveExactlyOnePackageComment catches a package comment duplicated
-// across files.
-//
-// golangci-lint's godoclint check finds these, but only for the platform it is
-// running on. A duplicate in a windows-tagged file is invisible to a lint run on
-// macOS. This test parses every file regardless of build tags, so one run on any
-// host covers all targets, which is how the duplicates in the Windows overlay
-// render packages were found.
-func TestPackagesHaveExactlyOnePackageComment(t *testing.T) {
+// godoclint only sees the host platform.
+func TestOnePackageComment(t *testing.T) {
 	commentFiles := make(map[string][]string)
 
 	for _, file := range goFiles(t) {
@@ -545,9 +492,9 @@ func TestPackagesHaveExactlyOnePackageComment(t *testing.T) {
 	}
 }
 
-// hasPackageComment reports whether a file carries real package documentation:
-// a comment group immediately preceding the package clause, ignoring groups
-// that contain only tool directives.
+// hasPackageComment reports whether a file has a package comment, meaning a
+// comment group right before the package clause that holds more than tool
+// directives.
 func hasPackageComment(t *testing.T, path string) bool {
 	t.Helper()
 
@@ -567,9 +514,8 @@ func hasPackageComment(t *testing.T, path string) bool {
 		return false
 	}
 
-	// A group of only tool directives documents nothing. They attach to the
-	// package clause because that is how they scope file-wide, so counting them
-	// would flag every file carrying a file-wide lint exemption.
+	// A group of only tool directives documents nothing. File-wide lint
+	// exemptions attach to the package clause.
 	for _, comment := range parsed.Doc.List {
 		text := strings.TrimSpace(strings.TrimPrefix(comment.Text, "//"))
 		if !strings.HasPrefix(text, "nolint:") && !strings.HasPrefix(text, "go:") {

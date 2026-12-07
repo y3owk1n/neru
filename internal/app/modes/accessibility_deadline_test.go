@@ -1,19 +1,8 @@
 package modes
 
-// The element walk is bounded on every path that runs it under h.mu. h.mu
-// serializes key handling, so a walk of a tree that stops answering (a hung
-// application in the frontmost position) costs whatever it costs, and without
-// a deadline that is unbounded. The keyboard stops with it.
-//
-// These pin the bound at each call site rather than the behavior of any one
-// refresh. What they assert is the deadline reaching the port, not the timeout
-// expiring, so they cost nothing in wall clock.
-//
-// Asserting on what the port is handed is deliberate. A deadline is only as
-// good as the callee's willingness to read it, which is the accessibility
-// client's business, not the handler's. What the handler can be held to is the
-// budget it sets. The area guide's deadline rule says which calls read one.
-// The walk does, which is why it is the walk that is pinned here.
+// Every element walk under h.mu has a deadline because h.mu serializes key
+// handling. These tests check the deadline the port receives at each call
+// site. No timeout expires.
 
 import (
 	"context"
@@ -36,12 +25,8 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// capturedDeadline records the deadline carried by the context an
-// accessibility call was made with, and whether it carried one at all.
-//
-// The walk fans out across goroutines, so the port can be reached from more
-// than one. The mutex keeps this an assertion failure rather than a -race
-// failure if it ever is.
+// capturedDeadline records the deadline on an accessibility call's context,
+// if any. mu is needed because the walk runs on several goroutines.
 type capturedDeadline struct {
 	mu     sync.Mutex
 	budget time.Duration
@@ -64,9 +49,8 @@ func (c *capturedDeadline) capture(ctx context.Context) {
 	}
 }
 
-// assertBoundedBy fails unless the call happened and its context allowed at
-// most want, with enough left to be that budget rather than a smaller one
-// inherited from somewhere else.
+// assertBoundedBy fails unless the call had a deadline of at most want and
+// close to want.
 func (c *capturedDeadline) assertBoundedBy(t *testing.T, what string, want time.Duration) {
 	t.Helper()
 
@@ -86,24 +70,18 @@ func (c *capturedDeadline) assertBoundedBy(t *testing.T, what string, want time.
 		t.Errorf("%s was allowed %v, want at most %v", what, c.budget, want)
 	}
 
-	// A deadline far shorter than the budget means it came from somewhere
-	// other than the bound under test, which would pin the wrong thing. The
-	// floor scales with the budget so it keeps its teeth on a short one.
+	// A much shorter deadline came from elsewhere. The floor scales with the
+	// budget so it still catches that on short budgets.
 	if floor := want / 2; c.budget < floor {
 		t.Errorf("%s was allowed only %v, want about %v", what, c.budget, want)
 	}
 }
 
-// newBoundedWalkHintsHandler builds a handler with hints mode active and the
-// wiring a hint regeneration needs, reporting what the accessibility port was
-// allowed when the walk reached it.
+// newBoundedWalkHintsHandler builds a handler in hints mode wired for hint
+// regeneration, recording the deadline the walk got.
 func newBoundedWalkHintsHandler(walk *capturedDeadline, cfg *configpkg.Config) *Handler {
 	accessibility := &portmocks.MockAccessibilityPort{
-		// The walk itself, and the only call here that reads a deadline. It is
-		// the traversal the budget exists to cut short. Capturing the focused
-		// application lookup instead would measure a different context, on an
-		// earlier call, that the platform ignores anyway, and would keep
-		// passing if this one were later handed an unbounded context.
+		// The walk is the only call here that reads a deadline.
 		ClickableElementsFunc: func(
 			ctx context.Context,
 			_ ports.ElementFilter,
@@ -139,21 +117,12 @@ func newBoundedWalkHintsHandler(walk *capturedDeadline, cfg *configpkg.Config) *
 	return handler
 }
 
-// hintsEnabledConfig is the configuration a hint regeneration needs and
-// nothing more.
+// hintsEnabledConfig is the minimal config for hint regeneration.
 func hintsEnabledConfig() *configpkg.Config {
 	return &configpkg.Config{Hints: configpkg.HintsConfig{Enabled: true}}
 }
 
-// TestRefreshActiveModeForScreenChange_BoundsTheAccessibilityWalk covers the
-// display-change refresh, which regenerates the labels from the accessibility
-// tree under h.mu.
-//
-// The context a screen change arrives with is the application's own and
-// carries no deadline of its own, so the bound has to be applied here. Without
-// it, plugging in a monitor while an unresponsive application is frontmost
-// stops the keyboard for as long as that application takes to answer.
-func TestRefreshActiveModeForScreenChange_BoundsTheAccessibilityWalk(t *testing.T) {
+func TestRefreshActiveModeForScreenChange_Deadline(t *testing.T) {
 	var walk capturedDeadline
 
 	handler := newBoundedWalkHintsHandler(&walk, hintsEnabledConfig())
@@ -163,10 +132,7 @@ func TestRefreshActiveModeForScreenChange_BoundsTheAccessibilityWalk(t *testing.
 	walk.assertBoundedBy(t, "the screen-change hint walk", HintTimeout)
 }
 
-// TestRefreshActiveModeForMonitorMove_BoundsTheAccessibilityWalk covers the
-// same walk on the monitor-move path, which was given this bound when it moved
-// under one lock hold but never had it pinned.
-func TestRefreshActiveModeForMonitorMove_BoundsTheAccessibilityWalk(t *testing.T) {
+func TestRefreshActiveModeForMonitorMove_Deadline(t *testing.T) {
 	var walk capturedDeadline
 
 	handler := newBoundedWalkHintsHandler(&walk, hintsEnabledConfig())

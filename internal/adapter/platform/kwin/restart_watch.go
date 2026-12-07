@@ -9,34 +9,31 @@ import (
 	"go.uber.org/zap"
 )
 
-// Noticing that KWin came or went. The script lives inside the compositor, so
-// `kwin --replace` or a Plasma crash takes it along. Without this watch the
-// cache would serve the last rectangle for the rest of the daemon's life.
+// Watches KWin joining or leaving the bus. `kwin --replace` or a Plasma crash
+// kills the script, and the cache would otherwise go stale.
 
 const (
 	dbusNameOwnerMember = "NameOwnerChanged"
 	dbusNameOwnerSignal = dbusIface + "." + dbusNameOwnerMember
 
-	// NameOwnerChanged carries (name, oldOwner, newOwner).
+	// NameOwnerChanged has (name, oldOwner, newOwner).
 	nameOwnerArgs     = 3
 	nameOwnerNewIndex = 2
 
-	// ownerSignalBuffer is sized for every signal godbus delivers on this
-	// connection, including unmatched ones such as NameAcquired and NameLost,
-	// not just NameOwnerChanged. It keeps the common case off godbus's
-	// overflow path (a goroutine per signal).
+	// ownerSignalBuffer has room for each signal on the connection, including
+	// unmatched ones like NameAcquired, to stay off godbus's overflow path
+	// (a goroutine per signal).
 	ownerSignalBuffer = 32
 )
 
-// claim is the restart watch's ownership, keyed by connection. One connection
-// gets one watcher. A replacement connection takes its own claim even before
-// the retired watcher exits, and a retired watcher releases only what it took.
+// claim tracks which connection holds the restart watch. A new connection can
+// claim before the old watcher exits, and a watcher releases only its own.
 type claim struct {
 	mu   sync.Mutex
 	conn *dbus.Conn
 }
 
-// take reports whether the caller is the one that should arm the watch on conn.
+// take reports whether the caller should arm the watch on conn.
 func (c *claim) take(conn *dbus.Conn) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -50,7 +47,7 @@ func (c *claim) take(conn *dbus.Conn) bool {
 	return true
 }
 
-// release hands the claim back, for the taker of conn only.
+// release clears the claim if conn holds it.
 func (c *claim) release(conn *dbus.Conn) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -60,14 +57,12 @@ func (c *claim) release(conn *dbus.Conn) {
 	}
 }
 
-// watchKWin asks the bus to say when org.kde.KWin changes hands. Losing the
-// name empties the cache. Gaining it installs the script into the new KWin.
+// watchKWin subscribes to org.kde.KWin owner changes. Losing the name clears
+// the cache, gaining it installs the script.
 //
-// It is armed before KWin's presence is checked, because a daemon starting
-// with the session often runs before KWin is on the bus, and that is where the
-// watch matters most. This stays inside #1430, since a match rule is a
-// subscription, not a claim. Nothing is exported, owned or written until KWin
-// answers. The watch is armed once per connection and outlives restarts.
+// Armed before checking KWin is present, since a daemon started with the
+// session often beats KWin to the bus. A match rule owns and exports nothing,
+// so this stays within #1430. Armed once per connection.
 func (g *Geometry) watchKWin(conn *dbus.Conn) {
 	if !g.watching.take(conn) {
 		return
@@ -91,9 +86,9 @@ func (g *Geometry) watchKWin(conn *dbus.Conn) {
 	go g.serveOwnerChanges(conn, signals)
 }
 
-// serveOwnerChanges runs as long as the connection does. When the channel
-// closes, the watch, receiver and name are gone, so the cache is emptied, the
-// reason recorded, and a reinstall on a fresh connection scheduled.
+// serveOwnerChanges runs for the life of the connection. When the channel
+// closes it clears the cache, records errBusClosed and reinstalls on a new
+// connection.
 func (g *Geometry) serveOwnerChanges(conn *dbus.Conn, signals <-chan *dbus.Signal) {
 	for signal := range signals {
 		owner, ok := kwinOwnerFrom(signal)
@@ -117,9 +112,9 @@ func (g *Geometry) serveOwnerChanges(conn *dbus.Conn, signals <-chan *dbus.Signa
 	g.EnsureStarted()
 }
 
-// kwinOwnerFrom reads a NameOwnerChanged for org.kde.KWin and returns its new
-// owner, empty when the name was released. The shape is checked because the
-// bus also delivers signals no match rule asked for, such as NameAcquired.
+// kwinOwnerFrom returns the new owner from a NameOwnerChanged for
+// org.kde.KWin, empty when released. Checks shape since the bus also delivers
+// unmatched signals like NameAcquired.
 func kwinOwnerFrom(signal *dbus.Signal) (string, bool) {
 	if signal == nil || signal.Name != dbusNameOwnerSignal || len(signal.Body) < nameOwnerArgs {
 		return "", false
@@ -138,19 +133,15 @@ func kwinOwnerFrom(signal *dbus.Signal) (string, bool) {
 	return owner, true
 }
 
-// kwinOwnerChanged reacts to KWin leaving or joining the bus. Both directions
-// empty the cache and forget the install, because the script feeding it is
-// gone.
+// kwinOwnerChanged clears the cache and forgets the install when KWin leaves
+// or joins the bus.
 //
-// A departure records errKWinAbsent, because an empty cache with no reason
-// means "nothing is focused". The AT-SPI origin installs once at construction,
-// so without this it would degrade silently. The next successful install
-// clears it.
+// Leaving records errKWinAbsent, since an empty cache with no error means
+// "nothing focused". The next successful install clears it.
 func (g *Geometry) kwinOwnerChanged(owner string) {
 	g.invalidate()
 
-	// Retire attempts in flight, or one against the departed compositor could
-	// land later and overwrite the reason below.
+	// Retire in-flight attempts so a late one can't overwrite errKWinAbsent.
 	generation := g.forgetInstall()
 
 	if owner == "" {

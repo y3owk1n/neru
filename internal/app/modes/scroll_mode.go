@@ -8,8 +8,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/modecmd"
 )
 
-// Compile-time interface compliance checks: the core interface, then every
-// optional extension scroll mode opts into (extensions.go).
+// Mode, then the optional extensions scroll mode implements (extensions.go).
 var (
 	_ Mode                   = (*ScrollMode)(nil)
 	_ hotkeyOverrideReporter = (*ScrollMode)(nil)
@@ -27,10 +26,8 @@ func NewScrollMode(handler *handlerState) *ScrollMode {
 	}
 }
 
-// Activate enters scroll mode.
-//
-// Scroll mode reads no flags of its own. --toggle is the only one it accepts,
-// and the handler answers that before a mode is reached.
+// Activate enters scroll mode. It reads no flags. The handler handles --toggle
+// before this runs.
 func (m *ScrollMode) Activate(_ modecmd.Activation) {
 	m.handler.startInteractiveScroll()
 	m.handler.startIndicatorPolling(domain.ModeScroll)
@@ -41,25 +38,23 @@ func (m *ScrollMode) HandleKey(key string) {
 	m.handler.handleGenericScrollKey(key)
 }
 
-// RefreshForMonitorMove switches the overlay back to scroll on the display the
-// cursor landed on. Scroll draws nothing of its own, but on Linux the
-// indicators that name the mode show only while the shared surface does, so
-// the surface still has to come back up.
+// RefreshForMonitorMove switches the overlay back to scroll on the new
+// display. On Linux the mode indicators show only while the surface is up.
 func (m *ScrollMode) RefreshForMonitorMove(_ context.Context, _ image.Rectangle) {
 	m.handler.refreshScrollForMonitorMove()
 }
 
 // Exit tears scroll mode down.
 func (m *ScrollMode) Exit() {
-	// Common cleanup takes the frame off the screen. Stopping the poller
-	// first keeps a late tick from putting an indicator back.
+	// Stop polling before common cleanup clears the frame, or a late tick
+	// puts an indicator back.
 	m.handler.stopIndicatorPolling()
 	m.handler.stopHeldRepeat()
 
 	if m.handler.scroll != nil && m.handler.scroll.Context != nil {
 		m.handler.scroll.Context.Reset()
 	}
-	// Reset the cursor state so the next mode restores the cursor correctly.
+	// Reset so the next mode restores the cursor correctly.
 	if m.handler.cursorState != nil {
 		m.handler.cursorState.Reset()
 	}

@@ -7,7 +7,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-func TestDarwinCapabilities_ReportSupportedFeatures(t *testing.T) {
+func TestDarwinCapabilities(t *testing.T) {
 	capabilities := ports.DarwinCapabilities()
 
 	if capabilities.Platform != "darwin" {
@@ -26,18 +26,16 @@ func TestDarwinCapabilities_ReportSupportedFeatures(t *testing.T) {
 	}
 }
 
-func TestNonDarwinCapabilities_ReportStubbedFeatures(t *testing.T) {
+func TestNonDarwinCapabilities(t *testing.T) {
 	tests := []struct {
 		name                string
 		capabilities        ports.PlatformCapabilities
 		accessibilityStatus ports.FeatureStatus
 		notificationsStatus ports.FeatureStatus
 	}{
-		// Linux discovers clickable elements via an AT-SPI (D-Bus) tree walk,
-		// and Windows discovers them via UI Automation. Linux notifications go to
-		// the freedesktop notification daemon over the same session bus, so the
-		// preset is supported and the adapter downgrades it live when no daemon
-		// is running. Windows anchors balloon tips to the tray icon it owns.
+		// Linux reads AT-SPI over D-Bus and Windows uses UI Automation. Linux
+		// notifications need a freedesktop daemon on the session bus. Windows
+		// shows balloon tips from its tray icon.
 		{
 			name:                "linux",
 			capabilities:        ports.LinuxCapabilities(),
@@ -77,7 +75,7 @@ func TestNonDarwinCapabilities_ReportStubbedFeatures(t *testing.T) {
 	}
 }
 
-func TestCapabilityPresets_PopulateAllCapabilityStatuses(t *testing.T) {
+func TestCapabilityPresets(t *testing.T) {
 	tests := []struct {
 		name         string
 		capabilities ports.PlatformCapabilities

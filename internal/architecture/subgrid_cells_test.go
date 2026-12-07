@@ -7,39 +7,26 @@ import (
 	"testing"
 )
 
-// subgridCellDecider is the one package allowed to work out where the cells of
-// a subgrid fall. It is where SubgridCells lives, and the manager there is one
-// of the callers whose answer has to be that one.
+// subgridCellDecider is the one package allowed to compute subgrid cells. It
+// holds SubgridCells.
 const subgridCellDecider = "internal/domain/grid"
 
-// subgridKeySetCall and subgridCellSetCall are the two answers a subgrid is
-// drawn from: which keys it has, and which rectangles they sit on.
+// subgridKeySetCall and subgridCellSetCall return a subgrid's keys and the
+// rectangles they sit on.
 const (
 	subgridKeySetCall  = "SubgridKeys"
 	subgridCellSetCall = "SubgridCells"
 )
 
-// subgridDrawBackendFloor is the fewest subgrid draws this pin expects to read,
-// one in each of the macOS, Linux and Windows overlays. A walk that stops
-// recognizing any one backend falls below it.
+// subgridDrawBackendFloor is the fewest subgrid draws the test expects to
+// find, one per macOS, Linux and Windows overlay.
 const subgridDrawBackendFloor = 3
 
-// TestSubgridCellsAreComputedOnce keeps the cell a person sees and the point
-// the cursor lands in the same rectangle. The breakpoint arithmetic that
-// divides a grid cell into a subgrid was written four times, with the 0.5 it
-// rounds by declared under three names. One copy was in the manager, deciding
-// where the cursor goes, and one in each overlay backend, deciding where the
-// cell is drawn. They agreed by coincidence, and a copy that drifted would draw
-// a cell in one place and click in another with no test to notice (#1287).
-//
-// The shape it catches is a backend that asks which keys a subgrid has and
-// then works out its own rectangles for them. Outside the package that owns
-// both answers, the two calls travel together. That is a tripwire on the way
-// back to a second implementation rather than proof there is only one, since a
-// backend that called SubgridCells and then ignored it would pass. But it is
-// the check that reaches the Linux and Windows drawing code from a macOS host,
-// which no unit test on this machine compiles.
-func TestSubgridCellsAreComputedOnce(t *testing.T) {
+// TestSubgridCellsOnce keeps the drawn cell and the cursor target
+// in the same rectangle (#1287). It fails when code outside internal/domain/grid
+// asks for a subgrid's keys without also calling SubgridCells. It parses
+// source, so it sees the Linux and Windows draw code from a macOS host.
+func TestSubgridCellsOnce(t *testing.T) {
 	fileSet := token.NewFileSet()
 	checked := 0
 
@@ -84,8 +71,7 @@ func TestSubgridCellsAreComputedOnce(t *testing.T) {
 		}
 	}
 
-	// Every backend renaming its draw would otherwise leave this passing over
-	// nothing, which is the failure mode a guardrail can least afford.
+	// Catches every backend renaming its draw.
 	assertWalkedAtLeast(
 		t,
 		"functions outside "+subgridCellDecider+" calling "+subgridKeySetCall,

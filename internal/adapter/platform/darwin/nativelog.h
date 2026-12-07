@@ -17,8 +17,7 @@ typedef NS_ENUM(int, NeruLogLevel) {
 	NeruLogLevelError = 3,
 };
 
-/// Log through the daemon's logger, so native code follows the same levels,
-/// sinks and naming as the Go side.
+/// Log through the daemon's Go logger (same levels, sinks and naming).
 /// @param level Severity
 /// @param message Fixed message, no values interpolated
 /// @param detail Optional value for the message, logged as its own field (may be nil)

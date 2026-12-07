@@ -32,7 +32,7 @@ func (m *recordingMode) Exit()                       {}
 
 func (m *recordingMode) RefreshForMonitorMove(context.Context, image.Rectangle) {}
 
-func TestHandleKeyPressUsesStickyStrippedKeyForBindings(t *testing.T) {
+func TestHandleKeyPress_StickyStripped(t *testing.T) {
 	t.Parallel()
 
 	appState := state.NewAppState()
@@ -80,13 +80,7 @@ func TestHandleKeyPressUsesStickyStrippedKeyForBindings(t *testing.T) {
 	}
 }
 
-// A keymap is settled once and consulted by every keystroke after it, so the
-// configuration being replaced has to settle a new one. Otherwise a key goes on
-// meaning what it meant under the configuration that is gone.
-//
-// The mode and the focused app both stay put here, which is the whole point.
-// This is the settle trigger that nothing else moves.
-func TestHandleKeyPress_ReplacingTheConfigSettlesANewKeymap(t *testing.T) {
+func TestHandleKeyPress_NewKeymap(t *testing.T) {
 	t.Parallel()
 
 	appState := state.NewAppState()
@@ -112,8 +106,7 @@ func TestHandleKeyPress_ReplacingTheConfigSettlesANewKeymap(t *testing.T) {
 		modes: map[domain.Mode]Mode{
 			domain.ModeRecursiveGrid: &recordingMode{keys: make(chan string, 1)},
 		},
-		// The whole binding goes to the daemon's sequence executor in order,
-		// named by the key it is bound to.
+		// The binding goes to the sequence executor in order, named by its key.
 		executeActionSequence: func(source string, steps []string, _ []string) {
 			ran <- source + ":" + strings.Join(steps, ",")
 		},
@@ -128,8 +121,7 @@ func TestHandleKeyPress_ReplacingTheConfigSettlesANewKeymap(t *testing.T) {
 	waitForStep(t, ran, "j:action scroll_up,action go_top")
 }
 
-// waitForStep waits for the steps a binding dispatched, which run on a
-// goroutine of their own.
+// waitForStep waits for a dispatched step. Steps run on a separate goroutine.
 func waitForStep(t *testing.T, ran <-chan string, want string) {
 	t.Helper()
 
@@ -143,7 +135,7 @@ func waitForStep(t *testing.T, ran <-chan string, want string) {
 	}
 }
 
-func TestHandleKeyPressRoutesAllKeysToHintSearch(t *testing.T) {
+func TestHandleKeyPress_HintSearch(t *testing.T) {
 	t.Parallel()
 
 	appState := state.NewAppState()
@@ -198,7 +190,7 @@ func TestHandleKeyPressRoutesAllKeysToHintSearch(t *testing.T) {
 	}
 }
 
-func TestHandleHintsModeKey_ExitOnUnmatched(t *testing.T) {
+func TestHandleHintsModeKey_Unmatched(t *testing.T) {
 	t.Parallel()
 
 	setupHandler := func(exitOnUnmatched bool) *Handler {
@@ -281,9 +273,8 @@ func TestHandleHintsModeKey_ExitOnUnmatched(t *testing.T) {
 	})
 }
 
-// newHeldRepeatTestHandler builds a handler in recursive-grid mode where "j" is
-// bound to a held-repeat action, with long delays so the repeat goroutine
-// blocks on its initial timer and never dispatches during the test.
+// newHeldRepeatTestHandler builds a recursive grid handler with "j" bound to a
+// held repeat action. The long delays keep the repeat on its initial timer.
 func newHeldRepeatTestHandler() *Handler {
 	appState := state.NewAppState()
 	appState.SetMode(domain.ModeRecursiveGrid)
@@ -313,11 +304,8 @@ func newHeldRepeatTestHandler() *Handler {
 	})
 }
 
-// TestHandleFedKeyPressStopsOwnHeldRepeat verifies that a key injected via
-// `action feed --mode` does not leave its own held-repeat goroutine running. A
-// fed key has no physical key-up, so HandleFedKeyPress must synthesize the
-// release that tears down the repeat the fed press started.
-func TestHandleFedKeyPressStopsOwnHeldRepeat(t *testing.T) {
+// A fed key (`action feed --mode`) has no physical key up.
+func TestHandleFedKeyPress_OwnRepeat(t *testing.T) {
 	t.Parallel()
 
 	handler := newHeldRepeatTestHandler()
@@ -339,10 +327,7 @@ func TestHandleFedKeyPressStopsOwnHeldRepeat(t *testing.T) {
 	}
 }
 
-// TestHandleFedKeyPressPreservesPhysicalHeldRepeat verifies that feeding a key
-// that matches a repeat a physically held key already started does not cancel
-// that repeat. The fed key owns only repeats it starts itself.
-func TestHandleFedKeyPressPreservesPhysicalHeldRepeat(t *testing.T) {
+func TestHandleFedKeyPress_PhysicalRepeat(t *testing.T) {
 	t.Parallel()
 
 	handler := newHeldRepeatTestHandler()
@@ -376,7 +361,7 @@ func TestHandleFedKeyPressPreservesPhysicalHeldRepeat(t *testing.T) {
 		)
 	}
 
-	// Stop the still-running repeat goroutine so it does not outlive the test.
+	// Stop the repeat goroutine so it doesn't outlive the test.
 	handler.stopHeldRepeat()
 }
 
@@ -397,10 +382,9 @@ func TestModeHotkeyOverride(t *testing.T) {
 		},
 	}
 
-	// Global-hotkey dispatch passes the platform-canonical key (e.g. "Cmd+Ctrl+F"
-	// on macOS), while the config stores the shared "Primary+..." alias. Build the
-	// lookup keys exactly as registerHotkeys does so the test exercises the real
-	// normalization path on every platform.
+	// Hotkey dispatch passes the platform key (e.g. "Cmd+Ctrl+F" on macOS) and
+	// config stores the "Primary+..." alias. Build lookup keys as
+	// registerHotkeys does.
 	overrideKey := keyvocab.CanonicalHotkeyForPlatform("Primary+Ctrl+F")
 	unboundGlobalKey := keyvocab.CanonicalHotkeyForPlatform("Primary+Shift+G")
 

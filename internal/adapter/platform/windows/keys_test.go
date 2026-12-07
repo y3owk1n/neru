@@ -70,9 +70,8 @@ func TestKeyNameFromVirtualKeyLetters(t *testing.T) {
 func TestFunctionKeyRoundTrip(t *testing.T) {
 	t.Parallel()
 
-	// F1-F24 are contiguous from VK_F1, so the whole range must round-trip
-	// between the hook's name lookup and hotkey parsing. F21-F24 in particular
-	// exist only on Windows and Linux (macOS has no virtual keycode for them).
+	// F1-F24 are contiguous from VK_F1 and must round-trip between the hook's
+	// names and hotkey parsing. F21-F24 exist only on Windows and Linux.
 	for index := 1; index <= functionKeyCount; index++ {
 		want := "F" + strconv.Itoa(index)
 		wantVK := uint32(vkF1 + index - 1)
@@ -91,20 +90,13 @@ func TestFunctionKeyRoundTrip(t *testing.T) {
 		}
 	}
 
-	// Function keys are not modifiers and must not be reported as such.
+	// Function keys aren't modifiers.
 	if got := ModifierNameFromVirtualKey(vkF1); got != "" {
 		t.Fatalf("ModifierNameFromVirtualKey(vkF1) = %q, want empty", got)
 	}
 }
 
-// TestNavigationKeyRoundTrip pins the navigation keys on Windows. They are
-// documented as valid on every platform and the other backends emit them, so
-// the hook has to name them and a global hotkey has to register them rather
-// than fail with errUnsupportedHotkeyKey. MapVirtualKey yields no character for
-// these codes, so the explicit table is the only path that names them. Insert
-// is here for the same reason. macOS has no key code for it, and
-// TestParseKeyString_NamedKeysParseToTheirCarbonKeyCode
-// (internal/adapter/platform/darwin) checks that.
+// TestNavigationKeyRoundTrip tests keys MapVirtualKey gives no character for.
 func TestNavigationKeyRoundTrip(t *testing.T) {
 	t.Parallel()
 
@@ -159,15 +151,13 @@ func TestFunctionKeyOutOfRange(t *testing.T) {
 	}
 }
 
-func TestNameToVirtualKeyPunctuationResolves(t *testing.T) {
+func TestNameToVirtualKeyPunctuation(t *testing.T) {
 	t.Parallel()
 
-	// VK<->char for punctuation is keyboard-layout dependent (e.g. "`" is
-	// VK_OEM_3 on US but VK_OEM_8 on UK), so the VK is not hardcoded. The VK a
-	// name resolves to on the active layout must name that same key back, so
-	// ParseHotkeyString and the hook agree. The default config's "`" and "/"
-	// must resolve on any layout. The rest are checked where this layout types
-	// them unshifted.
+	// Punctuation VKs depend on layout ("`" is VK_OEM_3 on US, VK_OEM_8 on
+	// UK) and aren't hardcoded. The default config's "`" and "/" must resolve
+	// on any layout. The rest are tested where this layout types them
+	// unshifted.
 	tests := []struct {
 		label    string
 		name     string

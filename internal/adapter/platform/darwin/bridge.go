@@ -46,7 +46,7 @@ func SetHotkeyHandler(handler HotkeyHandler) {
 }
 
 // CreateHotkeyTap registers a global hotkey on the shared hotkey CGEventTap.
-// Returns an opaque handle (must be destroyed via DestroyHotkeyTap) or nil on failure.
+// Returns a handle to pass to DestroyHotkeyTap, or nil on failure.
 func CreateHotkeyTap(hotkeyID, keyCode, modifiers int) unsafe.Pointer {
 	return unsafe.Pointer(C.NeruCreateHotkeyTap(
 		C.int(hotkeyID),
@@ -77,9 +77,8 @@ func ParseKeyString(keyString string) (int, int, bool) {
 	return int(keyCode), int(modifiers), result == 1
 }
 
-// SpecialKeyName returns the name the event tap gives a named key's virtual
-// key code ("Return", "F1"), or "" when the key code is not a named key. It
-// exists so tests can pin the tap's spelling from Go.
+// SpecialKeyName returns the event tap's name for a key code ("Return", "F1"),
+// or "" for an unnamed key. Lets tests pin the tap's spelling.
 func SpecialKeyName(keyCode uint16) string {
 	cName := C.NeruCopySpecialKeyName(C.int(keyCode))
 	if cName == nil {
@@ -108,8 +107,7 @@ func SetAppWatcher(watcher AppWatcherInterface) {
 }
 
 // SetDetectMissionControlEnabled enables or disables Mission Control detection.
-// When disabled, the entire detection pipeline is gated at the ObjC level,
-// with no timer, no window scans, and no callbacks to the Go bridge.
+// Disabled means no timer, window scans, or callbacks in the ObjC layer.
 func SetDetectMissionControlEnabled(enabled bool) {
 	mcDetectionEnabled.Store(enabled)
 	C.NeruSetDetectMissionControlEnabled(C.bool(enabled))
@@ -306,7 +304,7 @@ func HandleAppDeactivate(appName, bundleID string) {
 	handleAppDeactivate(cName, cBundle)
 }
 
-// HandleFrontAppSwitched simulates a front-application switch for testing.
+// HandleFrontAppSwitched simulates a front app switch for testing.
 func HandleFrontAppSwitched(appName, bundleID string) {
 	cName := C.CString(appName)
 	cBundle := C.CString(bundleID)

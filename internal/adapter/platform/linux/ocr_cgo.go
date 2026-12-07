@@ -20,9 +20,8 @@ import (
 	"unsafe"
 )
 
-// Test files cannot use cgo, so ocr_common.go mirrors the NERU_OCR_* codes as Go
-// constants. Each line converts the difference to uint both ways, so a drifted
-// value stops compiling rather than mapping a failure to the wrong sentence.
+// ocr_common.go mirrors the NERU_OCR_* codes for cgo-free tests. Each line
+// converts the difference to uint both ways, so any drift fails to compile.
 const (
 	_ = uint(C.NERU_OCR_OK-ocrStatusOK) + uint(ocrStatusOK-C.NERU_OCR_OK)
 	_ = uint(C.NERU_OCR_ERR_INIT-ocrStatusInit) + uint(ocrStatusInit-C.NERU_OCR_ERR_INIT)
@@ -43,8 +42,8 @@ const (
 	)
 )
 
-// ocrConfig builds the native config for one call. The returned free function
-// releases the two C strings it owns and must run on every path.
+// ocrConfig builds the native config for one call. Always call the returned
+// free func, it releases the two C strings.
 func ocrConfig(datapath string, params OCRParams) (C.NeruOCRConfig, func()) {
 	language, engine := ocrLanguage, C.int(0)
 	if params.Language != "" && params.Language != ocrLanguage {
@@ -73,10 +72,9 @@ func ocrConfig(datapath string, params OCRParams) (C.NeruOCRConfig, func()) {
 	}
 }
 
-// OCRHealth reports whether text recognition can run on this machine. It
-// resolves the language data and initializes the engine, so a missing or
-// unreadable tessdata surfaces here and the first recognition finds a warm
-// engine.
+// OCRHealth reports whether text recognition can run here. It resolves the
+// language data and initializes the engine, so bad tessdata shows up early and
+// the first recognition gets a warm engine.
 func OCRHealth() error {
 	datapath, err := tessdataDir()
 	if err != nil {
@@ -93,14 +91,12 @@ func OCRHealth() error {
 	return nil
 }
 
-// RecognizeText reads the text in img and returns one entry per word or line,
-// in img's own coordinates. img must be RGBA8888, as CaptureScreenRegion
-// returns. The pixels cross into C for this call only, because tesseract copies
-// them and the engine is cleared before the call returns.
+// RecognizeText returns one entry per word or line, in img coordinates. img
+// must be RGBA8888, as CaptureScreenRegion returns. C holds the pixels only
+// for this call.
 //
-// OCRStats is filled on both paths, so a caller can log how long recognition
-// took and whether a failure ran to the budget. Never log anything derived from
-// the recognized text, which is a transcript of the user's screen.
+// OCRStats is filled on success and failure. Never log anything derived from
+// the recognized text.
 func RecognizeText(img *image.RGBA, params OCRParams) ([]OCRWord, OCRStats, error) {
 	var stats OCRStats
 
@@ -164,9 +160,9 @@ func RecognizeText(img *image.RGBA, params OCRParams) ([]OCRWord, OCRStats, erro
 	return words, stats, nil
 }
 
-// RecognizeLines reads the text in img as RecognizeText does, and returns one
-// entry per character with its line and word, for a caller that lays the text
-// out as it stands on screen. Never log anything derived from the result.
+// RecognizeLines is like RecognizeText but returns one entry per character
+// with its line and word, for laying text out as on screen. Never log anything
+// derived from the result.
 func RecognizeLines(img *image.RGBA, params OCRParams) ([]OCRSymbol, OCRStats, error) {
 	var stats OCRStats
 
@@ -234,10 +230,9 @@ func RecognizeLines(img *image.RGBA, params OCRParams) ([]OCRSymbol, OCRStats, e
 	return symbols, stats, nil
 }
 
-// watchForCancel gives config a cancel flag in C memory and sets it once done
-// closes, so a recognition stops early. The returned function stops watching
-// and frees the flag, after the watcher has let go of it. A nil done watches
-// nothing.
+// watchForCancel gives config a C cancel flag and sets it when done closes.
+// The returned func stops the watcher, then frees the flag. Nil done is a
+// no-op.
 func watchForCancel(config *C.NeruOCRConfig, done <-chan struct{}) func() {
 	if done == nil {
 		return func() {}
@@ -265,18 +260,15 @@ func watchForCancel(config *C.NeruOCRConfig, done <-chan struct{}) func() {
 	}
 }
 
-// readableImage reports whether img has pixels for its whole geometry. C reads
-// the buffer by stride, so a Pix shorter than the geometry claims is an
-// out-of-bounds read inside tesseract rather than a Go panic. This is the last
-// place Go can catch it.
+// readableImage reports whether Pix covers img's whole geometry. A short Pix
+// would be an out-of-bounds read inside tesseract, with no Go panic to catch it.
 func readableImage(img *image.RGBA) bool {
 	return img != nil && img.Rect.Dx() > 0 && img.Rect.Dy() > 0 &&
 		len(img.Pix) >= (img.Rect.Dy()-1)*img.Stride+img.Rect.Dx()*bytesPerCapturedPixel
 }
 
-// LinesReadable reports why RecognizeLines cannot run on this machine, or nil
-// when it can: the tesseract language data has to be installed. It reads no
-// pixels and starts no engine, so a caller can ask before it captures.
+// LinesReadable returns why RecognizeLines can't run (missing tesseract
+// language data), or nil. Cheap, so callers can check before capturing.
 func LinesReadable() error {
 	_, err := tessdataDir()
 

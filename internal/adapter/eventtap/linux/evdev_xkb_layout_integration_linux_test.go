@@ -11,33 +11,28 @@ const (
 	testEvdevKeyNumLock  = 69
 )
 
-// Every case runs with three XKB options. ctrl:swapcaps makes the left Ctrl key
-// Caps Lock and the Caps Lock key Control. grp:rctrl_toggle makes a tap of the
-// right Ctrl key switch to the next layout, as a user switching language
-// would. lv3:ralt_switch makes the right Alt key AltGr.
+// Every case runs with three XKB options. ctrl:swapcaps swaps left Ctrl and Caps
+// Lock. grp:rctrl_toggle makes a right Ctrl tap switch layout. lv3:ralt_switch
+// makes right Alt AltGr.
 const testXkbOptions = "ctrl:swapcaps,grp:rctrl_toggle,lv3:ralt_switch"
 
-// Most cases use a keymap with a Latin layout first and a Cyrillic one second,
-// both at their default variant.
+// Most cases use a Latin layout first and a Cyrillic one second, both default
+// variants.
 const (
 	testXkbLatinThenCyrillic = "us,ru"
 	testXkbDefaultVariants   = ","
 
-	// testXkbNoLatinLayout has no ASCII-capable layout at all.
+	// testXkbNoLatinLayout has no ASCII-capable layout.
 	testXkbNoLatinLayout = "ru,gr"
 
-	// A keymap of two Latin layouts, us and us(dvorak), and the XKB name of
-	// the second, as general.kb_layout_to_use writes it.
+	// Two Latin layouts, us and us(dvorak), and the second's XKB name as
+	// general.kb_layout_to_use writes it.
 	testXkbTwoLatinLayouts  = "us,us"
 	testXkbDvorakSecond     = ",dvorak"
 	testXkbDvorakLayoutName = "English (Dvorak)"
 )
 
-// TestWaylandEvdevCapture_KeyName_ResolvesInTheReferenceLayout pins which
-// physical key a binding matches while another language is active. It is the
-// key that types the binding in the first ASCII-capable layout of the keymap,
-// with the modifiers the user holds, whatever layout the keyboard is in.
-func TestWaylandEvdevCapture_KeyName_ResolvesInTheReferenceLayout(t *testing.T) {
+func TestWaylandEvdevCapture_KeyName(t *testing.T) {
 	t.Parallel()
 
 	probe, err := newTestXkbCapture("us", "", "")
@@ -154,10 +149,7 @@ func TestWaylandEvdevCapture_KeyName_ResolvesInTheReferenceLayout(t *testing.T) 
 	}
 }
 
-// TestWaylandEvdevCapture_ModifierName_FollowsTheLiveLayout pins that Neru names
-// a physical modifier by the remap its layout carries, before and after a
-// language switch. Under ctrl:swapcaps the Caps Lock key is Control.
-func TestWaylandEvdevCapture_ModifierName_FollowsTheLiveLayout(t *testing.T) {
+func TestWaylandEvdevCapture_ModifierName(t *testing.T) {
 	t.Parallel()
 
 	capture, err := newTestXkbCapture(
@@ -191,11 +183,9 @@ func TestWaylandEvdevCapture_ModifierName_FollowsTheLiveLayout(t *testing.T) {
 	}
 }
 
-// TestEventTap_SetKeyboardLayout_ForcesTheWaylandReferenceLayout pins that
-// general.kb_layout_to_use names the layout keys resolve in by its XKB name,
-// ignoring case, and that a name the keymap lacks leaves the automatic choice.
-// It sets the process-wide request, so it does not run in parallel.
-func TestEventTap_SetKeyboardLayout_ForcesTheWaylandReferenceLayout(t *testing.T) {
+// TestEventTap_SetKeyboardLayout sets
+// process-wide state, so it isn't parallel.
+func TestEventTap_SetKeyboardLayout(t *testing.T) {
 	var eventTap EventTap
 
 	t.Cleanup(func() { eventTap.SetKeyboardLayout("") })

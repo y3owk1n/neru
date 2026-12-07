@@ -7,9 +7,7 @@ import (
 )
 
 // TestPortalSelectDevicesOptions_OmitsTheRestoreTokenWhenThereIsNothingToRestore
-// keeps an empty string out of the options map. A portal that validates the key
-// it was given would refuse the call outright, which would turn "no grant
-// stored yet", the ordinary first run, into a hard failure.
+// matters because a strict portal refuses an empty token.
 func TestPortalSelectDevicesOptions_OmitsTheRestoreTokenWhenThereIsNothingToRestore(
 	t *testing.T,
 ) {
@@ -20,11 +18,9 @@ func TestPortalSelectDevicesOptions_OmitsTheRestoreTokenWhenThereIsNothingToRest
 	}
 }
 
-// TestPortalSelectDevicesOptions_AsksForAPersistentKeyboardAndPointer pins the
-// three values the whole feature rests on: both device types, and a persistence
-// mode that outlives the process. persist_mode 1 would keep the grant only
-// while this daemon runs, so it would not survive a restart.
-func TestPortalSelectDevicesOptions_AsksForAPersistentKeyboardAndPointer(t *testing.T) {
+// TestPortalSelectDevicesOptions wants
+// portalPersistUntilRevoked. Mode 1 lasts only while the daemon runs.
+func TestPortalSelectDevicesOptions(t *testing.T) {
 	options := portalSelectDevicesOptions(storedToken)
 
 	types, isUint := options["types"].Value().(uint32)

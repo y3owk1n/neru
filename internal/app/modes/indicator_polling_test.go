@@ -19,7 +19,7 @@ import (
 )
 
 // newIndicatorPollingHandler builds a handler whose polling tick draws the
-// mode indicator: hints mode active, its indicator enabled, cursor readable.
+// mode indicator: hints active, its indicator enabled, cursor readable.
 func newIndicatorPollingHandler(
 	systemMock *portmocks.MockSystemPort,
 	overlayPort *portmocks.MockOverlayPort,
@@ -42,13 +42,13 @@ func newIndicatorPollingHandler(
 	})
 }
 
-func TestPollIndicatorsOnce_DrawsOnlyAfterReleasingLock(t *testing.T) {
+func TestPollIndicatorsOnce_DrawUnlocked(t *testing.T) {
 	var handler *Handler
 
 	var drewModeIndicator, flushed bool
 
-	// Single-goroutine test: nothing else contends for h.mu, so a failed
-	// TryLock inside a draw means the polling path still holds the lock.
+	// Nothing else contends for h.mu here, so a failed TryLock in a draw means
+	// the polling path still holds it.
 	assertLockFree := func(site string) {
 		t.Helper()
 
@@ -75,9 +75,8 @@ func TestPollIndicatorsOnce_DrawsOnlyAfterReleasingLock(t *testing.T) {
 
 			assertLockFree("DrawModeIndicator")
 		},
-		// Visibility reaches the platform the same way a draw does (on Linux
-		// hiding an indicator takes its badge surface down), so the tick
-		// must have released the lock before it asks for either.
+		// Showing and hiding call the platform like a draw does (on Linux hiding
+		// hides the badge surface). The tick must release the lock first.
 		ShowIndicatorFunc: func(indicator ports.Indicator) {
 			if indicator == ports.ModeIndicator {
 				showedModeIndicator = true
@@ -112,12 +111,12 @@ func TestPollIndicatorsOnce_DrawsOnlyAfterReleasingLock(t *testing.T) {
 	}
 }
 
-func TestPollIndicatorsOnce_AdoptsChangedScreenBoundsWithoutDrawing(t *testing.T) {
+func TestPollIndicatorsOnce_ScreenBounds(t *testing.T) {
 	newBounds := image.Rect(0, 0, 300, 300)
 
 	systemMock := &portmocks.MockSystemPort{
 		CursorPositionFunc: func(context.Context) (image.Point, error) {
-			// Outside the handler's recorded bounds, triggering the re-read.
+			// Outside the recorded bounds, so the handler re-reads.
 			return image.Pt(200, 200), nil
 		},
 		ScreenBoundsFunc: func(context.Context) (image.Rectangle, error) {
@@ -145,7 +144,7 @@ func TestPollIndicatorsOnce_AdoptsChangedScreenBoundsWithoutDrawing(t *testing.T
 	}
 }
 
-func TestPollIndicatorsOnce_SkipsTickWhenLockContended(t *testing.T) {
+func TestPollIndicatorsOnce_LockContended(t *testing.T) {
 	systemMock := &portmocks.MockSystemPort{
 		CursorPositionFunc: func(context.Context) (image.Point, error) {
 			return image.Pt(10, 10), nil
@@ -170,7 +169,7 @@ func TestPollIndicatorsOnce_SkipsTickWhenLockContended(t *testing.T) {
 	}
 }
 
-func TestStickyIndicatorAnchor_UsesGridSelectionWhenCursorFollowDisabled(t *testing.T) {
+func TestStickyIndicatorAnchor_Grid(t *testing.T) {
 	appState := state.NewAppState()
 	appState.SetMode(domain.ModeGrid)
 
@@ -193,7 +192,7 @@ func TestStickyIndicatorAnchor_UsesGridSelectionWhenCursorFollowDisabled(t *test
 	}
 }
 
-func TestStickyIndicatorAnchor_UsesRecursiveGridSelectionWhenCursorFollowDisabled(t *testing.T) {
+func TestStickyIndicatorAnchor_RecursiveGrid(t *testing.T) {
 	appState := state.NewAppState()
 	appState.SetMode(domain.ModeRecursiveGrid)
 
@@ -216,7 +215,7 @@ func TestStickyIndicatorAnchor_UsesRecursiveGridSelectionWhenCursorFollowDisable
 	}
 }
 
-func TestStickyIndicatorAnchor_UsesCursorWhenGridFollowsSelection(t *testing.T) {
+func TestStickyIndicatorAnchor_Cursor(t *testing.T) {
 	appState := state.NewAppState()
 	appState.SetMode(domain.ModeGrid)
 

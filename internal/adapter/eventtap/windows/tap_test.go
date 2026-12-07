@@ -2,13 +2,12 @@
 
 package windows
 
-// Windows removes a WH_KEYBOARD_LL hook whose procedure overruns
-// LowLevelHooksTimeout, and does it silently. From then on keys reach the
-// focused application while Neru believes a mode still has them. So the hook
-// procedure classifies the key and returns, and one dispatcher goroutine
-// delivers to the handler in order, the shape the macOS and Linux taps have.
-// Deleting the dispatcher is silent everywhere except on a Windows desktop
-// with a slow hint refresh (ADR 0011).
+// Windows silently removes a WH_KEYBOARD_LL hook whose procedure overruns
+// LowLevelHooksTimeout, and keys then reach the focused app while Neru thinks a
+// mode has them. So the hook procedure classifies and returns, and one
+// dispatcher goroutine delivers to the handler in order, like the macOS and
+// Linux taps. A regression shows only on a Windows desktop with a slow hint
+// refresh (ADR 0011).
 
 import (
 	"sync/atomic"
@@ -26,7 +25,7 @@ func newTestTap(t *testing.T) *EventTap {
 	return eventTap
 }
 
-func TestEventTap_HandleKey_ReturnsWhileTheHandlerBlocks(t *testing.T) {
+func TestEventTap_BlockedHandler(t *testing.T) {
 	t.Parallel()
 
 	eventTap := newTestTap(t)
@@ -61,7 +60,7 @@ func TestEventTap_HandleKey_ReturnsWhileTheHandlerBlocks(t *testing.T) {
 	}
 }
 
-func TestEventTap_DispatchKey_DeliversInOrderOnOneGoroutine(t *testing.T) {
+func TestEventTap_DispatchKeyOrder(t *testing.T) {
 	t.Parallel()
 
 	eventTap := newTestTap(t)
@@ -98,13 +97,10 @@ func TestEventTap_DispatchKey_DeliversInOrderOnOneGoroutine(t *testing.T) {
 	}
 }
 
-// A key that exits the mode runs Disable on the dispatcher itself, while the
-// hook thread may be handing over the next key. Neither side may wait on the
-// other, and the key read during the exit belongs to nobody.
-func TestEventTap_Disable_FromTheHandlerDropsTheKeyInFlight(t *testing.T) {
+func TestEventTap_DisableFromHandler(t *testing.T) {
 	t.Parallel()
 
-	// A bare letter, so the tap's key normalization leaves it as written.
+	// A bare letter, so key normalization leaves it as written.
 	const exitKey = "q"
 
 	eventTap := newTestTap(t)
@@ -163,7 +159,7 @@ func TestEventTap_Disable_FromTheHandlerDropsTheKeyInFlight(t *testing.T) {
 	}
 }
 
-func TestEventTap_Destroy_WaitsForAnInFlightKeyDispatch(t *testing.T) {
+func TestEventTap_DestroyInFlightKey(t *testing.T) {
 	t.Parallel()
 
 	var eventTap *EventTap
@@ -175,7 +171,7 @@ func TestEventTap_Destroy_WaitsForAnInFlightKeyDispatch(t *testing.T) {
 		close(callbackEntered)
 		<-releaseCallback
 
-		// Parks forever if Destroy is holding et.mu across its wait.
+		// Blocks forever if Destroy holds et.mu across its wait.
 		eventTap.SetHotkeys(nil)
 	}, nil)
 

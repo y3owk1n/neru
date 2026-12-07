@@ -6,20 +6,19 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// GridService reports the health of the overlay that grid mode draws through.
-// Grid drawing itself runs in the mode handler, not here, so this deliberately
-// does not embed BaseService. There is no accessibility or system dependency
-// to hold, and a nil one would panic through a promoted method.
+// GridService reports the health of the overlay grid mode draws on. Drawing
+// lives in the mode handler. It doesn't embed BaseService, whose nil
+// accessibility and system ports would panic through promoted methods.
 type GridService struct {
 	overlay ports.OverlayPort
 }
 
-// NewGridService creates a new grid service.
+// NewGridService creates a grid service.
 func NewGridService(overlay ports.OverlayPort) *GridService {
 	return &GridService{overlay: overlay}
 }
 
-// Health checks the health of the service's dependencies.
+// Health returns the overlay's health error.
 func (s *GridService) Health(ctx context.Context) map[string]error {
 	return map[string]error{
 		"overlay": s.overlay.Health(ctx),

@@ -8,7 +8,7 @@ import (
 	"github.com/y3owk1n/fude/vim"
 )
 
-// The vim keys the taps have more than one name for.
+// Vim keys the taps have several names for.
 const (
 	keyEscape vim.Key = "<Esc>"
 	keyReturn vim.Key = "<CR>"
@@ -24,17 +24,16 @@ var namedKeys = map[string]vim.Key{
 	"home": "<Home>", "end": "<End>", "pageup": "<PageUp>", "pagedown": "<PageDown>",
 }
 
-// shifted is what Shift makes of a digit or symbol on a US layout. The macOS
-// and Windows taps name a shifted symbol by its unshifted key, as "Shift+4"
-// for "$". The Linux taps name it by the character itself, as "Shift+$".
+// shifted maps a digit or symbol to its Shift character on a US layout. The
+// macOS and Windows taps send "Shift+4" for "$". The Linux taps send "Shift+$".
 var shifted = map[string]string{
 	"1": "!", "2": "@", "3": "#", "4": "$", "5": "%", "6": "^", "7": "&", "8": "*",
 	"9": "(", "0": ")", "-": "_", "=": "+", "[": "{", "]": "}", "\\": "|",
 	";": ":", "'": "\"", ",": "<", ".": ">", "/": "?", "`": "~",
 }
 
-// Key turns a key as the event taps name it into vim notation, or reports
-// false for a key vim has no use for, such as a Cmd chord.
+// Key converts a tap key name to vim notation, or reports false for a key vim
+// doesn't use, such as a Cmd chord.
 func Key(key string) (vim.Key, bool) {
 	if k, ok := namedKeys[strings.ToLower(key)]; ok {
 		return k, true
@@ -84,8 +83,8 @@ func Key(key string) (vim.Key, bool) {
 	return "", false
 }
 
-// cutModifier returns key without its leading modifier, matched in any case,
-// since Windows names a chord "shift+v" where the other taps say "Shift+v".
+// cutModifier strips a leading modifier, case insensitively, since Windows
+// sends "shift+v" where the other taps send "Shift+v".
 func cutModifier(key, modifier string) (string, bool) {
 	if len(key) < len(modifier) || !strings.EqualFold(key[:len(modifier)], modifier) {
 		return key, false
@@ -94,8 +93,7 @@ func cutModifier(key, modifier string) (string, bool) {
 	return key[len(modifier):], true
 }
 
-// unshifted is the key Shift turns into each symbol on a US layout, the
-// inverse of shifted.
+// unshifted is the inverse of shifted.
 var unshifted = func() map[rune]string {
 	out := make(map[rune]string, len(shifted))
 	for key, symbol := range shifted {
@@ -106,8 +104,8 @@ var unshifted = func() map[rune]string {
 	return out
 }()
 
-// FeedKeys spells text as the keys that type it, in the names the key feed
-// takes, or reports false when a rune has no key on a US layout.
+// FeedKeys spells text as key feed names, or reports false when a rune has
+// no key on a US layout.
 func FeedKeys(text string) ([]string, bool) {
 	keys := make([]string, 0, len(text))
 

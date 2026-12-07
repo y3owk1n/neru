@@ -33,9 +33,8 @@ import (
 
 const bytesPerPixel = 4
 
-// DetectElements captures a screenshot of the main display and runs Vision
-// Framework detection (text recognition + rectangle detection). Results are
-// merged via non-maximum suppression and classified by the heuristic classifier.
+// DetectElements runs Vision text and rectangle detection on screenBounds,
+// merges the results with non-maximum suppression and classifies them.
 func (a *Adapter) DetectElements(
 	ctx context.Context,
 	screenBounds image.Rectangle,
@@ -146,12 +145,12 @@ func (a *Adapter) DetectElements(
 	return elements, nil
 }
 
-// AccurateReadDiffers is true. The accurate read is Vision's accurate
-// recognizer, which spells small text right where the fast one misreads it.
+// AccurateReadDiffers is true. Vision's accurate recognizer gets small text
+// right where the fast one misreads it.
 func (a *Adapter) AccurateReadDiffers() bool { return true }
 
-// CaptureExcludesOwnWindows is true on macOS, where every capture asks
-// ScreenCaptureKit to leave Neru's application out (vision_darwin.m).
+// CaptureExcludesOwnWindows is true. Every capture asks ScreenCaptureKit to
+// skip Neru (vision_darwin.m).
 func (a *Adapter) CaptureExcludesOwnWindows() bool { return true }
 
 // CaptureScreen captures the current screen image for the primary display.
@@ -171,12 +170,10 @@ func cgImageToRGBA(cgImage C.CGImageRef) (*image.RGBA, error) {
 	return cgImageToFrame(cgImage, 1)
 }
 
-// cgImageToFrame copies a CGImage into an RGBA buffer, box-filtered down by
-// factor. The image is drawn into Go memory as BGRA in its own color space,
-// which is the layout ScreenCaptureKit hands out, so Core Graphics copies
-// rather than converts, and frame.Resample then swizzles and filters it in one
-// pass across cores. No native copy of the pixels is made, so there is none
-// to wipe.
+// cgImageToFrame copies a CGImage into an RGBA buffer, box filtered down by
+// factor. Drawing as BGRA in the image's color space matches ScreenCaptureKit,
+// so Core Graphics just copies. frame.Resample swizzles and filters in one
+// pass. Pixels go straight to Go memory, so there's no native copy to wipe.
 func cgImageToFrame(cgImage C.CGImageRef, factor int) (*image.RGBA, error) {
 	width := int(C.CGImageGetWidth(cgImage))
 	height := int(C.CGImageGetHeight(cgImage))
@@ -272,9 +269,8 @@ func (a *Adapter) DetectSegments(
 	return targetElements(frame, rects, element.SourceSegment), nil
 }
 
-// DetectSegmentsAsRead captures afresh, as DetectSegments does. The read keeps
-// a frame at twice the size the detector was tuned on, and a macOS capture
-// leaves the overlay out, so reusing the frame would save nothing.
+// DetectSegmentsAsRead is DetectSegments. The read's frame is 2x the tuned
+// size and captures skip the overlay anyway, so reuse saves nothing.
 func (a *Adapter) DetectSegmentsAsRead(
 	ctx context.Context,
 	region image.Rectangle,
@@ -283,15 +279,10 @@ func (a *Adapter) DetectSegmentsAsRead(
 	return a.DetectSegments(ctx, region, cfg)
 }
 
-// captureDetectionFrame captures screenBounds for a pixel detector.
-//
-// It captures just the region, clipped to the display that holds it, at its
-// size in points. The detectors were tuned on logical pixels, and contour on a
-// 2x frame finds half again as many targets at a fifth of the speed. When that
-// path is unavailable it captures the whole display containing the region
-// instead. Either way the detectors' rectangles are offset by where the frame
-// sits (CGDisplayBounds is already global top-left, so no flip is needed) and
-// trimmed to screenBounds.
+// captureDetectionFrame captures screenBounds, clipped to its display, at
+// point size. Detectors are tuned on logical pixels, and contour on a 2x frame
+// finds 50% more targets at a fifth of the speed. Falls back to the whole
+// display. CGDisplayBounds is already global top-left, so no flip.
 func (a *Adapter) captureDetectionFrame(
 	ctx context.Context,
 	screenBounds image.Rectangle,
@@ -337,9 +328,8 @@ func (a *Adapter) captureDetectionFrame(
 		}, nil
 	}
 
-	// The region capture failed or ran out of time. The fallback gets only
-	// what is left of the caller's deadline, so with one set the two never
-	// wait longer than it allows.
+	// Region capture failed or timed out. The fallback gets what's left of
+	// the deadline.
 	timeout, err = captureTimeoutMS(ctx)
 	if err != nil {
 		return detectionFrame{}, err
@@ -374,13 +364,12 @@ func (a *Adapter) captureDetectionFrame(
 	}, nil
 }
 
-// defaultCaptureTimeout bounds a capture whose context carries no deadline.
+// defaultCaptureTimeout limits a capture when ctx has no deadline.
 const defaultCaptureTimeout = 5 * time.Second
 
-// captureTimeoutMS is how long the native capture may wait: what is left on
-// ctx, or defaultCaptureTimeout when ctx has no deadline. The native side
-// cannot read a Go context, so this is the bound it does read. A context that
-// is already done is refused before anything is captured.
+// captureTimeoutMS returns how long the native capture may wait, which is the
+// time left on ctx or defaultCaptureTimeout. Native code can't read a Go
+// context. A done ctx is refused.
 func captureTimeoutMS(ctx context.Context) (C.int64_t, error) {
 	err := ctx.Err()
 	if err != nil {
@@ -395,9 +384,7 @@ func captureTimeoutMS(ctx context.Context) (C.int64_t, error) {
 	return C.int64_t(max(remaining.Milliseconds(), 1)), nil
 }
 
-// logCapture records how a detection frame was taken. It carries a duration
-// and the frame's dimensions, which describe the capture rather than its
-// contents.
+// logCapture logs how a detection frame was taken. Duration and size only.
 func (a *Adapter) logCapture(path string, started time.Time, img *image.RGBA) {
 	a.logger.Debug("Captured detection frame",
 		zap.String("path", path),
@@ -407,28 +394,22 @@ func (a *Adapter) logCapture(path string, started time.Time, img *image.RGBA) {
 	)
 }
 
-// readTextScale is how many pixels per point ReadText captures at, before
-// NeruReadText scales a line to the heights it reads at. Of one, two and three,
-// three misread the fewest lines of the OCR fixtures.
+// readTextScale is ReadText's capture resolution in pixels per point. 3 misread
+// the fewest OCR fixture lines of 1, 2 and 3.
 const readTextScale = 3
 
-// readTextPadding widens a hint's box before ReadText captures it, since an
-// OCR word box sits tight on the glyphs and the recognizer misses clipped
-// edges.
+// readTextPadding widens a hint's box before ReadText captures it, since OCR
+// boxes sit tight on the glyphs and clipped edges get missed.
 const readTextPadding = 4
 
-// readTextMu lets one read run at a time. A second one gives up at once rather
-// than queue.
+// readTextMu allows one read at a time. A second one fails at once.
 var readTextMu sync.Mutex
 
 // ReadText reads rect with the accurate recognizer in the lines helper once
-// PrepareAccurateRead is done, since the fast one reads Latin script alone and
-// turns Chinese, Japanese or Korean into Latin noise. Until then, when the
-// helper fails, and when it finds no text, as it can on a mostly empty box, it
-// captures rect at readTextScale and reads it fast. The fast recognizer cannot
-// be canceled, so a read that outlives ctx keeps running on its own and its
-// result is dropped. Holding readTextMu means that costs at most one read in
-// flight.
+// PrepareAccurateRead is done, since the fast one only reads Latin script.
+// Before that, or if the helper fails or finds nothing, it reads fast at
+// readTextScale. A fast read can't be canceled, so one outliving ctx runs on
+// and gets dropped. readTextMu caps that at one in flight.
 func (a *Adapter) ReadText(ctx context.Context, rect image.Rectangle) (string, error) {
 	if rect.Empty() {
 		return "", derrors.New(derrors.CodeInvalidInput, "text reading needs a region with an area")
@@ -493,10 +474,8 @@ func (a *Adapter) ReadText(ctx context.Context, rect image.Rectangle) (string, e
 	}
 }
 
-// accurateReadReady reports whether an accurate read would run in the helper
-// with nothing left to compile. An accurate read in this process, or one
-// started while the helper compiles, would hold up the fast reads a key waits
-// on.
+// accurateReadReady reports whether an accurate read can run in the helper
+// with nothing left to compile. Otherwise it would hold up fast reads.
 func (a *Adapter) accurateReadReady() bool {
 	if a.linesHelper == "" {
 		return false
@@ -510,8 +489,8 @@ func (a *Adapter) accurateReadReady() bool {
 	}
 }
 
-// joinLines joins the words of lines with a space, top to bottom, as the
-// recognizer spelled them. A word's pieces join with nothing between them.
+// joinLines joins words with spaces, top to bottom. A word's pieces join with
+// nothing between.
 func joinLines(lines [][]ports.TextPiece) string {
 	var text strings.Builder
 
@@ -555,11 +534,10 @@ func readTextNow(region image.Rectangle, timeout C.int64_t) (string, error) {
 	return C.GoString(cText), nil
 }
 
-// readLinesScale is how much larger than its size in points a region is
-// captured for ReadLines, which is a Retina display's own resolution.
+// readLinesScale is ReadLines' capture resolution, Retina's 2x.
 const readLinesScale = 2
 
-// ReadLines captures region and reads it with the recognizer level names.
+// ReadLines captures region and reads it with the recognizer that level picks.
 func (a *Adapter) ReadLines(
 	ctx context.Context,
 	region image.Rectangle,
@@ -601,9 +579,8 @@ func (a *Adapter) ReadLines(
 	return lines, nil
 }
 
-// readLinesHere captures region and reads it in this process, the two within
-// ctx's one deadline. A fast read is remembered, for ReadLinesOnceChanged to
-// wait for the region to change from.
+// readLinesHere captures and reads region in this process within ctx's
+// deadline. A fast read is remembered for ReadLinesOnceChanged.
 func (a *Adapter) readLinesHere(
 	ctx context.Context,
 	region image.Rectangle,
@@ -623,7 +600,7 @@ func (a *Adapter) readLinesHere(
 	return lines, err
 }
 
-// readFrameLines reads a capture's text within what is left of ctx.
+// readFrameLines reads a capture's text within ctx's deadline.
 func readFrameLines(
 	ctx context.Context,
 	frame readFrame,
@@ -659,8 +636,9 @@ func readFrameLines(
 	return groupLines(linePiecesOf(result)), nil
 }
 
-// watchForCancel returns a flag NeruReadImageLines stops on once ctx is done,
-// and a func that ends the watch and frees the flag once the read returns.
+// watchForCancel returns a flag for NeruReadImageLines to poll, set once ctx
+// is done. Call the returned func after the read to end the watch and free the
+// flag.
 func watchForCancel(ctx context.Context) (*C.int, func()) {
 	flag := (*C.int)(C.calloc(1, C.size_t(unsafe.Sizeof(C.int(0)))))
 	stop := make(chan struct{})
@@ -682,9 +660,9 @@ func watchForCancel(ctx context.Context) (*C.int, func()) {
 	}
 }
 
-// ReadLinesOnceChanged waits for region to change from what the last fast
-// read of it captured and to settle, then reads it fast. One that never
-// changes reads the last read's lines again.
+// ReadLinesOnceChanged waits until region differs from the last fast read and
+// stops changing, then reads it fast. If it doesn't change, it returns the
+// last lines.
 func (a *Adapter) ReadLinesOnceChanged(
 	ctx context.Context,
 	region image.Rectangle,

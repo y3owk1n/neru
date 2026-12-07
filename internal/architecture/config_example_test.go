@@ -12,60 +12,45 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-// defaultExample is the one shipped config meant to show every option. The
-// other three demonstrate a single mode and are deliberately partial, so only
-// this one is held to the completeness rule.
+// defaultExample is the shipped config that shows every option. The other
+// three show one mode each and are partial on purpose.
 const defaultExample = "default-config.toml"
 
 // Why an option can be missing from the example, in the order the rules apply.
 const (
-	// A config.Color is written as one value. Its light/dark leaves are what
-	// ResolveThemeDefaults() fills in from the theme palette.
+	// A config.Color is written as one value. ResolveThemeDefaults() fills its
+	// light and dark leaves from the theme palette.
 	exemptColorLeaf = "leaf beneath a config.Color field"
-	// A collection that ships empty has nothing to show. Writing it out would
-	// put a bare [] in the example and assert nothing.
+	// A collection that ships empty has nothing to show.
 	exemptEmptyCollection = "collection option that is empty by default"
-	// The same rule reaching the keys of a repeated table nobody ships entries
-	// for. This is what exempts the app_configs and layers sub-fields, the
-	// bulk of the legitimate absences, so it is named rather than folded into
-	// the reason above, which is untrue of a leaf.
+	// Fields of a repeated table that ships empty, like app_configs and layers.
+	// Most legitimate absences are these.
 	exemptInsideEmptyCollection = "sub-field of a collection option that is empty by default"
 )
 
-// exemptedOptions is the named allowlist: an option with no example line and
-// no structural reason to lack one. It ships empty on purpose, so that the
-// first entry is a decision someone writes a reason for rather than a line
-// appended to a list that was never empty.
-//
-// TestConfigExampleExemptionsStayHonest fails on an entry that stopped being
-// needed, so this list can only shrink.
+// exemptedOptions lists options with no example line and no structural reason
+// to lack one. Empty on purpose. Any entry needs a written reason.
 var exemptedOptions = map[string]string{}
 
-// minSchemaOptions guards against a vacuous pass. The walk below finds roughly
-// 350 leaf options today. A reflection bug that returned none would satisfy
-// every assertion in this file without anyone noticing.
+// minSchemaOptions is the fewest leaf options the walk may find. It finds
+// about 350 today.
 const minSchemaOptions = 200
 
-// colorType is the named struct the by-type exemption keys on. Color has
-// exactly Light and Dark (internal/config/color.go), so matching the type
-// reaches those two leaves and nothing else. ThemeConfig.Light and .Dark are
-// ThemePalette, and stay under the normal rule.
-// TestConfigExampleExemptionsStayHonest pins that shape, because a third leaf
-// would widen the exemption without anyone deciding it should.
+// colorType is the struct the by type exemption keys on. Color has exactly
+// Light and Dark (internal/config/color.go). ThemeConfig.Light and .Dark are
+// ThemePalette and follow the normal rule.
 var colorType = reflect.TypeFor[config.Color]()
 
-// colorLeaves are the two names the by-type exemption skips.
+// colorLeaves are the two leaf keys the by-type exemption skips.
 var colorLeaves = []string{"light", "dark"}
 
-// stringOrArrayType is a slice in Go and one value in TOML. It unmarshals from
-// a bare string as readily as from an array (internal/config/keys.go). The
-// by-kind exemption is about collections, and this is not one. A nil default
-// means the option has no default, not that it ships empty.
+// stringOrArrayType is a slice in Go but one TOML value, a string or an array
+// (internal/config/keys.go). The by kind exemption skips it, since a nil
+// default here means no default.
 var stringOrArrayType = reflect.TypeFor[config.StringOrStringArray]()
 
 // bareKey matches an unquoted TOML key, the form every schema option takes.
-// Quoted keys belong to the hotkey and macro tables, whose vocabulary is the
-// user's rather than the schema's.
+// Quoted keys are user keys in the hotkey and macro tables.
 var bareKey = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
 
 // configOption is one leaf of the schema, addressed the way a user writes it.
@@ -75,19 +60,15 @@ type configOption struct {
 	exemption string
 }
 
-// schemaField is one struct field the walk passes through, intermediate tables
-// included, addressed the way Go declares it.
-//
-// The example checks work in TOML terms because an example file does. The
-// explicit-default check in config_chain_test.go has to speak Go, because what
-// it reads is a composite literal. Both come off this one walk rather than two,
-// so a schema the reflection cannot reach is invisible to neither or to both.
+// schemaField is one struct field the walk passes, intermediate tables
+// included, with its Go name. The default check in config_chain_test.go reads
+// composite literals and needs Go names.
 type schemaField struct {
 	// owner is the name of the struct type that declares the field.
 	owner string
-	// name is the Go field name, which is what a default assigns by.
+	// name is the Go field name a default assigns by.
 	name string
-	// path is the TOML path, for a failure a reader can act on.
+	// path is the TOML path, for failure messages.
 	path string
 	// exemption is why the field needs no explicit default, or "" when it does.
 	exemption string
@@ -98,22 +79,13 @@ type configSchema struct {
 	t       *testing.T
 	options []configOption
 	fields  []schemaField
-	// colorNodes holds the path of every config.Color field, which is one
-	// option to whoever writes it and two leaves to the walk. The example
-	// checks want the leaves. The platform-support declaration wants the node,
-	// because a Color is written as one value as readily as a table.
+	// colorNodes holds the path of each config.Color field. The example checks
+	// use its two leaves. The platform support declaration uses the node.
 	colorNodes []string
 }
 
-// TestConfigOptionsAppearInTheDefaultExample pins the example TOML to the
-// schema. That file is what a user copies, so an option missing from it is one
-// most users never learn exists. And forgetting the line failed nothing,
-// because TOML has no opinion about the keys a file leaves out.
-//
-// The exemption rule is the whole design here. 161 of the 165 absences on the
-// day this landed were correct, so a naive assertion would be 97% false
-// positives. See docs/adr/0006-config-options-get-guardrails-not-generation.md.
-func TestConfigOptionsAppearInTheDefaultExample(t *testing.T) {
+// See docs/adr/0006-config-options-get-guardrails-not-generation.md.
+func TestConfigExampleOptions(t *testing.T) {
 	schema := reflectConfigSchema(t)
 	present := defaultExampleKeyPaths(t)
 
@@ -141,17 +113,12 @@ func TestConfigOptionsAppearInTheDefaultExample(t *testing.T) {
 	}
 }
 
-// TestConfigExampleExemptionsStayHonest keeps the exemptions from outliving
-// what they describe. The by-kind rule needs no companion, because it is recomputed
-// from the defaults on every run, so a collection that gains a non-empty
-// default stops being exempt by itself. The other two are claims about the
-// code, and claims rot.
-func TestConfigExampleExemptionsStayHonest(t *testing.T) {
+func TestConfigExampleExemptions(t *testing.T) {
 	schema := reflectConfigSchema(t)
 	present := defaultExampleKeyPaths(t)
 
-	// The by-type rule skips every leaf beneath a config.Color. That is only
-	// precise while Color is exactly these two leaves.
+	// The by type rule skips every leaf under a config.Color, which is exact
+	// only while Color has these two leaves.
 	var leaves []string
 
 	for field := range colorType.Fields() {
@@ -192,9 +159,8 @@ func TestConfigExampleExemptionsStayHonest(t *testing.T) {
 	}
 }
 
-// reflectConfigSchema walks config.Config against its defaults. The defaults
-// are needed because the second exemption asks whether a collection ships
-// empty, which the type alone cannot answer.
+// reflectConfigSchema walks config.Config against its defaults, which the
+// second exemption needs to see whether a collection ships empty.
 func reflectConfigSchema(t *testing.T) *configSchema {
 	t.Helper()
 
@@ -230,14 +196,9 @@ func (s *configSchema) walkStruct(typ reflect.Type, val reflect.Value, prefix, e
 			fieldVal = val.Field(index)
 		}
 
-		// A collection that ships empty is exempt from needing an explicit
-		// default for the same reason it is exempt from needing an example
-		// line, because nil and empty are the same collection to every reader of
-		// it, so there is no forgotten-versus-deliberate to tell apart. That is
-		// also the rule's limit. A collection meant to ship non-empty, whose
-		// default was forgotten, reads as empty and gets forgiven. A scalar
-		// gets no such pass, and that is the point. A grid.row_labels defaulting
-		// to "" by omission is exactly what this must not forgive.
+		// An empty collection needs no explicit default (nil and empty read the
+		// same). A forgotten non-empty default slips through. Scalars get no
+		// pass, so a grid.row_labels left "" is caught.
 		fieldExemption := exemption
 		if fieldExemption == "" && isEmptyCollection(field.Type, fieldVal) {
 			fieldExemption = exemptEmptyCollection
@@ -251,9 +212,9 @@ func (s *configSchema) walkStruct(typ reflect.Type, val reflect.Value, prefix, e
 		})
 
 		if freeForm {
-			// The struct decoder never sees these, because internal/config/loader/
-			// load.go reads them off the raw map, because their keys are the
-			// key combinations the user invents. Nothing below is a schema path.
+			// internal/config/loader/load.go reads these off the raw map, since
+			// their keys are user key combinations. Nothing below is a schema
+			// path.
 			continue
 		}
 
@@ -298,12 +259,12 @@ func (s *configSchema) walkCollection(
 	s.record(path, exemption)
 
 	if typ.Kind() == reflect.Map {
-		// Map keys are the user's, not the schema's.
+		// Map keys come from the user.
 		return
 	}
 
 	// A repeated table ([[app_configs]], [[layers]]) still has a declared
-	// shape, and the walk reaches its fields.
+	// shape, so the walk goes into its fields.
 	elem := typ.Elem()
 	for elem.Kind() == reflect.Pointer {
 		elem = elem.Elem()
@@ -333,10 +294,9 @@ func joinPath(prefix, name string) string {
 	return prefix + "." + name
 }
 
-// tomlFieldName returns the name a field is written under and whether its
-// contents are free-form. A toml:"-" field is still written in a config file,
-// and the hotkey tables are the reason the tag is there. So its name comes from
-// the json tag, and everything below it is the user's vocabulary.
+// tomlFieldName returns a field's written name and whether its contents are
+// free form. A toml:"-" field (the hotkey tables) is still written, so its
+// name comes from the json tag and its contents are user keys.
 func tomlFieldName(t *testing.T, owner reflect.Type, field reflect.StructField) (string, bool) {
 	t.Helper()
 
@@ -370,16 +330,10 @@ func defaultExampleKeyPaths(t *testing.T) map[string]bool {
 	return exampleKeyPaths(t, filepath.Join(findRepoRoot(t), "configs", defaultExample))
 }
 
-// exampleKeyPaths reads the option paths an example file writes, counting
-// commented-out lines. Some options have no default, and an uncommented empty
-// value would assert one that does not exist, so the example documents their
-// shape with the line commented out.
-//
-// Live and commented lines carry their own table cursor. A commented block
-// names its own table, as the macro example does, and letting that header
-// retarget the live keys below it would file a real option under a table it is
-// not in, which fails open. The option reads as absent, or worse, a phantom
-// path marks a genuinely missing one present.
+// exampleKeyPaths reads the option paths an example file writes, commented
+// lines included (options with no default are shown commented). Live and
+// commented lines track tables separately, so a commented header can't move
+// live keys under the wrong table.
 func exampleKeyPaths(t *testing.T, path string) map[string]bool {
 	t.Helper()
 
@@ -440,9 +394,8 @@ func tableHeader(line string) (string, bool) {
 }
 
 // isEmptyCollection reports whether a default value is a slice or map that
-// ships empty. A StringOrStringArray is excluded, because it is a slice in Go and one
-// value in TOML, so an empty one is an option with no default rather than a
-// collection with an empty one.
+// ships empty. StringOrStringArray is excluded, since empty there means no
+// default.
 func isEmptyCollection(typ reflect.Type, val reflect.Value) bool {
 	if typ == stringOrArrayType {
 		return false

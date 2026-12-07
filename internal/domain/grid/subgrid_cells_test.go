@@ -8,9 +8,6 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/grid"
 )
 
-// TestSubgridCells pins the rectangles a subgrid divides a cell into. The
-// numbers here are worked by hand rather than recomputed from the formula, so
-// that a change to the formula has to disagree with them.
 func TestSubgridCells(t *testing.T) {
 	testCases := []struct {
 		name   string
@@ -35,9 +32,8 @@ func TestSubgridCells(t *testing.T) {
 			},
 		},
 		{
-			// 10 wide over 3 columns rounds each break to the nearest pixel.
-			// 10/3 = 3.33 rounds to 3 and 20/3 = 6.67 rounds to 7, so the odd
-			// pixel lands in the middle column rather than at one end.
+			// 10 wide over 3 columns rounds each break. 10/3 = 3.33 gives 3 and 20/3 =
+			// 6.67 gives 7. The extra pixel goes to the middle column.
 			name:   "a cell that does not divide evenly rounds each break",
 			bounds: image.Rect(0, 0, 10, 8),
 			dims:   domain.SubgridDimensions(),
@@ -54,7 +50,7 @@ func TestSubgridCells(t *testing.T) {
 			},
 		},
 		{
-			// The same 10x8 cell, moved to where a grid cell actually sits.
+			// The same 10x8 cell, moved to where a grid cell sits.
 			name:   "a cell away from the origin divides where it is",
 			bounds: image.Rect(100, 50, 110, 58),
 			dims:   domain.SubgridDimensions(),
@@ -71,8 +67,8 @@ func TestSubgridCells(t *testing.T) {
 			},
 		},
 		{
-			// Not the shipped subgrid. The manager carries its own row and
-			// column count, so the shape has to come from the caller.
+			// Not the shipped subgrid. The manager keeps its own counts and passes
+			// them in.
 			name:   "a subgrid that is not square divides by its own counts",
 			bounds: image.Rect(0, 0, 9, 5),
 			dims:   domain.GridDimensions{Rows: 2, Cols: 4},
@@ -128,12 +124,7 @@ func TestSubgridCells(t *testing.T) {
 	}
 }
 
-// TestSubgridCells_CoversTheCellExactly is the property the worked examples
-// above are instances of, checked across the widths a rounded division has
-// anything to say about. A subgrid that stopped short of its parent's far edge
-// would leave a strip of the cell no key reaches, and one that overshot would
-// draw over the cell next door.
-func TestSubgridCells_CoversTheCellExactly(t *testing.T) {
+func TestSubgridCells_CoversCell(t *testing.T) {
 	const origin = 37
 
 	for size := 1; size <= 64; size++ {
@@ -171,19 +162,8 @@ func TestSubgridCells_CoversTheCellExactly(t *testing.T) {
 	}
 }
 
-// TestManager_SubgridSelectionLandsInsideTheCellItDrew is the reason
-// SubgridCells exists. The rectangles an overlay draws and the point a keypress
-// moves the cursor to are the same arithmetic, so the cursor has to land in the
-// cell the key was written on. Four copies of that arithmetic used to agree by
-// coincidence.
-//
-// The shipped subgrid is 3x3, so a manager that had its two counts the wrong
-// way round would divide the cell into exactly the same nine rectangles. The
-// non-square row is the only shape that can tell a row count from a column
-// count. Without it the mistake would surface only for whoever configured a
-// subgrid that was not square, and would look like a rendering bug rather than
-// a swapped pair.
-func TestManager_SubgridSelectionLandsInsideTheCellItDrew(t *testing.T) {
+// Only the non-square case catches swapped row and column counts.
+func TestManager_SubgridInsideCell(t *testing.T) {
 	const shippedKeys = "asdfghjkl"
 
 	testCases := []struct {

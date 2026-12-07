@@ -5,22 +5,18 @@ import (
 	"testing"
 )
 
-// regionsFromWords is the seam between an OCR engine and the rest of the
-// hint pipeline. Everything that can be wrong about a recognized word without
-// the engine being wrong lives here: which coordinate space the box is in, what
-// the confidence scale is, and which findings are not worth a hint.
+// regionsFromWords maps OCR words into screen regions: coordinate space,
+// confidence scale, and which findings get a hint.
 
-// The text these cases pretend an engine read. Nothing depends on the words.
-// They are literals in one place so the cases differ only where they mean to.
+// Placeholder words. Nothing depends on the text.
 const (
 	labelSave   = "Save"
 	labelSubmit = "Submit"
 )
 
-func TestRegionsFromWords_TranslatesIntoTheRequestedRegion(t *testing.T) {
-	// The engine reads a capture of a window at (400, 300) and reports a word
-	// 10 pixels in. The hint has to land at (410, 320) on the screen, not at
-	// (10, 20) in the top-left corner of the display.
+func TestRegionsFromWords_Translates(t *testing.T) {
+	// A word 10 pixels into a capture of a window at (400, 300) maps to
+	// (410, 320) on screen.
 	words := []recognizedWord{
 		{Text: labelSave, Bounds: image.Rect(10, 20, 60, 40), Confidence: 0.9},
 	}
@@ -54,12 +50,9 @@ func TestRegionsFromWords_TranslatesIntoTheRequestedRegion(t *testing.T) {
 	}
 }
 
-// TestRegionsFromWords_UndoesTheOutputScale covers the HiDPI case the capture
-// backend documents. A compositor answers a region request in physical pixels,
-// so on a 2x output the frame comes back twice the size that was asked for.
-// Dividing the box by that ratio is the difference between hints landing on
-// their text and landing a quarter of the way up the window.
-func TestRegionsFromWords_UndoesTheOutputScale(t *testing.T) {
+// TestRegionsFromWords_OutputScale uses a 2x output, where the
+// compositor returns physical pixels.
+func TestRegionsFromWords_OutputScale(t *testing.T) {
 	words := []recognizedWord{
 		{Text: "OK", Bounds: image.Rect(100, 200, 300, 260), Confidence: 0.8},
 	}
@@ -77,7 +70,7 @@ func TestRegionsFromWords_UndoesTheOutputScale(t *testing.T) {
 	}
 }
 
-func TestRegionsFromWords_DropsFindingsNotWorthAHint(t *testing.T) {
+func TestRegionsFromWords_DropsUnusable(t *testing.T) {
 	tests := []struct {
 		name string
 		word recognizedWord
@@ -112,10 +105,7 @@ func TestRegionsFromWords_DropsFindingsNotWorthAHint(t *testing.T) {
 	}
 }
 
-// TestRegionsFromWords_KeepsAWordExactlyAtTheConfidenceFloor pins the boundary
-// as inclusive, so a user who writes their observed minimum keeps the word they
-// wrote it for.
-func TestRegionsFromWords_KeepsAWordExactlyAtTheConfidenceFloor(t *testing.T) {
+func TestRegionsFromWords_ConfidenceFloor(t *testing.T) {
 	words := []recognizedWord{
 		{Text: labelSave, Bounds: image.Rect(0, 0, 40, 10), Confidence: 0.5},
 	}
@@ -126,11 +116,7 @@ func TestRegionsFromWords_KeepsAWordExactlyAtTheConfidenceFloor(t *testing.T) {
 	}
 }
 
-// TestRegionsFromWords_RefusesAnUnmappableRegion is the safety case. With no
-// region to translate into there is no correct answer, and returning boxes in
-// image-local coordinates would put hints on the wrong part of the screen
-// rather than nowhere.
-func TestRegionsFromWords_RefusesAnUnmappableRegion(t *testing.T) {
+func TestRegionsFromWords_Unmappable(t *testing.T) {
 	words := []recognizedWord{
 		{Text: labelSave, Bounds: image.Rect(0, 0, 40, 10), Confidence: 0.9},
 	}
@@ -156,10 +142,7 @@ func TestRegionsFromWords_RefusesAnUnmappableRegion(t *testing.T) {
 	}
 }
 
-// TestRegionsFromWords_ClipsToTheRequestedRegion keeps a rounding error at the
-// far edge of a scaled capture from producing a hint one pixel outside the
-// window that was asked about.
-func TestRegionsFromWords_ClipsToTheRequestedRegion(t *testing.T) {
+func TestRegionsFromWords_Clips(t *testing.T) {
 	words := []recognizedWord{
 		{Text: "Edge", Bounds: image.Rect(90, 90, 130, 130), Confidence: 0.9},
 	}
@@ -175,12 +158,10 @@ func TestRegionsFromWords_ClipsToTheRequestedRegion(t *testing.T) {
 	}
 }
 
-// elementsFromRegions is the last shared step before the hint pipeline sees a
-// vision result, and it is shared because both backends reach it the same way.
-// A classified region becomes an element whose role is native, whose title is
-// the recognized text, and whose ID is stable for the same box.
+// elementsFromRegions turns a classified region into an element with a native
+// role, the recognized text as title, and an ID stable for the same box.
 
-func TestElementsFromRegions_CarriesTheClassificationOntoTheElement(t *testing.T) {
+func TestElementsFromRegions_Classification(t *testing.T) {
 	classifier := &regionClassifier{roles: atspiClassifierRoles}
 
 	regions := []DetectedRegion{
@@ -209,7 +190,7 @@ func TestElementsFromRegions_CarriesTheClassificationOntoTheElement(t *testing.T
 	}
 }
 
-func TestElementsFromRegions_SkipsDegenerateRegions(t *testing.T) {
+func TestElementsFromRegions_Degenerate(t *testing.T) {
 	classifier := &regionClassifier{roles: axClassifierRoles}
 
 	regions := []DetectedRegion{
@@ -227,9 +208,7 @@ func TestElementsFromRegions_SkipsDegenerateRegions(t *testing.T) {
 	}
 }
 
-// TestElementsFromRegions_GivesTheSameBoxTheSameID keeps hint identity stable
-// across a refresh that finds the same control again.
-func TestElementsFromRegions_GivesTheSameBoxTheSameID(t *testing.T) {
+func TestElementsFromRegions_StableID(t *testing.T) {
 	classifier := &regionClassifier{roles: axClassifierRoles}
 	region := DetectedRegion{
 		Bounds: image.Rect(10, 20, 130, 50),

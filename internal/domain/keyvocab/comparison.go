@@ -10,8 +10,7 @@ import (
 )
 
 // What NormalizeKeyForComparison returns for the control characters a tap
-// delivers in place of a key name. This is not the list of named keys. Every
-// other named key compares in its lowercase form.
+// sends for these keys. Other named keys compare in lowercase.
 const (
 	KeyNameEscape = "escape"
 	KeyNameReturn = "return"
@@ -31,27 +30,21 @@ const (
 const minimumModifierParts = 2
 
 // NormalizeKeyForComparison puts escape sequences and key names into one form,
-// so "\x1b" and "escape" are the same key and "q" matches "Q".
-//
-// On macOS "backspace" and "delete" are both the DEL key (\x7f). Named keys,
-// such as arrows, function keys and nav keys, become their lowercase form.
-// Also normalizes fullwidth CJK characters to their halfwidth ASCII equivalents.
-// Primary resolves to the modifier action.UsePrimaryModifier published.
+// so "\x1b" and "escape" match and "q" matches "Q". Fullwidth CJK characters
+// become halfwidth ASCII. Primary resolves to the modifier
+// action.UsePrimaryModifier published.
 func NormalizeKeyForComparison(key string) string {
 	return NormalizeKeyWithPrimary(key, publishedPrimaryToken())
 }
 
 // NormalizeKeyWithPrimary is NormalizeKeyForComparison with Primary resolved
-// to primary, a comparison token such as "cmd", rather than the published
-// modifier. Config uses it to compare the keys of a configuration it is still
-// loading or validating.
+// to the given token, such as "cmd". Config uses it while a config is still
+// loading.
 func NormalizeKeyWithPrimary(key, primary string) string {
-	// Normalize fullwidth CJK characters first, before lowercasing and canonical matching.
-	// So a fullwidth space (U+3000) becomes " " becomes "space" in one pass.
+	// Fullwidth first, so U+3000 becomes " " and then "space".
 	key = normalizeFullwidthChars(key)
 	key = strings.ToLower(key)
 
-	// Handle the control characters a tap delivers instead of a key name.
 	switch key {
 	case "\x1b":
 		return KeyNameEscape
@@ -62,28 +55,21 @@ func NormalizeKeyWithPrimary(key, primary string) string {
 	case " ":
 		return KeyNameSpace
 	case "\x08", "\x7f":
-		// On macOS the Delete key (above Return) sends \x7f. \x08 is the ASCII
-		// BS control character. Both match "delete".
+		// macOS Delete (above Return) sends \x7f. \x08 is ASCII BS.
 		return KeyNameDelete
 	}
 
-	// Resolve a key-name alias to the key it means, bare ("enter") or at the end
-	// of a combo ("shift+enter"). The event tap always produces the canonical
-	// form, so a binding written with an alias has to reach the same string.
+	// The tap emits canonical names, so an alias binding must resolve too.
 	key = normalizeKeyAliases(key)
 
-	// Normalize modifier aliases like "Primary" to the platform-native token
-	// so shared config can map to Cmd on macOS and Ctrl elsewhere.
 	key = normalizeModifierAliasesInCombo(key, primary)
 
-	// All other keys (named keys, plain characters, modifier combos) are already
-	// lowercased by strings.ToLower above and pass through as-is.
 	return key
 }
 
-// HasPassthroughModifier reports whether the key contains a modifier that can
-// be allowed through to macOS while a mode is active. Shift-only combos are
-// excluded because they are commonly used inside modes.
+// HasPassthroughModifier reports whether the key has a modifier that may pass
+// through to the OS while a mode is active. Shift alone doesn't count, since
+// modes use it.
 func HasPassthroughModifier(key string) bool {
 	parts := strings.Split(NormalizeKeyForComparison(key), "+")
 	if len(parts) < minimumModifierParts {
@@ -102,9 +88,8 @@ func HasPassthroughModifier(key string) bool {
 }
 
 // ComparisonModifier resolves a modifier spelling to its comparison token,
-// with "primary" resolving to primary. Unlike CanonicalModifier, it knows the
-// sided spellings ("leftcmd", "rightoption"), and it returns a token that is
-// not a modifier trimmed and lowercased instead of "".
+// with "primary" resolving to primary. Unlike CanonicalModifier it knows sided
+// spellings ("leftcmd") and returns a non-modifier trimmed and lowercased.
 func ComparisonModifier(token, primary string) string {
 	switch strings.TrimSpace(strings.ToLower(token)) {
 	case "primary":
@@ -137,20 +122,11 @@ func publishedPrimaryToken() string {
 	return ModifierCtrl
 }
 
-// normalizeKeyAliases resolves a key-name alias to the key it means, in the
-// lowercase comparison form. "enter" becomes "return", "cmd+backspace" becomes
-// "cmd+delete", and "esc" becomes "escape".
+// normalizeKeyAliases resolves an alias in the base key (after the last "+")
+// to lowercase comparison form, so "cmd+backspace" becomes "cmd+delete".
 //
-// Only the base key is a candidate, which is the segment after the last "+",
-// or the whole string when there is none. A modifier name is never an alias, and
-// splitting on the last "+" keeps a canonical form from being mangled into one
-// that shares its prefix ("escape" vs "esc").
-//
-// This is a deliberate near-miss of NormalizeKey (ADR 0007). Both resolve the
-// same aliases from the same declaration, but they canonicalize to different
-// forms. NormalizeKey produces the display spelling a tap emits, and this
-// produces the lowercase form a keystroke is matched in. Calling NormalizeKey
-// and lowercasing would also trim the key, which comparison must not do.
+// A deliberate near miss of NormalizeKey (ADR 0007). That one gives display
+// form and trims, and comparison must not trim.
 func normalizeKeyAliases(key string) string {
 	idx := strings.LastIndex(key, "+")
 	prefix, base := key[:idx+1], key[idx+1:]
@@ -163,9 +139,8 @@ func normalizeKeyAliases(key string) string {
 }
 
 // normalizeModifierAliasesInCombo resolves each modifier to its platform token
-// and sorts the modifiers. Each tap spells modifiers in its own order, so the
-// sort makes "Primary+Shift+C" from config match "Shift+Ctrl+c" from the Linux
-// tap. A combo with a segment that is not a modifier ("ctrl++") keeps its order.
+// and sorts them, since taps differ in modifier order. A combo with a
+// non-modifier segment ("ctrl++") keeps its order.
 func normalizeModifierAliasesInCombo(key, primary string) string {
 	parts := strings.Split(key, "+")
 	if len(parts) < minimumModifierParts {
@@ -210,8 +185,8 @@ func displayModifierTokenForOS(token, goos string) string {
 	}
 }
 
-// CanonicalHotkeyForPlatform rewrites shared modifier aliases like "Primary"
-// into the concrete tokens expected by the current platform backend.
+// CanonicalHotkeyForPlatform rewrites aliases like "Primary" into the tokens
+// this platform's backend expects.
 func CanonicalHotkeyForPlatform(hotkey string) string {
 	return canonicalHotkey(hotkey, publishedPrimaryToken(), runtime.GOOS)
 }
@@ -237,10 +212,8 @@ func canonicalHotkey(hotkey, primary, goos string) string {
 	return strings.Join(parts, "+")
 }
 
-// normalizeFullwidthChars converts fullwidth CJK characters (U+FF01-U+FF5E)
-// to their halfwidth ASCII equivalents (U+0021-U+007E).
-// Without it, keys misfire under CJK input methods. strings.Map only allocates
-// when a character changes.
+// normalizeFullwidthChars maps fullwidth CJK characters (U+FF01 to U+FF5E) to
+// halfwidth ASCII, so keys work under CJK input methods.
 func normalizeFullwidthChars(key string) string {
 	const (
 		fullwidthStart  = 0xFF01 // Fullwidth exclamation mark

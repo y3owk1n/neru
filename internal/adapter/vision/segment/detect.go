@@ -9,22 +9,15 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// inkStep is the smallest per-channel difference between neighboring pixels
-// that counts as an edge. Screens carry no sensor noise, so it sits far below
-// what a photograph needs: low enough for a 1px border a few shades off its
-// background, which is how flat UI draws controls.
+// inkStep is the smallest per-channel step between neighbors that counts as
+// an edge. Low enough to catch a 1px border a few shades off its background.
 const inkStep = 8
 
-// Detect returns the bounding boxes of likely hint targets in img, in logical
-// pixels relative to the frame's top-left corner. targets is what to hint, one
-// of the domain.SegmentTargets values: every word, phrases, or controls only.
-// scale is frame pixels per logical pixel. A frame at two or more pixels per
-// logical pixel is box-filtered down by the whole part of that first, and the
-// size rules scale by the rest, so they mean the same thing on every display.
-// An empty frame is refused, and a frame with nothing in it returns no
-// rectangles and no error. The context is checked between stages, so a
-// deadline set by the caller ends a slow frame early instead of after the
-// fact.
+// Detect returns likely hint target boxes in img, in logical pixels from the
+// frame's top left. targets is one of domain.SegmentTargets. scale is frame
+// pixels per logical pixel. The frame is downsampled by its whole part and
+// size rules scale by the rest. An empty frame is an error. A frame with no
+// targets returns nothing and no error. ctx is checked between stages.
 func Detect(
 	ctx context.Context,
 	img *image.RGBA,
@@ -44,8 +37,7 @@ func Detect(
 
 	frame := img
 
-	// Whole factors only, rounded down, so a 150% frame is read at full
-	// resolution rather than shrunk below its logical size.
+	// Whole factors only, so a 150% frame stays at full resolution.
 	factor := int(scale)
 	if factor > 1 {
 		frame = pixels.Downsample(img, factor)
@@ -65,10 +57,9 @@ func Detect(
 
 	comps, ink := components(mask, width, height)
 
-	// Texture raised some tile's threshold, so read the frame again through the
-	// quieter mask, keeping the plain one inside pictures so an avatar stays
-	// whole. A dense blob too big to be one target is a photo, so read it again
-	// for what is drawn on it.
+	// If texture raised a tile's threshold, relabel with the quieter mask but
+	// keep the plain one inside pictures so avatars stay whole. Photos are
+	// relabeled for what is drawn on them.
 	photos, anyPhoto := densePhotos(comps, lim)
 	quiet, raised := noiseMask(steps, width, height)
 
@@ -94,7 +85,7 @@ func Detect(
 
 	rects := classify(comps, lim)
 
-	// Nothing leaves after the deadline, however far the pass got.
+	// Return nothing once the deadline has passed.
 	err = checkDeadline(ctx)
 	if err != nil {
 		return nil, err
@@ -116,8 +107,7 @@ func checkDeadline(ctx context.Context) error {
 	}
 }
 
-// toLogical divides a frame-pixel rectangle by scale, rounding outward so a
-// target never shrinks below its ink.
+// toLogical divides rect by scale, rounding outward so it never cuts ink.
 func toLogical(rect image.Rectangle, scale float64) image.Rectangle {
 	if scale == 1 {
 		return rect

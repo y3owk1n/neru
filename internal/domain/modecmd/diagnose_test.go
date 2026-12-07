@@ -9,16 +9,11 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/modecmd"
 )
 
-// modeNameGrid is the mode's own name, which a caller modeled on the CLI's
-// traffic repeats as the first argument.
+// modeNameGrid is the mode name a CLI-style caller repeats as the first
+// argument.
 const modeNameGrid = "grid"
 
-// TestDiagnose_WarnsAboutACommandThatStillRuns pins the faults a configuration
-// is told about rather than refused for: a flag the mode has no use for, and a
-// flag written without the one it depends on. Both describe a binding that
-// works minus one flag, and refusing the load would cost the user every other
-// binding they wrote.
-func TestDiagnose_WarnsAboutACommandThatStillRuns(t *testing.T) {
+func TestDiagnose_StillRunsWarning(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -34,19 +29,16 @@ func TestDiagnose_WarnsAboutACommandThatStillRuns(t *testing.T) {
 			want: []string{msgGridRejectsSearch},
 		},
 		{
-			// The value belongs to the flag that was dropped, so it is stepped
-			// over. Left where it was, "vision" would be read as the positional
-			// action and the command would be refused for naming one no mode
-			// can perform.
+			// The dropped flag's value is skipped too. Otherwise "vision" reads as the
+			// action and the command is refused.
 			name: "value of a flag the mode does not accept",
 			mode: domain.ModeGrid,
 			args: []string{flagStrategy, "vision"},
 			want: []string{"grid does not accept --strategy"},
 		},
 		{
-			// The flag after it is not its value. Stepping over "--search"
-			// here would drop a flag in silence, which is the whole failure
-			// this package exists to remove.
+			// The next flag isn't its value. Skipping "--search" would drop a flag
+			// silently.
 			name: "a flag written where the dropped flag's value would be",
 			mode: domain.ModeGrid,
 			args: []string{flagStrategy, argSearch},
@@ -88,9 +80,7 @@ func TestDiagnose_WarnsAboutACommandThatStillRuns(t *testing.T) {
 			want: []string{"--hide-on-empty-search requires --search"},
 		},
 		{
-			// Every fault is reported, not just the first. A user fixing their
-			// configuration should see the whole of what is wrong with a
-			// binding rather than one fault per edit.
+			// Every fault is reported, so a user sees all of a binding's problems at once.
 			name: "several at once",
 			mode: domain.ModeGrid,
 			args: []string{argSearch, argZoomToDepth2, flagRepeat},
@@ -118,11 +108,7 @@ func TestDiagnose_WarnsAboutACommandThatStillRuns(t *testing.T) {
 	}
 }
 
-// TestDiagnose_RefusesACommandThatCouldNotRun pins the other side of the split.
-// A command naming a flag nothing knows, or a value no flag can carry, never
-// activated anything, so refusing the configuration takes nothing away that
-// worked.
-func TestDiagnose_RefusesACommandThatCouldNotRun(t *testing.T) {
+func TestDiagnose_Unrunnable(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -168,16 +154,14 @@ func TestDiagnose_RefusesACommandThatCouldNotRun(t *testing.T) {
 			want: "modifier values cannot be empty",
 		},
 		{
-			// The command cannot run, so there is nothing left to weigh, and
-			// the inert --repeat is not reported alongside it.
+			// The command can't run, so the inert --repeat isn't reported too.
 			name: "unusable action outweighs a warning",
 			mode: domain.ModeHints,
 			args: []string{flagRepeat, "--action=nonsense"},
 			want: "invalid action: nonsense",
 		},
 		{
-			// Parse gives the same sentence for this action, see
-			// TestValidate_PinsTheActionVocabulary.
+			// Parse gives the same sentence. See TestValidate_ActionVocabulary.
 			name: "action a mode refuses",
 			mode: domain.ModeHints,
 			args: []string{"--action=move_mouse_relative"},
@@ -194,8 +178,8 @@ func TestDiagnose_RefusesACommandThatCouldNotRun(t *testing.T) {
 				t.Fatalf("Diagnose(%v) was accepted; want a refusal", testCase.args)
 			}
 
-			// A prefix, so the action vocabulary can be pinned without
-			// repeating the whole list of action names it ends with.
+			// Prefix match, so the test doesn't repeat the action names the message ends
+			// with.
 			if got := message(err); !strings.HasPrefix(got, testCase.want) {
 				t.Errorf("message = %q, want it to start with %q", got, testCase.want)
 			}
@@ -207,10 +191,7 @@ func TestDiagnose_RefusesACommandThatCouldNotRun(t *testing.T) {
 	}
 }
 
-// TestDiagnose_AcceptsACleanCommand pins that a command with nothing wrong with
-// it produces neither, for every mode. A configuration made only of these is
-// what "valid" has to keep meaning.
-func TestDiagnose_AcceptsACleanCommand(t *testing.T) {
+func TestDiagnose_Clean(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {

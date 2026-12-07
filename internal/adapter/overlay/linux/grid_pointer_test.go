@@ -15,8 +15,8 @@ import (
 	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
 )
 
-// gridPointerAppearance is a pointer look no default could produce, so a draw
-// that reads it cannot be mistaken for a draw that fell back.
+// gridPointerAppearance is a pointer look no default produces, so a draw that
+// uses it can't be confused with a fallback.
 var gridPointerAppearance = manager.PointerAppearance{
 	FillColor:  "#123456",
 	FontFamily: "Test Sans",
@@ -24,12 +24,11 @@ var gridPointerAppearance = manager.PointerAppearance{
 	FontSize:   20,
 }
 
-// noGridPointer is what a draw that carries a pointer carries when the real
-// cursor is on the selection and there is nothing to stand in for.
+// noGridPointer is the pointer state when the real cursor is on the selection
+// and needs no stand-in.
 var noGridPointer recursivegridcomponent.VirtualPointerState
 
-// gridPointerAt is the pointer standing at point, wearing the appearance above
-// so that a draw which reads it cannot be mistaken for one that fell back.
+// gridPointerAt is the pointer at point, in gridPointerAppearance.
 func gridPointerAt(point image.Point) recursivegridcomponent.VirtualPointerState {
 	return recursivegridcomponent.VirtualPointerState{
 		Visible:   true,
@@ -41,8 +40,8 @@ func gridPointerAt(point image.Point) recursivegridcomponent.VirtualPointerState
 	}
 }
 
-// gridOnSurface draws a grid on a recording surface and forgets everything
-// that took, so what a test asserts on is what the pointer call painted.
+// gridOnSurface draws a grid on a recording surface and forgets the recording,
+// so a test sees only what the pointer call painted.
 func gridOnSurface(t *testing.T) (*Manager, *recordingSurface) {
 	t.Helper()
 
@@ -62,13 +61,9 @@ func gridOnSurface(t *testing.T) (*Manager, *recordingSurface) {
 	return overlayManager, surface
 }
 
-// TestLinuxOverlayManager_DrawGridPointer_PaintsTheConfiguredGlyphWithTheGrid
-// is the whole of what #1463 asks for. Grid mode's pointer stand-in is drawn
-// on Linux, as recursive grid's already is. It rides the grid's own repaint
-// rather than a window of its own, so the assertion is that the glyph reaches
-// the surface at all, and that it is the one the user configured, since the
-// appearance now travels with the position.
-func TestLinuxOverlayManager_DrawGridPointer_PaintsTheConfiguredGlyphWithTheGrid(t *testing.T) {
+// #1463. The grid pointer is painted in the grid's repaint, with no separate
+// window.
+func TestLinuxOverlayManager_PointerGlyph(t *testing.T) {
 	t.Parallel()
 
 	overlayManager, surface := gridOnSurface(t)
@@ -93,8 +88,7 @@ func TestLinuxOverlayManager_DrawGridPointer_PaintsTheConfiguredGlyphWithTheGrid
 			painted.fontFamily, gridPointerAppearance.FontFamily)
 	}
 
-	// The surface reports scale 1 here, so the drawn size is the configured
-	// one. A backend that scaled it would report otherwise.
+	// The surface reports scale 1, so the drawn size is the configured one.
 	if painted.fontSize != float64(gridPointerAppearance.FontSize) {
 		t.Errorf("pointer drawn at %v points, want the resolved %d",
 			painted.fontSize, gridPointerAppearance.FontSize)
@@ -105,10 +99,7 @@ func TestLinuxOverlayManager_DrawGridPointer_PaintsTheConfiguredGlyphWithTheGrid
 	}
 }
 
-// The pointer is screen-local like the cells it sits among, so it belongs on
-// the monitor the grid was placed on. Getting this wrong puts the pointer on
-// the primary display while the grid is on the second one.
-func TestLinuxOverlayManager_DrawGridPointer_PlacesThePointerOnTheActiveScreen(t *testing.T) {
+func TestLinuxOverlayManager_PointerScreen(t *testing.T) {
 	t.Parallel()
 
 	overlayManager, surface := gridOnSurface(t)
@@ -131,10 +122,7 @@ func TestLinuxOverlayManager_DrawGridPointer_PlacesThePointerOnTheActiveScreen(t
 	}
 }
 
-// Teardown: hiding takes the glyph off the surface and leaves the grid on it.
-// Grid mode's exit hides the pointer before the frame is cleared, so a repaint
-// that still carried the pointer would leave it on screen over the next mode.
-func TestLinuxOverlayManager_HideGridPointer_RepaintsTheGridWithoutIt(t *testing.T) {
+func TestLinuxOverlayManager_HideRepaint(t *testing.T) {
 	t.Parallel()
 
 	overlayManager, surface := gridOnSurface(t)
@@ -157,10 +145,8 @@ func TestLinuxOverlayManager_HideGridPointer_RepaintsTheGridWithoutIt(t *testing
 	}
 }
 
-// Narrowing is the per-keystroke path and it must keep drawing the pointer.
-// The mode sets it once when a cell is chosen and then only repaints, so a
-// redraw that forgot it would blink the pointer out on the next key.
-func TestLinuxOverlayManager_UpdateGridMatches_KeepsThePointerOnTheSurface(t *testing.T) {
+// The mode sets the pointer once per chosen cell, so narrowing must keep it.
+func TestLinuxOverlayManager_MatchesPointer(t *testing.T) {
 	t.Parallel()
 
 	overlayManager, surface := gridOnSurface(t)
@@ -179,16 +165,9 @@ func TestLinuxOverlayManager_UpdateGridMatches_KeepsThePointerOnTheSurface(t *te
 	}
 }
 
-// A subgrid replaces the cells on the same surface and the pointer stands on
-// the cell it was opened inside, so the two are one keystroke's worth of
-// change, and #1492 is that this surface must be repainted once for it.
-//
-// The pointer starts somewhere else and the open moves it, which is what makes
-// the flush count an assertion rather than an accident. A backend that ignored
-// the pointer it was handed would need a second repaint to catch up, and one
-// that took it would paint the glyph at its new place in the frame it was
-// already painting.
-func TestLinuxOverlayManager_ShowSubgrid_PaintsThePointerItCarriesInOneRepaint(t *testing.T) {
+// #1492 wants one repaint for the subgrid and its pointer. The pointer starts
+// elsewhere, so the open has to move it.
+func TestLinuxOverlayManager_SubgridPointer(t *testing.T) {
 	t.Parallel()
 
 	overlayManager, surface := gridOnSurface(t)
@@ -222,10 +201,7 @@ func TestLinuxOverlayManager_ShowSubgrid_PaintsThePointerItCarriesInOneRepaint(t
 	}
 }
 
-// The other half of the same call is that a session whose real cursor follows the
-// selection has no pointer to stand in for it, and the open says so rather than
-// leaving whatever the surface last held.
-func TestLinuxOverlayManager_ShowSubgrid_TakesThePointerOffWhenItCarriesNone(t *testing.T) {
+func TestLinuxOverlayManager_SubgridNoPointer(t *testing.T) {
 	t.Parallel()
 
 	overlayManager, surface := gridOnSurface(t)
@@ -246,11 +222,9 @@ func TestLinuxOverlayManager_ShowSubgrid_TakesThePointerOffWhenItCarriesNone(t *
 	}
 }
 
-// Moving the pointer while a subgrid is open repaints the subgrid, and the
-// order it does that in decides which Wayland buffer the clear lands in.
-// beginFrame is what selects the writable one, so clearing before it wipes the
-// buffer already on screen and shows the stale one next.
-func TestLinuxOverlayManager_DrawGridPointer_BeginsTheFrameBeforeClearingIt(t *testing.T) {
+// beginFrame picks the writable Wayland buffer. A clear before it wipes the
+// buffer on screen.
+func TestLinuxOverlayManager_PointerBegin(t *testing.T) {
 	t.Parallel()
 
 	overlayManager, surface := gridOnSurface(t)
@@ -271,10 +245,7 @@ func TestLinuxOverlayManager_DrawGridPointer_BeginsTheFrameBeforeClearingIt(t *t
 	}
 }
 
-// Recursive grid keeps carrying its pointer inside the frame it hands over, so
-// naming that surface here must not start a second, competing repaint of a
-// grid that mode never drew.
-func TestLinuxOverlayManager_DrawGridPointer_LeavesTheRecursiveGridSurfaceAlone(t *testing.T) {
+func TestLinuxOverlayManager_PointerRecursive(t *testing.T) {
 	t.Parallel()
 
 	overlayManager, surface := gridOnSurface(t)
@@ -291,16 +262,9 @@ func TestLinuxOverlayManager_DrawGridPointer_LeavesTheRecursiveGridSurfaceAlone(
 	}
 }
 
-// The teardown order the overlay's leaving half runs (#1492) is to clear the
-// surface, then hide the pointer. The hide has to be free, because it lands on
-// a surface that has just been cleared and is one call from being hidden. A
-// repaint there would paint the grid, or an open subgrid, back onto it.
-//
-// What makes it free is the clear having already forgotten the pointer, so the
-// equality guard in SetGridPointer has nothing to do. Asserting the flush count
-// rather than the absence of the glyph is the point. A repaint that painted no
-// pointer would still have repainted.
-func TestLinuxOverlayManager_HideGridPointer_PaintsNothingAfterAClear(t *testing.T) {
+// Teardown clears the surface, then hides the pointer (#1492). The flush count
+// matters because a repaint without the glyph still counts.
+func TestLinuxOverlayManager_HideAfterClear(t *testing.T) {
 	t.Parallel()
 
 	overlayManager, surface := gridOnSurface(t)
@@ -326,10 +290,7 @@ func TestLinuxOverlayManager_HideGridPointer_PaintsNothingAfterAClear(t *testing
 	}
 }
 
-// Clearing the surface takes the grid and its pointer with it, so the record
-// of what is on screen goes too. A stale one would put the pointer back on the
-// first repaint of the next session.
-func TestLinuxOverlayManager_Clear_ForgetsThePointerItWasDrawing(t *testing.T) {
+func TestLinuxOverlayManager_ClearPointer(t *testing.T) {
 	t.Parallel()
 
 	overlayManager, surface := gridOnSurface(t)

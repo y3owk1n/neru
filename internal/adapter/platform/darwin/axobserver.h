@@ -21,37 +21,27 @@
 
 #pragma mark - Watch / unwatch
 
-// Watch the application that has focus now. It starts the run-loop thread if
-// needed, creates an AXObserver for its pid, registers the fixed notification
-// set (defined in axobserver_darwin.m) on the application element, and makes it
-// the watched process, tearing down whatever was watched before. Watching the
-// pid already watched is a no-op. When the focused application cannot be
-// resolved, or is this process, the current watch stays.
+// Watch the focused app, replacing the previous watch. Registers the
+// notification set from axobserver_darwin.m. No-op for the pid already
+// watched. Keeps the current watch if the focused app can't be resolved or is
+// Neru.
 //
-// It returns at once. The work runs on a serial control queue, after any watch
-// or unwatch queued before it, because every step makes an accessibility call
-// to the watched application and a caller may hold a lock that key handling
-// waits on.
+// Returns at once. Work runs in order on a serial queue, since AX calls can
+// hang and the caller may hold a lock key handling needs.
 //
-// messagingTimeout (seconds, ignored when <= 0) bounds the synchronous AX calls
-// this observer makes to the target app, so a wedged app cannot hang the
-// observer thread indefinitely. It is set on this app's element only, never
-// process-wide, so unrelated accessibility work keeps the default timeout.
+// messagingTimeout (seconds, ignored when <= 0) bounds AX calls to this app
+// only, so a wedged app can't hang the observer thread.
 void NeruObserverWatchFocusedAsync(float messagingTimeout);
 
-// Stop watching. It tears down the watched observer, if any, and stops the
-// run-loop thread. It returns at once and runs on the control queue like a
-// watch, so a notification already on its way can still arrive after it
-// returns.
+// Stop watching and stop the run-loop thread. Returns at once and runs on the
+// control queue, so a notification in flight can still arrive.
 void NeruObserverUnwatchAsync(void);
 
-// Watch pid as NeruObserverWatchFocusedAsync does, and wait for the result.
-// Returns non-zero on success. On failure nothing is watched afterward and the
-// thread is stopped, so a later watch retries from a clean state.
+// Watch pid and wait. Returns non-zero on success. On failure nothing is
+// watched and the thread stops, so a retry starts clean.
 int NeruObserverWatch(int pid, float messagingTimeout);
 
-// Stop watching as NeruObserverUnwatchAsync does, and wait for it. Safe to call
-// when nothing is watched.
+// Stop watching and wait. Safe when nothing is watched.
 void NeruObserverUnwatch(void);
 
 #pragma mark - Test hooks
@@ -59,12 +49,10 @@ void NeruObserverUnwatch(void);
 // Report whether the observer run-loop thread is running.
 int NeruObserverThreadRunning(void);
 
-// Live count of created-minus-released AXObserver refs. It is zero at idle,
-// and a non-zero idle value is a leak.
+// Created minus released AXObserver refs. Non-zero at idle is a leak.
 long NeruObserverLiveObserverCount(void);
 
-// Live count of created-minus-released application AXUIElement refs. It is
-// zero at idle, and a non-zero idle value is a leak.
+// Created minus released app AXUIElement refs. Non-zero at idle is a leak.
 long NeruObserverLiveAppElementCount(void);
 
 #endif /* AXOBSERVER_H */

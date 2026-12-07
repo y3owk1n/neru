@@ -2,20 +2,14 @@ package ports
 
 // SystrayMenuItem is one entry in the tray menu.
 //
-// Items are created through SystrayPort.AddMenuItem or a parent's
-// AddSubMenuItem, and stay valid for the life of the tray. Every method is safe
-// to call from any goroutine. Implementations serialize onto whatever thread
-// their platform requires (the macOS main run loop, the Win32 message pump, the
+// Items come from SystrayPort.AddMenuItem or a parent's AddSubMenuItem and
+// live as long as the tray. Methods are goroutine-safe. Implementations hop to
+// the thread their platform needs (macOS main run loop, Win32 message pump,
 // D-Bus connection goroutine).
 type SystrayMenuItem interface {
-	// Clicked returns the channel that receives once each time the user
-	// selects this item.
-	//
-	// The channel is buffered by one and never closed, so a menu handler can
-	// select over many items without draining. Sends are dropped when the
-	// buffer is full, which means a click that arrives while the previous one
-	// is still unhandled is discarded rather than queued. That is correct for a
-	// menu, where a double activation should not run the action twice.
+	// Clicked returns a channel that receives once per selection. Buffered by
+	// one and never closed. A click while the last is unhandled is dropped, so
+	// a double activation runs the action once.
 	Clicked() <-chan struct{}
 
 	// SetTitle replaces the item's label.
@@ -41,10 +35,9 @@ type SystrayMenuItem interface {
 	AddSeparator()
 }
 
-// SystrayPort is the tray icon and its menu, the mechanism only. The menu's
-// contents are policy in internal/app/components/systray. The run loop is not
-// part of the contract. It owns the main thread on macOS and Windows, so
-// starting and stopping it belongs to the daemon host in cmd/neru.
+// SystrayPort is the tray icon and menu mechanism. Menu contents live in
+// internal/app/components/systray. The run loop needs the main thread on macOS
+// and Windows, so the daemon host in cmd/neru starts and stops it.
 type SystrayPort interface {
 	// SetTitle sets the text shown next to the tray icon. Platforms with no
 	// title area ignore it.
@@ -52,10 +45,9 @@ type SystrayPort interface {
 
 	// SetIcon sets the tray icon from encoded image bytes.
 	//
-	// template asks the platform to treat the image as a monochrome template
-	// that follows the system appearance, a macOS concept. Platforms without
-	// it ignore the flag, which is why Linux and Windows ship a colored asset
-	// instead, because a white-on-transparent template glyph is invisible there.
+	// template marks the image as a macOS monochrome template that follows
+	// the system appearance. Other platforms ignore it, so Linux and Windows
+	// ship a colored asset (a white template glyph is invisible there).
 	SetIcon(icon []byte, template bool)
 
 	// AddMenuItem appends a top-level item and returns it.

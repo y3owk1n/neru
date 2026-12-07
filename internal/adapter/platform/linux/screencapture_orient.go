@@ -4,8 +4,8 @@ package linux
 
 import "image"
 
-// wl_output.transform values: a quarter turn count in the low two bits, and a
-// horizontal flip applied before the turn in the third.
+// wl_output.transform bits. The low two count quarter turns, the third is a
+// horizontal flip applied before the turn.
 const (
 	outputTransformTurns   = 3
 	outputTransformFlipped = 4
@@ -15,10 +15,8 @@ const (
 	threeQuarterTurns = 3
 )
 
-// orientToOutput returns a wlr-screencopy frame the way it appears on screen.
-// The compositor hands the frame over in the output's buffer orientation, so on
-// an output with a wl_output.transform the image is turned or mirrored relative
-// to what the user sees. A normal output's frame comes back unchanged.
+// orientToOutput rotates or mirrors a wlr-screencopy frame from buffer
+// orientation to how it looks on screen. Untransformed frames return as is.
 func orientToOutput(img *image.RGBA, transform int) *image.RGBA {
 	turns := transform & outputTransformTurns
 	flipped := transform&outputTransformFlipped != 0

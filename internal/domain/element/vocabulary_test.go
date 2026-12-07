@@ -17,12 +17,12 @@ const (
 	// testRoleButton is the semantic role most cases resolve.
 	testRoleButton = "button"
 
-	// testATSPIPushButton is the AT-SPI role name for role id 43 on
-	// at-spi2-core releases predating the ATSPI_ROLE_BUTTON rename.
+	// testATSPIPushButton is the AT-SPI name for role 43 on at-spi2-core releases
+	// before the ATSPI_ROLE_BUTTON rename.
 	testATSPIPushButton = "push button"
 
-	// testATSPIToggleButton is the AT-SPI role older toolkits report for a
-	// switch, and one of the roles the button semantic role covers.
+	// testATSPIToggleButton is what older toolkits report for a switch. It maps
+	// to the button role.
 	testATSPIToggleButton = "toggle button"
 
 	// Entries reused across the resolution cases.
@@ -31,9 +31,7 @@ const (
 	testTypoRole      = "buton"
 )
 
-// TestRoleVocabulary_SemanticNamesAreUnique guards the closed vocabulary. A
-// duplicate semantic name would make one of the two mappings unreachable.
-func TestRoleVocabulary_SemanticNamesAreUnique(t *testing.T) {
+func TestRoleVocabulary_UniqueNames(t *testing.T) {
 	t.Parallel()
 
 	seen := make(map[element.SemanticRole]struct{}, len(element.RoleVocabulary))
@@ -47,13 +45,10 @@ func TestRoleVocabulary_SemanticNamesAreUnique(t *testing.T) {
 	}
 }
 
-// TestRoleVocabulary_SemanticNamesDoNotCollideWithDifferentNativeMeanings is
-// the guard that keeps the vocabulary readable. A semantic name that is also a
-// native role name is fine when both mean the same thing ("button" is both a
-// semantic role and an AT-SPI role). It is a trap when they diverge. AT-SPI
-// "text" is a text-bearing element, so a semantic role named "text" meaning a
-// text field would read as one thing and resolve as another.
-func TestRoleVocabulary_SemanticNamesDoNotCollideWithDifferentNativeMeanings(t *testing.T) {
+// TestRoleVocabulary_NoMeaningClash
+// keeps a semantic "text" from meaning a text field. AT-SPI "text" is any
+// element that holds text.
+func TestRoleVocabulary_NoMeaningClash(t *testing.T) {
 	t.Parallel()
 
 	vocabularies := []element.NativeVocabulary{
@@ -78,9 +73,7 @@ func TestRoleVocabulary_SemanticNamesDoNotCollideWithDifferentNativeMeanings(t *
 	}
 }
 
-// TestRoleVocabulary_EverySemanticRoleHasAtLeastOneNativeName catches a mapping
-// that is empty on every platform, which would be dead vocabulary.
-func TestRoleVocabulary_EverySemanticRoleHasAtLeastOneNativeName(t *testing.T) {
+func TestRoleVocabulary_HasNativeName(t *testing.T) {
 	t.Parallel()
 
 	for _, mapping := range element.RoleVocabulary {
@@ -90,7 +83,7 @@ func TestRoleVocabulary_EverySemanticRoleHasAtLeastOneNativeName(t *testing.T) {
 	}
 }
 
-func TestResolveRoles_SemanticExpansionPerPlatform(t *testing.T) {
+func TestResolveRoles_PerPlatform(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -102,8 +95,8 @@ func TestResolveRoles_SemanticExpansionPerPlatform(t *testing.T) {
 		{
 			name: "linux",
 			goos: testGOOSLinux,
-			// The AT-SPI role literally named "button" is a distinct native role,
-			// not the semantic role of the same spelling.
+			// The AT-SPI role named "button" is a separate native role from the semantic
+			// one.
 			want: []string{testATSPIPushButton, testRoleButton, testATSPIToggleButton},
 		},
 		{name: "windows", goos: testGOOSWindows, want: []string{"Button", "SplitButton"}},
@@ -217,9 +210,7 @@ func TestResolveRoles_PrefixedEntries(t *testing.T) {
 	}
 }
 
-// TestResolveRoles_BareNativeNameSuggestsSemanticRole pins the migration
-// message every pre-vocabulary configuration will hit on first load.
-func TestResolveRoles_BareNativeNameSuggestsSemanticRole(t *testing.T) {
+func TestResolveRoles_BareNativeName(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -294,10 +285,10 @@ func TestResolveRoles_BareNativeNameSuggestsSemanticRole(t *testing.T) {
 	}
 }
 
-func TestResolveRoles_DeduplicatesOverlappingExpansions(t *testing.T) {
+func TestResolveRoles_Dedup(t *testing.T) {
 	t.Parallel()
 
-	// text_field, text_area and search_field all expand onto "Edit" on Windows.
+	// text_field, text_area and search_field all map to "Edit" on Windows.
 	got := element.ResolveRoles(
 		[]string{"text_field", "text_area", "search_field"},
 		testGOOSWindows,
@@ -330,7 +321,7 @@ func TestResolveRoles_SkipsEmptyEntries(t *testing.T) {
 	}
 }
 
-func TestResolveRoles_SemanticRoleWithNoPlatformEquivalentIsNotFatal(t *testing.T) {
+func TestResolveRoles_NoPlatformEquivalent(t *testing.T) {
 	t.Parallel()
 
 	got := element.ResolveRoles([]string{"disclosure"}, testGOOSLinux)
@@ -350,13 +341,9 @@ func TestResolveRoles_SemanticRoleWithNoPlatformEquivalentIsNotFatal(t *testing.
 	}
 }
 
-// TestResolveRoles_LinuxNamesMatchGetRoleNameOutput pins the AT-SPI expansions
-// against what Accessible.GetRoleName actually returns. That name is the GEnum
-// nick of the role with hyphens replaced by spaces, so it is not always the
-// name a reader would guess. ATSPI_ROLE_PUSH_BUTTON_MENU reports "push button
-// menu", never "menu button". A wrong name here matches nothing at runtime
-// while still looking plausible in the config.
-func TestResolveRoles_LinuxNamesMatchGetRoleNameOutput(t *testing.T) {
+// TestResolveRoles_LinuxNames uses what Accessible.GetRoleName returns (the
+// GEnum nick with hyphens as spaces).
+func TestResolveRoles_LinuxNames(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -401,11 +388,7 @@ func TestResolveRoles_LinuxNamesMatchGetRoleNameOutput(t *testing.T) {
 	}
 }
 
-// TestDefaultClickableRoles_ResolveOnEverySupportedPlatform is the guard for
-// the failure this vocabulary exists to prevent: a default role list that is
-// valid but resolves to nothing on some platform, so hints are silently blank
-// there. Checking only the platform the tests happen to run on would miss it.
-func TestDefaultClickableRoles_ResolveOnEverySupportedPlatform(t *testing.T) {
+func TestDefaultClickableRoles(t *testing.T) {
 	t.Parallel()
 
 	for _, goos := range []string{testGOOSDarwin, testGOOSLinux, testGOOSWindows} {
@@ -429,9 +412,8 @@ func TestDefaultClickableRoles_ResolveOnEverySupportedPlatform(t *testing.T) {
 				)
 			}
 
-			// A default that only just resolves is a smell. The shipped list
-			// covers buttons, links, text fields and list items on every
-			// platform.
+			// The shipped list must resolve buttons, links, text fields and list items
+			// on each platform.
 			for _, semantic := range []element.SemanticRole{
 				element.SemanticButton,
 				element.SemanticLink,
@@ -452,11 +434,7 @@ func TestDefaultClickableRoles_ResolveOnEverySupportedPlatform(t *testing.T) {
 	}
 }
 
-// TestResolveRoles_EntriesDescribeEachConfigEntry pins the per-entry record
-// that backs `neru roles --explain`. The rendering is only as good as these
-// fields, and a wrong Semantic/Vocabulary would mislabel entries in the output
-// without failing anything else.
-func TestResolveRoles_EntriesDescribeEachConfigEntry(t *testing.T) {
+func TestResolveRoles_Entries(t *testing.T) {
 	t.Parallel()
 
 	resolution := element.ResolveRoles(
@@ -464,7 +442,7 @@ func TestResolveRoles_EntriesDescribeEachConfigEntry(t *testing.T) {
 		testGOOSDarwin,
 	)
 
-	// The empty entry is skipped silently. The other four are recorded in order.
+	// The empty entry is skipped. The other four are recorded in order.
 	if len(resolution.Entries) != 4 {
 		t.Fatalf("Entries = %d, want 4 (empty entries skipped): %+v",
 			len(resolution.Entries), resolution.Entries)
@@ -619,10 +597,7 @@ func TestResolveRoles_EntryParsing(t *testing.T) {
 	}
 }
 
-// TestResolveRoles_SemanticNamesAreCaseSensitive documents that the semantic
-// vocabulary is matched exactly. Accepting "Button" would make the closed set
-// fuzzy and weaken typo detection.
-func TestResolveRoles_SemanticNamesAreCaseSensitive(t *testing.T) {
+func TestResolveRoles_CaseSensitive(t *testing.T) {
 	t.Parallel()
 
 	got := element.ResolveRoles([]string{"Button"}, testGOOSDarwin)
@@ -631,14 +606,9 @@ func TestResolveRoles_SemanticNamesAreCaseSensitive(t *testing.T) {
 	}
 }
 
-// TestAXSubroleNames_PinTheAppKitSubroleDeclarations pins the AX names in the
-// vocabulary that AppKit declares as subroles (NSAccessibilitySubrole
-// constants), not roles. Elements carry them in AXSubrole, so the macOS
-// matcher must compare them against the element's subrole or they match
-// nothing. The expected set comes from NSAccessibilityConstants.h, where
-// SearchField, Switch, ToolbarButton and TabButton are all Subrole constants
-// and none is declared as a role.
-func TestAXSubroleNames_PinTheAppKitSubroleDeclarations(t *testing.T) {
+// TestAXSubroleNames_AppKit follows NSAccessibilityConstants.h, where AppKit
+// declares these names as subroles.
+func TestAXSubroleNames_AppKit(t *testing.T) {
 	t.Parallel()
 
 	want := []string{"AXSearchField", "AXSwitch", "AXTabButton", "AXToolbarButton"}
@@ -655,11 +625,9 @@ func TestAXSubroleNames_PinTheAppKitSubroleDeclarations(t *testing.T) {
 	}
 }
 
-// TestAXSubroleNames_DoNotDoubleAsRoleNames guards the invariant the macOS
-// matcher relies on. It compares a configured name against both the role and
-// the subrole, which stays unambiguous only while no AX name appears in the
-// vocabulary as a role in one mapping and a subrole in another.
-func TestAXSubroleNames_DoNotDoubleAsRoleNames(t *testing.T) {
+// TestAXSubroleNames_NotRoles is needed since the macOS matcher
+// compares a name against both the role and the subrole.
+func TestAXSubroleNames_NotRoles(t *testing.T) {
 	t.Parallel()
 
 	for _, mapping := range element.RoleVocabulary {

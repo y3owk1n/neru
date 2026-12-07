@@ -163,7 +163,7 @@ func TestAdapter_StartRectangles(t *testing.T) {
 	}
 }
 
-func TestAdapter_StartRectangles_ReportsAFailedPass(t *testing.T) {
+func TestAdapter_StartRectanglesFails(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 

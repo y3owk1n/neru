@@ -10,12 +10,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain"
 )
 
-// TestSimulation_LosingAccessibilityIsAnnouncedAndHotkeysReturnWithIt pins the
-// liveness watcher's permission half. Losing Accessibility closes the open
-// mode, which macOS stops sending keys to, and shows one notification however
-// many checks see it gone. Granting it again registers the hotkeys that
-// registration refused while it was gone.
-func TestSimulation_LosingAccessibilityIsAnnouncedAndHotkeysReturnWithIt(t *testing.T) {
+func TestSimulation_AccessibilityLoss(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
 	sim.pressHotkey(gridHotkey)
@@ -31,8 +26,8 @@ func TestSimulation_LosingAccessibilityIsAnnouncedAndHotkeysReturnWithIt(t *test
 		t.Fatalf("notifications = %q after losing the permission, want exactly one", got)
 	}
 
-	// A refresh while the permission is gone registers nothing, as the hotkey
-	// tap cannot be created.
+	// While the permission is gone a refresh registers nothing, since the hotkey
+	// tap can't be created.
 	sim.app.HandleCommand(context.Background(), ipc.Command{Action: domain.CommandStop})
 	sim.app.HandleCommand(context.Background(), ipc.Command{Action: domain.CommandStart})
 
@@ -49,11 +44,7 @@ func TestSimulation_LosingAccessibilityIsAnnouncedAndHotkeysReturnWithIt(t *test
 	})
 }
 
-// TestSimulation_AQuickPermissionReturnBringsTheHotkeysBack pins the case a
-// permission check every 5 seconds cannot see. The permission goes and comes
-// back between two checks, and hotkeys registered in that gap were refused.
-// The tap's count of permission returns is what brings them back.
-func TestSimulation_AQuickPermissionReturnBringsTheHotkeysBack(t *testing.T) {
+func TestSimulation_QuickPermissionReturn(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
 	sim.accessibility.denied.Store(true)
@@ -74,12 +65,9 @@ func TestSimulation_AQuickPermissionReturnBringsTheHotkeysBack(t *testing.T) {
 	})
 }
 
-// TestSimulation_AStoppedHotkeyListenerIsRegisteredAgain covers the watcher's
-// hotkey listener check. When the backend's listener stops while hotkeys are
-// up, as the Wayland evdev listener does when its devices go away, the watcher
-// registers the hotkeys again. With a mode open the watcher waits, so recovery
-// never closes the mode.
-func TestSimulation_AStoppedHotkeyListenerIsRegisteredAgain(t *testing.T) {
+// TestSimulation_HotkeyListenerRestart stops the listener while hotkeys are
+// up, as the Wayland evdev listener does when its devices go away.
+func TestSimulation_HotkeyListenerRestart(t *testing.T) {
 	tests := []struct {
 		name         string
 		modeOpen     bool
@@ -120,16 +108,12 @@ func TestSimulation_AStoppedHotkeyListenerIsRegisteredAgain(t *testing.T) {
 	}
 }
 
-// TestSimulation_AHotkeyListenerThatStaysDownIsRetriedLessOften pins the
-// backoff. A listener that stays stopped, such as one whose last keyboard was
-// unplugged, is retried on the first two checks, and the third check skips it.
-func TestSimulation_AHotkeyListenerThatStaysDownIsRetriedLessOften(t *testing.T) {
+func TestSimulation_HotkeyListenerBackoff(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 	sim.hotkeys.setListenerDown(true)
 
-	// Each attempt registers every chord on its own goroutine and marks the
-	// hotkeys registered after the last one. A check in between would see them
-	// unregistered and reset the backoff, so wait for health to report them.
+	// Hotkeys count as registered after the last parallel chord. A check before
+	// that would reset the backoff. Wait for health to report them.
 	start := sim.hotkeys.registrationCount()
 	chords := sim.hotkeys.registered()
 	registeredAgain := fmt.Sprintf("%d registered, but the hotkey listener is not running", chords)

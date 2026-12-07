@@ -17,13 +17,13 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// x11CaptureRegion reads region back from the X11 root window. Root coordinates
-// are already Neru's shared space, so the rectangle crosses into C unchanged.
+// x11CaptureRegion reads region from the X11 root window. Root coordinates
+// are already global, so region passes to C as is.
 func x11CaptureRegion(region image.Rectangle) (*image.RGBA, error) {
 	if os.Getenv("DISPLAY") == "" {
 		return nil, derrors.New(
 			derrors.CodeNotSupported,
-			"DISPLAY is not set; X11 screen capture is unavailable",
+			"DISPLAY is not set, so X11 screen capture is unavailable",
 		)
 	}
 

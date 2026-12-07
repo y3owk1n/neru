@@ -16,8 +16,8 @@ const (
 	actionLeftClick = "left_click"
 )
 
-// populatedContext is a context that already carries every flag, so a case can
-// tell "kept" apart from "reset" for each of them.
+// populatedContext returns a context with every flag set, so a case can tell
+// kept from reset.
 func populatedContext() *hints.Context {
 	action := actionLeftClick
 	modifier := keyPartCmd
@@ -39,13 +39,7 @@ func populatedContext() *hints.Context {
 	return ctx
 }
 
-// A refresh and a fresh activation disagree about what an absent flag means,
-// and getting that backwards is invisible until a user loses a flag they set.
-// On a refresh an absent flag means "keep what is there", because a refresh
-// can be triggered by something that carries no flags at all. On a fresh
-// activation it means "back to the default", because the user just issued a
-// command without that flag.
-func TestApplyHintFlags_RefreshKeepsUnsetFlags(t *testing.T) {
+func TestApplyHintFlags_RefreshUnset(t *testing.T) {
 	ctx := populatedContext()
 
 	applyHintFlags(ctx, modecmd.Activation{}, true)
@@ -102,7 +96,7 @@ func TestApplyHintFlags_RefreshKeepsUnsetFlags(t *testing.T) {
 	}
 }
 
-func TestApplyHintFlags_RefreshWritesTheFlagsItWasGiven(t *testing.T) {
+func TestApplyHintFlags_RefreshGiven(t *testing.T) {
 	ctx := populatedContext()
 
 	action := "right_click"
@@ -133,12 +127,7 @@ func TestApplyHintFlags_RefreshWritesTheFlagsItWasGiven(t *testing.T) {
 	}
 }
 
-// TestApplyHintFlags_RefreshTellsAbsentOnExitFromEmptyOne pins the one place
-// where nil and empty are different values rather than two spellings of
-// nothing. A repeat re-activation carries no --on-exit and must keep the steps
-// the user activated the mode with. A command that gave --on-exit no steps is
-// asking for none to run.
-func TestApplyHintFlags_RefreshTellsAbsentOnExitFromEmptyOne(t *testing.T) {
+func TestApplyHintFlags_RefreshEmptyOnExit(t *testing.T) {
 	absent := populatedContext()
 
 	applyHintFlags(absent, modecmd.Activation{}, true)
@@ -159,10 +148,7 @@ func TestApplyHintFlags_RefreshTellsAbsentOnExitFromEmptyOne(t *testing.T) {
 	}
 }
 
-// TestApplyHintFlags_FreshResetsUnsetFlags is the other half of the rule. A
-// command issued without a flag must not inherit that flag from the last time
-// the mode ran.
-func TestApplyHintFlags_FreshResetsUnsetFlags(t *testing.T) {
+func TestApplyHintFlags_FreshUnset(t *testing.T) {
 	ctx := populatedContext()
 	ctx.SetRepeat(true)
 
@@ -217,7 +203,7 @@ func TestApplyHintFlags_FreshResetsUnsetFlags(t *testing.T) {
 	}
 }
 
-func TestApplyHintFlags_FreshWritesTheFlagsItWasGiven(t *testing.T) {
+func TestApplyHintFlags_FreshGiven(t *testing.T) {
 	ctx := &hints.Context{}
 
 	action := "double_click"

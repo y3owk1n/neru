@@ -45,8 +45,7 @@ Examples:
 	},
 }
 
-// validateMacroArgs rejects a call the daemon could only reject later, so a
-// typo fails here rather than after a round trip.
+// validateMacroArgs rejects bad calls before the IPC round trip.
 func validateMacroArgs(_ *cobra.Command, args []string) error {
 	if len(args) == 0 {
 		return derrors.New(

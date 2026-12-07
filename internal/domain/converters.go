@@ -12,10 +12,9 @@ const (
 	ModeNameBisect        = "bisect"
 	ModeNameMonitorSelect = "monitor_select"
 	ModeNameVim           = "vim"
-	// ModeNameCustom is the command word that enters a user-declared mode:
-	// "mode <name>". It is the word wherever a built-in mode is called by its
-	// name, so the CLI command, the IPC action and the binding step all agree.
-	// The declared name is sent beside it as the first argument.
+	// ModeNameCustom is the command word that enters a user-declared mode, as
+	// in "mode <name>". The CLI, IPC and binding steps all use it, with the
+	// declared name as the first argument.
 	ModeNameCustom = "mode"
 )
 

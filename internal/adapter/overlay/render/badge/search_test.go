@@ -7,10 +7,7 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
 )
 
-// TestSearchLabel pins the line a hint-search badge shows against the one the
-// macOS overlay draws (`drawSearchInputInRect`, overlay_darwin.m): a prompt
-// while nothing has been typed, and the query with its match count once
-// something has. A user moving between platforms reads the same badge.
+// Matches the macOS overlay (`drawSearchInputInRect`, overlay_darwin.m).
 func TestSearchLabel(t *testing.T) {
 	t.Parallel()
 
@@ -59,14 +56,11 @@ func TestSearchLabel(t *testing.T) {
 	}
 }
 
-// TestSearchBounds pins the box the label is painted in. The configured width
-// is a floor rather than the width. A query longer than the box would otherwise
-// be drawn past its own border, which is the one thing a badge that exists to
-// show text must not do to it.
+// The configured width is a minimum, so a long query stays inside the border.
 func TestSearchBounds(t *testing.T) {
 	t.Parallel()
 
-	// "/ ab  1" is 7 runes, so at font size 14 the shared estimates answer
+	// "/ ab  1" is 7 runes, so at font size 14 the shared estimates give
 	// ceil(7*14*0.7) = 69 px of text on a ceil(14*1.4) = 20 px line.
 	const label = "/ ab  1"
 
@@ -100,7 +94,7 @@ func TestSearchBounds(t *testing.T) {
 			fontSize: 14,
 			paddingX: -1,
 			paddingY: -1,
-			// AutoPadding answers max(int(14*0.6), 6) = 8 horizontally and
+			// AutoPadding gives max(int(14*0.6), 6) = 8 horizontally and
 			// max(int(14*0.35), 4) = 4 vertically.
 			want: image.Rect(0, 0, 85, 28),
 		},

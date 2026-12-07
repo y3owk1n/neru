@@ -1,27 +1,16 @@
 package app_test
 
-// Per-keystroke cost of the modes whose overlay narrows while the user types.
+// Per-keystroke cost of the modes whose overlay narrows as the user types.
+// Slower key handling is a regression (AGENTS.md, ADR 0003). These drive the
+// real app through the simulation harness, so a keystroke costs what it does
+// in production minus the native draw.
 //
-// The event tap sits on every keystroke, so key handling getting slower is a
-// regression (AGENTS.md), and ADR 0003 keeps the grid's incremental updates on
-// a direct call path for exactly that reason. These benchmarks are what makes
-// "unchanged" a measurement rather than a claim. They drive the real
-// application through the simulation harness, so a keystroke costs everything
-// it costs in production except the native draw.
+// One iteration is one keystroke. A reset keystroke (backspace, which runs on a
+// goroutine as a mode hotkey) stays outside the timer.
 //
-// One iteration is exactly one keystroke. Where getting back to where the
-// iteration started costs a keystroke of its own, that one is deliberately
-// outside the timer. It is dispatched on a goroutine (backspace is a mode
-// hotkey), so timing it would measure a scheduler rather than the key path.
-//
-// The hints benchmark measures the other thing a keystroke can cost, deciding
-// what a key is bound to while the mode declares per-app hotkey overrides. That
-// used to ask the operating system which application is focused, which on macOS
-// is a message to another process made under the lock that serializes key
-// handling. Since ADR 0005 it consults a keymap settled when the focused app
-// changed. None of these gate continuous integration. A timing threshold on a
-// three-operating-system matrix is a source of flakes, and the durable
-// guarantee is the call count the journeys assert, not the nanoseconds.
+// The hints benchmark covers key lookup with per-app hotkey overrides, which
+// reads a keymap settled on focus change (ADR 0005). None of these gate CI.
+// The call counts the journeys assert are the guarantee.
 
 import (
 	"context"
@@ -37,7 +26,7 @@ import (
 )
 
 // backspaceKey is the key bound to `action backspace` in the default mode
-// hotkeys. It un-narrows a grid without leaving it.
+// hotkeys. It clears grid narrowing without leaving the mode.
 const backspaceKey = "Backspace"
 
 // benchSettleTimeout bounds the untimed wait for a backspace to land.
@@ -47,9 +36,8 @@ const benchSettleTimeout = 2 * time.Second
 // countBackOutUpdates reads it as final.
 const benchQuietWindow = 100 * time.Millisecond
 
-// benchHintElements is the size of the hint set the hints keystroke is
-// measured against: more elements than there are hint characters, so the labels
-// are the mixed one- and two-character set a real screen produces.
+// benchHintElements is the hint set size for the hints benchmark. It exceeds
+// the hint alphabet, so labels mix one and two characters.
 const benchHintElements = 12
 
 // unmatchedHintKey is a letter outside the default hint alphabet, so it is a
@@ -57,8 +45,7 @@ const benchHintElements = 12
 const unmatchedHintKey = "z"
 
 // BenchmarkGridNarrowingKeystroke measures one narrowing keystroke in grid
-// mode. The event tap hands a key to the handler, the grid manager matches it,
-// and the overlay is told the new prefix.
+// mode, from the event tap to the overlay's new prefix.
 func BenchmarkGridNarrowingKeystroke(b *testing.B) {
 	sim := newSimHarness(b, simConfig(), nil)
 
@@ -87,28 +74,16 @@ func BenchmarkGridNarrowingKeystroke(b *testing.B) {
 			domain.ModeString(mode))
 	}
 
-	// Narrowing must never redraw the grid. That is the property being
-	// measured, and a benchmark that redrew would be measuring the wrong path.
+	// Narrowing must never redraw the grid, or this measured the wrong path.
 	if drawn := sim.overlay.gridDrawCount() - drawsBefore; drawn != 0 {
 		b.Fatalf("grid redrawn %d times while narrowing; the keystrokes took the draw path",
 			drawn)
 	}
 }
 
-// BenchmarkGridSelectionKeystroke measures the other keystroke grid mode has:
-// the one that completes a cell's label. It opens the subgrid inside that cell
-// *and* moves the selection onto it, and on a backend that paints both into one
-// surface, which is every Linux one, that used to be two full repaints of it
-// (#1492).
-//
-// The session has cursor-follow turned off, because that is the one this is
-// about. With the real cursor riding the selection there is no pointer stand-in
-// to move and nothing was ever paid twice.
-//
-// surface-updates/op is the number that matters and the one a host without a
-// display can still produce: how many times the keystroke asked the grid
-// surface to change. Time and allocations are reported beside it so a change
-// that bought a repaint with a slower key path cannot hide.
+// BenchmarkGridSelectionKeystroke measures the keystroke that completes a
+// cell's label and opens its subgrid. Linux backends paint that into one
+// surface (#1492), counted in surface-updates/op.
 func BenchmarkGridSelectionKeystroke(b *testing.B) {
 	sim := newSimHarness(b, simConfig(), nil)
 
@@ -129,18 +104,16 @@ func BenchmarkGridSelectionKeystroke(b *testing.B) {
 			string(label))
 	}
 
-	// The narrowing half is typed once, outside the loop. Each iteration
-	// re-enters the subgrid from the same prefix, which is where backing out of
-	// one leaves the input.
+	// Type the prefix once. Backing out of the subgrid returns here, so every
+	// iteration starts from it.
 	sim.typeLabel(string(label[:len(label)-1]))
 
 	selectionKey := strings.ToLower(string(label[len(label)-1]))
 	resetUpdates := countBackOutUpdates(sim, selectionKey)
 	subgridsBefore := sim.overlay.subgridCount()
 
-	// Counted per iteration rather than over the whole run, because backing out
-	// of the subgrid re-runs the update callback and its surface updates are
-	// not the keystroke's. Both reads are outside the timer.
+	// Count per iteration, since backing out of the subgrid fires the update
+	// callback too. Both reads are outside the timer.
 	surfaceUpdates := 0
 
 	b.ReportAllocs()
@@ -170,8 +143,7 @@ func BenchmarkGridSelectionKeystroke(b *testing.B) {
 			domain.ModeString(mode))
 	}
 
-	// Every timed keystroke has to have opened a subgrid, or the benchmark
-	// measured keys that selected nothing.
+	// Every timed keystroke must have opened a subgrid.
 	if opened := sim.overlay.subgridCount() - subgridsBefore; opened != b.N {
 		b.Fatalf("%d subgrids opened for %d keystrokes; some keys selected nothing",
 			opened, b.N)
@@ -180,7 +152,7 @@ func BenchmarkGridSelectionKeystroke(b *testing.B) {
 	b.ReportMetric(float64(surfaceUpdates)/float64(b.N), "surface-updates/op")
 }
 
-// BenchmarkRecursiveGridKeystroke measures one keystroke in recursive-grid
+// BenchmarkRecursiveGridKeystroke measures one keystroke in recursive grid
 // mode, which unlike grid repaints its whole surface on every key.
 func BenchmarkRecursiveGridKeystroke(b *testing.B) {
 	sim := newSimHarness(b, simConfig(), nil)
@@ -214,30 +186,16 @@ func BenchmarkRecursiveGridKeystroke(b *testing.B) {
 			domain.ModeString(mode))
 	}
 
-	// Every timed keystroke has to have zoomed, or the benchmark spent its
-	// iterations at a depth that could no longer divide.
+	// Every timed keystroke must have zoomed, or the grid ran out of depth.
 	if drawn := sim.overlay.recursiveGridDrawCount() - drawsBefore; drawn < b.N {
 		b.Fatalf("recursive grid redrawn %d times for %d keystrokes; some did not zoom",
 			drawn, b.N)
 	}
 }
 
-// BenchmarkHintsKeystroke measures one keystroke in hints mode, the mode a
-// user spends most of their keystrokes in, configured the way that used to
-// make a keystroke expensive. The mode declares per-app hotkey overrides, which
-// before ADR 0005 meant asking the operating system which application is
-// focused before the handler could decide what the key was bound to, holding
-// the lock that serializes key handling while it waited. Leaving the overrides
-// out would measure a mode that never took that path, and would keep reporting
-// the same number if the settled keymap were quietly given up.
-//
-// The key it presses is a prefix of no label, and that is the point rather than
-// a shortcut. It pays for the whole key path, the keymap lookup, the hint
-// filter and the redraw, and leaves the drawn set exactly as it found it, so
-// every iteration measures the same keystroke and none of them needs untimed
-// work in between. A narrowing keystroke could not, because getting back to
-// the full set takes a backspace, which runs on a goroutine of its own and
-// would put an untimed wait between every two iterations.
+// BenchmarkHintsKeystroke measures one hints keystroke with per-app hotkey
+// overrides declared (ADR 0005). The key matches no label, so the drawn set
+// stays the same.
 func BenchmarkHintsKeystroke(b *testing.B) {
 	cfg := simConfig()
 	cfg.Hints.AppConfigs = []config.AppConfig{
@@ -255,9 +213,8 @@ func BenchmarkHintsKeystroke(b *testing.B) {
 			labeled, benchHintElements)
 	}
 
-	// The activation is what settles the keymap, and it may ask the platform
-	// which app is focused while it does. Waiting for the mode to be taking
-	// keys keeps that out of the measured window.
+	// Activation may query the focused app. Wait for the mode to take keys so
+	// that stays outside the timer.
 	sim.waitFor("the mode taking keystrokes", sim.tap.IsEnabled)
 
 	drawsBefore := sim.overlay.hintDrawCount()
@@ -278,32 +235,28 @@ func BenchmarkHintsKeystroke(b *testing.B) {
 			domain.ModeString(mode))
 	}
 
-	// A key that matched a label would have selected an element and moved the
-	// cursor, a different and much more expensive path than the one claimed.
+	// A key matching a label would select and move the cursor, a different
+	// path.
 	if moved := sim.cursor.moveCount() - movesBefore; moved != 0 {
 		b.Fatalf("cursor moved %d times; the keystrokes selected hints instead of missing them",
 			moved)
 	}
 
-	// Each keystroke repaints the full set exactly once. Anything else means
-	// the iterations were not the keystroke this claims to measure.
+	// Each keystroke repaints the full set exactly once.
 	if drawn := sim.overlay.hintDrawCount() - drawsBefore; drawn != b.N {
 		b.Fatalf("hints redrawn %d times for %d keystrokes; the keystrokes did not all reach "+
 			"the surface", drawn, b.N)
 	}
 
-	// What the measured keystroke no longer costs: a question to the operating
-	// system. It was one per keystroke before ADR 0005, and the nanoseconds
-	// above are only comparable across that change because this is zero.
+	// The keystroke must not ask the OS for the focused app (ADR 0005).
 	if asked := sim.ax.focusedAppQueryCount() - queriesBefore; asked != 0 {
 		b.Fatalf("%d keystrokes asked which app is focused %d times, want 0; the keymap was "+
 			"resolved on the keystroke rather than settled", b.N, asked)
 	}
 }
 
-// clearGridNarrowing takes the grid back to an empty input without leaving the
-// mode. Backspace is a mode hotkey, so the app runs it on a goroutine and this
-// waits for it to land.
+// clearGridNarrowing empties the grid input without leaving the mode.
+// Backspace runs on a goroutine, so this waits for the redraw.
 func clearGridNarrowing(sim *simHarness) {
 	feedBackspace(sim)
 
@@ -314,12 +267,8 @@ func clearGridNarrowing(sim *simHarness) {
 	})
 }
 
-// backOutOfSubgrid leaves an open subgrid without leaving grid mode, which puts
-// the input back at the prefix the selection keystroke was pressed from.
-// Backspace is a mode hotkey, so the app runs it on a goroutine. This waits until
-// the restored grid is drawn and the reset has made all of its surface updates.
-// Some of those updates arrive after the redraw, and the benchmark would count a
-// late one against the next timed keystroke.
+// backOutOfSubgrid closes the subgrid and waits for the redraw and all of its
+// surface updates. Late ones would count against the next timed keystroke.
 func backOutOfSubgrid(sim *simHarness, updates int) {
 	drawn := sim.overlay.gridDrawCount()
 	updatesBefore := sim.overlay.gridSurfaceUpdates()
@@ -332,10 +281,8 @@ func backOutOfSubgrid(sim *simHarness, updates int) {
 	})
 }
 
-// countBackOutUpdates opens the subgrid once and backs out of it, outside the
-// timer. It returns how many surface updates the back-out made. Each reset waits
-// for that count instead of a hardcoded one, so the benchmark stays correct if a
-// back-out makes more or fewer updates.
+// countBackOutUpdates opens the subgrid once, backs out, and returns how many
+// surface updates the back-out made. Resets wait for that many.
 func countBackOutUpdates(sim *simHarness, selectionKey string) int {
 	opened := sim.overlay.subgridCount()
 
@@ -381,12 +328,8 @@ func climbBackOut(sim *simHarness, full image.Rectangle) {
 	})
 }
 
-// feedBackspace sends backspace the way `action feed --mode` does. A pressed
-// backspace claims its binding's single-flight slot and releases it when its
-// goroutine returns. That return comes after the overlay change settle waits
-// for. If the next iteration's backspace arrives before the release, the
-// handler drops it as a repeat and settle times out. A fed key claims no slot,
-// so the handler runs every reset.
+// feedBackspace sends backspace like `action feed --mode`. A pressed key would
+// hold its single-flight slot and the next press would be dropped as a repeat.
 func feedBackspace(sim *simHarness) {
 	resp := sim.app.HandleCommand(context.Background(), ipc.Command{
 		Action: domain.CommandAction,

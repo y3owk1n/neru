@@ -10,11 +10,9 @@ import (
 	"testing"
 )
 
-// TestDaemonStderrPath_ResolvesUnderTheUserOwnLogDirectory pins where the login
-// agent's standard error lands. launchd expands nothing it reads out of a
-// plist, so a "~" or a "$HOME" written into one is a literal directory name,
-// and the shared fallback a wrong answer used to reach is world-readable.
-func TestDaemonStderrPath_ResolvesUnderTheUserOwnLogDirectory(t *testing.T) {
+// TestDaemonStderrPath expects an absolute path. launchd doesn't expand "~" or
+// "$HOME" in a plist, and the shared fallback directory is world readable.
+func TestDaemonStderrPath(t *testing.T) {
 	home, homeErr := os.UserHomeDir()
 	if homeErr != nil {
 		t.Skipf("no home directory on this machine: %v", homeErr)
@@ -31,11 +29,7 @@ func TestDaemonStderrPath_ResolvesUnderTheUserOwnLogDirectory(t *testing.T) {
 	}
 }
 
-// TestRenderPlist_SendsOutputOnlyToThePathItIsGiven pins the plist the agent is
-// installed from: the stderr redirect names the file it was handed, nothing
-// names a shared directory, and standard output is left unredirected, since the
-// rotated log file already holds every log line the console core writes there.
-func TestRenderPlist_SendsOutputOnlyToThePathItIsGiven(t *testing.T) {
+func TestRenderPlist_OutputPath(t *testing.T) {
 	const (
 		binPath    = "/Users/tester/bin/neru"
 		stderrPath = "/Users/tester/Library/Logs/neru/daemon.err.log"
@@ -74,12 +68,7 @@ func TestRenderPlist_SendsOutputOnlyToThePathItIsGiven(t *testing.T) {
 	}
 }
 
-// TestRenderPlist_EscapesPathsThatAreNotValidXML keeps a legal directory name
-// from producing an illegal plist. Paths are arbitrary text ("A&B" is a
-// valid directory on macOS), and launchctl refuses to load a plist
-// whose XML does not parse, after the file has already been written, so the
-// next install refuses too rather than replacing it.
-func TestRenderPlist_EscapesPathsThatAreNotValidXML(t *testing.T) {
+func TestRenderPlist_EscapesXML(t *testing.T) {
 	testCases := []struct {
 		name       string
 		binPath    string
@@ -116,10 +105,7 @@ func TestRenderPlist_EscapesPathsThatAreNotValidXML(t *testing.T) {
 	}
 }
 
-// TestLaunchdRunning_ReadsTheAgentStateOnly pins `neru services status --json`
-// to the agent's own state line in `launchctl print`, not the state an
-// endpoint nested under it reports.
-func TestLaunchdRunning_ReadsTheAgentStateOnly(t *testing.T) {
+func TestLaunchdRunning(t *testing.T) {
 	testCases := []struct {
 		name    string
 		printed string
@@ -147,10 +133,9 @@ func TestLaunchdRunning_ReadsTheAgentStateOnly(t *testing.T) {
 	}
 }
 
-// TestLaunchdDisabled_ReadsTheAgentEntryOnly pins starts_at_login in
-// `neru services status --json` to the agent's own entry in
-// `launchctl print-disabled`, in both spellings macOS has used.
-func TestLaunchdDisabled_ReadsTheAgentEntryOnly(t *testing.T) {
+// TestLaunchdDisabled accepts both spellings macOS has
+// used in `launchctl print-disabled`.
+func TestLaunchdDisabled(t *testing.T) {
 	testCases := []struct {
 		name    string
 		printed string

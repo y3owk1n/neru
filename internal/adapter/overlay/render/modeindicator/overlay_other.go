@@ -11,14 +11,12 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Overlay manages the rendering of mode indicator overlays (non-darwin stub).
-// Drawing happens in the overlay manager's native surface (Cairo on Linux,
-// GDI on Windows). This type only carries the configuration and theme, and
-// resolves the per-mode label both managers render.
+// Overlay is the non-darwin mode indicator. The overlay manager draws on its
+// native surface (Cairo on Linux, GDI on Windows). This holds config and theme
+// and resolves the per-mode label.
 type Overlay struct {
 	indicatorConfig config.ModeIndicatorConfig
-	// customLabels is the indicator text of every declared mode that has one,
-	// by name. See the darwin overlay for why it sits beside the config.
+	// customLabels maps declared mode names to their indicator text.
 	customLabels map[string]string
 	theme        config.ThemeProvider
 	logger       *zap.Logger
@@ -40,9 +38,8 @@ func NewOverlay(
 	}, nil
 }
 
-// DrawModeIndicator reports CodeNotSupported. Off darwin the badge is painted
-// onto the manager's shared surface, not by this type. ResolveLabelText below
-// is the part of the indicator that does live here.
+// DrawModeIndicator returns CodeNotSupported. Off darwin the manager draws
+// the badge on its shared surface.
 func (o *Overlay) DrawModeIndicator(_ string) error {
 	return derrors.New(
 		derrors.CodeNotSupported,
@@ -88,10 +85,9 @@ func (o *Overlay) ThemeProvider() config.ThemeProvider {
 	return o.theme
 }
 
-// ResolveLabelText returns the configured indicator label for the mode.
-// It is the single source of truth for label semantics on every non-darwin
-// platform. A per-mode disabled indicator draws nothing, and an empty custom
-// text falls back to the mode name.
+// ResolveLabelText returns the indicator label for mode on non-darwin
+// platforms. Empty when the mode's indicator is disabled. Empty text falls
+// back to the mode name.
 func (o *Overlay) ResolveLabelText(mode string) string {
 	o.configMu.RLock()
 	defer o.configMu.RUnlock()

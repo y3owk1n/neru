@@ -16,14 +16,14 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// NewTextMeasurer returns a CoreText-backed ports.TextMeasurer. Each string is
-// measured on first use and remembered for the lifetime of the process.
+// NewTextMeasurer returns a CoreText ports.TextMeasurer. Results are cached for
+// the life of the process.
 func NewTextMeasurer() ports.TextMeasurer {
 	return fontcache.NewMeasurer(measureText)
 }
 
-// measureText asks CoreText directly, on the calling thread. It must never
-// reach the main queue. See NeruMeasureText.
+// measureText calls CoreText on the calling thread and must never touch the
+// main queue. See NeruMeasureText.
 func measureText(text, family string, size float64, bold bool) (ports.TextMetrics, error) {
 	cText := C.CString(text)
 	defer C.free(unsafe.Pointer(cText))

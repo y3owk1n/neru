@@ -92,9 +92,7 @@ func TestSaveOverride(t *testing.T) {
 	}
 }
 
-// TestSaveOverrideRemovesOnEmptyMap pins that an empty override leaves no file
-// behind, whether one was there or not, so a reset cannot keep stale overrides.
-func TestSaveOverrideRemovesOnEmptyMap(t *testing.T) {
+func TestSaveOverride_EmptyMap(t *testing.T) {
 	tests := []struct {
 		name      string
 		overrides map[string]any
@@ -192,15 +190,14 @@ clickable_roles = ["button"]
 		)
 	}
 
-	// The override layers one field over the file. Everything else the file
-	// wrote survives the reload.
+	// The override changes one field. The rest of the file survives.
 	if roles := reloadedResult.Config.Hints.ClickableRoles; len(roles) != 1 ||
 		roles[0] != testRoleButton {
 		t.Errorf("After override, expected clickable_roles=[button], got %v", roles)
 	}
 }
 
-func TestService_SaveOverrideFieldNoConfigPath(t *testing.T) {
+func TestService_SaveOverrideNoPath(t *testing.T) {
 	service := loader.NewService(config.DefaultConfig(), "", zap.NewNop(), nil)
 
 	err := service.SaveOverrideField("hints.hint_characters", testHintChar)

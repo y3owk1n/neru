@@ -14,10 +14,8 @@ const (
 	customModeName   = "window"
 )
 
-// simConfigDeclaringAMode is the simulated configuration with one declared
-// mode on top of the built-in ones: a label for the indicator, one bare key
-// bound to a scroll so the journey can see it land, and a global chord that
-// enters it by the mode word.
+// simConfigDeclaringAMode is simConfig plus a declared mode with an indicator,
+// a bare key bound to a scroll, and a global chord that enters it.
 func simConfigDeclaringAMode() *config.Config {
 	cfg := simConfig()
 
@@ -32,10 +30,6 @@ func simConfigDeclaringAMode() *config.Config {
 	return cfg
 }
 
-// TestSimulation_CustomModeJourney is the whole path a declared mode exists
-// for, as a user walks it. The global chord enters the mode, the indicator
-// names it, a bare key runs the step the declaration bound, and Escape leaves
-// with the indicator gone.
 func TestSimulation_CustomModeJourney(t *testing.T) {
 	sim := newSimHarness(t, simConfigDeclaringAMode(), nil)
 
@@ -71,10 +65,7 @@ func TestSimulation_CustomModeJourney(t *testing.T) {
 	}
 }
 
-// TestSimulation_CustomModeSwitchesToABuiltInMode pins that a declared mode
-// is a mode among the others. A step in its table enters scroll the way a
-// hotkey would, and the keyboard is handed over rather than given back.
-func TestSimulation_CustomModeSwitchesToABuiltInMode(t *testing.T) {
+func TestSimulation_CustomModeToBuiltIn(t *testing.T) {
 	cfg := simConfigDeclaringAMode()
 
 	mode := cfg.Modes[customModeName]

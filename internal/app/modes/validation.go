@@ -17,23 +17,21 @@ const (
 	cursorSyncTimeout = 150 * time.Millisecond
 )
 
-// validateModeActivation performs common validation checks before mode activation.
-// Returns an error if the mode cannot be activated.
-// If bundleID is non-empty, it is used directly for exclusion check (skips AX call).
+// validateModeActivation returns an error if the mode can't be activated. A
+// non-empty bundleID is used for the exclusion check, skipping the AX call.
 func (h *handlerState) validateModeActivation(
 	bundleID string,
 	modeName string,
 	modeEnabled bool,
 ) error {
-	// Secure input is checked first. It is a macOS security feature that
-	// blocks keyboard events while a password field is focused. On other
-	// platforms IsSecureInputEnabled always returns false.
+	// macOS secure input blocks key events while a password field is focused.
+	// Always false on other platforms.
 	if h.system != nil && h.system.IsSecureInputEnabled() {
 		h.system.ShowSecureInputNotification()
 
 		return derrors.New(
 			derrors.CodeSecureInputEnabled,
-			"secure input is enabled - a password field may be focused",
+			"secure input is enabled, so a password field may be focused",
 		)
 	}
 
@@ -57,8 +55,7 @@ func (h *handlerState) validateModeActivation(
 		bundleID = focused
 	}
 
-	// This reads the live config, the same list the hotkey binder checks, so a
-	// reload that changes excluded_apps takes effect here too.
+	// Live config, so a reload of excluded_apps applies here too.
 	if h.config != nil && h.config.IsAppExcluded(bundleID) {
 		return derrors.New(derrors.CodeInvalidInput, "focused app is excluded")
 	}
@@ -66,8 +63,8 @@ func (h *handlerState) validateModeActivation(
 	return nil
 }
 
-// prepareForModeActivation performs common preparation steps before activating a mode.
-// This includes resetting scroll state and syncing any platform cursor cache.
+// prepareForModeActivation resets scroll state and syncs the platform cursor
+// cache before a mode activates.
 func (h *handlerState) prepareForModeActivation() {
 	h.resetScrollContext()
 	h.syncCursorPositionForModeActivation()
@@ -83,24 +80,18 @@ func (h *handlerState) resetScrollContext() {
 }
 
 // syncCursorPositionForModeActivation refreshes the adapter's cached cursor
-// position when the platform keeps one. Adapters that do not implement
-// ports.CursorSynchronizer are already authoritative, so there is nothing to do.
+// position, if the platform keeps one.
 func (h *handlerState) syncCursorPositionForModeActivation() {
 	h.syncCursorPosition(h.ctx)
 }
 
 // syncCursorPosition refreshes the platform's cursor cache within
-// cursorSyncTimeout. A failure is a warning, not a debug line, because
-// everything that selects a monitor from the cursor (ScreenBounds on Wayland)
-// then reads a stale position. That puts the overlay on the wrong display
-// (#1279), which has to be answerable from a default log.
+// cursorSyncTimeout. Failure warns, since a stale cursor puts the overlay on
+// the wrong display (#1279).
 //
-// Called from two lock contexts: under h.mu (activation, via
-// prepareForModeActivation) and under only moveMonitorMu (MoveMonitor,
-// MoveMonitorByName and the monitor_select move). That is safe because it
-// touches nothing a reload or activation mutates, since h.system and h.logger
-// are set only at construction, and it must stay that way. Reading h.config
-// or any mode component here is a data race with the unlocked caller.
+// Runs under h.mu (activation) or only moveMonitorMu (monitor moves). Touch
+// only h.system and h.logger, which are set at construction. Reading h.config
+// or a mode component here races with the unlocked caller.
 func (h *handlerState) syncCursorPosition(ctx context.Context) {
 	syncer, ok := h.system.(ports.CursorSynchronizer)
 	if !ok {

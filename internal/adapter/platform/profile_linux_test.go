@@ -7,20 +7,14 @@ import (
 	"testing"
 )
 
-// sessionTypeWayland is what a Wayland login session writes into
-// XDG_SESSION_TYPE. No detector reads it any more. The cases below set it to
-// show that a session announcing Wayland does not by itself make the backend
-// Wayland. Reading it was how the two answers came apart.
+// sessionTypeWayland is the XDG_SESSION_TYPE a Wayland login writes. No
+// detector reads it. Cases set it to show it alone doesn't make the backend
+// Wayland.
 const sessionTypeWayland = "wayland"
 
-// TestProfileFor_LinuxReportsTheStackTheDaemonDrives pins the profile's
-// DisplayServer to the backend NewSystemPort actually builds. The two used to be
-// read from different environment variables, and the session that pulled them
-// apart is real. Sway and Hyprland launched from a systemd user unit that
-// imported SWAYSOCK but not WAYLAND_DISPLAY run the X11 adapter, while
-// `neru info` and the health output reported display_server: wayland from
-// XDG_SESSION_TYPE.
-func TestProfileFor_LinuxReportsTheStackTheDaemonDrives(t *testing.T) {
+// TestProfileFor_LinuxStack includes Sway or Hyprland from a systemd user unit
+// (SWAYSOCK but no WAYLAND_DISPLAY), which runs the X11 adapter.
+func TestProfileFor_LinuxStack(t *testing.T) {
 	tests := []struct {
 		name           string
 		sessionType    string
@@ -140,12 +134,9 @@ func TestLinuxKDEProfile(t *testing.T) {
 		t.Fatal("Overlay.Name should describe wlr-layer-shell via KWin")
 	}
 
-	// Notifications are a session-bus service, so the KDE stack gets the same
-	// freedesktop backend every other Linux backend gets (#1471). This plan read
-	// "not implemented" long after it shipped and doctor read that to the user
-	// (#1486), so the assertions below pin the agreement rather than a string.
-	// KDE names the backend linuxProfile names, and states the one precondition
-	// it has in the words linuxProfile states it in.
+	// Notifications use the session bus, so KDE gets the same freedesktop
+	// backend as every Linux backend (#1471). Assert against linuxProfile's
+	// backend name and precondition wording so the two can't drift (#1486).
 	x11Notifications := linuxProfile(DisplayServerX11).Notifications
 
 	if !strings.Contains(got.Notifications.Name, x11Notifications.Name) {

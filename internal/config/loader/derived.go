@@ -5,34 +5,23 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// ResolveDerived turns the configuration a user wrote into the one the daemon
-// runs on, for a caller that loaded it: config.ResolveDerived, plus the one
-// derivation that belongs to loading rather than to the schema.
-//
-// Dropping a launcher binding for a mode that is switched off is a derivation
-// like any other here, since the user wrote the binding and the daemon runs
-// without it. It lives on this side because it is the loader that decides what
-// a binding means. Anything that writes to the Config itself belongs in
-// config.ResolveDerived, where the guardrail can see it.
+// ResolveDerived turns the written config into the running one. It runs
+// config.ResolveDerived, then drops launcher bindings for disabled modes, which
+// is the loader's job. Other derivations belong in config.ResolveDerived where
+// the guardrail sees them.
 func ResolveDerived(cfg *config.Config) {
 	cfg.ResolveDerived()
 	removeLauncherBindingsForDisabledModes(cfg)
 }
 
-// ApplyFieldChange applies one `neru config set` and hands back the pair a
-// caller has to keep: the configuration to run on, and the one it was derived
-// from.
+// ApplyFieldChange applies one `neru config set` and returns the running and
+// written configs.
 //
-// The change lands on the written configuration rather than the running one,
-// because that is the only copy where "the user never set grid.row_labels" is
-// still true. Setting grid.characters on the running config finds the labels
-// already filled in and leaves them, so the grid is labeled from a character
-// set it no longer uses. Setting it here leaves them empty for the resolution
-// below to infer again. The same holds for every theme color
-// derived from [theme].
+// The change goes on the written config, where derived fields are still blank.
+// On the running config a new grid.characters would keep the old derived
+// labels, and the same goes for theme derived colors.
 //
-// Neither input is modified. A field change can still fail validation upstream,
-// and the configuration the daemon is running on has to survive that intact.
+// written isn't modified, since validation can still reject the change.
 func ApplyFieldChange(
 	written *config.Config,
 	key, value string,
@@ -65,10 +54,8 @@ func ApplyFieldChange(
 	return running, newWritten, nil
 }
 
-// derive settles a freshly layered configuration and reports the pair. It is
-// the load path's use of ResolveDerived, and the reason the snapshot is a copy
-// rather than the same pointer. The resolution below writes over the fields the
-// snapshot exists to remember.
+// derive snapshots the written config, then resolves cfg in place. The
+// snapshot is a copy because resolving overwrites the fields it records.
 func derive(cfg *config.Config) (*config.Config, error) {
 	written, copyErr := DeepCopyConfig(cfg)
 	if copyErr != nil {

@@ -15,17 +15,14 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// ComponentFactory assembles the per-mode components: the state a mode keeps
-// and the callbacks it drives the overlay through.
-//
-// It builds no overlay of its own and names none. What the overlay draws
-// through is built by the overlay, on the surface only it knows about, and
-// what a mode says about it goes through ports.OverlayPort.
+// ComponentFactory builds the per-mode components: mode state and the
+// callbacks that drive the overlay through ports.OverlayPort. It builds no
+// overlay.
 type ComponentFactory struct {
 	config *config.Config
 	logger *zap.Logger
-	// overlayPort is how the callbacks this factory builds reach the screen.
-	// They are grid's incremental updates, which stay plain calls by ADR 0003.
+	// overlayPort receives grid's incremental updates, plain calls per ADR
+	// 0003.
 	overlayPort ports.OverlayPort
 }
 
@@ -42,18 +39,16 @@ func NewComponentFactory(
 	}
 }
 
-// CreateHintsComponent creates the hints component. It is built in full even
-// when hints are disabled, because a config reload enables the mode without
-// rebuilding the component.
+// CreateHintsComponent creates the hints component. Built even when hints are
+// disabled, since a reload can enable the mode without rebuilding it.
 func (f *ComponentFactory) CreateHintsComponent() *components.HintsComponent {
 	return &components.HintsComponent{
 		Context: &hints.Context{},
 	}
 }
 
-// CreateGridComponent creates the grid component. It is built in full even
-// when grid mode is disabled, because a config reload enables the mode without
-// rebuilding the component.
+// CreateGridComponent creates the grid component. Built even when grid is
+// disabled, since a reload can enable the mode without rebuilding it.
 func (f *ComponentFactory) CreateGridComponent() *components.GridComponent {
 	ctx := &grid.Context{}
 
@@ -68,8 +63,7 @@ func (f *ComponentFactory) CreateGridComponent() *components.GridComponent {
 	component.Manager = domainGrid.NewManager(
 		nil,
 		domain.SubgridDimensions(),
-		// The keys the subgrid is drawn with, resolved once by the config
-		// (config.ResolveSublayerKeys).
+		// Subgrid keys, resolved by config.ResolveSublayerKeys.
 		f.config.Grid.SublayerKeys,
 		func(_ bool) {
 			instancePtr := ctx.GridInstance()
@@ -80,10 +74,8 @@ func (f *ComponentFactory) CreateGridComponent() *components.GridComponent {
 			f.overlayPort.UpdateGridMatches(component.Manager.CurrentInput())
 		},
 		func(cell *domainGrid.Cell) {
-			// No pointer. This manager is the one the component is built with
-			// and the handler replaces it on every activation, so nothing here
-			// has a selection to stand for. The one that does builds the
-			// pointer from the mode's context (modes/grid.go).
+			// No pointer. The handler replaces this manager on every
+			// activation, and that one builds the pointer (modes/grid.go).
 			f.overlayPort.ShowGridSubgrid(cell, ports.GridPointer{})
 		},
 		f.logger,
@@ -92,21 +84,21 @@ func (f *ComponentFactory) CreateGridComponent() *components.GridComponent {
 	return component
 }
 
-// CreateScrollComponent creates the scroll component. It owns scroll context
-// and key mappings only. The visual mode indicator is an overlay of its own.
+// CreateScrollComponent creates the scroll component. It holds scroll context
+// and key mappings only. The mode indicator is a separate overlay.
 func (f *ComponentFactory) CreateScrollComponent() *components.ScrollComponent {
 	return &components.ScrollComponent{
 		Context: &scroll.Context{},
 	}
 }
 
-// CreateBisectComponent creates the bisect component. The session's region is
-// built on activation, from the screen the cursor is on.
+// CreateBisectComponent creates the bisect component. The region is set on
+// activation from the cursor's screen.
 func (f *ComponentFactory) CreateBisectComponent() *components.BisectComponent {
 	return &components.BisectComponent{Context: &bisect.Context{}}
 }
 
-// CreateRecursiveGridComponent creates the recursive-grid component.
+// CreateRecursiveGridComponent creates the recursive grid component.
 func (f *ComponentFactory) CreateRecursiveGridComponent() *components.RecursiveGridComponent {
 	return &components.RecursiveGridComponent{
 		Context: &recursivegrid.Context{},

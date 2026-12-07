@@ -12,8 +12,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/state"
 )
 
-// Compile-time interface compliance checks: the core interface, then every
-// optional extension the monitor picker opts into (extensions.go).
+// Mode, then the optional extensions the picker implements (extensions.go).
 var (
 	_ Mode           = (*MonitorSelectMode)(nil)
 	_ inputEditor    = (*MonitorSelectMode)(nil)
@@ -42,17 +41,14 @@ func (m *MonitorSelectMode) HandleKey(key string) {
 	m.handler.handleMonitorSelectKey(key)
 }
 
-// RefreshForMonitorMove puts the picker's panels back up after a move. They
-// are placed per display and came down with the frame before the warp, so
-// leaving them off would strand the user in a mode with nothing to pick from.
+// RefreshForMonitorMove redraws the panels cleared with the frame before the
+// warp.
 func (m *MonitorSelectMode) RefreshForMonitorMove(_ context.Context, _ image.Rectangle) {
 	m.handler.refreshMonitorSelectForMonitorMove()
 }
 
-// RefreshForThemeChange draws the picker's panels again so they pick up the
-// colors the overlay just re-resolved. They sit on panels of their own rather
-// than the shared surface, so nothing about the other modes redrawing brings
-// the picker along.
+// RefreshForThemeChange redraws the picker panels in the new colors. They're
+// separate panels, so nothing else redraws them.
 func (m *MonitorSelectMode) RefreshForThemeChange() bool {
 	if m.handler.monitorSelect == nil {
 		return false
@@ -125,8 +121,8 @@ func (h *handlerState) activateMonitorSelectMode(_ modecmd.Activation) {
 	session := newMonitorSelectSession(monitors, h.config.MonitorSelect)
 	if session == nil {
 		if len(monitors) == 1 {
-			// Single monitor: auto-confirm immediately so that
-			// wait_for_mode_exit --bail chains see a completed selection.
+			// One monitor confirms at once, so wait_for_mode_exit --bail sees
+			// a completed selection.
 			h.appState.SetModeExitReason(state.ModeExitReasonCompleted)
 			h.exitMode()
 			h.confirmMonitorSelect(&monitors[0])
@@ -139,18 +135,13 @@ func (h *handlerState) activateMonitorSelectMode(_ modecmd.Activation) {
 		return
 	}
 
-	// Coming from another mode, the keyboard is handed over rather than given
-	// back. Exit now, release at return if nothing is entered. Entering from
-	// idle takes the same pair, because a picker that cannot draw returns
-	// through the same path either way. There the exit is a no-op and the
-	// release finds nothing to give back.
+	// Keep the keyboard across the switch. From idle the exit and release are
+	// no-ops.
 	defer h.exitModeForTransition()()
 
 	h.monitorSelect = session
 
-	// The picker comes up as a Frame, so the overlay owns switching to the
-	// mode and drawing the panels. An activation that cannot draw leaves the
-	// overlay switched to a mode it never showed, so it is cleared here.
+	// A failed draw leaves the overlay switched to the picker, so clear it.
 	err = h.showFrameResult(h.monitorSelectFrame(), "show monitor_select overlay")
 	if err != nil {
 		h.monitorSelect = nil
@@ -204,8 +195,7 @@ func (h *handlerState) confirmMonitorSelect(target *monitorSelectTarget) {
 			return
 		}
 
-		// Serialized with move_monitor, so their monitor_move events arrive
-		// in the order the moves applied.
+		// Serialized with move_monitor so monitor_move events stay in order.
 		h.outer.moveMonitorMu.Lock()
 		defer h.outer.moveMonitorMu.Unlock()
 
@@ -225,10 +215,8 @@ func (h *handlerState) confirmMonitorSelect(target *monitorSelectTarget) {
 	}()
 }
 
-// cleanupMonitorSelectMode ends the picking session. The panels come off the
-// screen with the frame, in the common cleanup that follows this. They are the
-// overlay's to take down, and a mode that took half of it down itself is how
-// one used to be left behind.
+// cleanupMonitorSelectMode ends the session. The common cleanup after it
+// clears the panels with the frame.
 func (h *handlerState) cleanupMonitorSelectMode() {
 	h.monitorSelect = nil
 }
@@ -264,10 +252,8 @@ func (h *handlerState) reportMonitorSelectNotSupported() {
 		return
 	}
 
-	// This runs under h.mu, and showing a notification is a session-bus round
-	// trip on Linux, a blocking call the locking contract keeps off the lock.
-	// The goroutine touches no handler state, only values read here, and a
-	// notification that cannot be shown is reported rather than dropped.
+	// A notification is a blocking session bus call on Linux, so keep it off
+	// h.mu. The goroutine uses only these copies.
 	system, logger, ctx := h.system, h.logger, h.ctx
 
 	go func() {

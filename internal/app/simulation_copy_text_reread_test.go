@@ -49,9 +49,9 @@ func (r *textReads) all() []image.Rectangle {
 	return slices.Clone(r.rects)
 }
 
-// screenHintSim starts a harness whose hints come from the vision strategy,
-// with one hint the pass read as passText, and binding as the hints hotkey.
-// read answers ReadText, and every region it is asked for is recorded.
+// screenHintSim starts a vision-strategy harness with one hint read as passText
+// and binding on the hints hotkey. read handles ReadText calls, which are
+// recorded.
 func screenHintSim(
 	t *testing.T,
 	binding string,
@@ -81,9 +81,8 @@ func screenHintSimWith(
 	// A capture strategy scans the focused window, so the desktop needs one.
 	sim.desktop.focusWindow(image.Rect(50, 50, 900, 700))
 
-	// Hints mode keeps a vision element only when its role is one of this
-	// platform's native clickable roles, so the fixture hint uses the native
-	// button role rather than macOS's AXButton.
+	// Hints keeps a vision element only if its role is a native clickable role
+	// on this platform.
 	vocabulary, _ := element.CurrentVocabulary()
 	buttons, _ := element.LookupSemantic(element.SemanticButton)
 	buttonRole := element.Role(buttons.Native(vocabulary)[0])
@@ -118,10 +117,7 @@ func readAccurately(context.Context, image.Rectangle) (string, error) {
 	return accurateText, nil
 }
 
-// TestSimulation_CopyText_RereadsAScreenHintWhileHintsIsOpen covers the case
-// the second look exists for. The pass misread the hint, and the copy takes the
-// careful read of the hint's own region instead.
-func TestSimulation_CopyText_RereadsAScreenHintWhileHintsIsOpen(t *testing.T) {
+func TestSimulation_CopyText_RereadScreen(t *testing.T) {
 	sim, reads := screenHintSim(t, hintsCopyText, readAccurately)
 
 	sim.typeLabel(sim.openHints()[0])
@@ -137,11 +133,7 @@ func TestSimulation_CopyText_RereadsAScreenHintWhileHintsIsOpen(t *testing.T) {
 	}
 }
 
-// TestSimulation_CopyText_FallsBackToThePassText pins that a second look that
-// cannot help never costs the copy. The pass's text is copied when the
-// platform has no accurate reader, the read fails, finds nothing, or runs out
-// of time.
-func TestSimulation_CopyText_FallsBackToThePassText(t *testing.T) {
+func TestSimulation_CopyText_Fallback(t *testing.T) {
 	tests := []struct {
 		name string
 		read func(context.Context, image.Rectangle) (string, error)
@@ -177,10 +169,9 @@ func TestSimulation_CopyText_FallsBackToThePassText(t *testing.T) {
 	}
 }
 
-// TestSimulation_CopyText_AfterHintsClosesCopiesThePassText pins the line the
-// second look stops at. An --on-exit copy runs after the click and after hints
-// closed, when the region may show something else, so it is not read again.
-func TestSimulation_CopyText_AfterHintsClosesCopiesThePassText(t *testing.T) {
+// TestSimulation_CopyText_AfterHintsClose skips the reread
+// because the region may show something else once hints closes.
+func TestSimulation_CopyText_AfterHintsClose(t *testing.T) {
 	sim, reads := screenHintSim(
 		t,
 		"hints --action=left_click --on-exit='"+stepCopyText+"'",
@@ -200,10 +191,7 @@ func TestSimulation_CopyText_AfterHintsClosesCopiesThePassText(t *testing.T) {
 	}
 }
 
-// TestSimulation_CopyText_AnAccessibilityHintIsNotReread pins that only a hint
-// found on screen gets the second look. The accessibility tree's text is
-// already exact.
-func TestSimulation_CopyText_AnAccessibilityHintIsNotReread(t *testing.T) {
+func TestSimulation_CopyText_AXHintNoReread(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[hintsHotkey] = []string{hintsCopyText}
 
@@ -226,11 +214,7 @@ func TestSimulation_CopyText_AnAccessibilityHintIsNotReread(t *testing.T) {
 	}
 }
 
-// TestSimulation_CopyText_ASlowRereadNeverHoldsUpKeys pins that the second
-// look runs with the mode handler's lock released. A capture and a recognition
-// can take until their deadline, and a key pressed meanwhile must still be
-// handled.
-func TestSimulation_CopyText_ASlowRereadNeverHoldsUpKeys(t *testing.T) {
+func TestSimulation_CopyText_SlowReread(t *testing.T) {
 	reading := make(chan struct{})
 	release := make(chan struct{})
 
@@ -272,11 +256,9 @@ func TestSimulation_CopyText_ASlowRereadNeverHoldsUpKeys(t *testing.T) {
 	sim.waitMode(domain.ModeIdle)
 }
 
-// TestSimulation_CopyText_ASelectWithEntryRereadsOnlyBeforeOtherSteps pins
-// that a select_with entry reads the hint again only when no other step ran
-// before the copy. A click before it may have changed what is under the hint
-// while hints stays open, so the pass's text is copied instead.
-func TestSimulation_CopyText_ASelectWithEntryRereadsOnlyBeforeOtherSteps(t *testing.T) {
+// TestSimulation_CopyText_SelectWith copies the pass's text after an earlier
+// step, which may have changed the screen.
+func TestSimulation_CopyText_SelectWith(t *testing.T) {
 	tests := []struct {
 		name      string
 		session   string

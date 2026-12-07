@@ -6,9 +6,8 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform"
 )
 
-// noCGOLinuxUnavailable is what a CGO_ENABLED=0 Linux daemon cannot do. Every
-// entry is a `CodeNotSupported` mirror of a backend that needs native linkage,
-// so the list is the boundary itself rather than a summary of it.
+// noCGOLinuxUnavailable is what a CGO_ENABLED=0 Linux daemon can't do. Each
+// entry is a backend that needs native linkage and returns CodeNotSupported.
 var noCGOLinuxUnavailable = []string{
 	"cursor position and movement",
 	"clicks and drags",
@@ -22,21 +21,10 @@ var noCGOLinuxUnavailable = []string{
 	"the vision hint strategy",
 }
 
-// announceBuildBoundary says once, at startup, that this build sits outside
-// the parity boundary, and says nothing at all when it does not.
-//
-// ADR 0013 puts the CGO_ENABLED=0 Linux build outside that boundary. It is a
-// distribution convenience for a configuration macOS does not offer, and it
-// starts perfectly well before failing feature by feature. ADR 0012's
-// criterion is that the first hour must not lie, and a daemon that reports
-// itself running while every keystroke reaches a stub is the lie in its purest
-// form. So the boundary is stated up front, with what it costs and how to
-// leave it.
-//
-// It is a warning rather than an error because the build is a supported
-// artifact, and it is emitted from exactly one place so the blessed stack
-// never hears it. A warning every ordinary run prints is one people learn to
-// scroll past.
+// announceBuildBoundary warns once at startup when this is a CGO_ENABLED=0
+// Linux build, which ADR 0013 puts outside the parity boundary. It starts
+// fine and then fails feature by feature, so say so up front (ADR 0012). A
+// warning, since the build is supported. Silent on every other build.
 func announceBuildBoundary(logger *zap.Logger, targetOS platform.OS, cgoEnabled bool) {
 	if targetOS != platform.Linux || cgoEnabled {
 		return

@@ -18,51 +18,31 @@ import (
 	"github.com/y3owk1n/neru/internal/supportref"
 )
 
-// supportADR is the decision every failure in this file cites. The rule it
-// states is the one being broken, so the message that reports a breach names it
-// rather than leaving a reader to find out why any of this is demanded.
+// supportADR is the ADR every failure in this file cites.
 const supportADR = "docs/adr/0013-parity-is-measured-in-words-not-subsystems.md"
 
-// The declarations under test, named where a failure has to send someone.
+// The declarations under test, as failure messages name them.
 const (
 	optionDeclaration = "config.PlatformSupport() in internal/config/platform_support.go"
 	actionDeclaration = "action.PlatformSupport() in internal/domain/action/platform_support.go"
 	flagDeclaration   = "modecmd.PlatformSupport() in internal/domain/modecmd/platform_support.go"
 )
 
-// The floors that keep a walk which matched nothing from passing every
-// assertion here. The schema has a few hundred options and the other two
-// vocabularies a few dozen words each. A reflection or AST bug that returned
-// none would report a perfectly declared vocabulary made of nothing at all.
+// Floors that stop a walk which matched nothing from passing vacuously.
 const (
 	minDeclarableOptions = 200
 	minActionNames       = 25
 	minModeFlags         = 10
-	// minColorNodes guards the one place this reading departs from the example
-	// checks'. A Color is declared at the field and not at its two leaves, so a
-	// by-type match that stopped matching would drop the field from the schema
-	// side of the walk and leave every Color looking undeclared, while the
-	// count above stayed comfortably over its floor.
+	// minColorNodes catches a Color type match that silently stopped matching.
+	// Colors are declared at the field, not at their two leaves.
 	minColorNodes = 25
 )
 
-// actionNameType is the Go type whose constants are the action vocabulary. The
-// constants are read from the source rather than from a list in the package,
-// because a list is a second declaration and would drift from the first, which
-// is the failure this whole file is about.
+// actionNameType is the Go type whose constants are the action vocabulary.
+// They're read from source so there's no second list to drift.
 const actionNameType = "Name"
 
-// TestEveryConfigOptionDeclaresItsPlatformSupport pins the rule ADR 0013
-// settled. Every option in the schema is either supported on every platform or
-// declared as narrower, and both answers are written down.
-//
-// Nothing else in the tree can tell the two apart. smooth_scroll is a
-// cross-platform block that only the darwin scroll animator reads. It compiled,
-// linted, passed every test and shipped as a silent no-op, while the capability
-// matrix reported scroll injection as supported on all three Linux backends,
-// because scroll injection genuinely works. This is the check that would have
-// stopped it.
-func TestEveryConfigOptionDeclaresItsPlatformSupport(t *testing.T) {
+func TestConfigOptionPlatforms(t *testing.T) {
 	declared := declaredOptionPaths(t)
 
 	for _, path := range declarableOptionPaths(t) {
@@ -80,11 +60,7 @@ func TestEveryConfigOptionDeclaresItsPlatformSupport(t *testing.T) {
 	}
 }
 
-// TestEveryActionDeclaresItsPlatformSupport is the same rule for the action
-// vocabulary. An action is a name a person writes in a binding, so an action
-// that runs on macOS and does nothing on Linux is the same broken promise as an
-// option that does.
-func TestEveryActionDeclaresItsPlatformSupport(t *testing.T) {
+func TestActionPlatforms(t *testing.T) {
 	declared := declaredWords(t, action.PlatformSupport(), parity.KindAction)
 
 	for _, name := range actionNames(t) {
@@ -101,10 +77,7 @@ func TestEveryActionDeclaresItsPlatformSupport(t *testing.T) {
 	}
 }
 
-// TestEveryModeFlagDeclaresItsPlatformSupport is the same rule for the mode
-// flags. The grammar's descriptor table already owns which modes accept a flag.
-// This is the other column a flag needs before it can be believed.
-func TestEveryModeFlagDeclaresItsPlatformSupport(t *testing.T) {
+func TestModeFlagPlatforms(t *testing.T) {
 	declared := declaredWords(t, modecmd.PlatformSupport(), parity.KindModeFlag)
 
 	flags := modecmd.All()
@@ -131,11 +104,9 @@ func TestEveryModeFlagDeclaresItsPlatformSupport(t *testing.T) {
 	}
 }
 
-// TestPlatformSupportDeclaresNothingItCannotName catches the drift running the
-// other way. A declaration entry naming an option, action or flag that no
-// longer exists is worse than a missing one. It publishes a documentation row
-// and a `neru doctor` line about a word nobody can write.
-func TestPlatformSupportDeclaresNothingItCannotName(t *testing.T) {
+// A stale entry would publish a doc row and a `neru doctor` line for a word
+// that can't be written.
+func TestPlatformSupportNamesExist(t *testing.T) {
 	options := slices.Collect(maps.Keys(declarableOptionSet(t)))
 	actions := actionNames(t)
 
@@ -184,11 +155,8 @@ func TestPlatformSupportDeclaresNothingItCannotName(t *testing.T) {
 	}
 }
 
-// TestPlatformSupportDeclaresEachWordOnce keeps the declaration a declaration.
-// Two entries for one word are two answers to one question, and the lookup
-// takes the first, so the second is invisible, which is the shape of failure
-// this whole file exists to end.
-func TestPlatformSupportDeclaresEachWordOnce(t *testing.T) {
+// The lookup takes the first entry and ignores the second.
+func TestPlatformSupportUniqueWords(t *testing.T) {
 	declarations := map[string]parity.Declaration{
 		optionDeclaration: config.PlatformSupport(),
 		actionDeclaration: action.PlatformSupport(),
@@ -213,12 +181,7 @@ func TestPlatformSupportDeclaresEachWordOnce(t *testing.T) {
 	}
 }
 
-// TestPlatformSupportDeclaresTheWordBehindEveryValue pins the relationship
-// between the two shapes of entry. A declaration about `hints.strategy =
-// vision` is a claim about one value of an option that has to exist and be
-// declared in its own right. Without the bare entry, the option itself would
-// have no column and the guardrails above would have let it through.
-func TestPlatformSupportDeclaresTheWordBehindEveryValue(t *testing.T) {
+func TestPlatformSupportValueWords(t *testing.T) {
 	for home, declaration := range map[string]parity.Declaration{
 		optionDeclaration: config.PlatformSupport(),
 		actionDeclaration: action.PlatformSupport(),
@@ -240,11 +203,9 @@ func TestPlatformSupportDeclaresTheWordBehindEveryValue(t *testing.T) {
 	}
 }
 
-// TestEveryDeclaredPlatformIsAPlatform keeps a column honest. A typo in a
-// platform name reads as a narrower column, so an option supported everywhere
-// would start warning on a platform it works on, and quietly, because nothing
-// downstream can tell a misspelled platform from a missing one.
-func TestEveryDeclaredPlatformIsAPlatform(t *testing.T) {
+// A misspelled platform reads as a narrower column and warns where the option
+// works.
+func TestDeclaredPlatformsValid(t *testing.T) {
 	for home, declaration := range map[string]parity.Declaration{
 		optionDeclaration: config.PlatformSupport(),
 		actionDeclaration: action.PlatformSupport(),
@@ -280,15 +241,7 @@ func TestEveryDeclaredPlatformIsAPlatform(t *testing.T) {
 	}
 }
 
-// TestPlatformSupportTable_IsGeneratedFromTheDeclarations pins the published
-// table to the declarations it projects.
-//
-// It regenerates each page's region and compares. A platform column changed
-// without regenerating fails here rather than shipping a page that describes a
-// binary nobody built. Every page carrying the markers is checked rather than
-// the one that carries them today, because a second page nothing checked would be the
-// drift this exists to end, in a new place.
-func TestPlatformSupportTable_IsGeneratedFromTheDeclarations(t *testing.T) {
+func TestPlatformSupportTable_Generated(t *testing.T) {
 	published := 0
 
 	for _, doc := range markdownFiles(t, findRepoRoot(t)) {
@@ -372,7 +325,7 @@ func declaredOptionPaths(t *testing.T) map[string]bool {
 	return declaredWords(t, config.PlatformSupport(), parity.KindOption)
 }
 
-// declaredWords is the set of names one declaration covers for one kind.
+// declaredWords is the set of words one declaration lists for one kind.
 func declaredWords(t *testing.T, declaration parity.Declaration, kind parity.Kind) map[string]bool {
 	t.Helper()
 
@@ -392,13 +345,8 @@ func declaredWords(t *testing.T, declaration parity.Declaration, kind parity.Kin
 }
 
 // declarableOptionPaths is every option path a person can write, in schema
-// order: the schema's leaves, with a config.Color declared at the field rather
-// than at its light and dark leaves.
-//
-// The Color rule is the one place this reading differs from the example
-// checks', and it differs because the question differs. An example file writes
-// the leaves, and a person deciding whether an option works on their platform
-// is deciding about the color, not about one of its two halves.
+// order. A config.Color counts once at the field (the example checks count
+// its two leaves).
 func declarableOptionPaths(t *testing.T) []string {
 	t.Helper()
 
@@ -435,8 +383,7 @@ func declarableOptionPaths(t *testing.T) []string {
 	return paths
 }
 
-// declarableOptionSet is the same reading as a set, for the check that runs the
-// other way.
+// declarableOptionSet is declarableOptionPaths as a set.
 func declarableOptionSet(t *testing.T) map[string]bool {
 	t.Helper()
 
@@ -450,11 +397,8 @@ func declarableOptionSet(t *testing.T) map[string]bool {
 	return set
 }
 
-// actionNames reads the action vocabulary out of its own source: every constant
-// of type Name in internal/domain/action.
-//
-// Read rather than listed, because a list here would be one more copy of the
-// vocabulary to drift, the failure ADR 0008 settled for the keys and the roles.
+// actionNames reads every constant of type Name in internal/domain/action from
+// source, so there's no copy to drift (ADR 0008).
 func actionNames(t *testing.T) []string {
 	t.Helper()
 
@@ -484,11 +428,9 @@ func actionNames(t *testing.T) []string {
 	return names
 }
 
-// namedStringConstants reads the string values of one const block's entries
-// that are declared with the given type. Each entry has to name the type
-// itself, which is how the action vocabulary is written. Go carries a type
-// forward only to an entry with no value of its own. A string entry like that
-// repeats the value before it, so it names no new action.
+// namedStringConstants reads the string values of const entries that state the
+// given type explicitly. An entry that inherits the type repeats the previous
+// value and adds no action.
 func namedStringConstants(decl *ast.GenDecl, typeName string) []string {
 	var values []string
 

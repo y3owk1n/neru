@@ -18,12 +18,12 @@ just build
 > [!IMPORTANT]
 > On macOS the app that starts the daemon needs Accessibility permission. When
 > you run `./bin/neru launch` by hand, that app is your terminal. Without it the
-> smoke test reports an accessibility error instead of drawing overlays.
+> smoke test reports an accessibility error and draws no overlays.
 
 There is no `just run` recipe. The daemon and the CLI are the same
 `./bin/neru` binary. On Linux, install the
 [build dependencies](#build-dependencies) before your first build. To install
-Neru rather than develop it, see [installation](../guide/installation.md).
+Neru for use, see [installation](../guide/installation.md).
 
 ## Development setup
 
@@ -33,15 +33,15 @@ Neru rather than develop it, see [installation](../guide/installation.md).
 - **Xcode Command Line Tools** (macOS): `xcode-select --install`
 - **Build dependencies** (Linux): see [Build dependencies](#build-dependencies)
 - **A POSIX shell and Bash** (Windows): `just` runs recipes with `sh` by
-  default, and several call `bash` directly. Run them from Git Bash, which comes
-  with Git for Windows, or another shell that puts both `sh` and `bash` on
+  default, and several call `bash` directly. Run them from Git Bash, which
+  comes with Git for Windows, or another shell with both `sh` and `bash` on
   `PATH`. CI runs them under bash.
 - An EditorConfig plugin, for the `.editorconfig` rules CI enforces
 
 ### Option A: oku (recommended)
 
 [oku](https://github.com/y3owk1n/oku) installs the tools `oku.toml` lists, at
-the versions `oku.lock` pins, into a profile for this repo:
+the versions in `oku.lock`, into a profile for this repo:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/y3owk1n/oku/main/install.sh | sh
@@ -60,12 +60,12 @@ the newest version `oku.toml` allows, and `oku outdated` shows what is behind.
 brew install go just golangci-lint llvm   # llvm supplies clang-format
 ```
 
-Match the golangci-lint version that `oku.lock` pins, which CI uses. gopls,
-gofumpt and golines are optional, through `go install`.
+Use the golangci-lint version in `oku.lock`, which CI uses. gopls, gofumpt
+and golines are optional, through `go install`.
 
 ## Common tasks
 
-`just --list` shows every recipe, including the Wayland protocol and icon ones.
+`just --list` shows all recipes, including the Wayland protocol and icon ones.
 
 | Command | Description |
 | ------- | ----------- |
@@ -111,11 +111,13 @@ go test -tags=integration ./internal/adapter/accessibility/
 
 `just ci` runs `fmt-check lint vet build check-cross test-ci vuln`, in that
 order, on this host. CI runs `lint`, `vet`, `build`, `test-ci` and `vuln`
-natively on macOS, Linux and Windows, so a green local run covers one leg of
-three. The Linux test leg also runs `test-nocgo`. `fmt-check` and `coverage`
-run on macOS only, and the two
+natively on macOS, Linux and Windows. So a green local run covers one leg of
+three.
+
+The Linux test leg also runs `test-nocgo`. `fmt-check` and `coverage` run on
+macOS only. The two
 [Linux desktop legs](#what-the-linux-desktop-legs-cover-and-what-they-do-not)
-run on Ubuntu. CI never runs `check-cross`. For the deepest local check on a
+run on Ubuntu. CI does not run `check-cross`. For the deepest local check on a
 real desktop session, also run `just test-all`.
 
 | Check | Covers | Misses |
@@ -126,10 +128,10 @@ real desktop session, also run `just test-all`.
 
 ### What the Linux desktop legs cover, and what they do not
 
-Two required CI jobs run `just test-desktop`, which takes over a local
-machine, in a disposable Linux session with D-Bus and AT-SPI. Both need
-`CGO_ENABLED=1` and an answering accessibility bus, and check their session
-before any test runs.
+Two required CI jobs run `just test-desktop` in a disposable Linux session
+with D-Bus and AT-SPI. (On a local machine it takes over the desktop.) Both
+need `CGO_ENABLED=1` and a responding accessibility bus. Both check their
+session before any test runs.
 
 | Job | Session | Required | Bar under [ADR 0013](../adr/0013-parity-is-measured-in-words-not-subsystems.md) |
 | --- | ------- | -------- | --- |
@@ -138,10 +140,10 @@ before any test runs.
 
 The X11 leg exercises XTest, `XGrabKey`, `XGrabKeyboard`, XRandR,
 `XGetImage`, the XFixes overlay shape, `_NET_ACTIVE_WINDOW` and `WM_CLASS`
-identity, and `Xft.dpi` scaling. Both legs run with nothing focused, the only
-place CI covers that state for the capability contract tests in
-`internal/adapter/platform`. A leg fails if nothing executed or a test skipped
-because it could not see the display server.
+identity, and `Xft.dpi` scaling. Both legs run with nothing focused. This is
+the only place CI covers that state for the capability contract tests in
+`internal/adapter/platform`. A leg fails if nothing executed, or if a test
+skipped because it could not see the display server.
 
 Neither leg covers:
 
@@ -165,10 +167,10 @@ go build -trimpath -o bin/neru \
 ### Cross-platform checks
 
 Before or during Linux or Windows work, run `just build && just test-foundation`.
-`just test-foundation` runs every package whose behavior is identical on all
-three platforms, so a failure there is a real cross-platform regression. `just test`
-is complete only on the target OS, because integration tests are tagged per
-OS.
+`just test-foundation` runs the packages whose behavior is the same on all
+three platforms. A failure there is a real cross-platform regression.
+`just test` is complete only on the target OS, because integration tests are
+tagged per OS.
 
 - `just build-windows` cross-compiles from any host, with CGO off.
 - `just build-linux` refuses unless the C compiler targets Linux, because Linux
@@ -180,7 +182,7 @@ OS.
   `CGO_ENABLED=0 GOOS=linux golangci-lint run ./internal/...` and ignore the
   `unused` and `unparam` reports caused by the excluded `*_cgo.go` files.
 
-CGO and modifier expectations are per backend, not per OS. Start from
+CGO and modifier expectations depend on the backend, not the OS. Start from
 [profile.go](../../internal/adapter/platform/profile.go) and
 [CGO guidance](porting.md#cgo-guidance).
 
@@ -192,16 +194,16 @@ A Linux build uses CGO and links against distribution libraries that oku does
 not provide. `just linux-deps` installs them, with a C compiler and pkg-config,
 through apt, dnf or pacman.
 
-- On Fedora 42 and later, also install `liboeffis-devel`, which ships
-  separately there and which the recipe does not list.
+- On Fedora 42 and later, also install `liboeffis-devel`. It ships
+  separately there, and the recipe does not list it.
 - On another distribution, install the equivalents of: cairo, wayland and
   wayland-protocols, libX11, libXtst, libXrandr, libXrender, libXext,
   libXfixes, libxkbcommon, libei and liboeffis, fontconfig, tesseract with
   English data, pipewire, and the DejaVu fonts.
 
 The build links libei and liboeffis even if you only test on wlroots. DejaVu
-is the default font when `font_family` is unset. Runtime roles of each library
-are in the [Linux setup guide](../guide/linux.md).
+is the default font when `font_family` is unset. What each library does at
+run time is in the [Linux setup guide](../guide/linux.md).
 
 ## Testing
 
@@ -222,9 +224,11 @@ macOS main-run-loop harness in
 Integration tests are mostly macOS. Linux has a few in
 `internal/adapter/platform/linux/` plus the evdev probe, smooth-scroll and
 `neru services` tests. Windows has services, the overlay transition and the
-UIA tree walk. From a macOS host, run the Linux ones in the container. The
-`neru-linux-ci` image exists only once `just test-linux` or `just lint-cross`
-has built it, so run one of those first:
+UIA tree walk.
+
+From a macOS host, run the Linux ones in the container. The `neru-linux-ci`
+image exists only after `just test-linux` or `just lint-cross` has built it,
+so run one of those first:
 
 ```bash
 docker run --rm -v "$PWD":/src -w /src -e CGO_ENABLED=1 neru-linux-ci \
@@ -243,9 +247,10 @@ CI runs them on `ubuntu-latest` through `just test-ci`, and on the
   On macOS your terminal needs Accessibility permission.
 - **Quit any running `neru` daemon first.** A live daemon holds the IPC socket,
   which makes the IPC integration tests skip.
-- The recipes run with `-p 1` because the tests share one input device, daemon
-  sockets and log files, and with `-count=1` because Go's test cache cannot see
-  whether Accessibility was granted or a daemon held the socket.
+- The recipes run with `-p 1` because the tests share one input device,
+  daemon sockets and log files. They run with `-count=1` because Go's test
+  cache cannot see whether Accessibility was granted or a daemon held the
+  socket.
 
 ## Debugging
 
@@ -257,9 +262,9 @@ debugger, run `dlv debug ./cmd/neru`.
 
 With `log_level = "debug"`, Neru logs how long each key pressed in a mode took,
 split into segments. Releases and modifier presses are not timed. These are
-measurements, not budgets, and nothing fails on them.
+only measurements. Nothing fails on them.
 
-On macOS the clock is the key event's own timestamp. The first segment is the
+On macOS the clock is the key event's timestamp. The first segment is the
 time the key waited before Neru's tap saw it, and the last ends at the frame.
 
 - `Key timed` is a key pressed in a mode. `tap_wait` is the wait for the tap,
@@ -276,15 +281,15 @@ later key. With timing off, the cost is a few atomic reads per key and per
 frame.
 
 On Linux and Windows the clock starts when the tap reads the key, and
-activations are not timed. `Key timed` carries `queue`, the wait in the
-dispatcher queue, and `handle`, which spans the queue plus the mode's handling,
-as `handle` does on macOS. On Linux the overlay paints inside that handling, so
+activations are not timed. `Key timed` has `queue`, the wait in the
+dispatcher queue. It also has `handle`, which covers the queue plus the mode's
+handling, as `handle` does on macOS. On Linux the overlay paints inside that handling, so
 `handle` includes the paint. On Windows the handling ends when the frame is
-handed to the overlay thread, so the paint is not counted.
+passed to the overlay thread, so the paint is not counted.
 
-Windows reads the performance counter, because Go's clock there moves in steps
-of 0.34 ms or more. With timing off, a key costs a nil check
-and two zero checks.
+Windows reads the performance counter, because Go's clock there moves in
+steps of 0.34 ms or more. With timing off, a key costs a nil check and two
+zero checks.
 
 ## Adding code
 
@@ -345,23 +350,24 @@ the Commands table of the [IPC protocol](../reference/ipc.md#commands), which
 [ipc_reference_test.go](../../internal/architecture/ipc_reference_test.go)
 checks. When a reply type changes, run `just genschema`, or
 [ipc_schema_test.go](../../internal/architecture/ipc_schema_test.go) fails.
-The `neru-add-cli-command` skill walks through these steps.
+The `neru-add-cli-command` skill covers these steps.
 
 **Mode flags**: add one entry to the descriptor table in
 `internal/domain/modecmd`, then run `just genflagref`. The entry registers the
-flag on every command that accepts it and writes its
+flag on each command that accepts it and writes its
 [CLI reference](../reference/cli.md) row. Declare its platforms in
 `platform_support.go` beside the table, as config options and actions do in
-their own packages, then run `just gensupportref`.
+their packages, then run `just gensupportref`.
+
 [mode_flag_contract_test.go](../../internal/architecture/mode_flag_contract_test.go)
-fails while the reference is out of date with the descriptor entry, and
+fails while the reference is out of date with the descriptor entry.
 [platform_support_test.go](../../internal/architecture/platform_support_test.go)
-fails while the flag has no platform declaration. The daemon warns once at
-load about inert words a configuration writes.
+fails while the flag has no platform declaration. At load, the daemon warns
+once about inert words a configuration uses.
 
 ### Dependency injection
 
-Constructors take their dependencies, and `internal/app/new.go` assembles them
+Constructors take their dependencies. `internal/app/new.go` assembles them
 in numbered phases that unwind in reverse on failure. `app.New` takes
 functional options ([options.go](../../internal/app/options.go)), which tests
 use to substitute doubles: `WithSystemPort`, `WithAccessibility`,
@@ -372,7 +378,7 @@ the real adapter.
 
 ### Mode interface contract
 
-Every navigation mode implements `Mode` (`Activate(modecmd.Activation)`,
+Each navigation mode implements `Mode` (`Activate(modecmd.Activation)`,
 `HandleKey(string)`, `Exit()`,
 `RefreshForMonitorMove(context.Context, image.Rectangle)`) from
 [handler.go](../../internal/app/modes/handler.go). A flag that varies
@@ -383,12 +389,14 @@ contract are in [modes/AGENTS.md](../../internal/app/modes/AGENTS.md).
 ## Docs site
 
 The site in [website/](../../website/) renders the user docs in `docs/guide/`,
-`docs/concepts/`, `docs/reference/` and `docs/project/` with Astro Starlight and copies nothing.
-Contributor docs stay on GitHub, and site links to them go there. Each page's
-first heading is its title, and the sidebar follows
-the sections and links in [docs/README.md](../README.md), so a new page needs a
-link there. It publishes two channels: the newest release tag's docs at the
-root, and `main` under `nightly/`.
+`docs/concepts/`, `docs/reference/` and `docs/project/` with Astro Starlight.
+It reads them in place and copies nothing. Contributor docs stay on GitHub,
+and site links to them go there.
+
+Each page's first heading is its title. The sidebar follows the sections and
+links in [docs/README.md](../README.md), so a new page needs a link there. The
+site publishes two channels: the newest release tag's docs at the root, and
+`main` under `nightly/`.
 
 Node comes from [website/oku.toml](../../website/oku.toml). Run
 `oku sync && oku allow` in `website/` once, then:
@@ -410,4 +418,4 @@ The website workflow builds the site on pull requests that touch `docs/`,
 Merging the [Release Please](https://github.com/googleapis/release-please) PR
 publishes a semantic version and its binaries on GitHub, with a changelog built
 from the [PR titles](../../CONTRIBUTING.md#commit-messages) on `main`. The
-Homebrew bump happens in its own repo.
+Homebrew bump happens in a separate repo.

@@ -9,9 +9,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-// Hotkey chords are canonicalized into an order-independent signature so
-// config bindings and live evdev key events compare equal. The constants are
-// the base-key spellings config parsing and the evdev decoder share.
+// Chords become an order independent signature so config bindings and live
+// evdev keys compare equal. These are the base key spellings both sides use.
 const (
 	canonicalKeyReturn    = "return"
 	canonicalKeySpace     = "space"
@@ -19,30 +18,27 @@ const (
 	canonicalKeyEscape    = "escape"
 	canonicalKeyBackspace = "backspace"
 
-	// canonicalKeyDelete is the spelling a configured "Delete" arrives as.
-	// canonicalBindingBaseKey folds it to canonicalKeyBackspace, so no stored
-	// chord carries it.
+	// canonicalKeyDelete is how a configured "Delete" arrives.
+	// canonicalBindingBaseKey folds it to canonicalKeyBackspace.
 	canonicalKeyDelete = "delete"
 )
 
-// canonicalBindingSignature is canonicalChordSignature for a chord from the
-// config. In [hotkeys] "Delete" means backspace on every platform (kVK_Delete
-// on macOS, VK_BACK on Windows, XK_BackSpace on X11), so it folds to the
-// signature that key's press produces. Live presses never fold, so the
-// forward-delete key keeps "delete" and matches nothing, as elsewhere.
+// canonicalBindingSignature is canonicalChordSignature for a config chord. In
+// [hotkeys] "Delete" means backspace on every platform (kVK_Delete on macOS,
+// VK_BACK on Windows, XK_BackSpace on X11), so it folds to that signature.
+// Live presses don't fold, so forward delete matches nothing, as elsewhere.
 func canonicalBindingSignature(chord string) string {
 	return chordSignature(chord, canonicalBindingBaseKey)
 }
 
-// canonicalChordSignature normalizes a chord such as "Ctrl+Shift+G" or the
-// evdev-decoded "Shift+Ctrl+g" into a stable signature like "ctrl+shift+g":
-// modifiers lowercased, de-duplicated and sorted, and the base key normalized.
+// canonicalChordSignature normalizes a chord such as "Ctrl+Shift+G" or
+// "Shift+Ctrl+g" to "ctrl+shift+g". Modifiers are lowercased, deduplicated and
+// sorted, and the base key is normalized.
 func canonicalChordSignature(chord string) string {
 	return chordSignature(chord, canonicalBaseKey)
 }
 
-// chordSignature is the normalization both signatures share. baseKey spells
-// the non-modifier key.
+// chordSignature is the shared normalization. baseKey spells the base key.
 func chordSignature(chord string, baseKey func(string) string) string {
 	chord = strings.TrimSpace(chord)
 	if chord == "" {
@@ -78,9 +74,8 @@ func chordSignature(chord string, baseKey func(string) string) string {
 	return strings.Join(mods, "+") + "+" + base
 }
 
-// canonicalModifierToken maps modifier spellings to one of four canonical
-// tokens. Hotkeys register with Primary already resolved, but a "primary"
-// that still arrives resolves to general.primary_modifier.
+// canonicalModifierToken maps modifier spellings to one of four tokens. A
+// "primary" that still arrives resolves to general.primary_modifier.
 func canonicalModifierToken(token string) string {
 	switch strings.ToLower(strings.TrimSpace(token)) {
 	case "primary":
@@ -98,8 +93,8 @@ func canonicalModifierToken(token string) string {
 	}
 }
 
-// canonicalBindingBaseKey is canonicalBaseKey plus the fold
-// canonicalBindingSignature describes, in which "Delete" names the backspace key.
+// canonicalBindingBaseKey is canonicalBaseKey plus the "Delete" to backspace
+// fold.
 func canonicalBindingBaseKey(base string) string {
 	switch strings.ToLower(strings.TrimSpace(base)) {
 	case canonicalKeyDelete:
@@ -109,8 +104,8 @@ func canonicalBindingBaseKey(base string) string {
 	}
 }
 
-// canonicalBaseKey normalizes the non-modifier key. Single characters are
-// lowercased, and common named keys are folded to one spelling.
+// canonicalBaseKey normalizes the base key. Single characters are lowercased
+// and common named keys get one spelling.
 func canonicalBaseKey(base string) string {
 	lowered := strings.ToLower(strings.TrimSpace(base))
 

@@ -12,8 +12,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
-// suppliedTargets are two places a tool hands hints mode, away from the one
-// element the scan would find.
+// suppliedTargets are two targets a tool hands hints mode, away from the one
+// element a scan would find.
 const suppliedTargets = `{"hints":[` +
 	`{"x":400,"y":300,"width":60,"height":30,"title":"Play"},` +
 	`{"x":600,"y":300,"width":60,"height":30,"title":"Stop"}]}`
@@ -34,10 +34,7 @@ func activateWithTargets(t *testing.T, sim *simHarness) {
 	sim.waitFor("hints drawn", func() bool { return sim.overlay.hintDrawCount() > 0 })
 }
 
-// TestSimulation_HintsTargets_LabelsAndClicksTheSuppliedTargets covers
-// `neru hints --targets`. Hints mode labels exactly the targets given, not
-// what a scan finds, and selecting one acts at its center.
-func TestSimulation_HintsTargets_LabelsAndClicksTheSuppliedTargets(t *testing.T) {
+func TestSimulation_HintsTargets_Click(t *testing.T) {
 	save := simElement(t, "save", image.Rect(100, 100, 220, 140), "Save")
 	sim := newSimHarness(t, simConfig(), []*element.Element{save})
 
@@ -59,10 +56,7 @@ func TestSimulation_HintsTargets_LabelsAndClicksTheSuppliedTargets(t *testing.T)
 	sim.waitMode(domain.ModeIdle)
 }
 
-// TestSimulation_HintsTargets_SelectionWithoutAnActionKeepsTheTargets pins
-// the re-activation a selection with no --action makes. Hints mode comes back
-// on the supplied targets, not on what a scan finds.
-func TestSimulation_HintsTargets_SelectionWithoutAnActionKeepsTheTargets(t *testing.T) {
+func TestSimulation_HintsTargets_NoAction(t *testing.T) {
 	save := simElement(t, "save", image.Rect(100, 100, 220, 140), "Save")
 	sim := newSimHarness(t, simConfig(), []*element.Element{save})
 
@@ -92,9 +86,7 @@ func TestSimulation_HintsTargets_SelectionWithoutAnActionKeepsTheTargets(t *test
 	}
 }
 
-// TestSimulation_HintsTargets_ExitOnAScreenChange pins that a screen change
-// ends a session on supplied targets rather than scanning in their place.
-func TestSimulation_HintsTargets_ExitOnAScreenChange(t *testing.T) {
+func TestSimulation_HintsTargets_ScreenExit(t *testing.T) {
 	save := simElement(t, "save", image.Rect(100, 100, 220, 140), "Save")
 	sim := newSimHarness(t, simConfig(), []*element.Element{save})
 
@@ -104,10 +96,7 @@ func TestSimulation_HintsTargets_ExitOnAScreenChange(t *testing.T) {
 	sim.waitMode(domain.ModeIdle)
 }
 
-// TestSimulation_HintsTargets_RefreshIsRefused pins that refresh_hints
-// refuses supplied targets, since nothing can scan them again, and leaves the
-// session and its labels as they were.
-func TestSimulation_HintsTargets_RefreshIsRefused(t *testing.T) {
+func TestSimulation_HintsTargets_NoRefresh(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
 	activateWithTargets(t, sim)
@@ -127,14 +116,12 @@ func TestSimulation_HintsTargets_RefreshIsRefused(t *testing.T) {
 	}
 }
 
-// TestSimulation_HintsTargets_ExitOnAMonitorMove pins the same for a move to
-// another display, where nothing could scan the targets either.
-func TestSimulation_HintsTargets_ExitOnAMonitorMove(t *testing.T) {
+func TestSimulation_HintsTargets_MonitorMove(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[moveMonitorHotkey] = []string{moveMonitorBinding}
 
-	// An element on the display moved to, so a scan there would find
-	// something and only the exit can explain returning to idle.
+	// An element on the target display, so a scan would find something and only
+	// the exit explains returning to idle.
 	other := simElement(t, "other", image.Rect(-800, 1000, -700, 1040), "Other")
 
 	sim := newSimHarnessWithDisplays(t, cfg, []*element.Element{other}, []simDisplay{
@@ -148,10 +135,7 @@ func TestSimulation_HintsTargets_ExitOnAMonitorMove(t *testing.T) {
 	sim.waitMode(domain.ModeIdle)
 }
 
-// TestSimulation_HintsTargets_ReadsBackAQueryAnswer pins the round trip the
-// shape was chosen for. What `neru query hints --json` prints, handed back
-// as --targets, is labeled the way the query said.
-func TestSimulation_HintsTargets_ReadsBackAQueryAnswer(t *testing.T) {
+func TestSimulation_HintsTargets_QueryAnswer(t *testing.T) {
 	elements := []*element.Element{
 		simElement(t, "save", image.Rect(100, 100, 220, 140), "Save"),
 		simElement(t, "open", image.Rect(300, 100, 420, 140), "Open"),

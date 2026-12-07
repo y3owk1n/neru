@@ -7,9 +7,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain"
 )
 
-// scopedSection is one section that carries a capture scope, with the ways a
-// test reaches it: the validator, the section's scope and its app entries.
-// defaultScope is the scope the section ships with.
+// scopedSection is a section with a capture scope, plus accessors for its
+// validator, scope and app entries. defaultScope is its shipped scope.
 type scopedSection struct {
 	name          string
 	defaultScope  string
@@ -66,8 +65,8 @@ func scopedSections() []scopedSection {
 			},
 		},
 		{
-			// Vim reads the focused window by default, so its section default is
-			// the one the other sections keep for an override.
+			// Vim defaults to the focused window, which other sections only
+			// get through an override.
 			name:         "vim",
 			defaultScope: domain.CaptureScopeWindow,
 			validate:     func(cfg *config.Config) error { return cfg.ValidateVim() },
@@ -83,7 +82,7 @@ func scopedSections() []scopedSection {
 	}
 }
 
-func TestConfig_ValidateGridModes_AcceptsWindowScope(t *testing.T) {
+func TestConfig_ValidateGridModesWindow(t *testing.T) {
 	for _, section := range scopedSections() {
 		t.Run(section.name, func(t *testing.T) {
 			cfg := config.DefaultConfig()
@@ -100,7 +99,7 @@ func TestConfig_ValidateGridModes_AcceptsWindowScope(t *testing.T) {
 	}
 }
 
-func TestConfig_ValidateGridModes_RejectsAnUnknownScope(t *testing.T) {
+func TestConfig_ValidateGridModesBadScope(t *testing.T) {
 	for _, section := range scopedSections() {
 		t.Run(section.name+" section", func(t *testing.T) {
 			cfg := config.DefaultConfig()
@@ -126,10 +125,7 @@ func TestConfig_ValidateGridModes_RejectsAnUnknownScope(t *testing.T) {
 	}
 }
 
-// TestGridModes_CaptureScopeForApp_ShadowsTheSection pins that a per-app
-// capture scope replaces the section's for that app alone, and that an app
-// without one, or with no entry, gets the scope the section ships with.
-func TestGridModes_CaptureScopeForApp_ShadowsTheSection(t *testing.T) {
+func TestGridModes_CaptureScopeForApp(t *testing.T) {
 	for _, section := range scopedSections() {
 		t.Run(section.name, func(t *testing.T) {
 			cfg := config.DefaultConfig()

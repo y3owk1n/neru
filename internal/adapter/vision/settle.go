@@ -11,30 +11,26 @@ import (
 )
 
 const (
-	// settleInterval is the time between the captures that watch a region
-	// settle.
+	// settleInterval is the gap between captures while waiting for a region to
+	// stop changing.
 	settleInterval = 40 * time.Millisecond
-	// settleLimit bounds the watch. A scroll at the end of a page changes
-	// nothing, and an animation never stops, so the watch ends here and the
-	// region is read as it is.
+	// settleLimit bounds the watch, since a scroll at a page end changes
+	// nothing and an animation never stops.
 	settleLimit = 500 * time.Millisecond
 )
 
-// settleFrames is how one platform captures a region, compares two captures
-// and gives back one it no longer needs.
+// settleFrames is how a platform captures, compares and releases frames.
 type settleFrames[F any] struct {
 	capture func() (F, error)
 	same    func(a, b F) bool
 	release func(F)
 }
 
-// captureOnceChanged captures a region until it has changed from before, the
-// frame the last read of it captured, and then stays the same for one
-// settleInterval, and returns that capture. A capture equal to before is
-// still the screen before the app moved, so it never counts as settled. With
-// no before, the first change is taken as already seen. When the watch runs
-// out at settleLimit it returns the last capture, and reports unchanged when
-// that is still before.
+// captureOnceChanged captures until the region differs from before and then
+// holds still for one settleInterval, and returns that capture. A capture
+// equal to before never counts as settled. Without before, the change counts
+// as seen. At settleLimit it returns the last capture and reports unchanged if
+// it still equals before.
 func captureOnceChanged[F any](
 	ctx context.Context,
 	before F,
@@ -86,10 +82,8 @@ func captureOnceChanged[F any](
 	return last, !changed, nil
 }
 
-// lastRead is the frame the last fast read of a region captured, with the
-// lines read from it, so a read once the region changes knows what it is
-// waiting to change from, and a region that never changed reads the same
-// lines again without recognizing them.
+// lastRead is the frame and lines of the last fast read of a region. The next
+// read waits for a change from it, and reuses the lines if none comes.
 type lastRead struct {
 	mu     sync.Mutex
 	region image.Rectangle
@@ -112,7 +106,7 @@ func (r *lastRead) recall(region image.Rectangle) (readFrame, [][]ports.TextPiec
 	return retainFrame(r.frame), r.lines, true
 }
 
-// forget gives back the frame it held, so nothing is remembered.
+// forget releases the held frame and clears everything.
 func (r *lastRead) forget() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -126,8 +120,7 @@ func (r *lastRead) forget() {
 	r.region, r.frame, r.lines, r.ok = image.Rectangle{}, zero, nil, false
 }
 
-// remember keeps frame and lines as the last read of region, and gives back
-// the frame it held.
+// remember stores frame and lines for region and releases the old frame.
 func (r *lastRead) remember(region image.Rectangle, frame readFrame, lines [][]ports.TextPiece) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

@@ -4,13 +4,9 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// Adapter implements ports.SystrayPort over the platform tray backends in this
-// package (NSStatusItem, D-Bus StatusNotifierItem, Shell_NotifyIcon).
-//
-// The backends expose package-level functions and a concrete *MenuItem because
-// each one wraps a single process-wide native tray. The adapter is the seam
-// that turns them into an injectable contract, so the app's menu component
-// depends on ports.SystrayPort rather than on this package.
+// Adapter implements ports.SystrayPort over the platform tray backends
+// (NSStatusItem, D-Bus StatusNotifierItem, Shell_NotifyIcon), so the menu
+// component can depend on the port.
 type Adapter struct{}
 
 // NewAdapter returns a tray adapter bound to this process's tray.
@@ -38,10 +34,8 @@ func (a *Adapter) AddSeparator() {
 	addSeparator()
 }
 
-// menuItemAdapter adapts the backend *MenuItem to ports.SystrayMenuItem.
-//
-// It is a value type wrapping a pointer, so passing it around costs nothing and
-// two adapters for the same item compare equal.
+// menuItemAdapter adapts the backend *MenuItem to ports.SystrayMenuItem. Two
+// adapters for the same item compare equal.
 type menuItemAdapter struct {
 	item *menuItem
 }

@@ -348,11 +348,7 @@ func hintsCases() []hintsCase {
 	}
 }
 
-// TestValidateHints_AcceptsEverySearchInputPosition holds the validator to the
-// vocabulary rather than to a list of its own. Every value
-// SearchInputPositions() names has to validate, so a position added there and
-// not to the check is caught here instead of at the draw.
-func TestValidateHints_AcceptsEverySearchInputPosition(t *testing.T) {
+func TestValidateHints_SearchPosition(t *testing.T) {
 	positions := SearchInputPositions()
 	if len(positions) == 0 {
 		t.Fatal("SearchInputPositions() is empty; there is no vocabulary to validate against")
@@ -371,18 +367,7 @@ func TestValidateHints_AcceptsEverySearchInputPosition(t *testing.T) {
 	}
 }
 
-// ValidateHints reports the first problem it finds, so which problem a user is
-// told about depends on the order the checks run in. These cases record the
-// message for one broken setting at a time, and for a few configs broken in more
-// than one way at once. Those last are what pin the order, including the
-// boundary-highlight checks sitting between the two halves of the search-input
-// checks.
-//
-// One case is not about failure at all. An unset placement is defaulted rather
-// than refused, so validating a config quietly writes to it.
-//
-// badColor is a color no validator will accept.
-func TestValidateHints_ReportsTheFirstProblem(t *testing.T) {
+func TestValidateHints_FirstProblem(t *testing.T) {
 	for _, testCase := range hintsCases() {
 		t.Run(testCase.name, func(t *testing.T) {
 			cfg := DefaultConfig()

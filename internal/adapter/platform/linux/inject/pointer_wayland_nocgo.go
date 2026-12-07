@@ -88,9 +88,8 @@ func wlrootsMouseUp(button action.MouseButton) error {
 	)
 }
 
-// waylandScrollBackendAvailable refuses before the animator starts. The
-// backend is detected from the environment, not cgo, so otherwise a
-// CGO_ENABLED=0 build would answer "scrolled" and move nothing.
+// waylandScrollBackendAvailable refuses before the animator starts, so a
+// CGO_ENABLED=0 build doesn't report a scroll that moved nothing.
 func waylandScrollBackendAvailable() error {
 	return derrors.New(
 		derrors.CodeNotSupported,
@@ -112,8 +111,7 @@ func wlrootsScrollAtCursor(deltaX, deltaY int, modifiers action.Modifiers) error
 	)
 }
 
-// liftPhysicalModifiers has nothing to lift. The evdev proxy needs cgo, so
-// the compositor reads the physical keyboards itself.
+// liftPhysicalModifiers is a no-op. The evdev proxy needs cgo.
 func liftPhysicalModifiers() func() {
 	return func() {}
 }

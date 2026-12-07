@@ -14,8 +14,7 @@ func newDaemonHost() daemonHost {
 }
 
 func (windowsDaemonHost) Run(application *app.App) error {
-	// Cleanup is idempotent (sync.Once), so the duplicate call from the systray
-	// OnExit callback is harmless.
+	// Backstop in case systray OnExit never fires. Cleanup is idempotent.
 	defer application.Cleanup()
 
 	runDone := make(chan error, 1)
@@ -36,8 +35,7 @@ func (windowsDaemonHost) Run(application *app.App) error {
 		systray.RunHeadless(func() {}, func() {})
 	}
 
-	// Unblock waitForShutdown so the run goroutine can return. Stop is
-	// idempotent, so this is safe even if the app already stopped itself.
+	// Unblock waitForShutdown. Stop is idempotent.
 	application.Stop()
 
 	return <-runDone

@@ -305,10 +305,9 @@ void NeruRehideSystemCursor(void);
 /// @param style Indicator style
 void NeruShowMouseActionIndicator(CGPoint position, MouseActionIndicatorStyle style);
 
-/// Show one hint badge in its own small window, centered on an absolute
-/// position and clamped to the display that contains it. The window is sized
-/// to fit the label. It returns at once. The work runs on the main queue, on
-/// copies of label and the style strings.
+/// Show one hint badge in a small window sized to the label, centered on an
+/// absolute position and clamped to its display. Returns at once. Runs on the
+/// main queue with copies of label and the style strings.
 void NeruShowHintIndicator(
     OverlayWindow window, double absoluteX, double absoluteY, const char *label, HintStyle style);
 
@@ -391,21 +390,21 @@ typedef enum {
 
 /// Vim surface content. Rectangles are overlay-local with a top-left origin.
 typedef struct {
-	CGRect region;       ///< What was read; the status bar runs along its bottom
-	CGRect cursor;       ///< Character under the cursor (empty = none)
-	int pending;         ///< Draw the cursor as an outline (1) or filled (0)
-	CGRect *selection;   ///< Visual selection, one rectangle per line
-	int selectionCount;  ///< Number of selection rectangles
-	CGRect *matches;     ///< Search matches
-	int matchCount;      ///< Number of matches
-	int currentMatch;    ///< Index of the match under the cursor, or -1
-	CGRect container;    ///< The container the cursor is in (empty = none)
-	CGRect block;        ///< The block the container sits in, outlined fainter (empty = none)
-	char *mode;          ///< Status bar mode chip (empty = no bar)
-	int modeKind;        ///< How the chip draws, a VimModeKind
-	char *status;        ///< Status bar text after the chip
-	char *statusRight;   ///< Status bar text at its right end
-	int statusTyped;  ///< Cut a status too long for the bar from its start (1), since it is being typed, or its end (0)
+	CGRect region;        ///< Region read. The status bar runs along its bottom
+	CGRect cursor;        ///< Character under the cursor (empty = none)
+	int pending;          ///< Draw the cursor as an outline (1) or filled (0)
+	CGRect *selection;    ///< Visual selection, one rectangle per line
+	int selectionCount;   ///< Number of selection rectangles
+	CGRect *matches;      ///< Search matches
+	int matchCount;       ///< Number of matches
+	int currentMatch;     ///< Index of the match under the cursor, or -1
+	CGRect container;     ///< The container the cursor is in (empty = none)
+	CGRect block;         ///< The block the container sits in, outlined fainter (empty = none)
+	char *mode;           ///< Status bar mode chip (empty = no bar)
+	int modeKind;         ///< How the chip draws, a VimModeKind
+	char *status;         ///< Status bar text after the chip
+	char *statusRight;    ///< Status bar text at its right end
+	int statusTyped;      ///< Truncate an overlong status from its start (1, while typing) or end (0)
 	char *lensBefore;     ///< Lens text before the cursor's character
 	char *lensAt;         ///< The cursor's character (empty = no lens)
 	char *lensAfter;      ///< Lens text after the cursor's character

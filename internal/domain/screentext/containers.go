@@ -17,47 +17,44 @@ const (
 	// start where that text does.
 	gutterGapColumns = 2
 	gutterTextLines  = 2
-	// lineSpacings is how many of a line's usual gaps between words one gap
-	// may span to join a word of another line beside or under it, and
-	// spacingWords how many words a line needs for its usual gap to count.
+	// lineSpacings is how many of a line's median word gaps a gap may span to
+	// join a word on another line. spacingWords is how many words a line needs
+	// for its median gap to count.
 	lineSpacings = 2
 	spacingWords = 4
 	// containerGapLines is the tallest gap, in the taller word's heights,
-	// between two stacked words of the same container. It spans a paragraph
-	// break, and a wider one is space between blocks.
+	// between two stacked words of one container. Enough for a paragraph
+	// break. Wider is space between blocks.
 	containerGapLines = 2
 	// iconGapColumns is the widest gap, in characters, between an icon and
-	// the text it joins. An icon joins only text beside it on its row, as a
-	// button's icon sits by its label. It has no background to tell it
-	// apart, so a looser rule lets the pattern on a chat's wallpaper join
-	// every bubble.
+	// the text it joins. Icons only join text on their row, like a button
+	// label. A looser rule lets chat wallpaper patterns join every bubble.
 	iconGapColumns = 2
-	// lineCellsTimesTwo is the least height of a line, in halves of a
-	// character's width. Five halves is about what macOS's reader gives a
-	// line, and the floor matters for readers that measure only ink.
+	// lineCellsTimesTwo is the minimum line height, in halves of a character
+	// width. About what the macOS reader gives a line. Matters for readers
+	// that measure only ink.
 	lineCellsTimesTwo = 5
-	// headingGrowth limits how much taller a line may be than the line a
-	// paragraph break above it and still join it, by one part in this many,
-	// so 2 allows half again. A taller line is a heading and starts a new
-	// block. The margin leaves room for letters that reach above or below
-	// the line.
+	// headingGrowth caps how much taller a line may be than the line a
+	// paragraph break above and still join it, as one part in this many, so
+	// 2 allows 50%. Taller is a heading and starts a new block. The margin
+	// allows for ascenders and descenders.
 	headingGrowth = 2
-	// backgroundTolerance is how far apart two backgrounds may be, in any
-	// channel, and still be one.
+	// backgroundTolerance is the max per channel difference for two
+	// backgrounds to match.
 	backgroundTolerance = 0x18
 	// channelMask keeps one 8-bit channel of a 0xRRGGBB color.
 	channelMask = 0xFF
 )
 
-// findContainers groups words into containers, in reading order. Two words
-// belong together when they sit on the same background and are near: on one
-// row, or on the next line down, with a gap no wider than a few characters,
-// or stacked a paragraph break apart and sharing a character's width side
-// to side. An icon joins only the text beside it on its row. A list's
-// highlighted item joins the items around it. A line-number gutter is a
-// container of its own, so a line's number is not part of its text. A group
-// mostly inside another is one container with it, since their text would
-// interleave.
+// findContainers groups words into containers in reading order. Two words
+// join when they share a background and are near:
+//
+//   - on one row or the next line, with a gap of a few characters
+//   - stacked a paragraph break apart, overlapping by at least a character
+//
+// Icons only join text on their row. A list's highlighted item joins its
+// neighbors. A line number gutter is a separate container. A group mostly
+// inside another merges with it, since their text would interleave.
 func findContainers(words []Word, cell int) [][]Word {
 	gutter := lineNumberGutter(words, cell)
 
@@ -104,9 +101,8 @@ func findContainers(words []Word, cell int) [][]Word {
 		gutterRoots[root(index)] = gutter[index]
 	}
 
-	// A gutter sits beside the text rather than in it, so it stays apart even
-	// where its bounds overlap a container's, as an editor's toolbar above it
-	// widens the text's.
+	// Gutters stay separate even when their bounds overlap a container, such
+	// as when an editor toolbar widens the text block.
 	groups := make([][]Word, 0, len(byRoot))
 
 	var gutters [][]Word
@@ -133,15 +129,15 @@ func findContainers(words []Word, cell int) [][]Word {
 	return groups
 }
 
-// wordBorders is where each word's nearest border above and below is, as a
-// y, or as far as a y goes for none.
+// wordBorders holds each word's nearest border y above and below, or
+// math.MinInt and math.MaxInt for none.
 type wordBorders struct {
 	bounds       []image.Rectangle
 	above, below []int
 }
 
-// bordersOf places each word's borders on screen, from the bounds it was
-// read with, before lineTall makes it as tall as its line.
+// bordersOf places each word's borders using its read bounds, before
+// lineTall stretches it to the line height.
 func bordersOf(words []Word) wordBorders {
 	borders := wordBorders{
 		bounds: make([]image.Rectangle, len(words)),
@@ -165,9 +161,8 @@ func bordersOf(words []Word) wordBorders {
 	return borders
 }
 
-// between reports whether a border runs between two words, one above the
-// other: the upper word's border below, or the lower word's border above,
-// lies in the gap between them.
+// between reports whether a border lies in the gap between two stacked
+// words, from either the upper word's bottom or the lower word's top border.
 func (b wordBorders) between(first, second int) bool {
 	upper, lower := first, second
 	if b.bounds[lower].Min.Y < b.bounds[upper].Min.Y {
@@ -181,12 +176,11 @@ func (b wordBorders) between(first, second int) bool {
 	return b.below[upper] <= b.bounds[lower].Min.Y || b.above[lower] >= b.bounds[upper].Max.Y
 }
 
-// lineNumberGutter reports which words are line numbers in a gutter. An editor
-// draws them in a column left of its text, a few characters from it. Often
-// only the current line's number is dark enough to read. So a number counts
-// when it is first on its row and at least gutterGapColumns left of the text
-// beside it, and that text starts where at least gutterTextLines other lines
-// do. A number right-aligned with one, such as a blank line's, counts too.
+// lineNumberGutter reports which words are gutter line numbers. Often only
+// the current line's number is readable. A number counts when it's first on
+// its row, at least gutterGapColumns left of the next word, and that word
+// starts where at least gutterTextLines other lines do. A number right
+// aligned with one, such as a blank line's, counts too.
 func lineNumberGutter(words []Word, cell int) map[int]bool {
 	isNumber := func(text string) bool {
 		_, err := strconv.Atoi(strings.TrimSpace(text))
@@ -236,7 +230,7 @@ func lineNumberGutter(words []Word, cell int) map[int]bool {
 	gutter := map[int]bool{}
 
 	// startsText caches leftmost(other, true), which scans every word and
-	// does not depend on the number being checked.
+	// doesn't depend on the number.
 	startsText := map[int]bool{}
 	firstAfterNumbers := func(other int) bool {
 		first, ok := startsText[other]
@@ -288,12 +282,10 @@ func distance(a, b int) int {
 	return max(a-b, b-a)
 }
 
-// lineTall returns words with each one as tall as the line the reader read
-// it on. macOS's reader measures a word at its line's height, while
-// tesseract and Windows measure only its ink, so "There" comes out shorter
-// than "typesetting". The paragraph break and heading rules weigh a gap
-// against a word's height, so they use the line's height to read every
-// reader alike.
+// lineTall stretches each word to its line's height. The macOS reader
+// measures words at line height, but tesseract and Windows measure ink, so
+// "There" comes out shorter than "typesetting". The paragraph and heading
+// rules compare gaps to height, so this keeps readers consistent.
 func lineTall(words []Word, cell int) []Word {
 	spans := map[int][2]int{}
 
@@ -318,9 +310,7 @@ func lineTall(words []Word, cell int) []Word {
 			continue
 		}
 
-		// A line is at least lineCellsTimesTwo halves of a character tall,
-		// as a line box is, so ink that sits low in it, as "ago" does, reads
-		// as a full line.
+		// Pad to lineCellsTimesTwo so low ink like "ago" reads as a full line.
 		if short := cell*lineCellsTimesTwo/halfDivisor - (span[1] - span[0]); short > 0 {
 			span[0] -= short / halfDivisor
 			span[1] += short - short/halfDivisor
@@ -332,8 +322,8 @@ func lineTall(words []Word, cell int) []Word {
 	return shaped
 }
 
-// lineSpacing maps each line the reader read to the median gap between its
-// words, for lines with at least spacingWords words.
+// lineSpacing maps each line to its median word gap, for lines with at least
+// spacingWords words.
 func lineSpacing(words []Word) map[int]int {
 	edges := map[int][][2]int{}
 
@@ -388,8 +378,8 @@ func near(first, second Word, cell int, spacing map[int]int) bool {
 			upper, lower = lower, upper
 		}
 
-		// Corners that touch are not overlap. The words must share a
-		// character's width, or all of the narrower word.
+		// Touching corners don't count. The words must overlap by a
+		// character, or by the whole narrower word.
 		overlap := min(cell, upper.Dx(), lower.Dx())
 
 		return gapX <= -overlap && gapY <= containerGapLines*max(upper.Dy(), lower.Dy()) &&
@@ -397,11 +387,10 @@ func near(first, second Word, cell int, spacing map[int]int) bool {
 	}
 }
 
-// highlightedItems finds a list's highlighted item, a word whose background
-// sets it apart from the items right above and below it, which share one.
-// Each run is the word above, the item and the word below, all starting in
-// the same column. A first or last item has no such run, since a header or
-// footer bar on its own background looks the same.
+// highlightedItems finds highlighted list items, words whose background
+// differs from the matching items directly above and below. Each run is the
+// word above, the item and the word below, all left aligned. First and last
+// items are skipped, since they look like a header or footer bar.
 func highlightedItems(words []Word, gutter map[int]bool, cell int) [][3]int {
 	var runs [][3]int
 
@@ -436,8 +425,8 @@ func highlightedItems(words []Word, gutter map[int]bool, cell int) [][3]int {
 }
 
 // wordBetween reports whether a word lies between two stacked words, in the
-// columns both cover. Two lines a line apart join through the one between
-// them or not at all, so a wide line cannot reach past it to a heading.
+// columns they share. This stops a wide line joining past the next line to a
+// heading.
 func wordBetween(words []Word, first, second image.Rectangle) bool {
 	upper, lower := first, second
 	if lower.Min.Y < upper.Min.Y {
@@ -457,13 +446,10 @@ func wordBetween(words []Word, first, second image.Rectangle) bool {
 	})
 }
 
-// rowGap is the widest gap two words on one row, or on lines one under the
-// other, may have between them and join. Words the reader put on two lines
-// join across lineSpacings of the narrower line's spacing at most, so a
-// gutter between two columns of text keeps them apart. A line of fewer
-// than spacingWords words has no spacing to tell, so the other line's
-// decides, and a reader that splits a widely justified line into short
-// ones cannot join it across the gutter to the next column.
+// rowGap is the widest gap at which two words on one row, or adjacent lines,
+// join. Across lines it's at most lineSpacings times the smaller known line
+// spacing, so a gutter between text columns keeps them apart. A line with no
+// known spacing uses the other line's.
 func rowGap(first, second Word, cell int, spacing map[int]int) int {
 	limit := containerGapColumns * cell
 	if first.Line == second.Line {
@@ -493,8 +479,8 @@ func leftAligned(a, b image.Rectangle, cell int) bool {
 	return stacked && distance(a.Min.X, b.Min.X)*halfDivisor <= cell
 }
 
-// sameBackground reports whether two backgrounds are one. An unknown one,
-// zero, matches any.
+// sameBackground reports whether two backgrounds match. Zero is unknown and
+// matches anything.
 func sameBackground(first, second uint32) bool {
 	if first == 0 || second == 0 {
 		return true
@@ -531,10 +517,9 @@ func mergeNested(groups [][]Word) [][]Word {
 	return groups
 }
 
-// nested reports whether the smaller of two groups lies mostly inside the
-// larger and the larger's words surround it, as a paragraph does a word of
-// inline code. A sidebar inside the bounds of a block beside it has none of
-// that block's words on its far side, so it stays apart.
+// nested reports whether the smaller group lies mostly inside the larger and
+// is surrounded by its words, like inline code in a paragraph. A sidebar in a
+// neighbor's bounds has no words on its far side, so it stays separate.
 func nested(first, second []Word) bool {
 	inner, outer := boundsOf(first), boundsOf(second)
 	outerWords := second
@@ -565,7 +550,7 @@ func surrounded(bounds image.Rectangle, words []Word) bool {
 	return above && below || left && right
 }
 
-// area is how many pixels bounds covers.
+// area is the pixel count of bounds.
 func area(bounds image.Rectangle) int { return bounds.Dx() * bounds.Dy() }
 
 // mostlyInside reports whether the smaller of two bounds lies at least half
@@ -579,7 +564,7 @@ func mostlyInside(first, second image.Rectangle) bool {
 	return area(overlap)*halfDivisor >= min(area(first), area(second))
 }
 
-// boundsOf covers every word of a group.
+// boundsOf returns the bounds around all words of a group.
 func boundsOf(words []Word) image.Rectangle {
 	bounds := words[0].Bounds
 	for _, word := range words[1:] {
@@ -589,12 +574,10 @@ func boundsOf(words []Word) image.Rectangle {
 	return bounds
 }
 
-// neighbor returns the container key leads to from leaf from. For w and W it
-// is the next and the previous leaf in reading order, wrapping around. For h,
-// j, k and l it is the nearest container that way among the ones beside
-// from in the tree, and when none lies that way, among the ones beside its
-// block, a level up at a time, so a move stays within a column until the
-// column ends.
+// neighbor returns the container key leads to from leaf from. w and W go to
+// the next and previous leaf in reading order, wrapping. h, j, k and l pick
+// the nearest sibling that way, then try the parent's siblings, one level at
+// a time, so a move stays in a column until it ends.
 func (t *Text) neighbor(from int, key string) (Container, bool) {
 	count := len(t.containers)
 
@@ -625,11 +608,10 @@ func (t *Text) neighbor(from int, key string) (Container, bool) {
 	return Container{}, false
 }
 
-// toward returns the one of candidates, tree indices, nearest from the way
-// key points: first those wholly that way that share rows or columns with
-// from, then any wholly that way. Bounds that overlap, as a block widened by
-// a line under the block beside it, can leave none wholly that way. Then the
-// nearest of those it overlaps whose center lies that way is next.
+// toward returns the candidate (a tree index) nearest from in key's
+// direction. It prefers ones wholly that way sharing rows or columns, then any
+// wholly that way. Overlapping bounds can leave none, so last it takes the
+// nearest overlapping one whose center lies that way.
 func (t *Text) toward(from int, candidates []int, key string) (int, bool) {
 	origin := t.tree[from].Bounds
 
@@ -693,13 +675,13 @@ func (t *Text) toward(from int, candidates []int, key string) (int, bool) {
 	return best, best >= 0
 }
 
-// facingTolerance is how far a container may reach back over the facing edge
-// and still count as lying that way.
+// facingTolerance is how far a container may overlap the facing edge and
+// still count as lying that way.
 const facingTolerance = 4
 
-// facing measures other from origin the way key points: the gap between the
-// facing edges, the gap to the side between their spans, zero when they
-// overlap, and whether other lies wholly that way.
+// facing measures other from origin in key's direction. Returns the gap
+// between facing edges, the sideways gap (zero when spans overlap), and
+// whether other lies wholly that way.
 func facing(key string, origin, other image.Rectangle) (int, int, bool) {
 	sideX := max(max(origin.Min.X, other.Min.X)-min(origin.Max.X, other.Max.X), 0)
 	sideY := max(max(origin.Min.Y, other.Min.Y)-min(origin.Max.Y, other.Max.Y), 0)

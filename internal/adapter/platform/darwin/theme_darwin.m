@@ -20,7 +20,7 @@ extern void handleThemeChanged(int isDark);
 
 @implementation ThemeObserver
 
-/// Handle effective appearance change via KVO
+/// KVO callback for effectiveAppearance.
 - (void)observeValueForKeyPath:(NSString *)keyPath
                       ofObject:(id)object
                         change:(NSDictionary<NSKeyValueChangeKey, id> *)change
@@ -39,14 +39,14 @@ static ThemeObserver *g_themeObserver = nil;
 
 #pragma mark - Theme Detection Functions
 
-/// Check if macOS Dark Mode is active
+/// Whether macOS Dark Mode is on.
 /// @return 1 if Dark Mode is active, 0 if Light Mode
 int NeruIsDarkMode(void) {
 	@autoreleasepool {
 		NSAppearance *appearance = [NSApp effectiveAppearance];
 
 		if (!appearance) {
-			// Fallback: use system defaults
+			// Fall back to the user default.
 			NSString *style = [[NSUserDefaults standardUserDefaults] stringForKey:@"AppleInterfaceStyle"];
 			return [style isEqualToString:@"Dark"] ? 1 : 0;
 		}
@@ -57,7 +57,7 @@ int NeruIsDarkMode(void) {
 	}
 }
 
-/// Start observing macOS theme changes using KVO on NSApp.effectiveAppearance
+/// Observe NSApp.effectiveAppearance via KVO.
 void NeruStartThemeObserver(void) {
 	dispatch_async(dispatch_get_main_queue(), ^{
 		if (g_themeObserver != nil)
@@ -71,7 +71,7 @@ void NeruStartThemeObserver(void) {
 	});
 }
 
-/// Stop observing macOS theme changes
+/// Stop observing theme changes.
 void NeruStopThemeObserver(void) {
 	dispatch_async(dispatch_get_main_queue(), ^{
 		if (g_themeObserver == nil)
@@ -80,7 +80,7 @@ void NeruStopThemeObserver(void) {
 		@try {
 			[NSApp removeObserver:g_themeObserver forKeyPath:@"effectiveAppearance"];
 		} @catch (NSException *exception) {
-			// Observer was already removed or not registered
+			// Already removed or never registered.
 		}
 
 		g_themeObserver = nil;

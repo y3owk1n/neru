@@ -6,7 +6,7 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-func TestDefaultThemeFallbacksMatchResolvedDefaults(t *testing.T) {
+func TestDefaultThemeFallbacks(t *testing.T) {
 	cfg := config.DefaultConfig()
 
 	cases := []struct {

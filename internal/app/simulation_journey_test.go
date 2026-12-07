@@ -1,9 +1,8 @@
 package app_test
 
-// Full-loop user-journey tests. Each test drives the real app with nothing
-// but key strings, the same input the native event tap delivers, and
-// asserts on the observable outcome: what was drawn, where the cursor went,
-// and what was clicked or scrolled. See simulation_harness_test.go.
+// User journey tests. Each drives the real app with key strings, the input
+// the native event tap delivers, and checks what was drawn, where the cursor
+// went, and what was clicked or scrolled. See simulation_harness_test.go.
 
 import (
 	"context"
@@ -44,8 +43,8 @@ const (
 	stepHintsRepeatClicks = "hints left_click --repeat"
 )
 
-// The two fixture applications a journey switches between. The desktop starts
-// focused on the first, and the second is what it can switch away to.
+// Fixture apps a journey switches between. The desktop starts focused on the
+// first.
 const (
 	simFixtureAppName   = "Sim Fixture"
 	simOtherAppBundleID = "com.example.otherapp"
@@ -63,11 +62,7 @@ func threeButtons(t *testing.T) []*element.Element {
 	}
 }
 
-// TestSimulation_HintsJourney_SelectMovesCursor covers the default journey:
-// activation hotkey -> hints drawn for every element -> typing a label moves
-// the cursor to that element's center and re-activates hints (no pending
-// action was requested, so nothing is clicked).
-func TestSimulation_HintsJourney_SelectMovesCursor(t *testing.T) {
+func TestSimulation_HintsJourney_Select(t *testing.T) {
 	elements := threeButtons(t)
 	sim := newSimHarness(t, simConfig(), elements)
 
@@ -114,27 +109,18 @@ func TestSimulation_HintsJourney_SelectMovesCursor(t *testing.T) {
 		t.Fatalf("cursor landed at %v, expected one of the element centers %v", target, centers)
 	}
 
-	// No pending action: selection must not click anything...
+	// No pending action means no click.
 	if clicks := sim.ax.recordedClicks(); len(clicks) != 0 {
 		t.Fatalf("expected no clicks for actionless hint selection, got %v", clicks)
 	}
 
-	// ...and hints re-activate for the next selection.
+	// Hints reopen for the next selection.
 	sim.waitFor("hints re-drawn after selection", func() bool {
 		return sim.overlay.hintDrawCount() > drawsBefore
 	})
 }
 
-// TestSimulation_HintsJourney_ClickAction covers the canonical "click a
-// button without a mouse" journey. A binding with an explicit action
-// ("hints left_click") makes typing the label move the cursor to the element
-// center, click there, and drop back to idle.
-//
-// The three spellings of that binding run the same journey. A binding is text
-// the daemon reads for itself, so this is where a flag that parses but never
-// reaches the mode would show up, as a hint that highlights and then does
-// nothing.
-func TestSimulation_HintsJourney_ClickAction(t *testing.T) {
+func TestSimulation_HintsJourney_Click(t *testing.T) {
 	bindings := map[string]struct {
 		binding string
 		want    action.Type
@@ -190,8 +176,6 @@ func TestSimulation_HintsJourney_ClickAction(t *testing.T) {
 	}
 }
 
-// TestSimulation_HintsEscape covers bailing out. Escape exits hints, hides
-// the overlay, and returns to idle without side effects.
 func TestSimulation_HintsEscape(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), threeButtons(t))
 
@@ -209,12 +193,8 @@ func TestSimulation_HintsEscape(t *testing.T) {
 	}
 }
 
-// TestSimulation_GridNarrowingCostsNoRedraw is the promise ADR 0003 makes a
-// user. Typing in grid mode narrows what is on screen without redrawing the
-// grid or putting the overlay up again. It asserts the domain value the user's
-// keystroke produced, the prefix the cells are matched against, rather than
-// which call carried it.
-func TestSimulation_GridNarrowingCostsNoRedraw(t *testing.T) {
+// TestSimulation_GridNarrowingNoRedraw tests a rule from ADR 0003.
+func TestSimulation_GridNarrowingNoRedraw(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
 	sim.pressHotkey(gridHotkey)
@@ -234,8 +214,7 @@ func TestSimulation_GridNarrowingCostsNoRedraw(t *testing.T) {
 	drawsBefore := sim.overlay.gridDrawCount()
 	showsBefore := sim.overlay.showCount()
 
-	// Labels are drawn upper case and the grid matches on them. A user types
-	// the key, so the two differ in case and only in case.
+	// Labels are drawn upper case and the user types lower case.
 	first := string([]rune(label)[0])
 	sim.press(strings.ToLower(first))
 
@@ -265,9 +244,9 @@ func TestSimulation_GridNarrowingCostsNoRedraw(t *testing.T) {
 	}
 }
 
-// stopCursorFollowing turns cursor-follow-selection off with the key bound to
-// it and waits for the change to land. The toggle is a mode hotkey, so the app
-// runs it on a goroutine. The pointer refresh it owes is what says it ran.
+// stopCursorFollowing turns cursor follow selection off with its key and
+// waits for it. The toggle runs on a goroutine, and the pointer refresh it
+// triggers shows it ran.
 func stopCursorFollowing(sim *simHarness) {
 	sim.t.Helper()
 
@@ -280,12 +259,10 @@ func stopCursorFollowing(sim *simHarness) {
 	})
 }
 
-// TestSimulation_GridReopenSendsNoMatchUpdateBeforeItsFrame covers opening the
-// grid again after a session with a key typed, from idle and straight from
-// another mode. The frame draws every cell. A match update sent before it
-// repaints the old grid first, and on Linux that is a second paint of the
-// whole overlay.
-func TestSimulation_GridReopenSendsNoMatchUpdateBeforeItsFrame(t *testing.T) {
+// TestSimulation_GridReopenNoEarlyMatch reopens the grid with a key typed. A
+// match update before the frame repaints the old grid, which on Linux is a
+// second full overlay paint.
+func TestSimulation_GridReopenNoEarlyMatch(t *testing.T) {
 	tests := []struct {
 		name   string
 		hotkey string
@@ -342,11 +319,7 @@ func TestSimulation_GridReopenSendsNoMatchUpdateBeforeItsFrame(t *testing.T) {
 	}
 }
 
-// TestSimulation_GridRefreshClearsTheNarrowing covers opening the grid again
-// while it is open with a key typed. A refresh keeps the overlay up and does
-// not clear it. Unless the refresh drops the narrowing, hide_unmatched keeps
-// hiding every cell the typed prefix ruled out.
-func TestSimulation_GridRefreshClearsTheNarrowing(t *testing.T) {
+func TestSimulation_GridRefreshNarrowing(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
 	sim.pressHotkey(gridHotkey)
@@ -378,18 +351,9 @@ func TestSimulation_GridRefreshClearsTheNarrowing(t *testing.T) {
 	}
 }
 
-// TestSimulation_GridSelectionUpdatesTheSurfaceOnce is the other half of what
-// ADR 0003 promises, and what #1492 was. The keystroke that picks a cell opens
-// the subgrid *and* moves the selection, and where both are painted onto one
-// surface saying it in two calls repaints that surface twice for one key. The
-// mode says it once.
-//
-// Cursor-follow is turned off first ("`"), because that is the session this is
-// about. With the real cursor following the selection there is no pointer
-// stand-in to move and the second update never existed. The last keystroke of
-// the label is the one measured. The ones before it narrow, which is the path
-// the test above covers.
-func TestSimulation_GridSelectionUpdatesTheSurfaceOnce(t *testing.T) {
+// TestSimulation_GridSelectionOneUpdate tests a rule from ADR 0003
+// and #1492. Only the last key of the label is measured.
+func TestSimulation_GridSelectionOneUpdate(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
 	sim.pressHotkey(gridHotkey)
@@ -424,9 +388,7 @@ func TestSimulation_GridSelectionUpdatesTheSurfaceOnce(t *testing.T) {
 			got)
 	}
 
-	// And the one call carried both. The pointer stands on the cell the subgrid
-	// was opened inside, which is the only thing on screen saying where the
-	// selection is for this user.
+	// That one call had both. The pointer is on the cell the subgrid opened in.
 	pointer, drawn := sim.overlay.lastGridPointer()
 	if !drawn || !pointer.Visible {
 		t.Errorf("selection pointer = %+v (drawn = %v), want it on screen with the subgrid",
@@ -434,10 +396,6 @@ func TestSimulation_GridSelectionUpdatesTheSurfaceOnce(t *testing.T) {
 	}
 }
 
-// TestSimulation_GridNoSubgridJourney covers --no-subgrid. A full label
-// completes the selection at the cell's center on its last key, so a pending
-// action runs and the mode exits without a subgrid ever opening, and --repeat
-// reopens grid still without one.
 func TestSimulation_GridNoSubgridJourney(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -501,10 +459,7 @@ func TestSimulation_GridNoSubgridJourney(t *testing.T) {
 	}
 }
 
-// TestSimulation_GridNoSubgridWithoutActionKeepsTheLabel covers --no-subgrid
-// with no action. The full label selects the cell and the mode stays open with
-// the label still typed, so backspace edits it rather than leaving a subgrid.
-func TestSimulation_GridNoSubgridWithoutActionKeepsTheLabel(t *testing.T) {
+func TestSimulation_GridNoSubgridNoAction(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[gridHotkey] = []string{"grid --no-subgrid"}
 	sim := newSimHarness(t, cfg, nil)
@@ -524,8 +479,7 @@ func TestSimulation_GridNoSubgridWithoutActionKeepsTheLabel(t *testing.T) {
 		return prefix == label
 	})
 
-	// The cursor follows the selection by default, so its position is the
-	// selection.
+	// The cursor follows the selection by default.
 	if got := sim.cursor.position(); got != cell.Center() {
 		t.Errorf("cursor = %v, want the cell center %v", got, cell.Center())
 	}
@@ -550,18 +504,14 @@ func TestSimulation_GridNoSubgridWithoutActionKeepsTheLabel(t *testing.T) {
 	}
 }
 
-// moveCellKey is the key this file's arrow-key journey binds `move_cell` to.
-// Grid mode's default hotkeys point the arrows at `move_mouse_*`, so sliding an
-// open subgrid is a binding a user writes, and it reaches the same subgrid
-// callback the selection keystroke does, which is why it is measured here.
+// moveCellKey is bound to `move_cell` here. Grid defaults bind the arrows to
+// `move_mouse_*`. move_cell goes through the same subgrid callback as a
+// selection key.
 const moveCellKey = "Right"
 
-// TestSimulation_MovingAnOpenSubgridUpdatesTheSurfaceOncePerPress is the third
-// keystroke #1492 names. A held arrow inside a subgrid re-opens the subgrid over
-// the neighboring cell and moves the selection with it, once per repeat. Each
-// press must cost the surface one change, or a held key multiplies the one the
-// spec is about.
-func TestSimulation_MovingAnOpenSubgridUpdatesTheSurfaceOncePerPress(t *testing.T) {
+// TestSimulation_SubgridMoveOneUpdate is the held
+// arrow case from #1492.
+func TestSimulation_SubgridMoveOneUpdate(t *testing.T) {
 	cfg := simConfig()
 	cfg.Grid.Hotkeys[moveCellKey] = config.StringOrStringArray{
 		"action move_cell --direction=right",
@@ -580,7 +530,7 @@ func TestSimulation_MovingAnOpenSubgridUpdatesTheSurfaceOncePerPress(t *testing.
 		t.Fatal("grid drawn with zero cells")
 	}
 
-	// The first cell, so there is a neighbor to the right to slide onto.
+	// Start on the first cell, which has a neighbor to the right.
 	sim.typeLabel(cells[0].Coordinate())
 
 	sim.waitFor("the subgrid opened", func() bool { return sim.overlay.subgridCount() > 0 })
@@ -604,19 +554,16 @@ func TestSimulation_MovingAnOpenSubgridUpdatesTheSurfaceOncePerPress(t *testing.
 	}
 }
 
-// TestSimulation_LeavingGridRepaintsNothingOnTheWayOut is the teardown half of
-// the same promise (#1492). The grid is about to be taken off the screen, so
-// resetting what the overlay still holds for it must not repaint it first. The
-// overlay's own leaving half drops that state, and a mode that reset it from
-// here repainted a grid twice to throw it away a moment later.
-func TestSimulation_LeavingGridRepaintsNothingOnTheWayOut(t *testing.T) {
+// TestSimulation_GridExitNoRepaint is the teardown case
+// from #1492.
+func TestSimulation_GridExitNoRepaint(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
 	sim.pressHotkey(gridHotkey)
 	sim.waitMode(domain.ModeGrid)
 	sim.waitFor("grid drawn", func() bool { return sim.overlay.lastGrid() != nil })
 
-	// A visible pointer is the state teardown used to repaint for.
+	// A visible pointer is the state that would get repainted.
 	stopCursorFollowing(sim)
 
 	cells := sim.overlay.lastGrid().Cells()
@@ -646,10 +593,7 @@ func TestSimulation_LeavingGridRepaintsNothingOnTheWayOut(t *testing.T) {
 	}
 }
 
-// TestSimulation_RecursiveGridZoomsWithoutShowingAgain covers the other grid
-// surface. Every keystroke repaints it, and none of them puts the overlay up a
-// second time.
-func TestSimulation_RecursiveGridZoomsWithoutShowingAgain(t *testing.T) {
+func TestSimulation_RecursiveGridZoomNoShow(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
 	sim.pressHotkey(recursiveGridHotkey)
@@ -675,14 +619,9 @@ func TestSimulation_RecursiveGridZoomsWithoutShowingAgain(t *testing.T) {
 	}
 }
 
-// TestSimulation_ModeIndicatorDisappearsWhenModeExits pins what a user sees
-// after leaving a mode. The indicator that named it is gone. Scroll mode is
-// the one whose indicator is on by default.
-//
-// The indicator is driven by a polling goroutine racing mode teardown, which
-// is exactly how one used to be left behind on screen, so this asserts the
-// visibility the app last asked for rather than any single call.
-func TestSimulation_ModeIndicatorDisappearsWhenModeExits(t *testing.T) {
+// TestSimulation_ModeIndicatorOnExit reads the last visibility
+// the app asked for, because a polling goroutine races mode teardown.
+func TestSimulation_ModeIndicatorOnExit(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
 	sim.pressHotkey(scrollHotkey)
@@ -703,8 +642,8 @@ func TestSimulation_ModeIndicatorDisappearsWhenModeExits(t *testing.T) {
 		return asked && !visible
 	})
 
-	// Nothing may put it back once the mode is gone. The polling goroutine is
-	// stopped before the indicator is hidden, and a late tick would show it.
+	// Nothing may show it again. Polling stops before the hide, so a late tick
+	// would show it.
 	time.Sleep(4 * indicatorSettleWindow)
 
 	if visible, _ := sim.overlay.modeIndicatorVisibility(); visible {
@@ -712,13 +651,10 @@ func TestSimulation_ModeIndicatorDisappearsWhenModeExits(t *testing.T) {
 	}
 }
 
-// indicatorSettleWindow is one indicator poll interval, the window in which a
-// late tick could redraw an indicator that has just been hidden.
+// indicatorSettleWindow is one indicator poll interval, when a late tick
+// could redraw a hidden indicator.
 const indicatorSettleWindow = 16 * time.Millisecond
 
-// TestSimulation_HintsWithoutElements covers the failure path a real user
-// hits on an empty screen. Activation is abandoned, the app stays idle and
-// keeps working (grid still activates afterwards).
 func TestSimulation_HintsWithoutElements(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
@@ -733,9 +669,6 @@ func TestSimulation_HintsWithoutElements(t *testing.T) {
 	sim.waitMode(domain.ModeGrid)
 }
 
-// TestSimulation_ExcludedApp covers the exclusion list. When the focused app
-// is excluded, no mode activates. The binder registers no hotkeys for it, so
-// the activation comes the way an IPC command would send it.
 func TestSimulation_ExcludedApp(t *testing.T) {
 	cfg := simConfig()
 	cfg.General.ExcludedApps = []string{simFixtureBundleID}
@@ -750,10 +683,7 @@ func TestSimulation_ExcludedApp(t *testing.T) {
 	}
 }
 
-// TestSimulation_ExcludedAppsFollowAReload covers a reload that changes
-// excluded_apps. Every check that a mode may open has to use the reloaded
-// list, in whatever letter case the file spells the app.
-func TestSimulation_ExcludedAppsFollowAReload(t *testing.T) {
+func TestSimulation_ExcludedAppsReload(t *testing.T) {
 	reload := func(t *testing.T, sim *simHarness, excludedApps string) {
 		t.Helper()
 
@@ -805,8 +735,8 @@ const (
 	windowScopeHotkey   = "Primary+Shift+W"
 )
 
-// manyButtons builds a count-sized grid of well-separated clickable buttons,
-// enough to force multi-character hint labels.
+// manyButtons builds count well separated buttons, enough for multi
+// character labels.
 func manyButtons(tb testing.TB, count int) []*element.Element {
 	tb.Helper()
 
@@ -824,19 +754,10 @@ func manyButtons(tb testing.TB, count int) []*element.Element {
 	return elements
 }
 
-// TestSimulation_HintsSearchJourney covers text search. Pressing "/" opens search,
-// typing a query narrows the hints to matching elements, Return confirms,
-// and selecting the surviving label lands on the matched element.
-//
-// The second case runs the identical journey on an overlay that reports
-// CodeNotSupported for the search input, as the Linux overlay does where no backend
-// draws that badge (#1328). The user sees no "/ sav 1 /" box and loses nothing
-// else, because the query still reaches the hints through the event tap's key stream.
-// A refusal that surfaced as a failed mode, or that stopped the keystrokes
-// getting through, is what this second case pins.
-//
-// Each case also types a capital the way the Linux and Windows taps name it,
-// "Shift+c". Dropped, it would leave "a", which matches every button.
+// TestSimulation_HintsSearchJourney has a second case whose overlay returns
+// CodeNotSupported for the search input, as Linux does without a backend for
+// that badge (#1328). Capitals are typed the way the Linux and Windows taps
+// spell them, "Shift+c".
 func TestSimulation_HintsSearchJourney(t *testing.T) {
 	overlays := map[string]func(testing.TB, *config.Config, []*element.Element) *simHarness{
 		"search input drawn":   newSimHarness,
@@ -862,10 +783,8 @@ func TestSimulation_HintsSearchJourney(t *testing.T) {
 				sim.waitMode(domain.ModeHints)
 				sim.waitFor("hints drawn", func() bool { return sim.overlay.hintDrawCount() > 0 })
 
-				// "/" dispatches search_hints asynchronously. Wait for search to be
-				// open before typing, or the query characters would be read as
-				// labels. The wait is on the ask rather than on anything drawn,
-				// because the refusing overlay draws nothing.
+				// "/" opens search asynchronously and keys before that read as labels.
+				// Wait on the request (the refusing overlay draws nothing).
 				sim.press("/")
 				sim.waitFor("search input asked for", func() bool {
 					return sim.overlay.searchInputAskCount() > 0
@@ -877,7 +796,7 @@ func TestSimulation_HintsSearchJourney(t *testing.T) {
 					return len(sim.overlay.lastHintLabels()) == 1
 				})
 
-				// Return selects the one match itself, within the keystroke.
+				// Return selects the single match within the keystroke.
 				sim.press("Return")
 
 				target := elements[query.target].Center()
@@ -893,10 +812,7 @@ func TestSimulation_HintsSearchJourney(t *testing.T) {
 	}
 }
 
-// TestSimulation_HintSearchConfirmWithRepeatSelectsAndReopens covers Return
-// in a search with --action, --repeat and --search. The selection clicks the
-// match, and the repeat opens hints again with every label and a new search.
-func TestSimulation_HintSearchConfirmWithRepeatSelectsAndReopens(t *testing.T) {
+func TestSimulation_HintSearchConfirmRepeat(t *testing.T) {
 	const searchClickHotkey = "Primary+Shift+S"
 
 	cfg := simConfig()
@@ -930,12 +846,8 @@ func TestSimulation_HintSearchConfirmWithRepeatSelectsAndReopens(t *testing.T) {
 	})
 }
 
-// TestSimulation_HintSearchFindsATitleInAnyScriptByItsSpelling covers a
-// search typed in ASCII for a title in another script. shenzhen finds 深圳,
-// and en finds nothing, since it starts inside the spelling of 深 and 圳.
-//
 //nolint:gosmopolitan // The fixture is Chinese text.
-func TestSimulation_HintSearchFindsATitleInAnyScriptByItsSpelling(t *testing.T) {
+func TestSimulation_HintSearchRomanized(t *testing.T) {
 	const searchHotkey = "Primary+Shift+S"
 
 	cfg := simConfig()
@@ -973,11 +885,7 @@ func TestSimulation_HintSearchFindsATitleInAnyScriptByItsSpelling(t *testing.T) 
 	})
 }
 
-// TestSimulation_HintSearchNarrowsByTrailingLabel covers typing a label after
-// the search text. "s" matches Save and Search, the space keeps both, and the
-// label typed after it leaves one for Return to select. Each of the two labels
-// lands on a different button.
-func TestSimulation_HintSearchNarrowsByTrailingLabel(t *testing.T) {
+func TestSimulation_HintSearchTrailingLabel(t *testing.T) {
 	elements := threeButtons(t)
 	saveCenter, searchCenter := elements[0].Center(), elements[2].Center()
 
@@ -1027,12 +935,7 @@ func TestSimulation_HintSearchNarrowsByTrailingLabel(t *testing.T) {
 	}
 }
 
-// TestSimulation_HintSearchConfirmClearsLabelHighlight covers Return when the
-// first character of a label still leaves several matches. With --action, the
-// search closes and the matches keep their labels for the user to type. The
-// label input starts empty there, so the search's highlight comes off, and
-// typing the whole label clicks.
-func TestSimulation_HintSearchConfirmClearsLabelHighlight(t *testing.T) {
+func TestSimulation_HintSearchHighlightClear(t *testing.T) {
 	const searchClickHotkey = "Primary+Shift+S"
 
 	cfg := simConfig()
@@ -1047,7 +950,7 @@ func TestSimulation_HintSearchConfirmClearsLabelHighlight(t *testing.T) {
 		return sim.overlay.searchInputAskCount() > 0
 	})
 
-	// Find a first character that more than one label starts with.
+	// Find a first character shared by several labels.
 	starts := map[string][]string{}
 	for _, label := range sim.overlay.lastHintLabels() {
 		first := label[:1]
@@ -1086,9 +989,6 @@ func TestSimulation_HintSearchConfirmClearsLabelHighlight(t *testing.T) {
 	sim.waitFor("typed label clicked", func() bool { return len(sim.ax.recordedClicks()) == 1 })
 }
 
-// TestSimulation_HintSearchConfirmOnLabel covers --confirm-on-label. "cancel"
-// leaves one match by text alone, which still waits for Return. "s" then a
-// label leaves one match by label, which clicks without Return.
 func TestSimulation_HintSearchConfirmOnLabel(t *testing.T) {
 	const confirmHotkey = "Primary+Shift+L"
 
@@ -1136,10 +1036,7 @@ func TestSimulation_HintSearchConfirmOnLabel(t *testing.T) {
 	}
 }
 
-// TestSimulation_SearchHintsActionConfirmOnLabel covers search_hints
-// --confirm-on-label bound to "/" in hints mode. The mode was opened without
-// the flag, so the click without Return comes from the binding.
-func TestSimulation_SearchHintsActionConfirmOnLabel(t *testing.T) {
+func TestSimulation_SearchHintsActionConfirm(t *testing.T) {
 	const clickHotkey = "Primary+Shift+L"
 
 	cfg := simConfig()
@@ -1170,10 +1067,6 @@ func TestSimulation_SearchHintsActionConfirmOnLabel(t *testing.T) {
 	})
 }
 
-// TestSimulation_HintsTwoCharLabels covers label generation past the
-// single-character alphabet, since 12 elements with 9 hint characters force
-// two-character labels. A first keystroke narrows the drawn set, and the
-// full label still lands the cursor on an element.
 func TestSimulation_HintsTwoCharLabels(t *testing.T) {
 	elements := manyButtons(t, 12)
 	sim := newSimHarness(t, simConfig(), elements)
@@ -1187,8 +1080,7 @@ func TestSimulation_HintsTwoCharLabels(t *testing.T) {
 		t.Fatalf("expected %d labels, got %d", len(elements), len(labels))
 	}
 
-	// With 9 hint characters and 12 elements the generator must overflow into
-	// multi-character labels for the tail of the set.
+	// 9 hint characters for 12 elements, so the tail gets two character labels.
 	label := ""
 
 	for _, candidate := range labels {
@@ -1207,7 +1099,7 @@ func TestSimulation_HintsTwoCharLabels(t *testing.T) {
 		)
 	}
 
-	// First character narrows the visible hint set.
+	// The first character narrows the drawn hints.
 	sim.press(string(label[0]))
 	sim.waitFor("hints narrowed by prefix", func() bool {
 		remaining := sim.overlay.lastHintLabels()
@@ -1238,9 +1130,6 @@ func TestSimulation_HintsTwoCharLabels(t *testing.T) {
 	t.Fatalf("cursor landed at %v, not on any element center", target)
 }
 
-// TestSimulation_HintsInModeClick covers the two-step click a user performs
-// with the default binding: select a hint (cursor moves, hints re-arm), then
-// Shift+L clicks at the cursor.
 func TestSimulation_HintsInModeClick(t *testing.T) {
 	save := simElement(t, "save", image.Rect(100, 100, 220, 140), "Save")
 	sim := newSimHarness(t, simConfig(), []*element.Element{save})
@@ -1268,10 +1157,7 @@ func TestSimulation_HintsInModeClick(t *testing.T) {
 	}
 }
 
-// TestSimulation_HintsRepeatExitOnUnmatchedJourney runs hints with --action left_click
-// --repeat --exit-on-unmatched. Clicking a hint runs the action and re-activates hints
-// mode, and a later unmatched key returns to idle mode.
-func TestSimulation_HintsRepeatExitOnUnmatchedJourney(t *testing.T) {
+func TestSimulation_HintsRepeatUnmatched(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[hintsHotkey] = []string{
 		"hints --action left_click --repeat --exit-on-unmatched",
@@ -1301,16 +1187,7 @@ func TestSimulation_HintsRepeatExitOnUnmatchedJourney(t *testing.T) {
 	sim.waitMode(domain.ModeIdle)
 }
 
-// TestSimulation_HintsFlaggedBindingJourney covers a binding that carries a
-// whole activation rather than a bare action: what to do, what to hold while
-// doing it, and what to run once it is done.
-//
-// Each flag is asserted where a user would notice it, which is which button
-// was clicked, what was held, and what ran afterwards. A flag that parses and then
-// goes missing between the binding and the mode is invisible to the grammar's
-// own tests, because the command still reads correctly and the mode still
-// activates. This is the seam where it shows up.
-func TestSimulation_HintsFlaggedBindingJourney(t *testing.T) {
+func TestSimulation_HintsFlaggedBinding(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[hintsHotkey] = []string{
 		"hints --action=right_click --modifier=shift --on-exit='action left_click'",
@@ -1325,8 +1202,8 @@ func TestSimulation_HintsFlaggedBindingJourney(t *testing.T) {
 
 	sim.typeLabel(sim.overlay.lastHintLabels()[0])
 
-	// The selection performs the action, and the exit step then runs where the
-	// selection left the cursor.
+	// The action runs, then the exit step runs where the selection left the
+	// cursor.
 	sim.waitFor("the action and its exit step both ran", func() bool {
 		return len(sim.ax.recordedClicks()) == 2
 	})
@@ -1360,11 +1237,7 @@ func TestSimulation_HintsFlaggedBindingJourney(t *testing.T) {
 	sim.waitMode(domain.ModeIdle)
 }
 
-// TestSimulation_HintsRunAgainKeepsTheSessionsFilters covers `neru hints`
-// run with no flags while a session started with --role and --text is open. A
-// flag left off a re-activation keeps the session's value, so the rescan gets
-// the same role and text filter as the scan that opened the mode.
-func TestSimulation_HintsRunAgainKeepsTheSessionsFilters(t *testing.T) {
+func TestSimulation_HintsRunAgainFilters(t *testing.T) {
 	save := simElement(t, "save", image.Rect(100, 100, 220, 140), "Save")
 	sim := newSimHarness(t, simConfig(), []*element.Element{save})
 
@@ -1397,9 +1270,6 @@ func TestSimulation_HintsRunAgainKeepsTheSessionsFilters(t *testing.T) {
 	}
 }
 
-// TestSimulation_HintsMoveMouseThenScroll covers picking a place without
-// pressing anything there. Selecting the hint leaves the cursor on the
-// element, and the exit step opens scroll mode at that point.
 func TestSimulation_HintsMoveMouseThenScroll(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[hintsHotkey] = []string{"hints --action=move_mouse --on-exit=scroll"}
@@ -1426,15 +1296,7 @@ func TestSimulation_HintsMoveMouseThenScroll(t *testing.T) {
 	}
 }
 
-// TestSimulation_RefusedBindingActivatesNothing covers the other half. A
-// binding the grammar refuses enters no mode and draws nothing.
-//
-// Both refusals are ones a user used to experience as Neru being unreliable
-// rather than as a mistake they had made. A typo activated the mode and did
-// nothing else. "grid --search" activated grid and dropped the flag in silence,
-// so the search input a user was waiting for never appeared. Refusing the whole
-// command is what makes that a mistake somebody can find.
-func TestSimulation_RefusedBindingActivatesNothing(t *testing.T) {
+func TestSimulation_RefusedBinding(t *testing.T) {
 	tests := map[string]struct {
 		hotkey  string
 		binding string
@@ -1467,11 +1329,6 @@ func TestSimulation_RefusedBindingActivatesNothing(t *testing.T) {
 	}
 }
 
-// TestSimulation_BisectJourney covers bisect mode end to end. Activation
-// draws the whole screen divided in four with the quadrant keys, each cut
-// redraws the half or quadrant kept and moves the cursor to its center,
-// Backspace takes a cut back, and Escape lands in idle with the cursor where
-// the last cut put it.
 func TestSimulation_BisectJourney(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
@@ -1488,7 +1345,7 @@ func TestSimulation_BisectJourney(t *testing.T) {
 		return sim.cursor.position() == image.Pt(960, 540)
 	})
 
-	// Activation is one draw: the transition, not a redraw followed by it.
+	// Activation draws once.
 	if got := sim.overlay.bisectDrawCount(); got != 1 {
 		t.Fatalf("activation drew the region %d times, want 1", got)
 	}
@@ -1524,12 +1381,7 @@ func TestSimulation_BisectJourney(t *testing.T) {
 	}
 }
 
-// TestSimulation_BisectStartsFromTheFocusedWindow covers the window scope.
-// With --capture-scope window the region starts as the focused window's
-// bounds, placed where the window is rather than in the screen's corner, and
-// the cursor goes to that window's center. The default scope, screen, ignores
-// the window.
-func TestSimulation_BisectStartsFromTheFocusedWindow(t *testing.T) {
+func TestSimulation_BisectFocusedWindow(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[bisectWindowHotkey] = []string{"bisect --capture-scope window"}
 
@@ -1563,11 +1415,7 @@ func TestSimulation_BisectStartsFromTheFocusedWindow(t *testing.T) {
 	sim.waitMode(domain.ModeIdle)
 }
 
-// TestSimulation_CaptureScopeCycleStepsWhileTheModeIsOpen covers a cycle list.
-// Entering bisect with --capture-scope window,screen takes the first entry,
-// the same command while bisect is open takes the one after the scope in
-// use, and the list wraps.
-func TestSimulation_CaptureScopeCycleStepsWhileTheModeIsOpen(t *testing.T) {
+func TestSimulation_CaptureScopeCycle(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[globalToggleChord] = []string{"bisect --capture-scope window,screen"}
 
@@ -1602,11 +1450,7 @@ func TestSimulation_CaptureScopeCycleStepsWhileTheModeIsOpen(t *testing.T) {
 	}
 }
 
-// TestSimulation_CaptureScopeCycleWithToggleExitsAfterTheLastEntry covers a
-// cycle list with --toggle. The list steps as it does without the flag until
-// the last entry. The press there exits instead of wrapping, and the next
-// press starts again from the first entry.
-func TestSimulation_CaptureScopeCycleWithToggleExitsAfterTheLastEntry(t *testing.T) {
+func TestSimulation_CaptureScopeCycleToggle(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[globalToggleChord] = []string{
 		"bisect --capture-scope window,screen --toggle",
@@ -1642,11 +1486,7 @@ func TestSimulation_CaptureScopeCycleWithToggleExitsAfterTheLastEntry(t *testing
 	}
 }
 
-// TestSimulation_GridCoversTheFocusedWindow covers the window scope for grid.
-// With --capture-scope window the grid covers the focused window's bounds,
-// placed where the window is, and a selected cell lands inside it.
-// The default scope, screen, ignores the window.
-func TestSimulation_GridCoversTheFocusedWindow(t *testing.T) {
+func TestSimulation_GridFocusedWindow(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[windowScopeHotkey] = []string{"grid --capture-scope window"}
 
@@ -1694,11 +1534,7 @@ func TestSimulation_GridCoversTheFocusedWindow(t *testing.T) {
 	sim.waitMode(domain.ModeIdle)
 }
 
-// TestSimulation_RecursiveGridStartsFromTheFocusedWindow covers the window
-// scope for recursive grid. With --capture-scope window the first level is
-// the focused window's bounds, placed where the window is, and a cell chosen
-// at that level is a third of the window rather than of the screen.
-func TestSimulation_RecursiveGridStartsFromTheFocusedWindow(t *testing.T) {
+func TestSimulation_RecursiveGridWindow(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[windowScopeHotkey] = []string{"recursive_grid --capture-scope window"}
 
@@ -1716,7 +1552,7 @@ func TestSimulation_RecursiveGridStartsFromTheFocusedWindow(t *testing.T) {
 		return ok && bounds.Eq(window)
 	})
 
-	// "r" is the top-left cell of the default 3x3 key layout.
+	// "r" is the top left cell of the default 3x3 layout.
 	sim.press("r")
 
 	topLeftThird := image.Rect(
@@ -1745,10 +1581,6 @@ func TestSimulation_RecursiveGridStartsFromTheFocusedWindow(t *testing.T) {
 	sim.waitMode(domain.ModeIdle)
 }
 
-// TestSimulation_BisectHoldMode covers --cursor-selection-mode hold. Cuts
-// narrow the region and draw the pointer stand-in at its center while the
-// real cursor stays where it was, and the backtick toggle brings the cursor
-// onto the selection.
 func TestSimulation_BisectHoldMode(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[bisectWindowHotkey] = []string{"bisect --cursor-selection-mode hold"}
@@ -1779,10 +1611,7 @@ func TestSimulation_BisectHoldMode(t *testing.T) {
 	sim.waitMode(domain.ModeIdle)
 }
 
-// TestSimulation_BisectWindowScopeOnASecondDisplay covers the placement on a
-// display that does not start at the origin. The window's region lands where
-// the window is on that display, not offset by the display's position.
-func TestSimulation_BisectWindowScopeOnASecondDisplay(t *testing.T) {
+func TestSimulation_BisectSecondDisplay(t *testing.T) {
 	cfg := simConfig()
 	cfg.Bisect.CaptureScope = domain.CaptureScopeWindow
 
@@ -1801,8 +1630,8 @@ func TestSimulation_BisectWindowScopeOnASecondDisplay(t *testing.T) {
 	sim.pressHotkey(bisectHotkey)
 	sim.waitMode(domain.ModeBisect)
 
-	// The frame is drawn in that display's own space, and the cursor lands
-	// at the window's center in global space.
+	// The frame is in the display's space. The cursor goes to the window's
+	// center in global space.
 	sim.waitFor("region placed relative to the second display", func() bool {
 		frame, ok := sim.overlay.lastBisectFrame()
 
@@ -1814,9 +1643,6 @@ func TestSimulation_BisectWindowScopeOnASecondDisplay(t *testing.T) {
 	sim.waitMode(domain.ModeIdle)
 }
 
-// TestSimulation_ScrollDirections covers all four scroll directions with
-// their default keys. Each keypress must scroll on the right axis in the
-// right direction.
 func TestSimulation_ScrollDirections(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
@@ -1856,15 +1682,14 @@ func TestSimulation_ScrollDirections(t *testing.T) {
 	sim.waitMode(domain.ModeIdle)
 }
 
-// TestSimulation_ScrollTopSequence covers the two-key "gg" sequence binding.
 func TestSimulation_ScrollTopSequence(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
 	sim.pressHotkey(scrollHotkey)
 	sim.waitMode(domain.ModeScroll)
 
-	// gg, then the two shorter upward scrolls it must outrun, so gg bound to
-	// anything but go_top fails.
+	// gg, then the two smaller upward scrolls it must beat. gg bound to anything
+	// but go_top fails.
 	for i, keys := range [][]string{{"g", "g"}, {"k"}, {"u"}} {
 		sim.press(keys...)
 
@@ -1886,9 +1711,7 @@ func TestSimulation_ScrollTopSequence(t *testing.T) {
 	}
 }
 
-// TestSimulation_DisabledModeBindingSkipped covers config gating. A binding
-// whose mode is disabled must never be registered, while others still are.
-func TestSimulation_DisabledModeBindingSkipped(t *testing.T) {
+func TestSimulation_DisabledModeBinding(t *testing.T) {
 	cfg := simConfig()
 	cfg.Grid.Enabled = false
 
@@ -1912,9 +1735,6 @@ func TestSimulation_DisabledModeBindingSkipped(t *testing.T) {
 	}
 }
 
-// TestSimulation_StalePassthroughCallback pins the regression where a
-// passthrough callback captured by an old mode fired after a mode switch and
-// wrongly exited the new mode.
 func TestSimulation_StalePassthroughCallback(t *testing.T) {
 	cfg := simConfig()
 	cfg.General.PassthroughUnboundedKeys = true
@@ -1945,8 +1765,6 @@ func TestSimulation_StalePassthroughCallback(t *testing.T) {
 	sim.waitMode(domain.ModeIdle)
 }
 
-// TestSimulation_SystrayComponent covers systray wiring: present by default,
-// absent when disabled.
 func TestSimulation_SystrayComponent(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 	if sim.app.GetSystrayComponent() == nil {
@@ -1964,7 +1782,7 @@ func TestSimulation_SystrayComponent(t *testing.T) {
 
 const monitorSelectHotkey = "Primary+Shift+M"
 
-// The two fixture displays a monitor_select journey picks between.
+// Fixture displays for monitor_select journeys.
 const (
 	mainDisplayName   = "MainDisplay"
 	secondDisplayName = "SecondDisplay"
@@ -1979,9 +1797,6 @@ func monitorSelectConfig() *config.Config {
 	return cfg
 }
 
-// TestSimulation_MonitorSelectJourney covers picking a monitor on a
-// two-display desktop. Activation draws one labeled panel per monitor, and
-// typing a label moves the cursor to that monitor's center and exits.
 func TestSimulation_MonitorSelectJourney(t *testing.T) {
 	cfg := monitorSelectConfig()
 
@@ -2022,20 +1837,13 @@ func TestSimulation_MonitorSelectJourney(t *testing.T) {
 		return sim.cursor.position() == secondCenter
 	})
 
-	// Exit must tear the panels down, or they would linger on screen.
+	// Exit must remove the panels.
 	sim.waitFor("monitor panels hidden after exit", func() bool {
 		return len(sim.overlay.drawnModeNames()) == 0
 	})
 }
 
-// TestSimulation_MonitorSelectJourney_DisplaysSharingAName uses the layout
-// that lost a monitor. The platform reports two displays under one name, as
-// Windows does with "Generic PnP Monitor", and the left one sits at a
-// negative X. Every display must get its own panel, and picking the left one
-// must move the cursor there. When targets were resolved by name, both took
-// the bounds of the first display, so only its label was drawn and the other
-// monitor could not be reached.
-func TestSimulation_MonitorSelectJourney_DisplaysSharingAName(t *testing.T) {
+func TestSimulation_MonitorSelectSharedName(t *testing.T) {
 	cfg := monitorSelectConfig()
 
 	const sharedName = "Generic PnP Monitor"
@@ -2077,10 +1885,7 @@ func TestSimulation_MonitorSelectJourney_DisplaysSharingAName(t *testing.T) {
 	})
 }
 
-// TestSimulation_MonitorMoveNext_StepsThroughDisplaysSharingAName covers the
-// relative move on the same layout. A step from the first display must reach
-// the second even though both have one name, and a second step must return.
-func TestSimulation_MonitorMoveNext_StepsThroughDisplaysSharingAName(t *testing.T) {
+func TestSimulation_MonitorNextSharedName(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[moveMonitorHotkey] = []string{moveMonitorBinding}
 
@@ -2110,10 +1915,7 @@ func TestSimulation_MonitorMoveNext_StepsThroughDisplaysSharingAName(t *testing.
 	})
 }
 
-// TestSimulation_MonitorSelectNotSupported pins the platform-stub contract.
-// On a backend without the MonitorSelector extension, activation reports
-// CodeNotSupported, the mode never engages, and the app keeps working.
-func TestSimulation_MonitorSelectNotSupported(t *testing.T) {
+func TestSimulation_MonitorSelectUnsupported(t *testing.T) {
 	sim := newSimHarnessHeadlessOverlay(t, monitorSelectConfig(), []simDisplay{
 		{name: mainDisplayName, bounds: simScreen},
 		{name: secondDisplayName, bounds: image.Rect(1920, 0, 3840, 1080)},
@@ -2126,9 +1928,6 @@ func TestSimulation_MonitorSelectNotSupported(t *testing.T) {
 	sim.waitMode(domain.ModeGrid)
 }
 
-// TestSimulation_StickyModifierClick covers sticky modifiers. Tapping Shift
-// arms it (indicator drawn), and the next hint-selection click carries the
-// Shift modifier.
 func TestSimulation_StickyModifierClick(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[hintsHotkey] = []string{"hints left_click"}
@@ -2140,15 +1939,15 @@ func TestSimulation_StickyModifierClick(t *testing.T) {
 	sim.waitMode(domain.ModeHints)
 	sim.waitFor("hints drawn", func() bool { return sim.overlay.hintDrawCount() > 0 })
 
-	// A quick modifier tap (down then up, no key in between) arms sticky Shift.
+	// A quick tap, down then up with no key between, arms sticky Shift.
 	sim.press("__modifier_shift_down", "__modifier_shift_up")
 
 	sim.waitFor("sticky indicator drawn", func() bool {
 		return sim.overlay.stickyIndicatorDrawCount() > 0
 	})
 
-	// With Shift held (sticky posts it physically), the event tap reports the
-	// label keystroke as a Shift chord. Neru strips it for label matching.
+	// Sticky posts Shift physically, so the label key arrives as a Shift chord.
+	// Neru strips it for label matching.
 	sim.press("Shift+" + strings.ToUpper(sim.overlay.lastHintLabels()[0]))
 
 	sim.waitFor("click recorded", func() bool { return len(sim.ax.recordedClicks()) > 0 })
@@ -2163,11 +1962,6 @@ func TestSimulation_StickyModifierClick(t *testing.T) {
 	}
 }
 
-// TestSimulation_StickyModifierScroll pins that a sticky modifier reaches a
-// scroll the way it reaches a click. Tapping ctrl in scroll mode and then
-// scrolling is the user asking for a ctrl+scroll, which most applications read
-// as zoom, and the plain scroll that used to go out instead read as a broken
-// binding.
 func TestSimulation_StickyModifierScroll(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
@@ -2181,7 +1975,7 @@ func TestSimulation_StickyModifierScroll(t *testing.T) {
 	})
 
 	// Sticky posts ctrl physically, so the scroll key arrives as a ctrl chord
-	// that Neru strips for binding resolution.
+	// that Neru strips for binding lookup.
 	sim.press("Ctrl+j")
 
 	sim.waitFor("scroll recorded", func() bool { return len(sim.ax.recordedScrolls()) > 0 })
@@ -2191,17 +1985,14 @@ func TestSimulation_StickyModifierScroll(t *testing.T) {
 	}
 }
 
-// TestSimulation_HeldRepeatScroll covers held-key repeat. Holding j keeps
-// scrolling on the configured interval, and the key release stops it.
 func TestSimulation_HeldRepeatScroll(t *testing.T) {
 	const (
 		repeatDelayMS    = 5
 		repeatIntervalMS = 5
-		// scrollsAwaited is enough repeats to say the engine is running rather
-		// than that the key was handled once.
+		// scrollsAwaited is enough repeats to show the engine is running.
 		scrollsAwaited = 4
-		// stopSampleWindow is how long the stop check lets the engine run
-		// between its two samples.
+		// stopSampleWindow is how long the stop check waits between its two
+		// samples.
 		stopSampleWindow = 100 * time.Millisecond
 	)
 
@@ -2215,15 +2006,11 @@ func TestSimulation_HeldRepeatScroll(t *testing.T) {
 	sim.pressHotkey(scrollHotkey)
 	sim.waitMode(domain.ModeScroll)
 
-	// Key down without a release: the repeat engine takes over.
+	// Key down with no release starts the repeat engine.
 	sim.press("j")
 
-	// Unlike every other wait in these journeys, this one is waiting on a
-	// timer. The first scroll cannot arrive before the initial delay and each
-	// one after it costs an interval, however fast the machine is. That
-	// duration is stated on top of the headroom rather than absorbed into it,
-	// so a journey that turns the interval up does not silently eat the slack
-	// every other wait is relying on.
+	// The first scroll comes after the initial delay and later ones each
+	// interval. Add that time to the headroom.
 	repeatRunUp := repeatDelayMS*time.Millisecond +
 		(scrollsAwaited-1)*repeatIntervalMS*time.Millisecond
 
@@ -2235,11 +2022,8 @@ func TestSimulation_HeldRepeatScroll(t *testing.T) {
 		},
 	)
 
-	// Release stops the repeat. Wait for two identical samples a
-	// stopSampleWindow apart. Each attempt at that costs the window, and the
-	// first one may still catch a scroll dispatched before the release landed,
-	// so the budget carries room for the sample that fails and the one that
-	// confirms.
+	// Wait for two equal samples a stopSampleWindow apart. The budget allows one
+	// sample that catches a scroll sent before the release.
 	sim.press("__keyup_j")
 
 	sim.waitForWithin(
@@ -2258,27 +2042,19 @@ func TestSimulation_HeldRepeatScroll(t *testing.T) {
 	sim.waitMode(domain.ModeIdle)
 }
 
-// sleepingBindingKey carries the journey below. Nothing else binds it, and it is
-// not a grid label key, so the press reaches the binding rather than the
-// narrowing.
+// sleepingBindingKey is bound only by the journey below and isn't a grid
+// label key, so a press runs the binding.
 const sleepingBindingKey = "Ctrl+Shift+P"
 
-// TestSimulation_RepeatedPressOfASleepingBindingRunsOneCopy covers what a
-// sequence still running costs the key that started it. A binding whose steps
-// sleep or wait on a mode ignores its own key until it ends, so a press inside
-// that window is dropped rather than stacked: two copies share the cursor slot
-// they save and restore through, so the pan one press asked for would run twice
-// as far.
-func TestSimulation_RepeatedPressOfASleepingBindingRunsOneCopy(t *testing.T) {
-	// sleepStep is the binding's own duration and settleWindow is how long the
-	// check that nothing ran behind it samples for, so both are stated on top of
-	// the headroom rather than absorbed into it.
+func TestSimulation_SleepingBindingRepress(t *testing.T) {
+	// sleepStep is the binding's duration and settleWindow how long the quiet
+	// check samples. Both go on top of the headroom.
 	const (
 		sleepStep    = 150 * time.Millisecond
 		settleWindow = 250 * time.Millisecond
 		nudgePixels  = 20
-		// movesPerRun is what one copy of the sequence costs the cursor: the
-		// relative move and the restore after it.
+		// movesPerRun is the cursor cost of one run, the relative move and the
+		// restore.
 		movesPerRun = 2
 	)
 
@@ -2299,8 +2075,8 @@ func TestSimulation_RepeatedPressOfASleepingBindingRunsOneCopy(t *testing.T) {
 	start := sim.cursor.position()
 	movesBefore := sim.cursor.moveCount()
 
-	// Two presses with no wait between them. The second lands inside the first
-	// run's sleep, which is the repeat the binding drops.
+	// Two presses back to back. The second comes during the first run's sleep
+	// and is dropped.
 	sim.press(sleepingBindingKey, sleepingBindingKey)
 
 	sim.waitForWithin(
@@ -2314,8 +2090,8 @@ func TestSimulation_RepeatedPressOfASleepingBindingRunsOneCopy(t *testing.T) {
 
 	movesAfter := sim.cursor.moveCount()
 
-	// Nothing ran behind it. A second copy would still be inside its sleep here
-	// and would move the cursor again on the way out of it.
+	// Nothing ran after. A second copy would still be sleeping here and would
+	// move the cursor again when it woke.
 	sim.waitForWithin(
 		simWaitHeadroom+2*settleWindow,
 		"no second copy ran behind the first",
@@ -2328,8 +2104,7 @@ func TestSimulation_RepeatedPressOfASleepingBindingRunsOneCopy(t *testing.T) {
 		},
 	)
 
-	// With that run over the binding answers again, so the drop was the run's
-	// length and not the key being stuck for good.
+	// After the run the binding works again, so the key wasn't stuck.
 	sim.press(sleepingBindingKey)
 
 	sim.waitForWithin(
@@ -2345,12 +2120,9 @@ func TestSimulation_RepeatedPressOfASleepingBindingRunsOneCopy(t *testing.T) {
 	sim.waitMode(domain.ModeIdle)
 }
 
-// TestSimulation_HeldMotionDiagonal covers the held-key glide. Two held direction
-// keys glide the cursor diagonally on the motion tick, native autorepeat of a
-// held key is ignored, and releasing both keys stops the glide.
 func TestSimulation_HeldMotionDiagonal(t *testing.T) {
-	// stopSampleWindow is how long the stop check lets the loop run between
-	// its two samples.
+	// stopSampleWindow is how long the stop check waits between its two
+	// samples.
 	const stopSampleWindow = 100 * time.Millisecond
 
 	cfg := simConfig()
@@ -2363,9 +2135,8 @@ func TestSimulation_HeldMotionDiagonal(t *testing.T) {
 
 	start := sim.cursor.position()
 
-	// Right and Down are bound to relative mouse movement. Held together they
-	// steer one diagonal glide. The repeated Right is what the OS autorepeat
-	// delivers for a key that stays down.
+	// Right and Down are bound to relative mouse movement and together steer one
+	// diagonal glide. The repeated Right is OS autorepeat for a held key.
 	sim.press("Right")
 	sim.press("Down")
 	sim.press("Right")
@@ -2391,12 +2162,8 @@ func TestSimulation_HeldMotionDiagonal(t *testing.T) {
 		},
 	)
 
-	// The two presses and the two releases each land as separate events, so
-	// a tick can fire while only one key is held and move that axis alone.
-	// A late tick integrates up to the controller's cap, so the bound is that
-	// much travel at the base speed: under the defaults four fifths of a
-	// step. Anything past that is a real drift, since an autorepeat that got
-	// through moves a whole step.
+	// A tick can move one axis alone, and a late tick moves at most
+	// MaxTickDelta's share of a step. A leaked autorepeat moves a whole step.
 	_, step, _ := cfg.HeldRepeat.HeldMotion([]string{config.CmdMoveMouseRight})
 	tickShare := heldmotion.MaxTickDelta.Seconds() / cfg.HeldRepeat.Ramp().Interval.Seconds()
 	strayTick := int(math.Ceil(float64(step) * tickShare))
@@ -2410,10 +2177,7 @@ func TestSimulation_HeldMotionDiagonal(t *testing.T) {
 	sim.waitMode(domain.ModeIdle)
 }
 
-// TestSimulation_HeldMotionDropsTheGridSelection pins that a held-key glide
-// leaves the click where the cursor went, not on the region the grid had
-// selected: select a region, glide away from it, click.
-func TestSimulation_HeldMotionDropsTheGridSelection(t *testing.T) {
+func TestSimulation_HeldMotionGridSelection(t *testing.T) {
 	cfg := simConfig()
 	cfg.HeldRepeat.Enabled = true
 
@@ -2430,7 +2194,7 @@ func TestSimulation_HeldMotionDropsTheGridSelection(t *testing.T) {
 
 	movesBefore := sim.cursor.moveCount()
 
-	// "r" selects the top-left cell, which moves the cursor onto its center.
+	// "r" selects the top left cell and centers the cursor on it.
 	sim.press("r")
 
 	sim.waitFor("cursor moved onto the selected region", func() bool {
@@ -2466,9 +2230,6 @@ func TestSimulation_HeldMotionDropsTheGridSelection(t *testing.T) {
 	sim.waitMode(domain.ModeIdle)
 }
 
-// TestSimulation_DragJourney covers the drag primitives: mouse down at the
-// cursor, arrow-key relative movement while holding, mouse up at the new
-// position.
 func TestSimulation_DragJourney(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
@@ -2488,7 +2249,7 @@ func TestSimulation_DragJourney(t *testing.T) {
 		t.Fatalf("expected left mouse down at %v, got %+v", start, got)
 	}
 
-	// Move while holding. Down is bound to relative mouse movement.
+	// Move while held. Down is bound to relative mouse movement.
 	sim.press("Down")
 
 	sim.waitFor("cursor dragged downward", func() bool {
@@ -2515,9 +2276,6 @@ func TestSimulation_DragJourney(t *testing.T) {
 	}
 }
 
-// TestSimulation_ReleaseHeldButtonsOnExit pins the safety invariant. Exiting
-// a mode between a mouse down and its release must release held buttons, or
-// the desktop is left stuck mid-drag.
 func TestSimulation_ReleaseHeldButtonsOnExit(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
@@ -2540,29 +2298,18 @@ func TestSimulation_ReleaseHeldButtonsOnExit(t *testing.T) {
 	})
 }
 
-// TestSimulation_ModeSwitchNeverDropsTheKeyboard is the regression for a
-// reported Linux bug. The journey is a user going from one mode straight into
-// another, and what must not happen in between is Neru letting go of the
-// keyboard.
-//
-// It was letting go. Every mode but scroll ran the full exit, which releases
-// the capture, and only took it back after the next mode had queried the
-// screen, built its state and drawn its overlay. On Linux that is long enough
-// to type into. The user switched from scroll to recursive grid, pressed their
-// grid keys, and watched them arrive in Discord as text.
-//
-// The whole assertion is that no disable reaches the tap between the two
-// activations, because a disable *is* the window. There is no way for the
-// capture to drop and the keys in it to still be Neru's.
-func TestSimulation_ModeSwitchNeverDropsTheKeyboard(t *testing.T) {
+// TestSimulation_ModeSwitchKeyboard is the test for a Linux
+// regression. Switching from scroll to recursive grid released the keyboard
+// until the new mode drew, and grid keys went to the focused app. No disable
+// may reach the tap between the two activations.
+func TestSimulation_ModeSwitchKeyboard(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), threeButtons(t))
 
 	sim.pressHotkey(scrollHotkey)
 	sim.waitMode(domain.ModeScroll)
 	sim.waitFor("the mode taking keystrokes", sim.tap.IsEnabled)
 
-	// Record from here, because the calls made on the way into scroll are not what
-	// this journey is about.
+	// Record from here. The calls on the way into scroll don't count.
 	var (
 		releasedMu sync.Mutex
 		released   bool
@@ -2579,9 +2326,7 @@ func TestSimulation_ModeSwitchNeverDropsTheKeyboard(t *testing.T) {
 		released = true
 	})
 
-	// Every mode-to-mode pair goes through the same exit, so the two that are
-	// not scroll are worth walking as well, because scroll was the only one already
-	// carrying the carve-out this fixes.
+	// Every mode to mode pair shares the exit, so walk the non scroll pairs too.
 	for _, step := range []struct {
 		hotkey string
 		mode   domain.Mode
@@ -2611,36 +2356,12 @@ func TestSimulation_ModeSwitchNeverDropsTheKeyboard(t *testing.T) {
 	}
 }
 
-// TestSimulation_KeyPressedDuringAModeSwitchLandsInTheNewMode is the reporter's
-// original ask, which the two tests around this one do not actually cover:
-// "I would at least like it if those inputs are delayed than if they are
-// ignored". Keeping the keyboard is what makes that possible, but what delivers
-// it is the lock. An activation holds h.mu from start to finish and the tap's
-// dispatcher delivers through HandleKeyPress, which takes the same lock, and
-// nothing pinned that the key actually arrives.
-//
-// The switch is held open at the overlay draw, which is where a real Linux
-// activation spends its time and which runs under h.mu. With the activation
-// parked there, a grid key is pressed. It must not be dropped, and it must not
-// be handled by the mode being left. It has to wait and land in the mode coming
-// up, which is observable as the recursive grid zooming into the cell that key
-// names.
-//
-// This pins the delivery half only, and deliberately, because press() calls
-// HandleKeyPress directly, the way the tap's dispatcher does, so what is
-// asserted here is that a key arriving mid-activation waits on the lock and is
-// handled by the new mode. That it is *captured* rather than leaked to the
-// focused application in the first place is the other half, and belongs to
-// TestSimulation_ModeSwitchNeverDropsTheKeyboard above. Neither test is the
-// whole claim on its own.
-//
-// What none of the three covers is the race that remains. A key the tap reads
-// *before* the activation takes h.mu is still the old mode's, and scroll drops
-// it (handleGenericScrollKey does nothing). The hotkey dispatch and the tap's
-// dispatcher are separate goroutines contending for the lock unordered, so that
-// window is not closed by anything here. See exitModeForTransition, which says
-// so rather than claiming the whole ask is delivered.
-func TestSimulation_KeyPressedDuringAModeSwitchLandsInTheNewMode(t *testing.T) {
+// TestSimulation_KeyDuringModeSwitch depends on activation holding h.mu
+// through the overlay draw, the lock HandleKeyPress takes. press() calls
+// HandleKeyPress directly, so this tests delivery only (capture is
+// TestSimulation_ModeSwitchKeyboard). A key the tap reads before activation
+// takes h.mu still goes to the old mode. See exitModeForTransition.
+func TestSimulation_KeyDuringModeSwitch(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
 	sim.pressHotkey(scrollHotkey)
@@ -2668,10 +2389,8 @@ func TestSimulation_KeyPressedDuringAModeSwitchLandsInTheNewMode(t *testing.T) {
 
 	<-activationParked
 
-	// The activation is now inside the draw, holding h.mu. This press goes to
-	// the tap's side of the handler and can only be delivered once the lock is
-	// free, by which time recursive grid is the active mode. "r" is the
-	// top-left cell of the default 3x3 layout.
+	// The activation holds h.mu in the draw, and this press waits for recursive
+	// grid. "r" is the top left cell of the default 3x3 layout.
 	keyDelivered := make(chan struct{})
 
 	go func() {
@@ -2680,8 +2399,8 @@ func TestSimulation_KeyPressedDuringAModeSwitchLandsInTheNewMode(t *testing.T) {
 		sim.press("r")
 	}()
 
-	// Give the press long enough to be wrongly handled by scroll, where the
-	// generic key handler does nothing, before letting the activation finish.
+	// Give scroll time to wrongly handle the press before the activation
+	// finishes.
 	time.Sleep(simPollInterval)
 	close(releaseGate)
 
@@ -2698,15 +2417,10 @@ func TestSimulation_KeyPressedDuringAModeSwitchLandsInTheNewMode(t *testing.T) {
 	})
 }
 
-// TestSimulation_AbandonedModeSwitchGivesTheKeyboardBack is the other half of
-// the journey above, and the reason keeping the capture is safe. The transition
-// hands the keyboard to a mode that may never arrive.
-//
-// Here it does not. Hints is asked for on a screen with nothing clickable, so
-// the activation gives up after the exit that kept the capture. The app is left
-// idle, and idle holding the keyboard would be worse than the bug being fixed.
-// Every key the user pressed would go nowhere at all.
-func TestSimulation_AbandonedModeSwitchGivesTheKeyboardBack(t *testing.T) {
+// TestSimulation_AbandonedModeSwitch opens hints from grid on a screen with
+// nothing clickable. Hints give up after the exit kept the capture, and idle
+// must release the keyboard.
+func TestSimulation_AbandonedModeSwitch(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
 	sim.pressHotkey(gridHotkey)
@@ -2719,17 +2433,9 @@ func TestSimulation_AbandonedModeSwitchGivesTheKeyboardBack(t *testing.T) {
 	sim.waitFor("the keyboard given back", func() bool { return !sim.tap.IsEnabled() })
 }
 
-// TestSimulation_ThemeChangeReachesVisibleOverlay covers the journey the
-// overlay's Style ownership exists for. Hints are on screen when the system
-// switches to dark mode, and the user sees them redrawn in the new theme
-// rather than left in the old one until the mode is re-entered.
-//
-// The overlay owns config + theme -> Style, so at this seam the appearance is
-// not observable and does not need to be. What reaches the overlay is one
-// notification to re-resolve, followed by a redraw of the frame already up.
-// That the re-resolution actually produces the dark theme's colors is pinned
-// where it happens, in TestStyleResolver_RefreshPicksUpTheNewTheme.
-func TestSimulation_ThemeChangeReachesVisibleOverlay(t *testing.T) {
+// TestSimulation_ThemeChangeOverlay tests the redraw. The colors
+// are tested in TestStyleResolver_RefreshNewTheme.
+func TestSimulation_ThemeChangeOverlay(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), threeButtons(t))
 
 	sim.pressHotkey(hintsHotkey)
@@ -2762,10 +2468,7 @@ func TestSimulation_ThemeChangeReachesVisibleOverlay(t *testing.T) {
 	}
 }
 
-// TestSimulation_ConfigReloadReachesTheOverlay is the config half of the same
-// ownership. A reload notifies the overlay once, with the colors the reloaded
-// file asks for, and the mode drawn after it goes back on screen.
-func TestSimulation_ConfigReloadReachesTheOverlay(t *testing.T) {
+func TestSimulation_ConfigReloadOverlay(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), threeButtons(t))
 
 	sim.pressHotkey(hintsHotkey)
@@ -2811,10 +2514,7 @@ text_color = %q
 	})
 }
 
-// TestSimulation_ConfigReloadEnablingHintsShowsHints turns hints on with a
-// reload and then presses the hints hotkey. The daemon draws hints whatever
-// the setting was at launch, including when an earlier reload turned them off.
-func TestSimulation_ConfigReloadEnablingHintsShowsHints(t *testing.T) {
+func TestSimulation_ConfigReloadEnablesHints(t *testing.T) {
 	writeConfig := func(t *testing.T, enabled bool) string {
 		t.Helper()
 
@@ -2868,15 +2568,10 @@ enabled = %t
 	}
 }
 
-// TestSimulation_HintsNarrowingRedrawsWithoutShowingAgain pins the decision
-// ADR 0003 rests on. Entering hints puts the overlay on screen once, and every
-// keystroke that narrows the labels redraws it without paying for the window
-// sequence again. On macOS a show queues window-level, collection-behavior
-// and ordering work on the main thread. Doing that per keystroke is the
-// latency regression AGENTS.md forbids. The redraw also happens before the
-// keystroke returns, because a redraw left on a timer adds latency to every
-// label the user types.
-func TestSimulation_HintsNarrowingRedrawsWithoutShowingAgain(t *testing.T) {
+// TestSimulation_HintsNarrowingNoShow tests a rule from ADR
+// 0003. On macOS a show queues window level, collection behavior and ordering
+// work on the main thread.
+func TestSimulation_HintsNarrowingNoShow(t *testing.T) {
 	elements := manyButtons(t, 12)
 	sim := newSimHarness(t, simConfig(), elements)
 
@@ -2927,17 +2622,7 @@ func TestSimulation_HintsNarrowingRedrawsWithoutShowingAgain(t *testing.T) {
 	}
 }
 
-// TestSimulation_ModeTransitionLeavesOneModeDrawn pins what a user sees when
-// one mode replaces another. The mode they left is off the screen by the time
-// the one they entered is on it, never both at once.
-//
-// It walks the four surfaces that draw, which are grid, hints, recursive grid
-// and monitor-select, switching straight from each to the next without going
-// through idle first, because a transition is where two overlays used to be
-// left on screen together. The assertion is on what is drawn, not on the calls
-// that got it there. Which of them the overlay uses to realize a Frame is
-// exactly what this seam must be free to change.
-func TestSimulation_ModeTransitionLeavesOneModeDrawn(t *testing.T) {
+func TestSimulation_ModeTransitionOneDrawn(t *testing.T) {
 	cfg := monitorSelectConfig()
 	cfg.Hotkeys.Bindings[recursiveGridHotkey] = []string{"recursive_grid"}
 
@@ -2971,14 +2656,10 @@ func TestSimulation_ModeTransitionLeavesOneModeDrawn(t *testing.T) {
 	}
 }
 
-// TestSimulation_LeavingMonitorSelectForScrollTakesItsPanelsDown covers the
-// one transition that does not go through the common mode cleanup. Scroll is
-// entered without leaving the previous mode first, so that its event tap stays
-// up. The monitor picker draws on panels of its own rather than on the shared
-// surface, so nothing about clearing that surface takes them off the screen,
-// and a user who switched to scroll would be looking at the picker over their
-// work.
-func TestSimulation_LeavingMonitorSelectForScrollTakesItsPanelsDown(t *testing.T) {
+// TestSimulation_MonitorSelectToScroll tests the one transition without the
+// common cleanup. The monitor picker draws on separate panels that clearing
+// the shared surface leaves up.
+func TestSimulation_MonitorSelectToScroll(t *testing.T) {
 	sim := newSimHarnessWithDisplays(t, monitorSelectConfig(), nil, []simDisplay{
 		{name: mainDisplayName, bounds: simScreen},
 		{name: secondDisplayName, bounds: image.Rect(1920, 0, 3840, 1080)},
@@ -2998,22 +2679,13 @@ func TestSimulation_LeavingMonitorSelectForScrollTakesItsPanelsDown(t *testing.T
 	})
 }
 
-// moveMonitorHotkey runs the move-monitor action rather than opening a mode.
+// moveMonitorHotkey runs the move monitor action and opens no mode.
 const moveMonitorHotkey = "Primary+Shift+N"
 
 // moveMonitorBinding is the step moveMonitorHotkey is bound to.
 const moveMonitorBinding = "action move_monitor"
 
-// TestSimulation_MonitorMoveRedrawsTheModeOnTheNewDisplay covers what a user
-// sees when they send the cursor to another display with a mode open. The
-// overlay leaves the display they came from and is back on the one they land
-// on, with only that mode drawn.
-//
-// The path it exercises takes the frame off the screen before the warp and
-// hands over a new one after it, across the handler lock and the monitor-move
-// lock, which is why it is worth driving end to end rather than asserting on
-// the calls in between.
-func TestSimulation_MonitorMoveRedrawsTheModeOnTheNewDisplay(t *testing.T) {
+func TestSimulation_MonitorMoveRedraws(t *testing.T) {
 	cfg := simConfig()
 	cfg.Grid.MaxLabelLength = 2
 	cfg.Hotkeys.Bindings[moveMonitorHotkey] = []string{
@@ -3056,12 +2728,7 @@ func TestSimulation_MonitorMoveRedrawsTheModeOnTheNewDisplay(t *testing.T) {
 	}
 }
 
-// TestSimulation_MonitorMoveCarriesCaptureHintsToTheNewDisplay covers hints
-// with a capture strategy when the cursor is sent to another display. The
-// focused window stays behind on the first display, so scanning it would find
-// nothing on the second one and hints would close. The labels have to come
-// back on the display the user moved to instead.
-func TestSimulation_MonitorMoveCarriesCaptureHintsToTheNewDisplay(t *testing.T) {
+func TestSimulation_MonitorMoveCaptureHints(t *testing.T) {
 	const contourHintsHotkey = "Primary+Shift+O"
 
 	cfg := simConfig()
@@ -3099,13 +2766,10 @@ func TestSimulation_MonitorMoveCarriesCaptureHintsToTheNewDisplay(t *testing.T) 
 	}
 }
 
-// TestSimulation_ScreenReadingRefreshLeavesOldLabelsOutOfTheCapture covers
-// pressing a capture-strategy hints binding again while its labels are up. The
-// refresh scans the screen with the old labels still drawn, so on a platform
-// whose capture includes Neru's windows (Linux, Windows) the scan read them back
-// as targets. There they now come off before the capture. Where the capture
-// leaves Neru out (macOS) they stay up, as before.
-func TestSimulation_ScreenReadingRefreshLeavesOldLabelsOutOfTheCapture(t *testing.T) {
+// TestSimulation_CaptureExcludesOldLabels runs with and without Neru's windows
+// in the capture. On Linux and Windows they are in it, so the old labels come
+// down before the scan. On macOS they stay up.
+func TestSimulation_CaptureExcludesOldLabels(t *testing.T) {
 	const contourHintsHotkey = "Primary+Shift+O"
 
 	for _, testCase := range []struct {
@@ -3159,12 +2823,7 @@ func TestSimulation_ScreenReadingRefreshLeavesOldLabelsOutOfTheCapture(t *testin
 	}
 }
 
-// TestSimulation_MissionControlDetectionFollowsAReload covers
-// hints.detect_mission_control changing on reload and on `config set`. It used
-// to be armed once at startup, so switching it on or off took a daemon restart.
-// The test checks both readers: the watcher, which reports Mission Control
-// opening, and the accessibility port, which aims hints at it.
-func TestSimulation_MissionControlDetectionFollowsAReload(t *testing.T) {
+func TestSimulation_MissionControlReload(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), threeButtons(t))
 
 	for _, detect := range []bool{true, false} {
@@ -3211,14 +2870,7 @@ func assertMissionControlDetection(t *testing.T, sim *simHarness, want bool, how
 	}
 }
 
-// TestSimulation_ScreenChangeWhileIdleLeavesTheOverlayHidden pins the quietest
-// display change there is. Plugging a monitor in with no mode open must not
-// flash an overlay at the user.
-//
-// Idle is the state a user is in almost all of the time, so this is the screen
-// change that happens most. The overlay window coming up for it would be
-// visible on every dock, undock and wake.
-func TestSimulation_ScreenChangeWhileIdleLeavesTheOverlayHidden(t *testing.T) {
+func TestSimulation_ScreenChangeIdle(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), threeButtons(t))
 
 	if sim.app.CurrentMode() != domain.ModeIdle {
@@ -3246,16 +2898,7 @@ func TestSimulation_ScreenChangeWhileIdleLeavesTheOverlayHidden(t *testing.T) {
 	}
 }
 
-// TestSimulation_ScreenChangeRegeneratesHintsOnTheNewScreen covers the
-// heaviest thing a display change does. Hints are open when the arrangement
-// changes, and the labels a user is looking at have to come from the
-// accessibility tree as it is now, drawn against the display as it is now.
-//
-// Stale labels here are worse than none. They point at positions that no
-// longer exist, so typing one moves the cursor somewhere the user did not
-// choose. The journey therefore changes the tree along with the display and
-// asserts the drawn labels followed it.
-func TestSimulation_ScreenChangeRegeneratesHintsOnTheNewScreen(t *testing.T) {
+func TestSimulation_ScreenChangeHints(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), threeButtons(t))
 
 	sim.pressHotkey(hintsHotkey)
@@ -3270,8 +2913,7 @@ func TestSimulation_ScreenChangeRegeneratesHintsOnTheNewScreen(t *testing.T) {
 	cursorBefore := sim.cursor.position()
 	movesBefore := sim.cursor.moveCount()
 
-	// The display change relaid out the windows. One of the three buttons is
-	// gone from the tree.
+	// The display change moved the windows. One of the three buttons is gone.
 	sim.ax.setElements([]*element.Element{
 		simElement(t, "save", image.Rect(100, 100, 220, 140), "Save"),
 		simElement(t, "cancel", image.Rect(300, 100, 420, 140), "Cancel"),
@@ -3300,8 +2942,7 @@ func TestSimulation_ScreenChangeRegeneratesHintsOnTheNewScreen(t *testing.T) {
 		t.Error("the screen change left the hints overlay off the screen")
 	}
 
-	// The user chose none of this. A display changing under them must leave
-	// their pointer where they put it.
+	// A display change must leave the pointer where the user put it.
 	if got := sim.cursor.moveCount(); got != movesBefore {
 		t.Errorf(
 			"the cursor was moved %d times by the screen change, from %v to %v; it must stay where the user left it",
@@ -3316,16 +2957,7 @@ func TestSimulation_ScreenChangeRegeneratesHintsOnTheNewScreen(t *testing.T) {
 	}
 }
 
-// TestSimulation_ScreenChangeRebuildsGridAndClearsSelection covers the grid
-// half. The cells a user is about to type have to describe the display as it
-// now is, and the selection they made on the display that is gone has to go
-// with it, because a cell coordinate from the old layout selects a different point on
-// the new one.
-//
-// The selection is read off the pointer the grid draws for it, so the journey
-// turns cursor-follow off first ("`"), because with the cursor following, the selection
-// has nothing on screen of its own.
-func TestSimulation_ScreenChangeRebuildsGridAndClearsSelection(t *testing.T) {
+func TestSimulation_ScreenChangeGrid(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
 	sim.pressHotkey(gridHotkey)
@@ -3380,16 +3012,7 @@ func TestSimulation_ScreenChangeRebuildsGridAndClearsSelection(t *testing.T) {
 	}
 }
 
-// TestSimulation_ScreenChangePreservesTheZoomedRegion covers what a display
-// change must not cost a recursive-grid user: the region they have already
-// zoomed into. Recursive grid is a sequence of narrowing choices, so throwing
-// the region away would throw their progress away with it. The mode is
-// remapped onto the new display rather than restarted on it.
-//
-// "The same region" means the same fraction of the display, which is what the
-// journey asserts. The zoomed rectangle covers the same proportion of the
-// smaller screen as it did of the larger one.
-func TestSimulation_ScreenChangePreservesTheZoomedRegion(t *testing.T) {
+func TestSimulation_ScreenChangeZoom(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
 	sim.pressHotkey(recursiveGridHotkey)
@@ -3400,7 +3023,7 @@ func TestSimulation_ScreenChangePreservesTheZoomedRegion(t *testing.T) {
 		return ok
 	})
 
-	// "r" is the top-left cell of the default 3x3 key layout.
+	// "r" is the top left cell of the default 3x3 layout.
 	sim.press("r")
 
 	topLeftThird := image.Rect(0, 0, simScreen.Dx()/3+1, simScreen.Dy()/3+1)
@@ -3428,8 +3051,7 @@ func TestSimulation_ScreenChangePreservesTheZoomedRegion(t *testing.T) {
 		t.Fatalf("the zoomed region collapsed to %v; there is nothing left to pick from", remapped)
 	}
 
-	// The same fraction of the display, on both axes, to within a pixel of
-	// rounding.
+	// Same fraction of the display on both axes, within a pixel of rounding.
 	expected := image.Rect(
 		scaleAxis(zoomed.Min.X, simScreen.Dx(), simScreenResized.Dx()),
 		scaleAxis(zoomed.Min.Y, simScreen.Dy(), simScreenResized.Dy()),
@@ -3453,16 +3075,7 @@ func TestSimulation_ScreenChangePreservesTheZoomedRegion(t *testing.T) {
 	}
 }
 
-// TestSimulation_ScreenChangeWithNothingToDrawExitsTheMode pins the failure
-// path. The display changed, hints were regenerated for it, and this time the
-// accessibility tree has nothing to offer. The window the labels belonged to
-// went with the display.
-//
-// Leaving the mode running would strand the user in hints with the old
-// display's labels on screen, so the mode is left instead and the overlay comes
-// down. Idle with nothing drawn is recoverable, but a mode showing labels that
-// point nowhere is not.
-func TestSimulation_ScreenChangeWithNothingToDrawExitsTheMode(t *testing.T) {
+func TestSimulation_ScreenChangeEmpty(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), threeButtons(t))
 
 	sim.pressHotkey(hintsHotkey)
@@ -3471,7 +3084,7 @@ func TestSimulation_ScreenChangeWithNothingToDrawExitsTheMode(t *testing.T) {
 		return sim.overlay.hintDrawCount() > 0 && sim.overlay.isVisible()
 	})
 
-	// The display change took the window the hints belonged to with it.
+	// The window the hints belonged to went with the display.
 	sim.ax.setElements(nil)
 
 	sim.changeScreen(simDisplayResized())
@@ -3482,36 +3095,16 @@ func TestSimulation_ScreenChangeWithNothingToDrawExitsTheMode(t *testing.T) {
 		return !sim.overlay.isVisible() && len(sim.overlay.drawnModeNames()) == 0
 	})
 
-	// The app is still usable afterwards. A mode that needs no elements still
-	// activates.
+	// The app still works. A mode that needs no elements still activates.
 	sim.pressHotkey(gridHotkey)
 	sim.waitMode(domain.ModeGrid)
 }
 
-// The display-change journeys above all have the mode open when the
-// arrangement changes. The four below are the other half of that set. The
-// change lands while the mode is *inactive*, and the mode has to come back
-// built for the display that exists now rather than the one it last drew on.
-//
-// Nothing records that a display changed while a mode was away, because each
-// activation reads the current arrangement unconditionally, so what these
-// pin is that eager rebuild. It is the whole mechanism protecting a user who
-// docks, undocks or changes resolution between two activations, and without a
-// journey on it, replacing it with anything cheaper would look free.
-//
-// Four rather than five, because scroll draws no surface of its own, so it has no
-// frame built for a display for a journey to read. Its overlay content is the
-// indicators, which are placed by the adapter rather than described in a
-// Frame.
+// The four journeys below change the display while the mode is inactive.
+// Each activation reads the current arrangement. Scroll is left out since it
+// draws no Frame.
 
-// TestSimulation_GridComesBackOnTheDisplayThatChangedWhileItWasInactive covers
-// the commonest shape of this. A user leaves grid mode, plugs a display in or
-// changes resolution, and comes back to grid.
-//
-// A grid built for the display that is gone is worse than no grid. Its cells
-// still have labels, so typing one lands the cursor at a position derived from
-// a screen the user is no longer looking at.
-func TestSimulation_GridComesBackOnTheDisplayThatChangedWhileItWasInactive(t *testing.T) {
+func TestSimulation_GridChangedDisplay(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
 	sim.pressHotkey(gridHotkey)
@@ -3529,9 +3122,7 @@ func TestSimulation_GridComesBackOnTheDisplayThatChangedWhileItWasInactive(t *te
 
 	sim.changeScreen(simDisplayResized())
 
-	// The mode is not on screen, so the change itself must draw nothing.
-	// That half is TestSimulation_ScreenChangeWhileIdleLeavesTheOverlayHidden.
-	// What matters here is that the rebuild happens on activation instead.
+	// Off screen, the change draws nothing. Activation does the rebuild.
 	if got := sim.overlay.gridDrawCount(); got != drawsBefore {
 		t.Errorf("the grid was drawn %d times by a display change it was not open for",
 			got-drawsBefore)
@@ -3555,12 +3146,7 @@ func TestSimulation_GridComesBackOnTheDisplayThatChangedWhileItWasInactive(t *te
 	}
 }
 
-// TestSimulation_HintsComeBackOnTheDisplayThatChangedWhileTheyWereInactive is
-// the same journey for hints, which has two things to get right rather than
-// one: the display the labels are drawn against, and the accessibility tree
-// they came from. A display change relays windows out, so the elements are
-// not the ones the last activation saw either.
-func TestSimulation_HintsComeBackOnTheDisplayThatChangedWhileTheyWereInactive(t *testing.T) {
+func TestSimulation_HintsChangedDisplay(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), threeButtons(t))
 
 	sim.pressHotkey(hintsHotkey)
@@ -3576,8 +3162,7 @@ func TestSimulation_HintsComeBackOnTheDisplayThatChangedWhileTheyWereInactive(t 
 
 	drawsBefore := sim.overlay.hintDrawCount()
 
-	// The display change relaid out the windows. One of the three buttons is
-	// gone from the tree.
+	// The display change moved the windows. One of the three buttons is gone.
 	sim.ax.setElements([]*element.Element{
 		simElement(t, "save", image.Rect(100, 100, 220, 140), "Save"),
 		simElement(t, "cancel", image.Rect(300, 100, 420, 140), "Cancel"),
@@ -3610,11 +3195,8 @@ func TestSimulation_HintsComeBackOnTheDisplayThatChangedWhileTheyWereInactive(t 
 }
 
 // TestSimulation_RecursiveGridComesBackOnTheDisplayThatChangedWhileItWasInactive
-// covers the mode with state worth stranding: a zoomed region. Left open
-// across a display change the region is remapped and kept
-// (TestSimulation_ScreenChangePreservesTheZoomedRegion), but an activation is
-// a fresh start, so this asserts the opposite outcome, the whole of the new
-// display, not the old display's zoom drawn onto it.
+// expects the whole new display. Only a region left open across the change is
+// kept (TestSimulation_ScreenChangeZoom).
 func TestSimulation_RecursiveGridComesBackOnTheDisplayThatChangedWhileItWasInactive(
 	t *testing.T,
 ) {
@@ -3628,8 +3210,8 @@ func TestSimulation_RecursiveGridComesBackOnTheDisplayThatChangedWhileItWasInact
 		return ok
 	})
 
-	// "r" is the top-left cell of the default 3x3 key layout. The user got as
-	// far as one narrowing choice before leaving.
+	// "r" is the top left cell of the default 3x3 layout. The user narrowed once
+	// before leaving.
 	sim.press("r")
 
 	topLeftThird := image.Rect(0, 0, simScreen.Dx()/3+1, simScreen.Dy()/3+1)
@@ -3669,19 +3251,6 @@ func TestSimulation_RecursiveGridComesBackOnTheDisplayThatChangedWhileItWasInact
 	}
 }
 
-// TestSimulation_MonitorSelectComesBackOnTheDisplaysThatChangedWhileItWasInactive
-// closes the set with the mode whose whole content is the display
-// arrangement. The picker's panels are the monitors, so a rearrangement while
-// it is closed is a rearrangement of everything it draws.
-//
-// A panel describing a display that has been reconfigured is a target the user
-// can pick and be moved to the wrong place by, which is the failure this rules
-// out.
-//
-// Unlike its three siblings this asserts nothing about the shared overlay
-// being visible, and deliberately. The picker draws on panels of its own and
-// never brings that window up, so pinning it visible here would pin something
-// the adapter does not do.
 func TestSimulation_MonitorSelectComesBackOnTheDisplaysThatChangedWhileItWasInactive(
 	t *testing.T,
 ) {
@@ -3702,8 +3271,8 @@ func TestSimulation_MonitorSelectComesBackOnTheDisplaysThatChangedWhileItWasInac
 
 	drawsBefore := sim.overlay.monitorDrawCount()
 
-	// The second display came back at a different resolution while the picker
-	// was closed.
+	// The second display came back at a new resolution while the picker was
+	// closed.
 	rearranged := image.Rect(1920, 0, 3200, 900)
 	sim.changeScreen(
 		simDisplay{name: mainDisplayName, bounds: simScreen},
@@ -3721,9 +3290,8 @@ func TestSimulation_MonitorSelectComesBackOnTheDisplaysThatChangedWhileItWasInac
 		t.Fatalf("the picker came back with %d panels, want 2", len(targets))
 	}
 
-	// Both displays, named individually, because a count of two says nothing about
-	// which two, and the picker coming back with the rearranged display twice
-	// is exactly the shape a rebuild that half-followed the change would take.
+	// Check both displays by bounds. A count of two would pass with the
+	// rearranged display drawn twice.
 	drawnFor := make(map[image.Rectangle]bool, len(targets))
 	for _, target := range targets {
 		drawnFor[target.Bounds] = true
@@ -3743,20 +3311,7 @@ func TestSimulation_MonitorSelectComesBackOnTheDisplaysThatChangedWhileItWasInac
 	}
 }
 
-// TestSimulation_ThemeChangeRedrawsMonitorSelect closes the theme-change set.
-// Every other mode that draws is already pinned redrawing itself when the
-// system switches between light and dark, and the monitor picker is the one
-// that was not.
-//
-// It draws on panels of its own rather than the shared surface, so nothing
-// about the other modes picking the new theme up brings it along. Left out, it
-// is the one overlay a user finds still in the old theme.
-//
-// That the overlay re-resolves every Style for the change is not mode-specific
-// and is pinned once, in TestSimulation_ThemeChangeReachesVisibleOverlay. What
-// only the picker can answer for is being drawn again afterwards, which is what
-// this asserts.
-func TestSimulation_ThemeChangeRedrawsMonitorSelect(t *testing.T) {
+func TestSimulation_ThemeChangeMonitorSelect(t *testing.T) {
 	sim := newSimHarnessWithDisplays(t, monitorSelectConfig(), nil, []simDisplay{
 		{name: mainDisplayName, bounds: simScreen},
 		{name: secondDisplayName, bounds: image.Rect(1920, 0, 3840, 1080)},
@@ -3785,31 +3340,10 @@ func TestSimulation_ThemeChangeRedrawsMonitorSelect(t *testing.T) {
 	}
 }
 
-// TestSimulation_KeystrokeAsksWhichAppIsFocused pins what one keystroke inside
-// a mode costs in questions to the operating system: none, whether or not the
-// active mode declares per-app hotkey overrides.
-//
-// It used to be one question per keystroke where overrides were declared, and
-// ADR 0005 is the decision that drove it to zero. The focused app is published
-// by the application watcher and the keymap is settled when it changes, so a
-// keystroke consults bindings that are already resolved.
-//
-// Asking which application is focused was the only thing on the keystroke path
-// that left the process. On macOS it is a message to another application,
-// which can be busy or wedged, and the handler holds the lock that serializes
-// key handling, mode exit included, while it waits. The count is therefore
-// what a user can be stalled by, which is why it is asserted here rather than
-// described somewhere.
-//
-// Both directions are kept because they fail differently. The first is the
-// regression this fixed, and the second is the mode that never paid, which a
-// settle that asked unconditionally would newly charge.
-//
-// Grid mode drives both directions because it needs no accessibility tree of
-// its own. Nothing else in the keystroke being measured has any reason to ask
-// which app is focused, so the count belongs to key dispatch and to nothing
-// else.
-func TestSimulation_KeystrokeAsksWhichAppIsFocused(t *testing.T) {
+// TestSimulation_KeystrokeFocusedApp tests ADR 0005. On macOS that
+// question is a message to another app, which can hang while the handler holds
+// the key lock.
+func TestSimulation_KeystrokeFocusedApp(t *testing.T) {
 	tests := []struct {
 		name string
 		cfg  func() *config.Config
@@ -3846,11 +3380,8 @@ func TestSimulation_KeystrokeAsksWhichAppIsFocused(t *testing.T) {
 			sim.waitMode(domain.ModeGrid)
 			sim.waitFor("grid drawn", func() bool { return sim.overlay.lastGrid() != nil })
 
-			// Entering the mode is allowed to ask. That is the one-shot the
-			// keymap settles on. The grid is drawn before the mode starts
-			// taking keys, so this waits for the event tap as well, because the count
-			// has to start from an activation that has finished, not one still
-			// in flight.
+			// Entering the mode may ask once while it resolves the keymap. Wait for
+			// the event tap too, so the count starts after activation.
 			sim.waitFor("the mode taking keystrokes", sim.tap.IsEnabled)
 
 			queriesBefore := sim.ax.focusedAppQueryCount()
@@ -3873,31 +3404,13 @@ func TestSimulation_KeystrokeAsksWhichAppIsFocused(t *testing.T) {
 	}
 }
 
-// TestSimulation_TheAppHearsFocusChangesFromTheMomentItWatchesForThem is the
-// precondition the two journeys below it rest on, and #1348 is what happens
-// without it. The daemon started the application watcher and made the hotkeys
-// live before it registered the callback activations are delivered to, so an
-// application switch in that window reached nobody, was never retried, and left
-// the journey below entering the mode the *previous* application bound the key
-// to. ADR 0005 carries why a dropped publication is unrecoverable rather than
-// merely late.
-//
-// Worth stating what it is not, because the intermittency points elsewhere and
-// #1348 named two suspects. Neither goroutine `handleAppActivation` starts is
-// involved. Publication is a lock-free cell write on the caller's goroutine, so
-// it is already in place before the keystroke that reads it. The passthrough
-// refresh only reads. And the hotkey refresh is deferred outright while a mode
-// is open. What was intermittent was whether the daemon had finished starting,
-// not what it did once it had.
-//
-// It asserts the order rather than the symptom because the order is what makes
-// the symptom impossible. Whether the window is wide enough to fall into is a
-// property of the machine, and CI found it on a busy runner.
-func TestSimulation_TheAppHearsFocusChangesFromTheMomentItWatchesForThem(t *testing.T) {
+// TestSimulation_FocusWatchOrder is the regression test for #1348 (ADR 0005).
+// It checks the order because hitting the race depends on the machine.
+func TestSimulation_FocusWatchOrder(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
-	// The harness already waits for this, and asking again is what keeps the
-	// assertion below from passing vacuously if that ever stops being true.
+	// The harness already waits for this. Asking again keeps the check below
+	// from passing vacuously.
 	registered, started := sim.watcher.ActivateCallbacksAtStart()
 	if !started {
 		t.Fatal("the app watcher was never started")
@@ -3913,15 +3426,10 @@ func TestSimulation_TheAppHearsFocusChangesFromTheMomentItWatchesForThem(t *test
 	}
 }
 
-// TestSimulation_AppSwitchStopsWarmingThePreviousApp pins that switching
-// applications stops the tree warmup the previous switch started. Each warmup
-// walks the application's accessibility tree and keeps every element it has
-// queued until it returns. Warmups that outlive their switch pile up, so a user
-// who switches applications all day grows the daemon without bound.
-func TestSimulation_AppSwitchStopsWarmingThePreviousApp(t *testing.T) {
+func TestSimulation_AppSwitchStopsWarming(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
-	// err is the warmup context's Err, so it reports whether the warmup stopped.
+	// err is the warmup context's Err, which reports whether it stopped.
 	type warmup struct {
 		bundleID string
 		err      func() error
@@ -3967,22 +3475,11 @@ func TestSimulation_AppSwitchStopsWarmingThePreviousApp(t *testing.T) {
 	}
 }
 
-// TestSimulation_FocusChangeMidModeRebindsTheKey covers switching applications
-// without leaving the mode, which ordinarily happens by passing a shortcut
-// through to the system and landing somewhere else, and pins what the
-// next keystroke does. It runs the binding the newly focused application's
-// overrides put on that key, not the one the mode was opened under.
-//
-// That is what per-app bindings mean, and it is the behavior most at risk
-// from anything that decides the keymap once and keeps it. The journey drives
-// the change the way the platform does, through a watcher activation event and
-// a desktop that now answers with the other application, so it stays true of
-// whichever half the handler learns from.
-func TestSimulation_FocusChangeMidModeRebindsTheKey(t *testing.T) {
+func TestSimulation_FocusChangeRebinds(t *testing.T) {
 	const sharedKey = "j"
 
-	// The two applications bind the same key to a different mode, so which
-	// mode the user lands in says which application's overrides were in force.
+	// The two apps bind the same key to different modes. The mode that opens
+	// shows whose overrides applied.
 	cfg := simConfig()
 	cfg.Grid.AppConfigs = []config.AppConfig{
 		perAppHotkeyOverride(simFixtureBundleID, sharedKey, config.ModeNameScroll),
@@ -3999,9 +3496,8 @@ func TestSimulation_FocusChangeMidModeRebindsTheKey(t *testing.T) {
 
 	sim.press(sharedKey)
 
-	// A mode-to-mode switch runs off the keystroke on a goroutine and passes
-	// through idle on its way in, so idle is a moment in the transition rather
-	// than an answer. Wait for whichever mode the binding opens.
+	// A mode to mode switch runs on a goroutine and passes through idle. Wait
+	// for whichever mode the binding opens.
 	sim.waitFor("a binding for the shared key to open a mode", func() bool {
 		mode := sim.app.CurrentMode()
 
@@ -4020,17 +3516,9 @@ func TestSimulation_FocusChangeMidModeRebindsTheKey(t *testing.T) {
 	}
 }
 
-// TestSimulation_FocusChangeMidModeRetargetsThePassthroughBlacklist is the
-// other half of the journey above, and the one #1252 reported. Knowing what
-// the next key means is worth nothing if the key never arrives.
-//
-// With passthrough on, the event tap passes every modifier chord to the
-// focused application except the ones it is told to keep. Those are the chords
-// the mode binds, which per-app overrides make a function of the focused
-// application, so switching applications mid-mode has to move them. Otherwise
-// the mode consumes what the application the user left had bound and hands the
-// application they arrived in the chord it binds itself.
-func TestSimulation_FocusChangeMidModeRetargetsThePassthroughBlacklist(t *testing.T) {
+// TestSimulation_FocusChangePassthrough is the
+// regression test for #1252.
+func TestSimulation_FocusChangePassthrough(t *testing.T) {
 	const (
 		fixtureChord = "Cmd+Ctrl+G"
 		otherChord   = "Cmd+Ctrl+H"
@@ -4080,8 +3568,8 @@ func TestSimulation_FocusChangeMidModeRetargetsThePassthroughBlacklist(t *testin
 	}
 }
 
-// localBounds is a display in the overlay's screen-local space, which is what
-// the grid surfaces are drawn in.
+// localBounds is a display in the overlay's screen local space, where grid
+// surfaces are drawn.
 func localBounds(screen image.Rectangle) image.Rectangle {
 	return image.Rect(0, 0, screen.Dx(), screen.Dy())
 }
@@ -4100,17 +3588,9 @@ func boundsWithin(got, want image.Rectangle, tolerance int) bool {
 		within(got.Max.X, want.Max.X) && within(got.Max.Y, want.Max.Y)
 }
 
-// TestSimulation_ConfigSetRelabelsTheGridWithoutAReload is the user-visible end
-// of issue #1268. grid.row_labels means "infer from the characters the grid is
-// drawn with" while it is empty, and a load settles it. After that a settled
-// label is indistinguishable from one somebody typed. Applying a change to
-// grid.characters on the settled configuration therefore found the labels
-// already filled in and left them, so the grid went on drawing coordinates from
-// a character set it no longer used until the next reload.
-//
-// It asserts the labels a user can actually see and press, not the config field
-// they came from: the drawn cells, through the same overlay a monitor would.
-func TestSimulation_ConfigSetRelabelsTheGridWithoutAReload(t *testing.T) {
+// TestSimulation_ConfigSetRelabelsGrid is the regression test
+// for #1268. An empty grid.row_labels is inferred from grid.characters at load.
+func TestSimulation_ConfigSetRelabelsGrid(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
 	setErr := sim.app.SetConfigField(context.Background(), "grid.characters", "asdf")
@@ -4137,8 +3617,8 @@ func TestSimulation_ConfigSetRelabelsTheGridWithoutAReload(t *testing.T) {
 		t.Fatal("grid drawn with zero cells")
 	}
 
-	// The labels the user reads, not just the strings they were built from, because a
-	// coordinate outside the new characters is a cell nobody can type.
+	// Check the drawn labels, since a coordinate outside the new characters
+	// can't be typed.
 	for _, cell := range cells {
 		if strings.ContainsFunc(cell.Coordinate(), func(r rune) bool {
 			return !strings.ContainsRune("ASDF", r)
@@ -4148,23 +3628,18 @@ func TestSimulation_ConfigSetRelabelsTheGridWithoutAReload(t *testing.T) {
 	}
 }
 
-// The two halves of the reported --toggle case: a global chord bound to the
-// toggle, and the scroll-mode key that hands over to recursive grid.
+// The reported --toggle case: a global chord bound to the toggle, and the
+// scroll mode key that switches to recursive grid.
 const (
 	globalToggleChord    = "Ctrl+Alt+;"
 	scrollToRecursiveKey = "Space"
 )
 
-// TestSimulation_GlobalHotkeyTogglesAModeEnteredFromAnotherMode is the journey
-// behind #1519's neighbor, where --toggle exits the mode it names whenever that mode
-// is the active one, and how the user got there is not part of the question.
-//
-// It presses the chord the way the in-mode capture delivers it rather than
-// through the hotkey port, because that is the only way it arrives on Linux. The
-// evdev grab silences the listener that registered it, so the handler resolving
-// the global table itself is what makes the toggle work at all
+// TestSimulation_GlobalHotkeyToggleOther presses the chord through the in mode
+// capture, the only way it arrives on Linux. The evdev grab silences the
+// listener, and the handler resolves the global table
 // (internal/app/modes/keymap.go, settledKeymaps).
-func TestSimulation_GlobalHotkeyTogglesAModeEnteredFromAnotherMode(t *testing.T) {
+func TestSimulation_GlobalHotkeyToggleOther(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[globalToggleChord] = []string{"recursive_grid --toggle"}
 	cfg.Scroll.Hotkeys[scrollToRecursiveKey] = config.StringOrStringArray{
@@ -4177,8 +3652,8 @@ func TestSimulation_GlobalHotkeyTogglesAModeEnteredFromAnotherMode(t *testing.T)
 	sim.waitMode(domain.ModeScroll)
 	sim.waitFor("the mode taking keystrokes", sim.tap.IsEnabled)
 
-	// Into recursive grid the way the report describes it: from another mode,
-	// through that mode's own binding, never through the global chord.
+	// Enter recursive grid from scroll through scroll's binding, never the
+	// global chord.
 	sim.press(scrollToRecursiveKey)
 	sim.waitMode(domain.ModeRecursiveGrid)
 
@@ -4189,9 +3664,7 @@ func TestSimulation_GlobalHotkeyTogglesAModeEnteredFromAnotherMode(t *testing.T)
 	})
 }
 
-// The same chord from the same mode entered the other way. Both paths answer the
-// toggle, which is the property the report found broken on one of them.
-func TestSimulation_GlobalHotkeyTogglesAModeItEnteredItself(t *testing.T) {
+func TestSimulation_GlobalHotkeyToggleOwn(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[globalToggleChord] = []string{"recursive_grid --toggle"}
 
@@ -4208,11 +3681,10 @@ func TestSimulation_GlobalHotkeyTogglesAModeItEnteredItself(t *testing.T) {
 	})
 }
 
-// TestSimulation_ModeHotkeyMatchesWhateverModifierOrderTheTapSpells pins #1733.
-// A per-mode binding written "Ctrl+Shift+X" never fired on Linux, because the
-// evdev capture spells the same chord "Shift+Ctrl+x". The binding must match
-// whatever modifier order the tap uses.
-func TestSimulation_ModeHotkeyMatchesWhateverModifierOrderTheTapSpells(t *testing.T) {
+// TestSimulation_ModeHotkeyModifierOrder is the
+// regression test for #1733. Linux evdev spells "Ctrl+Shift+X" as
+// "Shift+Ctrl+x".
+func TestSimulation_ModeHotkeyModifierOrder(t *testing.T) {
 	cfg := simConfig()
 	cfg.RecursiveGrid.Hotkeys["Ctrl+Shift+X"] = config.StringOrStringArray{config.ModeNameScroll}
 
@@ -4226,14 +3698,6 @@ func TestSimulation_ModeHotkeyMatchesWhateverModifierOrderTheTapSpells(t *testin
 	sim.waitMode(domain.ModeScroll)
 }
 
-// TestSimulation_StopPausesEverything pins what `neru stop` promises. The open
-// mode closes, no route enters a mode until `neru start`, and the global
-// hotkeys are unregistered and restored at once rather than at the next
-// application switch.
-//
-// The journey drives stop and start through App.SetEnabled, which the IPC
-// handler and the systray toggle both call. The systray's mode items call
-// ActivateMode directly, so the journey tries that route as well.
 func TestSimulation_StopPausesEverything(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
@@ -4253,7 +3717,7 @@ func TestSimulation_StopPausesEverything(t *testing.T) {
 	sim.app.SetEnabled(true)
 
 	// pressHotkey waits for the chord to be registered again. No focus change
-	// happens in between, so the registration has to come from start itself.
+	// happens, so start did the registration.
 	sim.pressHotkey(scrollHotkey)
 	sim.waitMode(domain.ModeScroll)
 
@@ -4261,7 +3725,7 @@ func TestSimulation_StopPausesEverything(t *testing.T) {
 	sim.waitMode(domain.ModeIdle)
 }
 
-// simWords makes the screen read vision returns: one line per word.
+// simWords sets what vision reads from the screen, one line per word.
 func simWords(t *testing.T, sim *simHarness, words map[string]image.Rectangle) {
 	t.Helper()
 
@@ -4277,7 +3741,7 @@ func simWords(t *testing.T, sim *simHarness, words map[string]image.Rectangle) {
 	}
 }
 
-// The words and keys the vim journeys read and expect.
+// Words and keys the vim journeys use.
 const (
 	vimWordFile      = "File"
 	vimWordEdit      = "Edit"
@@ -4287,9 +3751,6 @@ const (
 	vimKeyExtendBack = "Shift+Left"
 )
 
-// TestSimulation_VimJourney covers vim mode. The screen's words are read as
-// text, 0 and w move the cursor over them, a search highlights its matches,
-// and Return clicks the character under the cursor and stays in vim mode.
 func TestSimulation_VimJourney(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[vimHotkey] = []string{domain.ModeNameVim}
@@ -4340,10 +3801,7 @@ func TestSimulation_VimJourney(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimJGoesStraightDownOverProportionalText covers j on text
-// whose characters differ in width. The cursor goes to the character below
-// it on screen, not to the one with as many characters before it.
-func TestSimulation_VimJGoesStraightDownOverProportionalText(t *testing.T) {
+func TestSimulation_VimJProportionalText(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		"iiiiiiiiii": image.Rect(100, 100, 150, 130),
 		"mmmmmmmmmm": image.Rect(100, 140, 350, 170),
@@ -4363,11 +3821,7 @@ func TestSimulation_VimJGoesStraightDownOverProportionalText(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimBlockIsARectangleOnScreen covers Ctrl+V on text whose
-// characters differ in width. Each line shows the characters between the
-// corners on screen, not the characters at the same count from its start. A
-// line that ends before the block shows nothing.
-func TestSimulation_VimBlockIsARectangleOnScreen(t *testing.T) {
+func TestSimulation_VimBlockRectangle(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		"iiiiiiiiii": image.Rect(100, 100, 150, 130),
 		"ok":         image.Rect(100, 140, 120, 170),
@@ -4386,11 +3840,6 @@ func TestSimulation_VimBlockIsARectangleOnScreen(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimClicks covers the clicks at the cursor. Return, gc, gr and
-// the click ex commands click there, and a count clicks that many times, so
-// 2gc is a double click, up to three. After each, vim mode stays open and
-// reads the screen again. :leftdown and :leftup press and release, so a
-// motion between them drags, and only the release reads the screen.
 func TestSimulation_VimClicks(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),
@@ -4452,7 +3901,7 @@ func TestSimulation_VimClicks(t *testing.T) {
 	clicks("gr right clicks", []string{"g", "r"}, right)
 	clicks(":leftclick 2 double clicks", vimExKeys("leftclick 2"), left, left)
 	clicks(":rightclick right clicks once", vimExKeys("rightclick"), right)
-	// A press reads nothing, since the screen changes on its release.
+	// A press reads nothing. The screen changes on release.
 	readsBefore := reads.Load()
 
 	sim.press(vimExKeys("leftdown")...)
@@ -4476,11 +3925,7 @@ func TestSimulation_VimClicks(t *testing.T) {
 		simClick{action: action.TypeLeftMouseUp, point: onExit})
 }
 
-// TestSimulation_VimCompletesExCommands covers Tab on the command line. It
-// cycles through the commands that start with the name typed, listing them
-// in the status bar, Shift+Tab goes back, and after the last it puts back the
-// name typed.
-func TestSimulation_VimCompletesExCommands(t *testing.T) {
+func TestSimulation_VimExCompletion(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)})
 
 	sim.pressHotkey(vimHotkey)
@@ -4521,10 +3966,7 @@ func TestSimulation_VimCompletesExCommands(t *testing.T) {
 	)
 }
 
-// TestSimulation_VimMovesTheHeldCursorWithGH covers gh in a session that
-// holds the real cursor still. Motions leave it where it was, and gh moves it
-// to the character under the vim cursor without a click, as :movemouse does.
-func TestSimulation_VimMovesTheHeldCursorWithGH(t *testing.T) {
+func TestSimulation_VimGHMovesCursor(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[vimHotkey] = []string{"vim --cursor-selection-mode hold"}
 
@@ -4572,7 +4014,7 @@ func TestSimulation_VimMovesTheHeldCursorWithGH(t *testing.T) {
 	}
 }
 
-// vimExKeys are the keys that type line on vim's command line and run it.
+// vimExKeys types line on vim's command line and runs it.
 func vimExKeys(line string) []string {
 	keys := []string{"Shift+;"}
 
@@ -4587,10 +4029,7 @@ func vimExKeys(line string) []string {
 	return append(keys, vimKeyReturn)
 }
 
-// TestSimulation_VimEscapeCancelsThenLeaves covers Escape in vim mode: it
-// cancels a pending operator first, and leaves the mode only once nothing is
-// pending.
-func TestSimulation_VimEscapeCancelsThenLeaves(t *testing.T) {
+func TestSimulation_VimEscape(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[vimHotkey] = []string{domain.ModeNameVim}
 
@@ -4626,7 +4065,7 @@ func TestSimulation_VimEscapeCancelsThenLeaves(t *testing.T) {
 	}
 }
 
-// The status bar's chip in vim's normal mode and while it types into the app.
+// Status bar chips for vim's normal mode and for typing into the app.
 const (
 	vimNormalMode = "NORMAL"
 	vimInsertMode = "INSERT"
@@ -4656,10 +4095,9 @@ func vimFrameShows(sim *simHarness, what string, cond func(ports.VimFrame) bool)
 	})
 }
 
-// TestSimulation_VimRefusesWhereTheScreenCannotBeRead covers a machine whose
-// vision port reads no lines, such as Linux without tesseract's language data.
-// Vim mode never opens, and the keyboard is free for the next mode.
-func TestSimulation_VimRefusesWhereTheScreenCannotBeRead(t *testing.T) {
+// TestSimulation_VimNoScreenRead uses a vision port that
+// reads no lines, like Linux without tesseract language data.
+func TestSimulation_VimNoScreenRead(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[vimHotkey] = []string{domain.ModeNameVim}
 
@@ -4672,12 +4110,9 @@ func TestSimulation_VimRefusesWhereTheScreenCannotBeRead(t *testing.T) {
 	sim.waitMode(domain.ModeGrid)
 }
 
-// TestSimulation_VimRefusesBeforeAskingForAPermissionItCannotUse covers a
-// platform that cannot read lines and whose screen capture permission is not
-// granted yet, such as a portal desktop on Linux. The mode refuses without
-// asking for the permission, which would have the user share the screen for
-// a mode that can never open.
-func TestSimulation_VimRefusesBeforeAskingForAPermissionItCannotUse(t *testing.T) {
+// TestSimulation_VimNoCapturePrompt uses a platform that can't read lines and
+// lacks screen capture permission, like a Linux portal desktop.
+func TestSimulation_VimNoCapturePrompt(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[vimHotkey] = []string{domain.ModeNameVim}
 
@@ -4700,10 +4135,7 @@ func TestSimulation_VimRefusesBeforeAskingForAPermissionItCannotUse(t *testing.T
 	}
 }
 
-// TestSimulation_VimRefusesWhereTheOverlayCannotDrawIt covers a backend with
-// no vim surface. The mode refuses rather than holding the keyboard over an
-// empty overlay.
-func TestSimulation_VimRefusesWhereTheOverlayCannotDrawIt(t *testing.T) {
+func TestSimulation_VimNoOverlay(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[vimHotkey] = []string{domain.ModeNameVim}
 
@@ -4721,11 +4153,7 @@ func TestSimulation_VimRefusesWhereTheOverlayCannotDrawIt(t *testing.T) {
 	sim.waitMode(domain.ModeGrid)
 }
 
-// TestSimulation_VimChangeTypesIntoTheApp covers editing through the app. ciw
-// clicks the caret before the word and selects it a character at a time, the
-// keys typed after go to the app and replace it, and Escape comes back to
-// normal mode.
-func TestSimulation_VimChangeTypesIntoTheApp(t *testing.T) {
+func TestSimulation_VimChangeTypes(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),
 		vimWordEdit: image.Rect(200, 100, 260, 130),
@@ -4761,10 +4189,6 @@ func TestSimulation_VimChangeTypesIntoTheApp(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimSubstitutes covers :s. While it is typed, each place it
-// would change is highlighted and the status bar counts them. On Return it
-// clicks the caret into the last change on the line only, and reaches the
-// one before it with arrow keys, so the pointer does not jump to each.
 func TestSimulation_VimSubstitutes(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),
@@ -4784,7 +4208,7 @@ func TestSimulation_VimSubstitutes(t *testing.T) {
 			})
 	})
 
-	// Back over the I typed, the le, the gap read as three spaces and the Ed.
+	// Back over the typed I, the le, the gap read as three spaces, and the Ed.
 	back := slices.Repeat([]string{"Left"}, 8)
 
 	sim.press(vimKeyReturn)
@@ -4799,13 +4223,8 @@ func TestSimulation_VimSubstitutes(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimSubstitutesTextInAnyScriptByItsSpelling covers :s typed
-// in ASCII on other scripts. sh takes all of 深 (Shen), and ki all of กิ (ki),
-// whose vowel sign stays with its consonant, so each is selected with one
-// Shift+Right and typed over.
-//
 //nolint:gosmopolitan // The fixture is Chinese and Thai text.
-func TestSimulation_VimSubstitutesTextInAnyScriptByItsSpelling(t *testing.T) {
+func TestSimulation_VimSubstituteRomanized(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		"深圳":  image.Rect(100, 100, 130, 130),
 		"กิน": image.Rect(100, 200, 130, 230),
@@ -4847,8 +4266,8 @@ func TestSimulation_VimSubstitutesTextInAnyScriptByItsSpelling(t *testing.T) {
 	})
 }
 
-// vimSubstituteHarness opens vim mode over two lines, what and whom, whose
-// screen shows whom changed to zom once landed is set.
+// vimSubstituteHarness opens vim over two lines, what and whom. The screen
+// shows whom changed to zom once landed is set.
 func vimSubstituteHarness(t *testing.T, landed *atomic.Bool) *simHarness {
 	t.Helper()
 
@@ -4875,17 +4294,15 @@ func vimSubstituteHarness(t *testing.T, landed *atomic.Bool) *simHarness {
 	return sim
 }
 
-// TestSimulation_VimSubstituteWaitsForEachLineToShow covers :s across lines.
-// It changes the last line first, and clicks the line above only once the
-// screen shows the last one changed, since an app such as a browser can take
-// a click ahead of the keys typed before it.
-func TestSimulation_VimSubstituteWaitsForEachLineToShow(t *testing.T) {
+// TestSimulation_VimSubstituteWaits is for apps such as
+// browsers, which can apply a click ahead of earlier keys.
+func TestSimulation_VimSubstituteWaits(t *testing.T) {
 	var landed atomic.Bool
 
 	sim := vimSubstituteHarness(t, &landed)
 
-	// The screen shows whom changed a while after its keys are typed, and
-	// the key that runs :s is still being handled meanwhile.
+	// The screen shows the change a while after the keys, while the :s key is
+	// still being handled.
 	clicksBeforeLanding := make(chan int, 1)
 
 	go func() {
@@ -4914,10 +4331,7 @@ func TestSimulation_VimSubstituteWaitsForEachLineToShow(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimSubstituteStopsWhenTheScreenNeverShows covers :s across
-// lines in an app that never shows a change. It stops after the first line
-// and says how many places it left, rather than click ahead of its keys.
-func TestSimulation_VimSubstituteStopsWhenTheScreenNeverShows(t *testing.T) {
+func TestSimulation_VimSubstituteTimeout(t *testing.T) {
 	var landed atomic.Bool
 
 	sim := vimSubstituteHarness(t, &landed)
@@ -4933,9 +4347,6 @@ func TestSimulation_VimSubstituteStopsWhenTheScreenNeverShows(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimJoinsThreeLines covers 3J, whose two changes each take a
-// line break. It joins the last two lines first and waits for the screen to
-// show two and three on one line before it clicks the line above.
 func TestSimulation_VimJoinsThreeLines(t *testing.T) {
 	const one, two, three = "one", "two", "three"
 
@@ -4977,12 +4388,7 @@ func TestSimulation_VimJoinsThreeLines(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimLeavesVisualModeWhenTheScreenIsReadAgain covers a
-// selection carried down past the last line, which scrolls the app. The
-// screen read after the scroll is shorter than the selection's start, so
-// vim leaves visual mode rather than select from an offset the new text
-// does not have.
-func TestSimulation_VimLeavesVisualModeWhenTheScreenIsReadAgain(t *testing.T) {
+func TestSimulation_VimRereadExitsVisual(t *testing.T) {
 	sim := vimHarness(t, nil)
 
 	var scrolled atomic.Bool
@@ -5023,10 +4429,7 @@ func TestSimulation_VimLeavesVisualModeWhenTheScreenIsReadAgain(t *testing.T) {
 	sim.waitMode(domain.ModeVim)
 }
 
-// TestSimulation_VimJumpsPastALetterWhoseLowerCaseIsLonger covers a jump on a
-// line with İ, whose lower case is a byte longer. The matches for a land on
-// the A and the a rather than a byte to the left of each.
-func TestSimulation_VimJumpsPastALetterWhoseLowerCaseIsLonger(t *testing.T) {
+func TestSimulation_VimJumpLongerLowercase(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		"İSTANBUL": image.Rect(100, 100, 220, 130),
 		"ab":       image.Rect(235, 100, 265, 130),
@@ -5043,13 +4446,8 @@ func TestSimulation_VimJumpsPastALetterWhoseLowerCaseIsLonger(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimJumpsToTextInAnyScriptByItsSpelling covers a jump typed
-// in ASCII to text in another script. zh finds the 圳 of 深圳 (ShenZhen), and
-// e finds the é of café but no e inside the spelling of 深 or 圳. in finds
-// nothing in กิน (kin), since its i is a vowel sign within the character กิ.
-//
 //nolint:gosmopolitan // The fixture is Chinese text.
-func TestSimulation_VimJumpsToTextInAnyScriptByItsSpelling(t *testing.T) {
+func TestSimulation_VimJumpRomanized(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		"深圳":   image.Rect(100, 100, 130, 130),
 		"café": image.Rect(200, 100, 260, 130),
@@ -5080,12 +4478,8 @@ func TestSimulation_VimJumpsToTextInAnyScriptByItsSpelling(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimSearchesTextInAnyScriptByItsSpelling covers / typed in
-// ASCII on Chinese text. zh finds each 圳 (Zhen), n goes on to the next, and
-// en finds nothing, since it starts inside the spelling of 深 or 圳.
-//
 //nolint:gosmopolitan // The fixture is Chinese text.
-func TestSimulation_VimSearchesTextInAnyScriptByItsSpelling(t *testing.T) {
+func TestSimulation_VimSearchRomanized(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		"深圳":  image.Rect(100, 100, 130, 130),
 		"深圳市": image.Rect(200, 100, 245, 130),
@@ -5120,12 +4514,8 @@ func TestSimulation_VimSearchesTextInAnyScriptByItsSpelling(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimJumpMatchesTheInitialsOfWords covers a jump to the
-// initials of words: sz finds 深圳 (ShenZhen), and sas finds Save As, from the
-// S of Save to the s of As.
-//
 //nolint:gosmopolitan // The fixture is Chinese text.
-func TestSimulation_VimJumpMatchesTheInitialsOfWords(t *testing.T) {
+func TestSimulation_VimJumpInitials(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		copyTextTitle: image.Rect(100, 100, 160, 130),
 		"As":          image.Rect(175, 100, 205, 130),
@@ -5146,13 +4536,8 @@ func TestSimulation_VimJumpMatchesTheInitialsOfWords(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimJumpTakesTheAccurateReadWhenItLands covers a jump open
-// when the accurate read lands with 深圳, which the fast read could not read.
-// Until then no label is drawn, so a label's letter, a, adds to the text. The
-// jump matches zh again in the new read, finds 圳 too, and labels both.
-//
 //nolint:gosmopolitan // The fixture is Chinese text.
-func TestSimulation_VimJumpTakesTheAccurateReadWhenItLands(t *testing.T) {
+func TestSimulation_VimJumpAccurateRead(t *testing.T) {
 	sim := vimHarness(t, nil)
 
 	latin := []ports.TextPiece{{Text: "Shenzhen", Bounds: image.Rect(100, 100, 220, 130)}}
@@ -5215,10 +4600,7 @@ func TestSimulation_VimJumpTakesTheAccurateReadWhenItLands(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimScrollsUpOnKAfterGG covers k on the first line right
-// after gg. The second g could have started a mapping such as gc, but it
-// ended a command, so k scrolls the app as it does after any other motion.
-func TestSimulation_VimScrollsUpOnKAfterGG(t *testing.T) {
+func TestSimulation_VimKAfterGG(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),
 		vimWordEdit: image.Rect(100, 140, 160, 170),
@@ -5233,11 +4615,7 @@ func TestSimulation_VimScrollsUpOnKAfterGG(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimCapsTheCountsOfACommandTogether covers a count before an
-// operator and another before its motion, which multiply. A digit that would
-// take the product past 9999 is dropped, as a fifth digit of one count is,
-// while a digit that is the character f looks for still lands.
-func TestSimulation_VimCapsTheCountsOfACommandTogether(t *testing.T) {
+func TestSimulation_VimCombinedCountCap(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),
 		vimWordEdit: image.Rect(200, 100, 260, 130),
@@ -5257,10 +4635,9 @@ func TestSimulation_VimCapsTheCountsOfACommandTogether(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimPutsTheRegisterByTypingIt covers ddp. The put types the
-// line dd took, since the app's paste would put whatever the clipboard held
-// instead, which dd never wrote.
-func TestSimulation_VimPutsTheRegisterByTypingIt(t *testing.T) {
+// TestSimulation_VimPutTypes runs ddp. dd doesn't write the
+// clipboard, so a paste in the app would put the wrong text.
+func TestSimulation_VimPutTypes(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),
 		vimWordEdit: image.Rect(100, 140, 160, 170),
@@ -5288,12 +4665,7 @@ func TestSimulation_VimPutsTheRegisterByTypingIt(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimDeletesTheLastLineOfAFieldWithTheBreakAbove covers dd on
-// the last line of a container, such as a text field with a paragraph below
-// it. The field has no line break after its last line, so dd selects back
-// from the line's end over the break above it, rather than forward over a
-// break the field does not have.
-func TestSimulation_VimDeletesTheLastLineOfAFieldWithTheBreakAbove(t *testing.T) {
+func TestSimulation_VimDeleteLastLine(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),
 		vimWordEdit: image.Rect(100, 140, 160, 170),
@@ -5315,11 +4687,7 @@ func TestSimulation_VimDeletesTheLastLineOfAFieldWithTheBreakAbove(t *testing.T)
 	}
 }
 
-// TestSimulation_VimDropsAKeyWhenTheScrolledScreenCannotBeRead covers a read
-// after a scroll that fails. The text is still the screen before the scroll,
-// so x there would delete other text. Vim mode drops the key with a notice,
-// and the next key reads again and acts once the read works.
-func TestSimulation_VimDropsAKeyWhenTheScrolledScreenCannotBeRead(t *testing.T) {
+func TestSimulation_VimScrollReadFails(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),
 		vimWordEdit: image.Rect(200, 100, 260, 130),
@@ -5358,11 +4726,7 @@ func TestSimulation_VimDropsAKeyWhenTheScrolledScreenCannotBeRead(t *testing.T) 
 	})
 }
 
-// TestSimulation_VimStopsAnEditWhenTheCaretClickFails covers a desktop that
-// refuses the click placing the app's caret. With the caret wherever it was,
-// selecting or typing would change other text, so dw sends no key and i
-// types nothing into the app, and the status bar says why.
-func TestSimulation_VimStopsAnEditWhenTheCaretClickFails(t *testing.T) {
+func TestSimulation_VimCaretClickFails(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),
 		vimWordEdit: image.Rect(200, 100, 260, 130),
@@ -5387,11 +4751,7 @@ func TestSimulation_VimStopsAnEditWhenTheCaretClickFails(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimRefusesASubstituteThatTypesTooMuch covers :s with a long
-// replacement. It selects two characters but would type two thousand keys
-// with the handler held, so vim mode refuses it before anything reaches the
-// app.
-func TestSimulation_VimRefusesASubstituteThatTypesTooMuch(t *testing.T) {
+func TestSimulation_VimSubstituteTooLong(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),
 		vimWordEdit: image.Rect(200, 100, 260, 130),
@@ -5411,10 +4771,7 @@ func TestSimulation_VimRefusesASubstituteThatTypesTooMuch(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimRefusesToPutWhatItCannotType covers a put of a word with a
-// letter outside ASCII, which no key types. The status bar says so, and
-// nothing reaches the app.
-func TestSimulation_VimRefusesToPutWhatItCannotType(t *testing.T) {
+func TestSimulation_VimPutUntypeable(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{"café": image.Rect(100, 100, 160, 130)})
 
 	sim.pressHotkey(vimHotkey)
@@ -5431,11 +4788,7 @@ func TestSimulation_VimRefusesToPutWhatItCannotType(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimOpensALineBelowAnIndentedOne covers o on a line read with
-// padding before it. The new line gets no typed indent, since the padding is
-// not text the app has, and Escape after typing leaves insert mode for good:
-// the next key moves the cursor rather than typing into the app.
-func TestSimulation_VimOpensALineBelowAnIndentedOne(t *testing.T) {
+func TestSimulation_VimOIndented(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),
 		vimWordExit: image.Rect(145, 200, 205, 230),
@@ -5468,12 +4821,7 @@ func TestSimulation_VimOpensALineBelowAnIndentedOne(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimTypesOnTheLineOOpens covers o and O, which type into a
-// line the screen does not show until vim reads it again. After o, the cursor
-// lands on the last character typed on the new line below. O's line break
-// leaves the app's caret on the line it pushed down, so it goes back onto the
-// new line above before anything is typed.
-func TestSimulation_VimTypesOnTheLineOOpens(t *testing.T) {
+func TestSimulation_VimOTypesOnLine(t *testing.T) {
 	file, exit, typed := image.Rect(
 		100,
 		100,
@@ -5530,11 +4878,7 @@ func TestSimulation_VimTypesOnTheLineOOpens(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimDeletesAGapFromItsLeftEdge covers x on a wide gap between
-// two words, which vim mode shows as one space. The click puts the caret where
-// the gap starts, so the spaces selected after the caret stop before the next
-// word.
-func TestSimulation_VimDeletesAGapFromItsLeftEdge(t *testing.T) {
+func TestSimulation_VimDeleteGap(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),
 		vimWordEdit: image.Rect(200, 100, 260, 130),
@@ -5554,12 +4898,7 @@ func TestSimulation_VimDeletesAGapFromItsLeftEdge(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimLeavesTheLineBreakWhenDeletingPadding covers dw from
-// column 0 of an indented line. Column 0 is the padding that stands for the
-// indent on screen, so dw deletes only that, which the app does not have.
-// Nothing is sent, since an erase with nothing selected takes the line break
-// before the caret and joins the line to the one above.
-func TestSimulation_VimLeavesTheLineBreakWhenDeletingPadding(t *testing.T) {
+func TestSimulation_VimDeletePadding(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),
 		vimWordExit: image.Rect(145, 200, 205, 230),
@@ -5584,12 +4923,7 @@ func TestSimulation_VimLeavesTheLineBreakWhenDeletingPadding(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimHotkeysRunAheadOfVimButNotWhileTyping covers
-// [vim.hotkeys]. A bound key runs its action and vim never sees it, so x here
-// leaves the mode instead of deleting a character. While vim types into the
-// app the same key types, as it would with nothing bound, and a chord bound
-// globally too runs the global binding.
-func TestSimulation_VimHotkeysRunAheadOfVimButNotWhileTyping(t *testing.T) {
+func TestSimulation_VimHotkeysNotWhileTyping(t *testing.T) {
 	const shared = "Primary+Shift+K"
 
 	cfg := simConfig()
@@ -5645,11 +4979,7 @@ func TestSimulation_VimHotkeysRunAheadOfVimButNotWhileTyping(t *testing.T) {
 	sim.waitMode(domain.ModeIdle)
 }
 
-// TestSimulation_VimEscapeLeavesTheCursorOnTheLastCharacterTyped covers the
-// cursor after typing, which goes where vim leaves it: on the last character
-// typed. The screen here does not change, so that is Edit's second character
-// after two typed over its first.
-func TestSimulation_VimEscapeLeavesTheCursorOnTheLastCharacterTyped(t *testing.T) {
+func TestSimulation_VimEscapeAfterTyping(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),
 		vimWordEdit: image.Rect(200, 100, 260, 130),
@@ -5669,12 +4999,9 @@ func TestSimulation_VimEscapeLeavesTheCursorOnTheLastCharacterTyped(t *testing.T
 	})
 }
 
-// TestSimulation_VimRefusesChangesWhereTypedKeysCannotReachTheApp covers a
-// Linux Wayland session without the keyboard proxy, where Neru holds the
-// keyboard through its own overlay and every key it typed would come back to
-// it. A change, insert and undo are each refused before anything is clicked
-// or typed, and the status line says why.
-func TestSimulation_VimRefusesChangesWhereTypedKeysCannotReachTheApp(t *testing.T) {
+// TestSimulation_VimTypingUnreachable fakes Linux Wayland without the keyboard
+// proxy, where typed keys come back to Neru's overlay.
+func TestSimulation_VimTypingUnreachable(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),
 		vimWordEdit: image.Rect(200, 100, 260, 130),
@@ -5709,11 +5036,7 @@ func TestSimulation_VimRefusesChangesWhereTypedKeysCannotReachTheApp(t *testing.
 	}
 }
 
-// TestSimulation_VimDeleteLineStaysInTheField covers dd on an indented last
-// line, such as a search bar under a title. The deletion starts at the line
-// break above, so it clicks the end of the line and selects backwards, rather
-// than clicking the line above, which is outside the field.
-func TestSimulation_VimDeleteLineStaysInTheField(t *testing.T) {
+func TestSimulation_VimDeleteLineInField(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),
 		vimWordEdit: image.Rect(200, 140, 260, 170),
@@ -5736,9 +5059,8 @@ func TestSimulation_VimDeleteLineStaysInTheField(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimShiftVSelectsLines covers V as the Windows tap names it,
-// "shift+v", with the modifier in lower case. It opens linewise visual mode,
-// and j takes the next line in.
+// TestSimulation_VimShiftVSelectsLines uses the Windows tap's spelling,
+// "shift+v".
 func TestSimulation_VimShiftVSelectsLines(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),
@@ -5754,9 +5076,7 @@ func TestSimulation_VimShiftVSelectsLines(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimYankCopiesWithoutTouchingTheApp covers y. yiw copies the
-// word as it was read, says so, and sends the app nothing.
-func TestSimulation_VimYankCopiesWithoutTouchingTheApp(t *testing.T) {
+func TestSimulation_VimYank(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{vimWordEdit: image.Rect(200, 100, 260, 130)})
 
 	sim.pressHotkey(vimHotkey)
@@ -5776,10 +5096,7 @@ func TestSimulation_VimYankCopiesWithoutTouchingTheApp(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimDropsTheCopyFlashOfAClosedSession covers the timer that
-// takes a yank's flash off the screen. A yank and then Escape before it fires
-// close the session, and the timer must not draw it back.
-func TestSimulation_VimDropsTheCopyFlashOfAClosedSession(t *testing.T) {
+func TestSimulation_VimStaleCopyFlash(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{vimWordEdit: image.Rect(200, 100, 260, 130)})
 
 	sim.pressHotkey(vimHotkey)
@@ -5797,13 +5114,13 @@ func TestSimulation_VimDropsTheCopyFlashOfAClosedSession(t *testing.T) {
 	}
 }
 
-// vimFlashForTest is longer than a yank's flash stays on screen.
+// vimFlashForTest outlasts a yank's flash.
 const vimFlashForTest = 400 * time.Millisecond
 
-// TestSimulation_VimDropsAnAccurateReadFromAClosedSession covers a slow
-// accurate read that lands after its session closed and another opened. It
-// must not replace the new session's text.
-func TestSimulation_VimDropsAnAccurateReadFromAClosedSession(t *testing.T) {
+// TestSimulation_VimStaleAccurateRead finishes a slow accurate read after its
+// session closed and a new one opened. The old read must not replace the new
+// text.
+func TestSimulation_VimStaleAccurateRead(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)})
 
 	release := make(chan struct{})
@@ -5853,12 +5170,10 @@ func TestSimulation_VimDropsAnAccurateReadFromAClosedSession(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimPreparesTextRecognitionWhenBound covers a configuration
-// that binds vim mode. The vision port prepares accurate reads as the daemon
-// starts, before any activation, so on macOS the first session after an
-// install or an update does not wait on Vision compiling its models. One that
-// never opens vim mode prepares nothing.
-func TestSimulation_VimPreparesTextRecognitionWhenBound(t *testing.T) {
+// TestSimulation_VimPreparesWhenBound binds vim in the config.
+// On macOS, preparing at startup keeps the first session after an install or
+// update from waiting for Vision to compile models.
+func TestSimulation_VimPreparesWhenBound(t *testing.T) {
 	bound := vimHarness(t, nil)
 	if n := bound.vision.PrepareCallCount(); n != 1 {
 		t.Fatalf("a config binding vim prepared accurate reads %d times at start, want 1", n)
@@ -5873,12 +5188,11 @@ func TestSimulation_VimPreparesTextRecognitionWhenBound(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimSaysWhileTextRecognitionPrepares covers an activation
-// before the vision port has prepared accurate reads, which on macOS is
-// Vision compiling its models. A card says so, the accurate read waits for
-// the preparation rather than compiling a second time, and the card goes the
-// moment the preparation ends, while that read is still running.
-func TestSimulation_VimSaysWhileTextRecognitionPrepares(t *testing.T) {
+// TestSimulation_VimPreparingNotice activates before accurate
+// reads are prepared (Vision compiling models on macOS). A card says so, and
+// the read waits for the preparation without compiling again. The card goes
+// when preparation ends, while the read still runs.
+func TestSimulation_VimPreparingNotice(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)})
 
 	var accurate atomic.Int32
@@ -5930,11 +5244,7 @@ func TestSimulation_VimSaysWhileTextRecognitionPrepares(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimScrollWhilePreparingReadsOnlyTheNewScreen covers a scroll
-// while the accurate read waits for the vision port to prepare. The wait is
-// canceled without reading, the read of the scrolled screen waits in its
-// place, and once the preparation ends only that one reads.
-func TestSimulation_VimScrollWhilePreparingReadsOnlyTheNewScreen(t *testing.T) {
+func TestSimulation_VimScrollWhilePreparing(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)})
 
 	var accurate atomic.Int32
@@ -5977,11 +5287,7 @@ func TestSimulation_VimScrollWhilePreparingReadsOnlyTheNewScreen(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimSaysNothingOfASlowAccurateRead covers an accurate read
-// that takes long with text recognition already prepared, as on a busy
-// machine. Nothing is compiling, so no card claims anything, however long
-// the read takes.
-func TestSimulation_VimSaysNothingOfASlowAccurateRead(t *testing.T) {
+func TestSimulation_VimSilentSlowRead(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)})
 
 	var accurate atomic.Int32
@@ -6022,15 +5328,10 @@ func TestSimulation_VimSaysNothingOfASlowAccurateRead(t *testing.T) {
 	})
 }
 
-// vimSlowReadForTest outlasts how long vim mode lets an accurate read run
-// before a newer screen stops canceling it (vimRefineLetFinish).
+// vimSlowReadForTest outlasts how long an accurate read runs before a newer
+// screen stops canceling it (vimRefineLetFinish).
 const vimSlowReadForTest = 1600 * time.Millisecond
 
-// TestSimulation_VimJumpByLabel covers s. It takes any number of
-// characters, labels each match over the character after it, and a label
-// jumps there. Return jumps to the nearest match, and Backspace takes back a
-// character. The machine makes the move, as it does for j, so j and k
-// after a jump keep the jump's column.
 func TestSimulation_VimJumpByLabel(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),
@@ -6046,9 +5347,8 @@ func TestSimulation_VimJumpByLabel(t *testing.T) {
 		return f.Cursor == image.Rect(100, 200, 115, 230) && len(f.Labels) == 0
 	})
 
-	// e matches three times, so the third match would get d after a and s.
-	// d follows the e of Edit, so it is no label, and typing it adds to the
-	// text.
+	// e matches three times, and the third match would get d after a and s. d
+	// follows the e of Edit, so it's not a label and adds to the text.
 	sim.press("s", "e")
 	vimFrameShows(sim, "a label on each e, none of them d", func(f ports.VimFrame) bool {
 		return len(f.Labels) == 3 && !slices.ContainsFunc(f.Labels, func(l ports.VimLabel) bool {
@@ -6062,8 +5362,8 @@ func TestSimulation_VimJumpByLabel(t *testing.T) {
 	})
 	sim.press("Escape")
 
-	// k leaves the machine remembering the first column, which the jump
-	// below has to replace.
+	// k leaves the machine on the first column, which the jump below must
+	// replace.
 	sim.press("k")
 	vimFrameShows(sim, "cursor on the F of File", func(f ports.VimFrame) bool {
 		return f.Cursor == image.Rect(100, 100, 115, 130)
@@ -6096,9 +5396,7 @@ func TestSimulation_VimJumpByLabel(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimScrollsTheApp covers Ctrl+D. The whole screen is already
-// in view, so it scrolls the app and reads the screen again.
-func TestSimulation_VimScrollsTheApp(t *testing.T) {
+func TestSimulation_VimScroll(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)})
 
 	var reads atomic.Int32
@@ -6126,10 +5424,7 @@ func TestSimulation_VimScrollsTheApp(t *testing.T) {
 	sim.waitFor("the screen read again", func() bool { return reads.Load() >= 2 })
 }
 
-// TestSimulation_VimTypesJAndKOnTheCommandLine covers j and k on the one
-// line read, where they scroll the app as a motion. Typed on the command
-// line they are text, so they scroll nothing.
-func TestSimulation_VimTypesJAndKOnTheCommandLine(t *testing.T) {
+func TestSimulation_VimCommandLineJK(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)})
 
 	sim.pressHotkey(vimHotkey)
@@ -6145,10 +5440,7 @@ func TestSimulation_VimTypesJAndKOnTheCommandLine(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimScrollsTheAppSideways covers zl. It scrolls the app right
-// by eight characters without a count and by the count with one, and touches
-// nothing up or down.
-func TestSimulation_VimScrollsTheAppSideways(t *testing.T) {
+func TestSimulation_VimScrollSideways(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)})
 
 	sim.pressHotkey(vimHotkey)
@@ -6160,7 +5452,7 @@ func TestSimulation_VimScrollsTheAppSideways(t *testing.T) {
 		func() bool { return len(sim.ax.recordedScrolls()) == 1 },
 	)
 
-	// A scroll key right after a scroll is a held key's repeat, and dropped.
+	// A scroll key right after a scroll is a repeat and gets dropped.
 	time.Sleep(vimScrollSettleForTest)
 	sim.press("3", "z")
 	vimFrameShows(sim, "the count and z waiting", func(f ports.VimFrame) bool {
@@ -6179,10 +5471,7 @@ func TestSimulation_VimScrollsTheAppSideways(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimCentersTheCursorsLine covers zz. The word is near the
-// top of the screen, so zz scrolls the app up by the distance from its line
-// to the middle.
-func TestSimulation_VimCentersTheCursorsLine(t *testing.T) {
+func TestSimulation_VimCenterLine(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)})
 
 	sim.pressHotkey(vimHotkey)
@@ -6197,11 +5486,7 @@ func TestSimulation_VimCentersTheCursorsLine(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimDotRepeatsTypedChange covers . after a change typed into
-// the app. The machine never saw the typing, so . must replay it with the
-// command, and change the word under the cursor the same way. A count before
-// . replaces the command's own.
-func TestSimulation_VimDotRepeatsTypedChange(t *testing.T) {
+func TestSimulation_VimDotRepeat(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),
 		vimWordEdit: image.Rect(200, 100, 260, 130),
@@ -6231,7 +5516,7 @@ func TestSimulation_VimDotRepeatsTypedChange(t *testing.T) {
 		return f.Status.Mode == vimNormalMode
 	})
 
-	// 2. is 2ciw, File and the spaces after it, with the x typed again.
+	// 2. is 2ciw over File and the spaces after it, with the x typed again.
 	sim.press("0", "2", ".")
 	sim.waitFor("the change repeated with the count", func() bool {
 		fed := sim.keyFeed.FedKeys()
@@ -6248,16 +5533,15 @@ func TestSimulation_VimDotRepeatsTypedChange(t *testing.T) {
 	})
 }
 
-// vimScrollSettleForTest is longer than vim mode waits after a scroll before
-// it takes another scroll key.
+// vimScrollSettleForTest is longer than vim waits after a scroll before it
+// takes another scroll key.
 const vimScrollSettleForTest = 200 * time.Millisecond
 
-// TestSimulation_VimDropsScrollKeysThatRepeatFasterThanAScroll covers a held
-// scroll key. Each scroll holds the keyboard while it settles and the screen
-// is read again, so repeats queued behind one would keep the app scrolling
-// long after the key is let go. The ones that arrive before a scroll has
-// settled are dropped, and a later press scrolls again.
-func TestSimulation_VimDropsScrollKeysThatRepeatFasterThanAScroll(t *testing.T) {
+// TestSimulation_VimFastScrollRepeat holds a scroll key. Each scroll holds the
+// keyboard until the screen is read again, and queued repeats would keep
+// scrolling after release. Repeats that come before a scroll finishes are
+// dropped, and a later press scrolls again.
+func TestSimulation_VimFastScrollRepeat(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)})
 
 	sim.pressHotkey(vimHotkey)
@@ -6278,13 +5562,13 @@ func TestSimulation_VimDropsScrollKeysThatRepeatFasterThanAScroll(t *testing.T) 
 	)
 }
 
-// vimScrollGapForTest is a pace of scroll keys just slower than the fastest
-// scroll vim mode takes.
+// vimScrollGapForTest paces scroll keys just slower than the fastest scroll
+// vim takes.
 const vimScrollGapForTest = 190 * time.Millisecond
 
-// vimReadGate holds the fast reads after an activation until released or
-// canceled, as a read of a screen still settling would run, and counts how
-// each one ended.
+// vimReadGate holds fast reads after an activation until released or
+// canceled, like a read of a screen still settling, and counts how each
+// ended.
 type vimReadGate struct {
 	armed     atomic.Bool
 	release   chan struct{}
@@ -6294,8 +5578,8 @@ type vimReadGate struct {
 	accurate  atomic.Int32
 }
 
-// gateVimReads wraps the fake's reads. Reads pass straight through until the
-// gate is armed.
+// gateVimReads wraps the fake's reads. Reads pass through until the gate is
+// armed.
 func gateVimReads(sim *simHarness) *vimReadGate {
 	gate := &vimReadGate{release: make(chan struct{})}
 
@@ -6327,12 +5611,11 @@ func gateVimReads(sim *simHarness) *vimReadGate {
 	return gate
 }
 
-// TestSimulation_VimNeverRunsTwoReadsOfAScrolledScreenAtOnce covers a read
-// that keeps capturing for a moment after it is canceled, as a KDE capture
-// does while it holds the screen-cast session. The read the next scroll
-// starts and the read a key makes for itself both wait for it to stop.
-// Otherwise their capture would fail to take the session.
-func TestSimulation_VimNeverRunsTwoReadsOfAScrolledScreenAtOnce(t *testing.T) {
+// TestSimulation_VimOneScrollRead fakes a read that keeps capturing briefly
+// after cancel, as KDE does while it holds the screen cast session. The next
+// scroll's read and a key's read both wait for it, or their capture can't take
+// the session.
+func TestSimulation_VimOneScrollRead(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),
 		vimWordEdit: image.Rect(200, 100, 260, 130),
@@ -6379,8 +5662,8 @@ func TestSimulation_VimNeverRunsTwoReadsOfAScrolledScreenAtOnce(t *testing.T) {
 	sim.press("Ctrl+d")
 	time.Sleep(vimScrollGapForTest)
 
-	// The key reads under the handler's lock, so the release comes from a
-	// timer, once the read it cancels has had time to linger.
+	// The key reads under the handler lock, so a timer releases the gate once
+	// the canceled read has lingered.
 	time.AfterFunc(vimScrollGapForTest, func() { close(release) })
 	sim.press("w")
 	sim.waitFor("the reads of both scrolls and the key's own finished", func() bool {
@@ -6393,15 +5676,13 @@ func TestSimulation_VimNeverRunsTwoReadsOfAScrolledScreenAtOnce(t *testing.T) {
 }
 
 // vimLingeringCapture is how long a canceled read keeps capturing in
-// TestSimulation_VimNeverRunsTwoReadsOfAScrolledScreenAtOnce.
+// TestSimulation_VimOneScrollRead.
 const vimLingeringCapture = 60 * time.Millisecond
 
-// TestSimulation_VimReadsOnlyTheScreenAScrollRunEndsOn covers scrolling a
-// long page. Each Ctrl+D scrolls at once and keeps the cursor where it is on
-// screen, so the overlay stays up as it was instead of blinking off and on
-// with each scroll. The next scroll cancels the read of each screen scrolled
-// past, so vim reads and refines only the screen the run ends on.
-func TestSimulation_VimReadsOnlyTheScreenAScrollRunEndsOn(t *testing.T) {
+// TestSimulation_VimScrollRunEnd scrolls a long page. Each Ctrl+D scrolls at
+// once and keeps the cursor's screen position, so the overlay doesn't blink.
+// Each scroll cancels the previous screen's read.
+func TestSimulation_VimScrollRunEnd(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)})
 	gate := gateVimReads(sim)
 
@@ -6450,11 +5731,7 @@ func TestSimulation_VimReadsOnlyTheScreenAScrollRunEndsOn(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimReadsOnlyAboveItsStatusBar covers the strip vim's status
-// bar covers at the bottom of the window. The bar is drawn over the whole
-// window, and vim reads only above it, so a capture never has to take the bar
-// off the screen and the text hidden under it is not read.
-func TestSimulation_VimReadsOnlyAboveItsStatusBar(t *testing.T) {
+func TestSimulation_VimAboveStatusBar(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)})
 	sim.overlay.vimStatusHeight = 30
 
@@ -6507,11 +5784,7 @@ func TestSimulation_VimReadsOnlyAboveItsStatusBar(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimMovesTheOverlayWithALineScroll covers Ctrl+E, which
-// scrolls the text up a line under a cursor that stays on its word. Until the
-// screen is read again, the overlay moves up with the text rather than
-// blinking off.
-func TestSimulation_VimMovesTheOverlayWithALineScroll(t *testing.T) {
+func TestSimulation_VimLineScrollOverlay(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)})
 	gate := gateVimReads(sim)
 
@@ -6532,11 +5805,10 @@ func TestSimulation_VimMovesTheOverlayWithALineScroll(t *testing.T) {
 	close(gate.release)
 }
 
-// TestSimulation_VimReadsFirstForAKeyAfterAScroll covers a motion right after
-// a scroll, before the screen was read. The key acts on the screen as the
-// scroll left it, so it cancels the read running in the background and reads
-// that screen itself before it runs.
-func TestSimulation_VimReadsFirstForAKeyAfterAScroll(t *testing.T) {
+// TestSimulation_VimKeyAfterScroll presses a motion right after
+// a scroll, before the read. The key cancels the background read and reads the
+// scrolled screen before it runs.
+func TestSimulation_VimKeyAfterScroll(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),
 		vimWordEdit: image.Rect(200, 100, 260, 130),
@@ -6561,10 +5833,9 @@ func TestSimulation_VimReadsFirstForAKeyAfterAScroll(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimEscapeCancelsTheReadOfAScrolledScreen covers leaving
-// right after a scroll. The read of the scrolled screen is canceled, and no
-// accurate read follows for a session that has closed.
-func TestSimulation_VimEscapeCancelsTheReadOfAScrolledScreen(t *testing.T) {
+// TestSimulation_VimEscapeCancelsRead leaves right after a
+// scroll. No accurate read follows.
+func TestSimulation_VimEscapeCancelsRead(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)})
 	gate := gateVimReads(sim)
 
@@ -6589,11 +5860,10 @@ func TestSimulation_VimEscapeCancelsTheReadOfAScrolledScreen(t *testing.T) {
 	}
 }
 
-// TestSimulation_VimCancelsAnAccurateReadOfAScreenScrolledAway covers an
-// accurate read still running when the app scrolls. It is for a screen that
-// is gone, so it is canceled, and a new one is made for the screen the
-// scroll left.
-func TestSimulation_VimCancelsAnAccurateReadOfAScreenScrolledAway(t *testing.T) {
+// TestSimulation_VimAccurateReadScrolled scrolls the app while an accurate
+// read runs. That read is canceled and a new one starts for the scrolled
+// screen.
+func TestSimulation_VimAccurateReadScrolled(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)})
 
 	var accurate, canceled atomic.Int32
@@ -6630,11 +5900,11 @@ func TestSimulation_VimCancelsAnAccurateReadOfAScreenScrolledAway(t *testing.T) 
 	})
 }
 
-// TestSimulation_VimLetsASlowAccurateReadFinish covers an accurate read that
-// has run past the point a newer screen cancels one. A screen that never stops
-// changing would otherwise cancel every read before it lands, so a scroll
-// leaves it running, and the read for the scrolled screen follows it.
-func TestSimulation_VimLetsASlowAccurateReadFinish(t *testing.T) {
+// TestSimulation_VimSlowAccurateRead scrolls after an accurate read
+// has run past vimRefineLetFinish. The read finishes and the scrolled screen's
+// read follows. Without that, a screen that keeps changing would cancel every
+// read.
+func TestSimulation_VimSlowAccurateRead(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)})
 
 	var accurate, canceled atomic.Int32
@@ -6676,10 +5946,7 @@ func TestSimulation_VimLetsASlowAccurateReadFinish(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimCountStopsAtFourDigits covers a long count, which would
-// otherwise run a motion for minutes with the keyboard held. A fifth digit is
-// dropped and the motion runs.
-func TestSimulation_VimCountStopsAtFourDigits(t *testing.T) {
+func TestSimulation_VimCountCap(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),
 		vimWordEdit: image.Rect(200, 100, 260, 130),
@@ -6699,10 +5966,7 @@ func TestSimulation_VimCountStopsAtFourDigits(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimMovesBetweenContainers covers containers. Two columns a
-// gutter apart are two containers, the one the cursor is in is outlined, and
-// Ctrl+W l moves to the other.
-func TestSimulation_VimMovesBetweenContainers(t *testing.T) {
+func TestSimulation_VimContainers(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		"Menu":    image.Rect(100, 100, 160, 130),
 		"Article": image.Rect(500, 100, 605, 130),
@@ -6722,11 +5986,9 @@ func TestSimulation_VimMovesBetweenContainers(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimKeepsTheFastReadWhereAnAccurateReadWouldMatch covers a
-// platform whose accurate read reads what the fast one does, as Windows, and
-// Linux with no second language, do. The screen is read once per read, and
-// the icons the segment detector finds still join the text.
-func TestSimulation_VimKeepsTheFastReadWhereAnAccurateReadWouldMatch(t *testing.T) {
+// TestSimulation_VimAccurateReadSame fakes a platform whose accurate read
+// matches the fast one, as on Windows and on Linux with no second language.
+func TestSimulation_VimAccurateReadSame(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)})
 
 	sim.vision.AccurateReadSame = true
@@ -6776,10 +6038,6 @@ func TestSimulation_VimKeepsTheFastReadWhereAnAccurateReadWouldMatch(t *testing.
 	}
 }
 
-// TestSimulation_VimReachesIcons covers icons. An icon-only button the
-// segment detector finds joins the text as a placeholder once the accurate
-// read lands, w reaches it, Return clicks it, and a yank of its line leaves
-// it out.
 func TestSimulation_VimReachesIcons(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)})
 

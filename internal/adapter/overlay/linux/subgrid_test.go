@@ -13,28 +13,18 @@ import (
 	gridcomponent "github.com/y3owk1n/neru/internal/adapter/overlay/render/grid"
 )
 
-// subgridCancelWait is how long the cancel below is given before the test calls
-// it absent. It is generous on purpose. The wait is only reached on a failure,
-// so it costs a slow machine nothing and buys a named failure instead of a test
-// binary that hangs until the package timeout.
+// subgridCancelWait is how long the cancel below gets before the test calls it
+// missing. Generous because only a failure waits this long.
 const subgridCancelWait = 10 * time.Second
 
-// subgridTestKeys is a key per cell of the subgrid every overlay draws. The
-// test below sets it on the backend directly because these managers are stood
-// up without render components, and a manager with none leaves the keys it was
-// last given alone (syncSublayerKeysLocked), so an unset one draws a subgrid
-// with no labels at all, which is a surface nothing can be asserted about.
+// subgridTestKeys is one key per subgrid cell. These managers have no render
+// components, so the test sets the keys on the backend. Without them the
+// subgrid draws with no labels.
 const subgridTestKeys = "abcdefghi"
 
-// TestLinuxOverlayManager_ShowSubgrid_BeginsTheFrameBeforeClearingIt pins the
-// order the subgrid open runs the frame primitives in, the way
-// TestLinuxOverlayManager_DrawGridPointer_BeginsTheFrameBeforeClearingIt pins it
-// for the pointer's repaint of the same surface. beginFrame is what selects the
-// writable buffer on Wayland, so clearing before it wipes the buffer that is on
-// screen and leaves the one about to be shown holding the last frame, which on
-// a wlroots compositor is a stale grid where the subgrid should be, on every
-// subgrid open.
-func TestLinuxOverlayManager_ShowSubgrid_BeginsTheFrameBeforeClearingIt(t *testing.T) {
+// beginFrame picks the writable Wayland buffer. Clearing first wipes the buffer
+// on screen and wlroots shows a stale grid.
+func TestLinuxOverlayManager_SubgridBegin(t *testing.T) {
 	t.Parallel()
 
 	overlayManager, surface := gridOnSurface(t)
@@ -47,18 +37,9 @@ func TestLinuxOverlayManager_ShowSubgrid_BeginsTheFrameBeforeClearingIt(t *testi
 	}
 }
 
-// TestLinuxOverlayManager_ShowSubgrid_CancelsTheAnimationWithRenderMuReleased
-// pins the contract cancelAnimation states. The caller must not hold renderMu,
-// because the goroutine being canceled takes that lock on every frame and would
-// never reach the stop signal. Opening a subgrid while the surface is animating
-// used to cancel from inside the lock, which is the deadlock that shape makes.
-// The mode would hang with the grid still on screen.
-//
-// The stand-in below is the animation goroutine reduced to what makes the
-// hazard. It is signaled to stop, and then needs renderMu to finish its frame.
-// Asking for the lock rather than blocking on it is what lets this report the
-// defect instead of hanging the test binary on it.
-func TestLinuxOverlayManager_ShowSubgrid_CancelsTheAnimationWithRenderMuReleased(t *testing.T) {
+// The fake animation below needs renderMu after the stop. It uses TryLock, so a
+// deadlock fails the test and doesn't hang it.
+func TestLinuxOverlayManager_SubgridCancel(t *testing.T) {
 	t.Parallel()
 
 	overlayManager, _ := recordingManager()
@@ -95,38 +76,21 @@ func TestLinuxOverlayManager_ShowSubgrid_CancelsTheAnimationWithRenderMuReleased
 	}
 }
 
-// TestLinuxOverlayManager_ShowSubgrid_IsWhatEveryRepaintAfterItDraws pins both
-// halves of what #1491 asks for: that the open shows the subgrid *alone*, which
-// is the macOS answer, and that every later repaint of the same surface shows
-// exactly what the open left, because nothing between them is anything the user
-// typed. The second half used to hold for the pointer's repaint and not for the
-// narrowing one, which put the parent cells back underneath the subgrid on the
-// first keystroke after an open.
-//
-// paintSubgridSurface (overlay_shared_cgo.go) carries the evidence for the first
-// half. What makes it an assertion here rather than a claim is wantSubgridOnly:
-// a spelt-out screen, so an open that also drew the parent cells fails even
-// though every repaint after it agreed.
-//
-// Comparing the rectangles themselves rather than counting them is what extends
-// the second half to geometry. A repaint that drew the subgrid somewhere else,
-// or at another size, fails too.
-func TestLinuxOverlayManager_ShowSubgrid_IsWhatEveryRepaintAfterItDraws(t *testing.T) {
+// #1491. wantSubgridOnly is the expected screen (see paintSubgridSurface in
+// overlay_shared_cgo.go).
+func TestLinuxOverlayManager_SubgridRedraw(t *testing.T) {
 	t.Parallel()
 
-	// wantSubgridOnly is the whole of what an open subgrid puts on this surface:
-	// one label per subgridTestKeys character, upper-cased as every grid label
-	// is, and then the pointer stand-in that rides the same pass. A parent cell
-	// label ("AAAA" and its fifteen siblings) appearing anywhere in this list is
-	// the defect.
+	// wantSubgridOnly is everything an open subgrid puts on this surface: one
+	// upper-cased label per subgridTestKeys character, then the pointer stand-in. A
+	// parent cell label ("AAAA" and its fifteen siblings) anywhere here is the bug.
 	wantSubgridOnly := []string{
 		"A", "B", "C", "D", "E", "F", "G", "H", "I",
 		gridPointerAppearance.Char,
 	}
 
-	// The pointer arrives with the open (#1492), so it is part of what the open
-	// paints, which leaves moving it below a repaint of the same content
-	// rather than a change to it.
+	// The pointer arrives with the open (#1492), so moving it below repaints the
+	// same content.
 	repaints := []struct {
 		name    string
 		repaint func(*Manager)

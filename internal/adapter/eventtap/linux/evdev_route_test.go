@@ -4,10 +4,9 @@ package linux
 
 import "testing"
 
-// The split has to agree with the proxy keyboard's advertised codes. A button
-// sent there is dropped by the kernel, and a key sent to the pointer proxy is
-// dropped the same way.
-func TestIsPointerButton_MirrorsTheProxyKeyboardRange(t *testing.T) {
+// The split must match the proxy keyboard's advertised codes. The kernel drops a
+// button sent there and a key sent to the pointer proxy.
+func TestIsPointerButton(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -39,9 +38,7 @@ func TestIsPointerButton_MirrorsTheProxyKeyboardRange(t *testing.T) {
 	}
 }
 
-// The pointer proxy advertises the mouse buttons and nothing else in the button
-// blocks, so only those may be sent to it.
-func TestIsMouseButton_IsTheRangeThePointerProxyAdvertises(t *testing.T) {
+func TestIsMouseButton(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {

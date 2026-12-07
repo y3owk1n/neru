@@ -11,19 +11,15 @@ import (
 )
 
 // Screen capture through GDI: BitBlt from the desktop DC into a top-down
-// 32-bit DIB section. The desktop DC spans the whole virtual screen, so one
-// call reads any rectangle on any monitor, and because the process is
-// per-monitor-v2 DPI aware (the manifest go-winres embeds, `just
-// generate-winres`) the coordinates it reads are the same physical pixels
-// GetCursorPos and EnumDisplayMonitors report. That is what keeps a captured
-// pixel mappable back to the screen point the hint pipeline clicks.
+// 32-bit DIB section. The desktop DC spans the virtual screen. The process is
+// per-monitor-v2 DPI aware (manifest from `just generate-winres`), so captured
+// pixels match GetCursorPos and EnumDisplayMonitors coordinates.
 const (
 	srcCopy    = 0x00CC0020
 	captureBlt = 0x40000000
 	biRGB      = 0
 
-	// captureDIBBitCount is the DIB section depth: 32 bits, BGRA in memory,
-	// which is what the desktop composites in and what the copy below expects.
+	// captureDIBBitCount is the DIB depth, 32-bit BGRA in memory.
 	captureDIBBitCount = 32
 )
 
@@ -33,9 +29,8 @@ var (
 	procBitBlt    = gdi32.NewProc("BitBlt")
 )
 
-// bitmapInfoHeader is BITMAPINFOHEADER. A BI_RGB 32-bit section needs no color
-// table, so this header alone stands in for the BITMAPINFO CreateDIBSection
-// takes.
+// bitmapInfoHeader is BITMAPINFOHEADER. A 32-bit BI_RGB section has no color
+// table, so CreateDIBSection can take it as the BITMAPINFO.
 type bitmapInfoHeader struct {
 	Size          uint32
 	Width         int32
@@ -50,37 +45,16 @@ type bitmapInfoHeader struct {
 	ClrImportant  uint32
 }
 
-// CaptureScreenRegion captures the pixels currently inside region and returns
-// them as an RGBA image.
+// CaptureScreenRegion returns the pixels inside region as an RGBA image.
+// region uses shared coordinates. The zero rectangle means the monitor under
+// the cursor. The image is the size of region, with bounds from (0, 0). A
+// region past the virtual screen fails since a clipped frame can't be placed.
+// Spanning monitors is fine. From Windows 10 2004 Neru's own windows are left
+// out (capture_exclusion.go). ctx is checked once on entry, BitBlt can't be
+// canceled.
 //
-// region is in Neru's shared coordinate space: global origin, top-left, Y down,
-// unscaled pixels. The zero rectangle means "the whole active screen", the
-// monitor under the cursor, which is what ports.VisionPort.CaptureScreen means
-// here. It is resolved in this function so the GDI path only ever sees a
-// concrete rectangle. Honoring the region is the point of the parameter. The
-// caller is normally the focused window, and reading a whole 4K desktop back
-// to examine one window is the difference between usable and not.
-//
-// What comes back covers **exactly** the requested region. A rectangle that
-// leaves the virtual screen fails rather than coming back clipped, because a
-// clipped frame carries nothing that says where its top-left actually is. The
-// image's own bounds start at (0, 0), and the region passed in is what places
-// those pixels. A region may span two monitors, because the desktop DC is one surface
-// and BitBlt reads across the seam.
-//
-// From Windows 10 version 2004 the capture leaves Neru's own windows out, so a
-// detector never reads the overlay as part of the interface
-// (capture_exclusion.go). On an older build they are captured with the rest.
-//
-// ctx is a check at the door rather than a deadline the call carries. BitBlt
-// is a single synchronous GDI call that cannot be canceled once entered, and
-// a Go deadline is only worth threading where the callee reads it
-// (internal/app/modes/AGENTS.md).
-//
-// Privacy: the returned image is the only copy that outlives this call. The
-// DIB section is wiped before it is deleted. Callers must never log it, derive
-// log text from it, write it to disk, or hold it past the detection that asked
-// for it.
+// Privacy: the image is the only copy that survives. Callers must never log
+// it, derive log text from it, write it to disk, or keep it past the detection.
 func CaptureScreenRegion(ctx context.Context, region image.Rectangle) (*image.RGBA, error) {
 	err := ctx.Err()
 	if err != nil {
@@ -97,14 +71,9 @@ func CaptureScreenRegion(ctx context.Context, region image.Rectangle) (*image.RG
 	})
 }
 
-// resolveCaptureRegion turns the caller's request into the rectangle handed to
-// BitBlt.
-//
-// Only the *zero* rectangle means "the whole active screen". A region that was
-// asked for and came out degenerate is refused rather than widened, because
-// the one thing a caller asking for a window must never get instead is
-// everything on screen. A region that leaves the virtual screen is refused for
-// the reason CaptureScreenRegion gives. A clipped frame cannot be placed.
+// resolveCaptureRegion turns the request into the rectangle for BitBlt. Only
+// the zero rectangle means the active screen. A degenerate region is refused,
+// never widened to the full screen. So is one past the virtual screen.
 func resolveCaptureRegion(region image.Rectangle) (image.Rectangle, error) {
 	if region == (image.Rectangle{}) {
 		bounds, err := activeScreenBounds()
@@ -120,7 +89,7 @@ func resolveCaptureRegion(region image.Rectangle) (image.Rectangle, error) {
 		if bounds.Empty() {
 			return image.Rectangle{}, derrors.New(
 				derrors.CodeActionFailed,
-				"the active screen reports empty bounds; there is nothing to capture",
+				"the active screen reports empty bounds, so there is nothing to capture",
 			)
 		}
 
@@ -131,7 +100,7 @@ func resolveCaptureRegion(region image.Rectangle) (image.Rectangle, error) {
 	if canonical.Empty() {
 		return image.Rectangle{}, derrors.Newf(
 			derrors.CodeActionFailed,
-			"the requested capture region %v is empty; refusing to widen it to the whole screen",
+			"the requested capture region %v is empty, and it will not be widened to the whole screen",
 			region,
 		)
 	}
@@ -153,9 +122,8 @@ func resolveCaptureRegion(region image.Rectangle) (image.Rectangle, error) {
 	return canonical, nil
 }
 
-// virtualScreenBounds is the rectangle every monitor fits inside, from the
-// same enumeration Screens answers with, so a region
-// accepted here is one those callers could have produced.
+// virtualScreenBounds is the rectangle holding every monitor, from the same
+// enumeration Screens uses.
 func virtualScreenBounds() (image.Rectangle, error) {
 	monitors, err := enumerateMonitors()
 	if err != nil {
@@ -174,13 +142,9 @@ func virtualScreenBounds() (image.Rectangle, error) {
 	return desktop, nil
 }
 
-// bitBltRegion reads region off the desktop DC into a fresh image.RGBA.
-//
-// The DIB is requested top-down (negative height) so its rows are in the order
-// image.RGBA wants, and BGRA so that only the red and blue channels swap on the
-// way out. Alpha is forced opaque, because the desktop composites to an opaque surface
-// and image.RGBA is alpha-premultiplied, so anything else would render darker
-// than the screen it came from.
+// bitBltRegion reads region off the desktop DC into a new image.RGBA. The DIB
+// is top-down BGRA, so only red and blue swap. Alpha is forced opaque, since
+// image.RGBA is premultiplied and anything else would render darker.
 func bitBltRegion(region image.Rectangle) (*image.RGBA, error) {
 	width, height := region.Dx(), region.Dy()
 
@@ -188,7 +152,7 @@ func bitBltRegion(region image.Rectangle) (*image.RGBA, error) {
 	if hdcScreen == 0 {
 		return nil, derrors.New(
 			derrors.CodeActionFailed,
-			"could not open the desktop for reading; is there an interactive desktop session?",
+			"could not open the desktop for reading. Is there an interactive desktop session?",
 		)
 	}
 	defer func() { discardCall(procReleaseDC.Call(0, hdcScreen)) }()
@@ -259,8 +223,7 @@ func bitBltRegion(region image.Rectangle) (*image.RGBA, error) {
 		)
 	}
 
-	// The DIB is BGRA and tightly packed. A 32-bit row is already a multiple of the
-	// four-byte alignment GDI pads to.
+	// The DIB is tightly packed BGRA. 32-bit rows need no GDI padding.
 	src := unsafe.Slice((*byte)(bits), width*height*bytesPerPixel)
 	defer clear(src)
 

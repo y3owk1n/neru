@@ -8,13 +8,13 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// Service owns the sticky modifiers indicator for its whole life: whether it is
-// on screen, how big its surface is, and the symbols it shows.
+// Service manages the sticky modifiers indicator's visibility, size and
+// symbols.
 type Service struct {
 	indicator.Base
 }
 
-// NewService creates a new sticky indicator service.
+// NewService creates a sticky indicator service.
 func NewService(
 	system ports.SystemPort,
 	overlay ports.OverlayPort,
@@ -24,8 +24,8 @@ func NewService(
 	}
 }
 
-// UpdateIndicatorPosition draws the sticky modifiers indicator at the given position.
-// symbols is the string of modifier symbols to display (e.g. "⌘⇧").
+// UpdateIndicatorPosition draws the sticky modifiers indicator showing symbols
+// (e.g. "⌘⇧") at the given position.
 func (s *Service) UpdateIndicatorPosition(posX, posY int, symbols string) {
 	overlay := s.Overlay()
 	if overlay == nil {
@@ -35,8 +35,7 @@ func (s *Service) UpdateIndicatorPosition(posX, posY int, symbols string) {
 	overlay.DrawStickyModifiersIndicator(posX, posY, symbols)
 }
 
-// cmdSymbol returns the platform-appropriate symbol for the Command / Super modifier.
-// On macOS this is "⌘". Elsewhere it is "❖" (the Super/Windows key symbol).
+// cmdSymbol returns "⌘" on macOS and "❖" (Super/Windows) elsewhere.
 func cmdSymbol() string {
 	if runtime.GOOS == "darwin" {
 		return "⌘"

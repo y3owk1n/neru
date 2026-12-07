@@ -13,9 +13,8 @@ import (
 // clientPackage is the public client package, relative to the module root.
 const clientPackage = "client"
 
-// clientReach is everything the public client package may build on: inside
-// the module, the endpoint lookup and the error vocabulary it uses, and
-// outside it, the named-pipe libraries Windows dials through.
+// clientReach is what the public client package may import (the endpoint
+// lookup, the error vocabulary and the Windows named pipe libraries).
 var clientReach = struct {
 	module   []string
 	external []string
@@ -24,12 +23,9 @@ var clientReach = struct {
 	external: []string{"github.com/Microsoft/go-winio", "golang.org/x/sys/"},
 }
 
-// TestTheClientPackageStaysThin pins what importing github.com/y3owk1n/neru/client
-// costs a Go program: the standard library, the endpoint lookup, the error
-// vocabulary, and the pipe libraries Windows needs. A client that reached the
-// daemon's own packages would pull ports, config and every adapter behind them
-// into the program, and cgo with them.
-func TestTheClientPackageStaysThin(t *testing.T) {
+// Importing daemon packages would pull ports, config, adapters and cgo into
+// client users.
+func TestClientPackageThin(t *testing.T) {
 	importsByDir := map[string][]string{}
 
 	for _, file := range goFiles(t) {
@@ -82,9 +78,8 @@ func TestTheClientPackageStaysThin(t *testing.T) {
 	}
 }
 
-// fullImportsOf returns every import path in the file at path, the standard
-// library and other modules included, where importsOf keeps only this
-// module's.
+// fullImportsOf returns every import path in the file at path. importsOf
+// keeps only this module's.
 func fullImportsOf(t *testing.T, path string) []string {
 	t.Helper()
 

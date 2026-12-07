@@ -1,7 +1,7 @@
 # How bindings work
 
 A binding maps a key to one or more steps. This page explains what a step can
-be, which binding answers a key, and what happens when a step fails. Key names,
+be, which binding handles a key, and what happens when a step fails. Key names,
 modifiers and the default tables are in the
 [configuration reference](../reference/configuration.md#hotkeys).
 
@@ -70,7 +70,7 @@ An array of steps is a sequence. A hotkey binding, a
 
 ## Which binding wins
 
-While idle, `[hotkeys]` answers, merged with the focused app's
+While idle, Neru uses `[hotkeys]`, merged with the focused app's
 `[[app_configs]]` entry.
 
 Inside a mode, Neru checks in this order:
@@ -84,7 +84,7 @@ So a mode binding beats a global binding for the same chord. For example,
 `"Cmd+Shift+F" = "recursive_grid"` in `[hints.hotkeys]` replaces a global
 `"Cmd+Shift+F" = "hints"` while hints are open.
 
-The fallback to `[hotkeys]` is what lets a global
+The fallback to `[hotkeys]` lets a global
 `"Super+;" = "recursive_grid --toggle"` also close the mode from inside it.
 Bare keys and Shift-only chords never fall back, because they are labels and
 grid keys. In a mode table, `"__disabled__"` hands the chord back to the
@@ -108,8 +108,8 @@ platform. See
 
 ## Mistakes are caught at load
 
-Neru checks every binding and macro when the config loads, so a typo fails
-`neru config validate` instead of doing nothing when you press the key.
+Neru checks all bindings and macros when the config loads. A typo fails
+`neru config validate`, so you find out before you press the key.
 
 | In a binding                                                                            | Result                                             |
 | --------------------------------------------------------------------------------------- | -------------------------------------------------- |

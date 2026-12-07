@@ -14,10 +14,9 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/state"
 )
 
-// resolveMouseButtonPhase maps a click action carrying --state or --toggle onto
-// the action that performs that phase of the click (for example left_click with
-// --state down becomes mouse_down). Actions carrying neither flag are returned
-// unchanged. Every other action rejects the flags.
+// resolveMouseButtonPhase maps a click with --state or --toggle to the action
+// for that phase (left_click --state down becomes mouse_down). Without either
+// flag the name is returned as is. Non click actions reject the flags.
 func resolveMouseButtonPhase(
 	actionName string,
 	parsed parsedActionArgs,
@@ -270,8 +269,8 @@ func (h *ActionsHandler) currentSelectionPoint() (image.Point, bool) {
 	return h.modesHandler.CurrentSelectionPoint()
 }
 
-// resolveCursorSlot returns the slot a cursor action names, or an error
-// response when the name is not one.
+// resolveCursorSlot returns the named slot, or an error response for an
+// invalid name.
 func resolveCursorSlot(parsed parsedActionArgs) (string, *ipc.Response) {
 	if !parsed.hasSlot {
 		return state.DefaultCursorSlot, nil
@@ -310,8 +309,7 @@ func (h *ActionsHandler) handleSaveCursorPosAction(
 		return *slotErr
 	}
 
-	// Settle any in-flight animation first, because saving mid-animation would record
-	// a point the cursor was merely passing through, not the one aimed for.
+	// Settles any running animation first, so the saved point is the target.
 	pos, posErr := h.actionService.CursorPositionForAction(ctx)
 	if posErr != nil {
 		return ipc.Response{
@@ -348,10 +346,8 @@ func (h *ActionsHandler) handleRestoreCursorPosAction(
 		return *slotErr
 	}
 
-	// A restore consumes the slot, so the read and the clear are one operation.
-	// Two restores racing on the same slot must not both move the cursor.
-	// The slot stays consumed if the move then fails, which keeps a failed
-	// restore from leaving a stale mark for a later one to trip over.
+	// Take reads and clears in one step, so two racing restores can't both
+	// move the cursor. The slot stays cleared if the move fails.
 	initialPos, present := h.cursorSlots.Take(slot)
 	if !present {
 		return ipc.Response{
@@ -412,9 +408,8 @@ func (h *ActionsHandler) handleCursorVisibilityAction(hide bool) ipc.Response {
 	return ipc.Response{Success: true, Message: "system cursor shown", Code: ipc.CodeOK}
 }
 
-// handleMoveMonitorAction moves the cursor (and any active mode overlay)
-// to a specific monitor by name, or cycles to the next/previous monitor.
-// Without --name, cycles to the next monitor (use --previous to go backwards).
+// handleMoveMonitorAction moves the cursor and any mode overlay to the monitor
+// named by --name, or cycles to the next one (--previous goes back).
 func (h *ActionsHandler) handleMoveMonitorAction(
 	ctx context.Context,
 	parsed parsedActionArgs,

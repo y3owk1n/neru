@@ -30,9 +30,9 @@ import (
 )
 
 const (
-	// NSWindowSharingNone represents NSWindowSharingNone (0), which hides the window from screen sharing.
+	// NSWindowSharingNone hides the window from screen sharing.
 	NSWindowSharingNone = 0
-	// NSWindowSharingReadOnly represents NSWindowSharingReadOnly (1), which shows the window in screen sharing.
+	// NSWindowSharingReadOnly shows the window in screen sharing.
 	NSWindowSharingReadOnly = 1
 )
 
@@ -51,22 +51,12 @@ type Manager struct {
 	window C.OverlayWindow
 	logger *zap.Logger
 
-	// shareMu guards hideInScreenShare and everything SetSharingType reaches
-	// through: the shared window handle and the render overlays that own their
-	// own. Destroy takes it too, because the screen-share callback is the one
-	// port call that arrives on a goroutine of its own (state.AppState notifies
-	// on `go callback(...)`) and can therefore overlap a teardown. Reading a
-	// window handle the release is about to hand to CFBridgingRelease is a
-	// use-after-free, not a stale write. It is deliberately separate from the
-	// Base mode/subscriber mutex so SetSharingType can never contend with
-	// SwitchTo/Subscribe callers.
-	//
-	// What makes a teardown safe to run under it is a property of the callers,
-	// not of the lock. Every native call SetSharingType makes is a
-	// dispatch_async, so a holder always finishes without needing the main
-	// thread, and a Destroy waiting here can never be waiting on something
-	// waiting on it. Destroy's own calls are not async, which is why Destroy
-	// is main-thread-only.
+	// shareMu protects hideInScreenShare and the window handles SetSharingType
+	// uses. The screen share callback runs on a separate goroutine
+	// (state.AppState uses `go callback(...)`), so Destroy takes it too to
+	// avoid a use after free. Separate from Base's mutex. SetSharingType only
+	// makes dispatch_async calls, so a holder never waits on the main thread.
+	// Destroy makes sync calls, so it must run on the main thread.
 	shareMu           sync.RWMutex
 	hideInScreenShare bool
 }
@@ -96,21 +86,16 @@ func (m *Manager) WindowPtr() unsafe.Pointer {
 	return unsafe.Pointer(m.window)
 }
 
-// Ensure the manager keeps declaring the optional headless capability. Its own
-// BuildComponents reads Headless directly, so drift there fails to compile,
-// and this pins the shared spelling every backend answers headlessness with.
 var _ manager.HeadlessReporter = (*Manager)(nil)
 
-// Headless reports whether the overlay window failed to be created, leaving
-// nothing for the render overlays to draw on.
+// Headless reports whether the overlay window failed to be created.
 func (m *Manager) Headless() bool {
 	return m == nil || m.window == nil
 }
 
-// BuildComponents constructs the render components this manager draws through,
-// on the window it owns, then hands the virtual pointer the screen-share
-// visibility the manager is already holding. It has its own window, so the
-// state the other overlays were given does not otherwise reach it.
+// BuildComponents builds the render components on this manager's window and
+// applies the current screen share setting to the virtual pointer, which has
+// a separate window.
 func (m *Manager) BuildComponents(
 	cfg *config.Config,
 	theme config.ThemeProvider,
@@ -215,8 +200,8 @@ func (m *Manager) Clear() {
 	C.NeruClearVim(m.window)
 }
 
-// ClearCache is a no-op on Darwin, because each overlay owns its own NSWindow and
-// does not retain stale cross-mode cache state.
+// ClearCache is a no-op on Darwin. Each overlay has a separate NSWindow and
+// keeps no cache across modes.
 func (m *Manager) ClearCache() {}
 
 // ResizeToActiveScreen resizes the overlay window to the active screen.
@@ -235,32 +220,22 @@ func (m *Manager) ResizeToActiveScreen() {
 // SetKeyboardCaptureEnabled is a no-op on Darwin.
 func (m *Manager) SetKeyboardCaptureEnabled(_ bool) {}
 
-// SetActiveScreenOrigin is a no-op on Darwin. Each screen has its own overlay
-// window positioned at the screen origin, so overlay content already uses
-// window-local coordinates and needs no global translation.
+// SetActiveScreenOrigin is a no-op on Darwin. The overlay window sits at the
+// screen origin, so content is already window local.
 func (m *Manager) SetActiveScreenOrigin(_ image.Point) {}
 
-// Destroy destroys the overlay window and cleans up all overlay resources.
+// Destroy releases the overlay window and every render overlay. It holds
+// shareMu so a running SetSharingType can't overlap it.
 //
-// It runs under shareMu so an in-flight SetSharingType cannot overlap it. The
-// adapter's destroyed flag stops calls that arrive after the release begins,
-// but a screen-share callback already past that check is inside this manager,
-// and the two touch the same window handles.
-//
-// It must be called on the main thread, which both callers are. They are
-// App.Cleanup (cmd/neru/daemon_host_darwin.go runs it once the Cocoa loop has
-// stopped) and the startup unwind, which reaches the manager before any
-// screen-share subscription exists. Off it, the native release below is a
-// dispatch_sync. shareMu would then be held across a wait on the main queue,
-// and every later screen-share callback would wait for it.
+// Call it on the main thread. Both callers do: App.Cleanup (after the Cocoa
+// loop stops in cmd/neru/daemon_host_darwin.go) and the startup unwind. Off
+// it, the native release is a dispatch_sync held under shareMu.
 func (m *Manager) Destroy() {
 	m.shareMu.Lock()
 	defer m.shareMu.Unlock()
 
-	// Clean up Go-side resources (callbackManager, styleCache, labels) for
-	// overlays that share the manager's window. We call Cleanup() instead of
-	// Destroy() because the shared window is destroyed below, and calling each
-	// overlay's Destroy() would double-destroy the same native window.
+	// Overlays on the shared window get Cleanup, since Destroy would free
+	// that window twice.
 	if m.HintOverlay() != nil {
 		m.HintOverlay().Cleanup()
 		m.UseHintOverlay(nil)
@@ -278,27 +253,25 @@ func (m *Manager) Destroy() {
 		m.UseBisectOverlay(nil)
 	}
 
-	// Mode indicator owns its own window, so use full Destroy().
+	// Separate window, so Destroy.
 	if m.ModeIndicatorOverlay() != nil {
 		m.ModeIndicatorOverlay().Destroy()
 		m.UseModeIndicatorOverlay(nil)
 	}
 
-	// Sticky modifiers indicator owns its own window, so use full Destroy().
+	// Separate window, so Destroy.
 	if m.StickyModifiersOverlay() != nil {
 		m.StickyModifiersOverlay().Destroy()
 		m.UseStickyModifiersOverlay(nil)
 	}
 
-	// The virtual pointer owns its own window too. This manager's own setter
-	// takes shareMu, which Destroy already holds, so Base's setter forgets it.
+	// Separate window too. Use Base's setter, since ours takes shareMu.
 	if m.VirtualPointerOverlay() != nil {
 		m.VirtualPointerOverlay().Destroy()
 		m.Base.UseVirtualPointerOverlay(nil)
 	}
 
-	// Forget the handle before releasing it, so a second Destroy cannot hand
-	// the same pointer to CFBridgingRelease twice.
+	// Clear the handle first so a second Destroy can't release it twice.
 	window := m.window
 	m.window = nil
 
@@ -307,9 +280,8 @@ func (m *Manager) Destroy() {
 	}
 }
 
-// UseVirtualPointerOverlay sets the cursor-following virtual pointer overlay
-// renderer, propagating the current screen-share visibility to it. It overrides
-// the Base method. The other renderers are registered through Base directly.
+// UseVirtualPointerOverlay overrides Base to also apply the screen share
+// setting to the virtual pointer.
 func (m *Manager) UseVirtualPointerOverlay(overlay *virtualpointer.Overlay) {
 	m.Base.UseVirtualPointerOverlay(overlay)
 
@@ -322,12 +294,8 @@ func (m *Manager) UseVirtualPointerOverlay(overlay *virtualpointer.Overlay) {
 	}
 }
 
-// DrawHintsWithStyle draws hints with the specified style using the hint overlay renderer.
-//
-// A placement the renderer cannot draw is reported as CodeNotSupported (#1333),
-// and the caller degrades on that code, so it travels unwrapped, the way the
-// overlay adapter already passes one on. Wrapping it as an overlay failure
-// would report a degradation as a fault.
+// DrawHintsWithStyle draws hints. CodeNotSupported for an undrawable placement
+// (#1333) passes through unwrapped so the caller can degrade.
 func (m *Manager) DrawHintsWithStyle(hs []*hints.Hint, style hints.StyleMode) error {
 	if m.HintOverlay() == nil {
 		return nil
@@ -348,7 +316,7 @@ func (m *Manager) DrawHintsWithStyle(hs []*hints.Hint, style hints.StyleMode) er
 	return nil
 }
 
-// DrawHintSearchInput draws the hints search input using the hint overlay renderer.
+// DrawHintSearchInput draws the hint search input.
 func (m *Manager) DrawHintSearchInput(
 	query string,
 	resultCount int,
@@ -376,7 +344,7 @@ func (m *Manager) HideHintSearchInput() {
 	m.HintOverlay().HideSearchInput()
 }
 
-// DrawModeIndicator renders a mode indicator using the shared overlay renderer.
+// DrawModeIndicator draws the mode indicator.
 func (m *Manager) DrawModeIndicator(xCoordinate, yCoordinate int) {
 	if m.ModeIndicatorOverlay() == nil {
 		return
@@ -390,7 +358,7 @@ func (m *Manager) DrawModeIndicator(xCoordinate, yCoordinate int) {
 	m.ModeIndicatorOverlay().DrawModeIndicator(string(mode), xCoordinate, yCoordinate)
 }
 
-// DrawStickyModifiersIndicator renders the sticky modifiers indicator using the sticky modifiers overlay renderer.
+// DrawStickyModifiersIndicator draws the sticky modifiers indicator.
 func (m *Manager) DrawStickyModifiersIndicator(xCoordinate, yCoordinate int, symbols string) {
 	if m.StickyModifiersOverlay() == nil {
 		return
@@ -404,7 +372,7 @@ func (m *Manager) DrawStickyModifiersIndicator(xCoordinate, yCoordinate int, sym
 	m.StickyModifiersOverlay().Draw(xCoordinate, yCoordinate, symbols)
 }
 
-// DrawVirtualPointer renders the cursor-following virtual pointer overlay.
+// DrawVirtualPointer draws the virtual pointer.
 func (m *Manager) DrawVirtualPointer(xCoordinate, yCoordinate, size int, fillColor string) {
 	if m.VirtualPointerOverlay() == nil {
 		return
@@ -413,7 +381,8 @@ func (m *Manager) DrawVirtualPointer(xCoordinate, yCoordinate, size int, fillCol
 	m.VirtualPointerOverlay().Draw(xCoordinate, yCoordinate, size, fillColor)
 }
 
-// DrawMouseActionIndicator renders a transient mouse action indicator in its own native window.
+// DrawMouseActionIndicator draws a mouse action indicator in a
+// separate window.
 func (m *Manager) DrawMouseActionIndicator(
 	point image.Point,
 	style ports.MouseActionIndicatorStyle,
@@ -451,7 +420,7 @@ func (m *Manager) DrawMouseActionIndicator(
 	)
 }
 
-// DrawGrid renders a grid with the specified style using the grid overlay renderer.
+// DrawGrid draws the grid.
 func (m *Manager) DrawGrid(g *domainGrid.Grid, input string, style grid.Style) error {
 	if m.GridOverlay() == nil {
 		return nil
@@ -464,7 +433,7 @@ func (m *Manager) DrawGrid(g *domainGrid.Grid, input string, style grid.Style) e
 	return nil
 }
 
-// DrawRecursiveGrid renders a recursive-grid with the specified style using the recursive-grid overlay renderer.
+// DrawRecursiveGrid draws the recursive grid.
 func (m *Manager) DrawRecursiveGrid(
 	bounds image.Rectangle,
 	depth int,
@@ -499,9 +468,8 @@ func (m *Manager) DrawRecursiveGrid(
 	return nil
 }
 
-// DrawBisect renders the bisect region on its own region-grid component, so
-// its transition runs from the bounds that component last drew and reads the
-// [bisect.animation] it was configured with.
+// DrawBisect draws the bisect region on a dedicated region grid component, so
+// its transition starts from its last bounds and uses [bisect.animation].
 func (m *Manager) DrawBisect(
 	bounds image.Rectangle,
 	depth int,
@@ -530,13 +498,12 @@ func (m *Manager) DrawBisect(
 	return nil
 }
 
-// bisectDimensions is the one shape a bisect region is drawn in: four
-// quadrants.
+// bisectDimensions is a bisect region's shape, four quadrants.
 func bisectDimensions() domain.GridDimensions {
 	return domain.GridDimensions{Rows: 2, Cols: 2} //nolint:mnd // four quadrants
 }
 
-// UpdateGridMatches updates the grid matches with the specified prefix.
+// UpdateGridMatches highlights cells matching prefix.
 func (m *Manager) UpdateGridMatches(prefix string) {
 	if m.GridOverlay() == nil {
 		return
@@ -544,14 +511,8 @@ func (m *Manager) UpdateGridMatches(prefix string) {
 	m.GridOverlay().UpdateMatches(prefix)
 }
 
-// ShowSubgrid shows a subgrid for the specified cell, with the pointer
-// stand-in the selection that opened it asks for.
-//
-// The pointer is a layer of the overlay window here rather than something
-// painted into the cells, so applying it after the subgrid costs a layer
-// update and no redraw. That is why this platform never paid the double
-// repaint #1492 is about, and why taking the pointer as an argument changes
-// nothing it does.
+// ShowSubgrid shows the subgrid for cell and places the virtual pointer. The
+// pointer is a window layer here, so placing it costs no redraw (#1492).
 func (m *Manager) ShowSubgrid(
 	cell *domainGrid.Cell,
 	style grid.Style,
@@ -564,7 +525,7 @@ func (m *Manager) ShowSubgrid(
 	m.ApplyGridPointer(manager.ModeGrid, virtualPointer)
 }
 
-// SetHideUnmatched sets whether to hide unmatched cells.
+// SetHideUnmatched sets whether unmatched cells are hidden.
 func (m *Manager) SetHideUnmatched(hide bool) {
 	if m.GridOverlay() == nil {
 		return
@@ -572,17 +533,13 @@ func (m *Manager) SetHideUnmatched(hide bool) {
 	m.GridOverlay().SetHideUnmatched(hide)
 }
 
-// Flush is a no-op on macOS, because indicator overlays use independent windows
-// that are positioned dynamically per draw call.
+// Flush is a no-op on macOS. Indicators have separate windows positioned on
+// each draw.
 func (m *Manager) Flush() {}
 
-// SetSharingType sets the window sharing type for screen sharing visibility.
-// When hide is true, sets NSWindowSharingNone (hidden from screen share).
-// When hide is false, sets NSWindowSharingReadOnly (visible in screen share).
-//
-// shareMu is dedicated to this flag, so holding it across the CGo call cannot
-// contend with SwitchTo/Subscribe callers (and the C function dispatches
-// asynchronously anyway).
+// SetSharingType hides every overlay window from screen sharing when hide is
+// true (NSWindowSharingNone), else shows it (NSWindowSharingReadOnly). The C
+// call is async, so holding shareMu across it is safe.
 func (m *Manager) SetSharingType(hide bool) {
 	m.shareMu.Lock()
 	defer m.shareMu.Unlock()
@@ -596,7 +553,7 @@ func (m *Manager) SetSharingType(hide bool) {
 
 	C.NeruSetOverlaySharingType(m.window, sharingType)
 
-	// Also update the render overlays that own windows of their own.
+	// Render overlays with separate windows.
 	if m.GridOverlay() != nil {
 		m.GridOverlay().SetSharingType(hide)
 	}
@@ -624,12 +581,11 @@ func (m *Manager) SetSharingType(hide bool) {
 	}
 }
 
-// Ensure the manager keeps declaring that it draws the vim surface.
 var _ manager.VimDrawer = (*Manager)(nil)
 
-// DrawVim draws the vim surface on the shared window. The C strings and
-// rectangle arrays only live for the call, since the bridge copies them before
-// it hops to the main thread.
+// DrawVim draws the vim surface on the shared window. The bridge copies the C
+// strings and rects before hopping to the main thread, so they're freed on
+// return.
 func (m *Manager) DrawVim(scene manager.VimScene, style manager.VimStyle) error {
 	if m.window == nil {
 		return derrors.New(derrors.CodeNotSupported, "vim overlay has no window")

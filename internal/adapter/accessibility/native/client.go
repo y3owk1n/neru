@@ -67,9 +67,9 @@ func (c *Client) FocusedApplication(_ context.Context) (ax.App, error) {
 	return &InfraApp{element: app}, nil
 }
 
-// ClickableNodes returns clickable nodes for the given root element.
-// If maxDepth is > 0, it overrides the configured tree depth. readState asks
-// for each node's identifier and focused state.
+// ClickableNodes returns the clickable nodes under root. A maxDepth above 0
+// overrides the configured depth. readState also reads each node's identifier
+// and focused state.
 func (c *Client) ClickableNodes(
 	ctx context.Context,
 	root ax.Element,
@@ -100,8 +100,7 @@ func (c *Client) ClickableNodes(
 		ignoreClickableCheck,
 	)
 
-	// Release tree nodes that are not part of the result to avoid
-	// leaking CFRetain'd AXUIElementRefs from the native child lookups.
+	// Release the nodes not returned, or their retained AXUIElementRefs leak.
 	ReleaseTreeExcept(tree, clickableNodes)
 
 	clickableNodesResult := make([]ax.Node, len(clickableNodes))
@@ -127,8 +126,8 @@ func (c *Client) ApplicationByBundleID(_ context.Context, bundleID string) (ax.A
 	return &InfraApp{element: app}, nil
 }
 
-// MenuBarClickableElements returns clickable elements in the menu bar.
-// If maxDepth is > 0, it overrides the configured tree depth.
+// MenuBarClickableElements returns clickable elements in the menu bar. A
+// maxDepth above 0 overrides the configured depth.
 func (c *Client) MenuBarClickableElements(
 	ctx context.Context,
 	maxDepth int,
@@ -160,7 +159,7 @@ func (c *Client) MenuBarClickableElements(
 }
 
 // MissionControlClickableNodes returns the clickable elements Mission Control
-// draws while it is up. Only macOS has one.
+// shows. macOS only.
 func (c *Client) MissionControlClickableNodes(
 	ctx context.Context,
 	maxDepth int,
@@ -190,8 +189,8 @@ func (c *Client) MissionControlClickableNodes(
 	return nodesResult, nil
 }
 
-// ClickableElementsFromBundleID returns clickable elements for the application with the given bundle ID.
-// If maxDepth is > 0, it overrides the configured tree depth for flat supplementary sources.
+// ClickableElementsFromBundleID returns clickable elements of the app with
+// bundleID. A maxDepth above 0 overrides the configured depth.
 func (c *Client) ClickableElementsFromBundleID(
 	ctx context.Context,
 	bundleID string,
@@ -246,15 +245,13 @@ func (c *Client) IsMissionControlActive() bool {
 	return IsMissionControlActive()
 }
 
-// SupportsSupplementaryElements reports whether the platform exposes the
-// macOS-specific auxiliary surfaces (Dock, menu bar, etc.). True on macOS,
-// false on Linux/Windows.
+// SupportsSupplementaryElements reports whether the macOS surfaces (Dock, menu
+// bar, etc.) exist. True on macOS only.
 func (c *Client) SupportsSupplementaryElements() bool {
 	return supportsSupplementaryElements()
 }
 
-// Close is a no-op for the default infrastructure client. The macOS AX API
-// does not hold process-external resources that need explicit teardown.
+// Close does nothing. The native client holds nothing that needs teardown.
 func (c *Client) Close() error { return nil }
 
 // extractElement returns the raw *Element from an ax.Element wrapper.
@@ -277,8 +274,8 @@ func (c *Client) extractElement(root ax.Element) (*Element, error) {
 	}
 }
 
-// buildClickableOpts constructs tree options, allowed roles, and the
-// ignore-clickable flag for the given element and role list.
+// buildClickableOpts returns the tree options, allowed roles and ignore
+// clickable flag for element and roles.
 func (c *Client) buildClickableOpts(
 	element *Element,
 	roles []string,
@@ -304,9 +301,8 @@ func (c *Client) buildClickableOpts(
 		}
 	}
 
-	// Backends that enumerate rather than walk a cached tree use the role set
-	// to prune before reading per-element properties. On the others this is a
-	// no-op and filtering happens in FindClickableElements.
+	// Enumerating backends prune by role before reading properties. Elsewhere
+	// it does nothing and FindClickableElements filters.
 	opts.SetRoles(allowedRoles)
 
 	ignoreClickableCheck := false

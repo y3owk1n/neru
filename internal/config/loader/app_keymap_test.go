@@ -8,11 +8,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/keyvocab"
 )
 
-// TestLoadWithValidation_AppHotkeysReachTheResolvedKeymap follows a per-app
-// hotkey table from the file to the keymap a focused app gets. The load
-// snapshots show the table was read. This shows the resolver applies it, so a
-// break between loading and resolving fails here.
-func TestLoadWithValidation_AppHotkeysReachTheResolvedKeymap(t *testing.T) {
+func TestLoadWithValidation_AppHotkeys(t *testing.T) {
 	const safari = "com.apple.Safari"
 
 	tests := []struct {
@@ -62,8 +58,7 @@ bundle_id = "com.apple.Safari"
 
 			disabledKey := keyvocab.NormalizeKeyForComparison(testCase.disabled)
 
-			// Without this the disabled check below would also pass for a key
-			// the mode never bound.
+			// Proves the key was bound before checking it's disabled.
 			base := result.Config.ResolveKeymap(testCase.mode, "")
 			if _, inherited := base.Lookup(disabledKey); !inherited {
 				t.Fatalf("base %s keymap does not bind %q", testCase.mode, testCase.disabled)

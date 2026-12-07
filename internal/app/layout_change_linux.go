@@ -2,9 +2,8 @@
 
 package app
 
-// registerLayoutChangeHandler is a no-op on Linux. Global hotkeys on Linux
-// use platform-specific backends that re-parse key strings each time, so no
-// layout-change re-registration is needed.
+// registerLayoutChangeHandler is a no-op on Linux. The hotkey backends
+// re-parse key strings each time.
 func (a *App) registerLayoutChangeHandler() {}
 
 // unregisterLayoutChangeHandler is a no-op on Linux.

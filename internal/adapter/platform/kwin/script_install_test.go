@@ -10,20 +10,13 @@ import (
 	"testing"
 )
 
-// TestScriptDir_RefusesAnythingButAPrivateRuntimeDirectory pins where the
-// geometry script is allowed to live.
-//
-// The script is code KWin executes, so the directory holding it decides who can
-// decide what runs inside the compositor. A fallback to os.TempDir() used to
-// cover an unset XDG_RUNTIME_DIR, which put a fixed-named executable script in
-// a directory every user on the machine can write to. Refusing is the only
-// answer that is not a worse one.
-func TestScriptDir_RefusesAnythingButAPrivateRuntimeDirectory(t *testing.T) {
+// TestScriptDir_PrivateOnly matters for security. Whoever can write the
+// script's directory runs code in the compositor.
+func TestScriptDir_PrivateOnly(t *testing.T) {
 	tests := []struct {
 		name string
-		// runtimeDir builds the value XDG_RUNTIME_DIR is set to. An empty
-		// string is the unset session, which is what the variable reads as
-		// when logind never made one.
+		// runtimeDir builds XDG_RUNTIME_DIR. Empty means unset, as when logind made
+		// none.
 		runtimeDir func(t *testing.T) string
 		wantErr    error
 	}{
@@ -104,16 +97,12 @@ func TestScriptDir_RefusesAnythingButAPrivateRuntimeDirectory(t *testing.T) {
 	}
 }
 
-// TestWriteScript_ReplacesWhateverWasThereWithAnOwnerOnlyFile pins the write
-// itself. Renaming a fresh file over the target is what keeps a stale copy's
-// permissions from being inherited, keeps a symlink from redirecting the write,
-// and keeps loadScript from ever being handed half a script.
-func TestWriteScript_ReplacesWhateverWasThereWithAnOwnerOnlyFile(t *testing.T) {
+func TestWriteScript_OwnerOnly(t *testing.T) {
 	tests := []struct {
 		name string
-		// existing prepares whatever is already at the script's path.
+		// existing prepares what's already at the script path.
 		existing func(t *testing.T, path string)
-		// verify checks anything beyond "the script is there, owner-only".
+		// verify checks anything beyond "script exists, owner only".
 		verify func(t *testing.T, dir string)
 	}{
 		{
@@ -202,9 +191,8 @@ func TestWriteScript_ReplacesWhateverWasThereWithAnOwnerOnlyFile(t *testing.T) {
 	}
 }
 
-// privateDir gives a directory with the mode logind gives XDG_RUNTIME_DIR.
-// t.TempDir already creates one, and the chmod says so out loud rather than
-// leaving the case resting on that.
+// privateDir returns a directory with logind's XDG_RUNTIME_DIR mode.
+// t.TempDir already uses that mode. The chmod makes it explicit.
 func privateDir(t *testing.T) string {
 	t.Helper()
 
@@ -232,10 +220,9 @@ func writeFileForTest(t *testing.T, path string, contents string, mode os.FileMo
 	}
 }
 
-// assertNoWriteLeftovers fails when the write left its temporary file behind.
-// One leftover is harmless. One per install attempt, in a runtime directory
-// that lives as long as the session, is not, and the defer that removes it is
-// easy to lose in a later edit.
+// assertNoWriteLeftovers fails if the write left its temp file behind. One per
+// install attempt would pile up in a session long runtime dir, and the removing
+// defer is easy to lose.
 func assertNoWriteLeftovers(t *testing.T, dir string) {
 	t.Helper()
 

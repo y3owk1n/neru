@@ -10,9 +10,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/modecmd"
 )
 
-// labelTargets labels the targets an activation supplied, in place of a scan.
-// A target carries no accessibility reference, so like a vision element it is
-// acted on at its coordinates.
+// labelTargets labels an activation's supplied targets in place of a scan.
+// Like vision elements, they're acted on by coordinates.
 func (h *handlerState) labelTargets(
 	ctx context.Context,
 	targets []modecmd.Target,

@@ -4,7 +4,7 @@ package linux
 
 import "testing"
 
-func TestNewFontResolver_ResolvesGenericAliasesToTheLinuxBaseline(t *testing.T) {
+func TestNewFontResolver_GenericAliases(t *testing.T) {
 	r := NewFontResolver()
 
 	for _, input := range []string{"", "sans"} {

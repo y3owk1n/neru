@@ -11,11 +11,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-// The yielder is a process-global slot like the synthetic modifier sink, for
-// the same reason: FeedKeyX11 is a package-level function. The live tap is
-// wired at daemon startup and cleared at teardown
-// (internal/app/wiring_platform_linux.go). A nil yielder means no tap is
-// listening, as in the CLI and tests, and a key is sent as is.
+// Global because FeedKeyX11 is a package function. Wired in
+// internal/app/wiring_platform_linux.go. Nil in the CLI and tests.
 var (
 	keyboardYielderMu sync.RWMutex
 	keyboardYielder   tap.KeyboardYielder
@@ -29,14 +26,10 @@ func SetKeyboardYielder(yielder tap.KeyboardYielder) {
 	keyboardYielderMu.Unlock()
 }
 
-// FeedKeyX11 types a key or chord such as "Ctrl+Shift+Space", in the form
-// linuxplatform.FeedKey takes, into the focused window through XTest.
-//
-// The tap steps aside for the length of the key (tap.KeyboardYielder). XTest
-// is used rather than uinput because it returns once the server has handled
-// the key, so the grab cannot come back before the key has gone to the window. Modifiers go
-// through the same hold as a click's, so a modifier the user holds is neither
-// pressed twice nor released under them.
+// FeedKeyX11 types a key or chord such as "Ctrl+Shift+Space" into the focused
+// window through XTest, with the tap yielded for the key. XTest returns once
+// the server has handled the key, so the grab can't come back early.
+// Modifiers share the click hold, so a held modifier isn't pressed twice.
 func FeedKeyX11(key string) error {
 	names, keycode, err := linuxplatform.ParseFeedKey(key)
 	if err != nil {
@@ -63,7 +56,7 @@ func YieldKeyboard(send func() error) error {
 }
 
 // KeysReachApp asks the wired tap whether a key typed now would reach the
-// focused app. With no tap wired nothing holds the keyboard, so it would.
+// focused app. With no tap wired it would.
 func KeysReachApp() error {
 	yielder := wiredKeyboardYielder()
 	if yielder == nil {

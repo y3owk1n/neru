@@ -9,8 +9,7 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-// New creates an App from the given options. Fields no option sets get
-// defaults.
+// New creates an App from opts. Unset fields get defaults.
 func New(opts ...Option) (*App, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	app := &App{ctx: ctx, cancel: cancel}
@@ -22,13 +21,11 @@ func New(opts ...Option) (*App, error) {
 		}
 	}
 
-	// Set defaults for required fields if not provided
 	if app.config == nil {
 		app.config = config.DefaultConfig()
 	}
 
-	// Publish before anything binds a hotkey or builds a keymap, since every
-	// key comparison from here on reads it.
+	// Before any hotkey binds or keymap builds, since key comparisons read it.
 	config.UsePrimaryModifier(app.config.General.PrimaryModifier)
 
 	if app.logger == nil {
@@ -40,8 +37,7 @@ func New(opts ...Option) (*App, error) {
 		app.logger = logger
 	}
 
-	// Under the same name and message the config service logs a reload's, so
-	// the two reads of the same file are one line to search for.
+	// Same logger name and message as the config service's reload warnings.
 	for _, warning := range app.configWarnings {
 		app.logger.Named("config").Warn("Configuration warning", zap.String("warning", warning))
 	}
@@ -49,9 +45,8 @@ func New(opts ...Option) (*App, error) {
 	return initializeApp(app)
 }
 
-// initializeApp completes the initialization of an App instance that has been
-// partially configured with options. It runs the startup phases in order and,
-// if one fails, unwinds the phases that completed.
+// initializeApp runs the startup phases in order and unwinds the completed
+// ones if a phase fails.
 func initializeApp(app *App) (*App, error) {
 	var initializedPhases []func() // Cleanup functions for successful phases
 
@@ -61,13 +56,12 @@ func initializeApp(app *App) (*App, error) {
 		failureErr           error
 	)
 
-	// On failure, run the completed phases' cleanups to avoid leaking them.
 	defer func() {
 		if initializationFailed {
 			app.logger.Error("Initialization failed, cleaning up partially allocated resources",
 				zap.String("phase", failurePhase),
 				zap.Error(failureErr))
-			// Run cleanup functions in reverse order (LIFO)
+			// Reverse order.
 			for _, v := range slices.Backward(initializedPhases) {
 				v()
 			}
@@ -104,9 +98,8 @@ func initializeApp(app *App) (*App, error) {
 
 	// Phase 3: Initialize application state
 	initializeApplicationState(app)
-	// Application state doesn't need cleanup as it's just in-memory objects
+	// No cleanup, in-memory only.
 
-	// Sync initial config values to AppState
 	syncInitialConfigToAppState(app)
 
 	// Phase 4: Initialize UI components
@@ -129,7 +122,6 @@ func initializeApp(app *App) (*App, error) {
 	}
 
 	initializedPhases = append(initializedPhases, func() {
-		// Cleanup systray component if it was initialized
 		if app.systrayComponent != nil {
 			app.systrayComponent.Close()
 		}
@@ -139,17 +131,17 @@ func initializeApp(app *App) (*App, error) {
 
 	// Phase 5: Configure the render components the overlay built
 	configureRenderComponents(app)
-	// The components are cleaned up as part of UI components
+	// Cleaned up with the UI components.
 
 	// Phase 6: Initialize mode handler
 	initializeModeHandler(app)
-	// Mode handler cleanup is handled by the mode handler itself
+	// Cleans up after itself.
 
 	// Phase 7: Initialize IPC controller
 	initializeIPCController(app)
-	// IPC controller doesn't need specific cleanup beyond what services provide
+	// No cleanup beyond the services'.
 
-	// Setup screen share state subscription to sync overlay with state changes
+	// Keep the overlay in sync with screen share state.
 	setupScreenShareStateSubscription(app)
 
 	initializedPhases = append(initializedPhases, func() {
@@ -172,7 +164,7 @@ func initializeApp(app *App) (*App, error) {
 
 	// Phase 9: Initialize shutdown channel
 	initializeShutdownChannel(app)
-	// Shutdown channel doesn't need cleanup
+	// No cleanup.
 
 	return app, nil
 }

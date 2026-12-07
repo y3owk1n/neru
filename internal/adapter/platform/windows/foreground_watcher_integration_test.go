@@ -13,14 +13,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Real Win32 test for the foreground watcher. In-package because the window
-// creation it drives reuses the package's user32 bindings.
-//
-// Windows only lets a process bring its own window to the foreground while
-// that process is allowed to take it (it owns the foreground already, or was
-// launched from it), so the test skips rather than fails when the OS declines
-// the request. On a headless runner the hook installs, but nothing can be
-// switched to.
+// Real Win32 test for the foreground watcher. It skips when the OS declines to
+// switch the foreground. On a headless runner the hook installs but there is
+// nothing to switch to.
 
 var procSetForegroundWindow = user32.NewProc("SetForegroundWindow")
 
@@ -67,8 +62,8 @@ func createTestWindow(t *testing.T, title string) uintptr {
 	return hwnd
 }
 
-// pumpMessages drains the calling thread's queue so the windows it owns
-// process the activation messages a foreground change sends them.
+// pumpMessages drains the calling thread's queue so its windows handle the
+// activation messages.
 func pumpMessages() {
 	var message msg
 
@@ -95,7 +90,7 @@ func bringToFront(t *testing.T, hwnd uintptr) {
 	}
 }
 
-func TestForegroundWatcher_ObservesFocusMovingBetweenTwoWindows(t *testing.T) {
+func TestForegroundWatcher_FocusChange(t *testing.T) {
 	// The windows and the foreground requests must come from one thread, the
 	// one whose queue pumpMessages drains.
 	runtime.LockOSThread()

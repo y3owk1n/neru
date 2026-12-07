@@ -11,8 +11,6 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
-// Unit tests for the pure UIA control-type naming used by hint enumeration.
-// Does not exercise live UIA (see accessibility integration tests on WIN-VM).
 func TestControlTypeName(t *testing.T) {
 	t.Parallel()
 
@@ -31,8 +29,7 @@ func TestControlTypeName(t *testing.T) {
 		{"radio button", 50013, "RadioButton", true},
 		{"tab item", 50019, "TabItem", true},
 		{"split button", 50031, uiaControlSplitButton, true},
-		// Control types that were previously discarded are now named, so a
-		// config can address them through the uia: prefix.
+		// These used to be discarded. Naming them lets a config address them with uia:.
 		{"text", 50020, "Text", true},
 		{"custom", 50025, uiaControlCustom, true},
 		{"pane", 50033, uiaControlPane, true},
@@ -61,10 +58,7 @@ func TestControlTypeName(t *testing.T) {
 	}
 }
 
-// TestControlTypeNamesAreContiguous guards the transcription of the
-// UIA_*ControlTypeId range. A gap or duplicate would mean an id was mistyped,
-// which silently misnames a control type.
-func TestControlTypeNamesAreContiguous(t *testing.T) {
+func TestControlTypeNamesContiguous(t *testing.T) {
 	t.Parallel()
 
 	const first, last = 50000, 50040
@@ -94,10 +88,7 @@ func TestControlTypeNamesAreContiguous(t *testing.T) {
 	}
 }
 
-// TestControlTypeNamesCoverTheVocabulary pins enumeration against the semantic
-// vocabulary. Every UIA name a semantic role expands to must be a name the
-// enumerator can actually produce, or that role would never match anything.
-func TestControlTypeNamesCoverTheVocabulary(t *testing.T) {
+func TestControlTypeNamesVocabulary(t *testing.T) {
 	t.Parallel()
 
 	names := slices.Collect(maps.Values(controlTypeNames))
@@ -115,10 +106,7 @@ func TestControlTypeNamesCoverTheVocabulary(t *testing.T) {
 	}
 }
 
-// TestClipToFrame_DropsControlsLaidOutPastTheWindowEdge checks the clip that
-// stops a scrolled Edge vertical tab strip from placing hints below the window,
-// and that a control straddling the edge keeps only its visible part.
-func TestClipToFrame_DropsControlsLaidOutPastTheWindowEdge(t *testing.T) {
+func TestClipToFrame(t *testing.T) {
 	t.Parallel()
 
 	frame := image.Rect(0, 0, 1400, 660)
@@ -165,11 +153,7 @@ func TestClipToFrame_DropsControlsLaidOutPastTheWindowEdge(t *testing.T) {
 	}
 }
 
-// TestSameControl_MatchesOnTypeNameAndBounds checks the identity the visible
-// check uses when walking up from a hit element. A covering panel, an
-// overlapping sibling and a same-shaped neighbor with another name are all
-// rejected, so an occluded control is not mistaken for visible.
-func TestSameControl_MatchesOnTypeNameAndBounds(t *testing.T) {
+func TestSameControl(t *testing.T) {
 	t.Parallel()
 
 	control := winElement{
@@ -221,10 +205,7 @@ func TestSameControl_MatchesOnTypeNameAndBounds(t *testing.T) {
 	}
 }
 
-// TestPackPoint_LaysOutAWin32POINT pins the register layout ElementFromPoint
-// reads: x in the low 32 bits, y in the high 32 bits, negative coordinates
-// (a monitor left of the primary) kept as two's complement.
-func TestPackPoint_LaysOutAWin32POINT(t *testing.T) {
+func TestPackPoint(t *testing.T) {
 	t.Parallel()
 
 	if got, want := packPoint(image.Pt(3, 5)), uintptr(3)|uintptr(5)<<32; got != want {

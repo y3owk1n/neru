@@ -11,15 +11,15 @@ const (
 	DefaultGridCols = 3
 	// DefaultGridRows is the default recursive-grid row count.
 	DefaultGridRows = 3
-	// CenterDivisor is the divisor used when computing the center of a rectangle,
-	// i.e. Min.X + Dx()/CenterDivisor.
+	// CenterDivisor halves a side to find a rectangle's center, as in
+	// Min.X + Dx()/CenterDivisor.
 	CenterDivisor = 2
 )
 
 // Cell is the index of a cell in the grid.
 // For 3x3 grids: 0=TL, 1=TM, 2=TR, 3=ML, 4=MM, 5=MR, 6=BL, 7=BM, 8=BR.
-// For CxR grids: indices 0 to (C*R-1) are ordered left-to-right, top-to-bottom.
-// The named constants (TopLeft, TopRight, etc.) are only meaningful for 2x2 grids.
+// For CxR grids, indices 0 to (C*R-1) run left to right, top to bottom.
+// The named constants (TopLeft, TopRight, etc.) only apply to 2x2 grids.
 type Cell int
 
 const (
@@ -33,17 +33,12 @@ const (
 	BottomRight
 )
 
-// DefaultKeys is the default key mapping for cells (3x3 grid, left-to-right top-to-bottom).
+// DefaultKeys is the default key mapping for a 3x3 grid, left to right, top to bottom.
 const DefaultKeys = "rtyfghvbn"
 
-// DefaultDimensions is the shape a recursive grid falls back to when the one it
-// was given is unusable.
-//
-// It is a function rather than a variable so that no caller can reshape the
-// fallback for everyone else, and it exists so that the places which fall back,
-// the overlay backends and the manager, ask for the shape by name instead of
-// each pairing the two constants up themselves. It mirrors
-// domain.SubgridDimensions for the same reason.
+// DefaultDimensions is the shape used when a configured one is unusable. A
+// func so callers can't change it for everyone. Mirrors
+// domain.SubgridDimensions.
 func DefaultDimensions() domain.GridDimensions {
 	return domain.GridDimensions{Rows: DefaultGridRows, Cols: DefaultGridCols}
 }
@@ -65,10 +60,9 @@ type RecursiveGrid struct {
 	dims          domain.GridDimensions // Default shape at depths with no override
 	depthLayouts  map[int]DepthLayout   // Per-depth layout overrides (sparse)
 	history       []image.Rectangle     // Stack of previous bounds for backtracking
-	// finalCell is the cell picked once the grid could no longer be divided.
-	// SelectCell leaves currentBounds untouched on that path so backtracking
-	// still restores the correct ancestor, which means the user's actual
-	// position lives here rather than in currentBounds.
+	// finalCell is the cell picked once the grid can't divide further.
+	// SelectCell then leaves currentBounds alone for backtracking, and this
+	// field holds the real position.
 	finalCell Cell
 	// hasFinalCell reports whether finalCell holds a live selection.
 	hasFinalCell bool
@@ -77,8 +71,7 @@ type RecursiveGrid struct {
 // NewRecursiveGridWithLayers creates a new recursive-grid with a specific shape
 // and optional per-depth layout overrides. Pass nil for depthLayouts to use default dimensions at all depths.
 //
-// dims arrives as one value rather than a column count beside a row count so
-// that a caller cannot hand over the two in the wrong order (#1313).
+// dims is one value so callers can't swap columns and rows (#1313).
 func NewRecursiveGridWithLayers(
 	screenBounds image.Rectangle,
 	minSizeWidth, minSizeHeight, maxDepth int,
@@ -122,21 +115,13 @@ func (qg *RecursiveGrid) GridRows() int {
 	return qg.LayoutForDepth(qg.depth).GridRows
 }
 
-// ComputeGridCells returns the cell rectangles for a grid of the given dimensions
-// within the given bounds, using remainder-distribution so that cells within a
-// single level differ in size by at most 1 pixel and the grid fills the entire
-// bounds contiguously without gaps. This is the single source of truth for cell
-// positions shared by Divide() and all platform overlay renderers.
+// ComputeGridCells splits bounds into dims cells with no gaps. Spare pixels go
+// one each to the first cells, so cells in a level differ by at most 1 pixel.
+// Divide() and the platform overlay renderers use this for cell positions.
 //
-// The dimensions arrive together as a domain.GridDimensions rather than as a
-// row count and a column count so that there is no pair of ints to transpose.
-// grid.SubgridCells divides a rectangle too, and the two used to take their
-// counts in opposite orders (#1294).
-//
-// This division is deliberately not grid.SubgridCells. It gives the spare
-// pixels of an uneven division to the first cells, where the subgrid rounds
-// each break instead. Both are correct for their caller, and merging them would
-// move where a key sends the cursor.
+// dims is one value so the counts can't be transposed (#1294). Don't merge
+// with grid.SubgridCells, which rounds each break. Merging would move where a
+// key sends the cursor.
 func ComputeGridCells(bounds image.Rectangle, dims domain.GridDimensions) []image.Rectangle {
 	rows, cols := dims.Rows, dims.Cols
 
@@ -174,30 +159,22 @@ func ComputeGridCells(bounds image.Rectangle, dims domain.GridDimensions) []imag
 }
 
 // Divide splits the current bounds into cells based on grid dimensions for the current depth.
-// Cells are ordered left-to-right, top-to-bottom.
-// Leftover pixels from uneven division are distributed to the first N cells (one pixel each)
-// so that cells within a single level differ in size by at most 1 pixel and the grid
-// fills the entire bounds without gaps.
+// Cells run left to right, top to bottom. See ComputeGridCells.
 func (qg *RecursiveGrid) Divide() []image.Rectangle {
 	layout := qg.LayoutForDepth(qg.depth)
 
-	// The one place this grid's column and row counts are paired up, so a
-	// transposition here is a transposition everywhere the recursive grid
-	// divides. The non-square Divide tests watch for that.
+	// The only place columns and rows are paired. The non-square Divide tests
+	// catch a transposition.
 	return ComputeGridCells(
 		qg.currentBounds,
 		domain.GridDimensions{Rows: layout.GridRows, Cols: layout.GridCols},
 	)
 }
 
-// rectCenter returns the center point of rect, rounded to nearest pixel and
-// guaranteed to lie inside rect.
-//
-// The clamp matters only for a rectangle one pixel wide or tall. Rounding to
-// nearest puts its "center" on the exclusive Max edge, which belongs to the
-// neighboring cell. Cursor targets derived from such a cell would then address
-// the cell next door, and recursive subdivision reaches one-pixel cells with
-// the default minimum cell size of 1.
+// rectCenter returns the center of rect, rounded to the nearest pixel and
+// clamped inside rect. Without the clamp a 1px side rounds onto the exclusive
+// Max edge, which is the next cell. The default minimum cell size of 1 hits
+// this.
 func rectCenter(rect image.Rectangle) image.Point {
 	center := image.Point{
 		X: rect.Min.X + divRound(rect.Dx(), CenterDivisor),
@@ -270,9 +247,8 @@ func (qg *RecursiveGrid) CurrentCenter() image.Point {
 	return rectCenter(qg.currentBounds)
 }
 
-// EffectiveBounds returns the rectangle the current selection occupies: the
-// final cell once the grid has bottomed out, otherwise the current bounds.
-// This is what same-layer movement steps by.
+// EffectiveBounds returns the final cell once the grid bottoms out, otherwise
+// the current bounds. Movement within a depth steps by this.
 func (qg *RecursiveGrid) EffectiveBounds() image.Rectangle {
 	if qg.hasFinalCell {
 		return qg.CellBounds(qg.finalCell)
@@ -286,7 +262,7 @@ func (qg *RecursiveGrid) SelectionCenter() image.Point {
 	return rectCenter(qg.EffectiveBounds())
 }
 
-// HasFinalCell reports whether a final (non-divisible) cell has been selected.
+// HasFinalCell reports whether a final, indivisible cell has been selected.
 func (qg *RecursiveGrid) HasFinalCell() bool {
 	return qg.hasFinalCell
 }
@@ -311,9 +287,8 @@ func (qg *RecursiveGrid) MaxDepth() int {
 	return qg.maxDepth
 }
 
-// SetMinSize replaces the minimum cell size, in the pixels the bounds are
-// measured in. A grid remapped onto a screen with another display scale
-// keeps its apparent minimum by resetting this.
+// SetMinSize sets the minimum cell size in the bounds' pixels. Reset it after
+// remapping to a screen with another display scale.
 func (qg *RecursiveGrid) SetMinSize(width, height int) {
 	qg.minSizeWidth = width
 	qg.minSizeHeight = height
@@ -359,10 +334,8 @@ func (qg *RecursiveGrid) Reset() {
 	qg.clearFinalCell()
 }
 
-// RemapToNewBounds proportionally remaps all bounds (history + currentBounds)
-// from the old initial bounds to newBounds, preserving the user's depth and
-// selection progress. This is used during screen changes so the zoomed-in
-// region maps to the equivalent proportional area on the new screen.
+// RemapToNewBounds scales history and currentBounds from the old initial
+// bounds to newBounds, keeping depth and progress. Used on screen changes.
 func (qg *RecursiveGrid) RemapToNewBounds(newBounds image.Rectangle) {
 	oldInitial := qg.initialBounds
 	for i, h := range qg.history {
@@ -374,8 +347,7 @@ func (qg *RecursiveGrid) RemapToNewBounds(newBounds image.Rectangle) {
 }
 
 // remapRect proportionally maps r from the coordinate space of oldRef into newRef.
-// It uses rounded integer division to minimize per-remap error, reducing drift
-// when multiple successive screen changes occur.
+// Rounded division limits drift across repeated screen changes.
 func remapRect(rect, oldRef, newRef image.Rectangle) image.Rectangle {
 	oldW := oldRef.Dx()
 	oldH := oldRef.Dy()
@@ -385,9 +357,7 @@ func remapRect(rect, oldRef, newRef image.Rectangle) image.Rectangle {
 	}
 
 	// Express rect's edges as fractions of oldRef, then scale to newRef.
-	// Use divRound for rounding to nearest instead of truncation, which
-	// halves the maximum per-remap error (~0.5px vs ~1px) and reduces
-	// cumulative drift across successive screen changes.
+	// divRound keeps the error per remap under 0.5px.
 	minX := newRef.Min.X + divRound((rect.Min.X-oldRef.Min.X)*newRef.Dx(), oldW)
 	minY := newRef.Min.Y + divRound((rect.Min.Y-oldRef.Min.Y)*newRef.Dy(), oldH)
 	maxX := newRef.Min.X + divRound((rect.Max.X-oldRef.Min.X)*newRef.Dx(), oldW)
@@ -396,8 +366,7 @@ func remapRect(rect, oldRef, newRef image.Rectangle) image.Rectangle {
 	return image.Rect(minX, minY, maxX, maxY)
 }
 
-// divRound performs integer division of numerator by denominator, rounding to
-// the nearest integer instead of truncating toward zero.
+// divRound divides numerator by denominator, rounding to the nearest integer.
 func divRound(numerator, denominator int) int {
 	if denominator == 0 {
 		return 0
@@ -410,8 +379,7 @@ func divRound(numerator, denominator int) int {
 	return (numerator + denominator/2) / denominator
 }
 
-// CellBounds returns the bounds for a specific cell without selecting it.
-// Useful for visual rendering.
+// CellBounds returns the bounds for a cell without selecting it.
 func (qg *RecursiveGrid) CellBounds(q Cell) image.Rectangle {
 	cells := qg.Divide()
 	idx := int(q)
@@ -464,7 +432,7 @@ func (qg *RecursiveGrid) ZoomToPoint(point image.Point, targetDepth int) (image.
 	return qg.CurrentCenter(), false
 }
 
-// clearFinalCell drops any recorded final-cell selection.
+// clearFinalCell drops any final cell selection.
 func (qg *RecursiveGrid) clearFinalCell() {
 	qg.finalCell = 0
 	qg.hasFinalCell = false

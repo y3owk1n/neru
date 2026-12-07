@@ -1,14 +1,11 @@
 package app
 
-// Platform observers (theme changes, system sleep/wake) register per-instance
-// teardown and hook closures on the App. The shared entry points below consume
-// them, so the App struct never references platform types, every platform's
-// teardown runs at most once, and a process holding several App instances
-// (tests do) cannot tear down or leak another instance's observers.
+// Platform observers (theme, sleep and wake) store teardown closures on the
+// App. These run each at most once, per instance, so tests with several Apps
+// don't touch each other's observers.
 
-// stopThemeObserver runs this instance's theme observer teardown, at most
-// once. Platforms whose observer stops with the app context leave the field
-// nil, making this a no-op.
+// stopThemeObserver runs the theme observer teardown at most once. A no-op
+// where the observer stops with the app context.
 func (a *App) stopThemeObserver() {
 	a.observerMu.Lock()
 	stop := a.themeObserverStop
@@ -20,8 +17,8 @@ func (a *App) stopThemeObserver() {
 	}
 }
 
-// stopSleepObserver runs this instance's sleep observer teardown, at most
-// once. Only Linux registers one. See setupSleepObserver.
+// stopSleepObserver runs the sleep observer teardown at most once. Only Linux
+// registers one.
 func (a *App) stopSleepObserver() {
 	a.observerMu.Lock()
 	stop := a.sleepObserverStop

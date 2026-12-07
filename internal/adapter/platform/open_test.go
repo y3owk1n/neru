@@ -9,10 +9,7 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// An already-canceled context makes the launch fail before anything is
-// spawned, so this runs everywhere without opening a browser. The shipped
-// platforms report the failed launch, and the fallback slot refuses.
-func TestOpenExternalReportsALaunchFailure(t *testing.T) {
+func TestOpenExternal_LaunchFailure(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 

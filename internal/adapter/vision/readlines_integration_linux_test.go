@@ -17,12 +17,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// TestReadLinePieces_ReadsChineseInTheLocalesLanguage pins the second read an
-// accurate read makes on Linux. eng alone reads the Chinese line of
-// cjk-16pt-2x.png as Latin noise. With a Chinese locale, the chi_sim+eng read
-// replaces them, and each character comes back as a piece of its own whose box
-// holds its ink, within maxMeanInkOffset points of it on average.
-func TestReadLinePieces_ReadsChineseInTheLocalesLanguage(t *testing.T) {
+func TestReadLinePieces_ChineseLocale(t *testing.T) {
 	for _, name := range []string{"LANGUAGE", "LC_ALL", "LC_MESSAGES"} {
 		t.Setenv(name, "")
 	}
@@ -57,8 +52,8 @@ func TestReadLinePieces_ReadsChineseInTheLocalesLanguage(t *testing.T) {
 
 	offsets, count := 0.0, 0
 
-	// The second line's brackets read as Latin letters on tesseract's fast
-	// models, and the third line is Japanese, which chi_sim does not read.
+	// tesseract's fast models read the second line's brackets as Latin, and
+	// chi_sim doesn't read the Japanese third line.
 	for index, want := range cjkInk[:1] {
 		var got []ports.TextPiece
 		for _, piece := range lines[index] {
@@ -103,11 +98,7 @@ func TestReadLinePieces_ReadsChineseInTheLocalesLanguage(t *testing.T) {
 	}
 }
 
-// TestReadLinePieces_ReadsRussianInTheLocalesLanguage pins the second read in
-// another script than Chinese. eng reads the Russian line of
-// mixed-line-16pt-2x.png as Latin noise, and with a Russian locale the rus+eng
-// read replaces it, while the English line stays as eng read it.
-func TestReadLinePieces_ReadsRussianInTheLocalesLanguage(t *testing.T) {
+func TestReadLinePieces_RussianLocale(t *testing.T) {
 	for _, name := range []string{"LANGUAGE", "LC_ALL", "LC_MESSAGES"} {
 		t.Setenv(name, "")
 	}

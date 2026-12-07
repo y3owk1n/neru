@@ -8,25 +8,11 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// The evdev global-hotkey listener is the Wayland substitute for OS-level
-// global hotkeys, and it needs cgo. In a CGO_ENABLED=0 Linux build the whole
-// type is a stub, so Start has to say so.
-//
-// Returning nil is the failure this pins. The only caller is
-// `hotkeys/linux.Manager.ensureWaylandStarted`, which reads a nil error as
-// "the listener is reading the keyboard" and sets waylandStarted, logging the
-// info line that tells the user their config keybindings are active. On a
-// no-cgo build nothing is reading anything. The user is told their hotkeys
-// work, presses one, and nothing happens, with no warning anywhere pointing
-// at the build. CodeNotSupported routes the same call into the warn branch
-// that already exists for an unreadable /dev/input.
-//
-// The rule is `internal/adapter/platform/AGENTS.md`, "Stubs are loud".
-//
-// The CI Linux leg builds with CGO on, so nothing on the gate compiles this
-// file. `just test-linux-nocgo` does, as does any CGO_ENABLED=0 Linux build.
-// Run it after touching the no-cgo twins.
-func TestGlobalHotkeyListener_StartReportsNotSupportedWithoutCgo(t *testing.T) {
+// TestGlobalHotkeyListener_StartNoCgo compiles only in a CGO_ENABLED=0 build
+// such as `just test-linux-nocgo`, since CI builds Linux with cgo. Run it
+// after touching the no-cgo twins. See "Stubs are loud" in
+// `internal/adapter/platform/AGENTS.md`.
+func TestGlobalHotkeyListener_StartNoCgo(t *testing.T) {
 	listener := NewGlobalHotkeyListener(nil)
 
 	err := listener.Start()
@@ -43,11 +29,7 @@ func TestGlobalHotkeyListener_StartReportsNotSupportedWithoutCgo(t *testing.T) {
 	}
 }
 
-// TestGlobalHotkeyListener_StartIsStableAcrossCalls guards against a stub that
-// refuses once and then changes its answer. The manager retries Start on every
-// registration once waylandStarted has been cleared, so a second call that
-// returned nil would put it back in the state above.
-func TestGlobalHotkeyListener_StartIsStableAcrossCalls(t *testing.T) {
+func TestGlobalHotkeyListener_StartTwice(t *testing.T) {
 	listener := NewGlobalHotkeyListener(nil)
 
 	for i := range 3 {
@@ -58,12 +40,7 @@ func TestGlobalHotkeyListener_StartIsStableAcrossCalls(t *testing.T) {
 	}
 }
 
-// TestGlobalHotkeyListener_IsRunningStaysFalseAfterStart pins the other half of
-// the refusal. IsRunning is what `hotkeys/linux.Manager.HealthCheck` polls,
-// and a stub that claimed to be
-// running would make the health loop stop trying to recover a listener that
-// does not exist.
-func TestGlobalHotkeyListener_IsRunningStaysFalseAfterStart(t *testing.T) {
+func TestGlobalHotkeyListener_NotRunning(t *testing.T) {
 	listener := NewGlobalHotkeyListener(nil)
 
 	_ = listener.Start()
@@ -73,11 +50,7 @@ func TestGlobalHotkeyListener_IsRunningStaysFalseAfterStart(t *testing.T) {
 	}
 }
 
-// TestWarmEvdevProxy_ReportsNotSupportedWithoutCgo pins the launch-time
-// warm-up's stub. Its caller, the Linux daemon host, reads a nil as "the proxy
-// is up" and says nothing, so a stub answering nil would hide that no keyboard
-// is held until the first mode fell back.
-func TestWarmEvdevProxy_ReportsNotSupportedWithoutCgo(t *testing.T) {
+func TestWarmEvdevProxy_NoCgo(t *testing.T) {
 	err := WarmEvdevProxy(nil)
 	if !derrors.IsNotSupported(err) {
 		t.Errorf("WarmEvdevProxy returned %v (code %q), want CodeNotSupported",

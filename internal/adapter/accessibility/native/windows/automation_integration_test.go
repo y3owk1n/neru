@@ -8,10 +8,10 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Real IUIAutomation enumeration test against the live foreground window.
-// Does not run in default CI. Execute on WIN-VM with a GUI app focused:
+// Real IUIAutomation enumeration against the live foreground window. Not in
+// default CI. Run on WIN-VM with a GUI app focused:
 // go test -tags=integration ./internal/adapter/accessibility/...
-func TestEnumerateClickableElementsIntegration(t *testing.T) {
+func TestEnumerateClickableIntegration(t *testing.T) {
 	user32 := windows.NewLazySystemDLL("user32.dll")
 	getForegroundWindow := user32.NewProc("GetForegroundWindow")
 
@@ -20,8 +20,8 @@ func TestEnumerateClickableElementsIntegration(t *testing.T) {
 		t.Skip("skipping: no foreground window (headless session)")
 	}
 
-	// A nil role set falls back to the shipped defaults, which is what the
-	// hints path uses when no roles are configured.
+	// A nil role set falls back to the shipped defaults, as the hints path does with
+	// no roles configured.
 	elements := enumerateClickableElements(t.Context(), hwnd, enumerateOptions{})
 	if len(elements) == 0 {
 		t.Skip("skipping: foreground window exposed no clickable elements")
@@ -33,8 +33,7 @@ func TestEnumerateClickableElementsIntegration(t *testing.T) {
 			t.Errorf("element %d has empty role", idx)
 		}
 
-		// Roles must be the native UIA control-type names the config vocabulary
-		// resolves to, never the AX-style names neru used to synthesize here.
+		// Roles must be native UIA control type names from the config vocabulary.
 		if _, ok := defaultClickableRoles[elem.role]; !ok {
 			t.Errorf(
 				"element %d has role %q, which is not in the default role set",

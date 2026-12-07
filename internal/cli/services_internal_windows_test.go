@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestRenderServiceTask_EscapesThePathAndNamesTheUser(t *testing.T) {
+func TestRenderServiceTask(t *testing.T) {
 	rendered := renderServiceTask(`C:\Program Files\A&B <x>\neru.exe`, "S-1-5-21-1-2-3-1001")
 
 	for _, want := range []string{
@@ -28,7 +28,7 @@ func TestRenderServiceTask_EscapesThePathAndNamesTheUser(t *testing.T) {
 	}
 }
 
-func TestTaskStateWord_UsesTheSchedulersOwnWords(t *testing.T) {
+func TestTaskStateWord(t *testing.T) {
 	testCases := []struct {
 		state int32
 		want  string
@@ -48,7 +48,7 @@ func TestTaskStateWord_UsesTheSchedulersOwnWords(t *testing.T) {
 	}
 }
 
-func TestDescribeServiceStatus_ReadsAsAStatementNotAnError(t *testing.T) {
+func TestDescribeServiceStatus_Windows(t *testing.T) {
 	testCases := []struct {
 		name  string
 		state serviceTaskState
@@ -105,9 +105,8 @@ func TestDescribeServiceStatus_ReadsAsAStatementNotAnError(t *testing.T) {
 	}
 }
 
-// TestReportServiceStatus_SetsTheFlagsAScriptReads pins the booleans
-// `neru services status --json` prints for each gathered state.
-func TestReportServiceStatus_SetsTheFlagsAScriptReads(t *testing.T) {
+// The booleans `neru services status --json` prints for each gathered state.
+func TestReportServiceStatus_Flags(t *testing.T) {
 	testCases := []struct {
 		name  string
 		state serviceTaskState
@@ -156,7 +155,7 @@ func TestReportServiceStatus_SetsTheFlagsAScriptReads(t *testing.T) {
 	}
 }
 
-func TestLogonTriggerEnabled_ReadsTheTriggersOwnFlag(t *testing.T) {
+func TestLogonTriggerEnabled(t *testing.T) {
 	testCases := []struct {
 		name string
 		xml  string

@@ -15,21 +15,19 @@ type intBound struct {
 	name string
 	// set writes the field on a config.
 	set func(*config.Config, int)
-	// validate runs the validator that owns the field.
+	// validate runs the validator for the field.
 	validate func(*config.Config) error
 	// minValid is the smallest accepted value.
 	minValid int
 	// maxValid is the largest accepted value, or 0 when unbounded above.
 	maxValid int
-	// enable turns on the feature that owns the field. Several validators
-	// return early for a disabled feature, deliberately, so a user can leave
-	// garbage in a section they do not use. The boundary is only reachable
-	// with the feature switched on.
+	// enable turns on the field's feature. Several validators skip a disabled
+	// feature.
 	enable func(*config.Config)
 }
 
-// fontSizeBounds covers the font-size fields, all of which share the same
-// `< 1 || > maxFontSize` guard.
+// fontSizeBounds lists the font-size fields. They share the
+// `< 1 || > maxFontSize` check.
 func fontSizeBounds() []intBound {
 	return []intBound{
 		{
@@ -98,7 +96,7 @@ func fontSizeBounds() []intBound {
 	}
 }
 
-// visionIntBounds covers the vision thresholds guarded by `<= 0`.
+// visionIntBounds lists the vision thresholds checked with `<= 0`.
 func visionIntBounds() []intBound {
 	return []intBound{
 		{
@@ -116,10 +114,9 @@ func visionIntBounds() []intBound {
 	}
 }
 
-// smoothCursorIntBounds covers the smooth cursor integer fields with an
-// inclusive lower limit. The relative duration is checked unconditionally,
-// not gated on move_mouse_enabled, because it is read straight by the
-// animator on the next relative move after a hot reload flips the toggle.
+// smoothCursorIntBounds lists the smooth cursor integer fields with an
+// inclusive lower limit. The relative duration is validated even with
+// move_mouse_enabled off. A reload can turn the toggle on.
 func smoothCursorIntBounds() []intBound {
 	return []intBound{
 		{
@@ -131,7 +128,7 @@ func smoothCursorIntBounds() []intBound {
 	}
 }
 
-func TestConfig_SmoothCursorRelativeBoundaries(t *testing.T) {
+func TestConfig_SmoothCursorBounds(t *testing.T) {
 	runIntBounds(t, smoothCursorIntBounds())
 }
 
@@ -161,8 +158,7 @@ func assertConfigValid(t *testing.T, cfg *config.Config, what string) {
 		"ValidateMouseAction":     (*config.Config).ValidateMouseAction,
 		"ValidateSmoothCursor":    (*config.Config).ValidateSmoothCursor,
 		"ValidateSmoothScroll":    (*config.Config).ValidateSmoothScroll,
-		// Warnings are not what this asserts. The sink is nil so only a refusal
-		// can fail the case.
+		// Nil sink, so only a refusal fails the case.
 		"ValidateHeldRepeat": func(c *config.Config) error { return c.ValidateHeldRepeat(nil) },
 	}
 
@@ -174,8 +170,8 @@ func assertConfigValid(t *testing.T, cfg *config.Config, what string) {
 	}
 }
 
-// assertRejected requires an error carrying the invalid-config code, so a field
-// that fails for an unrelated reason does not read as correct validation.
+// assertRejected requires an error with the invalid-config code. A field that
+// fails for an unrelated reason doesn't pass.
 func assertRejected(t *testing.T, err error, field string, value any) {
 	t.Helper()
 
@@ -211,7 +207,7 @@ func runIntBounds(t *testing.T, bounds []intBound) {
 			bound.set(cfg, bound.minValid-1)
 			assertRejected(t, bound.validate(cfg), bound.name, bound.minValid-1)
 
-			// ...as must clearly-out-of-range values.
+			// ...as must values far out of range.
 			for _, value := range []int{-1, math.MinInt32} {
 				if value >= bound.minValid {
 					continue
@@ -222,8 +218,7 @@ func runIntBounds(t *testing.T, bounds []intBound) {
 				assertRejected(t, bound.validate(cfg), bound.name, value)
 			}
 
-			// The minimum itself must be accepted. The common off-by-one here
-			// silently forbids a legal setting.
+			// The minimum itself must be accepted.
 			cfg = newCfg()
 			bound.set(cfg, bound.minValid)
 
@@ -247,29 +242,15 @@ func runIntBounds(t *testing.T, bounds []intBound) {
 	}
 }
 
-// Every numeric config field is guarded by a range check, and every one of
-// those checks is a boundary the tests never exercised. The suite validated
-// wholesale-valid and wholesale-garbage configs, but never the value one step
-// either side of the limit.
-//
-// That is where these bugs live. A `< 1` that drifts to `<= 1` locks users out
-// of a legal setting. A `<= 0` that drifts to `< 0` admits a zero timeout or a
-// zero-size threshold that then divides by zero or spins at runtime. Neither
-// changes anything a coarse valid/invalid test would notice.
-//
-// The tables below assert both directions for each field: the smallest legal
-// value is accepted, and the largest illegal one is rejected.
-func TestConfig_FontSizeBoundaries(t *testing.T) {
+func TestConfig_FontSizeBounds(t *testing.T) {
 	runIntBounds(t, fontSizeBounds())
 }
 
-func TestConfig_VisionIntBoundaries(t *testing.T) {
+func TestConfig_VisionIntBounds(t *testing.T) {
 	runIntBounds(t, visionIntBounds())
 }
 
-// TestConfig_GridMaxLabelLengthBoundaries covers the default, a custom limit,
-// and both rejected sides of the grid coordinate formats the domain supports.
-func TestConfig_GridMaxLabelLengthBoundaries(t *testing.T) {
+func TestConfig_GridLabelLengthBounds(t *testing.T) {
 	tests := []struct {
 		name    string
 		value   int
@@ -301,10 +282,9 @@ func TestConfig_GridMaxLabelLengthBoundaries(t *testing.T) {
 	}
 }
 
-// unitFloatBound describes a float field constrained to a 0..1 confidence or
-// ratio range. inclusiveZero distinguishes validateUnitFloat (accepts 0) from
-// validatePositiveUnitFloat (rejects 0). Mixing the two up would let a
-// confidence threshold of zero through, matching everything on screen.
+// unitFloatBound describes a float field limited to 0..1. inclusiveZero is
+// true for validateUnitFloat (accepts 0) and false for
+// validatePositiveUnitFloat (rejects 0).
 type unitFloatBound struct {
 	name          string
 	set           func(*config.Config, float64)
@@ -343,9 +323,7 @@ func unitFloatBounds() []unitFloatBound {
 	}
 }
 
-// TestConfig_UnitFloatBoundaries pins the 0..1 range on every confidence and
-// ratio field, including whether zero is legal for that particular field.
-func TestConfig_UnitFloatBoundaries(t *testing.T) {
+func TestConfig_UnitFloatBounds(t *testing.T) {
 	for _, bound := range unitFloatBounds() {
 		t.Run(bound.name, func(t *testing.T) {
 			// Above the range and below it are always rejected.
@@ -417,10 +395,7 @@ func aspectPairs() []aspectPair {
 	}
 }
 
-// TestConfig_AspectPairBoundaries pins all three clauses of the aspect guard:
-// both ends must be positive, and min must not exceed max. An inverted pair
-// would silently match no rectangles at all.
-func TestConfig_AspectPairBoundaries(t *testing.T) {
+func TestConfig_AspectPairBounds(t *testing.T) {
 	for _, pair := range aspectPairs() {
 		t.Run(pair.name, func(t *testing.T) {
 			// A non-positive minimum is rejected.
@@ -463,9 +438,8 @@ func TestConfig_AspectPairBoundaries(t *testing.T) {
 	}
 }
 
-// visionSizeThresholds are the size fields validated together by a single
-// `<= 0` chain. Each must be individually rejected when non-positive, or one
-// clause of the chain could be dropped unnoticed.
+// visionSizeThresholds are the size fields validated by one `<= 0` chain.
+// Each is tested alone so a dropped clause fails.
 func visionSizeThresholds() []intBound {
 	return []intBound{
 		{
@@ -501,12 +475,11 @@ func visionSizeThresholds() []intBound {
 	}
 }
 
-func TestConfig_VisionSizeThresholdBoundaries(t *testing.T) {
+func TestConfig_VisionSizeBounds(t *testing.T) {
 	runIntBounds(t, visionSizeThresholds())
 }
 
-// TestConfig_VisionLinkMinAspectBoundary covers the standalone positive check.
-func TestConfig_VisionLinkMinAspectBoundary(t *testing.T) {
+func TestConfig_VisionLinkAspectBound(t *testing.T) {
 	for _, value := range []float64{0, -0.1, -1} {
 		cfg := validBase(t)
 		cfg.Hints.Vision.LinkMinAspect = value
@@ -524,10 +497,7 @@ func TestConfig_VisionLinkMinAspectBoundary(t *testing.T) {
 	}
 }
 
-// TestConfig_VisionRequiresADetector pins the "at least one detector" rule.
-// With both off the vision strategy would run and find nothing, which looks
-// identical to "no elements on screen".
-func TestConfig_VisionRequiresADetector(t *testing.T) {
+func TestConfig_VisionNeedsDetector(t *testing.T) {
 	cfg := validBase(t)
 	cfg.Hints.Vision.DetectText = false
 	cfg.Hints.Vision.DetectRectangles = false
@@ -548,9 +518,7 @@ func TestConfig_VisionRequiresADetector(t *testing.T) {
 	}
 }
 
-// TestConfig_MouseActionAnimationScalesRejectNegatives covers the animation
-// scale guard, where a negative scale would invert the indicator.
-func TestConfig_MouseActionAnimationScalesRejectNegatives(t *testing.T) {
+func TestConfig_AnimationScaleNegative(t *testing.T) {
 	for _, value := range []float64{-0.001, -1} {
 		cfg := validBase(t)
 		cfg.MouseAction.Animation.StartScale = value
@@ -572,11 +540,7 @@ func TestConfig_MouseActionAnimationScalesRejectNegatives(t *testing.T) {
 	}
 }
 
-// TestConfig_ContourBoundaries covers the default, a valid custom set, and
-// the rejected side of every hints.contour rule: the timeout, the ordered
-// Canny pair inside the Sobel range, the ordered target bounds, positive
-// dedup sizes, and flat lines shorter than containers.
-func TestConfig_ContourBoundaries(t *testing.T) {
+func TestConfig_ContourBounds(t *testing.T) {
 	tests := []struct {
 		name    string
 		mutate  func(*config.HintsContourConfig)

@@ -1,8 +1,6 @@
 // Package cursoranim glides the cursor to a target in steps, for the Linux and
 // Windows system adapters.
 //
-// Both adapters animate a smooth cursor move the same way, and only how a
-// single step reaches the screen differs, so each passes its own move
-// function. macOS keeps an animator of its own, because it posts drag event
-// types and counts generations, which neither of the others needs.
+// Each adapter passes its own move function for a single step. macOS has a
+// separate animator because it posts drag events and counts generations.
 package cursoranim

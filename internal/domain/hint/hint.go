@@ -86,9 +86,8 @@ type Generator interface {
 	// MaxHints returns the maximum number of hints this generator can create.
 	MaxHints() int
 
-	// LabelDirection returns the label enumeration direction the generator
-	// is configured to use. Implementations expose this so the hint service
-	// can multiplex generators by direction.
+	// LabelDirection returns the configured label direction, so the hint
+	// service can pick a generator per direction.
 	LabelDirection() LabelDirection
 }
 
@@ -207,10 +206,8 @@ type Collection struct {
 	byLabel map[string]*Interface
 	trie    *Trie
 
-	// searchTexts holds each hint's element texts folded for search. The
-	// first search builds it and later ones reuse it. A search runs on every
-	// keystroke, folding is most of its cost, and the hints do not change
-	// while the user types.
+	// searchTexts caches each hint's folded element texts, built on the first
+	// search. Search runs per key and folding is most of its cost.
 	searchOnce  sync.Once
 	searchTexts [][]searchText
 }
@@ -339,15 +336,15 @@ func (c *Collection) FilterByPrefix(prefix string) []*Interface {
 	return c.trie.FindByPrefix(prefix)
 }
 
-// FilterBySearch returns the hints whose element text contains query, or
-// matches it by its words' initials, both as screentext.Fold spells them in
-// lowercase, so cafe finds Café, nihao and nh find 你好, and sas finds Save
-// As. The best matches come first: the whole text, then its start, the start
-// of a word, the initials and last a match inside a word. When query has a
-// space, it also returns the hints whose text matches the words before the
-// last space and whose label starts with the word after it, so "save a" keeps
-// the "save" matches labeled A. A label match never hides a text match. Hints
-// kept by label carry the typed label as their matched prefix.
+// FilterBySearch returns hints whose folded element text (screentext.Fold)
+// contains query or matches its word initials. cafe finds Café, nh finds 你好,
+// and sas finds Save As. Results are ranked by whole text, prefix, word start,
+// initials, then inside a word.
+//
+// With a space in query, it also keeps hints whose text matches the words
+// before the last space and whose label starts with the word after it. "save
+// a" keeps the "save" matches labeled A, with A as their matched prefix. A
+// label match never hides a text match.
 func (c *Collection) FilterBySearch(query string) *Collection {
 	if query == "" {
 		return c
@@ -412,7 +409,7 @@ func (c *Collection) FilterBySearch(query string) *Collection {
 }
 
 // WithoutMatchedPrefixes returns the collection with every hint's matched
-// prefix cleared, or the collection itself when no hint carries one.
+// prefix cleared, or the collection itself when no hint has one.
 func (c *Collection) WithoutMatchedPrefixes() *Collection {
 	cleared := make([]*Interface, len(c.hints))
 	changed := false

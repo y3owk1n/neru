@@ -2,11 +2,10 @@
 
 package linux
 
-// This runs the probe against a real kernel. A uinput keyboard of the test's own is
-// found under /sys/devices/virtual/input the way the proxy finds its own, and
-// a grab from a second fd, which is what a remapper's auto-detect does to the
-// proxy, is what the probe reads. Desktop-safe: no physical keyboard is
-// touched, only the test's device.
+// Runs the probe against a real kernel. The test's own uinput keyboard is found
+// under /sys/devices/virtual/input as the proxy finds its devices, and the probe
+// reads a grab from a second fd, as a remapper's auto-detect makes. Desktop
+// safe, since only the test's device is touched.
 
 import (
 	"os"
@@ -17,7 +16,7 @@ import (
 // proxyNodeAppearance is how long udev is given to create the event node.
 const proxyNodeAppearance = 2 * time.Second
 
-func TestProxyNode_HeldByAnother_SeesAGrabFromAnotherFd(t *testing.T) {
+func TestProxyNode_HeldByAnother(t *testing.T) {
 	keyboard, err := createTestProxyKeyboard()
 	if err != nil {
 		t.Skipf("/dev/uinput is not writable here, so the proxy cannot be created: %v", err)

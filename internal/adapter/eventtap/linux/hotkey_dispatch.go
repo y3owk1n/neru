@@ -4,17 +4,10 @@ package linux
 
 import "sync"
 
-// HotkeyDispatcher runs hotkey callbacks off the key-reading goroutine, one at
-// a time, in queue order.
-//
-// Off it because a callback takes the mode handler's lock, and the handler
-// waits on the reader while holding it (the proxy's session ack, the X11
-// loop's exit). In order because a release running after the next press
-// would cancel the repeat that press started.
-//
-// The queue is unbounded, because a dropped release would leave a repeat
-// outliving its key. It grows by two callbacks per hotkey press, so even a
-// stuck handler adds only a few entries per hold.
+// HotkeyDispatcher runs hotkey callbacks in order, one at a time, off the key
+// reading goroutine, since callbacks take the mode handler's lock and the
+// handler waits on the reader. Unbounded, since a dropped release leaves a
+// repeat running.
 type HotkeyDispatcher struct {
 	mu      sync.Mutex
 	ready   *sync.Cond
@@ -45,8 +38,8 @@ func (d *HotkeyDispatcher) Dispatch(callback func()) {
 	d.ready.Signal()
 }
 
-// Stop ends the dispatcher once it has run what is queued. It does not wait,
-// because a queued callback may be waiting on a lock the owner holds.
+// Stop ends the dispatcher after it runs what's queued. It doesn't wait, since a
+// queued callback may need a lock the caller holds.
 func (d *HotkeyDispatcher) Stop() {
 	d.mu.Lock()
 	defer d.mu.Unlock()

@@ -8,7 +8,7 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
 )
 
-func TestSetAXObserverHandler_DispatchesTheNotification(t *testing.T) {
+func TestSetAXObserverHandler_Dispatches(t *testing.T) {
 	gotNotif := ""
 	calls := 0
 
@@ -25,7 +25,7 @@ func TestSetAXObserverHandler_DispatchesTheNotification(t *testing.T) {
 	}
 }
 
-func TestSetAXObserverHandler_NilDropsLaterNotifications(t *testing.T) {
+func TestSetAXObserverHandler_Nil(t *testing.T) {
 	calls := 0
 
 	darwin.SetAXObserverHandler(func(string) { calls++ })

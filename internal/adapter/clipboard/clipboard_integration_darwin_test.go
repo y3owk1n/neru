@@ -10,10 +10,9 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/clipboard"
 )
 
-// TestAdapter_WriteText_ReachesThePasteboard writes through the adapter and
-// reads it back with pbpaste, text past ASCII included, since pbcopy mangles
-// that when LANG is unset.
-func TestAdapter_WriteText_ReachesThePasteboard(t *testing.T) {
+// TestAdapter_WriteTextPasteboard includes non-ASCII text, which
+// pbcopy mangles when LANG is unset.
+func TestAdapter_WriteTextPasteboard(t *testing.T) {
 	const text = "neru clipboard check: héllo wörld ✓"
 
 	err := clipboard.NewAdapter(nil).WriteText(context.Background(), text)

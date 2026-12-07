@@ -11,28 +11,22 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// The Windows Runtime, driven the way UI Automation is in
-// accessibility/native/windows: raw vtable calls through syscall, no CGO
-// (the justfile builds Windows with CGO_ENABLED=0). Everything here is the
-// plumbing a WinRT class needs before its own methods can be called, namely
-// the apartment, activation factories, HSTRINGs and the IInspectable vtable
-// prefix. Nothing here knows which class is being driven.
+// Generic WinRT plumbing via raw vtable calls, no CGO, like UI Automation in
+// accessibility/native/windows: the apartment, activation factories, HSTRINGs
+// and the IInspectable prefix.
 //
-// Interface IDs and vtable orders are read from the Windows SDK headers
-// (mingw-w64's copies of windows.media.ocr.h and friends). A wrong slot calls
-// the wrong method with the wrong arguments, so every slot constant names the
-// header method it stands for.
+// IIDs and vtable orders come from the SDK headers (mingw-w64's
+// windows.media.ocr.h and friends). Each slot constant names its header method.
 
 const (
-	// roInitMultithreaded is RO_INIT_MULTITHREADED: the apartment the OCR
-	// worker joins. WinRT objects created there are agile and can be used from
-	// any thread in it, which is what lets one engine be cached for the
+	// roInitMultithreaded is RO_INIT_MULTITHREADED, the apartment the OCR
+	// worker joins. Objects made there are agile, so one engine is cached per
 	// process.
 	roInitMultithreaded = 1
 
-	// The IInspectable vtable prefix every WinRT interface starts with:
-	// IUnknown's three slots then GetIids, GetRuntimeClassName and
-	// GetTrustLevel. A class's own methods start at inspectableSlots.
+	// IInspectable vtable prefix: IUnknown's three slots, then GetIids,
+	// GetRuntimeClassName and GetTrustLevel. Class methods start at
+	// inspectableSlots.
 	inspectableSlots = 6
 
 	winrtQueryInterface = 0
@@ -49,13 +43,12 @@ var (
 	procWindowsGetStringRawBuffer = combase.NewProc("WindowsGetStringRawBuffer")
 )
 
-// errHRESULT is the static error every failed WinRT call wraps, with the code
-// beside it. The code is the one thing a reader can look up, so it is spelled
-// the way the SDK spells it.
+// errHRESULT is wrapped by every failed WinRT call, with the code formatted
+// as the SDK spells it.
 var errHRESULT = errors.New("WinRT call failed")
 
-// mustGUID parses the braced GUID string the SDK headers print. A typo here is
-// a programming error, so it panics at package init rather than at first use.
+// mustGUID parses a braced SDK GUID string. It panics at package init on a
+// typo.
 func mustGUID(value string) windows.GUID {
 	guid, err := windows.GUIDFromString(value)
 	if err != nil {
@@ -70,19 +63,14 @@ func hresultFailed(hresult uintptr) bool {
 	return int32(hresult) < 0
 }
 
-// hresultError names the call that failed and the HRESULT it returned.
+// hresultError wraps errHRESULT with the failed call and its HRESULT.
 func hresultError(what string, hresult uintptr) error {
 	return fmt.Errorf("%s: %w with HRESULT 0x%08X", what, errHRESULT, uint32(hresult))
 }
 
-// winrtCall invokes the method at vtable slot index on the WinRT object this.
-// The object pointer is the implicit first argument. The return value is the
-// HRESULT.
-//
-// The out-parameter addresses in args are uintptrs, which the runtime does
-// not track. If the stack grows before SyscallN runs, the caller's variables
-// move and COM writes into the old frame. //go:uintptrescapes moves them to
-// the heap and keeps them alive for the call, as it does for syscall.Proc.Call.
+// winrtCall invokes vtable slot index on this and returns the HRESULT. The
+// uintptrescapes directive keeps out params in args on the heap, so a stack
+// move can't leave COM writing into the old frame.
 //
 //go:uintptrescapes
 func winrtCall(this unsafe.Pointer, index int, args ...uintptr) uintptr {
@@ -121,8 +109,7 @@ func winrtQuery(this unsafe.Pointer, iid *windows.GUID) (unsafe.Pointer, error) 
 	return out, nil
 }
 
-// hstring is a WinRT HSTRING handle. The zero handle is the empty string,
-// which WinRT accepts everywhere a string is read.
+// hstring is a WinRT HSTRING handle. Zero is the empty string.
 type hstring uintptr
 
 // newHString allocates an HSTRING for s. The caller deletes it.
@@ -147,8 +134,7 @@ func newHString(s string) (hstring, error) {
 	return handle, nil
 }
 
-// String copies the HSTRING's text into a Go string. WinRT owns the buffer
-// only as long as the handle lives, so the copy happens before delete.
+// String copies the HSTRING's text into a Go string. Call it before delete.
 func (h hstring) String() string {
 	if h == 0 {
 		return ""
@@ -164,8 +150,8 @@ func (h hstring) String() string {
 		return ""
 	}
 
-	// Read through the address of the returned word rather than converting
-	// it, which keeps go vet's unsafeptr check satisfied the way win32.go does.
+	// Read through the word's address to satisfy go vet's unsafeptr check,
+	// as win32.go does.
 	buffer := *(**uint16)(unsafe.Pointer(&ret))
 
 	return windows.UTF16ToString(unsafe.Slice(buffer, length))
@@ -178,8 +164,8 @@ func (h hstring) delete() {
 }
 
 // roInitialize joins the calling OS thread to the multithreaded apartment.
-// S_OK and S_FALSE both mean the thread is in. RPC_E_CHANGED_MODE means it
-// was already initialized in another mode, which no thread Neru owns does.
+// S_OK and S_FALSE both mean success. RPC_E_CHANGED_MODE means another mode,
+// which Neru's threads never use.
 func roInitialize() error {
 	hresult, _, _ := procRoInitialize.Call(roInitMultithreaded)
 	if hresultFailed(hresult) {
@@ -212,10 +198,9 @@ func activationFactory(className string, iid *windows.GUID) (unsafe.Pointer, err
 	return factory, nil
 }
 
-// vectorView is the IVectorView<T> the OCR result hands out for lines and
-// words. The interface is generic, but its vtable is not. After the
-// IInspectable prefix come GetAt, get_Size, IndexOf and GetMany, in that order
-// for every T (windows.foundation.collections.h).
+// vectorView is the IVectorView<T> OCR returns for lines and words. The
+// vtable is the same for every T: GetAt, get_Size, IndexOf, GetMany after
+// IInspectable (windows.foundation.collections.h).
 type vectorView struct{ ptr unsafe.Pointer }
 
 const (

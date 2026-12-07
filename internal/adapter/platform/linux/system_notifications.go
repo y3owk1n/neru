@@ -14,34 +14,24 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Desktop notifications and alerts for every Linux backend, over the session
-// bus the tray also speaks. None of it is cgo, so there is no _nocgo twin.
-//
-// No notification daemon is an ordinary state on a minimal wlroots setup, so
-// every path says why it could not deliver rather than returning nil.
+// Desktop notifications and alerts for every Linux backend, over the tray's
+// session bus. Pure Go, so no _nocgo twin. Minimal wlroots setups often have
+// no daemon, so every failure says why.
 const (
-	// notifyBusName is the well-known name a notification daemon owns.
-	notifyBusName = "org.freedesktop.Notifications"
-	// notifyObjectPath is the object every such daemon exports.
-	notifyObjectPath = dbus.ObjectPath("/org/freedesktop/Notifications")
-	// notifyMethod is the spec's single delivery method.
-	notifyMethod = "org.freedesktop.Notifications.Notify"
-	// notifyAppName is the application name daemons group our messages under.
-	notifyAppName = "Neru"
-	// nameHasOwnerMethod answers whether anything owns a well-known name.
-	nameHasOwnerMethod = "org.freedesktop.DBus.NameHasOwner"
-	// listActivatableNamesMethod lists the names the bus can start on demand.
+	notifyBusName              = "org.freedesktop.Notifications"
+	notifyObjectPath           = dbus.ObjectPath("/org/freedesktop/Notifications")
+	notifyMethod               = "org.freedesktop.Notifications.Notify"
+	notifyAppName              = "Neru"
+	nameHasOwnerMethod         = "org.freedesktop.DBus.NameHasOwner"
 	listActivatableNamesMethod = "org.freedesktop.DBus.ListActivatableNames"
-	// serviceUnknownError and nameHasNoOwnerError are the two bus errors that
-	// mean "nobody is listening" rather than "the daemon refused this".
+	// Bus errors that mean no daemon is running.
 	serviceUnknownError = "org.freedesktop.DBus.Error.ServiceUnknown"
 	nameHasNoOwnerError = "org.freedesktop.DBus.Error.NameHasNoOwner"
-	// urgencyHint is the hint key carrying the urgency level.
-	urgencyHint = "urgency"
-	// noNotificationIcon leaves app_icon empty, so daemons use their own.
+	urgencyHint         = "urgency"
+	// noNotificationIcon leaves app_icon empty for the daemon's default.
 	noNotificationIcon = ""
-	// noCallFlags must never include NO_REPLY_EXPECTED, since the reply is
-	// what makes a failure observable.
+	// noCallFlags must not include NO_REPLY_EXPECTED. Errors arrive in the
+	// reply.
 	noCallFlags = 0
 )
 
@@ -51,8 +41,7 @@ const (
 	urgencyCritical byte = 2
 )
 
-// Expiry timeouts in milliseconds, from the same specification: -1 leaves the
-// choice to the daemon, 0 keeps the notification up until it is dismissed.
+// Expiry timeouts in milliseconds. -1 lets the daemon pick, 0 never expires.
 const (
 	expireDaemonChoice int32 = -1
 	expireNever        int32 = 0
@@ -61,22 +50,21 @@ const (
 // replacesNothing is the replaces_id for a new notification. Neru keeps no ids.
 const replacesNothing uint32 = 0
 
-// notifyTimeout caps one round trip when the caller's context has no deadline,
-// so a daemon that never answers cannot hold the tray menu loop or startup.
+// notifyTimeout caps one round trip when ctx has no deadline.
 const notifyTimeout = 2 * time.Second
 
-// Delivery failures a user can act on, phrased for them.
+// Delivery failures shown to the user.
 const (
 	noSessionBusDetail = "no reachable D-Bus session bus on this linux session, so " +
 		notifyBusName + " cannot be asked to show anything"
-	noDaemonDetail = "no notification daemon on this linux session; nothing owns " +
+	noDaemonDetail = "no notification daemon on this linux session. Nothing owns " +
 		notifyBusName + ", and the session bus has no service registered to start one " +
-		"on demand — install or start one (mako, dunst, or the desktop's own)"
+		"on demand. Install or start one (mako, dunst, or the desktop's own)"
 	dialTimedOutDetail = "the D-Bus session bus on this linux session did not accept a " +
 		"connection in time"
 )
 
-// notification is one desktop notification as this adapter sends it.
+// notification is one desktop notification.
 type notification struct {
 	summary string
 	body    string
@@ -84,8 +72,8 @@ type notification struct {
 	expire  int32
 }
 
-// toastNotification is the shape ShowNotification sends, normal urgency with
-// the daemon's own expiry.
+// toastNotification is what ShowNotification sends. Normal urgency, daemon
+// picks the expiry.
 func toastNotification(title, message string) notification {
 	return notification{
 		summary: title,
@@ -95,9 +83,9 @@ func toastNotification(title, message string) notification {
 	}
 }
 
-// alertNotification is the shape ShowAlert sends. No ordinary Wayland or X11
-// client can show a modal like macOS's NSAlert, so it is a critical-urgency
-// notification, the one urgency the spec forbids a daemon to expire.
+// alertNotification is what ShowAlert sends. Linux clients can't show a modal
+// like NSAlert, so it's a critical notification, which the spec says daemons
+// must not expire.
 func alertNotification(title, message string) notification {
 	return notification{
 		summary: title,
@@ -113,14 +101,12 @@ type notifier struct {
 	dialer *sessionBusDialer
 
 	mu sync.Mutex
-	// conn is the last dial's connection, so later notifications dial nothing.
-	// A failed dial clears it.
+	// conn caches the last dial's connection. A failed dial clears it.
 	conn *dbus.Conn
 }
 
-// newNotifier builds a notifier over connect that waits on an outstanding dial,
-// since unlike the input path both its callers can afford to wait. The
-// connection is processWide, because the tray speaks over it too.
+// newNotifier builds a notifier whose callers wait on a running dial. The
+// connection is processWide since the tray shares it.
 func newNotifier(connect func() (*dbus.Conn, error)) *notifier {
 	return &notifier{
 		dialer: &sessionBusDialer{
@@ -134,22 +120,20 @@ func newNotifier(connect func() (*dbus.Conn, error)) *notifier {
 // sessionNotifier is the process-wide notifier, sharing the tray's connection.
 var sessionNotifier = newNotifier(dbus.SessionBus)
 
-// ShowNotification shows a lightweight desktop notification through the
-// session's notification daemon, reporting CodeNotSupported when there is no
-// session bus or no daemon to show it.
+// ShowNotification shows a desktop notification. No session bus or daemon is
+// CodeNotSupported.
 func ShowNotification(ctx context.Context, title, message string) error {
 	return sessionNotifier.send(ctx, toastNotification(title, message))
 }
 
-// ShowAlert shows a message that stays on screen until the user dismisses it,
-// reporting CodeNotSupported when there is no session bus or no daemon to show
-// it. See alertNotification for why this is not a modal dialog.
+// ShowAlert shows a message that stays up until dismissed. No session bus or
+// daemon is CodeNotSupported. See alertNotification.
 func ShowAlert(ctx context.Context, title, message string) error {
 	return sessionNotifier.send(ctx, alertNotification(title, message))
 }
 
-// send delivers one notification, mapping every failure to a code a caller can
-// branch on. It waits for the reply, so it never reports unobserved success.
+// send delivers one notification and waits for the reply. Failures map to
+// derrors codes.
 func (n *notifier) send(ctx context.Context, note notification) error {
 	callCtx, cancel := withNotifyDeadline(ctx)
 	defer cancel()
@@ -179,10 +163,9 @@ func (n *notifier) send(ctx context.Context, note notification) error {
 	return nil
 }
 
-// daemonReachable reports nil when a notification sent now would reach a
-// daemon, and why not otherwise, without putting one on screen. It also asks
-// for activatable names, because a daemon shipped as a D-Bus service (most
-// desktops) owns nothing until the bus starts it on the first Notify.
+// daemonReachable reports whether a notification sent now would reach a
+// daemon, without showing one. It also checks activatable names, since most
+// desktops start the daemon on the first Notify.
 func (n *notifier) daemonReachable(ctx context.Context) error {
 	callCtx, cancel := withNotifyDeadline(ctx)
 	defer cancel()
@@ -211,7 +194,7 @@ func (n *notifier) daemonReachable(ctx context.Context) error {
 		CallWithContext(callCtx, listActivatableNamesMethod, noCallFlags).
 		Store(&activatable)
 	if err != nil {
-		// Nothing owns the name, the last thing known, so report that.
+		// Report what we know, which is that nothing owns the name.
 		return derrors.Wrap(err, derrors.CodeNotSupported, noDaemonDetail)
 	}
 
@@ -228,13 +211,9 @@ func daemonReachableFrom(owned bool, activatable []string) bool {
 	return owned || slices.Contains(activatable, notifyBusName)
 }
 
-// session returns a live session-bus connection, with the dial bounded by ctx
-// through session_bus_dial.go. One dial exists at a time, since godbus
-// serializes them anyway, and later callers share its outcome.
-//
-// A failed dial is a failure even when a connection was cached. The cached one
-// had disconnected, which is why the dial ran, and reusing it would report the
-// daemon rejecting a message that never left.
+// session returns a live session bus connection, dialing through
+// session_bus_dial.go if needed. A failed dial also drops the cached
+// connection, which had already disconnected.
 func (n *notifier) session(ctx context.Context) (*dbus.Conn, error) {
 	cached := n.cachedSession()
 	if cached != nil {
@@ -262,8 +241,8 @@ func (n *notifier) session(ctx context.Context) (*dbus.Conn, error) {
 	return nil, derrors.Wrap(err, derrors.CodeNotSupported, noSessionBusDetail)
 }
 
-// cachedSession returns the connection the last dial produced when it is still
-// live, and nil when there is nothing worth handing back.
+// cachedSession returns the cached connection if it's still connected, else
+// nil.
 func (n *notifier) cachedSession() *dbus.Conn {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -275,8 +254,7 @@ func (n *notifier) cachedSession() *dbus.Conn {
 	return n.conn
 }
 
-// remember replaces the cached connection with what the last dial produced,
-// which is nothing when it failed.
+// remember caches conn, or nil after a failed dial.
 func (n *notifier) remember(conn *dbus.Conn) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -284,8 +262,7 @@ func (n *notifier) remember(conn *dbus.Conn) {
 	n.conn = conn
 }
 
-// withNotifyDeadline bounds the round trip. A caller's own deadline wins, and
-// notifyTimeout applies otherwise.
+// withNotifyDeadline applies notifyTimeout when ctx has no deadline.
 func withNotifyDeadline(ctx context.Context) (context.Context, context.CancelFunc) {
 	_, ok := ctx.Deadline()
 	if ok {
@@ -295,16 +272,14 @@ func withNotifyDeadline(ctx context.Context) (context.Context, context.CancelFun
 	return context.WithTimeout(ctx, notifyTimeout)
 }
 
-// notifyError classifies a failed call. CodeNotSupported, which callers
-// degrade on, is reserved for a session that cannot show notifications at all.
-// A rejected message is a live failure.
+// notifyError classifies a failed call. CodeNotSupported means the session
+// can't show notifications at all. A rejected message is CodeActionFailed.
 func notifyError(err error) error {
 	if isMissingDaemon(err) {
 		return derrors.Wrap(err, derrors.CodeNotSupported, noDaemonDetail)
 	}
 
-	// The bus went away after the liveness check, not a daemon refusal. The
-	// next call redials.
+	// The bus closed after the liveness check. The next call redials.
 	if errors.Is(err, dbus.ErrClosed) {
 		return derrors.Wrap(err, derrors.CodeNotSupported, noSessionBusDetail)
 	}
@@ -324,9 +299,9 @@ func notifyError(err error) error {
 	)
 }
 
-// isMissingDaemon reports whether a bus error means nothing owns the
-// notification name. godbus yields dbus.Error by value on a client call and by
-// pointer from NewError, so both are matched.
+// isMissingDaemon reports whether err means nothing owns the notification
+// name. godbus returns dbus.Error by value from calls and by pointer from
+// NewError, so match both.
 func isMissingDaemon(err error) bool {
 	var name string
 

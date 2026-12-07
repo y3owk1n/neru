@@ -25,13 +25,12 @@
 static int neru_free_buffer_except(NeruWaylandOverlay *overlay, int except);
 static void neru_badge_release(NeruWaylandBadge *badge);
 
-// Keyboard event ring buffer. Every access happens under the Go-side renderMu.
-// neru_keyboard_key fires inside wl_display_dispatch / wl_display_roundtrip,
-// which run only under renderMu, and the consumer neru_wayland_overlay_get_key
-// runs on the keyboard poller goroutine, which also holds it.
+// Keyboard event ring. Every access is under Go's renderMu.
+// neru_keyboard_key fires inside wl_display_dispatch and wl_display_roundtrip,
+// which run under renderMu, and neru_wayland_overlay_get_key runs on the
+// keyboard poller, which holds it too.
 //
-// A ring rather than a single slot, because one roundtrip on the rendering
-// path can dispatch several keyboard events, and a slot would drop all but one.
+// A ring since one roundtrip can dispatch several key events.
 static void neru_key_ring_push(NeruWaylandOverlay *overlay, const char *key) {
 	if (!key || key[0] == '\0' || overlay->key_ring.count >= NERU_KEY_RING_CAP)
 		return;
@@ -89,7 +88,7 @@ static const struct zwlr_layer_surface_v1_listener layer_surface_listener = {
     .closed = neru_layer_surface_closed,
 };
 
-// Output listener to track per-output buffer scale.
+// Output listener, tracks per output buffer scale.
 static void neru_wl_output_geometry(
     void *data, struct wl_output *output, int32_t x, int32_t y, int32_t phys_w, int32_t phys_h, int32_t subpixel,
     const char *make, const char *model, int32_t transform) {}
@@ -111,9 +110,8 @@ static const struct wl_output_listener wl_output_listener = {
     .scale = neru_wl_output_scale,
 };
 
-// Per-surface fractional-scale listener. The compositor reports its preferred
-// scale as a numerator over 120 (e.g. 180 == 1.5x). We render the buffer at that
-// scale and let wp_viewport map it back down to the logical output size.
+// Fractional scale listener. The preferred scale is over 120 (180 is 1.5x).
+// We render at it and wp_viewport maps back to the logical size.
 static void neru_fractional_preferred_scale(
     void *data, struct wp_fractional_scale_v1 *fractional_scale, uint32_t scale) {
 	NeruWaylandOverlayScreen *scr = (NeruWaylandOverlayScreen *)data;
@@ -150,11 +148,10 @@ static const struct zxdg_output_v1_listener xdg_output_listener = {
     .description = neru_xdg_output_description,
 };
 
-// neru_overlay_release_screen frees one output's wayland/cairo/shm resources on
-// runtime removal and leaves the slot inert (pointers NULL, num_buffers 0). It
-// is tombstoned rather than compacted because its listeners carry the slot's
-// *address* as user_data. Every draw/buffer loop skips inert slots (wl_output
-// or cr NULL), and a later hotplug-add reuses the slot.
+// Frees one output's wayland, cairo and shm resources on removal and leaves
+// the slot inert (pointers NULL, num_buffers 0). Not compacted, since
+// listeners hold the slot address as user_data. Loops skip inert slots
+// (wl_output or cr NULL), and a later hotplug reuses the slot.
 static void neru_overlay_release_screen(NeruWaylandOverlayScreen *scr) {
 	for (int b = 0; b < scr->num_buffers; b++) {
 		if (scr->crs[b])
@@ -203,8 +200,8 @@ static void neru_overlay_release_screen(NeruWaylandOverlayScreen *scr) {
 		scr->xdg_output = NULL;
 	}
 	if (scr->wl_output) {
-		// Release, not destroy, so the compositor frees its output resource
-		// too. The connection outlives the output.
+		// Release so the compositor frees its output resource too. The
+		// connection outlives the output.
 		if (wl_output_get_version(scr->wl_output) >= WL_OUTPUT_RELEASE_SINCE_VERSION)
 			wl_output_release(scr->wl_output);
 		else
@@ -214,7 +211,7 @@ static void neru_overlay_release_screen(NeruWaylandOverlayScreen *scr) {
 	scr->registry_name = 0;
 }
 
-// Declared ahead so the seat can get its listener at bind time (see below).
+// Declared early so the seat gets its listener at bind.
 static const struct wl_seat_listener seat_listener;
 
 static void neru_overlay_registry_global(
@@ -230,7 +227,7 @@ static void neru_overlay_registry_global(
 	} else if (strcmp(interface, "zwlr_layer_shell_v1") == 0) {
 		overlay->layer_shell = wl_registry_bind(registry, name, &zwlr_layer_shell_v1_interface, 1);
 	} else if (strcmp(interface, "wl_output") == 0) {
-		// Reuse an inert slot left by a previous hotplug-remove, else append.
+		// Reuse an inert slot from a removed output, else append.
 		NeruWaylandOverlayScreen *scr = NULL;
 		for (int i = 0; i < overlay->nr_screens; i++) {
 			if (overlay->screens[i].wl_output == NULL) {
@@ -249,8 +246,8 @@ static void neru_overlay_registry_global(
 			scr->current_buffer = -1;
 			scr->wl_output = wl_registry_bind(registry, name, &wl_output_interface, 3 < version ? 3 : version);
 			wl_output_add_listener(scr->wl_output, &wl_output_listener, scr);
-			// Past initial setup the bulk xdg_output loop has run, so wire this
-			// output's xdg_output here.
+			// The bulk xdg_output loop already ran, so wire this output's
+			// xdg_output here.
 			if (overlay->outputs_configured && overlay->xdg_output_mgr) {
 				scr->xdg_output = zxdg_output_manager_v1_get_xdg_output(overlay->xdg_output_mgr, scr->wl_output);
 				zxdg_output_v1_add_listener(scr->xdg_output, &xdg_output_listener, scr);
@@ -264,12 +261,10 @@ static void neru_overlay_registry_global(
 	} else if (strcmp(interface, "wp_fractional_scale_manager_v1") == 0) {
 		overlay->fractional_mgr = wl_registry_bind(registry, name, &wp_fractional_scale_manager_v1_interface, 1);
 	} else if (strcmp(interface, "wl_seat") == 0) {
-		// The listener goes on at bind, because the compositor sends the seat's
-		// capabilities right away and drops an event for a proxy with no
-		// listener. It requests the keyboard only when the seat has one,
-		// including a keyboard the seat gains later. Requesting one from a seat
-		// that has none is a protocol error, and the compositor drops the whole
-		// connection.
+		// Listener goes on at bind, since the compositor sends capabilities
+		// right away and drops events for a proxy with no listener. It asks
+		// for a keyboard only when the seat has one, now or later. Asking a
+		// seat without one is a protocol error that drops the connection.
 		overlay->wl_seat = wl_registry_bind(registry, name, &wl_seat_interface, 5);
 		wl_seat_add_listener(overlay->wl_seat, &seat_listener, overlay);
 	}
@@ -280,8 +275,8 @@ static void neru_overlay_registry_global_remove(void *data, struct wl_registry *
 	if (!overlay)
 		return;
 
-	// Tear down the unplugged output, or its unreleased buffers would stall
-	// cross-output buffer selection and freeze the remaining monitors.
+	// Tear down the unplugged output, or its held buffers stall buffer
+	// selection and freeze the other monitors.
 	for (int i = 0; i < overlay->nr_screens; i++) {
 		if (overlay->screens[i].wl_output != NULL && overlay->screens[i].registry_name == name) {
 			for (int b = 0; b < NERU_BADGE_SLOTS; b++) {
@@ -329,7 +324,7 @@ static void neru_keyboard_enter(
 static void neru_keyboard_leave(void *data, struct wl_keyboard *keyboard, uint32_t serial, struct wl_surface *surface) {
 }
 
-// Returns a normalized base key name in buf/utf8_buf, or NULL when unknown.
+// Writes a normalized base key name to buf/utf8_buf, or returns NULL.
 static const char *neru_keyboard_base_key(
     NeruWaylandOverlay *overlay, uint32_t key, xkb_keysym_t keysym, char *buf, size_t buf_size, char *utf8_buf,
     size_t utf8_size) {
@@ -474,12 +469,12 @@ NeruWaylandOverlay *neru_wayland_overlay_new(void) {
 	if (!overlay)
 		return NULL;
 
-	// NONE by default so the overlay never steals keyboard focus. A layer-surface
-	// keyboard grab makes wlroots compositors deactivate the focused toplevel,
-	// breaking the focused-window query a hints refresh depends on. Keys come from
-	// the evdev grab, and only the non-evdev fallback (runWayland in
-	// eventtap_linux_wayland.go) sets EXCLUSIVE via
-	// neru_wayland_overlay_set_keyboard_capture. macOS uses a non-activating panel.
+	// NONE by default so the overlay never takes keyboard focus. A layer
+	// surface keyboard grab makes wlroots deactivate the focused toplevel and
+	// breaks the focused window query hints refresh uses. Keys come from the
+	// evdev grab. Only the non-evdev fallback (runWayland in
+	// eventtap_linux_wayland.go) sets EXCLUSIVE through
+	// neru_wayland_overlay_set_keyboard_capture.
 	overlay->keyboard_interactivity_set = ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE;
 	for (int b = 0; b < NERU_BADGE_SLOTS; b++)
 		neru_badge_release(&overlay->badges[b]);
@@ -508,12 +503,12 @@ NeruWaylandOverlay *neru_wayland_overlay_new(void) {
 	overlay->outputs_configured = 1;
 	wl_display_roundtrip(overlay->display);  // get screen sizes
 
-	// Let the keyboard the seat listener requested deliver its keymap.
+	// Let the keyboard the seat listener asked for deliver its keymap.
 	if (overlay->wl_seat) {
 		wl_display_roundtrip(overlay->display);
 	}
 
-	// The keymap handler builds its own context when a keymap arrives first.
+	// The keymap handler makes a context if a keymap arrives first.
 	if (!overlay->xkb_ctx) {
 		overlay->xkb_ctx = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
 	}
@@ -613,25 +608,24 @@ void neru_wayland_overlay_setup_buffers(NeruWaylandOverlay *overlay) {
 		NeruWaylandOverlayScreen *scr = &overlay->screens[i];
 
 		if (scr->wl_output == NULL)
-			continue;  // Inert slot left by a removed output
+			continue;  // inert slot from a removed output
 
 		if (scr->layer_surface)
-			continue;  // Already configured
+			continue;  // already configured
 
 		if (scr->width <= 0 || scr->height <= 0)
 			continue;
 
 		scr->wl_surface = wl_compositor_create_surface(overlay->compositor);
 
-		// Pointer clicks pass through, because a Wayland surface without an
-		// input region takes every pointer event across its area.
+		// Empty input region so pointer clicks pass through.
 		struct wl_region *empty_region = wl_compositor_create_region(overlay->compositor);
 		wl_surface_set_input_region(scr->wl_surface, empty_region);
 		wl_region_destroy(empty_region);
 
-		// Over-render at the compositor's fractional scale and let the viewport
-		// map it back to logical size. Both protocols are optional, and absence
-		// falls back to integer wl_output.scale below.
+		// Over-render at the fractional scale and let the viewport map back to
+		// logical size. Both protocols are optional, else integer
+		// wl_output.scale below.
 		if (overlay->viewporter) {
 			scr->viewport = wp_viewporter_get_viewport(overlay->viewporter, scr->wl_surface);
 		}
@@ -650,7 +644,7 @@ void neru_wayland_overlay_setup_buffers(NeruWaylandOverlay *overlay) {
 		                            ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT | ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM);
 		zwlr_layer_surface_v1_set_exclusive_zone(scr->layer_surface, -1);
 
-		// The current keyboard mode, NONE unless the fallback raised it.
+		// Current keyboard mode, NONE unless the fallback raised it.
 		zwlr_layer_surface_v1_set_keyboard_interactivity(scr->layer_surface, overlay->keyboard_interactivity_set);
 
 		zwlr_layer_surface_v1_add_listener(scr->layer_surface, &layer_surface_listener, overlay);
@@ -659,14 +653,13 @@ void neru_wayland_overlay_setup_buffers(NeruWaylandOverlay *overlay) {
 		new_surfaces = 1;
 	}
 
-	// Only roundtrip when new surfaces were created (avoids sync delay on every draw).
+	// Roundtrip only for new surfaces, to skip the sync on every draw.
 	if (new_surfaces) {
 		wl_display_roundtrip(overlay->display);
 	}
 
-	// A second roundtrip lets the compositor deliver wp_fractional_scale_v1
-	// preferred_scale events for the surfaces just committed, so buffers below
-	// are sized at the correct fractional scale on first show.
+	// A second roundtrip delivers preferred_scale for the new surfaces, so the
+	// buffers below get the right fractional size on first show.
 	if (new_surfaces && overlay->fractional_mgr) {
 		wl_display_roundtrip(overlay->display);
 	}
@@ -676,10 +669,10 @@ void neru_wayland_overlay_setup_buffers(NeruWaylandOverlay *overlay) {
 		if (scr->num_buffers > 0)
 			continue;
 		if (scr->layer_surface == NULL)
-			continue;  // Inert slot, or dimensions not set yet, so no surface to back
+			continue;  // inert slot or no size yet
 
-		// Prefer fractional scaling. Fall back to integer wl_output.scale when the
-		// protocols are missing or no scale has arrived.
+		// Prefer fractional scaling. Integer wl_output.scale when the protocols
+		// are missing or no scale arrived.
 		int use_fractional = (scr->viewport != NULL && scr->fractional_scale_120 > 0);
 		double scale_factor;
 		int buf_width, buf_height;
@@ -697,7 +690,7 @@ void neru_wayland_overlay_setup_buffers(NeruWaylandOverlay *overlay) {
 		size_t stride = ((size_t)buf_width) * 4u;
 
 		// Fill slots from 0, since the free loops walk only the first
-		// num_buffers. A failed attempt leaves its slot untouched.
+		// num_buffers. A failed attempt leaves its slot alone.
 		int ok = 0;
 		for (int b = 0; b < NERU_NUM_BUFFERS; b++) {
 			if (neru_create_single_buffer(overlay, scr, ok, buf_width, buf_height, (int)stride, scale_factor) == 0)
@@ -716,7 +709,7 @@ void neru_wayland_overlay_setup_buffers(NeruWaylandOverlay *overlay) {
 
 		if (use_fractional) {
 			// Map the over-rendered buffer back to logical size. buffer_scale
-			// stays 1, since the buffer is not an integer multiple of it.
+			// stays 1, since the buffer isn't an integer multiple.
 			wp_viewport_set_destination(scr->viewport, scr->width, scr->height);
 		} else if (scr->wl_surface) {
 			wl_surface_set_buffer_scale(scr->wl_surface, integer_scale);
@@ -733,7 +726,7 @@ void neru_wayland_overlay_show(NeruWaylandOverlay *overlay) {
 			wl_surface_attach(scr->wl_surface, scr->buffer, 0, 0);
 			wl_surface_damage_buffer(scr->wl_surface, 0, 0, INT32_MAX, INT32_MAX);
 			wl_surface_commit(scr->wl_surface);
-			// Mark the committed buffer as busy (compositor owns it now)
+			// Committed buffer is busy, the compositor owns it now
 			if (scr->current_buffer >= 0) {
 				scr->busy[scr->current_buffer] = 1;
 			}
@@ -745,7 +738,7 @@ void neru_wayland_overlay_show(NeruWaylandOverlay *overlay) {
 void neru_wayland_overlay_hide(NeruWaylandOverlay *overlay) {
 	if (!overlay)
 		return;
-	// The badges sit on the surfaces destroyed below, so they go first.
+	// Badges sit on the surfaces destroyed below, so they go first.
 	for (int b = 0; b < NERU_BADGE_SLOTS; b++)
 		neru_badge_release(&overlay->badges[b]);
 	for (int i = 0; i < overlay->nr_screens; i++) {
@@ -754,8 +747,8 @@ void neru_wayland_overlay_hide(NeruWaylandOverlay *overlay) {
 			wl_surface_attach(scr->wl_surface, NULL, 0, 0);
 			wl_surface_commit(scr->wl_surface);
 		}
-		// Destroy the viewport and fractional-scale objects. Both are bound to the
-		// wl_surface, which is recreated (and re-queried) on the next show.
+		// Viewport and fractional scale objects are bound to the wl_surface,
+		// which is recreated on the next show.
 		if (scr->viewport) {
 			wp_viewport_destroy(scr->viewport);
 			scr->viewport = NULL;
@@ -765,7 +758,7 @@ void neru_wayland_overlay_hide(NeruWaylandOverlay *overlay) {
 			scr->fractional_scale = NULL;
 		}
 		scr->fractional_scale_120 = 0;
-		// Destroy layer surface to allow proper recreation on next show
+		// Destroy the layer surface so the next show can recreate it
 		if (scr->layer_surface) {
 			zwlr_layer_surface_v1_destroy(scr->layer_surface);
 			scr->layer_surface = NULL;
@@ -880,16 +873,14 @@ void neru_wayland_overlay_select_buffer(NeruWaylandOverlay *overlay, int index) 
 
 int neru_wayland_overlay_available_buffer(NeruWaylandOverlay *overlay) { return neru_free_buffer_except(overlay, -1); }
 
-// neru_free_buffer_except returns a buffer index the compositor has released
-// on every live output, other than except, or -1 when there is none.
+// A buffer index released on every live output, other than except, or -1.
 static int neru_free_buffer_except(NeruWaylandOverlay *overlay, int except) {
 	if (!overlay || overlay->nr_screens == 0)
 		return -1;
 
-	// Outputs release buffers at different rates (a fractional-scale output
-	// holds its buffer a frame longer), so an index still busy elsewhere would
-	// attach a buffer the compositor owns and freeze that output. Inert slots
-	// are skipped, or min_buffers would collapse to 0 and stall everything.
+	// Outputs release at different rates (fractional scale holds a frame
+	// longer), and attaching a buffer still held elsewhere freezes that
+	// output. Skip inert slots, or min_buffers drops to 0 and stalls all.
 	int min_buffers = 0;
 	int have_live = 0;
 	for (int s = 0; s < overlay->nr_screens; s++) {
@@ -941,8 +932,7 @@ static void neru_badge_buffer_free(NeruWaylandBadgeBuffer *buf) {
 	memset(buf, 0, sizeof(*buf));
 }
 
-// neru_badge_release destroys everything a badge holds and leaves the slot
-// empty, ready to be built again by the next draw.
+// Destroys everything a badge holds and empties the slot for the next draw.
 static void neru_badge_release(NeruWaylandBadge *badge) {
 	if (badge->subsurface)
 		wl_subsurface_destroy(badge->subsurface);
@@ -970,8 +960,8 @@ static void neru_badge_attach(NeruWaylandBadge *badge) {
 	buf->busy = 1;
 }
 
-// neru_badge_screen returns the output whose overlay surface holds the point,
-// else the first one with a surface, or -1 when none has one.
+// Output whose overlay surface holds the point, else the first with a
+// surface, or -1.
 static int neru_badge_screen(NeruWaylandOverlay *overlay, int x, int y) {
 	int fallback = -1;
 	for (int i = 0; i < overlay->nr_screens; i++) {
@@ -990,13 +980,13 @@ static void neru_badge_create(NeruWaylandOverlay *overlay, NeruWaylandBadge *bad
 	NeruWaylandOverlayScreen *scr = &overlay->screens[screen];
 	badge->surface = wl_compositor_create_surface(overlay->compositor);
 
-	// Pointer clicks pass through, as they do through the overlay.
+	// Pointer clicks pass through, like the overlay.
 	struct wl_region *empty = wl_compositor_create_region(overlay->compositor);
 	wl_surface_set_input_region(badge->surface, empty);
 	wl_region_destroy(empty);
 
-	// Desynchronized, so the badge's own commit puts a new look on screen
-	// without waiting for the overlay to commit.
+	// Desynchronized, so the badge's commit shows a new look without waiting
+	// for the overlay to commit.
 	badge->subsurface = wl_subcompositor_get_subsurface(overlay->subcompositor, badge->surface, scr->wl_surface);
 	wl_subsurface_set_desync(badge->subsurface);
 	if (fractional)
@@ -1006,8 +996,8 @@ static void neru_badge_create(NeruWaylandOverlay *overlay, NeruWaylandBadge *bad
 	badge->screen = screen;
 }
 
-// neru_badge_free_buffer returns a buffer of the badge the compositor is not
-// holding, preferring the one not on screen, or -1 when it holds both.
+// A badge buffer the compositor isn't holding, preferring the one off screen,
+// or -1 when it holds both.
 static int neru_badge_free_buffer(NeruWaylandOverlay *overlay, NeruWaylandBadge *badge) {
 	for (int attempt = 0; attempt < 3; attempt++) {
 		for (int pass = 0; pass < 2; pass++) {
@@ -1071,7 +1061,7 @@ int neru_wayland_overlay_badge(NeruWaylandOverlay *overlay, int slot, int x, int
 	}
 	NeruWaylandOverlayScreen *scr = &overlay->screens[screen];
 
-	// Render at the scale the overlay under it renders at, by the same means.
+	// Render at the overlay's scale, the same way.
 	int fractional = overlay->viewporter && scr->viewport && scr->fractional_scale_120 > 0;
 	if (badge->surface &&
 	    (badge->parent != scr->wl_surface || badge->screen != screen || (badge->viewport != NULL) != fractional))
@@ -1083,7 +1073,7 @@ int neru_wayland_overlay_badge(NeruWaylandOverlay *overlay, int slot, int x, int
 	int integer_scale = scr->scale > 0 ? scr->scale : 1;
 	asked.scale = fractional ? (double)scr->fractional_scale_120 / 120.0 : (double)integer_scale;
 
-	// Compared as asked, so a badge that did not change resolves no font.
+	// Compare against what was asked, so an unchanged badge resolves no font.
 	int repaint = badge->current < 0 || !neru_badge_look_equal(&asked, &badge->asked);
 	if (!repaint && badge->visible && badge->x == x && badge->y == y)
 		return NERU_BADGE_DRAWN;
@@ -1093,7 +1083,7 @@ int neru_wayland_overlay_badge(NeruWaylandOverlay *overlay, int slot, int x, int
 		neru_font_family_to_draw(look->family, look->text, want.family, sizeof(want.family));
 
 		// Waiting for a buffer dispatches events, and an output removed among
-		// them takes this badge and its overlay surface with it.
+		// them destroys this badge and its overlay surface.
 		int idx = neru_badge_free_buffer(overlay, badge);
 		if (idx < 0 || !badge->surface || !scr->wl_surface || badge->parent != scr->wl_surface) {
 			neru_wayland_overlay_hide_badge(overlay, slot);
@@ -1130,8 +1120,8 @@ int neru_wayland_overlay_badge(NeruWaylandOverlay *overlay, int slot, int x, int
 	if (repaint || !badge->visible)
 		neru_badge_attach(badge);
 
-	// The position is the overlay surface's state. The protocol applies it on
-	// that surface's commit, and niri only on the badge's, so both commit.
+	// Position is parent state. The protocol applies it on the parent's
+	// commit, niri only on the badge's, so commit both.
 	wl_subsurface_set_position(badge->subsurface, x - scr->x, y - scr->y);
 	wl_surface_commit(badge->surface);
 	wl_surface_commit(scr->wl_surface);
@@ -1166,7 +1156,7 @@ static void neru_blank_frame_done(void *data, struct wl_callback *callback, uint
 
 static const struct wl_callback_listener neru_blank_frame_listener = {.done = neru_blank_frame_done};
 
-// neru_frames_pending reports whether any output has yet to draw its frame.
+// Reports whether any output has yet to draw its frame.
 static int neru_frames_pending(struct wl_callback *const *frames, int count) {
 	for (int i = 0; i < count; i++) {
 		if (frames[i])
@@ -1175,9 +1165,8 @@ static int neru_frames_pending(struct wl_callback *const *frames, int count) {
 	return 0;
 }
 
-// neru_wait_frames dispatches the overlay's display until every output has
-// drawn a frame or timeout_ms passes. Keyboard events it dispatches land in
-// the key ring the poller drains, so none is lost.
+// Dispatches until every output draws a frame or timeout_ms passes. Key events
+// dispatched land in the ring the poller drains.
 static void neru_wait_frames(
     NeruWaylandOverlay *overlay, struct wl_callback *const *frames, int count, int timeout_ms) {
 	struct wl_display *display = overlay->display;
@@ -1246,7 +1235,7 @@ int neru_wayland_overlay_blank(
 
 	neru_wayland_overlay_select_buffer(overlay, spare);
 	if (width > 0 && height > 0) {
-		// The spare takes what is on screen, and only the rectangle comes off.
+		// The spare copies what's on screen and only the rectangle is cleared.
 		for (int i = 0; i < overlay->nr_screens; i++) {
 			NeruWaylandOverlayScreen *scr = &overlay->screens[i];
 			if (!scr->cairo_surface || current >= scr->num_buffers || !scr->cairo_surfaces[current])
@@ -1265,9 +1254,8 @@ int neru_wayland_overlay_blank(
 		neru_wayland_overlay_clear(overlay);
 	}
 
-	// A badge is a surface of its own, so clearing the overlay leaves it on
-	// screen. Every one the capture would see comes off before the frame the
-	// capture waits for.
+	// Badges are separate surfaces, so clearing the overlay leaves them.
+	// Hide each before the frame the capture waits for.
 	for (int b = 0; b < NERU_BADGE_SLOTS; b++) {
 		NeruWaylandBadge *badge = &overlay->badges[b];
 		if (!badge->visible)
@@ -1280,8 +1268,8 @@ int neru_wayland_overlay_blank(
 		badge->blanked = 1;
 	}
 
-	// One frame callback per output, because a capture can read any of them
-	// and each draws the cleared buffer on its own schedule.
+	// One frame callback per output, since a capture can read any and they
+	// draw on separate schedules.
 	struct wl_callback *frames[NERU_MAX_OUTPUTS] = {0};
 	for (int i = 0; i < overlay->nr_screens; i++) {
 		NeruWaylandOverlayScreen *scr = &overlay->screens[i];
@@ -1367,7 +1355,7 @@ static void neru_wayland_overlay_rounded_path(
 		return;
 	}
 
-	// degrees-to-radians literal avoids depending on M_PI
+	// degrees to radians, avoids depending on M_PI
 	const double deg = 0.0174532925199432957692;
 	cairo_new_sub_path(cr);
 	cairo_arc(cr, x + width - radius, y + radius, radius, -90.0 * deg, 0.0 * deg);
@@ -1400,11 +1388,11 @@ void neru_wayland_overlay_rounded_rect(
 	}
 }
 
-// neru_wayland_hint_badge_path mirrors neru_x11_hint_badge_path: a rounded rect
-// with an optional triangular tail merged into one edge as a single closed
-// outline. edge: 0 = none, 1 = top-edge tail (apex above), 2 = bottom-edge tail
-// (apex below). The tail base is clamped to the edge's flat span. Coordinates
-// are surface-local (the caller applies the per-output offset).
+// Mirrors neru_x11_hint_badge_path: a rounded rect with an optional triangular
+// tail merged into one edge as one closed outline. edge 0 is none, 1 a top
+// tail (apex above), 2 a bottom tail (apex below). The tail base is clamped to
+// the edge's flat span. Surface local coordinates (caller applies the output
+// offset).
 static void neru_wayland_hint_badge_path(
     cairo_t *cr, double x, double y, double w, double h, double radius, int edge, double a_left, double a_right,
     double tip_x, double tip_y) {
@@ -1454,8 +1442,8 @@ static void neru_wayland_hint_badge_path(
 	cairo_close_path(cr);
 }
 
-// neru_wayland_overlay_hint_badge fills and strokes a hint badge with an
-// optional connector tail as one continuous outline on every output.
+// Fills and strokes a hint badge and optional tail as one outline on every
+// output.
 void neru_wayland_overlay_hint_badge(
     NeruWaylandOverlay *overlay, double x, double y, double width, double height, double radius, int edge,
     double a_left, double a_right, double tip_x, double tip_y, unsigned int fill, unsigned int stroke,
@@ -1527,8 +1515,8 @@ int neru_wayland_overlay_poll(NeruWaylandOverlay *overlay) {
 	struct pollfd pfd = {.fd = wl_display_get_fd(display), .events = POLLIN, .revents = 0};
 
 	int ret = poll(&pfd, 1, 0);
-	// A signal interrupting poll leaves the connection intact. Report no events
-	// so the caller keeps polling instead of treating the display as dead.
+	// A signal interrupting poll leaves the connection intact. Report no
+	// events so the caller keeps polling.
 	if (ret < 0 && errno == EINTR)
 		ret = 0;
 	if (ret > 0 && (pfd.revents & POLLIN)) {
@@ -1544,8 +1532,7 @@ int neru_wayland_overlay_poll(NeruWaylandOverlay *overlay) {
 	return ret;
 }
 
-// Get next pending key from ring buffer (non-blocking).
-// Returns NULL when the ring is empty.
+// Next pending key from the ring, without blocking. NULL when empty.
 const char *neru_wayland_overlay_get_key(NeruWaylandOverlay *overlay) {
 	if (overlay->key_ring.count == 0)
 		return NULL;

@@ -6,15 +6,14 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// BaseService provides common functionality for services.
-// It contains shared dependencies and methods used across different services.
+// BaseService holds the dependencies services share.
 type BaseService struct {
 	accessibility ports.AccessibilityPort
 	overlay       ports.OverlayPort
 	system        ports.SystemPort
 }
 
-// NewBaseService creates a new base service with the given dependencies.
+// NewBaseService creates a base service.
 func NewBaseService(
 	accessibility ports.AccessibilityPort,
 	overlay ports.OverlayPort,
@@ -27,8 +26,7 @@ func NewBaseService(
 	}
 }
 
-// Health checks the health of the service's dependencies.
-// Returns a map of dependency names to their health status errors.
+// Health returns each dependency's health error by name.
 func (s *BaseService) Health(ctx context.Context) map[string]error {
 	return map[string]error{
 		"accessibility": s.accessibility.Health(ctx),

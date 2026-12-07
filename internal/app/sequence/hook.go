@@ -2,27 +2,23 @@ package sequence
 
 import "context"
 
-// hookKey types the context value that marks a sequence as a hook's.
+// hookKey is the context key marking a hook's sequence.
 type hookKey struct{}
 
-// envKey types the context value holding what a sequence adds to the
-// environment of its exec steps.
+// envKey is the context key for env added to exec steps.
 type envKey struct{}
 
-// WithHook returns a context marking the sequence run under it as a hook's,
-// with env added to the environment of every exec step in it, nested
-// sequences included.
-//
-// A hook's exec steps run while Neru is stopped, because the hooks that fire
-// then exist to report the pause, and the hook runner decides which hooks may
-// run at all.
+// WithHook marks the sequence run under ctx as a hook's and adds env to every
+// exec step in it, nested sequences included. A hook's exec steps run even
+// while Neru is stopped, since some hooks report the pause. The hook runner
+// decides which hooks run.
 func WithHook(ctx context.Context, env []string) context.Context {
 	return WithEnv(context.WithValue(ctx, hookKey{}, true), env)
 }
 
-// WithEnv returns a context adding env to the environment of every exec step
-// in the sequence run under it, nested sequences included. Unlike WithHook it
-// lets no step run while Neru is stopped.
+// WithEnv adds env to every exec step in the sequence run under ctx, nested
+// sequences included. Unlike WithHook, steps still don't run while Neru is
+// stopped.
 func WithEnv(ctx context.Context, env []string) context.Context {
 	return context.WithValue(ctx, envKey{}, env)
 }

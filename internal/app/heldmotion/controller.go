@@ -1,5 +1,5 @@
-// Package heldmotion drives the held-key glide. The direction keys currently
-// held, from either key path, feed one fixed-rate loop that moves the cursor.
+// Package heldmotion drives the held key glide. Direction keys held on either
+// key path feed one fixed rate loop that moves the cursor.
 package heldmotion
 
 import (
@@ -18,43 +18,39 @@ import (
 // TickInterval is the motion loop's period.
 const TickInterval = 10 * time.Millisecond
 
-// tapWindowScale sets a press's tap window in units of one interval plus the
-// easing. A diagonal key reaches its step after about 1.41 intervals plus the
-// easing, and twice that leaves headroom without reaching a long hold.
+// tapWindowScale is the tap window in units of one interval plus the easing. A
+// diagonal key needs about 1.41 of those to move one step.
 const tapWindowScale = 2
 
 // MaxTickDelta caps the time a late tick may integrate, so a stalled
-// scheduler produces a stutter rather than a jump.
+// scheduler stutters and doesn't jump.
 const MaxTickDelta = 4 * TickInterval
 
 type heldKey struct {
 	group, key string
 }
 
-// heldEntry is what one held key contributes: where it points and how far its
-// binding steps, which is what sets the glide's speed.
+// heldEntry is one held key's direction and binding step, which sets the
+// glide speed.
 type heldEntry struct {
 	dir  motion.Direction
 	step float64
-	// traveled is how far the glide has moved along dir since the press, so a
-	// release knows what is left of one step.
+	// traveled is the distance moved along dir since the press.
 	traveled float64
-	// tapUntil ends the press's tap window. Past it a free glide has moved
-	// the key a full step, even on a diagonal where each key is credited 0.71
-	// of the travel, so a key still short of one was held against an edge or
-	// canceled by its opposite, and is owed nothing.
+	// tapUntil ends the tap window. A key still short of a step after it was
+	// blocked by an edge or its opposite key and gets no tap.
 	tapUntil time.Time
 }
 
-// tap is travel still owed to a key released before the glide moved it a
-// full step. A tap on a stepped binding always moved one step.
+// tap is the remaining travel for a key released before it moved a full step.
+// A tap on a stepped binding always moves one step.
 type tap struct {
 	dir      motion.Direction
 	distance float64
 }
 
-// Controller owns the held-key set and the loop that consumes it. Its mutex
-// is a leaf. Nothing under it calls out, so callers may hold their own locks.
+// Controller holds the held key set and runs its loop. mu is a leaf lock and
+// callers may hold their own locks.
 type Controller struct {
 	ctx    context.Context //nolint:containedctx // bounds the loop to the daemon's lifetime
 	system ports.SystemPort
@@ -69,11 +65,9 @@ type Controller struct {
 	loopID  uint64
 }
 
-// New wires a controller. ramp is read on every press, and the loop reads
-// the latest value on every tick, so a reload takes effect at the next key
-// down even mid-glide. It runs inside Press under whatever lock the caller
-// holds, so it must not block or reach the mode handler. A nil logger is
-// replaced with a no-op.
+// New wires a controller. ramp is read on every press, so a reload applies at
+// the next key down. It runs inside Press under the caller's lock, so it must
+// not block or call the mode handler. A nil logger becomes a no-op.
 func New(
 	ctx context.Context,
 	system ports.SystemPort,
@@ -94,8 +88,7 @@ func New(
 }
 
 // Group namespaces keys for one key path, so a path releases only what it
-// pressed while both still steer the same cursor. Every method is nil-safe,
-// so a caller wired without a controller can call through unconditionally.
+// pressed. Every method is nil safe.
 type Group struct {
 	c    *Controller
 	name string
@@ -179,9 +172,8 @@ func (c *Controller) press(key heldKey, entry heldEntry) {
 	go c.run(c.loopID)
 }
 
-// release drops the key and owes the loop what is left of one step, since a
-// tap on a stepped binding always moved one. The glide eases in, so a tap may
-// have moved less than a step or not ticked at all.
+// release removes the key from the held set. If it was a tap that moved less
+// than one step (the glide eases in), it queues the rest of that step.
 func (c *Controller) release(key heldKey) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -198,14 +190,11 @@ func (c *Controller) release(key heldKey) bool {
 	return true
 }
 
-// advance runs one tick on integrator and returns the position to post. It
-// pays the owed taps, steps the held set's glide, and credits that travel to
-// the keys it moved, all under one lock hold, so a release cannot land between
-// the move and its credit and be paid for travel it already made. When
-// nothing is held and nothing is owed it marks the loop finished under the
-// same hold, so a press racing the last release either joins this loop or
-// starts the next one, never neither. The integrator is pure arithmetic, so
-// the hold stays short.
+// advance runs one tick and returns the position to post. Queued taps,
+// stepping and travel counting happen in one lock hold, so a release can't
+// queue distance already traveled. With nothing held or queued it marks the
+// loop finished in the same hold. A racing press then joins this loop or
+// starts a new one.
 func (c *Controller) advance(
 	integrator *motion.Integrator,
 	elapsed time.Duration,
@@ -235,8 +224,8 @@ func (c *Controller) advance(
 
 	pos := integrator.Step(c.current.ParamsFor(step), motion.Combine(dirs...), elapsed)
 
-	// Each key is credited along its own heading, so a key steering one axis
-	// of a diagonal counts only its share.
+	// Credit each key along its heading, so one axis of a diagonal counts
+	// only its share.
 	movedX, movedY := integrator.Moved()
 	for key, entry := range c.held {
 		entry.traveled += max(0, movedX*entry.dir.X+movedY*entry.dir.Y)
@@ -246,8 +235,7 @@ func (c *Controller) advance(
 	return pos, true
 }
 
-// finish marks loop id as no longer running, unless a newer loop has since
-// taken over.
+// finish marks loop id stopped unless a newer loop took over.
 func (c *Controller) finish(id uint64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -312,8 +300,7 @@ func (c *Controller) run(id uint64) {
 				c.logger.Warn("Held-key glide failed to move the cursor", zap.Error(err))
 			}
 
-			// A platform that cannot move the cursor at all will not start to
-			// on the next tick. Ticking on would only spin until release.
+			// Unsupported won't change on the next tick.
 			if derrors.IsNotSupported(err) {
 				return
 			}
@@ -327,9 +314,8 @@ func (c *Controller) run(id uint64) {
 	}
 }
 
-// screenUnion is the rectangle spanning every screen, so a held key can
-// cross monitors. It falls back to the active screen, and to no clamp at all,
-// when the platform cannot say.
+// screenUnion spans every screen so a glide can cross monitors. Falls back to
+// the active screen, then to no clamp.
 func (c *Controller) screenUnion(ctx context.Context) image.Rectangle {
 	var union image.Rectangle
 

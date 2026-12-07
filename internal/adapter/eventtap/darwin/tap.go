@@ -37,8 +37,8 @@ type callbackEvent struct {
 	stamp darwin.KeyStamp
 }
 
-// unboundedQueue is an infinite-capacity event queue.
-// Producers never block. The consumer drains it through next().
+// unboundedQueue is an unbounded event queue. push never blocks. The consumer
+// drains it with next().
 type unboundedQueue struct {
 	mu    sync.Mutex
 	cond  *sync.Cond
@@ -102,8 +102,8 @@ type EventTap struct {
 	dispatchWg   sync.WaitGroup
 }
 
-// NewEventTap creates a new event tap for capturing global keyboard events.
-// Returns nil if the event tap cannot be created, typically due to missing Accessibility permissions.
+// NewEventTap creates a global keyboard event tap. Returns nil if it can't,
+// usually for lack of Accessibility permission.
 func NewEventTap(callback tap.Callback, logger *zap.Logger) *EventTap {
 	if logger == nil {
 		logger = zap.NewNop()
@@ -134,7 +134,7 @@ func NewEventTap(callback tap.Callback, logger *zap.Logger) *EventTap {
 	return eventTap
 }
 
-// Enable activates the event tap to start capturing keyboard events.
+// Enable starts capturing keys.
 func (et *EventTap) Enable() {
 	if et.handle != nil {
 		C.NeruEnableEventTap(et.handle)
@@ -144,8 +144,8 @@ func (et *EventTap) Enable() {
 	}
 }
 
-// SetHotkeys configures which hotkey combinations should be intercepted by the event tap.
-// Hotkeys that are not configured will pass through to the system normally.
+// SetHotkeys sets the hotkeys the tap intercepts. Everything else passes
+// through.
 func (et *EventTap) SetHotkeys(hotkeys []string) {
 	if et.handle == nil {
 		et.logger.Warn("Cannot set hotkeys on nil event tap")
@@ -173,8 +173,8 @@ func (et *EventTap) SetHotkeys(hotkeys []string) {
 	et.logger.Debug("Event tap hotkeys set", zap.Int("count", len(hotkeys)))
 }
 
-// SetModifierPassthrough configures whether unbound modifier shortcuts should
-// pass through to macOS and which shortcuts remain blacklisted.
+// SetModifierPassthrough sets whether unbound modifier shortcuts pass through
+// to macOS, and which stay blocked.
 func (et *EventTap) SetModifierPassthrough(enabled bool, blacklist []string) {
 	if et.handle == nil {
 		et.logger.Warn("Cannot set modifier passthrough on nil event tap")
@@ -216,8 +216,8 @@ func (et *EventTap) SetModifierPassthrough(enabled bool, blacklist []string) {
 	)
 }
 
-// SetInterceptedModifierKeys configures modifier shortcuts that the active mode
-// still wants Neru to consume.
+// SetInterceptedModifierKeys sets the modifier shortcuts the active mode still
+// consumes.
 func (et *EventTap) SetInterceptedModifierKeys(keys []string) {
 	if et.handle == nil {
 		et.logger.Warn("Cannot set intercepted modifier keys on nil event tap")
@@ -245,8 +245,8 @@ func (et *EventTap) SetInterceptedModifierKeys(keys []string) {
 	et.logger.Debug("Intercepted modifier keys set", zap.Int("count", len(keys)))
 }
 
-// SetPassthroughCallback registers a function to call when a modifier shortcut
-// passes through to macOS. Pass nil to clear the callback.
+// SetPassthroughCallback sets a func called when a modifier shortcut passes
+// through to macOS. nil clears it.
 func (et *EventTap) SetPassthroughCallback(callback tap.PassthroughCallback) {
 	if et.handle == nil {
 		et.logger.Warn("Cannot set passthrough callback on nil event tap")
@@ -269,9 +269,8 @@ func (et *EventTap) SetPassthroughCallback(callback tap.PassthroughCallback) {
 	}
 }
 
-// SetStickyModifierToggle enables or disables sticky modifier toggle detection.
-// When enabled, modifier key events (Shift, Cmd, Alt, Ctrl) are detected and
-// callback is invoked with "__modifier_<name>_down/up" strings.
+// SetStickyModifierToggle turns sticky modifier detection on or off. When on,
+// Shift, Cmd, Alt and Ctrl are sent to the callback as "__modifier_<name>_down/up".
 func (et *EventTap) SetStickyModifierToggle(enabled bool) {
 	if et.handle == nil {
 		et.logger.Warn("Cannot set sticky modifier toggle on nil event tap")
@@ -287,14 +286,14 @@ func (et *EventTap) SetStickyModifierToggle(enabled bool) {
 	C.NeruSetEventTapStickyModifierToggle(et.handle, cEnabled)
 }
 
-// SetKeyboardLayout configures the reference keyboard layout used by key translation.
-// Returns false when an explicit layout ID is provided but cannot be resolved.
+// SetKeyboardLayout sets the reference layout for key translation. Returns
+// false if a given layout ID can't be resolved.
 func (et *EventTap) SetKeyboardLayout(layoutID string) bool {
 	return darwin.SetReferenceKeyboardLayout(layoutID)
 }
 
-// PostModifierEvent simulates a physical modifier key press or release.
-// modifier must be one of "cmd", "shift", "alt", "ctrl".
+// PostModifierEvent posts a synthetic modifier press or release. modifier is
+// one of "cmd", "shift", "alt", "ctrl".
 func (et *EventTap) PostModifierEvent(modifier string, isDown bool) {
 	cModifier := C.CString(modifier)
 	defer C.free(unsafe.Pointer(cModifier))
@@ -307,7 +306,7 @@ func (et *EventTap) PostModifierEvent(modifier string, isDown bool) {
 	C.NeruPostEventTapModifierEvent(cModifier, cDown)
 }
 
-// Disable deactivates the event tap, stopping keyboard event capture.
+// Disable stops capturing keys.
 func (et *EventTap) Disable() {
 	if et.handle != nil {
 		C.NeruDisableEventTap(et.handle)
@@ -317,11 +316,9 @@ func (et *EventTap) Disable() {
 	}
 }
 
-// Destroy cleans up the event tap resources and releases system hooks.
-// It disables the tap before destroying it and clears the callbacks after.
+// Destroy disables and frees the tap, then clears the callbacks.
 func (et *EventTap) Destroy() {
-	// Clear global reference first so no new C callbacks enqueue keys while
-	// teardown is in progress.
+	// Clear the global first so C callbacks stop enqueuing during teardown.
 	globalEventTapMu.Lock()
 	if globalEventTap == et {
 		globalEventTap = nil
@@ -336,13 +333,11 @@ func (et *EventTap) Destroy() {
 		return
 	}
 
-	// Disable first to prevent any pending callbacks
 	et.Disable()
 
 	C.NeruDestroyEventTap(et.handle)
 	et.handle = nil
 
-	// Clear callbacks to prevent any lingering references
 	et.callbackMu.Lock()
 	defer et.callbackMu.Unlock()
 
@@ -352,8 +347,7 @@ func (et *EventTap) Destroy() {
 	et.logger.Debug("Event tap destroyed")
 }
 
-// handleKeyCallback processes key press events received from the C event tap.
-// It forwards the key information to the registered callback function if one exists.
+// handleKeyCallback passes a key from the C tap to the callback, if set.
 func (et *EventTap) handleKeyCallback(key string) {
 	et.callbackMu.RLock()
 	callback := et.callback
@@ -375,7 +369,7 @@ func (et *EventTap) startDispatcher() {
 		for {
 			select {
 			case <-et.stopDispatch:
-				// Drain any remaining events before exit
+				// Drain what's left before exiting.
 				for {
 					event, ok := et.queue.next()
 					if !ok {
@@ -447,14 +441,14 @@ func (et *EventTap) enqueuePassthrough(callback tap.PassthroughCallback) {
 }
 
 // globalEventTap routes events from the C bridge functions back to the Go
-// EventTap. globalEventTapMu guards it.
+// EventTap. Access it under globalEventTapMu.
 var (
 	globalEventTap   *EventTap
 	globalEventTapMu sync.RWMutex
 )
 
-// eventTapCallbackBridge is the C-to-Go callback bridge for event tap notifications.
-// It reads globalEventTap under its lock and queues the key for the dispatcher.
+// eventTapCallbackBridge receives keys from C and queues them for the
+// dispatcher.
 //
 //export eventTapCallbackBridge
 func eventTapCallbackBridge(key *C.char, _ unsafe.Pointer) {
@@ -468,11 +462,9 @@ func eventTapCallbackBridge(key *C.char, _ unsafe.Pointer) {
 	}
 }
 
-// eventTapPassthroughBridge is the C-to-Go callback bridge for passthrough
-// notifications. It is invoked on the event tap thread when a modifier shortcut
-// passes through to macOS. The callback snapshot is enqueued onto the
-// dispatcher so delivery stays ordered with key events without blocking the
-// CGEvent tap thread.
+// eventTapPassthroughBridge runs on the tap thread when a modifier shortcut
+// passes through to macOS. It queues the callback so it stays in order with
+// keys and doesn't block the tap thread.
 //
 //export eventTapPassthroughBridge
 func eventTapPassthroughBridge(_ unsafe.Pointer) {

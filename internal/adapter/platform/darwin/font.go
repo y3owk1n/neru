@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	// defaultDarwinSans is the macOS baseline sans-serif family used for
-	// empty input and for generic "Sans" / "Sans Serif" aliases.
+	// defaultDarwinSans is the macOS sans family, used for empty input and the
+	// "Sans" and "Sans Serif" aliases.
 	defaultDarwinSans = "Helvetica Neue"
 	// defaultDarwinMono is the macOS baseline monospace family.
 	defaultDarwinMono = "Menlo"
@@ -25,19 +25,14 @@ var darwinFamilies = fontgeneric.Families{
 	Mono:  defaultDarwinMono,
 }
 
-// NewFontResolver returns a macOS-backed ports.FontResolver. The Go-side
-// resolver maps generic aliases (platform/fontgeneric) to known macOS
-// families. A family somebody named is passed on as written, trimmed, so the
-// existing C/Objective-C layer (which already does PostScript and family
-// lookups via NSFontManager) can verify and weight-resolve it.
+// NewFontResolver returns a macOS ports.FontResolver. Generic aliases map to
+// macOS families (platform/fontgeneric). Named families pass through trimmed,
+// and the Objective-C layer resolves them via NSFontManager.
 func NewFontResolver() ports.FontResolver {
 	return &nsFontResolver{cache: fontcache.New(darwinFamilies.Resolve)}
 }
 
-// nsFontResolver implements ports.FontResolver for macOS. Generic
-// aliases are translated to concrete macOS families, and everything else
-// is passed through trimmed to the C layer, which already performs the
-// full NSFont + NSFontManager resolution chain.
+// nsFontResolver implements ports.FontResolver for macOS.
 type nsFontResolver struct {
 	cache *fontcache.Resolver
 }

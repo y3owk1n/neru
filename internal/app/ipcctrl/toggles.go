@@ -7,13 +7,8 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/ipc"
 )
 
-// toggleStateFlag names the state a toggle command should converge on.
-//
-// The toggle commands flip a boolean, which suits a key binding. The user sees
-// the result and presses again if it is wrong. It suits a script badly, since a
-// driver that cannot read the state can only guess, and a double press leaves
-// the daemon somewhere it does not expect. --state asks for a state instead,
-// under the same names "neru status --json" reports.
+// toggleStateFlag sets a toggle to a given state, so scripts don't have to
+// guess the current one. Values match "neru status --json".
 const toggleStateFlag = "--state"
 
 // The values toggleStateFlag accepts.
@@ -23,16 +18,9 @@ const (
 	toggleStateToggle = "toggle"
 )
 
-// parseToggleState reads the optional --state flag from a toggle command.
-//
-// A nil state means "flip it": what a toggle command does with no flag, and
-// what --state toggle asks for explicitly. The explicit spelling exists so a
-// macro can pass the value straight through, as in
-// "toggle-scroll-invert --state $1", without the caller having to
-// special-case flipping.
-//
-// Both --state=on and --state on are accepted, matching how action flags are
-// written.
+// parseToggleState reads the optional --state flag (--state=on or --state on).
+// Nil means flip, with no flag or with --state toggle. The explicit form lets a
+// macro pass "toggle-scroll-invert --state $1" through.
 func parseToggleState(command string, args []string) (*bool, *ipc.Response) {
 	var desired *bool
 
@@ -48,9 +36,7 @@ func parseToggleState(command string, args []string) (*bool, *ipc.Response) {
 		}
 
 		if !hasInlineValue {
-			// A following argument is the value only when it is not itself a
-			// flag, so "--state --state=on" reports a missing value rather
-			// than swallowing the next flag as one.
+			// The next argument is the value only if it isn't a flag.
 			if idx+1 >= len(args) || strings.HasPrefix(args[idx+1], "--") {
 				return nil, toggleStateValueResponse(command)
 			}
@@ -70,8 +56,8 @@ func parseToggleState(command string, args []string) (*bool, *ipc.Response) {
 	return desired, nil
 }
 
-// parseToggleStateValue resolves one --state value. A nil state with ok true is
-// "toggle", a valid request to flip, not a parse failure.
+// parseToggleStateValue resolves one --state value. Nil with ok true means
+// "toggle".
 func parseToggleStateValue(value string) (*bool, bool) {
 	switch value {
 	case toggleStateOn:
@@ -89,12 +75,8 @@ func parseToggleStateValue(value string) (*bool, bool) {
 	}
 }
 
-// applyToggleState resolves what a toggle command should end up at: the
-// requested state, or the opposite of the current one when none was requested.
-//
-// toggle is passed separately rather than derived from current because the
-// state types toggle atomically, and a check-then-act here would reintroduce
-// the race those methods exist to avoid.
+// applyToggleState sets the requested state, or flips when none was given.
+// toggle is its own callback since the state types flip atomically.
 func applyToggleState(desired *bool, toggle func() bool, set func(bool)) bool {
 	if desired == nil {
 		return toggle()
@@ -105,9 +87,8 @@ func applyToggleState(desired *bool, toggle func() bool, set func(bool)) bool {
 	return *desired
 }
 
-// applyToggleStateWithResult is applyToggleState for state that may not exist
-// to change. Both callbacks report whether they found anything to act on, and
-// a false is passed straight through to the caller.
+// applyToggleStateWithResult is applyToggleState for state that may not
+// exist. The callbacks' found flag passes through.
 func applyToggleStateWithResult(
 	desired *bool,
 	toggle func() (bool, bool),

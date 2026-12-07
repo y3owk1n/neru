@@ -16,33 +16,30 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// UUID is the extension's identity in GNOME Shell, the directory it lives in
-// and the argument gnome-extensions takes.
+// UUID is the extension's GNOME Shell id, also its directory name and the
+// gnome-extensions argument.
 const UUID = "neru@y3owk1n.github.io"
 
 const (
 	extensionDirMode  = 0o755
 	extensionFileMode = 0o644
 	enableTimeout     = 3 * time.Second
-	// The shell enables at login whatever this setting lists, whether or not
-	// it has seen the extension yet, which gnome-extensions enable refuses to
-	// do for an extension the running shell has not loaded.
+	// The shell enables whatever this setting lists at login, even unseen
+	// extensions. gnome-extensions enable refuses one the shell hasn't loaded.
 	settingsCommand = "gsettings"
 	settingsSchema  = "org.gnome.shell"
 	settingsKey     = "enabled-extensions"
 )
 
-// extensionFiles is the extension as shipped. The files under extension/ are
-// written verbatim into the user's extensions directory.
+// extensionFiles are written verbatim into the user's extensions directory.
 //
 //go:embed extension/extension.js extension/metadata.json
 var extensionFiles embed.FS
 
 var extensionFileNames = []string{"extension.js", "metadata.json"}
 
-// extensionDir is where the shell looks for a user-installed extension with
-// this UUID: $XDG_DATA_HOME/gnome-shell/extensions/<uuid>, with the XDG
-// default of ~/.local/share when the variable is unset.
+// extensionDir returns $XDG_DATA_HOME/gnome-shell/extensions/<uuid>, with
+// XDG_DATA_HOME defaulting to ~/.local/share.
 func extensionDir() string {
 	dataHome := os.Getenv("XDG_DATA_HOME")
 	if dataHome == "" {
@@ -57,9 +54,8 @@ func extensionDir() string {
 	return filepath.Join(dataHome, "gnome-shell", "extensions", UUID)
 }
 
-// Install writes the extension into dir, replacing files whose contents
-// differ, and reports whether anything was written. An up-to-date install
-// writes nothing, so a daemon restart touches nothing on disk.
+// Install writes the extension into dir, replacing files that differ, and
+// reports whether anything was written. An up-to-date install writes nothing.
 func Install(dir string) (bool, error) {
 	err := os.MkdirAll(dir, extensionDirMode)
 	if err != nil {
@@ -93,11 +89,9 @@ func Install(dir string) (bool, error) {
 }
 
 // installIfShellIsUp installs the extension once per process when GNOME Shell
-// is on the bus and the extension is not, and lists it as enabled so the next
-// login loads it. It runs only after the extension was found absent, so it
-// never touches a serving install. It returns a sentence naming the next step
-// for the recorded reason. A session with no shell on the bus is left alone,
-// so nothing writes a directory nobody will read.
+// is on the bus and the extension isn't, and enables it for the next login.
+// It returns a sentence naming the user's next step. Without a shell on the
+// bus it does nothing.
 func (b *Bridge) installIfShellIsUp(conn *dbus.Conn) string {
 	b.startMu.Lock()
 	dir, done := b.dataDir, b.installed
@@ -113,9 +107,8 @@ func (b *Bridge) installIfShellIsUp(conn *dbus.Conn) string {
 		return ""
 	}
 
-	// Only a first install is enabled here. A copy that is already on disk
-	// and not on the bus is one the user disabled, or one the next login
-	// has not loaded yet, and neither is Neru's to switch back on.
+	// Only enable a first install. A copy already on disk but not on the bus
+	// was disabled by the user or awaits login, so leave it.
 	fresh := !Installed(dir)
 
 	changed, err := Install(dir)
@@ -129,29 +122,28 @@ func (b *Bridge) installIfShellIsUp(conn *dbus.Conn) string {
 			verb = "it has been updated in "
 		}
 
-		return verb + dir + "; if it is enabled, log out and back in to load it, " +
+		return verb + dir + ", and if it is enabled, log out and back in to load it, " +
 			"otherwise run `gnome-extensions enable " + UUID + "`"
 	}
 
 	if !enable() {
-		return "it has been installed into " + dir + "; log out and back in, then run " +
+		return "it has been installed into " + dir + ", so log out and back in, then run " +
 			"`gnome-extensions enable " + UUID + "` to load it"
 	}
 
-	return "it has been installed into " + dir + " and enabled; log out and back in to load it"
+	return "it has been installed into " + dir + " and enabled, so log out and back in to load it"
 }
 
-// Installed reports whether an extension is on disk at dir, whatever its
-// version, by checking for the file the shell requires to list it.
+// Installed reports whether any version of the extension is in dir, by
+// checking for metadata.json.
 func Installed(dir string) bool {
 	_, err := os.Stat(filepath.Join(dir, "metadata.json"))
 
 	return err == nil
 }
 
-// enable lists the extension in the shell's enabled-extensions setting so the
-// next login loads it, and reports whether it is listed afterwards. It is best
-// effort, since the user is told to log out and back in either way.
+// enable adds the extension to enabled-extensions and reports whether it's
+// listed afterwards. Best effort.
 func enable() bool {
 	ctx, cancel := context.WithTimeout(context.Background(), enableTimeout)
 	defer cancel()
@@ -174,9 +166,8 @@ func enable() bool {
 		nil
 }
 
-// parseStringArray reads the GVariant text gsettings prints for an array of
-// strings: ['a', 'b'], or @as [] when empty. Quotes inside a UUID do not
-// occur, so a quote is always a boundary.
+// parseStringArray parses gsettings output for a string array, such as
+// ['a', 'b'] or @as []. UUIDs never contain quotes.
 func parseStringArray(text string) []string {
 	text = strings.TrimSpace(text)
 	text = strings.TrimPrefix(text, "@as")

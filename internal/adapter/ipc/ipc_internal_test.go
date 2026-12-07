@@ -11,8 +11,6 @@ import (
 	"time"
 )
 
-// Running out of budget has to be distinguishable from a stream that simply
-// ended, or an oversized command would be reported as malformed JSON.
 func TestBoundedReader_Read(t *testing.T) {
 	t.Parallel()
 
@@ -33,8 +31,8 @@ func TestBoundedReader_Read(t *testing.T) {
 			wantErr:   nil,
 		},
 		{
-			// A decoder stops as soon as it has a whole JSON value, so it never
-			// asks for the byte past the budget. io.ReadAll always does.
+			// A decoder stops once it has a whole JSON value and doesn't ask
+			// for the byte past the budget. io.ReadAll does.
 			name:      "spends the budget exactly",
 			input:     payload,
 			remaining: 5,
@@ -71,11 +69,7 @@ func TestBoundedReader_Read(t *testing.T) {
 	}
 }
 
-// A handler is free to outlive the deadline set when the connection was
-// accepted, since an action sequence can sleep or wait for the user to finish
-// a mode. The reply must still be attempted, or a command that succeeded would
-// be reported to its caller as a timeout.
-func TestWriteResponse_SendsAfterTheAcceptDeadlineHasPassed(t *testing.T) {
+func TestWriteResponse_AfterAcceptDeadline(t *testing.T) {
 	t.Parallel()
 
 	server, client := net.Pipe()
@@ -85,7 +79,7 @@ func TestWriteResponse_SendsAfterTheAcceptDeadlineHasPassed(t *testing.T) {
 		_ = client.Close()
 	})
 
-	// Stand in for a handler that ran past the connection's original deadline.
+	// Act like a handler that ran past the connection's original deadline.
 	setDeadlineErr := server.SetDeadline(time.Now().Add(-time.Second))
 	if setDeadlineErr != nil {
 		t.Fatalf("SetDeadline: %v", setDeadlineErr)
@@ -129,9 +123,7 @@ func TestWriteResponse_SendsAfterTheAcceptDeadlineHasPassed(t *testing.T) {
 	}
 }
 
-// The write side still has a bound of its own. A client that stops reading
-// must not pin the connection goroutine indefinitely.
-func TestWriteResponse_TimesOutWhenTheClientStopsReading(t *testing.T) {
+func TestWriteResponse_StalledClient(t *testing.T) {
 	t.Parallel()
 
 	server, client := net.Pipe()
@@ -141,8 +133,8 @@ func TestWriteResponse_TimesOutWhenTheClientStopsReading(t *testing.T) {
 		_ = client.Close()
 	})
 
-	// net.Pipe is unbuffered and nothing reads the client end, so the write
-	// blocks until the deadline writeResponse sets expires.
+	// net.Pipe is unbuffered and nothing reads the client end. The write
+	// blocks until the deadline set by writeResponse expires.
 	done := make(chan error, 1)
 
 	go func() {
@@ -178,9 +170,7 @@ func (c failingCloseConn) Close() error {
 	return errCloseFailed
 }
 
-// A failed close must reach the caller. It must not replace the error that
-// already failed the exchange.
-func TestClient_SendWithTimeout_ReportsACloseError(t *testing.T) {
+func TestClient_SendCloseError(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {

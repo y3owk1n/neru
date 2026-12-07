@@ -12,10 +12,8 @@ import (
 	"github.com/y3owk1n/neru/internal/ipcendpoint"
 )
 
-// shortTempDir is t.TempDir with a name short enough to bind a socket in.
-// A Unix socket path is capped near 104 bytes on darwin, and t.TempDir builds
-// its directory out of the test's own name, which these tests spend on saying
-// what they check.
+// shortTempDir returns a temp directory short enough to bind a socket in
+// (darwin limits socket paths to about 104 bytes).
 func shortTempDir(t *testing.T) string {
 	t.Helper()
 
@@ -74,8 +72,7 @@ func connectedUnixPair(t *testing.T) (net.Conn, net.Conn) {
 	return result.conn, dialed
 }
 
-// The kernel is asked who connected, and this user's own CLI is let through.
-func TestAuthorizePeer_AcceptsThisUsersOwnProcess(t *testing.T) {
+func TestAuthorizePeer_SameUser(t *testing.T) {
 	t.Parallel()
 
 	accepted, _ := connectedUnixPair(t)
@@ -86,9 +83,8 @@ func TestAuthorizePeer_AcceptsThisUsersOwnProcess(t *testing.T) {
 	}
 }
 
-// peerUID must report the identity the kernel recorded, not a zero it never
-// read. A silent zero would read as root and pass the check.
-func TestPeerUID_ReportsTheConnectingProcessesOwner(t *testing.T) {
+// A UID left at zero would look like root and pass.
+func TestPeerUID(t *testing.T) {
 	t.Parallel()
 
 	accepted, _ := connectedUnixPair(t)
@@ -108,9 +104,7 @@ func TestPeerUID_ReportsTheConnectingProcessesOwner(t *testing.T) {
 	}
 }
 
-// Anything that is not a Unix socket carries no credentials to check, so it is
-// refused rather than waved through on the strength of the endpoint's mode.
-func TestAuthorizePeer_RefusesAConnectionWithNoCredentialsToRead(t *testing.T) {
+func TestAuthorizePeer_NoCredentials(t *testing.T) {
 	t.Parallel()
 
 	server, client := net.Pipe()

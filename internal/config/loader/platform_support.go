@@ -10,27 +10,14 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/parity"
 )
 
-// listedInertWords is how many inert words a single warning names before it
-// stops listing and counts. The warning exists to tell a person that something
-// they wrote does nothing. A wall of forty paths in a `neru config validate`
-// run does that worse than a sentence and a pointer to the command that lists
-// them all.
+// listedInertWords is how many inert words a warning names before it just
+// counts the rest. `neru doctor` lists them all.
 const listedInertWords = 10
 
-// warnInertWords records one warning for everything a configuration writes that
-// does nothing on this platform, and hands the findings back for the result to
-// carry.
-//
-// One warning rather than one per word, because it is one thing to learn. An
-// option that is inert here is not a mistake in the file. It is a promise this
-// platform does not keep, and the file is very often the same one the person
-// uses on macOS. That is also why it is a warning at all and never a refusal.
-// Refusing would cost the user every other line in the file (ADR 0002), and
-// would trade a silent lie for a portability break
-// (docs/adr/0013-parity-is-measured-in-words-not-subsystems.md).
-//
-// The platform is passed in rather than read here, so the sentence a Linux user
-// is shown can be read on the machine this is developed on.
+// warnInertWords adds one warning that lists the written settings that do
+// nothing on platform, and returns those settings. It doesn't refuse because the
+// file is often shared with macOS (ADR 0002, ADR 0013). platform is a parameter
+// for tests that render other platforms' warnings.
 func warnInertWords(
 	warnings *config.Warnings,
 	written config.Written,
@@ -43,7 +30,7 @@ func warnInertWords(
 
 	warnings.Addf(
 		"%d %s in this configuration %s nothing on %s and %s ignored: %s. "+
-			"They load and the daemon runs; `neru doctor` lists them with why",
+			"They load and the daemon runs. `neru doctor` lists each one and why",
 		len(inert),
 		plural(len(inert), "setting", "settings"),
 		plural(len(inert), "does", "do"),
@@ -55,15 +42,9 @@ func warnInertWords(
 	return inert
 }
 
-// warnBackendInert records one warning for everything a configuration writes
-// that the display backend this process runs under cannot honor, and hands the
-// findings back for the result to carry beside the platform-inert ones.
-//
-// One warning for the set, in the voice of warnInertWords, with the reason in
-// the sentence. The platform warning can defer its reasons to `neru doctor`
-// because there is one per word, while every word here shares the one note,
-// and a person on X11 reading "passthrough does nothing here" wants to know why
-// before they go and read anything else.
+// warnBackendInert adds one warning that lists the written settings the
+// current display backend can't honor, and returns those settings. The warning
+// quotes the first setting's note for all of them.
 func warnBackendInert(warnings *config.Warnings, inert parity.Declaration) parity.Declaration {
 	if len(inert) == 0 {
 		return nil
@@ -83,8 +64,8 @@ func warnBackendInert(warnings *config.Warnings, inert parity.Declaration) parit
 	return inert
 }
 
-// listInert names the findings, stopping at listedInertWords and counting the
-// rest.
+// listInert joins the names of the findings. Past listedInertWords it gives a
+// count of the rest.
 func listInert(inert parity.Declaration) string {
 	names := inert.Names()
 	if len(names) <= listedInertWords {
@@ -98,8 +79,7 @@ func listInert(inert parity.Declaration) string {
 	)
 }
 
-// plural picks the wording for a count, so the one-finding case does not read
-// as though the check itself is broken.
+// plural picks the singular or plural word for count.
 func plural(count int, one, many string) string {
 	if count == 1 {
 		return one
@@ -108,14 +88,9 @@ func plural(count int, one, many string) string {
 	return many
 }
 
-// writtenConfiguration reads what the user's files actually say: the TOML paths
-// they carry and the steps their bindings, macros and hooks are written with.
-//
-// It reads the decoded files rather than the loaded configuration because only
-// the files answer "did somebody write this?". The loaded configuration is
-// every layer merged, where a default nobody chose is indistinguishable from a
-// line somebody typed, and a warning about a default is a warning nobody can
-// act on.
+// writtenConfiguration collects the TOML paths and step strings in the user's
+// config and override files. It reads the files, since the merged config can't
+// tell a default from a typed line.
 func writtenConfiguration(raw map[string]any, overridePath string) config.Written {
 	written := config.Written{Options: make(map[string]string)}
 
@@ -124,9 +99,7 @@ func writtenConfiguration(raw map[string]any, overridePath string) config.Writte
 	if overridePath != "" {
 		var overrideRaw map[string]any
 
-		// A parse failure here is not this reading's to report. The override
-		// file is decoded again by the layer that applies it, which refuses the
-		// load with the message.
+		// Ignore parse errors. applyOverrideFile reports them.
 		_, decodeErr := toml.DecodeFile(overridePath, &overrideRaw)
 		if decodeErr == nil {
 			collectWritten(overrideRaw, "", &written)
@@ -136,15 +109,9 @@ func writtenConfiguration(raw map[string]any, overridePath string) config.Writte
 	return written
 }
 
-// collectWritten walks a decoded TOML tree, recording the path of every key and
-// the text of every string in it.
-//
-// It records every string, rather than the ones under a table this knows the
-// name of. The action strings live in the global hotkey table, in five per-mode tables, in
-// the per-app overrides of both, in the macro bodies and in the two Mission
-// Control hooks, and a list of those places here would be a second copy of the
-// binding walk to drift from the first. A string that is not a step names no
-// action and enters no mode, so it contributes nothing.
+// collectWritten walks a decoded TOML tree and records each key path and each
+// string. Taking all strings avoids copying the binding walk's list of tables.
+// Strings that aren't steps match nothing.
 func collectWritten(node map[string]any, prefix string, into *config.Written) {
 	for key, value := range node {
 		path := key

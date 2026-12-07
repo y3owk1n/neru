@@ -24,26 +24,21 @@ const (
 	pollFallbackInterval = 5 * time.Second
 	minSignalBodyLength  = 3
 
-	// themeBusDialTimeout caps the uncancellable session-bus dial, which runs on
-	// the goroutine starting the daemon, so a bus that stops answering cannot
-	// hold startup. Giving up is cheap, because polling picks the theme up a few
-	// seconds later.
+	// themeBusDialTimeout caps the session bus dial so a hung bus can't stall
+	// startup. Polling takes over on timeout.
 	themeBusDialTimeout = 2 * time.Second
 )
 
-// setupThemeObserver subscribes to xdg-desktop-portal SettingChanged
-// D-Bus signals and refreshes theme-aware styles when the color scheme
-// changes. A bus that fails or outlasts the dial budget
-// (linux.ConnectSessionBus) falls back to polling.
+// setupThemeObserver listens for xdg-desktop-portal SettingChanged and
+// refreshes theme-aware styles when the color scheme changes. Falls back to
+// polling if the bus fails or times out.
 //
-// Teardown state lives in the stop closure, never in package state, which a
-// second App instance (tests) would share.
+// Teardown state lives on the App so test instances don't share it.
 func (a *App) setupThemeObserver() {
 	stopChan := make(chan struct{})
 	waitGroup := &sync.WaitGroup{}
 
-	// Assigned once the D-Bus signal path is established. The stop closure
-	// reads it at call time, so the early polling fallbacks leave it nil.
+	// Set once the signal path is up. Stays nil when polling.
 	var dbusClose func() error
 
 	a.observerMu.Lock()
@@ -133,8 +128,8 @@ func (a *App) setupThemeObserver() {
 	})
 }
 
-// pollThemeChanges calls HandleThemeChange when IsDarkMode changes, the
-// fallback when the D-Bus portal signal path is unavailable.
+// pollThemeChanges calls HandleThemeChange when IsDarkMode flips. Used when
+// the portal signal is unavailable.
 func (a *App) pollThemeChanges(stopChan <-chan struct{}, lastIsDark bool) {
 	ticker := time.NewTicker(pollFallbackInterval)
 	defer ticker.Stop()

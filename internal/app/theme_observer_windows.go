@@ -10,11 +10,8 @@ import (
 
 const themePollInterval = 2 * time.Second
 
-// setupThemeObserver starts polling the Windows registry for theme changes.
-// Windows does not fire a notification when AppsUseLightTheme changes, so we
-// poll the registry every themePollInterval and fire HandleThemeChange when
-// the dark/light state flips. The goroutine exits when the app context is
-// canceled, so no separate stop mechanism is needed.
+// setupThemeObserver polls AppsUseLightTheme, since Windows sends no change
+// notification. Stops with the app context.
 func (a *App) setupThemeObserver() {
 	wasDark := windows.AppsUseDarkTheme()
 
@@ -38,6 +35,5 @@ func (a *App) setupThemeObserver() {
 	}()
 }
 
-// No teardown closure is registered on Windows. The poll goroutine is stopped
-// by app context cancellation (a.cancel runs before stopThemeObserver in
-// Cleanup, so <-a.ctx.Done() fires first).
+// No teardown closure on Windows. Cleanup cancels a.ctx before
+// stopThemeObserver.

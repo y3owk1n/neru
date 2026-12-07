@@ -202,7 +202,7 @@ func TestScrollService_Scroll(t *testing.T) {
 			stepOverride: 5,
 			setupMocks: func(_ *mocks.MockAccessibilityPort, mouse *mocks.MockMousePort) {
 				mouse.ScrollFunc = func(_ context.Context, _, deltaY int, _ action.Modifiers) error {
-					// Should use stepOverride (5), not config.ScrollStepHalf (30)
+					// stepOverride (5) wins over config.ScrollStepHalf (30)
 					if deltaY != -5 {
 						t.Errorf("Expected deltaY -5 for step override, got %d", deltaY)
 					}
@@ -219,7 +219,7 @@ func TestScrollService_Scroll(t *testing.T) {
 			stepOverride: 8,
 			setupMocks: func(_ *mocks.MockAccessibilityPort, mouse *mocks.MockMousePort) {
 				mouse.ScrollFunc = func(_ context.Context, _, deltaY int, _ action.Modifiers) error {
-					// Should use stepOverride (8), not config.ScrollStepFull (50)
+					// stepOverride (8) wins over config.ScrollStepFull (50)
 					if deltaY != 8 {
 						t.Errorf("Expected deltaY 8 for step override, got %d", deltaY)
 					}
@@ -411,8 +411,7 @@ func TestScrollService_UpdateConfig(t *testing.T) {
 		t.Fatal("Scroll() produced a zero delta; the test cannot detect a config change")
 	}
 
-	// UpdateConfig must change what a subsequent scroll actually emits. That is
-	// the point of the call, and what this test previously never checked.
+	// UpdateConfig must change what the next scroll emits.
 	service.UpdateConfig(config.ScrollConfig{ScrollStep: 100, ScrollStepFull: 2000})
 
 	err = service.Scroll(ctx, services.ScrollDirectionDown, services.ScrollAmountChar, 0, 0)
@@ -430,8 +429,7 @@ func TestScrollService_UpdateConfig(t *testing.T) {
 }
 
 // settlingSystemPort is a MockSystemPort that also implements
-// ports.CursorSettler, recording settle calls so tests can pin ordering
-// against the scroll itself.
+// ports.CursorSettler. It counts SettleCursor calls.
 type settlingSystemPort struct {
 	mocks.MockSystemPort
 
@@ -445,12 +443,7 @@ func (s *settlingSystemPort) SettleCursor(_ context.Context) error {
 	return s.settleErr
 }
 
-// TestScrollService_Scroll_SettlesCursorBeforeScroll pins the interleaving fix
-// for scrolls fired during an animated relative cursor move. The in-flight
-// animation must be settled before the scroll is dispatched, so the scroll
-// anchors to the window the user aimed for rather than one the cursor was
-// gliding over mid-animation.
-func TestScrollService_Scroll_SettlesCursorBeforeScroll(t *testing.T) {
+func TestScrollService_ScrollSettlesCursor(t *testing.T) {
 	system := &settlingSystemPort{}
 
 	settledAtScrollTime := -1
@@ -489,10 +482,7 @@ func TestScrollService_Scroll_SettlesCursorBeforeScroll(t *testing.T) {
 	}
 }
 
-// TestScrollService_Scroll_SettleErrorDoesNotBlockScroll pins that a failing
-// settle degrades to the pre-settle behavior, where the scroll still runs, rather
-// than turning a cosmetic animation problem into a lost user action.
-func TestScrollService_Scroll_SettleErrorDoesNotBlockScroll(t *testing.T) {
+func TestScrollService_ScrollSettleError(t *testing.T) {
 	system := &settlingSystemPort{
 		settleErr: derrors.New(derrors.CodeActionFailed, "settle failed"),
 	}
@@ -530,9 +520,6 @@ func TestScrollService_Scroll_SettleErrorDoesNotBlockScroll(t *testing.T) {
 	}
 }
 
-// TestScrollService_Health pins that scroll reports only the dependency it has.
-// Scrolling never draws, so the service holds no overlay port and must not
-// claim to have checked one.
 func TestScrollService_Health(t *testing.T) {
 	accessibilityDown := derrors.New(derrors.CodeNotSupported, "accessibility unavailable")
 
@@ -585,11 +572,8 @@ func TestScrollService_Health(t *testing.T) {
 	}
 }
 
-// TestScrollService_Scroll_KeepsNotSupportedCode pins that a backend's refusal
-// survives the service. derrors matches only the outermost code, so wrapping a
-// CodeNotSupported as CodeActionFailed here would turn "this session cannot
-// hold that modifier" into a generic failure by the time it reaches the reply.
-func TestScrollService_Scroll_KeepsNotSupportedCode(t *testing.T) {
+// derrors matches only the outermost code.
+func TestScrollService_ScrollNotSupported(t *testing.T) {
 	refusal := derrors.New(derrors.CodeNotSupported, "no backend to press a modifier through")
 
 	mockMouse := &mocks.MockMousePort{

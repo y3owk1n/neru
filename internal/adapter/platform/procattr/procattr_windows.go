@@ -9,20 +9,12 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// HideConsole keeps Windows from giving the child a console window.
+// HideConsole sets CREATE_NO_WINDOW so a console child gets no console window
+// or console handle. Standard handles and pipes still work. GUI programs
+// ignore the flag.
 //
-// CREATE_NO_WINDOW runs a console program without a console window, and without
-// a console handle either. Windows words it as "the console handle for the
-// application is not set". The child's standard handles are still whatever the
-// caller wired up, so a caller reading its output through a pipe sees no
-// difference. A program that talks to the console itself, rather than to its
-// standard handles, finds none. Windows ignores the flag for a program that is
-// not a console application.
-//
-// HideConsole leaves SysProcAttr.HideWindow alone on purpose. That field sets
-// wShowWindow to SW_HIDE, which reaches a GUI program the child goes on to
-// launch and hides its window. An exec step that opens an application needs
-// that window.
+// HideWindow stays unset. Its SW_HIDE would reach a GUI app the child
+// launches and hide it.
 func HideConsole(command *exec.Cmd) {
 	if command.SysProcAttr == nil {
 		command.SysProcAttr = &syscall.SysProcAttr{}

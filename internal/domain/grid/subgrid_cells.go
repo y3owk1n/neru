@@ -6,44 +6,21 @@ import (
 	"github.com/y3owk1n/neru/internal/domain"
 )
 
-// roundingFactor is what a positive quotient is offset by before it is
-// truncated, which rounds it to the nearest whole pixel. It is written once
-// here because a break rounded one way and drawn the other is the whole
-// problem SubgridCells exists to remove.
+// roundingFactor rounds a positive quotient to the nearest pixel before
+// truncation.
 const roundingFactor = 0.5
 
-// SubgridCells is the set of rectangles a subgrid divides one cell into, in the
-// order its keys name them: left to right, then top to bottom, so that the
-// cell at index i is the cell SubgridKeys names at index i.
+// SubgridCells divides one cell into its subgrid rectangles, left to right
+// then top to bottom. Index i is the cell for the SubgridKeys key at index i.
+// The manager and the overlays both use it, so a cell is clicked where it's
+// drawn.
 //
-// It exists because those rectangles decide two different things and have to
-// decide them the same way. The manager computes them to answer where the
-// cursor goes when a subgrid key is pressed, and every overlay backend computed
-// them again to answer where the cell is drawn. Four copies agreed by
-// coincidence, and a copy that drifted would draw a cell in one place and click
-// in another, which is the one failure a person cannot see coming and no test
-// was watching for.
+// Breaks are rounded to the pixel, and uneven columns differ by at most one
+// pixel. The last break is the cell's far edge, so no strip is left over.
+// dims is one value so rows and cols can't be swapped (#1294). See
+// recursivegrid.ComputeGridCells for how the two divisions differ.
 //
-// The breaks are rounded rather than truncated so that the columns of a cell
-// that does not divide evenly differ by at most a pixel instead of collecting
-// the whole remainder in the last one, and the last break is the cell's own far
-// edge rather than the rounded value, so the subgrid covers the cell exactly:
-// no seam a click can fall into and no cell drawn a pixel past its parent.
-//
-// The dimensions are a parameter rather than the shipped 3x3
-// (domain.SubgridDimensions) because the manager already carries its own, and a
-// function that baked the constant in would leave it computing its answer
-// somewhere else the moment that stopped being true. They arrive together as a
-// domain.GridDimensions rather than as a row count and a column count because
-// recursivegrid.ComputeGridCells divides a rectangle too, and the two used to
-// take their counts in opposite orders, and a transposed call was invisible
-// while every grid was square (#1294).
-//
-// This division is deliberately not recursivegrid.ComputeGridCells, whose doc
-// comment says how the two differ and why merging them is not on the table.
-//
-// A subgrid with no rows or no columns has no cells, which is what a caller
-// that has not been configured yet gets instead of a panic.
+// Zero rows or cols gives no cells.
 func SubgridCells(bounds image.Rectangle, dims domain.GridDimensions) []image.Rectangle {
 	rows, cols := dims.Rows, dims.Cols
 	if rows < 1 || cols < 1 {

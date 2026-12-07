@@ -1,9 +1,8 @@
-// Package frame holds the pixel plumbing the pure-Go detectors and the capture
-// backends share: splitting a frame's rows across cores and box-filtering a
-// high-density frame down to logical pixels.
+// Package frame holds pixel helpers shared by the detectors and capture
+// backends: splitting rows across cores and box-filtering a HiDPI frame down
+// to logical pixels.
 //
-// A frame is screen content. Nothing here logs, copies past the call, or
-// retains the pixels.
+// A frame is screen content. Nothing here logs or keeps the pixels.
 package frame
 
 import (
@@ -14,8 +13,8 @@ import (
 
 const bytesPerPixel = 4
 
-// Rows runs work over [0, height) split into one band of rows per core, and
-// returns once every band is done.
+// Rows runs work over [0, height) in one band of rows per core and waits for
+// all bands.
 func Rows(height int, work func(y0, y1 int)) {
 	workers := max(min(runtime.GOMAXPROCS(0), height), 1)
 	band := (height + workers - 1) / workers
@@ -29,19 +28,18 @@ func Rows(height int, work func(y0, y1 int)) {
 	bands.Wait()
 }
 
-// Order names where red sits in a packed four-byte pixel. Green is always
-// second and the fourth byte is ignored.
+// Order says where red sits in a packed four-byte pixel. Green is always
+// second. The fourth byte is ignored.
 type Order int
 
-// The two packed layouts screen captures arrive in.
+// Packed layouts screen captures arrive in.
 const (
 	RGBA Order = iota
 	BGRA
 )
 
 // Downsample averages each factor x factor block of img into one opaque
-// pixel. Blocks that run past the frame's edge average what they hold. A
-// factor below two returns img itself.
+// pixel. Edge blocks average what they hold. A factor below two returns img.
 func Downsample(img *image.RGBA, factor int) *image.RGBA {
 	if factor < 2 { //nolint:mnd // one is no downsampling at all
 		return img
@@ -50,10 +48,9 @@ func Downsample(img *image.RGBA, factor int) *image.RGBA {
 	return Resample(img.Pix, img.Stride, img.Rect.Dx(), img.Rect.Dy(), RGBA, factor)
 }
 
-// Resample reads width x height packed pixels in order from pix, rows stride
-// bytes apart, and returns them as an opaque RGBA frame with each factor x
-// factor block averaged into one pixel, in a single pass across cores. A
-// factor of one is a plain copy. pix must hold every row it is told to.
+// Resample converts width x height packed pixels from pix (rows stride bytes
+// apart) to an opaque RGBA frame, averaging each factor x factor block. A
+// factor of one is a plain copy. pix must hold every row.
 //
 //nolint:varnamelen // pixel kernel: coordinates read as the algorithm writes them
 func Resample(pix []byte, stride, width, height int, order Order, factor int) *image.RGBA {

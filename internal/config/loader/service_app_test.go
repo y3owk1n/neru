@@ -14,8 +14,8 @@ import (
 	"github.com/y3owk1n/neru/internal/config/loader"
 )
 
-// blockingAlertProvider stands in for the macOS alert, which is a modal dialog
-// that returns only once the user dismisses it.
+// blockingAlertProvider fakes the macOS modal alert, which returns only once
+// dismissed.
 type blockingAlertProvider struct {
 	shown    chan struct{}
 	release  chan struct{}
@@ -54,11 +54,8 @@ func (p *blockingAlertProvider) dismiss() {
 	}
 }
 
-// A reload of an invalid config must report the error to whoever asked for it
-// rather than waiting behind the alert. Held inline, the dialog made
-// `neru config reload` fail with a receive timeout, so the daemon looked hung
-// when the real problem was a bad config file.
-func TestReloadWithAppContext_DoesNotWaitForTheAlert(t *testing.T) {
+// Waiting for the alert would time out `neru config reload`.
+func TestReloadWithAppContext_NoAlertWait(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -93,8 +90,7 @@ func TestReloadWithAppContext_DoesNotWaitForTheAlert(t *testing.T) {
 		t.Fatal("ReloadWithAppContext() blocked on the alert instead of reporting the error")
 	}
 
-	// The alert is still shown, because it is the only feedback the systray
-	// menu item has. It is just not on the reply's path.
+	// The alert still shows, as the systray menu item's only feedback.
 	select {
 	case <-alert.shown:
 	case <-time.After(5 * time.Second):
@@ -102,11 +98,7 @@ func TestReloadWithAppContext_DoesNotWaitForTheAlert(t *testing.T) {
 	}
 }
 
-// Repeated failing reloads must not stack dialogs. Shown inline the alert
-// serialized them, since a second reload could not start until the first was
-// dismissed. Moving it off the reply's path removed that, so the limit has to
-// be explicit.
-func TestReloadWithAppContext_ShowsOneAlertAtATime(t *testing.T) {
+func TestReloadWithAppContext_OneAlert(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -133,8 +125,7 @@ func TestReloadWithAppContext_ShowsOneAlertAtATime(t *testing.T) {
 		}
 	}
 
-	// The first alert is still up and undismissed, so no other may have been
-	// started behind it.
+	// The first alert is still up, so no second one may start.
 	select {
 	case <-alert.shown:
 	case <-time.After(5 * time.Second):
@@ -147,8 +138,7 @@ func TestReloadWithAppContext_ShowsOneAlertAtATime(t *testing.T) {
 	case <-time.After(200 * time.Millisecond):
 	}
 
-	// Once it is dismissed, a later failure is reported again rather than
-	// being suppressed for good.
+	// After dismissal, a later failure shows the alert again.
 	alert.dismiss()
 
 	waitFor(t, func() bool { return !alert.isShowing() })
@@ -165,8 +155,7 @@ func TestReloadWithAppContext_ShowsOneAlertAtATime(t *testing.T) {
 	}
 }
 
-// waitFor polls until cond holds, so a test does not depend on how promptly a
-// goroutine is scheduled.
+// waitFor polls until cond holds.
 func waitFor(t *testing.T, cond func() bool) {
 	t.Helper()
 

@@ -38,7 +38,7 @@ func TestDownsample_AveragesEachBlock(t *testing.T) {
 	}
 }
 
-func TestDownsample_OddEdgeAveragesWhatItHolds(t *testing.T) {
+func TestDownsample_OddEdge(t *testing.T) {
 	t.Parallel()
 
 	img := image.NewRGBA(image.Rect(0, 0, 3, 1))
@@ -55,7 +55,7 @@ func TestDownsample_OddEdgeAveragesWhatItHolds(t *testing.T) {
 	}
 }
 
-func TestDownsample_FactorOneIsTheSameFrame(t *testing.T) {
+func TestDownsample_FactorOne(t *testing.T) {
 	t.Parallel()
 
 	img := image.NewRGBA(image.Rect(0, 0, 3, 3))

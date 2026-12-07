@@ -27,8 +27,7 @@ func (h *ActionsHandler) handleScrollAction(
 		}
 	}
 
-	// Scroll never reaches performTargetedAction, so it validates the flag
-	// combinations itself.
+	// Scroll skips performTargetedAction, so validate here.
 	flagErrResp := validateActionFlags(actionName, parsed)
 	if flagErrResp != nil {
 		return *flagErrResp
@@ -39,11 +38,8 @@ func (h *ActionsHandler) handleScrollAction(
 		return refuseAction(modErr.Error())
 	}
 
-	// A sticky modifier reaches a scroll the way it reaches a click. The user
-	// tapped it inside the mode and the indicator shows it, so a scroll that
-	// dropped it would pan where they asked to zoom. The chord they are
-	// physically holding is a different matter, and the backend's flag
-	// stamping or key hold keeps that off the event.
+	// Sticky modifiers apply to scrolls like clicks, so sticky cmd zooms. The
+	// physically held chord is kept off the event by the backend.
 	if h.modesHandler != nil {
 		modifiers |= h.modesHandler.StickyModifiers()
 	}
@@ -100,9 +96,8 @@ func (h *ActionsHandler) handleScrollAction(
 		h.logger.Debug("Scroll action failed", zap.Error(scrollErr),
 			zap.String("action", actionName))
 
-		// "this platform cannot hold that modifier" is a different answer from
-		// "the scroll failed", and only the first tells the user their config
-		// is fine and their session is not.
+		// Report an unholdable modifier as not supported, so the user knows the
+		// config is fine.
 		code := ipc.CodeActionFailed
 		if derrors.IsNotSupported(scrollErr) {
 			code = ipc.CodeNotSupported
@@ -115,9 +110,8 @@ func (h *ActionsHandler) handleScrollAction(
 		}
 	}
 
-	// The scroll moved the content under any open hint labels. It counts as
-	// a UI change, so hints that auto-refresh scan again once the content
-	// settles. Anywhere else this does nothing.
+	// The scroll moved content under the hint labels. Auto-refresh rescans
+	// once it stops. A no-op outside hints.
 	if h.modesHandler != nil {
 		h.modesHandler.NoteUIChange()
 	}

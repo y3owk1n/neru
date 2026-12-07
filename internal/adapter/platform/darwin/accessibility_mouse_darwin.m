@@ -15,21 +15,10 @@
 
 #pragma mark - Mouse Functions
 
-/// Lock making "pan the zoom viewport, then post the event" indivisible.
-///
-/// Cursor operations are issued concurrently. Each hotkey press dispatches its
-/// own goroutine, repeat-while-held runs another, and IPC actions run on the IPC
-/// goroutine, and those paths do not share a lock. Two interleaved operations
-/// could otherwise pan for one target and then post the other, leaving the
-/// cursor at a correct coordinate but outside the magnified region, where
-/// nothing corrects it until the next move.
-///
-/// Every posted event that carries a position takes this, button events
-/// included, because they reposition the cursor just as a move does, so a click whose
-/// button events escaped the lock could still land outside the magnified region
-/// even though the move preceding it was itself atomic. Each pan/post pair being
-/// individually consistent is what guarantees that whichever one happens to go
-/// last leaves the cursor and the viewport agreeing.
+/// Makes "pan the zoom viewport, then post" atomic. Hotkeys, key repeat and
+/// IPC post cursor events from separate goroutines, and an interleaved pair
+/// can leave the cursor outside the magnified region. Every positioned event
+/// takes it, button events included, since they move the cursor too.
 static os_unfair_lock mouseMoveLock = OS_UNFAIR_LOCK_INIT;
 
 /// Pan the zoom viewport to reveal a point and post an event positioned there
@@ -38,8 +27,8 @@ static os_unfair_lock mouseMoveLock = OS_UNFAIR_LOCK_INIT;
 static void postPositionedEventLocked(CGEventRef event, CGPoint position) {
 	os_unfair_lock_lock(&mouseMoveLock);
 
-	// Go threads have no autorelease pool, and posting autoreleases a CFData per
-	// event. Without this pool the daemon keeps every one until it exits.
+	// Go threads have no autorelease pool and posting autoreleases a CFData
+	// per event. Without this they leak.
 	@autoreleasepool {
 		NeruEnsureZoomViewportContainsPoint(position);
 		CGEventPost(kNeruMouseEventTapLocation, event);
@@ -69,8 +58,8 @@ static void postMouseMoveLocked(CGPoint position, CGEventType eventType, CGMouse
 void NeruMoveMouseWithTypeAndButton(CGPoint position, CGEventType eventType, CGMouseButton button) {
 	postMouseMoveLocked(position, eventType, button);
 
-	// Deliberately outside the lock, because this spins the run loop for milliseconds,
-	// and serialising that would stall every other cursor path.
+	// Outside the lock. It spins the run loop for milliseconds and would stall
+	// other cursor paths.
 	CFRunLoopRunInMode(kCFRunLoopDefaultMode, kNeruMouseMoveDelay, false);
 }
 
@@ -114,7 +103,7 @@ int NeruPerformMouseUpAtCursor(CGEventType upEvent, CGMouseButton button) {
 	if (!up)
 		return 0;
 
-	// Clear all modifier flags to ensure clean mouse up
+	// Clear modifier flags for a clean mouse up
 	CGEventSetFlags(up, 0);
 	postPositionedEventLocked(up, currentPos);
 	CFRelease(up);
@@ -162,8 +151,7 @@ static int performClickAtPosition(
 	CGEventSetFlags(down, flags);
 	CGEventSetFlags(up, flags);
 
-	// Post mouse down, allow the system to process it, then post mouse up.
-	// Give the event loop a short moment to register the down event before sending up.
+	// Let the system register the down before posting the up.
 	postPositionedEventLocked(down, pos);
 	CFRunLoopRunInMode(kCFRunLoopDefaultMode, kNeruMouseClickDownUpDelay, false);
 
@@ -171,8 +159,7 @@ static int performClickAtPosition(
 	CFRelease(down);
 	CFRelease(up);
 
-	// Allow a small amount of time for the click to be processed by the system
-	// before restoring the cursor to avoid clicks landing in-transit.
+	// Let the click land before the cursor moves back.
 	CFRunLoopRunInMode(kCFRunLoopDefaultMode, kNeruMouseClickProcessingDelay, false);
 
 	if (restoreCursor)
@@ -258,8 +245,7 @@ int NeruPerformLeftClickAtPosition(CGPoint position, bool restoreCursor, CGEvent
 	CGEventSetIntegerValueField(down, kCGMouseEventClickState, clickCount);
 	CGEventSetIntegerValueField(up, kCGMouseEventClickState, clickCount);
 
-	// Post mouse down and allow a short moment before posting mouse up to ensure
-	// the system attributes the down/up pair to the target location.
+	// Pause between down and up so both land on the target.
 	postPositionedEventLocked(down, position);
 	CFRunLoopRunInMode(kCFRunLoopDefaultMode, kNeruMouseClickDownUpDelay, false);
 
@@ -267,7 +253,7 @@ int NeruPerformLeftClickAtPosition(CGPoint position, bool restoreCursor, CGEvent
 	CFRelease(down);
 	CFRelease(up);
 
-	// Wait briefly to let the OS process the click before potentially moving the cursor back.
+	// Let the click land before the cursor moves back.
 	CFRunLoopRunInMode(kCFRunLoopDefaultMode, kNeruMouseClickProcessingDelay, false);
 
 	if (restoreCursor)

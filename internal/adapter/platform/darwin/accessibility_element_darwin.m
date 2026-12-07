@@ -93,11 +93,8 @@ void *NeruGetApplicationByBundleId(const char *bundle_id) {
 	}
 }
 
-/// Detect the application type of an app bundle by inspecting engine-specific
-/// resource files and Info.plist keys, avoiding hardcoded app/framework name
-/// lists.
-///
-/// Detection strategy (all file-based, zero keywords):
+/// Detect an app bundle's engine from its files and Info.plist keys, with no
+/// hardcoded app names. Checks in order:
 ///   1. Electron Framework.framework                      -> electron
 ///   2. app_mode_loader in a framework's Helpers/         -> chromium
 ///   3. CrAppModeShortcutIDKey (Chrome PWA app shim)      -> chromium
@@ -117,12 +114,9 @@ char *NeruDetectBundleType(const char *bundle_id) {
 			return NULL;
 		}
 
-		// Find the app bundle on disk. Try the running application first, because
-		// its bundle is the one executing. LaunchServices can register several
-		// bundles under one ID in no stable order. Squirrel-updated Electron apps
-		// such as Discord keep a stub launcher with no Electron framework in
-		// Applications, and old versions under Application Support. Fall back to
-		// LaunchServices for apps that are not running.
+		// Prefer the running app's bundle. LaunchServices can list several
+		// bundles per ID in no stable order (Discord's Squirrel stub has no
+		// Electron framework). Fall back to LaunchServices when not running.
 		NSURL *bundleURL = nil;
 		NSArray *running = [NSRunningApplication runningApplicationsWithBundleIdentifier:bundleIdStr];
 		if (running.count > 0) {
@@ -151,11 +145,9 @@ char *NeruDetectBundleType(const char *bundle_id) {
 		if ([fm fileExistsAtPath:[frameworksPath stringByAppendingPathComponent:@"Electron Framework.framework"]])
 			return strdup("electron");
 
-		// 2. app_mode_loader inside a framework's Helpers/ marks a Chromium-based browser
-		//    (Chrome, Edge, Brave, Vivaldi, Opera, Arc, etc.). Unlike icudtl.dat it is absent
-		//    from Electron/CEF/Qt runtimes, so non-browser Chromium apps are not matched.
-		//    Some browsers (e.g. ChatGPT Atlas) nest the real browser under
-		//    Contents/Support/<App>.app, so scan those Frameworks directories too.
+		// 2. app_mode_loader in a framework's Helpers/ marks a Chromium browser.
+		//    Electron/CEF/Qt runtimes lack it. Some browsers (ChatGPT Atlas) nest
+		//    the real one under Contents/Support/<App>.app, so scan those too.
 		NSString *supportPath = [bundlePath stringByAppendingPathComponent:@"Contents/Support"];
 		NSMutableArray *frameworksDirs = [NSMutableArray arrayWithObject:frameworksPath];
 		for (NSString *sub in [fm contentsOfDirectoryAtPath:supportPath error:nil]) {
@@ -175,11 +167,8 @@ char *NeruDetectBundleType(const char *bundle_id) {
 			}
 		}
 
-		// 3. Any CrAppMode* key identifies Chrome/Chromium PWA app shims.
-		//    These are thin bundles that load the Chromium framework dynamically
-		//    from the parent browser installation (no icudtl.dat locally).
-		//    Common keys: CrAppModeShortcutID, CrAppModeShortcutURL,
-		//    CrAppModeShortcutName, CrAppModeBrowserBundleID, etc.
+		// 3. Any CrAppMode* key marks a Chrome PWA shim, which loads Chromium
+		//    from the parent browser.
 		NSString *plistPath = [bundlePath stringByAppendingPathComponent:@"Contents/Info.plist"];
 		NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:plistPath];
 		if (info) {
@@ -190,11 +179,8 @@ char *NeruDetectBundleType(const char *bundle_id) {
 			}
 		}
 
-		// 4. XUL (the Gecko engine binary) plus a Contents/Resources/browser component marks a
-		//    Firefox-based browser (Firefox, LibreWolf, Waterfox, Floorp, Zen, Mullvad/Tor Browser,
-		//    Pale Moon, etc.). The browser directory separates a Gecko browser from Gecko non-browsers
-		//    like Thunderbird (mail) or SeaMonkey (suite), which ship XUL but no browser component.
-		//    Firefox's bundle layout is flat and unbranded, so these are fixed paths (no scan needed).
+		// 4. XUL plus Contents/Resources/browser marks a Gecko browser. The
+		//    browser dir excludes Thunderbird and SeaMonkey, which ship XUL too.
 		NSString *xulPath = [bundlePath stringByAppendingPathComponent:@"Contents/MacOS/XUL"];
 		NSString *browserPath = [bundlePath stringByAppendingPathComponent:@"Contents/Resources/browser"];
 		BOOL browserIsDir = NO;
@@ -202,13 +188,12 @@ char *NeruDetectBundleType(const char *bundle_id) {
 		if ([fm fileExistsAtPath:xulPath] && hasBrowserDir)
 			return strdup("firefox");
 
-		// 5. LSTemplateApplication marks Safari web apps (Add to Dock PWAs).
-		//    These use system WebKit and register "x-webkit-app-launch", not http.
+		// 5. LSTemplateApplication marks Safari web apps (Add to Dock). They
+		//    register "x-webkit-app-launch" and no http scheme.
 		if ([info[@"LSTemplateApplication"] boolValue])
 			return strdup("webkit");
 
-		// 6. http/https URL scheme registration. Only web browsers register these.
-		//    Non-browser apps (TextEdit, Terminal, IDEs, etc.) never do.
+		// 6. Only browsers register http/https URL schemes.
 		NSArray *urlTypes = info[@"CFBundleURLTypes"];
 		if (urlTypes) {
 			for (NSDictionary *urlType in urlTypes) {
@@ -230,11 +215,9 @@ char *NeruDetectBundleType(const char *bundle_id) {
 
 #pragma mark - Element Information Functions
 
-/// Copy each attribute's value with its own call, in the shape
-/// AXUIElementCopyMultipleAttributeValues returns: one slot per attribute,
-/// kCFNull where a value could not be read. An element that dies or stops
-/// answering partway leaves the rest of the slots kCFNull, since every later
-/// call would fail the same way.
+/// Copy attributes one call each, shaped like
+/// AXUIElementCopyMultipleAttributeValues output with kCFNull for unread
+/// slots. Once the element dies or times out, the remaining slots are kCFNull.
 /// @param element Element reference, borrowed
 /// @param attributes Attribute names
 /// @return The values, owned by the caller, or NULL if the array could not be made
@@ -311,12 +294,9 @@ ElementInfo *NeruGetElementInfo(void *element) {
 		CFArrayRef values = NULL;
 		AXError error = AXUIElementCopyMultipleAttributeValues(axElement, attributes, 0, &values);
 
-		// An element that rejects one attribute outright, rather than reporting
-		// it unsupported, fails the whole batch. Stage Manager's strip buttons
-		// answer AXIdentifier with kAXErrorIllegalArgument. Read the attributes
-		// one at a time then, so the rest of the element is still known. Other
-		// failures, such as a dead element or a timeout, skip this, since one
-		// call per attribute would only repeat them.
+		// One rejected attribute fails the whole batch (Stage Manager strip
+		// buttons answer AXIdentifier with kAXErrorIllegalArgument). Fall back
+		// to one read per attribute. Other errors would just repeat, so skip.
 		if (error == kAXErrorIllegalArgument) {
 			if (values)
 				CFRelease(values);
@@ -325,9 +305,8 @@ ElementInfo *NeruGetElementInfo(void *element) {
 		}
 		CFRelease(attributes);
 
-		// The target app's own accessibility code builds this reply, so it can be
-		// short. Reading past its end throws an exception that aborts the daemon,
-		// so this treats a short reply like any other unreadable element.
+		// The target app builds this reply and it can be short. Reading past
+		// the end throws and aborts the daemon, so treat it as unreadable.
 		if (error != kAXErrorSuccess || !values || CFArrayGetCount(values) < attributeCount) {
 			if (values)
 				CFRelease(values);
@@ -338,9 +317,8 @@ ElementInfo *NeruGetElementInfo(void *element) {
 			return info;
 		}
 
-		// values has one entry per requested attribute from here on. Slots for
-		// unsupported/errored attributes hold an AX error placeholder, or
-		// kCFNull when read one at a time, which the CFGetTypeID checks below reject.
+		// One slot per attribute from here. Failed slots hold an AX error
+		// placeholder or kCFNull, which the type checks below reject.
 		CFTypeRef positionValue = (CFTypeRef)CFArrayGetValueAtIndex(values, 0);
 		if (positionValue && CFGetTypeID(positionValue) == AXValueGetTypeID()) {
 			CGPoint point;
@@ -607,9 +585,7 @@ static bool elementOrAncestorMatches(AXUIElementRef element, AXUIElementRef targ
 	AXUIElementRef current = element;
 	CFRetain(current);
 
-	// Limit parent chain walk to 16 levels. Most UI hierarchies are shallow
-	// enough that the target (or a descendant) is found well before this.
-	// 64 was excessive and caused unnecessary AX calls for obscured elements.
+	// Walk at most 16 parents. Deeper walks cost AX calls on obscured elements.
 	for (int depth = 0; current && depth < 16; depth++) {
 		if (CFEqual(current, target)) {
 			CFRelease(current);
@@ -759,9 +735,8 @@ int NeruHasClickAction(
 	bool isContainer = preRole && (strcmp(preRole, "AXScrollArea") == 0 || strcmp(preRole, "AXGroup") == 0 ||
 	                               strcmp(preRole, "AXSplitGroup") == 0);
 
-	// Neru hints an enabled element outside the container roles whatever actions
-	// it lists, so it reads the action names only for a disabled element or a
-	// container. A click action rules a disabled element out and a container in.
+	// Enabled non-containers are hinted regardless of actions. For a disabled
+	// element a click action rules it out, for a container it rules it in.
 	if (!isDisabled && !isContainer)
 		return visHit;
 

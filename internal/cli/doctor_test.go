@@ -11,17 +11,13 @@ import (
 // goosWindows is the one platform where a stopped daemon passes the doctor.
 const goosWindows = "windows"
 
-// TestDoctorCmd_JSONWithoutADaemon pins `neru doctor --json` while no daemon
-// runs: one object on stdout, no daemon section, and an exit status that
-// fails exactly when the object says it is unhealthy.
-func TestDoctorCmd_JSONWithoutADaemon(t *testing.T) {
-	// Point the socket lookup at an empty directory, so a daemon running on
-	// the machine cannot answer.
+func TestDoctorCmd_JSONNoDaemon(t *testing.T) {
+	// Point the socket lookup at an empty directory, away from a running daemon.
 	t.Setenv("TMPDIR", t.TempDir())
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 
-	// Windows names its pipe after the user, so a daemon running there still
-	// answers.
+	// The Windows pipe name doesn't use these variables. A running daemon is
+	// still reachable there.
 	if ipc.IsServerRunning() {
 		t.Skip("a running daemon answers on this machine")
 	}
@@ -43,7 +39,7 @@ func TestDoctorCmd_JSONWithoutADaemon(t *testing.T) {
 			name:       "roles that apply here",
 			roles:      `["button"]`,
 			wantUsable: true,
-			// Only Windows runs its client-side probes instead of failing.
+			// Windows runs client side probes when the daemon is down.
 			wantHealthy: runtime.GOOS == goosWindows,
 		},
 		{

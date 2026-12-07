@@ -9,18 +9,12 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/state"
 )
 
-// callbackTimeout bounds how long a test waits for a subscriber callback.
-// Generous enough to survive a loaded CI machine, short enough that a callback
-// which never arrives is reported promptly.
+// callbackTimeout bounds the wait for a subscriber callback. Long enough for a
+// loaded CI box, short enough to report a missing callback quickly.
 const callbackTimeout = 30 * time.Second
 
-// waitForCallbacks blocks until waitGroup reaches zero, failing the test if
-// that takes longer than callbackTimeout.
-//
-// A bare waitGroup.Wait() here would turn a goroutine that never finishes into
-// a silent hang that runs out the whole package's test timeout and takes every
-// other test in the binary down with an unreadable goroutine dump. A bounded
-// wait reports it as what it is, a goroutine that did not finish.
+// waitForCallbacks blocks until waitGroup is done, failing after
+// callbackTimeout. A bare Wait() would hang until the package timeout.
 func waitForCallbacks(t *testing.T, waitGroup *sync.WaitGroup, what string) {
 	t.Helper()
 
@@ -90,8 +84,8 @@ func TestModifierState_Concurrent(t *testing.T) {
 
 	waitForCallbacks(t, &waitGroup, "the concurrent Toggle goroutines")
 
-	// The race detector is the primary check. An odd number of toggles must
-	// also leave the bit set, so a lost update fails without -race.
+	// The race detector is the main check. An odd number of toggles must also
+	// leave the bit set, so a lost update fails without -race.
 	if got := modifierState.Current(); got != action.ModShift {
 		t.Fatalf("Current() after 101 toggles = %v, want ModShift", got)
 	}

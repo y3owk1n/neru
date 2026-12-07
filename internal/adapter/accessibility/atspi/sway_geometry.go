@@ -10,9 +10,9 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform/compositorcli"
 )
 
-// Sway window-origin source. `swaymsg -t get_tree` returns the node tree. The
-// focused node's content origin is rect + window_rect, which excludes
-// server-side decorations and so aligns with the AT-SPI content origin.
+// swayOriginSource reads the origin from `swaymsg -t get_tree`. The focused
+// node's content origin is rect plus window_rect, which leaves out server side
+// decorations like AT-SPI does.
 type swayOriginSource struct {
 	logger *zap.Logger
 }
@@ -34,8 +34,8 @@ type swayRect struct {
 	Height int `json:"height"`
 }
 
-// swayNode mirrors the fields of `swaymsg -t get_tree` we use. rect is the
-// node's absolute geometry, and window_rect is the content area relative to rect.
+// swayNode mirrors the fields of `swaymsg -t get_tree` we use. rect is
+// absolute, window_rect is the content area relative to rect.
 type swayNode struct {
 	Focused       bool       `json:"focused"`
 	Rect          swayRect   `json:"rect"`
@@ -44,7 +44,7 @@ type swayNode struct {
 	FloatingNodes []swayNode `json:"floating_nodes"` //nolint:tagliatelle // sway wire format is snake_case.
 }
 
-// findFocused returns the focused node in the tree, if any.
+// findFocused returns the focused node, if any.
 func findFocused(node *swayNode) *swayNode {
 	if node.Focused {
 		return node
@@ -78,7 +78,7 @@ func (s *swayOriginSource) originFor(frame windowFrame) (image.Point, bool, erro
 	return origin, ok, nil
 }
 
-// swayComputeOrigin derives the focused node's content origin, rejecting a
+// swayComputeOrigin returns the focused node's content origin, rejecting a
 // size mismatch with the AT-SPI frame.
 func swayComputeOrigin(
 	tree *swayNode,
@@ -90,8 +90,8 @@ func swayComputeOrigin(
 		return image.Point{}, false
 	}
 
-	// Content origin/size: prefer window_rect (excludes decorations), and fall
-	// back to rect when window_rect carries no size.
+	// Prefer window_rect, which leaves out decorations. Use rect if it has no
+	// size.
 	contentW, contentH := focused.WindowRect.Width, focused.WindowRect.Height
 	originX := focused.Rect.X + focused.WindowRect.X
 	originY := focused.Rect.Y + focused.WindowRect.Y

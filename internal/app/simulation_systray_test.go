@@ -10,9 +10,6 @@ import (
 	"github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// TestSimulation_TrayFollowsTheCLI pins that the tray updates when the CLI
-// changes a state it shows. Each command goes through the IPC entry point the
-// CLI uses, and the tray reads the change from the app's state.
 func TestSimulation_TrayFollowsTheCLI(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
@@ -40,8 +37,8 @@ func TestSimulation_TrayFollowsTheCLI(t *testing.T) {
 	send(domain.CommandToggleScrollInvert)
 	sim.waitFor("Invert Scroll unchecked", func() bool { return !scroll.Checked() })
 
-	// The daemon refuses the screen share toggle where nothing can hide the
-	// overlay, and the tray hides its item there.
+	// Where nothing can hide the overlay, the daemon refuses the screen share
+	// toggle and the tray hides its item.
 	if config.HidesFromScreenShareHere() {
 		share := sim.trayItem("Hide from Screen Share")
 

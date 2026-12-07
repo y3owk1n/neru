@@ -9,8 +9,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// Compile-time interface compliance checks: the core interface, then every
-// optional extension grid mode opts into (extensions.go).
+// Mode, then the optional extensions grid implements (extensions.go).
 var (
 	_ Mode                    = (*GridMode)(nil)
 	_ selectionTracker        = (*GridMode)(nil)
@@ -25,7 +24,7 @@ var (
 	_ selectionRegionReporter = (*GridMode)(nil)
 )
 
-// GridMode implements the Mode interface for grid-based navigation.
+// GridMode implements the Mode interface for grid navigation.
 type GridMode struct {
 	baseMode
 }
@@ -37,7 +36,7 @@ func NewGridMode(handler *handlerState) *GridMode {
 	}
 }
 
-// Activate enters grid mode with the flags the activation carries.
+// Activate enters grid mode with the activation's flags.
 func (m *GridMode) Activate(activation modecmd.Activation) {
 	m.handler.activateGridModeWithAction(activation)
 }
@@ -47,17 +46,14 @@ func (m *GridMode) HandleKey(key string) {
 	m.handler.handleGridModeKey(key)
 }
 
-// RefreshForMonitorMove rebuilds the grid for the display the cursor landed on
-// and hands it over as a Frame. The old cells describe a screen the user is no
-// longer looking at, so the input and the selection go with them.
+// RefreshForMonitorMove rebuilds the grid for the new display, dropping input
+// and selection.
 func (m *GridMode) RefreshForMonitorMove(_ context.Context, targetBounds image.Rectangle) {
 	m.handler.refreshGridForMonitorMove(targetBounds)
 }
 
-// RefreshForThemeChange draws the grid it already holds again, with whatever
-// the user has typed so far, so it picks up the colors the overlay just
-// re-resolved. The cells describe the same screen they did before, so nothing
-// is rebuilt and no selection is lost.
+// RefreshForThemeChange redraws the current grid and input in the new
+// colors. Nothing is rebuilt.
 func (m *GridMode) RefreshForThemeChange() bool {
 	handler := m.handler
 
@@ -85,13 +81,9 @@ func (m *GridMode) RefreshForThemeChange() bool {
 	return true
 }
 
-// RefreshForScreenChange rebuilds the grid for the display as it now is. The
-// cells described a screen the user is no longer looking at, so the typed input
-// and the selection go with them. A cell coordinate from the old layout picks a
-// different point on the new one.
-//
-// Grid switched off in configuration is the one answer that leaves the overlay
-// still sized for the display that is gone, so the caller resizes it.
+// RefreshForScreenChange rebuilds the grid for the changed display, dropping
+// input and selection. Returns false only when grid is disabled, so the
+// caller resizes the overlay.
 func (m *GridMode) RefreshForScreenChange(_ context.Context) bool {
 	handler := m.handler
 
@@ -122,9 +114,8 @@ func (m *GridMode) SelectionWrites() uint64 {
 	return m.handler.grid.Context.SelectionWrites()
 }
 
-// SelectionRegion reports the selected cell. That is the cell an open subgrid
-// divides, or the cell a full label picked with --no-subgrid. Before a cell is picked
-// the grid covers the whole screen and has narrowed nothing.
+// SelectionRegion reports the selected cell, the one an open subgrid divides
+// or a full label picked with --no-subgrid. False before a pick.
 func (m *GridMode) SelectionRegion() (image.Rectangle, bool) {
 	if m.handler.grid == nil || m.handler.grid.Manager == nil {
 		return image.Rectangle{}, false
@@ -147,8 +138,8 @@ func (m *GridMode) SelectionPoint() (image.Point, bool) {
 	return m.handler.grid.Context.SelectionPoint()
 }
 
-// ClearSelectionPoint forgets the selected cell and takes the virtual pointer
-// that stood on it off the screen.
+// ClearSelectionPoint forgets the selected cell and hides the virtual
+// pointer.
 func (m *GridMode) ClearSelectionPoint() bool {
 	if m.handler.grid == nil || m.handler.grid.Context == nil {
 		return false
@@ -171,8 +162,8 @@ func (m *GridMode) PlaceSelectionPoint(point image.Point) {
 	m.handler.refreshGridVirtualPointer()
 }
 
-// SelectionAnchor anchors to the selected cell, which is where the user is
-// looking whenever the real cursor is not following the selection itself.
+// SelectionAnchor returns the selected cell when the real cursor isn't
+// following the selection.
 func (m *GridMode) SelectionAnchor() (image.Point, bool) {
 	if m.handler.grid == nil || m.handler.grid.Context == nil ||
 		m.handler.grid.Context.CursorFollowSelection() {
@@ -182,11 +173,8 @@ func (m *GridMode) SelectionAnchor() (image.Point, bool) {
 	return m.handler.grid.Context.SelectionPoint()
 }
 
-// MoveCell moves an open subgrid to the neighboring cell.
-//
-// The subgrid callback already sets the selection point, redraws the subgrid
-// over the new cell, and moves the cursor when cursor-follow is on, so there is
-// nothing left to do here.
+// MoveCell moves an open subgrid to a neighboring cell. The subgrid callback
+// does the rest.
 func (m *GridMode) MoveCell(dir domain.Direction, count int) {
 	if m.handler.grid == nil || m.handler.grid.Manager == nil {
 		return
@@ -195,8 +183,8 @@ func (m *GridMode) MoveCell(dir domain.Direction, count int) {
 	m.handler.grid.Manager.MoveDirection(dir, count)
 }
 
-// CursorFollowSelection reports whether the real cursor rides along with the
-// selected cell.
+// CursorFollowSelection reports whether the real cursor follows the selected
+// cell.
 func (m *GridMode) CursorFollowSelection() (bool, bool) {
 	modeContext, ok := m.cursorFollowContext()
 	if !ok {
@@ -206,10 +194,9 @@ func (m *GridMode) CursorFollowSelection() (bool, bool) {
 	return modeContext.CursorFollowSelection(), true
 }
 
-// ApplyCursorFollowSelection sets or toggles the preference and then settles
-// what the change owes. The virtual pointer stands in for the real cursor only
-// while the cursor is not following, and turning following on puts the cursor
-// on the cell that is already selected.
+// ApplyCursorFollowSelection sets or toggles the preference. The virtual
+// pointer shows only while the cursor stays put, and turning following on
+// moves the cursor to the selected cell.
 func (m *GridMode) ApplyCursorFollowSelection(desired *bool) (bool, bool) {
 	modeContext, ok := m.cursorFollowContext()
 	if !ok {
@@ -233,8 +220,7 @@ func (m *GridMode) ExitSteps() []string {
 	return m.handler.grid.Context.OnExit()
 }
 
-// ResetInput clears the typed cell label and redraws the full grid. The
-// selection goes with the input. Nothing is typed, so no cell is chosen.
+// ResetInput clears the typed label and selection and redraws the full grid.
 func (m *GridMode) ResetInput() {
 	handler := m.handler
 
@@ -244,9 +230,8 @@ func (m *GridMode) ResetInput() {
 
 	handler.grid.Manager.Reset()
 
-	// Clear the stale selection, since no cell is selected once the input is
-	// reset. The session builds its Context and Manager together, so the guard
-	// above answers for both.
+	// Context and Manager are built together, so the nil check above holds for
+	// both.
 	handler.grid.Context.ClearSelectionPoint()
 
 	gridInstancePtr := handler.grid.Context.GridInstance()
@@ -265,8 +250,8 @@ func (m *GridMode) ResetInput() {
 	handler.refreshGridVirtualPointer()
 }
 
-// Backspace takes back the last character of the cell label being typed. The
-// manager's update callback redraws what is left.
+// Backspace removes the last typed label character. The update callback
+// redraws.
 func (m *GridMode) Backspace() {
 	if m.handler.grid == nil || m.handler.grid.Manager == nil {
 		return
@@ -293,8 +278,8 @@ func (m *GridMode) ActiveCaptureScope() string {
 	return m.handler.grid.Context.CaptureScope()
 }
 
-// cursorFollowContext is the grid session's preference carrier, or false when
-// there is no session.
+// cursorFollowContext returns the grid session context, or false with no
+// session.
 func (m *GridMode) cursorFollowContext() (cursorFollowContext, bool) {
 	if m.handler.grid == nil || m.handler.grid.Context == nil {
 		return nil, false

@@ -17,11 +17,7 @@ func resetState(t *testing.T) {
 	})
 }
 
-// TestAdapter_AddMenuItem_TracksCheckedAndClicks drives the live backend
-// through ports.SystrayPort, whichever backend this build selected. The menu
-// component reads Checked to flip its toggles and selects on Clicked, so a nil
-// channel would leave an item that can never be picked.
-func TestAdapter_AddMenuItem_TracksCheckedAndClicks(t *testing.T) {
+func TestAdapter_AddMenuItem(t *testing.T) {
 	resetState(t)
 
 	item := systray.NewAdapter().AddMenuItem("Parent")

@@ -6,33 +6,22 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-// Key is one modifier key on the live keyboard, as a backend reads it back.
-//
-// Keycode is whatever identifier that backend injects with. This package only
-// ever hands it back. A keymap normally carries two keys per modifier, left
-// and right, and both count as holding it.
+// Key is one modifier key on the live keyboard. Left and right keys both
+// count as holding the modifier.
 type Key struct {
-	// Keycode identifies the key to the backend that read it.
+	// Keycode is the backend's key identifier. Opaque here.
 	Keycode uint32
-	// Modifier is the modifier this key carries.
+	// Modifier is the modifier this key produces.
 	Modifier action.Modifiers
 	// Held is whether the keyboard reports the key down right now.
 	Held bool
-	// Canonical marks the one key per modifier that Neru presses when it has
-	// to present that modifier itself. Exactly one key per modifier should
-	// carry it. The rest are read-only for planning purposes.
+	// Canonical marks the one key per modifier Neru presses to present it.
 	Canonical bool
 }
 
-// Edit is one key a plan touches: which key to inject, and which modifier that
-// key presents.
-//
-// The modifier travels with the keycode because injecting a modifier key is not
-// only a request to the display server. On a backend where an injected key
-// event re-enters Neru's own event tap, the tap has to be told which modifier
-// is about to move, and the keycode alone does not say. Reading it back off the
-// keymap a second time at injection would be a second round trip and a second
-// chance to disagree with the plan.
+// Edit is one key a plan touches and the modifier it presents. The modifier
+// is carried so the backend can announce it to the event tap without a second
+// keymap read.
 type Edit struct {
 	// Keycode identifies the key to the backend that read it.
 	Keycode uint32
@@ -43,26 +32,20 @@ type Edit struct {
 // Plan is the pair of edits that make the keyboard present exactly the
 // requested modifiers for the length of one injection.
 type Plan struct {
-	// Suppress are keys to release before injecting and press again
-	// afterwards: keys something is holding whose modifier was not requested.
+	// Suppress are held keys whose modifier wasn't requested. Released before
+	// injecting, pressed again after.
 	Suppress []Edit
-	// Press are keys to press before injecting and release afterwards:
-	// requested modifiers nothing is already holding.
+	// Press are requested modifiers not already held. Pressed before
+	// injecting, released after.
 	Press []Edit
 }
 
 // PlanFor works out how to present exactly requested, given the live keyboard.
 //
-// A modifier something is already holding, whether the user or a sticky
-// modifier Neru posted earlier, is left exactly as it is when it was asked for,
-// because a key is one bit of keyboard state rather than a count. Pressing it a
-// second time makes our release afterwards announce that the user let go while
-// they are still holding it. The same reasoning is why what is held and *not* asked
-// for has to be released rather than merely not pressed.
-//
-// A key the keymap has no keycode for is not injectable and is skipped, and a
-// keycode two names share is read once, under the first name that claimed it.
-// Releasing one key twice would need two presses to undo.
+// A requested modifier already held (by the user or a sticky modifier) is left
+// alone. Key state is one bit, so pressing it again would make our release
+// look like the user let go. Keys with no keycode are skipped, and a shared
+// keycode is read once, under its first name.
 func PlanFor(keys []Key, requested action.Modifiers) Plan {
 	var (
 		plan      Plan
@@ -95,16 +78,12 @@ func PlanFor(keys []Key, requested action.Modifiers) Plan {
 	return plan
 }
 
-// edit is the injectable half of a key: what to inject, and what injecting it
-// presents. Held and Canonical are readings of the keyboard as it was when the
-// plan was made, and say nothing once the plan is being applied.
+// edit returns the keycode and modifier of k.
 func (k Key) edit() Edit {
 	return Edit{Keycode: k.Keycode, Modifier: k.Modifier}
 }
 
-// distinctKeys drops the keys no injection can use: one the keymap answered
-// with no keycode, and a second name for a keycode an earlier key already
-// claimed.
+// distinctKeys drops keys with no keycode and repeats of an earlier keycode.
 func distinctKeys(keys []Key) []Key {
 	distinct := make([]Key, 0, len(keys))
 	seen := make(map[uint32]struct{}, len(keys))
@@ -126,14 +105,9 @@ func distinctKeys(keys []Key) []Key {
 	return distinct
 }
 
-// Restore reports which suppressed keys to press again once the injection is
-// over, given the keycodes the keyboard reports held at that moment.
-//
-// Everything suppressed is pressed back by default. A key not pressed back
-// leaves its modifier released while the user is still holding it, which
-// silently drops that modifier from everything they do next. The exception is a
-// key that reads down again. Something pressed it after we let go, so a second
-// press would leave a hold our release never answers.
+// Restore reports which suppressed keys to press again after the injection,
+// given the keycodes held now. Everything is pressed back except keys that
+// already read down, since something pressed them after we let go.
 func (p Plan) Restore(held []uint32) []Edit {
 	var restore []Edit
 

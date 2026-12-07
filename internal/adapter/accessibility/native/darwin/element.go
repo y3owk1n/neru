@@ -27,34 +27,26 @@ import (
 // subroleSecureTextField is the AXSubrole of a password field.
 const subroleSecureTextField = "AXSecureTextField"
 
-// Element is a UI element in the macOS accessibility hierarchy.
-//
-// Element owns a +1 retained AXUIElementRef. Every Element produced by this
-// package (lookups, Children, traversals) must be balanced with exactly one
-// Release (or ReleaseAll) call, including elements a traversal enqueues but
-// never uses. ARC does not manage AX refs, so a dropped Element is a leak of
-// a kernel-backed object. The rule is stated once at the top of
-// internal/adapter/platform/darwin/accessibility.h.
+// Element is a UI element in the macOS accessibility tree. It holds a +1
+// retained AXUIElementRef. Every Element this package returns needs exactly one
+// Release (or ReleaseAll), including ones a walk enqueues but never uses. ARC
+// doesn't manage AX refs. See internal/adapter/platform/darwin/accessibility.h.
 type Element struct {
 	ref unsafe.Pointer
 }
 
-// liveElements counts Elements constructed but not yet released. It exists
-// for the leak-regression integration test, where a balanced walk must return
-// the count to its baseline. The counter is not a lifecycle mechanism. Release
-// remains the contract.
+// liveElements counts unreleased Elements, for the leak integration test.
 var liveElements atomic.Int64
 
-// newElement wraps a +1 retained AXUIElementRef. Every construction goes
-// through here so LiveElementCount stays truthful.
+// newElement wraps a +1 retained AXUIElementRef. All construction goes through
+// here to keep LiveElementCount accurate.
 func newElement(ref unsafe.Pointer) *Element {
 	liveElements.Add(1)
 
 	return &Element{ref: ref}
 }
 
-// LiveElementCount reports how many Elements are currently alive (constructed
-// and not yet released). Test support. See liveElements.
+// LiveElementCount reports how many Elements are unreleased. Test support.
 func LiveElementCount() int64 {
 	return liveElements.Load()
 }
@@ -137,10 +129,8 @@ type ElementInfo struct {
 	pid             int
 }
 
-// NewElementInfo builds an ElementInfo from already-read attribute values.
-//
-// The fields stay unexported because only the AX bridge fills them in. This
-// exists so the shell's menu-bar filtering can be tested without a live tree.
+// NewElementInfo builds an ElementInfo from attribute values, so the shell's
+// menu bar filter can be tested without a live tree.
 func NewElementInfo(role, subrole, title string) ElementInfo {
 	return ElementInfo{role: role, subrole: subrole, title: title}
 }
@@ -205,14 +195,13 @@ func (ei *ElementInfo) IsFocused() bool {
 	return ei.isFocused
 }
 
-// IsHidden returns whether the element is AX-hidden
-// (e.g. CSS visibility:hidden, or the element is in an offscreen menu).
+// IsHidden returns AXHidden, set for CSS visibility:hidden or an offscreen
+// menu.
 func (ei *ElementInfo) IsHidden() bool {
 	return ei.isHidden
 }
 
-// IsVisible returns whether the element is AX-visible.
-// When the AXVisible attribute is not supported, returns true (default).
+// IsVisible returns AXVisible, true when the attribute is unsupported.
 func (ei *ElementInfo) IsVisible() bool {
 	return ei.isVisible
 }
@@ -222,13 +211,10 @@ func (ei *ElementInfo) PID() int {
 	return ei.pid
 }
 
-// matchesRoleFilter reports whether the element satisfies a configured role
-// filter. AppKit declares several vocabulary names as subroles rather than
-// roles (element.AXSubroleNames). A search field is AXTextField /
-// AXSearchField and a SwiftUI toggle is AXCheckBox / AXSwitch, so a configured
-// name matches when it appears in either attribute. The result is a single
-// yes/no per element, so an element whose role and subrole are both configured
-// is still one hint target.
+// matchesRoleFilter reports whether the role or subrole is in allowed. AppKit
+// puts some names in AXSubrole (element.AXSubroleNames). A search field is
+// AXTextField with subrole AXSearchField, and a SwiftUI toggle is AXCheckBox
+// with AXSwitch.
 func (ei *ElementInfo) matchesRoleFilter(allowed map[string]struct{}) bool {
 	if _, ok := allowed[ei.role]; ok {
 		return true
@@ -243,7 +229,8 @@ func (ei *ElementInfo) matchesRoleFilter(allowed map[string]struct{}) bool {
 	return ok
 }
 
-// CheckAccessibilityPermissions verifies that the application has been granted accessibility permissions.
+// CheckAccessibilityPermissions reports whether Neru has accessibility
+// permission.
 func CheckAccessibilityPermissions() bool {
 	result := C.NeruCheckAccessibilityPermissions()
 
@@ -260,7 +247,7 @@ func FocusedApplication() *Element {
 	return newElement(ref)
 }
 
-// ApplicationByBundleID returns an application element identified by its bundle identifier.
+// ApplicationByBundleID returns the application element for bundleID.
 func ApplicationByBundleID(bundleID string) *Element {
 	cBundle := C.CString(bundleID)
 	defer C.free(unsafe.Pointer(cBundle))
@@ -324,8 +311,7 @@ func (e *Element) Info() (*ElementInfo, error) {
 		info.roleDescription = C.GoString(cInfo.roleDescription)
 	}
 
-	// A secure text field's value is a password. Nothing Neru does needs it,
-	// so it never leaves here, through copy_text or `neru query hints`.
+	// Drop password values so copy_text and `neru query hints` never see them.
 	if info.subrole == subroleSecureTextField {
 		info.value = ""
 	}
@@ -333,12 +319,9 @@ func (e *Element) Info() (*ElementInfo, error) {
 	return info, nil
 }
 
-// Children returns the child elements of this element. For a list, table or
-// outline it returns only the children on screen. Reading an off-screen row
-// costs a round trip to the app, and the walk discards the row anyway. It asks
-// for visible rows first, then for visible children, and reads every child when
-// the element reports neither. A column of Finder's column view reports only
-// visible children.
+// Children returns the element's children. For a list, table or outline it
+// asks for visible rows, then visible children (Finder's column view), then all
+// children, since reading offscreen rows is a wasted round trip.
 func (e *Element) Children(role string) ([]*Element, error) {
 	if e.ref == nil {
 		return nil, errGetChildrenNil
@@ -447,10 +430,8 @@ func (e *Element) Hash() (uint64, error) {
 	return uint64(hash), nil
 }
 
-// Equal checks if this element refers to the same underlying UI element as another.
-// It uses a fast-path pointer comparison before falling back to the CGo call
-// (C.NeruAreElementsEqual). Cloned elements share the same underlying pointer, so
-// this avoids crossing the CGo boundary in the common case during cache lookups.
+// Equal reports whether both elements refer to the same UI element. Clones
+// share a ref, so a pointer compare skips the cgo call in most cache lookups.
 func (e *Element) Equal(other *Element) bool {
 	if e == nil && other == nil {
 		return true
@@ -465,8 +446,7 @@ func (e *Element) Equal(other *Element) bool {
 		return false
 	}
 
-	// Fast path: if both Go-side pointers are identical (e.g. cloned
-	// elements), the underlying AXUIElementRefs are guaranteed equal.
+	// Same ref, as with clones.
 	if e.ref == other.ref {
 		return true
 	}
@@ -476,7 +456,7 @@ func (e *Element) Equal(other *Element) bool {
 	return result == 1
 }
 
-// Clone creates a new Element reference that points to the same underlying object, increasing its retain count.
+// Clone retains the ref and returns a new Element for it.
 func (e *Element) Clone() (*Element, error) {
 	if e.ref == nil {
 		return nil, derrors.New(derrors.CodeAccessibilityFailed, "element reference is nil")
@@ -487,8 +467,8 @@ func (e *Element) Clone() (*Element, error) {
 	return newElement(e.ref), nil
 }
 
-// FrontmostAndPopoverWindows returns the frontmost window plus focused-app
-// popover windows in a single native query.
+// FrontmostAndPopoverWindows returns the frontmost window plus the focused
+// app's popovers in one native query.
 func FrontmostAndPopoverWindows() ([]*Element, error) {
 	var count C.int
 	windows := C.NeruGetFrontmostAndPopoverWindows(&count)
@@ -604,8 +584,7 @@ func (e *Element) IsClickable(
 		}
 	}
 
-	// Subroles count too, since several AX vocabulary names only ever appear
-	// in AXSubrole. See ElementInfo.matchesRoleFilter.
+	// Subroles count too. See ElementInfo.matchesRoleFilter.
 	var isRoleAllowed bool
 	if len(allowedRoles) > 0 {
 		isRoleAllowed = info.matchesRoleFilter(allowedRoles)
@@ -620,11 +599,10 @@ func (e *Element) IsClickable(
 	}
 
 	if isRoleAllowed {
-		// NeruHasClickAction handles all checks internally:
-		// 1. AXHidden/AXVisible attribute check (quick reject)
-		// 2. Action names, read only for a disabled element or a container
-		//    role, because only there do they change the answer
-		// 3. Hit-test visibility as final gate for ALL clickable results
+		// NeruHasClickAction checks, in order:
+		// 1. AXHidden and AXVisible (quick reject)
+		// 2. Action names, only for disabled elements or container roles
+		// 3. Hit test visibility, the final gate
 		cRole := C.CString(info.Role())
 
 		defer C.free(unsafe.Pointer(cRole))
@@ -632,8 +610,7 @@ func (e *Element) IsClickable(
 		centerX := C.double(info.Position().X + info.Size().X/2)
 		centerY := C.double(info.Position().Y + info.Size().Y/2)
 
-		// Resolve visibility check from config (per-app override, then global).
-		// visible_check_enabled defaults to false, meaning skipVisCheck is true by default.
+		// Per app override, then global. visible_check_enabled defaults to false.
 		skipVisCheck := !resolveVisibleCheckEnabled(info.PID(), settingsSource)
 
 		isWidget := strings.HasPrefix(info.Identifier(), "widget-local:")
@@ -657,10 +634,8 @@ func (e *Element) IsClickable(
 	return false
 }
 
-// pidBundleCache maps a PID to its bundle identifier to avoid repeated Cocoa lookups.
-// NOTE: PIDs are reused by macOS. The cache intentionally omits negative results
-// (empty bundleID) so that a reused PID is always re-queried rather than
-// inheriting a stale mapping from a previous process.
+// pidBundleCache maps a PID to its bundle ID to save Cocoa lookups. Failed
+// lookups aren't cached, so a reused PID is queried again.
 var (
 	pidBundleCache       = map[int]string{}
 	pidVisibleCheckCache = map[int]bool{}
@@ -668,9 +643,8 @@ var (
 	pidBundleCacheMu     sync.RWMutex
 )
 
-// resolveVisibleCheckEnabled checks the config to determine if the visibility
-// hit-test should be performed for the given PID. Returns true if the visibility
-// check should run, false to skip it.
+// resolveVisibleCheckEnabled reports whether the visibility hit test runs for
+// pid's app.
 func resolveVisibleCheckEnabled(pid int, settingsSource ax.SettingsSource) bool {
 	var cfg ax.Settings
 	if settingsSource != nil {
@@ -735,10 +709,8 @@ var (
 	detectBundleCache = map[string]string{}
 )
 
-// DetectBundleType inspects the app bundle for a given bundle ID and returns
-// the application type: "electron", "chromium", "firefox", "webkit", or "".
-// Results are cached per bundle ID since bundle contents do not change for a
-// running app.
+// DetectBundleType returns the app type for bundleID: "electron", "chromium",
+// "firefox", "webkit", or "". Cached per bundle ID.
 func DetectBundleType(bundleID string) string {
 	detectBundleMu.RLock()
 	cached, ok := detectBundleCache[bundleID]

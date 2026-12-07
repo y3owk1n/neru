@@ -2,14 +2,11 @@ package sequence
 
 import "context"
 
-// MaxDepth bounds how deeply one action sequence may invoke another.
-// Sequences nest because a step can itself be a "run" command, so a binding
-// that refers back to itself would otherwise recurse until the daemon runs out
-// of stack.
+// MaxDepth bounds how deeply sequences nest through "run" steps, so a
+// self-referencing binding can't recurse until the daemon runs out of stack.
 const MaxDepth = 5
 
-// depthKey types the context value that carries the current nesting depth.
-// A struct key keeps the value private to this package.
+// depthKey is the context key for the nesting depth.
 type depthKey struct{}
 
 // Depth reports how many action sequences are already running above ctx.

@@ -7,45 +7,28 @@ import (
 	"testing"
 )
 
-// modeHandlerPackageDir holds modes.Handler, whose locking contract is the
-// strictest in the repo. The guide internal/app/modes/AGENTS.md states a lock
-// order and the rules that keep it followable.
+// modeHandlerPackageDir holds modes.Handler. Its lock order is in
+// internal/app/modes/AGENTS.md.
 const modeHandlerPackageDir = "internal/app/modes"
 
-// modeHandlerSourceFileFloor is the fewest non-test Go files the mode handler
-// package is expected to hold. It carries thirty-eight today, so twenty catches
-// a filter that has lost the package to a rename, a move or a directory spelled
-// differently, and never fires on the package shrinking by a file or two.
+// modeHandlerSourceFileFloor is the fewest non-test Go files expected in the
+// mode handler package. It catches a filter that lost the package.
 const modeHandlerSourceFileFloor = 20
 
-// modeLockOrder mirrors, one entry per mutex, the lock order
-// internal/app/modes/AGENTS.md states. From the outermost hold inward the guide
-// gives:
+// modeLockOrder has one entry per mutex in the lock order
+// internal/app/modes/AGENTS.md states, outermost first:
 //
 //	moveMonitorMu -> h.mu -> StyleResolver.mu
 //
-// The guide is where a position is stated and argued. This map is the
-// mechanical half, because no test here reads that prose (ADR 0011). A mutex
-// declared in the package and missing from both is a lock nobody has placed.
-// The next contributor cannot tell whether it goes above h.mu or below it, and
-// the answer they guess is only wrong the day two goroutines take the pair in
-// opposite orders. That failure is silent to every check that runs before it
-// ships. The code compiles, the linters pass, the tests pass, and what the
-// user gets is a frozen keyboard.
+// A new mutex fails until it's placed here (ADR 0011). A wrong order only
+// shows up as a deadlock.
 //
-// Keys are "<Type>.<field>" for a struct field, with an embedded mutex named by
-// its type, and "var <name>" for a variable. Values state the position, not the
-// mutex's purpose.
+// Keys are "<Type>.<field>" (an embedded mutex uses its type name) or
+// "var <name>". Values state the position.
 //
-// Two kinds of lock are deliberately out of range. Locks the guide names but
-// this package does not declare live in other packages, and the subject here
-// is what a change to this one can add. These are StyleResolver.mu and the
-// resolver's applyMu, the Linux overlay manager's renderMu, and the event tap
-// adapter's mu. And a lock reached through a name that is not written
-// sync.Mutex or sync.RWMutex, such as a named wrapper type, a sync.Locker
-// field, or a mutex embedded in a struct type held by a field, is beyond what
-// a syntactic match can see. Introducing one means stating its position in the
-// guide by hand.
+// Not checked: locks declared in other packages (StyleResolver.mu, applyMu,
+// the Linux overlay renderMu, the event tap mu), and locks not spelled
+// sync.Mutex or sync.RWMutex. Place those in the guide by hand.
 var modeLockOrder = map[string]string{
 	"Handler.mu": "the handler lock, and the middle of the stated order: taken " +
 		"below moveMonitorMu and held across the overlay adapter, which is where " +
@@ -65,19 +48,8 @@ var modeLockOrder = map[string]string{
 		"main queue and the observer thread, so nothing holding it reaches h.mu",
 }
 
-// TestModeHandlerMutexesArePlacedInTheLockOrder fails when internal/app/modes
-// declares a mutex that modeLockOrder does not place.
-//
-// This is the registry the rest of the locking contract rests on. "No method
-// releases a lock it did not take" is reasoning anyone can do only while the
-// set of locks is known. A lock nobody placed is one the reader of the guide
-// does not know exists, so no reasoning about order covers it.
-//
-// What it checks is that a position was stated, not that the position is
-// obeyed. No test here can watch two goroutines take a pair in opposite orders.
-// That is what the guide's prose and a reviewer are for. This is the tripwire
-// that the prose was written at all.
-func TestModeHandlerMutexesArePlacedInTheLockOrder(t *testing.T) {
+// Whether the code obeys the stated order is left to review.
+func TestModeHandlerLockOrder(t *testing.T) {
 	for site, file := range modeHandlerMutexDeclarations(t) {
 		if _, registered := modeLockOrder[site]; registered {
 			continue
@@ -93,11 +65,7 @@ func TestModeHandlerMutexesArePlacedInTheLockOrder(t *testing.T) {
 	}
 }
 
-// TestModeLockOrderEntriesAreStillReal keeps the registry from outliving the
-// locks it describes. An entry for a mutex that is gone is a position in an
-// order nothing occupies, and it reads to the next contributor as a constraint
-// they have to respect. The list may only shrink by deletion, never by decay.
-func TestModeLockOrderEntriesAreStillReal(t *testing.T) {
+func TestModeLockOrderEntries(t *testing.T) {
 	declared := modeHandlerMutexDeclarations(t)
 
 	for site, position := range modeLockOrder {
@@ -113,14 +81,9 @@ func TestModeLockOrderEntriesAreStillReal(t *testing.T) {
 	}
 }
 
-// modeHandlerMutexDeclarations returns every mutex declared in a non-test file
-// of the mode handler package, as a map from site to the file declaring it.
-//
-// Test files are not read. A mutex in a test fake is not on the order this
-// registry describes. The one the package has today (the fake accessibility
-// client in accessibility_deadline_test.go) is reached from under h.mu, so its
-// edge is h.mu -> fake, never the reverse, and no production hold can end up
-// beneath it.
+// modeHandlerMutexDeclarations maps each mutex declared in a non-test file of
+// the mode handler package to its file. Test fakes are skipped (the one in
+// accessibility_deadline_test.go is only taken under h.mu).
 func modeHandlerMutexDeclarations(t *testing.T) map[string]string {
 	t.Helper()
 
@@ -157,13 +120,10 @@ func modeHandlerMutexDeclarations(t *testing.T) map[string]string {
 }
 
 // modeMutexFloor is the fewest mutex declarations expected in the mode handler
-// package. It declares exactly the two modeLockOrder places, Handler.mu and
-// Handler.moveMonitorMu. There is no headroom to leave, which is why the
-// failure above names both readings. A floor with none cannot tell a matcher
-// that broke from a lock that went away, and only the first of those is a bug.
+// package. Below it, either a lock was removed or the matcher broke.
 const modeMutexFloor = 2
 
-// mutexVarNames returns the names a var declaration binds to a mutex, whether
+// mutexVarNames returns the variables a var declaration binds to a mutex, whether
 // the type is written out (var mu sync.Mutex) or left to the value
 // (var mu = sync.Mutex{}, var mu = new(sync.Mutex)).
 func mutexVarNames(spec *ast.ValueSpec) []string {
@@ -207,10 +167,9 @@ func isMutexValue(expr ast.Expr) bool {
 	}
 }
 
-// mutexFieldSites returns the registry sites for the mutex fields of one type,
-// prefixed by the name the type is declared under. An embedded mutex is named
-// by its type, which is how a caller spells it too, and an inline struct field
-// is walked into, so a lock cannot hide one level down.
+// mutexFieldSites returns the registry sites for one type's mutex fields,
+// prefixed by the type name. An embedded mutex uses its type name. Inline
+// struct fields are included.
 func mutexFieldSites(typeName string, typeExpr ast.Expr) []string {
 	structType, isStruct := typeExpr.(*ast.StructType)
 	if !isStruct {
@@ -257,9 +216,8 @@ func fieldNames(field *ast.Field) []string {
 	return names
 }
 
-// isMutexType reports whether expr names one of the sync mutexes, through a
-// pointer or not. A *sync.Mutex field is an alias for a lock declared
-// elsewhere, and taking it still puts this package in an order, so it counts.
+// isMutexType reports whether expr is a sync mutex type, pointer or not. A
+// *sync.Mutex still puts this package in an order, so it counts.
 func isMutexType(expr ast.Expr) bool {
 	return mutexTypeName(expr) != ""
 }
@@ -292,8 +250,7 @@ func mutexTypeName(expr ast.Expr) string {
 type modeHandlerFile struct {
 	// path is the slash-relative path, as a failure message spells it.
 	path string
-	// isTest marks a _test.go file, which the two guardrails over this package
-	// judge differently.
+	// isTest marks a _test.go file.
 	isTest bool
 	// syntax is the parsed file.
 	syntax *ast.File
@@ -302,10 +259,8 @@ type modeHandlerFile struct {
 }
 
 // modeHandlerSourceFiles parses the non-test Go files of the mode handler
-// package, off the walk goFiles already does over the checkout.
-//
-// Files are parsed rather than built, so a build-tagged file would be read on
-// every platform.
+// package from goFiles. Files are parsed without building, so build tags
+// don't matter.
 func modeHandlerSourceFiles(t *testing.T) []modeHandlerFile {
 	t.Helper()
 
@@ -332,10 +287,8 @@ func modeHandlerSourceFiles(t *testing.T) []modeHandlerFile {
 	return files
 }
 
-// parseRepoGoFile parses one Go file of the checkout, failing the test rather
-// than returning an error. A file that will not parse is a broken checkout, and
-// skipping it would leave the guardrail passing over the one file it cannot
-// read.
+// parseRepoGoFile parses one Go file of the checkout, failing the test on a
+// parse error.
 func parseRepoGoFile(
 	t *testing.T,
 	fileSet *token.FileSet,

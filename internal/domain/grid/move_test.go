@@ -55,7 +55,7 @@ func (h *moveHarness) openSubgrid(t *testing.T, cell *grid.Cell) {
 	}
 }
 
-// cellRightOf returns the cell one cell-width to the right of cell, or nil.
+// cellRightOf returns the cell one cell width to the right, or nil.
 func (h *moveHarness) cellRightOf(cell *grid.Cell) *grid.Cell {
 	return h.grid.CellForPoint(image.Point{
 		X: cell.Center().X + cell.Bounds().Dx(),
@@ -97,7 +97,7 @@ func (h *moveHarness) rightmostCell(t *testing.T) *grid.Cell {
 	return rightmost
 }
 
-func TestManager_MoveDirection_MovesSubgridToNeighbouringCell(t *testing.T) {
+func TestManager_MoveDirection(t *testing.T) {
 	harness := newMoveHarness(t)
 	start := harness.anInteriorCell(t)
 	want := harness.cellRightOf(start)
@@ -124,10 +124,10 @@ func TestManager_MoveDirection_MovesSubgridToNeighbouringCell(t *testing.T) {
 	}
 }
 
-func TestManager_MoveDirection_IgnoredWithoutAnOpenSubgrid(t *testing.T) {
+func TestManager_MoveNoSubgrid(t *testing.T) {
 	harness := newMoveHarness(t)
 
-	// Nothing typed yet, so no cell is selected and there is nothing to move.
+	// Nothing typed yet, so nothing to move.
 	if _, moved := harness.manager.MoveDirection(domain.DirectionRight, 1); moved {
 		t.Error("MoveDirection with no selection should report no movement")
 	}
@@ -144,7 +144,7 @@ func TestManager_MoveDirection_IgnoredWithoutAnOpenSubgrid(t *testing.T) {
 	}
 }
 
-func TestManager_MoveDirection_StopsAtGridEdge(t *testing.T) {
+func TestManager_MoveGridEdge(t *testing.T) {
 	harness := newMoveHarness(t)
 	edge := harness.rightmostCell(t)
 
@@ -166,7 +166,7 @@ func TestManager_MoveDirection_StopsAtGridEdge(t *testing.T) {
 	}
 }
 
-func TestManager_MoveDirection_KeepsBackspaceInputInSync(t *testing.T) {
+func TestManager_MoveBackspaceSync(t *testing.T) {
 	harness := newMoveHarness(t)
 	start := harness.anInteriorCell(t)
 	want := harness.cellRightOf(start)
@@ -177,9 +177,8 @@ func TestManager_MoveDirection_KeepsBackspaceInputInSync(t *testing.T) {
 		t.Fatal("MoveDirection(right) reported no movement")
 	}
 
-	// Backspacing out of the subgrid restores the main-grid coordinate, which
-	// has to describe the cell the move landed on rather than the one first
-	// typed. Otherwise the input no longer matches the highlighted cell.
+	// Backspacing out of the subgrid restores the main grid coordinate, which must
+	// name the cell the move landed on so input matches the highlight.
 	harness.manager.HandleBackspace()
 
 	wantInput := want.Coordinate()[:len(want.Coordinate())-1]
@@ -196,7 +195,7 @@ func TestManager_MoveDirection_KeepsBackspaceInputInSync(t *testing.T) {
 	}
 }
 
-func TestManager_MoveDirection_Count(t *testing.T) {
+func TestManager_MoveCount(t *testing.T) {
 	harness := newMoveHarness(t)
 
 	start := harness.anInteriorCell(t)

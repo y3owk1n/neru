@@ -7,8 +7,8 @@ void neru_capture_wipe(unsigned char *buf, size_t size) {
 		return;
 	}
 
-	// volatile so the compiler keeps the stores it would otherwise drop as dead
-	// on memory that is about to be freed or unmapped.
+	// volatile keeps the compiler from dropping stores to memory about to be
+	// freed.
 	volatile unsigned char *cursor = buf;
 
 	while (size--) {

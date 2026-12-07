@@ -143,8 +143,8 @@ func TestFontFit_SizeIn(t *testing.T) {
 			wantShow: true,
 		},
 		{
-			// 60 device pixels at 2x is a 30 unit cell, which gets the same answer as
-			// the 30 pixel cell at 1x, which the old rule got wrong.
+			// 60 device pixels at 2x is a 30 unit cell, same answer as a 30
+			// pixel cell at 1x.
 			name:     "a dense display fits in font units, not device pixels",
 			fit:      badge.FontFit{Requested: 20, Floor: 6, Multiplier: 1.5, Metrics: unit},
 			box:      square(36),
@@ -199,10 +199,9 @@ func TestFontFit_SizeIn(t *testing.T) {
 	}
 }
 
-func TestFontFit_SizeIn_FloorAtRequestedAnswersAsTheOldAutohideRule(t *testing.T) {
-	// min_font_size = font_size is how somebody keeps "draw it at my size or
-	// not at all". For a one-rune label it has to hide exactly where the rule
-	// it replaces hid, which is a cell under multiplier x font size on either side.
+func TestFontFit_SizeInFloorAtRequested(t *testing.T) {
+	// min_font_size = font_size means "my size or not at all". A one-rune
+	// label hides when the cell is under multiplier x font size on either side.
 	const (
 		fontSize   = 12.0
 		multiplier = 1.5

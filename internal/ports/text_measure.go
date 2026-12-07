@@ -6,26 +6,24 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// TextMetrics is how much room one line of text takes at one font, in the
-// units the size was given in. Width is the advance of the whole string.
-// Height is the font's line height (ascent plus descent), not the ink of the
-// particular glyphs, so two strings at one font answer the same Height.
+// TextMetrics is the size of one line of text at one font, in the units of the
+// font size. Width is the string's advance. Height is the font's line height
+// (ascent plus descent), the same for any string at that font.
 type TextMetrics struct {
 	Width  float64
 	Height float64
 }
 
-// TextMeasurer measures text with the platform's own text layer, the one the
-// overlays draw with, so a label can be fitted to its box before it is drawn.
+// TextMeasurer measures text with the text layer the overlays draw with, so a
+// label can be fitted to its box before drawing.
 //
-// Text scales close to linearly with its font size, which is what makes one
-// measurement enough. A caller measures once at the configured size, when a
-// style is built, and derives every smaller size by arithmetic. Nothing on a
-// draw path may call Measure for a string it has not measured before.
+// Text scales about linearly with font size. Measure once at the configured
+// size when a style is built and scale for smaller sizes. A draw path must not
+// call Measure for a new string.
 //
-// Implementations are safe for concurrent use and never hop to a UI thread.
-// Styles are built on the main thread before its run loop is servicing, and on
-// background goroutines afterwards.
+// Implementations are concurrency-safe and never hop to a UI thread, since
+// styles are built on the main thread before its run loop starts and on
+// background goroutines later.
 type TextMeasurer interface {
 	// Measure returns the metrics of text drawn in family at size. family is a
 	// resolved family (ports.ResolveFont). It reports derrors.CodeNotSupported
@@ -39,7 +37,7 @@ var (
 )
 
 // SetTextMeasurer installs the process-wide TextMeasurer. Call once during
-// infrastructure initialization. Passing nil restores the unsupported default.
+// startup. Nil restores the unsupported default.
 func SetTextMeasurer(measurer TextMeasurer) {
 	textMeasurerMu.Lock()
 	defer textMeasurerMu.Unlock()
@@ -53,9 +51,8 @@ func SetTextMeasurer(measurer TextMeasurer) {
 	textMeasurer = measurer
 }
 
-// MeasureText is a convenience wrapper around the active TextMeasurer. It
-// reports derrors.CodeNotSupported when none has been installed (e.g. in
-// tests).
+// MeasureText measures with the active TextMeasurer. Reports
+// derrors.CodeNotSupported when none is installed (in tests, say).
 func MeasureText(text, family string, size float64, bold bool) (TextMetrics, error) {
 	textMeasurerMu.RLock()
 
@@ -66,8 +63,8 @@ func MeasureText(text, family string, size float64, bold bool) (TextMetrics, err
 	return m.Measure(text, family, size, bold)
 }
 
-// unsupportedTextMeasurer is the default measurer. It refuses loudly so a
-// caller never mistakes a zero size for a measurement.
+// unsupportedTextMeasurer is the default. It errors so a zero size is never
+// taken for a measurement.
 type unsupportedTextMeasurer struct{}
 
 // Measure reports derrors.CodeNotSupported.

@@ -7,10 +7,7 @@ import (
 	"github.com/y3owk1n/neru/client"
 )
 
-// TestStatusData_EncodesAsTheSortedMapItReplaced pins `neru status --json` and
-// the watch snapshot to the bytes they had as a map, whose keys the encoder
-// sorts. A field declared out of key order would reorder the output.
-func TestStatusData_EncodesAsTheSortedMapItReplaced(t *testing.T) {
+func TestStatusData_SortedMapJSON(t *testing.T) {
 	following := true
 
 	status := client.StatusData{

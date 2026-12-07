@@ -9,9 +9,8 @@ import (
 	"github.com/y3owk1n/neru/internal/buildinfo"
 )
 
-// DocsCmd is the CLI docs command for opening Neru documentation in the browser.
-//
-// The page opens through platform.OpenExternal, the same handler the tray uses.
+// DocsCmd opens Neru documentation in the browser via platform.OpenExternal,
+// like the tray.
 var DocsCmd = &cobra.Command{
 	Use:   "docs",
 	Short: "Open documentation in the browser",

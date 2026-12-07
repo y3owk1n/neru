@@ -213,7 +213,7 @@ func registryCalls(method, app string, scoped bool) []string {
 	return calls
 }
 
-func TestUIWatcher_Post_ReportsTheWatchedAppsChangesOnly(t *testing.T) {
+func TestUIWatcher_PostFiltersApp(t *testing.T) {
 	for _, scoped := range []bool{true, false} {
 		name := "registry older than 2.46"
 		if scoped {
@@ -273,7 +273,7 @@ func TestUIWatcher_Post_ReportsTheWatchedAppsChangesOnly(t *testing.T) {
 	}
 }
 
-func TestUIWatcher_Post_MovesTheRegistrationsToANewApp(t *testing.T) {
+func TestUIWatcher_PostNewApp(t *testing.T) {
 	address := startPrivateBus(t)
 	registry := startRegistry(t, address, true)
 	first := startApp(t, address)

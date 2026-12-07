@@ -110,8 +110,8 @@ source = { git = "https://github.com/y3owk1n/neru", tag = "{{tag}}" }
 [[build.step]]
 vendor = "go"
 
-# Fedora's libspa-0.2.pc, which pipewire pulls in, carries -fno-strict-overflow,
-# which cgo rejects unless it is allowed. The justfile sets the same.
+# Fedora's libspa-0.2.pc (pulled in by pipewire) has -fno-strict-overflow,
+# which cgo rejects unless allowed. The justfile sets the same.
 [[build.step]]
 run = """
 set -eu
@@ -124,8 +124,8 @@ shell = "sh"
 env = { CGO_ENABLED = "1", GOFLAGS = "-buildvcs=false", CGO_CFLAGS_ALLOW = "-fno-strict-overflow" }
 when = [{ os = "darwin" }, { os = "linux" }]
 
-# The .syso files carry the icon and the manifest that makes neru per-monitor
-# DPI aware, as `just build-windows` generates them. PowerShell 5.1 does not
+# The .syso files hold the icon and the manifest that makes neru per-monitor
+# DPI aware, as `just build-windows` generates them. PowerShell 5.1 doesn't
 # stop on a failed native command, so each one checks its exit code.
 [[build.step]]
 run = """

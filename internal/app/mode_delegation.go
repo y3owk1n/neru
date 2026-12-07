@@ -6,9 +6,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/modecmd"
 )
 
-// ActivateMode activates the specified mode with no flags, which is all a
-// systray entry has to say. It returns the reason the mode refused to open, so
-// the tray can show it the way the CLI does.
+// ActivateMode activates mode with no flags, for the systray. It returns why
+// the mode refused to open, so the tray can show it like the CLI does.
 func (a *App) ActivateMode(mode Mode) error {
 	enabled, refusal := a.modes.ActivateEnabledMode(modecmd.Activation{Mode: mode})
 	if !enabled {

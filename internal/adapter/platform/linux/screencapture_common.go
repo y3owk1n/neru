@@ -10,15 +10,13 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// screenCaptureTimeoutMS bounds one Wayland capture exchange, so a compositor
-// that stops answering fails the capture instead of wedging the caller. A real
-// 4K grab takes tens of milliseconds.
+// screenCaptureTimeoutMS bounds one Wayland capture so a hung compositor
+// fails it. A real 4K grab takes tens of milliseconds.
 const screenCaptureTimeoutMS = 2000
 
-// captureBudgetMS is how long a native capture may wait, whatever is left of
-// the caller's budget capped at screenCaptureTimeoutMS. The floor is 1ms because
-// C reads a non-positive timeout as "use the default", which would bolt two
-// seconds onto a budget that had already run out.
+// captureBudgetMS returns the time left on ctx, capped at
+// screenCaptureTimeoutMS. Floor is 1ms since C treats zero or less as "use the
+// default".
 func captureBudgetMS(ctx context.Context) int {
 	budget := screenCaptureTimeoutMS
 
@@ -30,9 +28,9 @@ func captureBudgetMS(ctx context.Context) int {
 	return max(budget, 1)
 }
 
-// captureCanceled reports ctx ending as a canceled capture. A capture checks it
-// again once the overlay is off, because waiting for the overlay's render lock
-// can outlast the caller's deadline.
+// captureCanceled returns a canceled capture error if ctx is done. Checked
+// again once the overlay is hidden, since waiting on its render lock can
+// outlast the deadline.
 func captureCanceled(ctx context.Context) error {
 	err := ctx.Err()
 	if err != nil {
@@ -42,9 +40,9 @@ func captureCanceled(ctx context.Context) error {
 	return nil
 }
 
-// captureStatus mirrors the NERU_CAPTURE_* codes in screencapture.h so the
-// status-to-sentence mapping is testable without cgo. screencapture_cgo.go
-// fails to compile if the two lists disagree.
+// captureStatus mirrors the NERU_CAPTURE_* codes in screencapture.h so
+// captureError is testable without cgo. screencapture_cgo.go fails to compile
+// if they drift.
 type captureStatus int
 
 const (
@@ -59,10 +57,9 @@ const (
 	captureStatusTimeout
 )
 
-// captureError maps a native capture status onto the shared error vocabulary.
-// what names the display server, so a user knows which one refused. Statuses
-// meaning "this display server will never do this" are CodeNotSupported, so
-// callers degrade instead of retrying.
+// captureError maps a native capture status to a derrors error. what names
+// the display server. Permanent failures are CodeNotSupported so callers
+// degrade and don't retry.
 func captureError(status captureStatus, what string) error {
 	switch status {
 	case captureStatusNoDisplay:
@@ -114,44 +111,33 @@ func captureError(status captureStatus, what string) error {
 	}
 }
 
-// Names captureError uses for the display server that refused. KDE gets the
-// portal label because its backend is the portal, and blaming "this Wayland
-// compositor" would send someone looking at KWin for a failure that belongs to
-// xdg-desktop-portal or PipeWire.
+// Display server names for captureError. KDE captures through the portal,
+// so it gets the portal label.
 const (
 	captureLabelXServer    = "the X server"
 	captureLabelCompositor = "this Wayland compositor"
 	captureLabelPortal     = "the screen-sharing portal"
 )
 
-// CaptureScreenRegion captures the pixels inside region and returns them as an
-// RGBA image. region is in Neru's shared coordinate space. The zero rectangle
-// means the active screen (the one holding the cursor, since Wayland exposes
-// no primary display), resolved here so native backends only see a concrete
-// rectangle. Callers normally pass the focused window, because reading a whole
-// 4K display to examine one window is too slow.
+// CaptureScreenRegion returns the pixels inside region (global coordinates)
+// as RGBA. The zero rect means the screen under the cursor. Callers usually
+// pass the focused window, since a full 4K read is slow.
 //
-// The result covers exactly region, with bounds starting at (0, 0). A region
-// that leaves the screen, or spans two monitors on Wayland, fails rather than
-// coming back clipped, because a clipped frame cannot say where its top-left
-// is. On a scaled Wayland output the image is in physical pixels, so it can be
-// larger than region by the scale factor, as on Retina.
+// The result is exactly region, starting at (0, 0). Regions off screen or
+// spanning two Wayland monitors fail. Scaled Wayland outputs return physical
+// pixels, so the image may be larger than region.
 //
 // backend is NewSystemAdapter's label. X11 reads the root window, wlroots uses
-// wlr-screencopy, KDE reads a PipeWire stream off the portal's ScreenCast
-// session, and anything else reports CodeNotSupported naming itself.
+// wlr-screencopy, KDE reads a portal PipeWire stream. Others get
+// CodeNotSupported.
 //
-// This runs under the mode handler's lock and reads under the overlay's render
-// lock, so the KDE and wlroots backends get what is left of ctx, capped at
-// screenCaptureTimeoutMS. X11's single XGetImage reads no timeout and cannot be
-// canceled, so there ctx is only checked. Every backend checks ctx again once
-// the overlay is off. A Go deadline is only worth threading where the callee
-// reads it (internal/app/modes/AGENTS.md).
+// Runs under the mode handler's lock and the overlay's render lock. KDE and
+// wlroots get the rest of ctx, capped at screenCaptureTimeoutMS. X11's
+// XGetImage can't be canceled, so ctx is only checked. See
+// internal/app/modes/AGENTS.md.
 //
-// Privacy: the returned image is the only copy that outlives this call, and
-// native buffers are wiped before release. Callers must never log it, derive
-// log text from it, write it to disk, or hold it past the detection that asked
-// for it.
+// Native buffers are wiped. Callers must never log the image, derive log text
+// from it, write it to disk, or keep it past the detection that asked for it.
 func CaptureScreenRegion(
 	ctx context.Context,
 	backend string,
@@ -160,10 +146,9 @@ func CaptureScreenRegion(
 	return captureScreenRegion(ctx, backend, region, true)
 }
 
-// CaptureScreenRegionWithOverlay captures region as CaptureScreenRegion does,
-// but leaves Neru's overlay on the screen, so it does not blink. It is for a
-// caller that compares captures of a part of the screen the overlay does not
-// change while it watches, such as vim mode waiting for a scroll to settle.
+// CaptureScreenRegionWithOverlay is CaptureScreenRegion without hiding the
+// overlay, so it doesn't blink. For comparing captures where the overlay
+// doesn't change, such as vim mode waiting for a scroll to finish.
 func CaptureScreenRegionWithOverlay(
 	ctx context.Context,
 	backend string,
@@ -172,8 +157,8 @@ func CaptureScreenRegionWithOverlay(
 	return captureScreenRegion(ctx, backend, region, false)
 }
 
-// captureScreenRegion captures region, taking the overlay off the screen
-// around the frame read when hideOverlay is set.
+// captureScreenRegion captures region, hiding the overlay if hideOverlay is
+// set.
 func captureScreenRegion(
 	ctx context.Context,
 	backend string,
@@ -201,9 +186,8 @@ func captureScreenRegion(
 		})
 	}
 
-	// KDE and COSMIC are checked before the wlroots family. They share its
-	// wl_output client stack, so the active screen resolves the same way, but
-	// they advertise no screencopy and capture through the portal instead.
+	// Check KDE and COSMIC before wlroots. They share its wl_output stack but
+	// have no screencopy, so they capture through the portal.
 	if backendCapturesViaPortal(backend) {
 		resolved, err := resolveCaptureRegion(region, wlrootsScreenBounds)
 		if err != nil {
@@ -232,13 +216,10 @@ func captureScreenRegion(
 	return nil, derrors.New(derrors.CodeNotSupported, unsupportedCaptureBackend(backend))
 }
 
-// ScreenCaptureSupported reports whether backend has a capture path at all,
-// without capturing, for callers such as the vision health check that must not
-// read the screen to learn which display server runs. The error is the
-// CodeNotSupported sentence a capture would produce. It answers on the label
-// alone. Whether KDE's consent gate is open is
-// SystemPort.CheckScreenCapturePermission's question, and asking here would
-// make a health check dial the portal.
+// ScreenCaptureSupported reports whether backend has a capture path, without
+// capturing, for the vision health check. It returns the CodeNotSupported
+// error a capture would. It only checks the label. KDE consent is
+// SystemPort.CheckScreenCapturePermission's job.
 func ScreenCaptureSupported(backend string) error {
 	if backend == backendX11 || backendUsesWlrClientStack(backend) {
 		return nil
@@ -247,24 +228,23 @@ func ScreenCaptureSupported(backend string) error {
 	return derrors.New(derrors.CodeNotSupported, unsupportedCaptureBackend(backend))
 }
 
-// unsupportedCaptureBackend explains which display server has no capture path,
-// so an unsupported compositor reads differently from no session at all.
+// unsupportedCaptureBackend phrases the unsupported backend error, telling an
+// unsupported compositor apart from no session.
 func unsupportedCaptureBackend(backend string) string {
-	// "unknown" is DetectLinuxBackend finding nothing, and "" is an adapter
-	// built before detection ran. Both mean there is no session.
+	// "unknown" means detection found nothing, "" means it hasn't run. Both
+	// mean no session.
 	if backend == "" || backend == backendUnknown {
-		return "screen capture is unavailable: no display backend detected; " +
-			"start a session under X11 or a Wayland compositor"
+		return "screen capture is unavailable: no display backend detected. " +
+			"Start a session under X11 or a Wayland compositor"
 	}
 
 	return "screen capture is not implemented on linux backend " + backend +
-		"; supported backends are x11, wayland-wlroots, wayland-kde, wayland-cosmic and wayland-gnome"
+		" (supported backends are x11, wayland-wlroots, wayland-kde, wayland-cosmic and wayland-gnome)"
 }
 
-// resolveCaptureRegion turns the caller's request into the rectangle handed to
-// a native backend. Only the zero rectangle means the whole active screen. A
-// requested region that came out degenerate is refused rather than widened,
-// because a caller asking for a window must never get the whole screen.
+// resolveCaptureRegion returns the rect to pass to a native backend. Only the
+// zero rect means the active screen. An empty region is refused, never widened
+// to the whole screen.
 func resolveCaptureRegion(
 	region image.Rectangle,
 	activeScreen func() (image.Rectangle, error),
@@ -274,7 +254,7 @@ func resolveCaptureRegion(
 		if canonical.Empty() {
 			return image.Rectangle{}, derrors.Newf(
 				derrors.CodeActionFailed,
-				"the requested capture region %v is empty; refusing to widen it to the whole screen",
+				"the requested capture region %v is empty, and it will not be widened to the whole screen",
 				region,
 			)
 		}
@@ -291,7 +271,7 @@ func resolveCaptureRegion(
 	if bounds.Empty() {
 		return image.Rectangle{}, derrors.New(
 			derrors.CodeActionFailed,
-			"the active screen reports empty bounds; there is nothing to capture",
+			"the active screen reports empty bounds, so there is nothing to capture",
 		)
 	}
 

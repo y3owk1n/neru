@@ -8,15 +8,15 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-// The spellings the declarations below share.
+// Names the declarations share.
 const (
 	declaredModeName = "window"
 	stepScroll       = "scroll"
 	stepScrollLeft   = "action scroll_left"
 )
 
-// A declared mode as a test writes it: the shape the loader produces, with the
-// default Escape binding already merged in.
+// declaredMode returns a mode as the loader produces it, with the default
+// Escape binding merged in.
 func declaredMode(hotkeys map[string]config.StringOrStringArray) config.CustomModeConfig {
 	table := config.DefaultCustomModeHotkeys()
 	maps.Copy(table, hotkeys)
@@ -24,11 +24,7 @@ func declaredMode(hotkeys map[string]config.StringOrStringArray) config.CustomMo
 	return config.CustomModeConfig{Indicator: "Window", Hotkeys: table}
 }
 
-// TestValidateCustomModes_AcceptsADeclaredModeAndABindingIntoIt pins the
-// happy path end to end: a declaration, a binding that enters it, a step in
-// its table that leaves it, and a per-app override, all through the same
-// ladder a load runs.
-func TestValidateCustomModes_AcceptsADeclaredModeAndABindingIntoIt(t *testing.T) {
+func TestValidateCustomModes_Valid(t *testing.T) {
 	t.Parallel()
 
 	mode := declaredMode(map[string]config.StringOrStringArray{
@@ -56,11 +52,7 @@ func TestValidateCustomModes_AcceptsADeclaredModeAndABindingIntoIt(t *testing.T)
 	}
 }
 
-// TestValidateCustomModes_RefusesWhatCouldNeverBeEntered pins the load-time
-// refusals: a name the grammar cannot carry, a name a built-in mode already
-// answers to, a binding into a mode nobody declared, and a per-app field that
-// belongs to another mode.
-func TestValidateCustomModes_RefusesWhatCouldNeverBeEntered(t *testing.T) {
+func TestValidateCustomModes_Unreachable(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -94,7 +86,7 @@ func TestValidateCustomModes_RefusesWhatCouldNeverBeEntered(t *testing.T) {
 			breakIt: func(cfg *config.Config) {
 				cfg.Hotkeys.Bindings = map[string][]string{"w": {"mode window"}}
 			},
-			want: `hotkeys.w: mode "window" is not declared; declare it as [modes.window]`,
+			want: `hotkeys.w: mode "window" is not declared. Declare it as [modes.window]`,
 		},
 		{
 			name: "a step in a declared mode's own table into an undeclared one",
@@ -108,7 +100,7 @@ func TestValidateCustomModes_RefusesWhatCouldNeverBeEntered(t *testing.T) {
 			want: `modes.window.hotkeys.t: mode "tabs" is not declared`,
 		},
 		{
-			// A step below the top level is still a step the daemon will run.
+			// Nested steps run too.
 			name: "an undeclared mode nested in a run",
 			breakIt: func(cfg *config.Config) {
 				cfg.Hotkeys.Bindings = map[string][]string{"w": {"run 'mode window'"}}
@@ -158,10 +150,7 @@ func TestValidateCustomModes_RefusesWhatCouldNeverBeEntered(t *testing.T) {
 	}
 }
 
-// TestConfig_HotkeysForModeAndApp_ReadsADeclaredMode pins the lookup a
-// keystroke settles against: the declared table by name, and the per-app
-// override merged over it, under the same rules the built-in modes follow.
-func TestConfig_HotkeysForModeAndApp_ReadsADeclaredMode(t *testing.T) {
+func TestConfig_HotkeysForCustomMode(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.DefaultConfig()

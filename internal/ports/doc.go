@@ -1,6 +1,3 @@
-// Package ports defines interfaces for external dependencies.
-//
-// This package follows the Dependency Inversion Principle by defining
-// interfaces that the application layer depends on, while concrete
-// implementations live in the infrastructure layer.
+// Package ports defines the interfaces the app layer uses for OS capabilities.
+// Implementations live in internal/adapter.
 package ports

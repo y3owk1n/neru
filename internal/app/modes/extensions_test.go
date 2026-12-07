@@ -15,15 +15,15 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/state"
 )
 
-// extensionAxis is one optional extension declared in extensions.go, paired
-// with the type assertion that answers whether a mode carries it.
+// extensionAxis is one optional extension from extensions.go and the type
+// assertion that checks whether a mode implements it.
 type extensionAxis struct {
 	name    extensionName
 	carried func(Mode) bool
 }
 
-// allExtensions is every optional extension there is. A new one is added here
-// once. The matrix then asserts it for every mode.
+// allExtensions lists every optional extension. Add a new one here and the
+// matrix checks it for every mode.
 var allExtensions = []extensionAxis{
 	{
 		name: extensionSelectionTracking,
@@ -123,12 +123,8 @@ var allExtensions = []extensionAxis{
 	},
 }
 
-// modeExtensionMatrix states, per mode, every optional extension that mode
-// carries. Omission is a statement too. A mode listed with no extensions has
-// been considered on every axis and carries none.
-//
-// This table is what makes optional extensions safe. The modes area guide says
-// why the guarantee lives here rather than in the linter.
+// modeExtensionMatrix lists the optional extensions each mode implements. An
+// empty list means none. The modes area guide explains this check.
 var modeExtensionMatrix = map[domain.Mode][]extensionName{
 	domain.ModeHints: {
 		extensionCursorFollow,
@@ -194,12 +190,8 @@ var modeExtensionMatrix = map[domain.Mode][]extensionName{
 	},
 }
 
-// TestModeExtensionMatrix pins what every registered mode does on every
-// optional-extension axis.
-//
-// It builds a real handler so it reads the same mode map the daemon dispatches
-// through. A mode added to newModes appears here without anyone remembering to
-// list it, and fails until its row above is stated.
+// TestModeExtensionMatrix fails for a mode added to newModes until its row is
+// filled in.
 func TestModeExtensionMatrix(t *testing.T) {
 	handler := NewHandler(HandlerDeps{})
 
@@ -208,13 +200,8 @@ func TestModeExtensionMatrix(t *testing.T) {
 	}
 }
 
-// TestCheckModeExtensions_RejectsAModeThatStatesNothing is the matrix test's
-// own teeth. Registering a mode is the moment the matrix has to speak up, and
-// the live map only ever holds modes whose rows are already stated, so the
-// ways it must complain are driven here instead.
-func TestCheckModeExtensions_RejectsAModeThatStatesNothing(t *testing.T) {
-	// A mode value no constant names yet, standing in for the next mode
-	// somebody adds.
+func TestCheckModeExtensions_Empty(t *testing.T) {
+	// An unnamed mode value, standing in for the next one added.
 	newMode := domain.Mode(90)
 
 	tests := []struct {
@@ -256,10 +243,7 @@ func TestCheckModeExtensions_RejectsAModeThatStatesNothing(t *testing.T) {
 	}
 }
 
-// TestCheckModeExtensions_AcceptsAFullyStatedMode pins the other direction, so
-// the cases above fail for the reason they name rather than because the check
-// rejects everything.
-func TestCheckModeExtensions_AcceptsAFullyStatedMode(t *testing.T) {
+func TestCheckModeExtensions_Full(t *testing.T) {
 	newMode := domain.Mode(90)
 
 	problems := checkModeExtensions(
@@ -273,15 +257,7 @@ func TestCheckModeExtensions_AcceptsAFullyStatedMode(t *testing.T) {
 	}
 }
 
-// TestActiveModeEffect_DeclinedEffectIsDiagnosable pins the half of the absence
-// semantics a user can feel. Pressing backspace in a mode that does not edit
-// input does nothing, and "nothing happened" has to be answerable from a debug
-// log rather than by reading the dispatch.
-//
-// It drives the handler's own entry points and reads the log the way a user
-// running with --log-level debug would, so it names the mode and the axis as
-// text rather than reaching for the extension it is about.
-func TestActiveModeEffect_DeclinedEffectIsDiagnosable(t *testing.T) {
+func TestActiveModeEffect_Declined(t *testing.T) {
 	core, logs := observer.New(zap.DebugLevel)
 
 	appState := state.NewAppState()
@@ -311,10 +287,7 @@ func TestActiveModeEffect_DeclinedEffectIsDiagnosable(t *testing.T) {
 	}
 }
 
-// TestActiveModeExtension_AbsentGetterStaysSilent pins the other half. A getter
-// the active mode does not carry answers with its zero value and says nothing,
-// because the caller asked a question rather than for an effect.
-func TestActiveModeExtension_AbsentGetterStaysSilent(t *testing.T) {
+func TestActiveModeExtension_NoGetter(t *testing.T) {
 	core, logs := observer.New(zap.DebugLevel)
 
 	appState := state.NewAppState()
@@ -338,10 +311,8 @@ func TestActiveModeExtension_AbsentGetterStaysSilent(t *testing.T) {
 	}
 }
 
-// checkModeExtensions reports every disagreement between the modes registered
-// with the handler and the matrix: a mode with no row, a row naming an
-// extension that does not exist, a row for a mode nothing registered, and
-// either direction of a row disagreeing with what the mode's type carries.
+// checkModeExtensions lists the mismatches between registered modes and the
+// matrix.
 func checkModeExtensions(
 	registered map[domain.Mode]Mode,
 	matrix map[domain.Mode][]extensionName,
@@ -397,7 +368,7 @@ func checkModeExtensions(
 	return problems
 }
 
-// stubMode is a mode carrying no optional extension at all.
+// stubMode implements no optional extension.
 type stubMode struct{}
 
 func (m *stubMode) Activate(modecmd.Activation)                            {}
@@ -405,7 +376,7 @@ func (m *stubMode) HandleKey(string)                                       {}
 func (m *stubMode) Exit()                                                  {}
 func (m *stubMode) RefreshForMonitorMove(context.Context, image.Rectangle) {}
 
-// stubSelectionTrackingMode is a mode carrying exactly one of them.
+// stubSelectionTrackingMode implements only selectionTracker.
 type stubSelectionTrackingMode struct {
 	stubMode
 }

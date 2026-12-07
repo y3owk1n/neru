@@ -83,10 +83,7 @@ func hintsSelection(action string, point image.Point) event.Event {
 	return event.Event{Name: event.Select, Mode: domain.ModeNameHints, Action: action, Point: point}
 }
 
-// TestSimulation_EventsReportASelectionAsCompleted pins that typing a hint
-// label reports the selection, where it acted and what ran, and then closes
-// hints with the reason a script would act on.
-func TestSimulation_EventsReportASelectionAsCompleted(t *testing.T) {
+func TestSimulation_EventsSelectionCompleted(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[hintsHotkey] = []string{"hints --action left_click"}
 
@@ -107,11 +104,7 @@ func TestSimulation_EventsReportASelectionAsCompleted(t *testing.T) {
 	events.expect(modeEnter("hints"), hintsSelection("left_click", clicked), completed)
 }
 
-// TestSimulation_EventsReportASelectionThatRanNoAction covers the default
-// binding, a bare hints. A label moves the cursor to the element and hints
-// stays open for the next step, so no mode change is published. The selection
-// is still published, with no action, and it is the only event a script sees.
-func TestSimulation_EventsReportASelectionThatRanNoAction(t *testing.T) {
+func TestSimulation_EventsSelectionNoAction(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[hintsHotkey] = []string{domain.ModeNameHints}
 
@@ -136,10 +129,7 @@ func TestSimulation_EventsReportASelectionThatRanNoAction(t *testing.T) {
 	}
 }
 
-// TestSimulation_EventsReportEverySelectionARepeatingModeMakes pins that a
-// --repeat mode reports each selection, although it stays open between them
-// and so publishes no mode change until it closes.
-func TestSimulation_EventsReportEverySelectionARepeatingModeMakes(t *testing.T) {
+func TestSimulation_EventsRepeatSelections(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[hintsHotkey] = []string{stepHintsRepeatClicks}
 
@@ -175,10 +165,7 @@ func TestSimulation_EventsReportEverySelectionARepeatingModeMakes(t *testing.T) 
 	)
 }
 
-// TestSimulation_EventsFollowEveryModeTransition walks the three ways a mode
-// closes: Escape cancels, a hotkey into another mode switches through idle,
-// and entering scroll switches without passing through idle at all.
-func TestSimulation_EventsFollowEveryModeTransition(t *testing.T) {
+func TestSimulation_EventsModeTransitions(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), threeButtons(t))
 	events := subscribeEvents(t, sim)
 
@@ -208,11 +195,9 @@ func TestSimulation_EventsFollowEveryModeTransition(t *testing.T) {
 	)
 }
 
-// TestSimulation_EventsReportAnAbandonedSwitchAsCanceled pins that a switch
-// whose next mode never opens reports the old mode's exit as canceled, with no
-// entry after it, so a watcher knows Neru is idle. Hints is asked for on a
-// screen with nothing clickable, so its activation gives up.
-func TestSimulation_EventsReportAnAbandonedSwitchAsCanceled(t *testing.T) {
+// TestSimulation_EventsAbandonedSwitch asks for hints on a
+// screen with nothing clickable, so the hints activation gives up.
+func TestSimulation_EventsAbandonedSwitch(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 	events := subscribeEvents(t, sim)
 
@@ -225,9 +210,7 @@ func TestSimulation_EventsReportAnAbandonedSwitchAsCanceled(t *testing.T) {
 	events.expectNone(250 * time.Millisecond)
 }
 
-// TestSimulation_EventsNameADeclaredMode pins that a declared mode is reported
-// by the name the user gave it, not as a custom mode.
-func TestSimulation_EventsNameADeclaredMode(t *testing.T) {
+func TestSimulation_EventsDeclaredMode(t *testing.T) {
 	sim := newSimHarness(t, simConfigDeclaringAMode(), nil)
 	events := subscribeEvents(t, sim)
 
@@ -239,9 +222,7 @@ func TestSimulation_EventsNameADeclaredMode(t *testing.T) {
 	events.expect(modeEnter(customModeName), modeExit(customModeName, event.ExitCancelled))
 }
 
-// TestSimulation_EventsReportWhetherAReloadTook pins that a reload closes the
-// open mode first and then says whether it took, including when it did not.
-func TestSimulation_EventsReportWhetherAReloadTook(t *testing.T) {
+func TestSimulation_EventsReloadResult(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), threeButtons(t))
 	events := subscribeEvents(t, sim)
 
@@ -280,10 +261,7 @@ func TestSimulation_EventsReportWhetherAReloadTook(t *testing.T) {
 	)
 }
 
-// TestSimulation_EventsReportAPauseOnlyWhenItChangesSomething pins that a
-// pause closes the open mode before reporting itself, and that a stop or start
-// that changes nothing reports nothing.
-func TestSimulation_EventsReportAPauseOnlyWhenItChangesSomething(t *testing.T) {
+func TestSimulation_EventsPauseOnChange(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 	events := subscribeEvents(t, sim)
 
@@ -307,9 +285,7 @@ func TestSimulation_EventsReportAPauseOnlyWhenItChangesSomething(t *testing.T) {
 	events.expectNone(100 * time.Millisecond)
 }
 
-// TestSimulation_EventsReportTheFocusedApp pins that a focus change names the
-// application by bundle ID and nothing else.
-func TestSimulation_EventsReportTheFocusedApp(t *testing.T) {
+func TestSimulation_EventsFocusedApp(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 	events := subscribeEvents(t, sim)
 
@@ -318,11 +294,7 @@ func TestSimulation_EventsReportTheFocusedApp(t *testing.T) {
 	events.expect(event.Event{Name: event.AppFocus, BundleID: "com.example.editor"})
 }
 
-// TestSimulation_EventsReportEachRuntimeToggle pins that switching scroll
-// inversion or screen-share hiding reports the state it switched to, and that
-// asking for the state already set reports nothing, so a client holding the
-// status stays in step with it.
-func TestSimulation_EventsReportEachRuntimeToggle(t *testing.T) {
+func TestSimulation_EventsRuntimeToggles(t *testing.T) {
 	const (
 		invertOn  = "Primary+Shift+1"
 		hideShare = "Primary+Shift+2"
@@ -354,10 +326,7 @@ func TestSimulation_EventsReportEachRuntimeToggle(t *testing.T) {
 	events.expect(event.Event{Name: event.ScreenShareHide, On: true})
 }
 
-// TestSimulation_EventsReportCursorSlots pins that a save reports the slot and
-// the point it holds, a restore reports the slot it emptied, and a restore of
-// an empty slot reports nothing.
-func TestSimulation_EventsReportCursorSlots(t *testing.T) {
+func TestSimulation_EventsCursorSlots(t *testing.T) {
 	const (
 		saveHotkey    = "Primary+Shift+3"
 		restoreHotkey = "Primary+Shift+4"
@@ -372,7 +341,7 @@ func TestSimulation_EventsReportCursorSlots(t *testing.T) {
 
 	saved := sim.cursor.position()
 
-	// Each press runs on its own goroutine, so the restore waits for the save.
+	// Each press runs on a separate goroutine, so the restore waits for the save.
 	sim.pressHotkey(saveHotkey)
 	events.expect(event.Event{Name: event.CursorSave, Slot: "back", Point: saved})
 
@@ -383,10 +352,7 @@ func TestSimulation_EventsReportCursorSlots(t *testing.T) {
 	events.expectNone(100 * time.Millisecond)
 }
 
-// TestSimulation_EventsReportStickyModifiers pins that arming a sticky
-// modifier reports the set held, and that the mode closing reports it
-// released.
-func TestSimulation_EventsReportStickyModifiers(t *testing.T) {
+func TestSimulation_EventsStickyModifiers(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), threeButtons(t))
 	events := subscribeEvents(t, sim)
 
@@ -409,10 +375,7 @@ func TestSimulation_EventsReportStickyModifiers(t *testing.T) {
 	)
 }
 
-// TestSimulation_EventsReportAMonitorMove pins that both ways of moving to
-// another display, move_monitor and monitor_select, name the display reached,
-// and that neither reports a move to the display the cursor is already on.
-func TestSimulation_EventsReportAMonitorMove(t *testing.T) {
+func TestSimulation_EventsMonitorMove(t *testing.T) {
 	const stayHotkey = "Primary+Shift+5"
 
 	cfg := monitorSelectConfig()
@@ -455,9 +418,7 @@ func TestSimulation_EventsReportAMonitorMove(t *testing.T) {
 	events.expectNone(250 * time.Millisecond)
 }
 
-// TestSimulation_EventsReportAScreenChange pins that the displays changing is
-// reported once the change has been handled.
-func TestSimulation_EventsReportAScreenChange(t *testing.T) {
+func TestSimulation_EventsScreenChange(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 	events := subscribeEvents(t, sim)
 
@@ -487,10 +448,7 @@ func (s *simEvents) nextSelect(mode string) image.Point {
 	return image.Point{}
 }
 
-// TestSimulation_EventsReportEachBisectStep pins that every cut, and the
-// backspace that takes one back, reports where the selection moved, and that
-// opening the mode reports none.
-func TestSimulation_EventsReportEachBisectStep(t *testing.T) {
+func TestSimulation_EventsBisectSteps(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 	events := subscribeEvents(t, sim)
 
@@ -515,10 +473,7 @@ func TestSimulation_EventsReportEachBisectStep(t *testing.T) {
 	}
 }
 
-// TestSimulation_EventsReportEachRecursiveGridLevel pins that every level a
-// recursive grid zooms into reports its center, whether the cursor follows
-// the selection or stays where it is.
-func TestSimulation_EventsReportEachRecursiveGridLevel(t *testing.T) {
+func TestSimulation_EventsRecursiveLevels(t *testing.T) {
 	topLeftThird := image.Rect(0, 0, simScreen.Dx()/3+1, simScreen.Dy()/3+1)
 
 	for _, binding := range []string{
@@ -559,9 +514,7 @@ func TestSimulation_EventsReportEachRecursiveGridLevel(t *testing.T) {
 	}
 }
 
-// TestSimulation_EventsReportBothGridLayers pins that choosing a cell reports a
-// selection, and so does the subgrid key that refines it inside that cell.
-func TestSimulation_EventsReportBothGridLayers(t *testing.T) {
+func TestSimulation_EventsGridLayers(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 	events := subscribeEvents(t, sim)
 
@@ -588,10 +541,7 @@ func TestSimulation_EventsReportBothGridLayers(t *testing.T) {
 	}
 }
 
-// TestSimulation_EventsReportAStepOntoTheSamePoint pins that a step reports a
-// selection even when it lands where the selection already was. The center
-// cell of a recursive grid has the same center as the screen.
-func TestSimulation_EventsReportAStepOntoTheSamePoint(t *testing.T) {
+func TestSimulation_EventsSamePointStep(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 	events := subscribeEvents(t, sim)
 
@@ -599,7 +549,8 @@ func TestSimulation_EventsReportAStepOntoTheSamePoint(t *testing.T) {
 	sim.waitMode(domain.ModeRecursiveGrid)
 	events.expect(modeEnter(domain.ModeNameRecursiveGrid))
 
-	// "g" is the center cell of the default 3x3 key layout.
+	// "g" is the center cell of the default 3x3 key layout. Its center is the
+	// screen's center, where the selection already is.
 	sim.press("g")
 
 	center := image.Pt(simScreen.Dx()/2, simScreen.Dy()/2)
@@ -608,11 +559,10 @@ func TestSimulation_EventsReportAStepOntoTheSamePoint(t *testing.T) {
 	}
 }
 
-// TestSimulation_ScreenShareHidingEndsOnTheLatestToggle pins that the overlay
-// ends on the state the last toggle left. Each change reaches the overlay on a
-// goroutine of its own, so the changes can arrive out of order, and an older
-// one applied last would leave the overlay shown while the status says hidden.
-func TestSimulation_ScreenShareHidingEndsOnTheLatestToggle(t *testing.T) {
+// TestSimulation_ScreenShareLatestToggle toggles many times. The
+// app hands each change to the overlay on a separate goroutine, so changes can
+// arrive out of order.
+func TestSimulation_ScreenShareLatestToggle(t *testing.T) {
 	if !config.HidesFromScreenShareHere() {
 		t.Skip("skipping: nothing hides the overlay from a screen share here")
 	}

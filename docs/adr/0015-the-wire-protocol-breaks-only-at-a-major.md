@@ -5,15 +5,19 @@
 The daemon's only compatibility check was the build string. The `neru` binary
 sends it and the daemon refuses any other build, which is right for the two
 halves of one program. A third-party client sends no build string, so every
-check passed, and it found out about a renamed key or a removed command when
-its feature stopped working. `docs/reference/ipc.md` listed the modes, the
+check passed. It found out about a renamed key or a removed command when its
+feature stopped working.
+
+`docs/reference/ipc.md` listed the modes, the
 queries and `watch`, and left out fourteen commands, so part of the contract a
 client codes against existed only in the source.
 
 So we gave the wire a number, `protocol`, and a written contract in
 `docs/reference/ipc.md`. **The number rises only when a change breaks a client,
 and only a major release makes one.** Adding a command, a flag, a `data` key,
-an event or a response code leaves it alone. A request may carry the number it
+an event or a response code does not change it.
+
+A request may carry the number it
 needs, and a daemon on a lower one refuses it. Every reply carries the
 daemon's. **Unknown request fields stay refused**, as they always were.
 
@@ -42,7 +46,7 @@ daemon's. **Unknown request fields stay refused**, as they always were.
   reference tells a client to send `ping` first and read the reply.
 - We removed the `params` request field, which nothing documented and the
   daemon ignored, so the documented envelope is the whole envelope.
-- `internal/architecture/ipc_reference_test.go` holds the reference's command
-  table to the commands the daemon registers, in both directions. A new command
-  without a row is silent to CI otherwise. No test pins the `data` keys, so only
-  review against the reference catches a change to one.
+- `internal/architecture/ipc_reference_test.go` checks the reference's command
+  table against the commands the daemon registers, in both directions.
+  Otherwise a new command without a row is silent to CI. No test checks the
+  `data` keys, so only review against the reference catches a change to one.

@@ -18,7 +18,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-// linuxHeldButtons records which mouse buttons Neru is currently holding down.
+// linuxHeldButtons records which mouse buttons Neru is holding down.
 var linuxHeldButtons mousestate.Tracker
 
 func abs(v int) int {
@@ -34,7 +34,7 @@ func IsMouseButtonDown(button action.MouseButton) bool {
 	return linuxHeldButtons.IsDown(button)
 }
 
-// EnsureMouseUp releases every mouse button Neru is currently holding down.
+// EnsureMouseUp releases every mouse button Neru is holding down.
 func EnsureMouseUp() {
 	for _, button := range linuxHeldButtons.HeldButtons() {
 		_ = MouseUp(button)
@@ -54,8 +54,8 @@ func MoveMouseToPoint(point image.Point) error {
 	return noMouseBackend("move")
 }
 
-// noMouseBackend is what a mouse action answers with neither X11 nor Wayland
-// detected. nil would report a click or drag that never happened.
+// noMouseBackend is the error for a mouse action with no X11 or Wayland
+// backend, so a click that never happened isn't reported as done.
 func noMouseBackend(what string) error {
 	return derrors.Newf(derrors.CodeNotSupported, "%s requires an X11 or Wayland backend", what)
 }
@@ -126,13 +126,9 @@ func MouseDownAtPoint(
 	return noMouseBackend("mouse down")
 }
 
-// MouseUpAtPoint releases the given mouse button at the point.
-//
-// A release undoes the modifiers recorded at press time, not the ones this
-// call was given, or a bare "up" after a modified press leaves the modifier
-// held. wlroots applies the same rule internally. X11 releases the keys its
-// own press touched and falls back on this record for a release with no press
-// behind it.
+// MouseUpAtPoint releases the given mouse button at the point. It undoes the
+// modifiers recorded at press time, so a bare "up" after a modified press
+// doesn't leave the modifier held.
 func MouseUpAtPoint(
 	point image.Point,
 	button action.MouseButton,
@@ -163,9 +159,8 @@ func MouseUpAtPoint(
 	return noMouseBackend("mouse up")
 }
 
-// MouseUp releases the given mouse button at the cursor, together with the
-// modifiers its press is holding. This is the idle-cleanup path, so a modified
-// press that is never explicitly released still leaves nothing held.
+// MouseUp releases the given mouse button at the cursor along with the
+// modifiers its press holds. Used by idle cleanup.
 func MouseUp(button action.MouseButton) error {
 	if currentLinuxBackend() == linuxBackendX11 {
 		heldModifiers, _ := linuxHeldButtons.DownModifiers(button)
@@ -190,39 +185,27 @@ func MouseUp(button action.MouseButton) error {
 	return noMouseBackend("mouse up")
 }
 
-// scrollPixelsPerNotch is how many pixels of a caller's delta make one wheel
-// notch. Every Linux injection path shares it, so a binding travels the same
-// distance whichever backend answers.
+// scrollPixelsPerNotch is the pixels per wheel notch, shared by every Linux
+// backend.
 const scrollPixelsPerNotch = 30
 
-// scrollNotches is how many wheel notches a scroll of delta pixels is, rounded
-// to the nearest and never fewer than one. Truncating left a default 50 px
-// step one notch short. Every unanimated path and the animated total share
-// it, so both travel the same distance.
+// scrollNotches converts delta pixels to wheel notches, rounded to nearest,
+// at least one.
 func scrollNotches(delta int) int {
 	return max((abs(delta)+scrollPixelsPerNotch/2)/scrollPixelsPerNotch, 1)
 }
 
-// ScrollAtCursor scrolls at the cursor, presenting modifiers as held.
+// ScrollAtCursor scrolls at the cursor with modifiers held.
 //
-// The caller's deltaX is positive-left, Neru's shared convention. Every Linux
-// layer below reads positive as right (X11 button 7, REL_HWHEEL, the Wayland
-// horizontal axis), so this negates deltaX once.
+// deltaX is positive left. Every Linux layer below reads positive as right,
+// so it's negated here once.
 //
-// On Wayland a scroll goes out on the wlroots virtual pointer, or libei on KDE
-// and GNOME. The uinput wheel is a real device to the compositor, which applies
-// its mouse settings to it, so with natural scrolling on a scroll down would go
-// up. A modifier is a real key press on the virtual keyboard or libei, on the
-// same seat as the scroll.
+// Wayland scrolls go through the wlroots virtual pointer, or libei on KDE and
+// GNOME, since the compositor applies natural scrolling to the uinput wheel.
+// Hyprland drops virtual pointer scrolls (#1474), so it uses uinput.
 //
-// Hyprland is the exception. Its virtual-pointer scroll goes missing (#1474),
-// so there the uinput wheel carries the scroll and the modifier is pressed
-// beside it.
-//
-// With smooth_scroll.enabled the animator sends eased chunks, as on macOS,
-// modified scrolls and Hyprland included. The backend is checked before the
-// handoff, because a refusal on the animation's worker goroutine has nobody to
-// report to and would be a silent no-op.
+// With smooth scroll on, the backend is checked before handing off, since an
+// error on the animation goroutine can't be returned.
 func ScrollAtCursor(deltaX, deltaY int, modifiers action.Modifiers) error {
 	deltaX = -deltaX
 
@@ -249,23 +232,20 @@ func ScrollAtCursor(deltaX, deltaY int, modifiers action.Modifiers) error {
 		return nil
 	}
 
-	// A scroll arriving with the animation switched off must not be chased by
-	// chunks scheduled before the reload.
+	// Drop chunks scheduled before a reload turned animation off.
 	scrollAnim.Stop()
 
 	return scrollAtCursorNow(deltaX, deltaY, modifiers)
 }
 
-// scrollAtCursorNow injects the whole scroll in one go, as with smooth scroll
-// off.
+// scrollAtCursorNow injects the whole scroll at once.
 func scrollAtCursorNow(deltaX, deltaY int, modifiers action.Modifiers) error {
 	if currentLinuxBackend() == linuxBackendX11 {
 		return x11ScrollAtCursor(deltaX, deltaY, modifiers)
 	}
 
 	if currentLinuxBackend() == linuxBackendWayland {
-		// Nothing to travel. The guard sits here, not at the top, because the
-		// no-backend arm below still owes a modified scroll a refusal.
+		// Not at the top, so the fallback below still refuses a modified scroll.
 		if deltaX == 0 && deltaY == 0 {
 			return nil
 		}
@@ -275,8 +255,7 @@ func scrollAtCursorNow(deltaX, deltaY int, modifiers action.Modifiers) error {
 		defer restore()
 
 		if !hyprlandKeepsUinputScroll() {
-			// Uncapped, unlike X11's 50-click ceiling, so a go_bottom travels as far
-			// as it does on Hyprland's uinput wheel.
+			// Uncapped, unlike X11's 50 clicks, to match Hyprland's uinput wheel.
 			return wlrootsScrollAtCursor(deltaX, deltaY, modifiers)
 		}
 
@@ -286,9 +265,8 @@ func scrollAtCursorNow(deltaX, deltaY int, modifiers action.Modifiers) error {
 				return err
 			}
 
-			// Both sides wait. ScrollDeviceScrollBatch returns once the kernel takes
-			// the write, not once the compositor reads it, so an immediate release
-			// could lift the modifier from under notches still in flight.
+			// ScrollDeviceScrollBatch returns when the kernel takes the write, so
+			// wait before releasing or notches in flight lose the modifier.
 			defer func() {
 				waitForScrollDelivery()
 
@@ -302,8 +280,7 @@ func scrollAtCursorNow(deltaX, deltaY int, modifiers action.Modifiers) error {
 		// buffer (~8192 bytes) nor the Wayland socket overflows.
 		const maxBatchEvents = 50
 
-		// fallbackCause is the uinput error that sends the rest of the scroll
-		// to the virtual pointer, for the one-time warning below.
+		// fallbackCause is the uinput error, for the warning below.
 		var fallbackCause error
 
 		sendScaledScroll := func(axis int, delta int) int {
@@ -328,8 +305,7 @@ func scrollAtCursorNow(deltaX, deltaY int, modifiers action.Modifiers) error {
 				if len(batch) >= maxBatchEvents || remainingNotches == 0 {
 					err := uinputScrollBatch(axis, batch)
 					if err != nil {
-						// uinput failed. Add back the unsent notches so the virtual
-						// pointer retries only what was not sent.
+						// uinput failed. The virtual pointer sends the unsent notches.
 						remainingNotches += len(batch)
 						fallbackCause = err
 
@@ -357,8 +333,8 @@ func scrollAtCursorNow(deltaX, deltaY int, modifiers action.Modifiers) error {
 		return wlrootsScrollAtCursor(remainX, remainY, 0)
 	}
 
-	// No backend. An unmodified scroll is a silent no-op here, but a modified one
-	// is refused so a missing zoom is not read as a broken binding.
+	// No backend. A plain scroll is a no-op. A modified one is refused so a
+	// missing zoom doesn't look like a broken binding.
 	if modifiers != 0 {
 		return derrors.Newf(
 			derrors.CodeNotSupported,
@@ -370,13 +346,9 @@ func scrollAtCursorNow(deltaX, deltaY int, modifiers action.Modifiers) error {
 	return nil
 }
 
-// uinputScrollRemainder is the part of a scroll the uinput wheel did not
-// send, in the caller's pixels, for the virtual pointer to finish.
-//
-// It is zero whenever every notch went out. The 10 px a 50 px step leaves over
-// two 30 px notches is rounding. Handing it on added an opposite-signed notch
-// per press on Hyprland, which Chromium and Electron summed to nothing. When
-// notches remain, the pixels round to exactly the unsent count.
+// uinputScrollRemainder is the unsent part of a scroll, in pixels, for the
+// virtual pointer to finish. Zero when every notch went out, so rounding
+// leftovers don't become an opposite notch that Chromium cancels out.
 func uinputScrollRemainder(delta, totalNotches, remainingNotches, scale int) int {
 	if remainingNotches == 0 {
 		return 0
@@ -390,10 +362,9 @@ func uinputScrollRemainder(delta, totalNotches, remainingNotches, scale int) int
 	return min(delta+pixelsSent, 0)
 }
 
-// wlrootsScrollNotch is one virtual-pointer wheel notch, the pixel step and
-// discrete count in Wayland's convention (positive is down and right). The
-// caller's vertical delta is positive-up, so that axis flips both together.
-// A count disagreeing with the step splits axis and axis_value120 readers.
+// wlrootsScrollNotch returns one notch's pixel step and discrete count, in
+// Wayland's convention (positive is down and right). The vertical delta is
+// positive up, so that axis flips both. Their signs must agree.
 func wlrootsScrollNotch(axis, delta, step int) (int, int) {
 	if delta < 0 {
 		step = -step
@@ -411,15 +382,13 @@ func wlrootsScrollNotch(axis, delta, step int) (int, int) {
 	return step, disc
 }
 
-// uinputScrollFallbackOnce keeps the fallback warning to one line per
-// process. The condition is a session fact, and every scroll would repeat it.
+// uinputScrollFallbackOnce limits the fallback warning to once per process.
 var uinputScrollFallbackOnce sync.Once
 
-// warnUinputScrollFallback says, once, that scrolling left the uinput wheel
-// for the virtual pointer and why. Chromium and Electron on Hyprland ignore
-// the virtual pointer, so a root-only /dev/uinput reads as "scroll works in
-// Firefox but not Discord". cause is the batch error, a device creation
-// failure or a later write failure.
+// warnUinputScrollFallback warns once that scrolling fell back to the
+// virtual pointer. Chromium and Electron on Hyprland ignore it, so a
+// /dev/uinput only root can write shows up as scroll working in Firefox but
+// failing in Discord.
 func warnUinputScrollFallback(cause error) {
 	uinputScrollFallbackOnce.Do(func() {
 		currentLogger().Warn(
@@ -431,9 +400,8 @@ func warnUinputScrollFallback(cause error) {
 	})
 }
 
-// hyprlandKeepsUinputScroll reports whether a scroll on this session goes
-// through the uinput wheel, with any modifier pressed beside it, rather than
-// the wlroots virtual pointer.
+// hyprlandKeepsUinputScroll reports whether this session scrolls through the
+// uinput wheel.
 func hyprlandKeepsUinputScroll() bool {
 	return currentLinuxBackend() == linuxBackendWayland && platform.IsHyprlandSession()
 }
@@ -444,24 +412,19 @@ const (
 	uinputScrollAxisHorizontal = 1
 )
 
-// The virtual keyboard and the uinput scroll device are separate input sources
-// with no ordering between them. A notch that overtakes the modifier arrives
-// unmodified, and one that outlives its release arrives modified. So both
-// sides of a hold wait.
+// The virtual keyboard and uinput scroll device aren't ordered, so both sides
+// of a modifier hold wait.
 const (
-	// modifierSyncTimeout bounds the press barrier. It is not a delay, since a
-	// responsive compositor costs a millisecond. It caps how long a stalled one
-	// can block the dispatch goroutine.
+	// modifierSyncTimeout caps how long a stalled compositor can block the
+	// press barrier.
 	modifierSyncTimeout = 100 * time.Millisecond
-	// modifierSettleDelay is the fixed wait used where no barrier exists.
+	// modifierSettleDelay is the fixed wait where no barrier exists.
 	modifierSettleDelay = 5 * time.Millisecond
 )
 
 // waitForWaylandModifierPress blocks until the compositor has applied the
-// just-pressed modifier. wl_display.sync answers once every earlier request
-// is processed, a real barrier the uinput notches cannot overtake. The fixed
-// delay covers the cases with nothing to ask, such as no cgo, a stalled
-// compositor, or no virtual keyboard.
+// modifier, using wl_display.sync. Falls back to a fixed delay with no cgo, a
+// stalled compositor, or no virtual keyboard.
 func waitForWaylandModifierPress() {
 	if linuxplatform.WaylandSyncModifiers(modifierSyncTimeout) {
 		return
@@ -470,25 +433,20 @@ func waitForWaylandModifierPress() {
 	time.Sleep(modifierSettleDelay)
 }
 
-// waitForScrollDelivery gives uinput notches already written time to be read
-// before their modifier is released. There is no barrier here. Syncing the
-// Wayland connection says nothing about how far the compositor has read a
-// kernel evdev device, so this is a fixed, heuristic wait.
+// waitForScrollDelivery gives written uinput notches time to be read before
+// the modifier is released. A fixed guess, since evdev has no barrier.
 func waitForScrollDelivery() {
 	time.Sleep(modifierSettleDelay)
 }
 
-// Seams over the virtual-keyboard event and the uinput scroll write, so a test
-// can read back what was emitted and fail either to reach the unwind and
-// fallback paths without a compositor.
+// Test seams for the virtual keyboard event and the uinput scroll write.
 var (
 	waylandModifierEvent = linuxplatform.WaylandModifierEvent
 	uinputScrollBatch    = eventtaplinux.ScrollDeviceScrollBatch
 )
 
-// waylandModifierKeys is the modifier vocabulary the wlroots virtual keyboard
-// speaks, in press order. A release walks it backwards, so a set going down
-// shift-first comes back up shift-last.
+// waylandModifierKeys lists virtual keyboard modifiers in press order.
+// Release walks it backwards.
 var waylandModifierKeys = []struct {
 	modifier action.Modifiers
 	name     string
@@ -499,12 +457,10 @@ var waylandModifierKeys = []struct {
 	{action.ModCmd, "cmd"},
 }
 
-// pressWaylandModifiers presses each requested modifier on the virtual keyboard
-// and reports the set that actually went down, which the caller has to release.
-//
-// A failure unwinds that set and nothing else. WaylandModifierEvent refcounts
-// holders and emits a real key-up at zero, so releasing a modifier this call
-// never pressed would let go of one the user is physically holding.
+// pressWaylandModifiers presses each requested modifier and returns the set
+// that went down, which the caller must release. On failure it unwinds only
+// that set, since WaylandModifierEvent is refcounted and an extra release
+// would lift a key the user holds.
 func pressWaylandModifiers(modifiers action.Modifiers) (action.Modifiers, error) {
 	var pressed action.Modifiers
 
@@ -526,18 +482,16 @@ func pressWaylandModifiers(modifiers action.Modifiers) (action.Modifiers, error)
 	return pressed, nil
 }
 
-// releaseWaylandModifiers releases exactly the set pressWaylandModifiers
-// reported, reporting the first failure and letting go of the rest regardless.
-// Stopping at the first error would leave the modifiers after it held.
+// releaseWaylandModifiers releases the set pressWaylandModifiers returned. It
+// keeps going past a failure and returns the first error.
 func releaseWaylandModifiers(pressed action.Modifiers) error {
 	_, err := releaseWaylandModifiersRemaining(pressed)
 
 	return err
 }
 
-// releaseWaylandModifiersRemaining is releaseWaylandModifiers reporting the
-// modifiers still held because their release failed, for a caller that keeps
-// a record to retry from.
+// releaseWaylandModifiersRemaining is releaseWaylandModifiers that also
+// returns the modifiers whose release failed.
 func releaseWaylandModifiersRemaining(pressed action.Modifiers) (action.Modifiers, error) {
 	var (
 		firstErr  error
@@ -570,8 +524,8 @@ const (
 	linuxBackendWayland linuxBackend = "wayland"
 )
 
-// currentLinuxBackend maps platform.DetectLinuxBackend so compositor-family
-// detection is consistent across layers.
+// currentLinuxBackend maps platform.DetectLinuxBackend to this package's
+// backends.
 func currentLinuxBackend() linuxBackend {
 	switch platform.DetectLinuxBackend() {
 	case platform.BackendX11:

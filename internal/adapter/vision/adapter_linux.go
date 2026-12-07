@@ -21,22 +21,17 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// Linux answers this port with screen capture (wlr-screencopy on wlroots,
-// XGetImage on X11, a PipeWire stream off the portal's ScreenCast session on
-// KDE) plus tesseract (platform/linux/ocr.c) for text and the pure-Go contour
-// detector for rectangles, run concurrently over one frame (rectangles.go).
+// Linux captures with wlr-screencopy, XGetImage, or a portal PipeWire stream
+// on KDE. tesseract (platform/linux/ocr.c) reads text while the contour
+// detector finds rectangles (rectangles.go).
 //
-// Privacy: recognized text is screen content. It reaches an element's title
-// and search text and nowhere else. Nothing here logs it or counts it into a
-// message. Debug lines carry durations and counts.
+// Recognized text is screen content. It goes to element title and search text
+// only. Never log it.
 
-// DetectElements captures screenBounds and returns the text and button shapes
-// found in it as hintable elements.
-//
-// screenBounds, normally the focused window in global top-left-origin unscaled
-// pixels, is honored rather than widened, since full-display OCR takes
-// seconds. It also places the results, so an empty rectangle is refused
-// rather than read as "the whole screen".
+// DetectElements captures screenBounds (global unscaled pixels, usually the
+// focused window) and returns the text and button shapes in it as elements.
+// Full display OCR takes seconds, so the region is never widened. An empty
+// rect is refused.
 func (a *Adapter) DetectElements(
 	ctx context.Context,
 	screenBounds image.Rectangle,
@@ -55,9 +50,8 @@ func (a *Adapter) DetectElements(
 		return nil, nil
 	}
 
-	// Check the engine before capturing, or a machine with no language data
-	// would have its window captured on every activation for nothing. After the
-	// first call this is a cached handle.
+	// Check the engine before capturing, so a machine with no language data
+	// doesn't capture for nothing. Cached after the first call.
 	if cfg.DetectText {
 		engineErr := platformlinux.OCRHealth()
 		if engineErr != nil {
@@ -88,13 +82,13 @@ func (a *Adapter) DetectElements(
 			TimeoutMS: cfg.RequestTimeoutMS,
 		})
 		if err != nil {
-			// A refusal already names what to install, so it passes unchanged.
+			// The refusal says what to install. Pass it through as is.
 			if derrors.IsNotSupported(err) {
 				return nil, err
 			}
 
-			// The cost and budget tell an early give-up from a timeout. The error
-			// never carries the recognized text.
+			// Cost and budget tell an early give up from a timeout. Never
+			// include the recognized text.
 			return nil, derrors.Wrapf(
 				err,
 				derrors.GetCode(err),
@@ -135,8 +129,8 @@ func (a *Adapter) DetectElements(
 	return elements, nil
 }
 
-// toRecognizedWords adapts the platform bridge's word type to the shared one,
-// so the region mapping stays testable on a non-Linux host.
+// toRecognizedWords converts the bridge's words to recognizedWord, so the
+// mapping stays testable off Linux.
 func toRecognizedWords(words []platformlinux.OCRWord) []recognizedWord {
 	converted := make([]recognizedWord, 0, len(words))
 
@@ -151,16 +145,16 @@ func toRecognizedWords(words []platformlinux.OCRWord) []recognizedWord {
 	return converted
 }
 
-// AccurateReadDiffers is true when the locale names a language in another
-// script whose data is installed, the one thing an accurate read adds here.
-// It asks what ReadLines asks, so the two never disagree.
+// AccurateReadDiffers is true when the locale's language is installed and
+// uses another script. An accurate read adds nothing else. ReadLines uses the
+// same check.
 func (a *Adapter) AccurateReadDiffers() bool {
 	return a.secondLanguage() != ""
 }
 
-// CaptureExcludesOwnWindows is true once the overlay is built. No Linux
-// capture can leave a window out, so the overlay takes itself off the screen
-// around each one (platform/linux capture_exclusion.go).
+// CaptureExcludesOwnWindows is true once the overlay is built. Linux capture
+// can't skip a window, so the overlay hides around each capture
+// (platform/linux capture_exclusion.go).
 func (a *Adapter) CaptureExcludesOwnWindows() bool {
 	return platformlinux.CaptureExcludesOwnWindows()
 }
@@ -217,9 +211,8 @@ func detectSegmentsIn(
 	return targetElements(frame, rects, element.SourceSegment), nil
 }
 
-// captureDetectionFrame captures just screenBounds. Backends read at the
-// output's native resolution, so the scale comes from the frame's height
-// against the logical region.
+// captureDetectionFrame captures screenBounds. Backends read at native
+// resolution, so scale is frame height over region height.
 func (a *Adapter) captureDetectionFrame(
 	ctx context.Context,
 	screenBounds image.Rectangle,
@@ -248,20 +241,15 @@ func detectionFrameOf(img *image.RGBA, region image.Rectangle) detectionFrame {
 	return detectionFrame{img: img, origin: region.Min, region: region, scale: scale}
 }
 
-// Health reports whether the vision strategy can run on this machine, checking
-// both halves without exercising either destructively.
+// Health reports whether the vision strategy can run, without taking a frame.
 //
-// The capture half reads the live backend label rather than taking a frame,
-// catching no display server, GNOME, or an unrecognized Wayland compositor.
-// It deliberately ignores a KDE session whose screen-sharing consent is not
-// yet approved, because that is a permission, answered by
-// SystemPort.CheckScreenCapturePermission so the user is asked rather than
-// told the strategy is unavailable.
+// Capture checks the backend label (no display server, GNOME, unknown Wayland
+// compositor). KDE screen sharing consent is a permission, left to
+// SystemPort.CheckScreenCapturePermission so the user gets asked.
 //
-// The recognition half catches missing tesseract language data, a separate
-// distribution package, and the error names the file. Checking it warms the
-// engine, whose handle is cached. Nothing in the daemon calls this today, and
-// DetectElements runs the same checks.
+// Recognition checks tesseract language data, and the error gives the missing
+// file.
+// Warms the cached engine. The daemon doesn't call this today.
 func (a *Adapter) Health(ctx context.Context) error {
 	select {
 	case <-ctx.Done():
@@ -277,16 +265,15 @@ func (a *Adapter) Health(ctx context.Context) error {
 	return platformlinux.OCRHealth()
 }
 
-// backend names the live display server, from platform.DetectLinuxBackend, the
-// one place that answer comes from (internal/adapter/platform/AGENTS.md).
+// backend returns the live display server from platform.DetectLinuxBackend
+// (internal/adapter/platform/AGENTS.md).
 func (a *Adapter) backend() string {
 	return platform.DetectLinuxBackend().String()
 }
 
-// captureRegion captures region, in global top-left-origin, Y-down, unscaled
-// pixels, through the live session's backend. An empty rectangle means the
-// whole active screen. The region lets a window-constrained caller avoid
-// reading back a whole 4K display. Nothing derived from the image is logged.
+// captureRegion captures region (global unscaled pixels) through the live
+// backend. An empty rect means the whole active screen. Log only duration and
+// size.
 func (a *Adapter) captureRegion(ctx context.Context, region image.Rectangle) (*image.RGBA, error) {
 	select {
 	case <-ctx.Done():
@@ -310,30 +297,26 @@ func (a *Adapter) captureRegion(ctx context.Context, region image.Rectangle) (*i
 	return img, nil
 }
 
-// captureProbe captures region with the overlay left on the screen, for the
-// captures that watch the middle of a region settle. The overlay draws nothing
-// there that changes while they watch, and taking it off for each would blink
-// it every settleInterval.
+// captureProbe captures region with the overlay shown. Probes run every
+// settleInterval, and hiding the overlay each time would make it blink.
 func (a *Adapter) captureProbe(ctx context.Context, region image.Rectangle) (*image.RGBA, error) {
 	return platformlinux.CaptureScreenRegionWithOverlay(ctx, a.backend(), region)
 }
 
-// overlayDrawnOn returns where the overlay drew, which the probes leave out.
+// overlayDrawnOn returns where the overlay drew, for masking probes.
 func (a *Adapter) overlayDrawnOn() []image.Rectangle {
 	return platformlinux.OwnWindowsDrawnOn()
 }
 
-// ReadText reports CodeNotSupported. tesseract already reads text accurately
-// in the detection pass, so copy_text keeps the text the hint has.
+// ReadText reports CodeNotSupported. The detection pass already reads
+// accurately, so copy_text uses the hint's text.
 func (a *Adapter) ReadText(_ context.Context, _ image.Rectangle) (string, error) {
 	return "", derrors.New(derrors.CodeNotSupported, "accurate re-reading is not needed on Linux")
 }
 
-// ReadLines captures region and has tesseract read it a character at a time.
-// An accurate read also reads it in the languages of other scripts the locale
-// names, on an engine of its own, as macOS reads in the preferred languages,
-// since eng reads them as Latin noise. The fast read, which a keystroke waits
-// on, stays eng alone.
+// ReadLines captures region and has tesseract read it per character. An
+// accurate read also reads the locale's other script languages on a second
+// engine, since eng garbles them. The fast read uses eng only.
 func (a *Adapter) ReadLines(
 	ctx context.Context,
 	region image.Rectangle,
@@ -426,12 +409,11 @@ func (a *Adapter) readFrameLines(
 	return lines, nil
 }
 
-// secondLanguageWarned keeps missing language data to one warning.
+// secondLanguageWarned logs the missing language data warning only once.
 var secondLanguageWarned sync.Once
 
-// secondLanguage is the languages an accurate read reads a second time in, or
-// "" for none. A locale naming one whose data is missing warns once and reads
-// in the rest.
+// secondLanguage returns the languages for an accurate read's second pass, or
+// "". Missing data logs one warning, and the read uses the languages left.
 func (a *Adapter) secondLanguage() string {
 	language, err := platformlinux.SecondLanguage()
 	if err != nil {
@@ -443,14 +425,12 @@ func (a *Adapter) secondLanguage() string {
 	return language
 }
 
-// wideReadPixelsPerPoint is how many pixels per point the second-language read
-// gets. At one pixel per point, small Chinese text reads better as eng's Latin
-// noise, so tesseract keeps that reading, while at two it reads the
-// characters.
+// wideReadPixelsPerPoint is the resolution for the second language read. At 1
+// tesseract prefers eng's reading of small Chinese text. At 2 it reads it.
 const wideReadPixelsPerPoint = 2
 
-// atLeastTwoPixelsPerPoint is img, which shows region, scaled up to
-// wideReadPixelsPerPoint pixels per point when it has fewer.
+// atLeastTwoPixelsPerPoint scales img (a capture of region) up to
+// wideReadPixelsPerPoint if needed.
 func atLeastTwoPixelsPerPoint(img *image.RGBA, region image.Rectangle) *image.RGBA {
 	if region.Dx() <= 0 || img.Rect.Dx() >= wideReadPixelsPerPoint*region.Dx() {
 		return img
@@ -464,9 +444,8 @@ func atLeastTwoPixelsPerPoint(img *image.RGBA, region image.Rectangle) *image.RG
 	return scaled
 }
 
-// readLinePieces has tesseract read read, a frame of img at any scale, and lays
-// the characters out as ReadLines pieces over img, which shows region. The
-// layout cuts at img's own pixels, since scaling blurs away the one-pixel gaps
+// readLinePieces OCRs read (img at any scale) and lays the characters out over
+// img, a capture of region. Cuts use img's pixels, since scaling blurs the gaps
 // between small characters.
 func readLinePieces(
 	read, img *image.RGBA,
@@ -491,6 +470,5 @@ func readLinePieces(
 	return piecesFromSymbols(symbols, img, region), stats, nil
 }
 
-// accurateReadPreparation is nil. tesseract compiles nothing on first use, so
-// there is nothing to prepare.
+// accurateReadPreparation is nil. tesseract compiles nothing.
 func (a *Adapter) accurateReadPreparation() func() error { return nil }

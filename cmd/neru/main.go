@@ -37,11 +37,10 @@ func (p *alertProvider) ShowAlert(ctx context.Context, title, message string) er
 
 // LaunchDaemon is called by the CLI to launch the daemon.
 func LaunchDaemon(configPath string) {
-	// Create system port early for startup notice and alerts.
+	// Needed early for the startup notice and alerts.
 	systemPort, sysPortErr := platform.NewSystemPort()
 
-	// On non-macOS, print a brief startup notice directing to 'neru doctor'
-	// for the full platform capability report.
+	// Off macOS, point the user at 'neru doctor'.
 	if !platform.IsDarwin() {
 		if sysPortErr != nil {
 			fmt.Fprintf(os.Stderr, "%s\n\n", sysPortErr.Error())
@@ -57,8 +56,7 @@ func LaunchDaemon(configPath string) {
 		newAlertProvider(systemPort),
 	)
 
-	// The display backend is a limit the platform column cannot say, so the
-	// root that knows the backend hands the loader the words it cannot honor.
+	// The platform column can't express X11 limits, so pass them in here.
 	if platform.CurrentProfile().DisplayServer == platform.DisplayServerX11 {
 		service = service.WithBackendInert(config.X11InertWords)
 	}
@@ -92,18 +90,16 @@ func LaunchDaemon(configPath string) {
 	}
 }
 
-// exitOnStartupFailure reports a failure that stops the daemon and exits. A
-// launch from Finder, at login or by the service manager has no terminal, so
-// the error goes in an alert as well as to stderr.
+// exitOnStartupFailure reports a fatal startup error and exits. It also shows
+// an alert, since a launch from Finder, login or a service has no terminal.
 func exitOnStartupFailure(prefix string, err error) {
 	fmt.Fprintf(os.Stderr, "%s: %v\n", prefix, err)
 	platform.ShowStartupFailureAlert(err.Error())
 	os.Exit(1)
 }
 
-// printPlatformStartupNotice prints a compact startup notice on non-macOS.
-// Uses the system port's lightweight PlatformLabel() (no I/O, no live probes)
-// as the primary source, falling back to CurrentOS() when unavailable.
+// printPlatformStartupNotice prints the beta notice off macOS. An empty label
+// falls back to CurrentOS().
 func printPlatformStartupNotice(platformLabel string) {
 	if platformLabel == "" {
 		platformLabel = string(platform.CurrentOS())
@@ -116,8 +112,8 @@ func printPlatformStartupNotice(platformLabel string) {
 	)
 }
 
-// handleConfigValidationError shows a validation error and exits.
-// Always displays a native alert (on supported platforms) in addition to printing to stderr.
+// handleConfigValidationError prints the error, shows an alert where
+// supported, and exits.
 func handleConfigValidationError(result *config.LoadResult) {
 	errMsg := result.ValidationError.Error()
 	cfgPath := result.ConfigPath

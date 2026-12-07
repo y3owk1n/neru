@@ -7,14 +7,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/recursivegrid"
 )
 
-// TestUsableDimensions pins the rule that decides whether a configured
-// recursive-grid shape can be navigated at all, and what it is replaced with
-// when it cannot. It was written twice, once in the manager and once in the
-// macOS draw, and the copies had already drifted (#1345), so what this covers
-// is the whole rule rather than either site's reading of it.
-//
-// The expected shapes are literals rather than DefaultDimensions() so that a
-// change to the default constants has to disagree with them.
+// The manager and the macOS draw share this since their copies drifted (#1345).
 func TestUsableDimensions(t *testing.T) {
 	testCases := []struct {
 		name     string
@@ -35,8 +28,7 @@ func TestUsableDimensions(t *testing.T) {
 			wantUsed: true,
 		},
 		{
-			// Two cells is the smallest shape that can narrow anything, and
-			// it is usable in either orientation.
+			// Two cells is the smallest shape that narrows, in either orientation.
 			name:     "a single row of two cells is usable",
 			dims:     domain.GridDimensions{Rows: 1, Cols: 2},
 			want:     domain.GridDimensions{Rows: 1, Cols: 2},
@@ -49,8 +41,8 @@ func TestUsableDimensions(t *testing.T) {
 			wantUsed: true,
 		},
 		{
-			// 1x1 has the right shape and cannot subdivide. Selecting its one
-			// cell narrows nothing, so the grid never bottoms out.
+			// 1x1 can't subdivide. Selecting its cell narrows nothing, so the grid never
+			// bottoms out.
 			name:     "1x1 is degenerate and falls back",
 			dims:     domain.GridDimensions{Rows: 1, Cols: 1},
 			want:     domain.GridDimensions{Rows: 3, Cols: 3},
@@ -87,17 +79,16 @@ func TestUsableDimensions(t *testing.T) {
 			wantUsed: false,
 		},
 		{
-			// Both negative multiply to a positive cell count, so the cell
-			// count alone cannot reject this pair.
+			// Two negatives give a positive cell count, so the count alone can't reject
+			// them.
 			name:     "both dimensions negative falls back",
 			dims:     domain.GridDimensions{Rows: -3, Cols: -3},
 			want:     domain.GridDimensions{Rows: 3, Cols: 3},
 			wantUsed: false,
 		},
 		{
-			// The whole pair is replaced, not just the offending half. A grid
-			// of 7 columns and no rows would otherwise become 7x3, a shape
-			// nobody configured and no key mapping matches.
+			// The whole pair is replaced. Otherwise 7 columns and no rows becomes 7x3,
+			// which matches no key mapping.
 			name:     "one bad dimension replaces both",
 			dims:     domain.GridDimensions{Rows: 0, Cols: 7},
 			want:     domain.GridDimensions{Rows: 3, Cols: 3},

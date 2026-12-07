@@ -17,15 +17,10 @@ import (
 	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
 )
 
-// recordingWindow is an overlayWindow that paints nothing and remembers what
-// it was asked to paint. It stands in for the layered HWND so these tests need
-// no desktop, and it observes the grid overlay at the one boundary the window
-// sees. It is always healthy and on screen, because every repaint under test is one
-// the real window would accept.
+// recordingWindow is an overlayWindow that paints nothing and records each
+// paint call, so tests need no desktop. It's always healthy and on screen.
 type recordingWindow struct {
-	// texts is every string painted, in order, the pointer glyph included.
-	// The glyph is a label like any other on this surface, and a screen is
-	// the list of them.
+	// texts is every string painted, in order, pointer glyph included.
 	texts []string
 	// bolds is, per entry of texts, whether it was painted bold.
 	bolds []bool
@@ -34,7 +29,7 @@ type recordingWindow struct {
 	sizes []float64
 	// rects is every rectangle filled or stroked, in order.
 	rects []image.Rectangle
-	// scale is what Scale answers. Zero means 1, a 100% display.
+	// scale is what Scale returns. Zero means 1, a 100% display.
 	scale float64
 }
 
@@ -110,21 +105,20 @@ func (w *recordingWindow) DrawPointerGlyph(_ image.Point, _ int, char string, _ 
 
 func (w *recordingWindow) Flush() error { return nil }
 
-// forget drops everything painted so far, so what a test asserts on is what
-// the call under test painted.
+// forget clears everything painted so far.
 func (w *recordingWindow) forget() {
 	w.texts = nil
 	w.bolds = nil
 	w.rects = nil
 }
 
-// fixedTheme is a ThemeProvider that answers one mode.
+// fixedTheme is a ThemeProvider that always reports one mode.
 type fixedTheme bool
 
 func (t fixedTheme) IsDarkMode() bool { return bool(t) }
 
-// gridPointerAppearance is a pointer look no default could produce, so a draw
-// that reads it cannot be mistaken for a draw that fell back.
+// gridPointerAppearance is a look no default produces, so a draw that falls
+// back is caught.
 var gridPointerAppearance = manager.PointerAppearance{
 	FillColor:  "#123456",
 	FontFamily: "Test Sans",
@@ -132,14 +126,12 @@ var gridPointerAppearance = manager.PointerAppearance{
 	FontSize:   20,
 }
 
-// subgridTestKeys is a key per cell of the subgrid every overlay draws. The
-// test below sets it on the surface directly because this manager is stood up
-// without render components, and a manager with none leaves the keys it was
-// last given alone (syncSublayerKeysLocked). The labels drawn from them are
-// upper-cased, as every grid label is.
+// subgridTestKeys is a key per subgrid cell. The test sets it on the surface
+// directly since this manager has no render components, and with none it
+// keeps the last keys (syncSublayerKeysLocked). Drawn labels are upper-cased.
 const subgridTestKeys = "abcdefghi"
 
-// gridPointerAt is the pointer standing at point, wearing the appearance above.
+// gridPointerAt is the pointer at point with the appearance above.
 func gridPointerAt(point image.Point) recursivegridcomponent.VirtualPointerState {
 	return recursivegridcomponent.VirtualPointerState{
 		Visible:   true,
@@ -151,15 +143,13 @@ func gridPointerAt(point image.Point) recursivegridcomponent.VirtualPointerState
 	}
 }
 
-// testGrid is a grid the size of the recording window, which is what a draw
-// and a subgrid open both take.
+// testGrid is a grid the size of the recording window.
 func testGrid() *domainGrid.Grid {
 	return domainGrid.NewGrid("ab", image.Rect(0, 0, 800, 600), zap.NewNop())
 }
 
-// gridOnWindow stands a Manager up over a recording window, draws a labeled
-// grid on it and forgets everything that took, so what a test asserts on is
-// what the calls after it painted.
+// gridOnWindow builds a Manager over a recording window, draws a labeled grid
+// and forgets it. Tests see only later paints.
 func gridOnWindow(t *testing.T) (*Manager, *recordingWindow) {
 	t.Helper()
 
@@ -179,26 +169,13 @@ func gridOnWindow(t *testing.T) (*Manager, *recordingWindow) {
 	return overlayManager, window
 }
 
-// TestWindowsOverlayManager_ShowSubgrid_IsWhatEveryRepaintAfterItDraws pins
-// what #1610 asks for, the way the Linux test of the same name pins #1491:
-// that the open shows the subgrid alone, which is the macOS answer, and that
-// every later repaint of the same surface shows exactly what the open left,
-// because nothing between them is anything the user typed. It used to hold
-// for the pointer's repaint and not for the narrowing one, which put the
-// parent cells back underneath the subgrid on the first keystroke after an
-// open, and hide-unmatched thinned those cells rather than removing them.
-//
-// wantSubgridOnly is a spelt-out screen, so an open that also drew the parent
-// cells fails even though every repaint after it agreed. Comparing the
-// rectangles themselves rather than counting them extends the second half to
-// geometry. A repaint that drew the subgrid somewhere else, or at another
-// size, fails too.
-func TestWindowsOverlayManager_ShowSubgrid_IsWhatEveryRepaintAfterItDraws(t *testing.T) {
+// TestWindowsOverlayManager_SubgridRedraw is for
+// #1610. The Linux version is for #1491.
+func TestWindowsOverlayManager_SubgridRedraw(t *testing.T) {
 	t.Parallel()
 
-	// One label per subgridTestKeys character, and then the pointer stand-in
-	// that rides the same pass. A parent cell label ("AA" and its fifteen
-	// siblings) appearing anywhere in this list is the defect.
+	// One label per subgridTestKeys character, then the pointer stand-in. Any
+	// parent cell label ("AA" and siblings) here is the defect.
 	wantSubgridOnly := []string{
 		"A", "B", "C", "D", "E", "F", "G", "H", "I",
 		gridPointerAppearance.Char,

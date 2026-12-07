@@ -15,23 +15,11 @@ import (
 	"github.com/y3owk1n/neru/internal/flagref"
 )
 
-// A mode flag is declared once, in the grammar's descriptor table. That
-// declaration is what registers the flag on the command line, decides which
-// modes accept it, and writes its row in the published reference.
-//
-// "Declared once" is only worth anything if the other two follow, and they
-// followed by diligence until these tests. A flag added to the table without
-// being registered was a flag the daemon accepted and nobody could type, and
-// one missing from the reference was documentation that quietly disagreed with
-// the binary. Both are now build failures.
+// A mode flag is declared once, in the modecmd descriptor table. These tests
+// make the CLI registration and the published reference follow it.
 
 // cliOwnedFlag is a flag a mode command may offer without the grammar
-// declaring it: which modes may offer it, and why it is not in the table.
-//
-// The modes are named rather than left open because a flag outside the grammar
-// is exactly what per-mode divergence looks like. Allowing "debug" everywhere
-// would let it be hand-added to grid, a flag offered by one command and
-// understood by nothing, which is what this whole contract exists to catch.
+// declaring it, which modes may offer it, and why.
 type cliOwnedFlag struct {
 	name string
 
@@ -46,13 +34,8 @@ func (f cliOwnedFlag) offeredBy(mode domain.Mode) bool {
 	return len(f.modes) == 0 || slices.Contains(f.modes, mode)
 }
 
-// flagsOwnedByTheCLI are the flags a mode command registers that the grammar
-// deliberately does not hold.
-//
-// The list is spelled out rather than pattern-matched so that adding to it is a
-// decision somebody writes down. A flag that reaches a mode belongs in the
-// descriptor table. A flag that does something else has to say what it does and
-// where it is allowed.
+// flagsOwnedByTheCLI are the flags a mode command registers outside the
+// grammar. A flag passed to a mode belongs in the descriptor table.
 var flagsOwnedByTheCLI = []cliOwnedFlag{
 	{
 		name:   "debug",
@@ -77,16 +60,7 @@ func ownedByTheCLI(name string) (cliOwnedFlag, bool) {
 	return cliOwnedFlag{}, false
 }
 
-// TestModeCommands_RegisterExactlyWhatTheGrammarDeclares pins the command line
-// to the vocabulary in both directions: every flag a mode accepts is offered by
-// that mode's command, spelled and explained as declared, and every flag a
-// command offers is one the grammar declares or one this test knows the reason
-// for.
-//
-// The second direction is the one that keeps the contract honest. Without it a
-// contributor can re-add a hand-written flag literal to a single command, which
-// is exactly the divergence the grammar was introduced to end.
-func TestModeCommands_RegisterExactlyWhatTheGrammarDeclares(t *testing.T) {
+func TestModeCommands_MatchGrammar(t *testing.T) {
 	commands := modeCommands(t)
 
 	for _, mode := range modecmd.Modes() {
@@ -109,8 +83,8 @@ func TestModeCommands_RegisterExactlyWhatTheGrammarDeclares(t *testing.T) {
 }
 
 // assertOffersWhatTheModeAccepts checks the descriptor table against one
-// command: accepted flags are offered, unaccepted ones are not, and the
-// spelling and wording are the vocabulary's rather than the command's.
+// command. Accepted flags are offered with the declared shorthand and usage,
+// and others are not offered.
 func assertOffersWhatTheModeAccepts(t *testing.T, mode domain.Mode, command *cobra.Command) {
 	t.Helper()
 
@@ -148,9 +122,8 @@ func assertOffersWhatTheModeAccepts(t *testing.T, mode domain.Mode, command *cob
 	}
 }
 
-// assertOffersNothingUndeclared checks the other direction: a flag on a mode
-// command that the grammar never declared, and one the CLI owns appearing on a
-// mode it was never meant for.
+// assertOffersNothingUndeclared fails on an undeclared flag, or a CLI owned
+// flag on a mode it isn't allowed on.
 func assertOffersNothingUndeclared(t *testing.T, mode domain.Mode, command *cobra.Command) {
 	t.Helper()
 
@@ -197,18 +170,7 @@ func modeNames(modes []domain.Mode) string {
 	return strings.Join(names, ", ")
 }
 
-// TestModeFlagReference_IsGeneratedFromTheDescriptorTable pins the published
-// reference to the same table.
-//
-// It regenerates each page's flag region and compares. A descriptor added,
-// removed or re-worded without regenerating fails here rather than shipping a
-// page that describes a binary nobody built.
-//
-// Every page carrying the markers is checked, rather than the one that carries
-// them today. The generator writes whatever page it is pointed at, and a second
-// one that nothing checked would be the drift this exists to end, in a new
-// place.
-func TestModeFlagReference_IsGeneratedFromTheDescriptorTable(t *testing.T) {
+func TestModeFlagReference_Generated(t *testing.T) {
 	published := 0
 
 	for _, doc := range markdownFiles(t, findRepoRoot(t)) {
@@ -274,11 +236,8 @@ func assertReferenceIsCurrent(t *testing.T, name, document string) {
 	}
 }
 
-// modeCommands returns the commands that enter a mode, keyed by the word they
-// are invoked by.
-//
-// They are discovered from the root command rather than listed, so a mode
-// command added later is held to the same contract without an edit here.
+// modeCommands returns the commands that enter a mode, keyed by command name.
+// They're found from the root command, so new ones need no edit here.
 func modeCommands(t *testing.T) map[string]*cobra.Command {
 	t.Helper()
 

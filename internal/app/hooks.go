@@ -14,21 +14,18 @@ import (
 )
 
 const (
-	// hookEventBuffer is how many events the runner holds while it is busy.
-	// The loop only ever waits on its own bookkeeping and a config read, so a
-	// full buffer means a burst far beyond anything a person causes.
+	// hookEventBuffer is how many events the runner buffers while busy. The
+	// loop never blocks for long, so filling it takes a huge burst.
 	hookEventBuffer = 64
 
-	// hookStopTimeout bounds the wait for hooks still running at shutdown.
-	// Their steps run on the root context, which is canceled by then, so they
-	// end on their own. The bound is for a step that does not listen.
+	// hookStopTimeout bounds the wait for hooks at shutdown. The root context
+	// is canceled by then, so this only catches steps that ignore it.
 	hookStopTimeout = time.Second
 )
 
-// hookRunner runs the [hooks] steps for each event the bus publishes.
-//
-// It is one goroutine reading the bus, plus at most one goroutine per hook
-// while that hook runs, so a hook that keeps firing never runs twice at once.
+// hookRunner runs the [hooks] steps for each bus event. One goroutine reads
+// the bus, plus at most one per running hook, so a hook never overlaps
+// itself.
 type hookRunner struct {
 	stop     func()
 	loopDone chan struct{}
@@ -38,16 +35,16 @@ type hookRunner struct {
 	hooks map[event.Name]*hookState
 }
 
-// hookState is what the runner remembers about one hook between its events.
+// hookState tracks one hook between events.
 type hookState struct {
 	busy bool
-	// Events numbered in (from, to] were raised while the hook last ran, so
-	// they are its own doing and do not start it again.
+	// Events in (from, to] were raised while the hook last ran, so they don't
+	// start it again.
 	from, to uint64
 }
 
-// startHooks subscribes the hook runner to the bus. Call it before the
-// application watcher starts, so the first focus change has a listener.
+// startHooks subscribes the hook runner to the bus. Call it before the app
+// watcher starts so the first focus change is heard.
 func (a *App) startHooks() {
 	events, stop := a.events.Subscribe(hookEventBuffer)
 
@@ -60,8 +57,8 @@ func (a *App) startHooks() {
 	go a.runHooks(a.hookRunner, events)
 }
 
-// stopHooks ends the subscription and waits, within hookStopTimeout, for the
-// hooks still running.
+// stopHooks ends the subscription and waits up to hookStopTimeout for
+// running hooks.
 func (a *App) stopHooks() {
 	runner := a.hookRunner
 	if runner == nil {
@@ -98,8 +95,8 @@ func (a *App) runHooks(runner *hookRunner, events <-chan event.Event) {
 				zap.Uint64("dropped", evt.Dropped))
 		}
 
-		// Shutdown has begun, so what is still buffered starts nothing. The
-		// quit hook is run by the shutdown itself (runQuitHook).
+		// Shutting down, so buffered events start nothing. runQuitHook runs
+		// the quit hook.
 		if a.ctx.Err() != nil || evt.Name == event.Quit {
 			continue
 		}
@@ -139,10 +136,9 @@ func (a *App) runHooks(runner *hookRunner, events <-chan event.Event) {
 	}
 }
 
-// hookMayRun reports whether the hook for name runs now. While Neru is stopped
-// only the pause and resume hooks do, the exit of the mode the pause closed,
-// and the daemon's own start and quit, since nothing else should act then. No mode is
-// entered while stopped, so that exit is the only one there can be.
+// hookMayRun reports whether the hook for name runs now. While paused only
+// pause, resume, ready, quit and mode exit hooks run. The only exit while
+// paused is the mode the pause closed.
 func (a *App) hookMayRun(name event.Name) bool {
 	switch name {
 	case event.Enable, event.Disable, event.ModeExit, event.Ready, event.Quit:
@@ -158,20 +154,15 @@ func (a *App) hookMayRun(name event.Name) bool {
 	return false
 }
 
-// runQuitHook publishes the quit and runs its hook's exec steps before the
-// shutdown cancels the root context they would run on. The runner skips the
-// event, so the hook runs once. A daemon that never started its hooks never
-// got ready, so it reports no quit.
+// runQuitHook publishes quit and runs the quit hook's exec steps before the
+// root context is canceled. The runner skips quit, so it runs once. No quit
+// if hooks never started.
 //
-// Only exec steps run. Any other step reaches the mode handler, and on macOS
-// shutdown runs on the main thread after the Cocoa loop has stopped, where a
-// step that waits on the main queue would never return.
+// Exec steps only. On macOS shutdown runs on the main thread after the Cocoa
+// loop stops, so a step waiting on the main queue would hang.
 //
-// A timer bounds the wait at hookStopTimeout. A context deadline would not,
-// because a step runs on the daemon's context rather than its caller's
-// (sequence.Executor.stepContext). An exec step whose shell leaves a child
-// holding its output runs until that child exits, and the process exit ends
-// whatever is still running.
+// A timer bounds the wait, since steps run on the daemon's context
+// (sequence.Executor.stepContext).
 func (a *App) runQuitHook() {
 	if a.hookRunner == nil {
 		return
@@ -212,21 +203,18 @@ func (a *App) runQuitHook() {
 	}
 }
 
-// awaitResume waits for a resume in progress to finish applying. A resume is
-// published just before the state flips (setEnabledLocked), so its hook waits
-// here for the flip.
+// awaitResume waits for a resume in progress to apply. Resume publishes
+// before the state flips (setEnabledLocked), so its hook waits here.
 //
-// Taking enabledMu is the barrier, not a critical section. The resume holds it
-// until it has applied, and this holds nothing while it waits. It runs on the
-// hook's goroutine, never the runner loop, so a resume that never finishes
-// during shutdown falls under hookStopTimeout instead of hanging it.
+// Locking enabledMu is just a barrier. Runs on the hook goroutine, so a stuck
+// resume at shutdown falls under hookStopTimeout.
 func (a *App) awaitResume() {
 	a.enabledMu.Lock()
 	a.enabledMu.Unlock() //nolint:staticcheck // a barrier: wait for the resume to apply
 }
 
-// claim marks the hook for evt as running, unless it already is or evt was
-// raised while it last ran.
+// claim marks evt's hook running, unless it already is or evt was raised
+// while it last ran.
 func (r *hookRunner) claim(evt event.Event) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -247,8 +235,8 @@ func (r *hookRunner) claim(evt event.Event) bool {
 	return true
 }
 
-// finish records that the hook for name has stopped, with lastSeq the number
-// of the last event published while it ran.
+// finish marks name's hook stopped. lastSeq is the last event published
+// while it ran.
 func (r *hookRunner) finish(name event.Name, lastSeq uint64) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

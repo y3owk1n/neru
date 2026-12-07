@@ -17,9 +17,8 @@ import (
 	"time"
 )
 
-// quadrantColors is the background the transform test paints, one color per
-// corner, so any turn or mirror of the captured frame moves a color to the
-// wrong corner.
+// quadrantColors paints one color per corner, so any rotation or mirror moves a
+// color to the wrong corner.
 var quadrantColors = [4]color.RGBA{
 	{R: 0xFF, A: 0xFF},                   // top left
 	{G: 0xFF, A: 0xFF},                   // top right
@@ -27,15 +26,10 @@ var quadrantColors = [4]color.RGBA{
 	{R: 0xFF, G: 0xFF, B: 0xFF, A: 0xFF}, // bottom right
 }
 
-// TestCaptureScreenRegion_ReadsATransformedOutputAsShown rotates and mirrors
-// the output and checks that every corner of the captured frame holds the
-// color painted there. Screencopy answers in the output's buffer orientation,
-// so without undoing the transform a rotated output's frame came back turned.
-//
-// It rotates the output and replaces its background, so it runs only when
-// desktop tests were asked for, and only on a headless sway output, because a
-// real monitor's wallpaper cannot be read back to restore it.
-func TestCaptureScreenRegion_ReadsATransformedOutputAsShown(t *testing.T) {
+// TestCaptureScreenRegion_Transformed changes the output and
+// its background. It runs only with desktop tests enabled, on a headless sway
+// output.
+func TestCaptureScreenRegion_Transformed(t *testing.T) {
 	if testing.Short() || os.Getenv("NERU_DESKTOP_TESTS") == "" {
 		t.Skip("skipping desktop-driving test; run `just test-desktop` to include it")
 	}
@@ -70,8 +64,8 @@ func TestCaptureScreenRegion_ReadsATransformedOutputAsShown(t *testing.T) {
 		t.Run(transform, func(t *testing.T) {
 			runSwaymsg(t, swaymsg, "output", original.name, "transform", transform)
 
-			// A quarter turn swaps the output's logical width and height, so the
-			// test reads the region back from sway after each change.
+			// A quarter turn swaps logical width and height, so reread the region after
+			// each change.
 			region := swayOutput(t, swaymsg).rect
 
 			var got [4]color.RGBA
@@ -85,14 +79,13 @@ func TestCaptureScreenRegion_ReadsATransformedOutputAsShown(t *testing.T) {
 					break
 				}
 
-				// swaybg redraws after the output changes, so give it time.
+				// swaybg redraws after the output changes.
 				time.Sleep(100 * time.Millisecond)
 			}
 
-			// A frame turned the wrong way still holds the painted colors, in
-			// the wrong corners. A frame with none of them means the compositor
-			// drew no background for this transform, which sway 1.9 does for the
-			// mirrored ones, and says nothing about the capture.
+			// A wrongly turned frame still has the colors, in the wrong corners. No
+			// color at all means the compositor drew no background for this
+			// transform (sway 1.9 does this for mirrored ones).
 			if !holdsAnyQuadrantColor(got) {
 				t.Skipf("the compositor drew no background for transform %s", transform)
 			}
@@ -105,8 +98,7 @@ func TestCaptureScreenRegion_ReadsATransformedOutputAsShown(t *testing.T) {
 	}
 }
 
-// holdsAnyQuadrantColor reports whether any corner sample is one of the painted
-// colors.
+// holdsAnyQuadrantColor reports whether any sample is a painted color.
 func holdsAnyQuadrantColor(samples [4]color.RGBA) bool {
 	for _, sample := range samples {
 		if slices.Contains(quadrantColors[:], sample) {
@@ -173,7 +165,7 @@ func writeQuadrantBackground(t *testing.T) string {
 	return path
 }
 
-// swayOutputState is what the transform test reads about an output.
+// swayOutputState is what the transform test reads from an output.
 type swayOutputState struct {
 	name      string
 	transform string

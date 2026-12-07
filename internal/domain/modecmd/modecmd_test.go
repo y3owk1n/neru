@@ -10,8 +10,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/modecmd"
 )
 
-// The literals these cases repeat, spelled out rather than built from the
-// vocabulary so that a case still pins the exact text a user would write.
+// Literals the cases repeat, spelled out as a user writes them.
 const (
 	leftClick           = "left_click"
 	modeNameHints       = "hints"
@@ -38,27 +37,22 @@ const (
 	directionReverse    = "reverse"
 	argTargets          = `--targets={"hints":[{"x":10,"y":20,"width":80,"height":24,"title":"Save"}]}`
 
-	// msgZoomToDepth is the one message that flag gives, whichever way its
-	// value is unusable.
+	// msgZoomToDepth is the message for any unusable --zoom-to-depth value.
 	msgZoomToDepth = "--zoom-to-depth requires a non-negative integer"
 
-	// The messages both this file and the diagnosis cases pin, so that the two
-	// readings of the same command are held to the same sentence.
+	// Messages the diagnosis cases also check, so both readings of a command
+	// give the same sentence.
 	msgRepeatNeedsAction = "--repeat requires --action"
 	msgStrategyValue     = "--strategy requires axtree, vision, contour, or segment"
 	msgGridRejectsSearch = "grid does not accept --search"
 
-	// The messages --targets gives for an unusable value and for a flag it
-	// replaces.
+	// Messages --targets gives for an unusable value and for a flag it replaces.
 	msgTargets               = `--targets requires JSON listing at least one target with a width and height, as {"hints":[{"x":10,"y":20,"width":80,"height":24}]}`
 	msgTargetsWithCollection = "--targets cannot be combined with --role, --text, --strategy, --capture-scope or --split-word, because the targets replace the scan, so filter them before sending them"
 )
 
-// flagCase is one flag together with proof that parsing it took effect.
-//
-// Every flag in the table needs one. A flag the grammar declares but does not
-// act on is a flag that fails silently, which is the failure this module
-// exists to remove.
+// flagCase is a flag plus proof that parsing it took effect. Every flag needs
+// one, since a declared flag that isn't acted on fails silently.
 type flagCase struct {
 	// mode is a mode that accepts the flag.
 	mode domain.Mode
@@ -69,13 +63,13 @@ type flagCase struct {
 	// applied reports whether the parsed activation shows the flag took effect.
 	applied func(modecmd.Activation) bool
 
-	// build sets the same flag on an activation directly, the way a caller
-	// holding typed flags does instead of writing a command out.
+	// build sets the flag on an activation directly, as a caller holding typed
+	// flags does.
 	build func(*modecmd.Activation)
 }
 
-// flagCases covers the whole vocabulary. TestFlags_EveryFlagHasACase is what
-// keeps it that way.
+// flagCases has a case for each flag. TestFlags_Coverage fails when
+// one is missing.
 func flagCases() map[modecmd.Flag]flagCase {
 	return map[modecmd.Flag]flagCase{
 		modecmd.FlagAction: {
@@ -84,7 +78,7 @@ func flagCases() map[modecmd.Flag]flagCase {
 			applied: func(a modecmd.Activation) bool { return a.Action != nil },
 			build:   func(a *modecmd.Activation) { a.Action = new(leftClick) },
 		},
-		// A modifier is held during the action, so it needs one to hold it for.
+		// A modifier is held during the action, so it needs one.
 		modecmd.FlagModifier: {
 			mode:    domain.ModeHints,
 			args:    []string{argAction, argModifierCmd},
@@ -221,9 +215,7 @@ func flagCases() map[modecmd.Flag]flagCase {
 	}
 }
 
-// TestFlags_EveryFlagHasACase stops the coverage below from silently shrinking
-// as flags are added.
-func TestFlags_EveryFlagHasACase(t *testing.T) {
+func TestFlags_Coverage(t *testing.T) {
 	t.Parallel()
 
 	covered := flagCases()
@@ -240,10 +232,7 @@ func TestFlags_EveryFlagHasACase(t *testing.T) {
 	}
 }
 
-// TestParse_ActsOnEveryFlag pins that each flag in the vocabulary reaches the
-// activation. A flag the parser declares but drops stops working with no error
-// anywhere.
-func TestParse_ActsOnEveryFlag(t *testing.T) {
+func TestParse_AllFlags(t *testing.T) {
 	t.Parallel()
 
 	for name, testCase := range flagCases() {
@@ -263,9 +252,7 @@ func TestParse_ActsOnEveryFlag(t *testing.T) {
 	}
 }
 
-// TestParse_ShortFormsReachTheSameFlag pins the short spellings, since a
-// binding is written by hand and may use either form.
-func TestParse_ShortFormsReachTheSameFlag(t *testing.T) {
+func TestParse_ShortForms(t *testing.T) {
 	t.Parallel()
 
 	covered := flagCases()
@@ -281,8 +268,7 @@ func TestParse_ShortFormsReachTheSameFlag(t *testing.T) {
 			testCase := covered[descriptor.Name()]
 
 			short := slices.Clone(testCase.args)
-			// Rewrite only this flag's own argument into its short form. Any
-			// others the case needed stay as they are.
+			// Shorten only this flag's argument. Other args stay as they are.
 			for index, arg := range short {
 				if descriptor.Match(arg) {
 					short[index] = "-" + descriptor.Short() + valueOf(arg)
@@ -312,10 +298,7 @@ func valueOf(arg string) string {
 	return "=" + value
 }
 
-// TestParse_ValueFlagsRefuseAMissingValue pins the other half of what the
-// vocabulary declares. A flag that takes a value says so when it arrives
-// without one, rather than swallowing whatever follows.
-func TestParse_ValueFlagsRefuseAMissingValue(t *testing.T) {
+func TestParse_MissingValue(t *testing.T) {
 	t.Parallel()
 
 	covered := flagCases()
@@ -339,13 +322,7 @@ func TestParse_ValueFlagsRefuseAMissingValue(t *testing.T) {
 	}
 }
 
-// TestParse_PresenceFlagsRefuseAValue pins that a value written onto a flag
-// that carries none is reported.
-//
-// Reading "--toggle=false" as a request to toggle is the shape of failure this
-// module exists to remove. The flag was read, the value was not, and nothing
-// said so.
-func TestParse_PresenceFlagsRefuseAValue(t *testing.T) {
+func TestParse_PresenceFlagValue(t *testing.T) {
 	t.Parallel()
 
 	covered := flagCases()
@@ -374,10 +351,7 @@ func TestParse_PresenceFlagsRefuseAValue(t *testing.T) {
 	}
 }
 
-// TestParse_AcceptsBothArgumentShapes pins the normalization every other case
-// depends on. A caller modeled on the CLI's own traffic repeats the mode name
-// as the first argument, and a binding does not.
-func TestParse_AcceptsBothArgumentShapes(t *testing.T) {
+func TestParse_ArgumentShapes(t *testing.T) {
 	t.Parallel()
 
 	withName, err := modecmd.Parse(domain.ModeHints, []string{modeNameHints, flagAction, leftClick})
@@ -395,9 +369,7 @@ func TestParse_AcceptsBothArgumentShapes(t *testing.T) {
 	}
 }
 
-// TestParse_TakesAPositionalAction pins that an argument matching no flag
-// becomes the action, which is how `hints left_click` is written.
-func TestParse_TakesAPositionalAction(t *testing.T) {
+func TestParse_PositionalAction(t *testing.T) {
 	t.Parallel()
 
 	activation, err := modecmd.Parse(domain.ModeHints, []string{leftClick})
@@ -410,9 +382,7 @@ func TestParse_TakesAPositionalAction(t *testing.T) {
 	}
 }
 
-// TestParse_AccumulatesListFlags pins that the list flags collect across
-// repeats rather than overwriting.
-func TestParse_AccumulatesListFlags(t *testing.T) {
+func TestParse_ListFlags(t *testing.T) {
 	t.Parallel()
 
 	activation, err := modecmd.Parse(
@@ -432,9 +402,7 @@ func TestParse_AccumulatesListFlags(t *testing.T) {
 	}
 }
 
-// TestParse_OnExitAccumulatesSteps pins that --on-exit is repeatable, so a mode
-// can finish with a sequence rather than a single step, in the order written.
-func TestParse_OnExitAccumulatesSteps(t *testing.T) {
+func TestParse_OnExitSteps(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -458,28 +426,25 @@ func TestParse_OnExitAccumulatesSteps(t *testing.T) {
 			want: []string{"first", "second"},
 		},
 		{
-			// Absent is not the same as empty. It leaves whatever a previous
-			// activation stored alone.
+			// Absent isn't empty. It leaves stored steps alone.
 			name: "omitted stays nil",
 			args: []string{argAction},
 			want: nil,
 		},
 		{
-			// Given but empty clears the stored steps without adding any.
+			// Given but empty clears stored steps.
 			name: "given but empty clears",
 			args: []string{argAction, "--on-exit="},
 			want: []string{},
 		},
 		{
-			// A step's padding is not part of the step, wherever the step was
-			// written.
+			// Padding around a step is trimmed.
 			name: "padding is trimmed",
 			args: []string{argAction, "--on-exit=  " + stepLeftClick + "  "},
 			want: []string{stepLeftClick},
 		},
 		{
-			// A step that is nothing but padding is no step, and says what an
-			// empty one says. It clears what was stored and runs nothing.
+			// A padding-only step counts as empty. It clears and runs nothing.
 			name: "padding only clears",
 			args: []string{argAction, "--on-exit=   "},
 			want: []string{},
@@ -507,10 +472,7 @@ func TestParse_OnExitAccumulatesSteps(t *testing.T) {
 	}
 }
 
-// TestParse_RefusesFlagsTheModeDoesNotAccept pins the failure the whole module
-// exists for. A flag a mode had no use for was accepted, stored and dropped,
-// so the mode activated and the flag did nothing.
-func TestParse_RefusesFlagsTheModeDoesNotAccept(t *testing.T) {
+func TestParse_UnacceptedFlags(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -567,10 +529,7 @@ func TestParse_RefusesFlagsTheModeDoesNotAccept(t *testing.T) {
 	}
 }
 
-// TestParse_RefusesUnknownArguments pins that a mistyped flag is reported
-// rather than mistaken for the positional action, and that a stray argument
-// after the action is refused rather than dropped.
-func TestParse_RefusesUnknownArguments(t *testing.T) {
+func TestParse_UnknownArgs(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -621,9 +580,6 @@ func TestParse_RefusesUnknownArguments(t *testing.T) {
 	}
 }
 
-// TestParse_RefusalMessages pins what a user is told when a flag arrives
-// without a usable value. The wording is the whole feedback they get, and
-// several flags name their accepted vocabulary in it.
 func TestParse_RefusalMessages(t *testing.T) {
 	t.Parallel()
 
@@ -708,8 +664,8 @@ func TestParse_RefusalMessages(t *testing.T) {
 			[]string{"--text"},
 			"--text requires a value (use comma-separated: --text=foo,bar)",
 		},
-		// A filter given nothing to filter by is refused, or the command would
-		// return every element.
+		// A filter with nothing to filter by is refused, or it would return every
+		// element.
 		{
 			domain.ModeHints,
 			[]string{"--role="},
@@ -738,12 +694,7 @@ func TestParse_RefusalMessages(t *testing.T) {
 	}
 }
 
-// TestValidate_EnforcesFlagDependencies pins the rules that make one flag
-// meaningless without another, and the one message each of them gives.
-//
-// --on-exit is the rule that used to exist on the command line only. Over the
-// wire and from a binding the steps were stored and never run.
-func TestValidate_EnforcesFlagDependencies(t *testing.T) {
+func TestValidate_FlagDependencies(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -830,10 +781,7 @@ func TestValidate_EnforcesFlagDependencies(t *testing.T) {
 	}
 }
 
-// TestValidate_PinsTheActionVocabulary pins which actions a mode may be given.
-// A mode action is fulfilled by a selection, so only the mouse buttons and
-// move_mouse make sense. Everything else has its own command.
-func TestValidate_PinsTheActionVocabulary(t *testing.T) {
+func TestValidate_ActionVocabulary(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -857,12 +805,12 @@ func TestValidate_PinsTheActionVocabulary(t *testing.T) {
 		{
 			name: "scroll sub-action",
 			args: []string{"--action=scroll_up"},
-			want: `scroll sub-action "scroll_up" cannot be used as a mode action; only mouse button actions and move_mouse can`,
+			want: `scroll sub-action "scroll_up" cannot be used as a mode action. Only mouse button actions and move_mouse can`,
 		},
 		{
 			name: "relative move",
 			args: []string{"--action=move_mouse_relative"},
-			want: `"move_mouse_relative" cannot be used as a mode action; only mouse button actions and move_mouse can`,
+			want: `"move_mouse_relative" cannot be used as a mode action. Only mouse button actions and move_mouse can`,
 		},
 	}
 
@@ -882,10 +830,7 @@ func TestValidate_PinsTheActionVocabulary(t *testing.T) {
 	}
 }
 
-// TestValidate_AcceptsMoveMouse pins that a mode can stop at its selection
-// without pressing anything, so --on-exit steps run from there in every
-// selection mode.
-func TestValidate_AcceptsMoveMouse(t *testing.T) {
+func TestValidate_MoveMouse(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -927,10 +872,8 @@ func TestValidate_AcceptsMoveMouse(t *testing.T) {
 	}
 }
 
-// TestValidate_RefusesAFlagTheModeDoesNotAccept pins that the rule holds for an
-// activation built field by field, not only for one parsed from arguments. The
-// CLI builds one from its own typed flags and never parses a string.
-func TestValidate_RefusesAFlagTheModeDoesNotAccept(t *testing.T) {
+// The CLI builds activations from typed flags and never calls Parse.
+func TestValidate_UnacceptedFlag(t *testing.T) {
 	t.Parallel()
 
 	search := true
@@ -945,9 +888,7 @@ func TestValidate_RefusesAFlagTheModeDoesNotAccept(t *testing.T) {
 	}
 }
 
-// TestValidate_AcceptsAnEmptyActivation pins that a mode command with no flags
-// at all is valid, which is what every default binding is.
-func TestValidate_AcceptsAnEmptyActivation(t *testing.T) {
+func TestValidate_EmptyActivation(t *testing.T) {
 	t.Parallel()
 
 	for _, mode := range []domain.Mode{
@@ -969,8 +910,7 @@ func TestValidate_AcceptsAnEmptyActivation(t *testing.T) {
 	}
 }
 
-// message returns the text a user is shown, without the error code the domain
-// error carries for callers.
+// message returns the user-facing text without the error code.
 func message(err error) string {
 	_, after, found := strings.Cut(err.Error(), "] ")
 	if !found {
@@ -980,9 +920,6 @@ func message(err error) string {
 	return after
 }
 
-// TestParse_CycleLists pins how a comma-separated --strategy or
-// --capture-scope parses. The first entry becomes the value, the activation
-// keeps the whole list, and the list renders back as written.
 func TestParse_CycleLists(t *testing.T) {
 	t.Parallel()
 
@@ -1103,7 +1040,6 @@ func TestParse_CycleLists(t *testing.T) {
 	}
 }
 
-// TestNextInCycle pins which entry follows the value in use.
 func TestNextInCycle(t *testing.T) {
 	t.Parallel()
 
@@ -1120,10 +1056,7 @@ func TestNextInCycle(t *testing.T) {
 	}
 }
 
-// TestValidate_CopyTextIsAHintsActionOnItsOwn pins where --action copy_text
-// is accepted. It copies a hint's text, so only hints takes it, and it presses
-// nothing, so it neither chains with clicks nor takes a --modifier.
-func TestValidate_CopyTextIsAHintsActionOnItsOwn(t *testing.T) {
+func TestValidate_CopyTextHintsOnly(t *testing.T) {
 	t.Parallel()
 
 	const argCopyText = "--action=copy_text"

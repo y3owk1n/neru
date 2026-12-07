@@ -10,22 +10,18 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/motion"
 )
 
-// Every animation is floored at motion.MinCursorAnimationDuration, the
-// constant ValidateSmoothCursor checks against, so validator and animator
-// cannot disagree. darwin reads it the same way.
+// Animations are floored at motion.MinCursorAnimationDuration, the same
+// constant ValidateSmoothCursor and darwin use.
 const (
-	// MinStepDelay is the shortest gap between injected steps, in
-	// milliseconds, a scheduling floor on the animator's timer and not a
-	// config value.
+	// MinStepDelay is the shortest gap between steps in ms. A timer floor,
+	// not a config value.
 	MinStepDelay = 1
-	// DefaultSteps is the step count for a caller that passes none (<= 0). It
-	// equals config.DefaultSmoothCursorSteps by coincidence. No validated
-	// config reaches it, and moving the config default must not move it.
+	// DefaultSteps is used when a caller passes steps <= 0. Matching
+	// config.DefaultSmoothCursorSteps is a coincidence, so don't tie them.
 	DefaultSteps = 10
 )
 
-// Done is a once-closable completion signal WaitForCursorIdle blocks on,
-// mirroring the darwin animator's done channel.
+// Done is the completion signal WaitForCursorIdle blocks on. Closes once.
 type Done struct {
 	ch   chan struct{}
 	once sync.Once
@@ -41,7 +37,7 @@ func (d *Done) C() <-chan struct{} {
 	return d.ch
 }
 
-// Close closes the signal. It is safe to call more than once and on nil.
+// Close closes the signal. Safe to repeat and on nil.
 func (d *Done) Close() {
 	if d == nil {
 		return
@@ -52,9 +48,8 @@ func (d *Done) Close() {
 	})
 }
 
-// cursorRequest is one "animate to end" target. Completion is tracked per
-// session (see Animator), not per target, so coalescing a
-// superseded target never releases a waiter early.
+// cursorRequest is one target. Completion is per session (see Animator), so
+// dropping a superseded target never releases a waiter early.
 type cursorRequest struct {
 	end              image.Point
 	steps            int
@@ -63,16 +58,13 @@ type cursorRequest struct {
 	fixedDuration    int // when > 0, overrides the distance-derived duration
 }
 
-// Animator glides the cursor toward a target like the darwin
-// animator, with one worker goroutine, latest target wins, and a completion
-// WaitForCursorIdle blocks on. A direct move cancels an in-flight animation,
-// and Stop fences on injectSem so a canceled step never lands after the
-// warp. Step errors are dropped, as darwin's native move cannot report them,
-// while MoveCursorToPoint still returns them.
+// Animator glides the cursor toward the latest target on one worker goroutine.
+// A direct move cancels the animation, and Stop fences on injectSem so no
+// canceled step is injected after the warp. Step errors are dropped to match darwin.
+// MoveCursorToPoint still returns them.
 //
-// Targets arriving mid-session share one completion, so a waiter tracks the
-// latest target. pos samples once per request, so a stale or wrong position
-// read bends the glide path but never moves where the cursor lands.
+// Targets arriving mid-session share one completion. pos is sampled once per
+// request, so a bad read bends the path but not the landing point.
 type Animator struct {
 	pos  func() image.Point
 	move func(image.Point) error
@@ -83,15 +75,14 @@ type Animator struct {
 	done   *Done // current session completion; nil only between Stop and the next session
 	busy   bool  // a session is in progress (worker actively draining toward a target)
 
-	// pendingEnd is the in-flight target. Relative moves extend it rather than
-	// the possibly stale cursor position, so key repeat loses no delta.
+	// pendingEnd is the in-flight target. Relative moves add to it, so key
+	// repeat loses no delta to a stale cursor read.
 	pendingEnd image.Point
 	hasPending bool
 
-	// injectSem is a size-1 semaphore serializing backend injection, and the
-	// ordering handoff to Stop. The worker holds it per step and re-checks
-	// stopCh under it, so once Stop holds it no canceled step can run. It is
-	// never held together with mu.
+	// injectSem is a size-1 semaphore around each injected step. The worker
+	// re-checks stopCh under it, so once Stop holds it no canceled step runs.
+	// Never held with mu.
 	injectSem chan struct{}
 }
 
@@ -108,8 +99,7 @@ func New(
 	}
 }
 
-// Stop cancels any in-flight animation and releases waiters, so a direct warp
-// wins over a running tween. Closing stopCh detaches the stale worker.
+// Stop cancels any animation and releases waiters so a direct warp wins.
 func (a *Animator) Stop() {
 	a.mu.Lock()
 	stopCh := a.stopCh
@@ -127,18 +117,15 @@ func (a *Animator) Stop() {
 
 	done.Close()
 
-	// stopCh is closed, so once we hold injectSem any mid-injection step has
-	// finished and any later one skips in stepMove. The caller's direct move
-	// therefore lands last.
+	// Once we hold injectSem, any running step is done and later ones skip,
+	// so the caller's direct move is the last one injected.
 	a.injectSem <- struct{}{}
 
 	<-a.injectSem
 }
 
-// Settle cancels any in-flight animation and warps straight to its endpoint,
-// so a position-dependent action acts where the user aimed without waiting.
-// The warp happens under injectSem, as in Stop, so no canceled step lands
-// after it.
+// Settle cancels any animation and warps to its endpoint, so a click goes
+// where the user aimed without waiting. Warps under injectSem, like Stop.
 func (a *Animator) Settle() {
 	a.mu.Lock()
 
@@ -171,8 +158,8 @@ func (a *Animator) Settle() {
 	<-a.injectSem
 }
 
-// Wait blocks until the current session settles or ctx is canceled, and
-// returns at once when no session is active (the non-smooth path).
+// Wait blocks until the current session finishes or ctx is canceled. Returns at
+// once with no session.
 func (a *Animator) Wait(ctx context.Context) error {
 	a.mu.Lock()
 	done := a.done
@@ -190,12 +177,9 @@ func (a *Animator) Wait(ctx context.Context) error {
 	}
 }
 
-// AnimateTo enqueues an animation toward end. A target arriving mid-session
-// joins the running session so its waiter tracks the latest target.
-//
-// Worker start and enqueue share one a.mu critical section, so a concurrent
-// Stop cannot swap the channel between picking it and sending, and no
-// request is stranded on an orphaned channel.
+// AnimateTo enqueues an animation toward end, joining any running session.
+// Worker start and enqueue share one a.mu hold so a concurrent Stop can't
+// strand the request on an orphaned channel.
 func (a *Animator) AnimateTo(
 	end image.Point,
 	steps, maxDuration int,
@@ -214,11 +198,9 @@ func (a *Animator) AnimateTo(
 	a.submitLocked(req)
 }
 
-// AnimateRelativeBy animates a relative move over a fixed duration, so speed
-// scales with the delta instead of collapsing to constant velocity. The base is
-// the pending endpoint (else the sampled position) plus delta, clamped. It is
-// computed and submitted under one lock hold, so concurrent relative movers
-// compose their deltas instead of overwriting each other.
+// AnimateRelativeBy animates by delta over a fixed duration, so speed scales
+// with the delta. The base is the pending endpoint, else the sampled position.
+// Computed and submitted under one lock hold so concurrent movers add up.
 func (a *Animator) AnimateRelativeBy(
 	delta image.Point,
 	clamp func(image.Point) image.Point,
@@ -235,8 +217,7 @@ func (a *Animator) AnimateRelativeBy(
 
 	end := clamp(base.Add(delta))
 	if end == base {
-		// The delta was zero or clamped away at an edge. Submitting would only
-		// cancel and restart an animation that already targets base.
+		// Zero or clamped away at an edge. Nothing to do.
 		return
 	}
 
@@ -247,8 +228,7 @@ func (a *Animator) AnimateRelativeBy(
 	})
 }
 
-// pendingTarget returns the endpoint of the animation currently in flight,
-// or ok == false when no animation is active.
+// pendingTarget returns the in-flight endpoint, or false when idle.
 func (a *Animator) pendingTarget() (image.Point, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -256,9 +236,8 @@ func (a *Animator) pendingTarget() (image.Point, bool) {
 	return a.pendingEnd, a.hasPending
 }
 
-// stepMove injects one step under injectSem, and skips it, returning false,
-// once stopCh is closed. With Stop's barrier, a canceled tween never warps
-// the cursor after a direct move.
+// stepMove injects one step under injectSem. Returns false and skips once
+// stopCh is closed.
 func (a *Animator) stepMove(point image.Point, stopCh <-chan struct{}) bool {
 	a.injectSem <- struct{}{}
 	defer func() { <-a.injectSem }()
@@ -275,9 +254,8 @@ func (a *Animator) stepMove(point image.Point, stopCh <-chan struct{}) bool {
 	return true
 }
 
-// submitLocked records req as the pending animation target and hands it to
-// the worker, starting the worker and a fresh session completion when needed.
-// Callers must hold a.mu.
+// submitLocked records req as the pending target and hands it to the worker,
+// starting the worker and a new session when needed. Caller must hold a.mu.
 func (a *Animator) submitLocked(req cursorRequest) {
 	if a.reqCh == nil {
 		a.reqCh = make(chan cursorRequest, 1)
@@ -297,10 +275,9 @@ func (a *Animator) submitLocked(req cursorRequest) {
 	a.enqueueLocked(req)
 }
 
-// enqueueLocked places req on the worker channel so only the latest target
-// survives. The caller must hold a.mu. Under the lock we are the only producer
-// and the worker only removes, so after draining a stale target the send
-// cannot block. Targets carry no completion, so dropping one is a plain discard.
+// enqueueLocked puts req on the worker channel, replacing any stale target.
+// Caller must hold a.mu, which makes this the only producer, so the send after
+// the drain can't block.
 func (a *Animator) enqueueLocked(req cursorRequest) {
 	select {
 	case a.reqCh <- req:
@@ -408,8 +385,7 @@ restart:
 		}
 	}
 
-	// Target reached. Continue the same session if a newer target is already
-	// queued, otherwise the session ends.
+	// Target reached. Keep the session going if a newer target is queued.
 	next, ok := a.finishOrNext(reqCh, stopCh)
 	if ok {
 		req = next
@@ -418,11 +394,9 @@ restart:
 	}
 }
 
-// finishOrNext, after a target is reached, returns the next queued target or
-// ends the session by closing its completion. a.done keeps the closed one so a
-// late WaitForCursorIdle sees idle. A worker superseded by Stop, detected by
-// stopCh identity, does nothing, so it never closes a newer session's
-// completion.
+// finishOrNext returns the next queued target or ends the session. a.done
+// keeps the closed signal so a late WaitForCursorIdle sees idle. A worker
+// replaced by Stop (stopCh mismatch) does nothing.
 func (a *Animator) finishOrNext(
 	reqCh <-chan cursorRequest,
 	stopCh <-chan struct{},

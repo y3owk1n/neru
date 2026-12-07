@@ -7,11 +7,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain"
 )
 
-// TestPlanGridDimensions_DefaultLimitKeepsLegacyTwoKeyRegions pins the
-// compatibility promise of max_label_length = 4. When the automatic planner
-// already chooses two keys, the maximum has not bounded anything, so the
-// original one-row prefix regions must stay in use.
-func TestPlanGridDimensions_DefaultLimitKeepsLegacyTwoKeyRegions(t *testing.T) {
+func TestPlanGridDimensions_DefaultLimit(t *testing.T) {
 	const characters = "abcdefghijklmnopqrstuvwxyz1234567890!@#$%^&*()-_=+"
 
 	alpha := newGridAlphabet(characters, "", "")
@@ -35,11 +31,7 @@ func TestPlanGridDimensions_DefaultLimitKeepsLegacyTwoKeyRegions(t *testing.T) {
 	}
 }
 
-// TestPlanTwoKeyGrid_KeepsCellsNearSquareAcrossScreenShapes pins the reason
-// the two-stage planner exists. A two-key cap must not collapse a wide or tall
-// display into one-row prefix bands. Each stage stays within its own key budget
-// and the combined layout stays inside the ordinary cell-size planner's target.
-func TestPlanTwoKeyGrid_KeepsCellsNearSquareAcrossScreenShapes(t *testing.T) {
+func TestPlanTwoKeyGrid_NearSquare(t *testing.T) {
 	tests := []struct {
 		name                   string
 		width, height          int
@@ -104,12 +96,8 @@ func TestPlanTwoKeyGrid_KeepsCellsNearSquareAcrossScreenShapes(t *testing.T) {
 	}
 }
 
-// TestPlanGridDimensions_ScaledScreenPlansLikeItsLogicalTwin pins the
-// planner's units. The cell-size tiers describe apparent size, so a 4K monitor
-// at 150% has to get the grid a 2560x1440 monitor at 100% gets, not a third
-// more cells each a third smaller. Windows and X11 hand the planner physical
-// pixels, which is where the scale comes from.
-func TestPlanGridDimensions_ScaledScreenPlansLikeItsLogicalTwin(t *testing.T) {
+// Windows and X11 pass physical pixels, hence the scale factor.
+func TestPlanGridDimensions_ScaledScreen(t *testing.T) {
 	alpha := newGridAlphabet(DefaultCharacters, "", "")
 
 	testCases := []struct {
@@ -149,12 +137,8 @@ func TestPlanGridDimensions_ScaledScreenPlansLikeItsLogicalTwin(t *testing.T) {
 	}
 }
 
-// TestPlanGridDimensions_ScoreTieAlwaysPicksTheSameShape pins determinism. On
-// these screens two shapes score exactly the same, 13x11 and 16x13 on 500x418,
-// so the winner depends on the order candidates are collected in. Columns are
-// searched from the most down and the first lowest score wins, so every
-// activation must get the finer grid.
-func TestPlanGridDimensions_ScoreTieAlwaysPicksTheSameShape(t *testing.T) {
+// 13x11 and 16x13 tie on 500x418, and the first lowest score wins.
+func TestPlanGridDimensions_ScoreTie(t *testing.T) {
 	testCases := []struct {
 		name          string
 		width, height int

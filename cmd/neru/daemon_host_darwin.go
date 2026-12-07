@@ -14,9 +14,7 @@ func newDaemonHost() daemonHost {
 }
 
 func (darwinDaemonHost) Run(application *app.App) error {
-	// Ensure cleanup runs even if the systray OnExit callback does not fire
-	// (e.g. Cocoa event-loop crash). Cleanup is idempotent (sync.Once), so
-	// the duplicate call from OnExit is harmless.
+	// Backstop in case systray OnExit never fires. Cleanup is idempotent.
 	defer application.Cleanup()
 
 	runDone := make(chan error, 1)
@@ -37,9 +35,7 @@ func (darwinDaemonHost) Run(application *app.App) error {
 		systray.RunHeadless(func() {}, func() {})
 	}
 
-	// Unblock waitForShutdown so the goroutine can return.
-	// Stop is idempotent (protected by sync.Once), so this is safe even if
-	// the app already stopped itself.
+	// Unblock waitForShutdown. Stop is idempotent.
 	application.Stop()
 
 	return <-runDone

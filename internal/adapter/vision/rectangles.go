@@ -13,9 +13,9 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-// rectangleParams are the contour detector's shipped thresholds. The rectangle
-// half of hints.vision has only the four rectangle_* filters of its own, and
-// the hints.contour section tunes the contour strategy, not this.
+// rectangleParams are the contour detector's default thresholds. hints.vision
+// only adds the rectangle_* filters. hints.contour tunes the contour strategy
+// alone.
 var rectangleParams = contour.Params{
 	EdgeLowThreshold:  config.DefaultContourEdgeLowThreshold,
 	EdgeHighThreshold: config.DefaultContourEdgeHighThreshold,
@@ -30,15 +30,13 @@ var rectangleParams = contour.Params{
 	SquareIconSlack:   config.DefaultContourSquareIconSlack,
 }
 
-// rectangleRegions finds button shapes in frame, captured from region, with
-// the contour detector, and returns the ones the rectangle_* filters keep, in
-// global coordinates. macOS answers the same options with Vision's rectangle
-// request.
+// rectangleRegions finds button shapes in frame with the contour detector and
+// returns those the rectangle_* filters keep, in global coordinates. macOS uses
+// Vision's rectangle request for the same options.
 //
-// rectangle_min_size is a fraction of the region's shorter side, which a
-// box's shorter side must reach. The aspect bounds are width over height.
-// rectangle_max_candidates keeps the largest boxes, since the detector scores
-// none. Every box it returns scores one for the same reason.
+// rectangle_min_size is a fraction of the region's shorter side. Aspect is
+// width over height. The detector scores nothing, so every box scores 1 and
+// rectangle_max_candidates keeps the largest.
 func rectangleRegions(
 	ctx context.Context,
 	frame *image.RGBA,
@@ -83,11 +81,8 @@ func rectangleRegions(
 	return regions, nil
 }
 
-// withoutTextOverlap drops the rectangles a text region already hints: one
-// it overlaps by at least iouThreshold, and one mostly inside it, such as a
-// box the detector drew around one word of a line. The text region carries its
-// label for hint search, which a rectangle would take away if it won the
-// merge. A second hint on the same target only crowds it.
+// withoutTextOverlap removes rectangles that overlap a text region by IoU or
+// lie mostly inside one. The text region keeps its label for hint search.
 func withoutTextOverlap(
 	rects []DetectedRegion,
 	text []DetectedRegion,
@@ -118,11 +113,10 @@ func withoutTextOverlap(
 // rectangle to count as part of the text.
 const mostlyInside = 0.5
 
-// startRectangles runs rectangleRegions in the background when
-// hints.vision.detect_rectangles is on, bounded by request_timeout_ms, so it
-// overlaps the text recognition. The returned function waits for the regions
-// and the error, the timeout included. A caller with text results keeps them
-// and drops the error, since the text half still answers.
+// startRectangles runs rectangleRegions in the background, bounded by
+// request_timeout_ms, while text recognition runs. Does nothing unless
+// hints.vision.detect_rectangles is on. The returned func waits for the result.
+// A caller with text results can ignore the error.
 func (a *Adapter) startRectangles(
 	ctx context.Context,
 	frame *image.RGBA,

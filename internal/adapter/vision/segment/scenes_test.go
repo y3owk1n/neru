@@ -13,22 +13,14 @@ import (
 	"github.com/y3owk1n/neru/internal/domain"
 )
 
-// TestDetect_FindsEveryTargetInRenderedScenes runs the detector over real
-// browser renderings, each cropped to the part of a scene that pins a
-// behavior: links inside paragraphs (article), faint borders and tiny row
-// menus (table), and a dark chat with avatars, colored links and reactions
-// (chat). The scenes were rendered by WebKit at 2x and scaled to 1x, the way
-// a screen capture arrives, and every clickable DOM element in them is
-// labeled. Each must get a hint whose click point, the box center, lands on
-// it.
-func TestDetect_FindsEveryTargetInRenderedScenes(t *testing.T) {
+// TestDetect_RenderedScenes uses WebKit renderings drawn at
+// 2x and scaled to 1x like a screen capture, with each clickable DOM element
+// labeled.
+func TestDetect_RenderedScenes(t *testing.T) {
 	t.Parallel()
 
-	// maxHints is each scene's hint count when it was recorded plus a quarter,
-	// so a rule that floods a page with stray targets fails here. Plain words
-	// get hints too, which is why the article, eight links in two paragraphs,
-	// has far more hints than targets. Raise a ceiling deliberately or not at
-	// all.
+	// Ceilings are each scene's recorded hint count plus 25 percent. Plain
+	// words get hints too (the article has only eight links).
 	scenes := map[string]int{
 		"article": 42,
 		"table":   68,

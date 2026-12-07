@@ -9,33 +9,25 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// Adapter implements ports.VisionPort. Its methods live in the platform files:
-// the macOS Vision framework in adapter_darwin.go, tesseract in
-// adapter_linux.go, Windows.Media.Ocr in adapter_windows.go, and
-// CodeNotSupported stubs in adapter_other.go.
-//
-// The adapter captures the screen and runs text recognition and rectangle
-// detection (plus saliency on macOS) to detect interactive UI elements. A
-// heuristic classifier assigns the results roles and confidence scores.
+// Adapter implements ports.VisionPort. Methods live in adapter_darwin.go,
+// adapter_linux.go, adapter_windows.go and adapter_other.go.
 type Adapter struct {
 	logger *zap.Logger
-	// linesHelper is the hidden command this executable reads text lines
-	// accurately with in a process of its own, or empty to read them here.
+	// linesHelper is the hidden command for accurate line reads in a child
+	// process. Empty reads in this process.
 	linesHelper string
-	// lastRead is the last fast line read, which ReadLinesOnceChanged waits
-	// for the screen to change from.
+	// lastRead is the last fast read. ReadLinesOnceChanged waits for the
+	// screen to change from it.
 	lastRead lastRead
-	// accurateReady is the channel PrepareAccurateRead returns, set by its
-	// first call.
+	// accurateReady is set by the first PrepareAccurateRead call.
 	accurateReady atomic.Pointer[chan struct{}]
 }
 
 // Option configures an Adapter.
 type Option func(*Adapter)
 
-// WithLinesHelper has accurate line reads run this executable with the hidden
-// command, in a process of their own, so a model compiling for a new script
-// holds up no read in this one. lines_helper_darwin.go says why.
+// WithLinesHelper runs accurate line reads in a child process with the hidden
+// command. See lines_helper_darwin.go.
 func WithLinesHelper(command string) Option {
 	return func(a *Adapter) { a.linesHelper = command }
 }
@@ -54,18 +46,15 @@ func NewAdapter(logger *zap.Logger, opts ...Option) ports.VisionPort {
 	return adapter
 }
 
-// Ensure Adapter implements ports.VisionPort. Every platform file satisfies it,
-// the `other` slot with CodeNotSupported stubs (adapter_other.go), so this
-// assertion holds on every target and catches a signature drift in any of them.
+// Every platform file satisfies ports.VisionPort, including adapter_other.go.
 var _ ports.VisionPort = (*Adapter)(nil)
 
 // ForgetLastRead implements ports.VisionPort.
 func (a *Adapter) ForgetLastRead() { a.lastRead.forget() }
 
-// PrepareAccurateRead implements ports.VisionPort. The first call starts the
-// platform's preparation (accurateReadPreparation) on a goroutine of its own,
-// and every call returns the channel it closes. A platform with nothing to
-// prepare gets a closed channel back from the first call on.
+// PrepareAccurateRead implements ports.VisionPort. The first call starts
+// accurateReadPreparation in a goroutine. Every call returns the channel it
+// closes. With nothing to prepare the channel is already closed.
 func (a *Adapter) PrepareAccurateRead() <-chan struct{} {
 	if ready := a.accurateReady.Load(); ready != nil {
 		return *ready
@@ -89,9 +78,8 @@ func (a *Adapter) PrepareAccurateRead() <-chan struct{} {
 	return ready
 }
 
-// prepareAccurateRead runs prepare and closes ready. A preparation that
-// fails leaves the first accurate read to compile what it needs, as it would
-// with none.
+// prepareAccurateRead runs prepare and closes ready. On failure the first
+// accurate read compiles what it needs.
 func (a *Adapter) prepareAccurateRead(ready chan struct{}, prepare func() error) {
 	defer close(ready)
 

@@ -55,9 +55,8 @@ Examples:
 	},
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if len(args) > 0 && strings.Contains(args[0], ",") {
-			// Comma-separated action chain (e.g. "left_click,left_click")
-			// doesn't match a subcommand name. Forward it directly through IPC
-			// where handleActionChain will split and execute each action.
+			// A comma-separated chain ("left_click,left_click") matches no
+			// subcommand. handleActionChain splits it in the daemon.
 			return sendCommand(cmd, "action", args)
 		}
 
@@ -135,19 +134,14 @@ single key.`,
 	[]string{"middle_click"},
 )
 
-// buttonPhaseAliasCommands are the press, release, and toggle actions spelled
-// as their own subcommands.
-//
-// The flag form (left_click --state down) is the documented spelling, but the
-// action names are what a mode --action takes, and hotkey action strings reach
-// the daemon without passing through Cobra, so "action right_mouse_down" in a
-// config already works. These keep `neru action right_mouse_down` working too,
-// so a string that works in one place works everywhere. Hidden, so that help
-// output still steers people to the flags.
+// buttonPhaseAliasCommands are hidden subcommands for the press, release and
+// toggle action names, so `neru action right_mouse_down` works like it does in
+// a config or a mode's --action. Help shows the flag form
+// (left_click --state down).
 var buttonPhaseAliasCommands = buildButtonPhaseAliasCommands()
 
 // buildButtonPhaseAliasCommands builds a hidden subcommand per button phase
-// action, derived from the domain names so the two cannot drift.
+// action from the domain names.
 func buildButtonPhaseAliasCommands() []*cobra.Command {
 	phases := []struct {
 		phase       action.MousePhase
@@ -199,10 +193,8 @@ func clickFlagSpelling(button action.MouseButton, phase action.MousePhase) strin
 	return "neru action " + string(clickName) + " " + flag
 }
 
-// buildDeprecatedMouseButtonCommand builds one of the original left-button
-// press/release commands. They still work, but warn on stderr (stdout stays
-// clean for scripts), pointing at the --state spelling that also covers the
-// right and middle buttons.
+// buildDeprecatedMouseButtonCommand builds a deprecated left button press or
+// release command. It warns on stderr and points at --state.
 func buildDeprecatedMouseButtonCommand(
 	use, short, long, param, replacement string,
 ) *cobra.Command {
@@ -212,7 +204,7 @@ func buildDeprecatedMouseButtonCommand(
 	cmd.PreRunE = func(command *cobra.Command, args []string) error {
 		fmt.Fprintf(
 			os.Stderr,
-			"warning: \"neru action %s\" is deprecated; use \"neru action %s\" instead\n",
+			"warning: \"neru action %s\" is deprecated, use \"neru action %s\" instead\n",
 			use,
 			replacement,
 		)
@@ -250,8 +242,8 @@ var ActionBackspaceCmd = BuildActionCommand(
 	false,
 )
 
-// ActionWaitForModeExitCmd blocks until the current mode exits.
-// Has its own builder to support the --bail flag.
+// ActionWaitForModeExitCmd blocks until the current mode exits. Its own
+// builder adds --bail.
 var ActionWaitForModeExitCmd = func() *cobra.Command {
 	var bail bool
 
@@ -281,18 +273,14 @@ without a completed selection (e.g. user presses Escape).`,
 	return cmd
 }()
 
-// actionCmdName is the IPC command every action subcommand dispatches through.
-// It is spelled here rather than taken from domain.CommandAction because the
-// package-level helpers in root.go take a parameter named "action", which would
-// shadow the action package this file imports.
+// actionCmdName is the IPC command every action subcommand sends. It isn't
+// domain.CommandAction because root.go's helpers have an "action" parameter
+// that would shadow the action package.
 const actionCmdName = "action"
 
 // BuildCursorSlotActionCommand creates an action cobra command for
-// save_cursor_pos or restore_cursor_pos, whose only flag is --slot.
-//
-// It does not go through buildActionCommand because that one always offers
-// --modifier, which the daemon rejects for these two actions. A command should
-// not advertise a flag its own daemon refuses.
+// save_cursor_pos or restore_cursor_pos, whose only flag is --slot. It skips
+// buildActionCommand, which adds --modifier, which the daemon rejects here.
 func BuildCursorSlotActionCommand(use, short, long string, params []string) *cobra.Command {
 	var slot string
 

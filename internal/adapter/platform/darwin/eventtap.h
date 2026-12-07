@@ -65,10 +65,9 @@ void NeruDisableEventTap(EventTap tap);
 /// @param tap Event tap handle
 void NeruDestroyEventTap(EventTap tap);
 
-/// Turn back on, without waiting, any tap macOS turned off while Neru wants it
-/// on, or turn both off while the Accessibility permission is missing. The
-/// disable notices are the usual way back, and this catches a tap that missed
-/// one. The work runs on the main thread, where both taps live.
+/// Re-enable, without waiting, any tap macOS disabled while Neru wants it on,
+/// or disable both while Accessibility permission is missing. Catches a tap
+/// whose disable notice was missed. Runs on the main thread.
 void NeruRecheckEventTaps(void);
 
 /// How many times a tap was turned back on after macOS turned it off.
@@ -77,8 +76,8 @@ int NeruEventTapReenableCount(void);
 /// Whether the last recheck found a tap that stayed off after being turned on.
 int NeruEventTapStuck(void);
 
-/// How many times the taps went back on because the Accessibility permission
-/// returned after Neru turned them off.
+/// How many times the taps were re-enabled after Accessibility permission
+/// came back.
 int NeruAccessibilityReturnCount(void);
 
 /// Set event tap hotkeys
@@ -117,9 +116,9 @@ void NeruSetEventTapStickyModifierToggle(EventTap tap, int enabled);
 
 #pragma mark - Global Hotkey CGEventTap
 
-/// Register a global hotkey for a single key+modifier combo. One shared
-/// CGEventTap serves every registered hotkey. It is created with the first
-/// hotkey and destroyed with the last, and it consumes a matched event.
+/// Register a global hotkey for one key+modifier combo. One shared CGEventTap,
+/// created with the first hotkey and destroyed with the last, serves them all
+/// and consumes matched events.
 /// @param hotkeyID Opaque identifier passed back in the callback
 /// @param keyCode CG keycode of the hotkey
 /// @param modifiers ModifierKey bitmask
@@ -148,10 +147,9 @@ char *NeruCopySpecialKeyName(int keyCode);
 
 #pragma mark - Standalone Utilities
 
-/// Post a physical modifier key-down or key-up event to macOS.
-/// This is a standalone utility that does not require an event tap handle.
+/// Post a physical modifier key down or key up to macOS. Needs no tap handle.
 /// @param modifier One of "cmd", "shift", "alt", "ctrl"
-/// @param isDown Non-zero for key-down, zero for key-up
+/// @param isDown Non-zero for key down, zero for key up
 void NeruPostEventTapModifierEvent(const char *modifier, int isDown);
 
 #endif /* EVENTTAP_H */

@@ -1,5 +1,5 @@
-// A mode's session on the evdev proxy: what happens to a key the proxy
-// withheld for it, and what the tap does to open and close one.
+// A mode's session on the evdev proxy. Handles keys the proxy withheld for it,
+// and opening and closing it from the tap.
 
 //go:build linux && cgo
 
@@ -13,32 +13,26 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/keyvocab"
 )
 
-// evdevSession is the consumer of key events while a mode is open. Every
-// method runs on the proxy's run goroutine.
-//
-// It counts only modifier presses made since it began. Every modifier press
-// is forwarded to the compositor and the session reads it on the way past, as
-// the macOS tap reads flags off an event it returns. A modifier already down
-// at the start belongs to the activation chord. It is never a sticky toggle
-// but still names chords, so Alt held from the chord plus Space is Alt+Space
-// on every platform. Sticky detection arms once the chord is fully up.
+// evdevSession consumes key events while a mode is open, on the run goroutine.
+// It counts only modifier presses made after it began. Modifiers held at start
+// belong to the activation chord. They still name chords but are never sticky
+// toggles.
 type evdevSession struct {
 	tap   *EventTap
 	proxy *evdevProxy
 
 	state waylandEvdevKeyState
 
-	// dispatchedDown marks keys whose press reached the mode, so the mode only
-	// gets releases of presses it saw.
+	// dispatchedDown marks keys whose press reached the mode, so it only gets
+	// releases for presses it saw.
 	dispatchedDown map[uint16]bool
 
-	// forwardedModifiers is the activation chord's modifiers still down when
-	// the session began. Sticky detection arms once they are all up.
+	// forwardedModifiers is the chord's modifiers still down at start. Sticky
+	// detection arms once they are all up.
 	forwardedModifiers map[uint16]bool
 
-	// ended is closed when the proxy detaches the session itself, on failing
-	// open. The keyboards reach the compositor again, so the tap falls back to
-	// the overlay's keyboard focus.
+	// ended closes when the proxy drops the session on failing open. The tap
+	// then uses the overlay's keyboard focus.
 	ended chan struct{}
 }
 
@@ -53,7 +47,7 @@ func newEvdevSession(tap *EventTap) *evdevSession {
 }
 
 // begin runs on the run goroutine as the session takes over, and reads the
-// proxy's picture of the keyboard for the modifiers already forwarded.
+// proxy's held keys for modifiers already forwarded.
 func (s *evdevSession) begin(proxy *evdevProxy) {
 	s.proxy = proxy
 
@@ -68,8 +62,8 @@ func (s *evdevSession) begin(proxy *evdevProxy) {
 
 func (s *evdevSession) handlePress(code uint16, modifier string, forwarded bool) {
 	if modifier != "" {
-		// Forwarded, like every modifier. The session reads it unless it
-		// is the activation chord's, on this keyboard or a second one.
+		// Forwarded like every modifier. Read unless it belongs to the chord, on
+		// any keyboard.
 		if s.forwardedModifiers[code] {
 			return
 		}
@@ -81,8 +75,8 @@ func (s *evdevSession) handlePress(code uint16, modifier string, forwarded bool)
 	}
 
 	if forwarded {
-		// A second keyboard repeating a key the compositor already has down
-		// is not the mode's.
+		// A second keyboard repeating a key the compositor has down isn't the
+		// mode's.
 		return
 	}
 
@@ -91,8 +85,8 @@ func (s *evdevSession) handlePress(code uint16, modifier string, forwarded bool)
 		return
 	}
 
-	// Modifier passthrough: an unbound Ctrl/Alt/Cmd chord goes out on the
-	// proxy keyboard and stays the compositor's until released.
+	// Modifier passthrough. An unbound Ctrl/Alt/Cmd chord goes out on the
+	// proxy and stays the compositor's until released.
 	if s.tap.shouldPassthroughChord(chord) {
 		s.proxy.forwardWithheld(code)
 		s.tap.firePassthroughCallback()
@@ -120,8 +114,8 @@ func (s *evdevSession) handleRepeat(code uint16, modifier string, forwarded bool
 func (s *evdevSession) handleRelease(code uint16, modifier string, forwarded bool) {
 	if modifier != "" {
 		if s.forwardedModifiers[code] {
-			// The compositor sees the key up only when the last keyboard
-			// holding it lets go, the release the rule forwards.
+			// The compositor sees the key up only when the last keyboard holding it
+			// lets go.
 			if forwarded {
 				delete(s.forwardedModifiers, code)
 				s.armIfClear()
@@ -173,9 +167,8 @@ func (s *evdevSession) dispatchStickyToggle(modifier string, isDown bool) {
 	}
 }
 
-// armIfClear arms sticky detection once every modifier down was seen pressed
-// by the mode, so activation-chord releases are not sticky toggles, as on
-// macOS.
+// armIfClear arms sticky detection once every held modifier was pressed in the
+// mode, so chord releases aren't sticky toggles, as on macOS.
 func (s *evdevSession) armIfClear() {
 	if s.tap.stickyDetectionArmed() {
 		return
@@ -187,8 +180,8 @@ func (s *evdevSession) armIfClear() {
 }
 
 // runWaylandEvdev captures keys for the mode through the proxy until the tap is
-// disabled. It reports false when the proxy cannot serve a session, so the
-// caller falls back to the overlay's keyboard focus.
+// disabled. Returns false when the proxy can't serve a session, so the caller
+// uses the overlay's keyboard focus.
 func (et *EventTap) runWaylandEvdev() bool {
 	proxy, err := acquireEvdevProxy(et.logger)
 	if err != nil {
@@ -216,10 +209,9 @@ func (et *EventTap) runWaylandEvdev() bool {
 		return false
 	}
 
-	// The proxy owns the keyboard, so the overlay stays keyboard-passive. On
-	// wlroots a layer-surface keyboard grab deactivates the focused toplevel,
-	// and a hints refresh would read the wrong window. This runs once, on the
-	// first session.
+	// The overlay stays keyboard passive. On wlroots a layer surface keyboard
+	// grab deactivates the focused toplevel, and a hints refresh would read the
+	// wrong window. Runs once, on the first session.
 	et.overlayPassiveOnce.Do(func() {
 		if controller, ok := overlay.Get().(overlaymanager.KeyboardCaptureController); ok {
 			controller.SetKeyboardCaptureEnabled(false)

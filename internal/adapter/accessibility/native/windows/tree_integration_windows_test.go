@@ -21,19 +21,17 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
-// Real UI Automation test against a fixture window this process owns. The
-// fixture nests a button inside a child pane so the walk has to reach depth
-// two below the window. A walk that only reads the window's direct children
-// reports three controls where four exist.
+// Real UI Automation tests against a fixture window this process creates. The
+// fixture nests a button in a child pane, so a walk that reads only the window's
+// direct children finds three controls where four exist.
 //
-// The window is a caption-less popup, because an overlapped window's title bar adds
-// Minimize, Maximize and Close as Button hints of its own. Controls are
-// counted by role because a Win32 edit box takes its UIA Name from a
-// neighboring label rather than its own text.
+// The window is a captionless popup because a title bar adds Minimize, Maximize
+// and Close as Button hints. Controls are counted by role because a Win32 edit
+// takes its UIA Name from a neighboring label.
 //
-// The window and the query share one locked thread, because Win32 controls answer the
-// MSAA proxy's WM_GETTEXT with SendMessage, which is synchronous on the
-// creating thread and would need a message pump from any other.
+// The window and the query share one locked thread. Win32 controls reply to the
+// MSAA proxy's WM_GETTEXT through SendMessage, which is synchronous on the
+// creating thread and would need a message pump on any other.
 
 var (
 	moduser32                = windows.NewLazySystemDLL("user32.dll")
@@ -55,16 +53,14 @@ const (
 	fixtureCheckBox = 0x2
 	fixtureDisabled = 0x08000000
 	fixturePassword = 0x20
-	// fixtureControlID is a control id the Win32 UIA proxy reports as the
-	// control's AutomationId, and gwlpID is the window slot that holds it.
+	// fixtureControlID is a control id the Win32 UIA proxy reports as the control's
+	// AutomationId. gwlpID is the window slot that holds it.
 	fixtureControlID   = 4242
 	gwlpID             = ^uintptr(11) // GWLP_ID, -12
 	fixtureWindowSize  = 320
 	fixtureControlSize = 40
 
-	// fixtureDeadline is the budget hints mode gives element collection
-	// (modes.HintTimeout). The adapter cannot import modes, so the value is
-	// restated here.
+	// fixtureDeadline restates modes.HintTimeout, which the adapter can't import.
 	fixtureDeadline = 5 * time.Second
 )
 
@@ -118,7 +114,7 @@ func createFixtureWindow(
 	return hwnd
 }
 
-func TestBuildTree_ReportsControlsNestedBelowTheWindow(t *testing.T) {
+func TestBuildTree_Nested(t *testing.T) {
 	runtime.LockOSThread()
 
 	defer runtime.UnlockOSThread()
@@ -183,7 +179,7 @@ func TestBuildTree_ReportsControlsNestedBelowTheWindow(t *testing.T) {
 	t.Logf("built tree with %d hints in %v", len(hints), time.Since(started))
 }
 
-func TestBuildTree_ReadsNoDeeperThanMaxDepth(t *testing.T) {
+func TestBuildTree_MaxDepth(t *testing.T) {
 	runtime.LockOSThread()
 
 	defer runtime.UnlockOSThread()
@@ -217,9 +213,8 @@ func TestBuildTree_ReadsNoDeeperThanMaxDepth(t *testing.T) {
 		{"the default", element.DefaultMaxDepth, []string{depth1, depth2}},
 	}
 
-	// The cases run inline, not as subtests. t.Run would move each one to
-	// another goroutine, off the thread that owns the fixture window, and the
-	// Win32 controls would then block the query, as the file comment explains.
+	// Run inline. t.Run would move each case off the thread that created the fixture,
+	// and the Win32 controls would block the query.
 	for _, test := range tests {
 		opts := DefaultTreeOptions(zap.NewNop())
 		opts.SetRoles(map[string]struct{}{uiaControlButton: {}})
@@ -255,7 +250,7 @@ func staticSettings(cfg *config.Config) ax.SettingsSource {
 	return func() ax.Settings { return cfg }
 }
 
-func TestBuildTree_KeepsDisabledControlsWhenTheClickableCheckIsIgnored(t *testing.T) {
+func TestBuildTree_IgnoreClickable(t *testing.T) {
 	runtime.LockOSThread()
 
 	defer runtime.UnlockOSThread()
@@ -275,8 +270,7 @@ func TestBuildTree_KeepsDisabledControlsWhenTheClickableCheckIsIgnored(t *testin
 
 	roles := map[string]struct{}{uiaControlButton: {}}
 
-	// The cases run inline, not as subtests, for the reason
-	// TestBuildTree_ReadsNoDeeperThanMaxDepth gives.
+	// Inline, see TestBuildTree_MaxDepth.
 	for _, ignore := range []bool{false, true} {
 		cfg := config.DefaultConfig()
 		cfg.Hints.IgnoreClickableCheck = ignore
@@ -297,7 +291,7 @@ func TestBuildTree_KeepsDisabledControlsWhenTheClickableCheckIsIgnored(t *testin
 
 		hints := tree.FindClickableElements(roles, nil, ignore)
 
-		// got maps each hinted control to whether it reports itself enabled.
+		// got maps each hinted control to whether it reports enabled.
 		got := make(map[string]bool, len(hints))
 		for _, hint := range hints {
 			got[hint.Info().Title()] = hint.Info().IsEnabled()
@@ -314,14 +308,14 @@ func TestBuildTree_KeepsDisabledControlsWhenTheClickableCheckIsIgnored(t *testin
 	}
 }
 
-func TestBuildTree_VisibleCheckDropsCoveredControlsOnly(t *testing.T) {
+func TestBuildTree_VisibleCheck(t *testing.T) {
 	runtime.LockOSThread()
 
 	defer runtime.UnlockOSThread()
 
 	const (
 		child = fixtureChild | fixtureVisible
-		// swpNoSizeNoMove keeps a window's size and position in SetWindowPos.
+		// swpNoSizeNoMove keeps the window's size and position in SetWindowPos.
 		swpNoSizeNoMove = 0x3
 		hwndTopmost     = ^uintptr(0) // HWND_TOPMOST, -1
 	)
@@ -330,15 +324,14 @@ func TestBuildTree_VisibleCheckDropsCoveredControlsOnly(t *testing.T) {
 		fixturePopup|fixtureVisible,
 		image.Pt(0, 0), fixtureWindowSize, fixtureWindowSize, 0)
 
-	// The hit-test asks the screen, so the fixture must be above every other
-	// window on the desktop.
+	// The hit test asks the screen, so the fixture must be topmost.
 	discardCall(procFixtureSetWindowPos.Call(window, hwndTopmost, 0, 0, 0, 0, swpNoSizeNoMove))
 
 	createFixtureWindow(t, "BUTTON", "neru-visible-plain", child,
 		image.Pt(10, 10), fixtureControlSize*3, fixtureControlSize, window)
 
-	// The hit-test at this button's center lands on the edit box inside it,
-	// so keeping it takes the walk up from the hit.
+	// The hit test at this button's center hits the edit inside it, so keeping
+	// the button means walking up from the hit.
 	nested := createFixtureWindow(t, "BUTTON", "neru-visible-nested", child,
 		image.Pt(10, 60), fixtureControlSize*3, fixtureControlSize, window)
 	createFixtureWindow(t, "EDIT", "", child,
@@ -356,9 +349,8 @@ func TestBuildTree_VisibleCheckDropsCoveredControlsOnly(t *testing.T) {
 
 	want := []string{"neru-visible-cover", "neru-visible-nested", "neru-visible-plain"}
 
-	// The default depth reads through FindAll, a lower one walks. The cases
-	// run inline, not as subtests, for the reason
-	// TestBuildTree_ReadsNoDeeperThanMaxDepth gives.
+	// The default depth reads through FindAll, a lower one walks. Inline, see
+	// TestBuildTree_MaxDepth.
 	for _, depth := range []int{element.DefaultMaxDepth, 5} {
 		opts := DefaultTreeOptions(zap.NewNop())
 		opts.SetRoles(map[string]struct{}{uiaControlButton: {}})
@@ -390,7 +382,7 @@ func TestBuildTree_VisibleCheckDropsCoveredControlsOnly(t *testing.T) {
 	}
 }
 
-func TestBuildTree_ReportsTextIdentifierAndFocusButNoDisabledOrPassword(t *testing.T) {
+func TestBuildTree_ReportedFields(t *testing.T) {
 	runtime.LockOSThread()
 
 	defer runtime.UnlockOSThread()
@@ -412,9 +404,8 @@ func TestBuildTree_ReportsTextIdentifierAndFocusButNoDisabledOrPassword(t *testi
 
 	discardCall(procFixtureSetWindowLong.Call(enabled, gwlpID, fixtureControlID))
 
-	// UI Automation reports keyboard focus only inside the foreground window,
-	// which a runner may refuse to hand over, so focus is expected only when
-	// the window got it.
+	// UIA reports keyboard focus only in the foreground window, which a runner may
+	// refuse to grant, so focus is expected only if the window got it.
 	discardCall(procFixtureSetForeground.Call(window))
 	discardCall(procFixtureSetFocus.Call(edit))
 
@@ -447,9 +438,8 @@ func TestBuildTree_ReportsTextIdentifierAndFocusButNoDisabledOrPassword(t *testi
 		}
 	}
 
-	// A Win32 edit takes its UIA name from a neighboring label, so the two
-	// edits are told apart by their values. The plain edit reports its text
-	// and the password edit reports none.
+	// A Win32 edit takes its UIA name from a neighboring label, so the edits are
+	// told apart by value. The plain edit reports its text, the password edit none.
 	slices.Sort(editValues)
 
 	if !slices.Equal(editValues, []string{"", "neru-fixture-edit-text"}) {

@@ -10,8 +10,7 @@ import (
 	"time"
 )
 
-// failingCloseConn is a connection whose Close reports an error. A test cannot
-// make a real socket's Close fail.
+// failingCloseConn is a connection whose Close always fails.
 type failingCloseConn struct {
 	net.Conn
 }
@@ -24,10 +23,7 @@ func (c failingCloseConn) Close() error {
 	return errCloseFailed
 }
 
-// A failed close must reach the caller. It must not replace the error that
-// already failed the call, and a context that closed the connection reports
-// its own error.
-func TestConverse_ReportsACloseError(t *testing.T) {
+func TestConverse_CloseError(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -89,8 +85,7 @@ func TestConverse_ReportsACloseError(t *testing.T) {
 					_ = encoder.Encode(WatchLine{Event: "snapshot"})
 				}
 
-				// The daemon keeps the stream open until the client closes
-				// it.
+				// Keep the stream open until the client closes it.
 				if testCase.cancel {
 					_, _ = io.Copy(io.Discard, daemon)
 				}

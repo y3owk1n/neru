@@ -8,7 +8,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/event"
 )
 
-func TestBus_Publish_NumbersEventsInOrder(t *testing.T) {
+func TestBus_PublishSequence(t *testing.T) {
 	bus := event.NewBus(nil)
 
 	first, stopFirst := bus.Subscribe(4)
@@ -33,7 +33,7 @@ func TestBus_Publish_NumbersEventsInOrder(t *testing.T) {
 	}
 }
 
-func TestBus_Publish_CountsWhatAFullSubscriberMissed(t *testing.T) {
+func TestBus_PublishCountsMissed(t *testing.T) {
 	bus := event.NewBus(nil)
 
 	events, stop := bus.Subscribe(1)
@@ -55,10 +55,7 @@ func TestBus_Publish_CountsWhatAFullSubscriberMissed(t *testing.T) {
 	}
 }
 
-// TestBus_SubscribeTo_OffersOnlyTheEventsNamed pins a filtered subscription.
-// It receives only the events it named, an event left out never counts as
-// missed however many go by, and the numbers stay the bus's own.
-func TestBus_SubscribeTo_OffersOnlyTheEventsNamed(t *testing.T) {
+func TestBus_SubscribeTo(t *testing.T) {
 	bus := event.NewBus(nil)
 
 	sub := bus.SubscribeTo(1, []event.Name{event.Enable})
@@ -75,10 +72,7 @@ func TestBus_SubscribeTo_OffersOnlyTheEventsNamed(t *testing.T) {
 	}
 }
 
-// TestSubscription_Drain_TakesEverythingTheBufferHolds pins the catch-up a
-// reader asks for: every queued event and every loss, counted with the newest
-// event's number, which covers all of them, and none reported again after.
-func TestSubscription_Drain_TakesEverythingTheBufferHolds(t *testing.T) {
+func TestSubscription_Drain(t *testing.T) {
 	bus := event.NewBus(nil)
 
 	sub := bus.SubscribeTo(2, nil)
@@ -107,7 +101,7 @@ func TestSubscription_Drain_TakesEverythingTheBufferHolds(t *testing.T) {
 	}
 }
 
-func TestBus_Publish_DoesNotBlockOnASubscriberThatNeverReads(t *testing.T) {
+func TestBus_PublishStalledSubscriber(t *testing.T) {
 	bus := event.NewBus(nil)
 
 	_, stop := bus.Subscribe(0)
@@ -127,7 +121,7 @@ func TestBus_Publish_DoesNotBlockOnASubscriberThatNeverReads(t *testing.T) {
 	}
 }
 
-func TestBus_Subscribe_StopClosesTheChannelAndEndsDelivery(t *testing.T) {
+func TestBus_SubscribeStop(t *testing.T) {
 	bus := event.NewBus(nil)
 
 	events, stop := bus.Subscribe(1)
@@ -141,10 +135,8 @@ func TestBus_Subscribe_StopClosesTheChannelAndEndsDelivery(t *testing.T) {
 	}
 }
 
-// TestBus_Publish_RacesSubscribeAndStop is the -race pin for closing a
-// subscription under the bus lock. A close moved outside it would let a
-// concurrent Publish send on a closed channel and panic.
-func TestBus_Publish_RacesSubscribeAndStop(t *testing.T) {
+// TestBus_PublishRace is meant to run under -race.
+func TestBus_PublishRace(t *testing.T) {
 	bus := event.NewBus(nil)
 
 	var publishers sync.WaitGroup
@@ -177,7 +169,7 @@ func TestBus_Publish_RacesSubscribeAndStop(t *testing.T) {
 	}
 }
 
-func TestBus_Subscribe_NilBusReturnsAClosedChannel(t *testing.T) {
+func TestBus_SubscribeNilBus(t *testing.T) {
 	var bus *event.Bus
 
 	events, stop := bus.Subscribe(1)

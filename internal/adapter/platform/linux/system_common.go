@@ -29,8 +29,8 @@ const (
 	backendWaylandKDE     = "wayland-kde"
 	backendWaylandCOSMIC  = "wayland-cosmic"
 	backendWaylandGNOME   = "wayland-gnome"
-	// backendUnknown mirrors platform.LinuxBackend.String() for BackendUnknown.
-	// It is duplicated because platform's factory imports this package.
+	// backendUnknown mirrors platform.LinuxBackend.String() for BackendUnknown,
+	// duplicated because platform's factory imports this package.
 	backendUnknown = "unknown"
 
 	// uinputDevicePath is the node the scroll wheel and key feed are created on.
@@ -55,8 +55,7 @@ func NewSystemAdapter(backend string) *SystemAdapter {
 		adapter.currentCursorPosition,
 		adapter.moveCursorDirect,
 	)
-	// Only wlroots drives the delta-drain animator. Constructing it always keeps
-	// every method a safe no-op elsewhere.
+	// Only wlroots drives it. Elsewhere every method is a no-op.
 	adapter.relativeAnimator = newRelativeCursorAnimator(wlrootsMoveCursorBy)
 
 	warmFocusedWindowSource(backend)
@@ -65,8 +64,7 @@ func NewSystemAdapter(backend string) *SystemAdapter {
 }
 
 // SetUinputScroll records whether this session scrolls through the uinput
-// wheel, which only Hyprland does. The factory decides it, because only the
-// backend detector may read the desktop identity.
+// wheel (Hyprland only). The factory sets it.
 func (s *SystemAdapter) SetUinputScroll(enabled bool) {
 	s.uinputScroll = enabled
 }
@@ -86,9 +84,9 @@ func (s *SystemAdapter) Health(ctx context.Context) error {
 	return nil
 }
 
-// Capabilities returns the current Linux capability surface. Dark mode,
-// notifications, screen, cursor and process are live-probed, because `neru
-// doctor` answers "does this work right now?", not "does the code path exist?".
+// Capabilities returns the Linux capability surface. Dark mode,
+// notifications, screen, cursor and process are live-probed so `neru doctor`
+// reports what works right now.
 func (s *SystemAdapter) Capabilities() ports.PlatformCapabilities {
 	capabilities := ports.LinuxCapabilities()
 
@@ -99,20 +97,17 @@ func (s *SystemAdapter) Capabilities() ports.PlatformCapabilities {
 	value, source, ok := darkModePreference()
 	capabilities.DarkModeDetection = darkModeCapability(value, source, ok)
 
-	// Whether a notification shows depends on a daemon in the session.
 	capabilities.Notifications = s.notificationCapability(capabilities.Notifications)
 
-	// The static preset is wrong for CGO_ENABLED=0, compositors without the
-	// wlroots stack, and unopenable displays. Each probe uses the same read-only
-	// call the capability describes, so doctor agrees with what a caller sees.
+	// Each probe makes the same read-only call the capability describes, so
+	// doctor agrees with what a caller sees.
 	capabilities.Process = s.probedCapability("focused-app inspection", capabilities.Process,
 		func() error {
 			_, err := s.FocusedApplicationPID(context.Background())
 
 			return err
 		})
-	// On GNOME the watcher's source is the Neru GNOME Shell extension, and
-	// without it the watcher reports nothing, which doctor has to say.
+	// GNOME's watcher needs the Neru GNOME Shell extension.
 	if s.backend == backendWaylandGNOME {
 		capabilities.AppWatcher = gnomeAppWatcherCapability()
 	}
@@ -130,8 +125,7 @@ func (s *SystemAdapter) Capabilities() ports.PlatformCapabilities {
 			return err
 		})
 
-	// Mouse injection needs cgo and an X11 or Wayland session. Without either,
-	// platform/linux/inject refuses every click, press, release and scroll.
+	// Mouse injection needs cgo and an X11 or Wayland session.
 	if !nativeBackendsCompiledIn ||
 		(s.backend != backendX11 && !s.waylandUsesWlrClientStack()) {
 		refused := ports.FeatureCapability{
@@ -143,10 +137,9 @@ func (s *SystemAdapter) Capabilities() ports.PlatformCapabilities {
 		capabilities.Scroll = refused
 	}
 
-	// Hyprland scrolls through the uinput wheel. Without it the scroll falls back
-	// to the virtual pointer and still returns nil, but Chromium and Electron
-	// there ignore that. The probe creates and destroys the same wheel device, so
-	// it runs every ioctl the real path does.
+	// Hyprland scrolls through the uinput wheel. Without it scroll falls back to
+	// the virtual pointer, which Chromium and Electron ignore there. The probe
+	// creates and destroys the real wheel device.
 	if s.uinputScroll {
 		capabilities.Scroll = scrollCapability(capabilities.Scroll, uinputScrollDeviceError())
 	}
@@ -167,12 +160,12 @@ func scrollCapability(declared ports.FeatureCapability, uinputErr error) ports.F
 			"which Chromium and Electron apps on Hyprland ignore: " + uinputErr.Error() +
 			". Grant write access to " + uinputDevicePath + " (udev rule " +
 			`KERNEL=="uinput", GROUP="input", MODE="0660"` +
-			", then reload udev or reboot); see docs/guide/linux.md",
+			", then reload udev or reboot). See docs/guide/linux.md",
 	}
 }
 
-// xdgDir resolves an XDG base directory. The variable wins when absolute (the
-// spec says to ignore relative values), else the default under $HOME.
+// xdgDir resolves an XDG base directory. An absolute envVar wins (the spec
+// ignores relative values), else the default under $HOME.
 func xdgDir(envVar string, defaultParts ...string) (string, error) {
 	if dir := os.Getenv(envVar); filepath.IsAbs(dir) {
 		return dir, nil
@@ -220,17 +213,15 @@ func (s *SystemAdapter) LogDir() (string, error) {
 }
 
 // FocusedApplicationPID returns the PID of the focused application. X11 reads
-// _NET_WM_PID. GNOME reads the Neru Shell extension. Elsewhere Wayland exposes
-// no client PIDs, so the focused app_id from wlr-foreign-toplevel-management is
-// matched against /proc. An unmatched app_id returns CodeNotSupported rather
-// than a fabricated PID.
+// _NET_WM_PID. GNOME asks the Neru Shell extension. Other Wayland backends
+// match the wlr-foreign-toplevel app_id against /proc, and an unmatched app_id
+// is CodeNotSupported.
 func (s *SystemAdapter) FocusedApplicationPID(ctx context.Context) (int, error) {
 	if s.backend == backendX11 {
 		return x11FocusedApplicationPID()
 	}
 
-	// GNOME shares the wlr client, but Mutter offers it no toplevel protocol.
-	// The Neru GNOME Shell extension is the source there.
+	// Mutter has no toplevel protocol.
 	if s.backend == backendWaylandGNOME {
 		return gnomeFocusedApplicationPID()
 	}
@@ -273,10 +264,9 @@ func (s *SystemAdapter) ScreenBounds(ctx context.Context) (image.Rectangle, erro
 	)
 }
 
-// ScreenScale returns the factor between the pixels ScreenBounds reports and
-// the apparent size the user sees. X11 has one coordinate space in physical
-// pixels and one desktop-wide Xft.dpi factor. Wayland bounds are logical, so
-// the factor is 1.
+// ScreenScale returns the factor between ScreenBounds pixels and the size the
+// user sees. X11 uses the desktop-wide Xft.dpi. Wayland bounds are logical, so
+// it's 1.
 func (s *SystemAdapter) ScreenScale(ctx context.Context, bounds image.Rectangle) (float64, error) {
 	if s.backend == backendX11 {
 		return x11DisplayScale()
@@ -309,13 +299,10 @@ func (s *SystemAdapter) Screens(ctx context.Context) ([]ports.Screen, error) {
 	)
 }
 
-// FocusedWindowBounds returns the global bounds of the focused window, used to
-// constrain detection to its monitor. X11 reads _NET_ACTIVE_WINDOW geometry.
-// Wayland exposes no client geometry, so the compositor answers (an IPC CLI on
-// wlroots, the KWin script on KDE).
-//
-// No source at all is CodeNotSupported, so a caller knows it is falling back.
-// found=false with a nil error means no bounds, usually an unfocused desktop.
+// FocusedWindowBounds returns the global bounds of the focused window. X11
+// reads _NET_ACTIVE_WINDOW. Wayland asks the compositor (an IPC CLI on
+// wlroots, the KWin script on KDE). No source is CodeNotSupported. found=false
+// with a nil error usually means an unfocused desktop.
 func (s *SystemAdapter) FocusedWindowBounds(
 	ctx context.Context,
 ) (image.Rectangle, bool, error) {
@@ -333,10 +320,9 @@ func (s *SystemAdapter) FocusedWindowBounds(
 	)
 }
 
-// MoveCursorToPoint moves the mouse cursor to point. With
-// smooth_cursor.move_mouse_enabled and no bypass, the shared animator steps
-// moveCursorDirect over time, and callers that need it settled pair this with
-// WaitForCursorIdle. Otherwise it warps directly.
+// MoveCursorToPoint moves the cursor to point. With
+// smooth_cursor.move_mouse_enabled and no bypass it animates, so pair it with
+// WaitForCursorIdle when the move must be done. Otherwise it warps.
 func (s *SystemAdapter) MoveCursorToPoint(
 	ctx context.Context,
 	point image.Point,
@@ -357,18 +343,17 @@ func (s *SystemAdapter) MoveCursorToPoint(
 		return nil
 	}
 
-	// Stop before warping so a pending tween step cannot override the warp.
-	// Stop drains the injection mutex, so no step is in flight on return.
-	// Two concurrent callers are still last-writer-wins, as on macOS.
+	// Stop first so a pending step can't override the warp. Concurrent callers
+	// are last writer wins, as on macOS.
 	s.cursorAnimator.Stop()
 
 	return s.moveCursorDirect(point)
 }
 
-// MoveCursorInstantly posts one cursor move and returns at once
-// (ports.InstantCursorMover), stopping both animators first. On wlroots it is
-// a relative delta against the client-side cache, because nothing can query
-// the real pointer and an absolute warp would jump by the cache's staleness.
+// MoveCursorInstantly stops both animators and posts one cursor move
+// (ports.InstantCursorMover). On wlroots it posts a relative delta from the
+// cache, since the real pointer can't be queried and a warp would jump by
+// the cache's staleness.
 func (s *SystemAdapter) MoveCursorInstantly(ctx context.Context, point image.Point) error {
 	err := ctx.Err()
 	if err != nil {
@@ -390,25 +375,22 @@ func (s *SystemAdapter) MoveCursorInstantly(ctx context.Context, point image.Poi
 	return s.moveCursorDirect(point)
 }
 
-// MoveCursorBy applies a relative cursor move. With smooth cursor enabled it
-// animates over smooth_cursor.relative_movement_duration. wlroots drains the
-// delta through native relative motion, never reading the stale position
-// cache, and X11 and KDE extend the absolute animator's endpoint like macOS.
-//
-// With smooth cursor disabled, wlroots posts one native delta and everything
-// else reports handled == false so callers keep their absolute fallback.
+// MoveCursorBy applies a relative cursor move. With smooth cursor it animates
+// over smooth_cursor.relative_movement_duration. wlroots drains the delta as
+// native relative motion, X11 and KDE extend the absolute animator's endpoint.
+// Without smooth cursor, wlroots posts one delta and the rest report
+// handled == false so callers use their absolute fallback.
 func (s *SystemAdapter) MoveCursorBy(
 	ctx context.Context,
 	delta image.Point,
 ) (bool, error) {
 	anim, ok := CurrentAnimation()
-	// On CGO-off builds the injector is the loud stub, but the animator drops
-	// injection errors, so animating would silence it. Fall through instead.
+	// The animator drops injection errors, so a build without CGO skips it
+	// and keeps the stub's error.
 	if ok && anim.Cursor.MoveMouseEnabled && nativeBackendsCompiledIn {
 		if s.backend == backendWaylandWlroots {
-			// A failed drain injection could not be surfaced, so route moves
-			// through the direct path, which errors loudly, until a success
-			// proves recovery and re-arms animation.
+			// After a failed drain, use the direct path (which returns errors)
+			// until one move succeeds.
 			if s.relativeAnimator.injectionFailurePending() {
 				err := wlrootsMoveCursorBy(delta)
 				if err == nil {
@@ -418,8 +400,7 @@ func (s *SystemAdapter) MoveCursorBy(
 				return true, err
 			}
 
-			// Finish any absolute glide first so the delta drain composes from
-			// where that animation was headed, not against its remaining steps.
+			// Finish any absolute glide so the delta starts from its endpoint.
 			s.cursorAnimator.Settle()
 			s.relativeAnimator.addDelta(
 				delta,
@@ -467,7 +448,7 @@ func (s *SystemAdapter) MoveCursorBy(
 }
 
 // WaitForCursorIdle blocks until both the absolute glide and the wlroots
-// relative drain settle, or ctx is canceled.
+// relative drain finish, or ctx is canceled.
 func (s *SystemAdapter) WaitForCursorIdle(ctx context.Context) error {
 	err := s.cursorAnimator.Wait(ctx)
 	if err != nil {
@@ -477,9 +458,8 @@ func (s *SystemAdapter) WaitForCursorIdle(ctx context.Context) error {
 	return s.relativeAnimator.wait(ctx)
 }
 
-// SettleCursor finishes any in-flight cursor animation immediately, jumping to
-// its endpoint. Actions call it before reading the cursor, so one fired
-// mid-animation acts where the user aimed without waiting it out.
+// SettleCursor jumps any running cursor animation to its endpoint. Actions
+// call it before reading the cursor so they act where the user aimed.
 func (s *SystemAdapter) SettleCursor(ctx context.Context) error {
 	s.cursorAnimator.Settle()
 	s.relativeAnimator.settle()
@@ -503,9 +483,8 @@ func (s *SystemAdapter) CursorPosition(ctx context.Context) (image.Point, error)
 	)
 }
 
-// SyncCursorPosition refreshes Wayland's client-side cursor cache. Wayland has
-// no global pointer query, so it briefly maps transparent layer-shell surfaces
-// and captures wl_pointer.enter coordinates.
+// SyncCursorPosition refreshes Wayland's cursor cache by briefly mapping
+// transparent layer-shell surfaces and reading wl_pointer.enter.
 func (s *SystemAdapter) SyncCursorPosition(ctx context.Context) error {
 	select {
 	case <-ctx.Done():
@@ -513,8 +492,8 @@ func (s *SystemAdapter) SyncCursorPosition(ctx context.Context) error {
 	default:
 	}
 
-	// Mutter has no layer shell, but an override-redirect Xwayland window
-	// receives the pointer's entry in global coordinates.
+	// Mutter has no layer shell. An override-redirect Xwayland window gets the
+	// pointer entry in global coordinates.
 	if s.backend == backendWaylandGNOME {
 		return xwaylandRefreshCursorPosition(ctx)
 	}
@@ -526,51 +505,42 @@ func (s *SystemAdapter) SyncCursorPosition(ctx context.Context) error {
 	return nil
 }
 
-// IsDarkMode returns true if Linux dark mode is currently active. See
-// darkModePreference for source ordering and semantics.
+// IsDarkMode reports whether dark mode is active. See darkModePreference.
 func (s *SystemAdapter) IsDarkMode() bool {
 	value, _, ok := darkModePreference()
 
 	return ok && value == colorSchemeDark
 }
 
-// CheckPermissions verifies accessibility permissions on Linux.
-// Linux uses AT-SPI which does not require explicit permission grants in most distros.
+// CheckPermissions returns nil. AT-SPI needs no permission grant on most
+// distros.
 func (s *SystemAdapter) CheckPermissions(ctx context.Context) error {
 	return nil
 }
 
-// IsSecureInputEnabled returns false on Linux. Secure input is a macOS-only
-// concept.
+// IsSecureInputEnabled returns false. Secure input is macOS only.
 func (s *SystemAdapter) IsSecureInputEnabled() bool {
 	return false
 }
 
-// ShowSecureInputNotification is a no-op on Linux. Secure input is a
-// macOS-only concept.
+// ShowSecureInputNotification is a no-op. Secure input is macOS only.
 func (s *SystemAdapter) ShowSecureInputNotification() {}
 
-// ShowAlert displays a message the user has to dismiss, through the session's
-// notification daemon on every backend. See alertNotification for why it is a
-// critical-urgency notification rather than a modal dialog.
+// ShowAlert shows a message the user has to dismiss, as a critical urgency
+// notification. See alertNotification.
 func (s *SystemAdapter) ShowAlert(ctx context.Context, title, message string) error {
 	return ShowAlert(ctx, title, message)
 }
 
-// ShowNotification displays a notification through the session's daemon,
-// reporting CodeNotSupported when there is no bus or daemon.
+// ShowNotification shows a notification. No bus or daemon is
+// CodeNotSupported.
 func (s *SystemAdapter) ShowNotification(ctx context.Context, title, message string) error {
 	return ShowNotification(ctx, title, message)
 }
 
-// CheckScreenCapturePermission reports whether the screen can be read right
-// now, without prompting.
-//
-// X11 and wlroots have no gate and report true, the "no such gate" answer
-// ports/system.go specifies. Portal-capture backends (KWin, cosmic-comp,
-// Mutter) implement no screencopy, so capture goes through the ScreenCast
-// portal, which is a consent gate. A build without native backends has no
-// capture, and the capture's own refusal names CGO.
+// CheckScreenCapturePermission reports whether the screen can be read now,
+// without prompting. X11, wlroots and builds without CGO have no gate and report
+// true (see ports/system.go). Portal backends report the ScreenCast consent.
 func (s *SystemAdapter) CheckScreenCapturePermission(_ context.Context) bool {
 	if !backendCapturesViaPortal(s.backend) || !nativeBackendsCompiledIn {
 		return true
@@ -579,12 +549,10 @@ func (s *SystemAdapter) CheckScreenCapturePermission(_ context.Context) bool {
 	return screenCastConsentHeld()
 }
 
-// RequestScreenCapturePermission establishes portal screen-sharing consent and
-// reports what the user chose. Backends with no gate report granted.
-//
-// It runs the ScreenCast handshake, which shows the source picker only when
-// there is no stored grant. It blocks, so the caller must not hold a lock
-// across it. All prompting happens here, so no capture waits on a dialog.
+// RequestScreenCapturePermission runs the ScreenCast handshake and reports
+// what the user chose. The picker shows only without a stored grant.
+// Backends with no gate report granted. It blocks, so don't hold a lock
+// across it.
 func (s *SystemAdapter) RequestScreenCapturePermission(
 	ctx context.Context,
 ) ports.ScreenCaptureConsent {
@@ -595,13 +563,11 @@ func (s *SystemAdapter) RequestScreenCapturePermission(
 	return requestScreenCastConsent(ctx)
 }
 
-// capabilityProbeTimeout bounds how long a single capability probe may take
-// before it is treated as unavailable.
+// capabilityProbeTimeout caps one capability probe.
 const capabilityProbeTimeout = 2 * time.Second
 
-// probedCapability reports declared when probe succeeds, and a stub explaining
-// why when it does not. Any failure downgrades, not just CodeNotSupported,
-// since a compiled-in backend that cannot open its display is not supported.
+// probedCapability returns declared when probe succeeds, else a stub saying
+// why. Any error downgrades.
 func (s *SystemAdapter) probedCapability(
 	feature string,
 	declared ports.FeatureCapability,
@@ -615,7 +581,7 @@ func (s *SystemAdapter) probedCapability(
 			Status: ports.FeatureStatusStub,
 			Detail: feature + " is unavailable: the " + s.backendLabel() +
 				" backend did not respond within " + capabilityProbeTimeout.String() +
-				"; the display server may be wedged",
+				" (the display server may be wedged)",
 		}
 	case err != nil:
 		return ports.FeatureCapability{
@@ -627,15 +593,11 @@ func (s *SystemAdapter) probedCapability(
 	}
 }
 
-// notificationFeature names the notification probe's slot and opens its detail.
+// notificationFeature is the label of the notification probe slot.
 const notificationFeature = "desktop notifications"
 
-// notificationCapability live-probes whether a notification daemon is
-// reachable right now.
-//
-// It shares probedCapability's slots and budget but not its wording, which
-// blames the display-server backend. The budget is the full one because the
-// first probe also pays for the session-bus connect.
+// notificationCapability probes whether a notification daemon is reachable
+// now. It uses probedCapability's slots and budget with different wording.
 func (s *SystemAdapter) notificationCapability(
 	declared ports.FeatureCapability,
 ) ports.FeatureCapability {
@@ -667,8 +629,8 @@ func (s *SystemAdapter) notificationCapability(
 	}
 }
 
-// userFacingReason unwraps a domain error to its user sentence, without the
-// "[CODE] ..." prefix, for a detail `neru doctor` prints verbatim.
+// userFacingReason returns a domain error's message without the "[CODE] ..."
+// prefix, for `neru doctor`.
 func userFacingReason(err error) string {
 	if domainErr, ok := errors.AsType[*derrors.Error](err); ok {
 		return domainErr.Message()
@@ -677,20 +639,15 @@ func userFacingReason(err error) string {
 	return err.Error()
 }
 
-// unavailableDetail explains why a probed capability is unavailable, in terms
-// the user can act on.
+// unavailableDetail explains why a probed capability is unavailable.
 func (s *SystemAdapter) unavailableDetail(feature string, cause error) string {
-	// An unfocused desktop still downgrades the entry, so doctor agrees with
-	// callers, but "unavailable" would send the user to install something when
-	// focusing a window is the fix. It comes first because the sentinel proves
-	// a native backend answered, which makes every explanation below wrong.
+	// The backend answered, so the advice is to focus a window. Checked first.
 	if errors.Is(cause, errNoFocusedWindow) {
 		return feature + " found no focused window on linux backend " + s.backendLabel() +
 			": the query works and answers as soon as a window takes focus"
 	}
 
-	// A focused window with no _NET_WM_PID is not broken either, since EWMH
-	// does not require it. A separate sentinel keeps the advice accurate.
+	// EWMH doesn't require _NET_WM_PID, so this isn't broken either.
 	if errors.Is(cause, errNoWindowPID) {
 		return feature + " found no _NET_WM_PID on the focused window on linux backend " +
 			s.backendLabel() + ": the query works and answers for a window that publishes one"
@@ -698,24 +655,25 @@ func (s *SystemAdapter) unavailableDetail(feature string, cause error) string {
 
 	if !nativeBackendsCompiledIn {
 		return feature + " is unavailable: this binary was built without CGO, so the X11 " +
-			"and wlroots client stacks are absent; use a CGO-enabled build"
+			"and wlroots client stacks are absent. Use a CGO-enabled build"
 	}
 
 	if s.backend == "" {
-		return feature + " is unavailable: no display backend detected; start a session " +
+		return feature + " is unavailable: no display backend detected. Start a session " +
 			"under X11, or a Wayland compositor with wlr-foreign-toplevel/layer-shell support"
 	}
 
 	if s.backend == backendX11 || s.waylandUsesWlrClientStack() {
-		// A live failure, not a gap. The underlying reason is the actionable part.
+		// A live failure. Show the cause.
 		return feature + " is unavailable on linux backend " + s.backend + ": " + cause.Error()
 	}
 
 	return feature + " is not implemented on linux backend " + s.backend +
-		"; supported backends are x11, wayland-wlroots, wayland-kde, wayland-cosmic and wayland-gnome"
+		" (supported backends are x11, wayland-wlroots, wayland-kde, wayland-cosmic and wayland-gnome)"
 }
 
-// backendLabel names the backend for diagnostics, including the undetected case.
+// backendLabel returns the backend name for diagnostics, including the
+// undetected case.
 func (s *SystemAdapter) backendLabel() string {
 	if s.backend == "" {
 		return "undetected"
@@ -724,15 +682,14 @@ func (s *SystemAdapter) backendLabel() string {
 	return s.backend
 }
 
-// capabilityProbes serializes capability probing per feature. A timed-out
-// probe stays blocked in an uncancellable native call, so one slot per feature
-// caps outstanding probes at one each against a wedged display server.
+// capabilityProbes allows one probe in flight per feature. A timed out probe
+// stays stuck in a native call that can't be canceled.
 type capabilityProbes struct {
 	mu    sync.Mutex
 	state map[string]*probeRun
 }
 
-// probeRun tracks a single feature's probe slot and its most recent result.
+// probeRun is one feature's probe slot and last result.
 type probeRun struct {
 	inFlight bool
 	haveLast bool
@@ -743,9 +700,8 @@ func newCapabilityProbes() *capabilityProbes {
 	return &capabilityProbes{state: make(map[string]*probeRun)}
 }
 
-// run probes feature, returning whether a result is available and what it was.
-// While an earlier probe is stuck it starts none and reports the last result,
-// so a slow backend keeps its last known state instead of "timed out".
+// run probes feature and returns whether a result is available and what it
+// was. While an earlier probe is stuck it returns the last result.
 func (p *capabilityProbes) run(
 	feature string,
 	timeout time.Duration,
@@ -794,8 +750,8 @@ func (p *capabilityProbes) run(
 	}
 }
 
-// moveCursorDirect performs one instant cursor warp through the backend's
-// injector. It is the sink for direct moves and each animator step.
+// moveCursorDirect warps the cursor once. Direct moves and animator steps
+// both land here.
 func (s *SystemAdapter) moveCursorDirect(point image.Point) error {
 	if s.backend == backendX11 {
 		return x11MoveCursorToPoint(point)
@@ -809,8 +765,8 @@ func (s *SystemAdapter) moveCursorDirect(point image.Point) error {
 	return derrors.New(derrors.CodeNotSupported, "MoveCursorToPoint not yet implemented on linux")
 }
 
-// currentCursorPosition seeds the animator, collapsing an error to a zero
-// point. A bad read only skews the glide, never the landing point.
+// currentCursorPosition seeds the animator. An error gives a zero point, which
+// only skews the glide.
 func (s *SystemAdapter) currentCursorPosition() image.Point {
 	point, err := s.CursorPosition(context.Background())
 	if err != nil {
@@ -820,24 +776,22 @@ func (s *SystemAdapter) currentCursorPosition() image.Point {
 	return point
 }
 
-// waylandUsesWlrClientStack is true when the session is served by the shared
-// wlroots client (xdg-output, the cursor cache, whichever input protocols the
-// compositor offers). Mutter implements only xdg-output, and GNOME's other
-// capabilities come from portals or Xwayland.
+// waylandUsesWlrClientStack reports whether the session uses the shared
+// wlroots client (xdg-output, cursor cache, the input protocols on offer).
+// Mutter has only xdg-output. GNOME gets the rest from portals or Xwayland.
 func (s *SystemAdapter) waylandUsesWlrClientStack() bool {
 	return backendUsesWlrClientStack(s.backend)
 }
 
-// backendUsesWlrClientStack answers the same for a bare backend label, which
-// screen capture routes on. A new wlr-family backend is added here only.
+// backendUsesWlrClientStack is waylandUsesWlrClientStack for a backend label.
+// Add new wlr-family backends here.
 func backendUsesWlrClientStack(backend string) bool {
 	return backend == backendWaylandWlroots || backend == backendWaylandKDE ||
 		backend == backendWaylandCOSMIC || backend == backendWaylandGNOME
 }
 
-// backendCapturesViaPortal names the backends with no screencopy protocol
-// (KWin, cosmic-comp, Mutter), which capture through the consent-gated
-// ScreenCast portal. Consent checks and the smooth-cursor animator route on it.
+// backendCapturesViaPortal reports the backends with no screencopy (KWin,
+// cosmic-comp, Mutter). They capture through the ScreenCast portal.
 func backendCapturesViaPortal(backend string) bool {
 	return backend == backendWaylandKDE || backend == backendWaylandCOSMIC ||
 		backend == backendWaylandGNOME
@@ -846,8 +800,7 @@ func backendCapturesViaPortal(backend string) bool {
 // Ensure SystemAdapter implements ports.SystemPort.
 var _ ports.SystemPort = (*SystemAdapter)(nil)
 
-// Callers reach these optional extensions by type assertion, so signature
-// drift would silently downgrade Linux instead of failing to compile.
+// Callers reach these by type assertion, so check them at compile time.
 var (
 	_ ports.RelativeCursorMover = (*SystemAdapter)(nil)
 	_ ports.CursorSynchronizer  = (*SystemAdapter)(nil)
@@ -869,18 +822,17 @@ const (
 	colorSchemeLight        = 2
 )
 
-// darkModePortalTimeout caps the busctl call, normally sub-millisecond, so a
-// wedged portal cannot block `neru doctor`.
+// darkModePortalTimeout caps the busctl call so a wedged portal can't block
+// `neru doctor`.
 const darkModePortalTimeout = 250 * time.Millisecond
 
-// portalBusctlMinFields is the minimum token count in a successful busctl
-// Settings.Read response ("v v u N").
+// portalBusctlMinFields is the token count of a busctl Settings.Read reply
+// ("v v u N").
 const portalBusctlMinFields = 4
 
-// darkModePreference returns the active freedesktop color-scheme preference,
-// trying the xdg-desktop-portal Settings.Read interface first, then
-// kdeglobals for Plasma installs without xdg-desktop-portal-kde. ok=false
-// means no source could be queried, which is "unknown", not "light".
+// darkModePreference returns the freedesktop color-scheme from the portal,
+// then kdeglobals (Plasma without xdg-desktop-portal-kde). ok=false means
+// unknown.
 func darkModePreference() (int, darkModeSource, bool) {
 	if value, ok := readPortalColorScheme(); ok {
 		return value, darkModeSourcePortal, true
@@ -893,9 +845,8 @@ func darkModePreference() (int, darkModeSource, bool) {
 	return -1, "", false
 }
 
-// readPortalColorScheme queries the xdg-desktop-portal Settings interface,
-// which busctl prints as e.g. "v v u 1". Never pass --quiet, which also
-// suppresses the return value.
+// readPortalColorScheme queries the portal Settings interface. busctl prints
+// e.g. "v v u 1". Don't pass --quiet, it hides the value.
 func readPortalColorScheme() (int, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), darkModePortalTimeout)
 	defer cancel()
@@ -913,7 +864,6 @@ func readPortalColorScheme() (int, bool) {
 	}
 
 	fields := strings.Fields(string(out))
-	// Fewer tokens means busctl printed something unrecognized.
 	if len(fields) < portalBusctlMinFields {
 		return 0, false
 	}
@@ -930,10 +880,9 @@ func readPortalColorScheme() (int, bool) {
 	return value, true
 }
 
-// readKDEColorScheme infers a color scheme from [General] ColorScheme in
-// kdeglobals (or the kdedefaults variant). A name containing "dark" (any case,
-// such as BreezeDark) is dark, anything else light. ok=false when neither file
-// has the key.
+// readKDEColorScheme reads [General] ColorScheme from kdeglobals or the
+// kdedefaults copy. A name containing "dark" (any case) is dark, else light.
+// ok=false when neither file has the key.
 func readKDEColorScheme() (int, bool) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -968,9 +917,7 @@ func readKDEColorScheme() (int, bool) {
 	return 0, false
 }
 
-// scanINIValue is a minimal INI section/key reader for kdeglobals, avoiding an
-// INI parser dependency. It stays generic so parsing and dark-mode policy are
-// tested apart.
+// scanINIValue returns key from section in a minimal INI file.
 func scanINIValue(r io.Reader, section, key string) string {
 	scanner := bufio.NewScanner(r)
 	sectionHeader := "[" + section + "]"
@@ -997,14 +944,13 @@ func scanINIValue(r io.Reader, section, key string) string {
 	return ""
 }
 
-// darkModeCapability describes the current dark-mode state for `neru doctor`.
-// When ok=false it is a stub with a fix-it hint, since the user likely has a
-// preference we cannot see.
+// darkModeCapability describes the dark mode state for `neru doctor`. ok=false
+// gives a stub with a hint.
 func darkModeCapability(value int, source darkModeSource, ok bool) ports.FeatureCapability {
 	if !ok {
 		return ports.FeatureCapability{
 			Status: ports.FeatureStatusStub,
-			Detail: "no dark-mode source reachable; install xdg-desktop-portal-{gnome,kde} or set ~/.config/kdeglobals [General] ColorScheme",
+			Detail: "no dark-mode source reachable. Install xdg-desktop-portal-{gnome,kde} or set ~/.config/kdeglobals [General] ColorScheme",
 		}
 	}
 
@@ -1030,8 +976,8 @@ func darkModeCapability(value int, source darkModeSource, ok bool) ports.Feature
 // SystemAdapter posts single moves without waiting for the held-key glide.
 var _ ports.InstantCursorMover = (*SystemAdapter)(nil)
 
-// gnomeAppWatcherCapability reports the watcher as the extension's state: live
-// when the extension answers, a stub naming the fix when it does not.
+// gnomeAppWatcherCapability reports supported when the GNOME Shell extension
+// responds, else a stub naming the fix.
 func gnomeAppWatcherCapability() ports.FeatureCapability {
 	bridge := gnomeshell.Shared(nil)
 	bridge.EnsureStarted()
@@ -1041,7 +987,7 @@ func gnomeAppWatcherCapability() ports.FeatureCapability {
 		return ports.FeatureCapability{
 			Status: ports.FeatureStatusStub,
 			Detail: "focused-app watcher needs the Neru GNOME Shell extension: " + err.Error() +
-				"; enable " + gnomeshell.UUID + " and log out and back in",
+				". Enable " + gnomeshell.UUID + " and log out and back in",
 		}
 	}
 

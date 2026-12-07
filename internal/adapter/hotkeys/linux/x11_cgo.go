@@ -25,8 +25,8 @@ import (
 
 const x11HotkeyPollInterval = 10 * time.Millisecond
 
-// x11CoreModifierMask keeps the eight core modifier bits of a key event's
-// state: Shift, Lock, Control and Mod1 through Mod5.
+// x11CoreModifierMask keeps the eight core modifier bits (Shift, Lock,
+// Control, Mod1 to Mod5).
 const x11CoreModifierMask = 0xFF
 
 type x11HotkeyBinding struct {
@@ -35,22 +35,17 @@ type x11HotkeyBinding struct {
 }
 
 type x11HotkeyState struct {
-	// displayMu serializes every Xlib call made on display. Xlib is
-	// thread-safe only after XInitThreads, which nothing here calls, and
-	// Manager.mu guards only the Go maps. Without this lock a registration
-	// and the poll loop's XPending would share the connection buffers.
-	//
-	// It is never held across a call that waits for a key. The loop calls
-	// XNextEvent only when neru_hotkeys_pending says an event is queued, so a
-	// registration waits at most one non-blocking read.
+	// displayMu serializes Xlib calls on display, since nothing calls
+	// XInitThreads. Never held across a blocking read, since the loop only
+	// calls XNextEvent when an event is pending.
 	displayMu sync.Mutex
 
 	display  *C.Display
 	root     C.Window
 	bindings map[ports.HotkeyID]x11HotkeyBinding
 	ids      map[string]ports.HotkeyID
-	// held is owned by the poll loop, the only goroutine reading key events.
-	// dispatch runs the callbacks it fires, in order, off that goroutine.
+	// Only the poll loop uses held. dispatch runs its callbacks in order off
+	// that goroutine.
 	held     x11HeldHotkeys
 	dispatch *eventtaplinux.HotkeyDispatcher
 	stopCh   chan struct{} // signals runX11HotkeyLoop to exit
@@ -58,17 +53,15 @@ type x11HotkeyState struct {
 	once     sync.Once
 }
 
-// x11IgnoredModifierMasks are the lock modifiers a grab must be repeated
-// under, because a grab only matches the exact state the server reports. Lock
-// is CapsLock and Mod2 is usually NumLock. Stated once so grab and ungrab
-// cannot drift, since a missed mask leaves a forgotten hotkey grabbed.
+// x11IgnoredModifierMasks are the lock modifier states each grab is repeated
+// under, since grabs match state exactly. Lock is CapsLock, Mod2 usually
+// NumLock. Shared by grab and ungrab so they can't drift.
 func x11IgnoredModifierMasks() [4]C.uint {
 	return [4]C.uint{0, C.Mod2Mask, C.LockMask, C.Mod2Mask | C.LockMask}
 }
 
-// grab resolves keyString against the connection's keymap and installs the
-// grabs for it, as one critical section. XKeysymToKeycode is an Xlib call on
-// this connection, so it belongs inside the lock.
+// grab resolves keyString against the keymap and installs its grabs, all
+// under displayMu.
 func (s *x11HotkeyState) grab(keyString string) (x11HotkeyBinding, error) {
 	s.displayMu.Lock()
 	defer s.displayMu.Unlock()
@@ -113,10 +106,9 @@ func (s *x11HotkeyState) ungrab(binding x11HotkeyBinding) {
 	C.XFlush(s.display)
 }
 
-// nextEvent takes one queued event off the connection, reporting false when
-// none was waiting. The pending check and the read are one critical section,
-// because an XNextEvent whose event another thread took blocks for the next
-// one, with displayMu held, wedging registration.
+// nextEvent reads one queued event, or returns false if none is pending.
+// Check and read share one lock hold, or XNextEvent could block with
+// displayMu held.
 func (s *x11HotkeyState) nextEvent() (C.XEvent, bool) {
 	s.displayMu.Lock()
 	defer s.displayMu.Unlock()
@@ -132,8 +124,7 @@ func (s *x11HotkeyState) nextEvent() (C.XEvent, bool) {
 	return event, true
 }
 
-// closeDisplay tears down the connection. Callers must stop the poll loop
-// first. The lock orders this against a registration only.
+// closeDisplay closes the connection. Caller must stop the poll loop first.
 func (s *x11HotkeyState) closeDisplay() {
 	s.displayMu.Lock()
 	defer s.displayMu.Unlock()
@@ -196,8 +187,7 @@ func (m *Manager) unregisterAllX11Hotkeys() {
 	}
 
 	state.once.Do(func() {
-		// Stop the event loop and wait for it before closing the display, to
-		// avoid a use-after-free.
+		// Stop the loop before closing the display to avoid a use after free.
 		close(state.stopCh)
 		<-state.doneCh
 
@@ -217,8 +207,7 @@ func (m *Manager) ensureX11State() (*x11HotkeyState, error) {
 		return state, nil
 	}
 
-	// XOpenDisplay and the root-window read skip displayMu safely, because
-	// they run before the state is published or the poll loop starts.
+	// No displayMu needed yet, since the state isn't shared.
 	display := C.XOpenDisplay(nil)
 	if display == nil {
 		return nil, derrors.New(
@@ -227,10 +216,9 @@ func (m *Manager) ensureX11State() (*x11HotkeyState, error) {
 		)
 	}
 
-	// Without detectable autorepeat a held key arrives as release/press pairs
-	// and every release ends the hold. With it, the hold is repeated KeyPress
-	// and one KeyRelease, the edge the binder repeats on. It is per
-	// connection, so the in-mode tap sets it too (platform/linux/x11_eventtap.c).
+	// Detectable autorepeat turns a hold into repeated KeyPress plus one
+	// KeyRelease. It's per connection, so platform/linux/x11_eventtap.c sets
+	// it too.
 	if C.neru_hotkeys_set_detectable_autorepeat(display) == 0 {
 		m.logger.Warn(
 			"X server does not support detectable autorepeat; a held global hotkey " +
@@ -264,10 +252,8 @@ func (m *Manager) runX11HotkeyLoop(state *x11HotkeyState) {
 		default:
 		}
 
-		// nextEvent polls rather than blocking in XNextEvent, so the stop
-		// channel is checked between iterations (no leak or use-after-free
-		// when unregisterAllX11Hotkeys closes the display) and registration
-		// never waits on a keystroke.
+		// Poll so stopCh is checked each iteration and registration never
+		// waits on a keystroke.
 		event, hasEvent := state.nextEvent()
 		if !hasEvent {
 			time.Sleep(x11HotkeyPollInterval)
@@ -279,14 +265,13 @@ func (m *Manager) runX11HotkeyLoop(state *x11HotkeyState) {
 
 		switch C.neru_xevent_type(&event) {
 		case C.KeyPress:
-			// Only the core modifiers name a binding. The state also carries
-			// the XKB layout in bits 13 and 14, and a grab fires on any layout.
+			// Bindings use core modifiers only. Bits 13 and 14 hold the XKB
+			// layout.
 			modifiers := C.neru_xkey_state(
 				&event,
 			) & x11CoreModifierMask &^ (C.Mod2Mask | C.LockMask)
 
-			// Register and Unregister write state.ids under m.mu, so read it
-			// (and the callback) under the same lock.
+			// state.ids and the callbacks are read under m.mu.
 			m.mu.RLock()
 			hotkeyID, bound := state.ids[x11BindingKey(keycode, modifiers)]
 
@@ -362,8 +347,7 @@ func parseX11Hotkey(display *C.Display, keyString string) (C.uint, C.uint, error
 
 	keycode := C.XKeysymToKeycode(display, keysym)
 
-	// A forced layout decides the grab too, or a user forcing Dvorak would get
-	// hotkeys on QWERTY keys while mode keys follow Dvorak.
+	// A forced layout applies to grabs too, so hotkeys match mode keys.
 	if layout := eventtaplinux.RequestedKeyboardLayout(); layout != "" {
 		cLayout := C.CString(layout)
 		defer C.free(unsafe.Pointer(cLayout))
@@ -384,23 +368,14 @@ func parseX11Hotkey(display *C.Display, keyString string) (C.uint, C.uint, error
 	return C.uint(keycode), modifiers, nil
 }
 
-// x11KeysymFor resolves the base key of a hotkey to the keysym a grab needs.
-// The keys below are mapped here because XStringToKeysym knows X11 spellings
-// ("Page_Up", "Prior"), not Neru's. "Home" and "End" matching by spelling is
-// a coincidence, not a contract.
+// x11KeysymFor resolves a hotkey's base key to a keysym. Named keys are
+// mapped here because XStringToKeysym uses X11 spellings.
 //
-// "Backspace" (X11 "BackSpace") and "Delete" both map to the backspace key on
-// purpose. In [hotkeys] "Delete" means backspace on every platform (kVK_Delete
-// on macOS, VK_BACK on Windows), while X11's "Delete" is forward-delete.
-// Forward-delete has no hotkey name, and one should be added for all three
-// platforms, not as a Linux-only meaning. Insert sits with them so the
-// editing keys are in one place.
+// "Delete" maps to backspace on purpose. In [hotkeys] it means backspace on
+// every platform (kVK_Delete, VK_BACK). Forward delete has no hotkey name yet.
 //
-// A single printable character is its own keysym, because the Latin-1 keysyms
-// share their character codes. XStringToKeysym would want the X11 name
-// ("semicolon", "colon"), which only matches the character for letters and
-// digits. F1-F24 fall through to XStringToKeysym, where X11's name is Neru's.
-// Tests pin the symbols and the function keys.
+// A printable character is its own keysym (Latin-1). F1 to F24 fall through
+// to XStringToKeysym, whose names match Neru's.
 func x11KeysymFor(key string) C.KeySym {
 	key = strings.TrimSpace(key)
 	if len(key) == 1 {
@@ -450,15 +425,12 @@ func x11KeysymFor(key string) C.KeySym {
 	}
 }
 
-// x11CanonicalKeyName gives a written key name its vocabulary spelling
-// ("pageup" -> "PageUp"), so the switch above compares against the named-key
-// declaration. An unknown name is returned unchanged for XStringToKeysym.
+// x11CanonicalKeyName spells a key name the vocabulary way ("pageup" becomes
+// "PageUp"). Unknown names pass through for XStringToKeysym.
 //
-// This is keyvocab.NormalizeKey without the alias fold, matching how
-// keyvocab.CanonicalHotkeyForPlatform canonicalizes hotkeys. A grab names a
-// physical key, and folding "Backspace" to "Delete" as the taps do once made
-// it grab forward-delete. So "Enter" stays "Enter", and only "esc", which the
-// vocabulary keeps out of the named-key set, resolves through its alias.
+// It's keyvocab.NormalizeKey without the alias fold, like
+// keyvocab.CanonicalHotkeyForPlatform, since a grab is for a physical key.
+// Only "esc" resolves through its alias.
 func x11CanonicalKeyName(key string) string {
 	if display, isNamed := keyvocab.NamedKeyDisplay(key); isNamed {
 		return display

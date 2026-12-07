@@ -17,8 +17,8 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// newHintSearchTestHandler builds a handler sitting in hints mode with one hint
-// found, which is everything starting a search needs, over the overlay given.
+// newHintSearchTestHandler builds a handler in hints mode with one hint found,
+// over overlayPort.
 func newHintSearchTestHandler(t *testing.T, overlayPort ports.OverlayPort) *Handler {
 	t.Helper()
 
@@ -56,12 +56,9 @@ func newHintSearchTestHandler(t *testing.T, overlayPort ports.OverlayPort) *Hand
 	return handler
 }
 
-// TestHintsModeRefreshForThemeChange_RedrawsAnOpenSearchBox pins the half of a
-// theme refresh a redraw of the labels alone would lose. On the backends that
-// paint the search box onto the same surface as the labels (Linux and Windows),
-// that redraw clears it, so a theme change mid-search would take the box off
-// the screen while the search is still running and still taking keys.
-func TestHintsModeRefreshForThemeChange_RedrawsAnOpenSearchBox(t *testing.T) {
+// On Linux and Windows the search box is on the labels' surface, and a label
+// redraw clears it.
+func TestHintsModeRefreshForThemeChange_SearchBox(t *testing.T) {
 	t.Parallel()
 
 	searchDraws := 0
@@ -102,13 +99,7 @@ func TestHintsModeRefreshForThemeChange_RedrawsAnOpenSearchBox(t *testing.T) {
 	}
 }
 
-// TestHandleSearchInputKey_TakesKeysTypedWithShiftHeld pins the query text
-// itself, which matching cannot. Search ignores case, so a capital typed as
-// "Shift+c" and kept as "c" would still find the same elements. The taps name
-// a key typed with Shift held this way, and a shifted digit or symbol is the
-// character it types on a US layout. Backspace and Escape still edit and
-// cancel with Shift held.
-func TestHandleSearchInputKey_TakesKeysTypedWithShiftHeld(t *testing.T) {
+func TestHandleSearchInputKey_Shift(t *testing.T) {
 	t.Parallel()
 
 	overlayPort := &portmocks.MockOverlayPort{}

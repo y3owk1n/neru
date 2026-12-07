@@ -146,7 +146,7 @@ func TestDetect_HintsEachWordOnce(t *testing.T) {
 	}
 }
 
-func TestDetect_PhrasesJoinWordsOfOneColor(t *testing.T) {
+func TestDetect_SameColorPhrase(t *testing.T) {
 	t.Parallel()
 
 	img := canvas(400, 60, white)
@@ -167,7 +167,7 @@ func TestDetect_PhrasesJoinWordsOfOneColor(t *testing.T) {
 	}
 }
 
-func TestDetect_PhraseTooWideKeepsItsWords(t *testing.T) {
+func TestDetect_PhraseTooWide(t *testing.T) {
 	t.Parallel()
 
 	inks := make([]color.RGBA, 40)
@@ -324,7 +324,7 @@ func TestDetect_FindsButtonOnPhoto(t *testing.T) {
 	}
 }
 
-func TestDetect_KeepsWhiteAndGrayTextApart(t *testing.T) {
+func TestDetect_WhiteAndGrayText(t *testing.T) {
 	t.Parallel()
 
 	img := canvas(300, 60, dark)
@@ -366,7 +366,7 @@ func TestDetect_ButtonIsOneTarget(t *testing.T) {
 	}
 }
 
-func TestDetect_MultiwordButtonIsOneTarget(t *testing.T) {
+func TestDetect_MultiwordButton(t *testing.T) {
 	t.Parallel()
 
 	img := canvas(260, 80, white)
@@ -381,7 +381,7 @@ func TestDetect_MultiwordButtonIsOneTarget(t *testing.T) {
 	}
 }
 
-func TestDetect_TabStripIsSeparateTargets(t *testing.T) {
+func TestDetect_TabStrip(t *testing.T) {
 	t.Parallel()
 
 	img := canvas(300, 80, white)
@@ -486,7 +486,7 @@ func TestDetect_PictureBySize(t *testing.T) {
 	}
 }
 
-func TestDetect_KeepsFaintFieldOnWindowOverWallpaper(t *testing.T) {
+func TestDetect_FaintFieldOverWallpaper(t *testing.T) {
 	t.Parallel()
 
 	img := canvas(900, 600, white)
@@ -514,7 +514,7 @@ func TestDetect_KeepsFaintFieldOnWindowOverWallpaper(t *testing.T) {
 	}
 }
 
-func TestDetect_ScaledFrameReportsLogicalPixels(t *testing.T) {
+func TestDetect_ScaledFrame(t *testing.T) {
 	t.Parallel()
 
 	img := canvas(400, 160, white)

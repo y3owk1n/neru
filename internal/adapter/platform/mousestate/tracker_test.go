@@ -8,7 +8,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-func TestTracker_ZeroValueReportsNothingHeld(t *testing.T) {
+func TestTracker_ZeroValue(t *testing.T) {
 	var tracker mousestate.Tracker
 
 	if tracker.AnyDown() {
@@ -92,7 +92,7 @@ func TestTracker_HeldButtonsOrdering(t *testing.T) {
 	}
 }
 
-func TestTracker_SetDownOverwritesPreviousPress(t *testing.T) {
+func TestTracker_SetDownOverwrites(t *testing.T) {
 	var tracker mousestate.Tracker
 
 	tracker.SetDown(action.ButtonLeft, image.Point{X: 1, Y: 1}, action.ModCmd)

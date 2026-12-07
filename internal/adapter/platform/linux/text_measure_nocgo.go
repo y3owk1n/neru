@@ -7,10 +7,8 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// NewTextMeasurer returns a ports.TextMeasurer that refuses. Cairo is the text
-// layer on Linux and a non-CGO build has none, so callers fall back to their
-// estimate. CGO builds (the default) get the cairo measurer in
-// text_measure_cgo.go.
+// NewTextMeasurer returns a ports.TextMeasurer that refuses, since there's no
+// cairo without CGO. Callers fall back to their estimate.
 func NewTextMeasurer() ports.TextMeasurer {
 	return unsupportedTextMeasurer{}
 }

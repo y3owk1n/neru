@@ -1,12 +1,15 @@
 # Build on Neru
 
-How to build tools on top of Neru, such as a status bar, a launcher, voice
-control or another program that drives the cursor. Every command a hotkey
-runs is also a `neru` command and an IPC request, so a tool can do anything a
-binding can, read what Neru sees, and follow what it does. Shell recipes are
-in [Scripting](scripting.md). With a coding agent, the
-`neru-build-integration` skill makes the same choices, checked against your
-installed version. See [Set up with an agent](installation.md#set-up-with-an-agent).
+This page covers tools built on top of Neru, such as a status bar, a
+launcher, voice control or another program that drives the cursor.
+
+Each command a hotkey runs is also a `neru` command and an IPC request. A tool
+can do anything a binding can. It can also read what Neru sees and follow what
+it does. Shell recipes are in [Scripting](scripting.md).
+
+With a coding agent, the `neru-build-integration` skill makes the same
+choices and checks them against your installed version. See
+[Set up with an agent](installation.md#set-up-with-an-agent).
 
 ## Pick an interface
 
@@ -29,9 +32,9 @@ installed version. See [Set up with an agent](installation.md#set-up-with-an-age
 
 ### A status bar that shows the mode
 
-A bar that runs one long-lived command can read `neru watch` instead of
+A bar that runs one long-lived command can read `neru watch`. This avoids
 starting a process per hook. `--event` drops the events the bar does not
-need. The stream still opens with a snapshot of the whole state.
+need. The stream still opens with a snapshot of the full state.
 
 ```bash
 neru watch --event mode_enter,mode_exit
@@ -42,9 +45,9 @@ The full script, with the `jq` filter and an Eww example, is in
 
 ### A health check
 
-[`neru doctor --json`](../reference/cli.md#neru-doctor) prints every check as
-one object, so a script can test the exit status and read the details from
-the object. The reference says what each key means.
+[`neru doctor --json`](../reference/cli.md#neru-doctor) prints all checks as
+one object. A script can test the exit status and read the details from the
+object. The reference explains each key.
 
 ```bash
 neru doctor --json | jq '{healthy, config_error: .config.error, reachable: .ipc_endpoint.reachable}'
@@ -63,9 +66,9 @@ neru status --json | jq -r '"\(.mode), \(if .enabled then "running" else "paused
 ### Voice control or a companion UI
 
 `neru query hints --json` lists the elements hints mode would label, with the
-label each one would get. A voice tool can read the titles out, and a
-companion UI can draw its own view of them. To select one, open hints mode
-with the same flags, then type the label into it with `neru action feed
+label each one would get. A voice tool can read the titles out. A companion UI
+can draw them. To select one, open hints mode with the same flags, then type
+the label into it with `neru action feed
 --mode`:
 
 ```bash
@@ -74,8 +77,8 @@ neru hints --text Save --action left_click
 neru action feed --mode $(echo "$label" | fold -w1)
 ```
 
-A label holds only while the screen does not change, and only for the same
-flags. The rules are under [`neru query`](../reference/cli.md#neru-query).
+A label is valid only while the screen does not change, and only for the
+same flags. The rules are under [`neru query`](../reference/cli.md#neru-query).
 
 ### A tool that knows where the controls are
 
@@ -89,16 +92,16 @@ echo '{"hints":[{"x":100,"y":38,"width":44,"height":52,"title":"Back"}]}' \
   | neru hints --targets - --action left_click
 ```
 
-What `--targets` refuses and how its targets behave is under
+What `--targets` refuses and how its targets behave is covered under
 [Supplying your own targets](../reference/cli.md#supplying-your-own-targets).
 
 ## Go client
 
-A Go program can import `github.com/y3owk1n/neru/client` instead of writing
-the protocol itself. It finds the endpoint the way the `neru` CLI does, and
-returns typed replies for the status, the queries and the watch stream.
-Every other command goes through `Send`, which takes the words `neru` takes
-after the command name.
+A Go program can import `github.com/y3owk1n/neru/client` to talk to the
+daemon. It finds the endpoint the same way the `neru` CLI does. It returns
+typed replies for the status, the queries and the watch stream. Other commands
+go through `Send`, which takes the same words `neru` takes after the command
+name.
 
 ```bash
 go get github.com/y3owk1n/neru/client
@@ -196,6 +199,7 @@ func main() {
 ```
 
 The package follows the protocol's
-[compatibility rule](../reference/ipc.md#compatibility). It breaks only at a
-major Neru release, so ignore fields and events you do not know. The full API
+[compatibility rule](../reference/ipc.md#compatibility). It changes in
+breaking ways only at a major Neru release. Ignore fields and events you do
+not know. The full API
 is on [pkg.go.dev](https://pkg.go.dev/github.com/y3owk1n/neru/client).

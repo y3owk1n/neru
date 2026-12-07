@@ -18,10 +18,10 @@ import (
 )
 
 // activateRecursiveGridModeWithAction activates recursive-grid mode with the
-// flags the activation carries. With --zoom-to-depth it drills down to that
+// activation's flags. With --zoom-to-depth it drills down to that
 // depth at the cursor position before waiting for input.
 func (h *handlerState) activateRecursiveGridModeWithAction(activation modecmd.Activation) {
-	// Detect refresh before validation so we can do partial cleanup on re-activation.
+	// Detect refresh before validation so re-activation gets a partial cleanup.
 	isRefresh := h.appState.CurrentMode() == domain.ModeRecursiveGrid
 
 	actionEnum, activated := h.activateModeBase(
@@ -41,15 +41,12 @@ func (h *handlerState) activateRecursiveGridModeWithAction(activation modecmd.Ac
 	actionString := domain.ActionString(actionEnum)
 
 	if isRefresh {
-		// During refresh (e.g. --repeat re-activation), only stop polling.
-		// Mode and event tap are already in the correct state so we avoid the
-		// full exit cycle which would hide the overlay, disable the event tap,
-		// run cursor restoration, and transition to idle.
-		// The overlay is cleared unconditionally below.
+		// A refresh (e.g. --repeat) only stops polling. Mode and event tap are
+		// already set, and the overlay is redrawn below.
 		h.stopIndicatorPolling()
 	} else {
-		// Coming from another mode, the keyboard is handed over rather than
-		// given back. Exit now, release at return if nothing is entered.
+		// Keep the keyboard across the switch. Release at return if no mode is
+		// entered.
 		defer h.exitModeForTransition()()
 	}
 
@@ -72,8 +69,7 @@ func (h *handlerState) activateRecursiveGridModeWithAction(activation modecmd.Ac
 		&h.config.RecursiveGrid,
 	)
 
-	// The region is global like the screen. The overlay draws in the
-	// screen's own space.
+	// The region is global. The overlay draws in screen local space.
 	region := h.captureStart(domain.ModeNameRecursiveGrid, screenBounds, scope).
 		Sub(screenBounds.Min)
 
@@ -86,12 +82,9 @@ func (h *handlerState) activateRecursiveGridModeWithAction(activation modecmd.Ac
 		cursorShouldFollow = resolveCursorFollowSelection(activation.CursorFollowSelection)
 	}
 
-	// Zoom to the requested depth. This reads the cursor position before it
-	// can move to the grid center below, so the zoom starts from where the
-	// user's cursor is. A refresh is excluded, because --zoom-to-depth drills
-	// down from where the cursor was when the mode was entered, and
-	// re-applying it on a repeat re-activation or a screen change would drag
-	// the user back down a level they had already climbed out of.
+	// Zoom from the user's cursor, read before it moves to the grid center.
+	// Skipped on refresh, so a repeat or screen change doesn't drag the user
+	// back down a level they left.
 	if activation.ZoomToDepth != nil && *activation.ZoomToDepth > 0 &&
 		h.recursiveGrid.Manager != nil &&
 		!isRefresh {
@@ -104,10 +97,8 @@ func (h *handlerState) activateRecursiveGridModeWithAction(activation modecmd.Ac
 		}
 	}
 
-	// Select the center of the first grid, unless a zoom was requested. Then
-	// the zoom completion handler, or the partial-zoom handler below,
-	// positions the cursor from the user's cursor position rather than the
-	// grid center.
+	// Select the first grid's center unless a zoom was requested. A zoom
+	// selects below, after the flags are written.
 	isZoomRequested := activation.ZoomToDepth != nil && *activation.ZoomToDepth > 0 && !isRefresh
 	if !isZoomRequested {
 		h.selectRecursiveGridCenter(cursorShouldFollow, "Failed to move cursor to initial center")
@@ -124,25 +115,17 @@ func (h *handlerState) activateRecursiveGridModeWithAction(activation modecmd.Ac
 		h.recursiveGrid.Context.SetCaptureScope(scope)
 	}
 
-	// When zoom-to-depth completed (or clamped), update the selection point
-	// to the zoomed position and let the user refine in interactive mode.
-	// The pending action fires on the next manual cell selection rather than
-	// executing immediately, which is consistent with normal grid behavior.
+	// After a zoom, select the zoomed center and let the user refine. The
+	// pending action fires on the next manual selection, as in normal grid.
 	if isZoomRequested {
 		h.selectRecursiveGridCenter(cursorShouldFollow, "Failed to move cursor after zoom")
 	}
 
-	// Hand the first recursive-grid over as a Frame. The overlay comes up,
-	// switches to recursive-grid mode and draws the region in one step.
-	//
-	// A backend with no surface for it logs and the mode carries on, which is
-	// what this mode has always done. Unlike grid it never abandoned an
-	// activation over a draw, and a refactor is not the place to start.
+	// Show the first frame. A backend that can't draw it logs and the mode
+	// stays open.
 	h.showFrame(h.recursiveGridFrame(), "show recursive-grid overlay")
 
-	// Only set the mode and enable the event tap on the first activation.
-	// During a refresh these are already in the correct state. The overlay was
-	// switched to recursive-grid mode when the Frame was realized.
+	// A refresh already has the mode and event tap set.
 	if !isRefresh {
 		h.enterMode(domain.ModeRecursiveGrid)
 	}
@@ -170,7 +153,7 @@ func (h *handlerState) initializeRecursiveGridManager(screenBounds image.Rectang
 		}
 	}
 
-	// Build per-depth layout and key overrides from config layers
+	// Per-depth layout and key overrides from config layers.
 	depthLayouts := make(map[int]recursivegrid.DepthLayout, len(h.config.RecursiveGrid.Layers))
 	depthKeys := make(map[int]string, len(h.config.RecursiveGrid.Layers))
 
@@ -228,8 +211,7 @@ func (h *handlerState) handleRecursiveGridKey(key string) {
 	center, completed := h.recursiveGrid.Manager.HandleInput(key)
 
 	if completed {
-		// The selection is complete. Always remember the final target, but only
-		// move now when tracking is on or an action has to commit.
+		// Always store the target. Move only when tracking or an action commits.
 		absoluteCenter := geometry.ConvertToAbsoluteCoordinates(center, h.screenBounds)
 		h.recursiveGrid.Context.SetSelectionPoint(absoluteCenter)
 
@@ -258,13 +240,13 @@ func (h *handlerState) handleRecursiveGridKey(key string) {
 					Repeat:                &repeat,
 					CursorFollowSelection: &cursorFollowSelection,
 					CaptureScope:          &captureScope,
-					// Zoom is not re-applied on repeat. OnExit stays nil to
-					// preserve the stored steps.
+					// No zoom on repeat. OnExit stays nil to keep the stored
+					// steps.
 				})
 			},
 		)
 	} else if !center.Eq(image.Point{}) {
-		// Move cursor to the center point for preview
+		// Preview the center point.
 		absoluteCenter := geometry.ConvertToAbsoluteCoordinates(center, h.screenBounds)
 		h.recursiveGrid.Context.SetSelectionPoint(absoluteCenter)
 
@@ -279,9 +261,8 @@ func (h *handlerState) handleRecursiveGridKey(key string) {
 	}
 }
 
-// updateRecursiveGridOverlay redraws the recursive grid on the overlay it is
-// already on. Every keystroke in the mode lands here. The surface is repainted
-// whole, so the frame it hands over is what a keystroke costs.
+// updateRecursiveGridOverlay redraws the whole recursive grid. Runs on every
+// keystroke in the mode.
 func (h *handlerState) updateRecursiveGridOverlay() {
 	if h.recursiveGrid == nil || h.recursiveGrid.Manager == nil {
 		return
@@ -290,24 +271,13 @@ func (h *handlerState) updateRecursiveGridOverlay() {
 	h.redrawFrame(h.recursiveGridFrame(), "update recursive-grid overlay")
 }
 
-// recursiveGridFrame describes what should be on screen for the recursive grid
-// as it stands: the region zoomed into, the keys dividing it, a preview of the
-// next depth, and the pointer riding the same surface.
+// recursiveGridFrame describes the recursive grid as it stands: the zoomed
+// region, its keys, a preview of the next depth, and the pointer.
 //
-// Building it in one place is what took ten positional parameters out of the
-// app layer. Nothing here names a style or a render model.
-//
-// It is also where the manager's separate row and column counts become the one
-// domain.GridDimensions the draw path carries (#1313). It is the last
-// conversion before the overlay. From here through the port, the adapter, the
-// backends and the cgo helpers the shape travels whole, so writing either pair
-// under each other's names here would transpose every cell on every backend and
-// nothing further down could tell.
-// TestRecursiveGridFrame_NonSquareGridKeepsRowsAndColumnsApart stands over it.
-//
-// Upstream of here the pair still exists, in recursivegrid.DepthLayout, which
-// #1313 left alone deliberately, because a transposition there is caught by the
-// non-square Divide tests rather than only on screen.
+// This is where separate row and column counts become one
+// domain.GridDimensions (#1313). Swapping them here transposes every cell on
+// every backend. TestRecursiveGridFrame_NonSquare
+// tests it.
 func (h *handlerState) recursiveGridFrame() ports.RecursiveGridFrame {
 	if h.recursiveGrid == nil || h.recursiveGrid.Manager == nil {
 		return ports.RecursiveGridFrame{}
@@ -316,10 +286,8 @@ func (h *handlerState) recursiveGridFrame() ports.RecursiveGridFrame {
 	manager := h.recursiveGrid.Manager
 	currentDepth := manager.CurrentDepth()
 
-	// For sub-key preview: resolve what the *next* depth's layout and keys
-	// will be so each cell shows a preview of what pressing that key will produce.
-	// If the grid can no longer be divided (max depth or min size reached),
-	// skip the preview, because those keys are unreachable.
+	// Resolve the next depth's layout and keys for the sub-key preview. Skip
+	// it when the grid can't divide further (max depth or min size).
 	var next ports.RecursiveGridLayout
 
 	if manager.CanDivide() {
@@ -352,22 +320,18 @@ func (h *handlerState) cleanupRecursiveGridMode() {
 			h.recursiveGrid.Manager.Reset()
 		}
 
-		// Explicitly hide the virtual pointer before clearing the overlay.
-		// NeruClearOverlay also resets cursorIndicatorVisible, but hiding it
-		// here keeps the pointer cleanup from depending on how the overlay
-		// clear is implemented.
+		// Hide the virtual pointer explicitly, so cleanup doesn't depend on
+		// the overlay clear resetting it.
 		h.updateGridPointer(domain.ModeRecursiveGrid, ports.GridPointer{})
 	}
 
-	// Stop the indicator poller before common cleanup takes the frame off the
-	// screen, because a tick landing after the clear would put an indicator
-	// back on it.
+	// Stop polling before the frame is cleared, or a late tick puts an
+	// indicator back.
 	h.stopIndicatorPolling()
 }
 
-// applyRecursiveGridFlags writes the flags an activation carries into the context.
-// A refresh writes only what it was given. A fresh activation writes every
-// field so nothing leaks over from the previous run.
+// applyRecursiveGridFlags writes the activation's flags into ctx. A refresh
+// writes only what it was given. A fresh activation writes every field.
 func applyRecursiveGridFlags(
 	ctx *componentrecursivegrid.Context,
 	activation modecmd.Activation,

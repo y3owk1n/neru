@@ -13,12 +13,11 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/systray/icon"
 )
 
-// Linux tray API: the menu tree and item state, wired to the D-Bus SNI +
-// dbusmenu server in dbus.go. The shared component
-// (internal/app/components/systray) builds the menu.
+// Linux tray API: menu tree and item state, served by the SNI and dbusmenu
+// server in dbus.go.
 //
 // linuxTrayIconPNG is the tray tile until the first SetIcon, and the fallback
-// for empty-byte calls.
+// for empty bytes.
 var linuxTrayIconPNG = icon.Brand
 
 var (
@@ -27,9 +26,8 @@ var (
 	nextID        = 1
 	rootChildren  []int
 
-	// busConn is the session-bus connection used while the tray is running. It
-	// is nil before Run or after Quit, so API methods must guard emits on
-	// running.Load().
+	// busConn is the session bus connection while the tray runs. Nil before
+	// Run or after Quit, so guard emits on running.Load().
 	busConn *dbus.Conn
 
 	running atomic.Bool
@@ -42,16 +40,14 @@ var (
 	}
 	menuInst = &menuServer{}
 
-	// trayPath must be the canonical /StatusNotifierItem. The KDE watcher and
-	// plasmashell use that fixed path, so a custom one silently yields an
-	// invisible tray item.
+	// trayPath must be /StatusNotifierItem. The KDE watcher and plasmashell
+	// expect it, and any other path leaves the item invisible.
 	trayPath = dbus.ObjectPath("/StatusNotifierItem")
 	menuPath = dbus.ObjectPath("/org/y3owk1n/neru/menu")
 
-	// quitMu guards quitCh and quitRequested. The daemon host starts app.Run
-	// before the systray loop, so a fast startup failure can call Quit before
-	// quitCh exists. quitRequested makes newQuitChannel return a closed channel
-	// so the loop exits instead of blocking forever.
+	// quitMu protects quitCh and quitRequested. Quit can run before quitCh
+	// exists on a fast startup failure, so quitRequested makes newQuitChannel
+	// return a closed channel.
 	quitMu        sync.Mutex
 	quitCh        chan struct{}
 	quitRequested bool
@@ -90,10 +86,8 @@ func (m *MenuItem) SetTitle(title string) {
 	bumpMenu()
 }
 
-// SetTooltip is empty by protocol, because com.canonical.dbusmenu defines no
-// per-item tooltip property (Linux). Nothing in Neru calls it.
-// docs/contributing/platform-internals.md owns this as footnote 7 of the
-// implementation matrix.
+// SetTooltip does nothing since dbusmenu has no per-item tooltip (Linux).
+// See footnote 7 in docs/contributing/platform-internals.md.
 func (m *MenuItem) SetTooltip(tooltip string) {}
 
 // SetIcon sets the menu item icon (Linux).
@@ -192,8 +186,8 @@ func (m *MenuItem) AddSeparator() {
 	bumpMenu()
 }
 
-// props returns the com.canonical.dbusmenu property dict for this item. A nil
-// filter returns all properties the host needs to render the row.
+// props returns the dbusmenu property dict for this item. A nil filter
+// returns all of them.
 func (m *MenuItem) props(filter []string) map[string]dbus.Variant {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -274,9 +268,8 @@ func Run(onReadyFunc, onExitFunc func()) {
 		onReadyFunc()
 	}
 
-	// Register with the watcher only after onReady populated IconPixmap and the
-	// menu. If we register earlier, plasmashell fetches an empty icon and never
-	// shows the item even after a later NewIcon signal.
+	// Register only after onReady sets the icon and menu. Earlier, plasmashell
+	// caches an empty icon and never shows the item, even after NewIcon.
 	err = registerStatusNotifier(conn)
 	if err != nil {
 		_ = conn.Close()
@@ -286,8 +279,7 @@ func Run(onReadyFunc, onExitFunc func()) {
 		return
 	}
 
-	// The host lazily fetches the menu on click, but emit a LayoutUpdated so a
-	// host that cached an empty tree refreshes after onReady populated it.
+	// Emit LayoutUpdated so a host that cached an empty tree refetches.
 	bumpMenu()
 
 	emitSNI("NewIcon")
@@ -311,8 +303,8 @@ func RunHeadless(onReadyFunc, onExitFunc func()) {
 	runHeadlessLoop(onReadyFunc, onExitFunc)
 }
 
-// Quit quits the application (Linux). It is safe before Run/RunHeadless
-// creates the quit channel, and the loop then exits as soon as it starts.
+// Quit quits the application (Linux). Safe before Run or RunHeadless, the
+// loop then exits as soon as it starts.
 func Quit() {
 	quitMu.Lock()
 	defer quitMu.Unlock()
@@ -328,8 +320,8 @@ func Quit() {
 	}
 }
 
-// newQuitChannel creates the quit channel for a starting loop. If Quit already
-// ran, the channel is returned pre-closed so the loop does not block.
+// newQuitChannel creates the quit channel for a starting loop, already closed
+// if Quit ran.
 func newQuitChannel() chan struct{} {
 	quitMu.Lock()
 	defer quitMu.Unlock()
@@ -352,10 +344,8 @@ func SetTitle(title string) {
 	emitSNI("NewTitle")
 }
 
-// SetIcon sets the tray icon from the passed PNG bytes. The shared component
-// selects a host-appropriate asset, the colored brand tile on Linux, because a
-// macOS template glyph would be invisible as an SNI IconPixmap. Empty bytes
-// fall back to the embedded brand tile.
+// SetIcon sets the tray icon from PNG bytes. Empty bytes fall back to the
+// embedded brand tile.
 func SetIcon(iconBytes []byte) {
 	if len(iconBytes) == 0 {
 		iconBytes = linuxTrayIconPNG
@@ -364,8 +354,8 @@ func SetIcon(iconBytes []byte) {
 	setTrayIcon(iconBytes)
 }
 
-// SetTemplateIcon sets the tray icon from the passed PNG bytes. SNI has no
-// template rendering, so the template flag is ignored.
+// SetTemplateIcon sets the tray icon from PNG bytes. SNI has no template
+// images, so the flag is ignored.
 func SetTemplateIcon(iconBytes []byte, template bool) {
 	SetIcon(iconBytes)
 }
@@ -403,8 +393,7 @@ func AddSeparator() {
 	bumpMenu()
 }
 
-// setTrayIcon converts the PNG bytes to an SNI pixmap, stores it on the SNI
-// server, and notifies the host.
+// setTrayIcon stores the PNG as an SNI pixmap and notifies the host.
 func setTrayIcon(icon []byte) {
 	pix := pngToPixmaps(icon)
 
@@ -468,7 +457,7 @@ func runHeadlessLoop(onReadyFunc, onExitFunc func()) {
 }
 
 // bumpMenu increments the menu revision and emits LayoutUpdated so the host
-// re-fetches the tree. Before the tray runs, the state is still recorded.
+// refetches. The revision is recorded even before the tray runs.
 func bumpMenu() {
 	menuInst.mu.Lock()
 	menuInst.revision++
@@ -482,8 +471,8 @@ func bumpMenu() {
 	_ = busConn.Emit(menuPath, "com.canonical.dbusmenu.LayoutUpdated", rev, int32(-1))
 }
 
-// emitSNI emits a StatusNotifierItem signal on the tray object path. No-op when
-// the tray is not running.
+// emitSNI emits a StatusNotifierItem signal on the tray path. Does nothing
+// when the tray isn't running.
 func emitSNI(signal string) {
 	if !running.Load() || busConn == nil {
 		return
@@ -531,8 +520,8 @@ func exportTray(conn *dbus.Conn) error {
 	return nil
 }
 
-// registerStatusNotifier tells StatusNotifierWatcher about this item so
-// plasmashell (or another host) begins displaying it.
+// registerStatusNotifier registers this item with StatusNotifierWatcher so
+// hosts display it.
 func registerStatusNotifier(conn *dbus.Conn) error {
 	name := fmt.Sprintf("org.kde.StatusNotifierItem-%d-1", os.Getpid())
 
@@ -550,8 +539,8 @@ func registerStatusNotifier(conn *dbus.Conn) error {
 	return nil
 }
 
-// menuPropsServer implements org.freedesktop.DBus.Properties for the menu object
-// (com.canonical.dbusmenu has Version/Status/TextDirection properties).
+// menuPropsServer implements org.freedesktop.DBus.Properties for the menu
+// object (Version, Status, TextDirection).
 type menuPropsServer struct{}
 
 func (menuPropsServer) Get(iface, prop string) (dbus.Variant, *dbus.Error) {

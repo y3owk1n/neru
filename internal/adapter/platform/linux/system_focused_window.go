@@ -12,26 +12,22 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Wayland focused-window bounds. A Wayland client cannot query another client's
-// geometry, so the compositor answers. Hyprland, Sway and niri through their
-// CLIs ([github.com/y3owk1n/neru/internal/adapter/platform/compositorcli]),
-// KWin through the geometry script
-// [github.com/y3owk1n/neru/internal/adapter/platform/kwin] installs, the same
-// bridge the AT-SPI window-origin path reads. A compositor with no source, or
-// a CLI that failed, refuses rather than reporting no window, so callers can
-// tell "nobody to ask" from "nothing is focused". Each query has a short
-// timeout so a wedged compositor cannot stall hint activation.
+// Wayland focused window bounds, from the compositor. Hyprland, Sway and niri
+// answer through their CLIs
+// ([github.com/y3owk1n/neru/internal/adapter/platform/compositorcli]), KWin
+// through the script [github.com/y3owk1n/neru/internal/adapter/platform/kwin]
+// installs. No source or a failed CLI is an error, so callers can tell it
+// from an unfocused desktop. Queries have short timeouts.
 
 // coordPair is the length of an [x,y] / [w,h] JSON array.
 const coordPair = 2
 
-// focusedWindowSource names where a session's focused-window geometry comes
-// from, so routing is testable without a compositor running.
+// focusedWindowSource names where a session's focused window geometry comes
+// from.
 type focusedWindowSource int
 
 const (
-	// focusedWindowSourceNone is a Wayland session with nothing to ask. It is
-	// an answer, not a default.
+	// focusedWindowSourceNone is a Wayland session with nothing to ask.
 	focusedWindowSourceNone focusedWindowSource = iota
 	focusedWindowSourceKWin
 	focusedWindowSourceNiri
@@ -42,21 +38,18 @@ const (
 )
 
 // waylandFocusedWindowSource picks the geometry source for a Wayland session.
-// The backend decides first and the environment only refines it, because a
-// socket such as an inherited SWAYSOCK says which CLI is reachable, not which
-// compositor this session runs.
+// The backend wins over the socket variables, which may be inherited.
 func waylandFocusedWindowSource(backend string) focusedWindowSource {
 	if backend == backendWaylandKDE {
 		return focusedWindowSourceKWin
 	}
 
-	// cosmic-comp answers over its own toplevel protocol.
+	// cosmic-comp has a toplevel protocol.
 	if backend == backendWaylandCOSMIC {
 		return focusedWindowSourceCosmic
 	}
 
-	// Mutter exposes no window geometry, so the Neru GNOME Shell extension
-	// answers.
+	// Mutter exposes no geometry. The Neru GNOME Shell extension does.
 	if backend == backendWaylandGNOME {
 		return focusedWindowSourceGNOME
 	}
@@ -73,12 +66,10 @@ func waylandFocusedWindowSource(backend string) focusedWindowSource {
 	}
 }
 
-// waylandFocusedWindowBounds returns the focused window's global bounds from
-// the source its session exposes. CodeNotSupported means no source, which
-// callers must not read as an unfocused desktop. Any other error means the
-// source did not answer. found=false with a nil error means no window has an
-// on-screen position right now, such as an unfocused desktop or a tiled niri
-// window.
+// waylandFocusedWindowBounds returns the focused window's global bounds.
+// CodeNotSupported means no source. Other errors mean the source failed.
+// found=false with a nil error means no window has a position, such as an
+// unfocused desktop or a tiled niri window.
 func waylandFocusedWindowBounds(backend string) (image.Rectangle, bool, error) {
 	switch waylandFocusedWindowSource(backend) {
 	case focusedWindowSourceKWin:
@@ -103,15 +94,10 @@ func waylandFocusedWindowBounds(backend string) (image.Rectangle, bool, error) {
 	)
 }
 
-// warmFocusedWindowSource starts a session's geometry source once, when the
-// adapter is built. The KWin script must be installed before it can answer,
-// and until then the cache reports no window, which looks like an unfocused
-// desktop. Starting at construction overlaps the install with daemon startup
-// instead of the user's first keystroke, and the installer retries on its own.
-//
-// Nothing is exported, owned or written on a session not running KWin. The
-// install probes the bus first (#1430). It only subscribes ahead of the probe,
-// so it hears a compositor that starts after the daemon.
+// warmFocusedWindowSource starts the geometry source at construction, so the
+// KWin script install overlaps daemon startup. Until installed the cache
+// reports no window. The install probes the bus first and touches nothing on
+// non-KWin sessions (#1430).
 func warmFocusedWindowSource(backend string) {
 	if backend == backendWaylandGNOME {
 		gnomeshell.Shared(nil).EnsureStarted()
@@ -126,18 +112,10 @@ func warmFocusedWindowSource(backend string) {
 	kwin.Shared(nil).EnsureStarted()
 }
 
-// kwinFocusedWindowBounds reads the geometry KWin last pushed to the shared
-// cache, installing the script if it is not yet installed, including after a
-// failed attempt.
-//
-// The install is asynchronous, so an early call reports no window rather than
-// waiting. This runs under the mode handler's lock, where blocking on D-Bus
-// would stop the keyboard. A call during an attempt gets the last completed
-// answer for the same reason.
-//
-// A failed install is CodeNotSupported, the same answer as a compositor with
-// no source, rather than a failure that would send the user to check a
-// permission.
+// kwinFocusedWindowBounds reads the geometry KWin last pushed, installing the
+// script if needed. The install is async, so an early call reports no window.
+// It runs under the mode handler's lock, so it never blocks on D-Bus. A failed
+// install is CodeNotSupported.
 func kwinFocusedWindowBounds() (image.Rectangle, bool, error) {
 	geometry := kwin.Shared(nil)
 	geometry.EnsureStarted()
@@ -154,10 +132,9 @@ func kwinFocusedWindowBounds() (image.Rectangle, bool, error) {
 	return rect, found, nil
 }
 
-// hyprlandFocusedWindowBounds reads `hyprctl -j activewindow`, whose "at" and
-// "size" are absolute screen pixels. The `-j` matters, because JSON reports no
-// active window as `{}` while plain text says "Invalid", which would read as a
-// failed query on an idle session.
+// hyprlandFocusedWindowBounds reads `hyprctl -j activewindow` ("at" and "size"
+// in absolute pixels). With `-j` no active window is `{}`. Plain text says
+// "Invalid", which would look like a failure.
 func hyprlandFocusedWindowBounds() (image.Rectangle, bool, error) {
 	var win struct {
 		At   []int `json:"at"`
@@ -211,8 +188,8 @@ func swayFindFocused(node *swayGeomNode) *swayGeomNode {
 	return nil
 }
 
-// swayFocusedWindowBounds reads `swaymsg -t get_tree` and returns the focused
-// node's absolute geometry (rect), which is already in global coordinates.
+// swayFocusedWindowBounds returns the focused node's rect from
+// `swaymsg -t get_tree`, already in global coordinates.
 func swayFocusedWindowBounds() (image.Rectangle, bool, error) {
 	var tree swayGeomNode
 
@@ -234,13 +211,10 @@ func swayFocusedWindowBounds() (image.Rectangle, bool, error) {
 	), true, nil
 }
 
-// niriFocusedWindowBounds combines `niri msg -j focused-window` with `niri msg
-// -j focused-output`. The first gives the window size, its tile position and
-// its offset inside the tile (the border). The second gives the output's
-// logical origin. niri populates tile_pos_in_workspace_view for floating
-// windows, and for tiled windows from niri#4711 on, the first release after
-// 26.04. On an older niri a tiled window reports not-found with no error
-// (niri#2381), which must not be reported as a failure.
+// niriFocusedWindowBounds combines `niri msg -j focused-window` (size, tile
+// position, border offset) with `niri msg -j focused-output` (logical origin).
+// Tiled windows get tile_pos_in_workspace_view from niri#4711 (after 26.04).
+// Older niri reports not found with no error for them (niri#2381).
 func niriFocusedWindowBounds() (image.Rectangle, bool, error) {
 	var win struct {
 		Layout struct {
@@ -273,8 +247,7 @@ func niriFocusedWindowBounds() (image.Rectangle, bool, error) {
 		return image.Rectangle{}, false, outErr
 	}
 
-	// The tile includes niri's border and window_size does not, so the
-	// content starts window_offset_in_tile inside the tile.
+	// The tile includes the border. window_size doesn't.
 	offsetX, offsetY := 0.0, 0.0
 	if offset := win.Layout.WindowOffsetInTile; len(offset) >= coordPair {
 		offsetX, offsetY = offset[0], offset[1]
@@ -291,9 +264,8 @@ func niriFocusedWindowBounds() (image.Rectangle, bool, error) {
 	), true, nil
 }
 
-// gnomeFocusedWindowBounds reads the extension's cache, the same rectangle the
-// AT-SPI origin source offsets by. EnsureStarted runs on every call because
-// the shell can reload the extension.
+// gnomeFocusedWindowBounds reads the extension's cache. EnsureStarted runs
+// every call since the shell can reload the extension.
 func gnomeFocusedWindowBounds() (image.Rectangle, bool, error) {
 	bridge := gnomeshell.Shared(nil)
 	bridge.EnsureStarted()

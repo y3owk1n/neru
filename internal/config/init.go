@@ -10,8 +10,8 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// linuxHotkeysBlock matches the default [hotkeys] section in default-config.toml.
-// It is replaced with a commented-out version on Linux to avoid terminal collisions.
+// linuxHotkeysBlock matches the default [hotkeys] section in
+// default-config.toml. Linux gets it commented out to spare terminal shortcuts.
 const linuxHotkeysBlock = `[hotkeys]
 "Primary+Shift+Space" = "hints"
 "Primary+Shift+G" = "grid"
@@ -29,10 +29,9 @@ const linuxHotkeysBlockComment = `# Global hotkeys are disabled by default on Li
 # "Primary+Shift+B" = "bisect"
 # "Primary+Shift+S" = "scroll"`
 
-// WriteDefaultConfig writes the default configuration to the specified path.
-// If force is false and the file already exists, it returns an error. A
-// non-empty schemaURL becomes a #:schema first line, which is how Taplo and
-// Even Better TOML find the schema that completes and checks the file.
+// WriteDefaultConfig writes the default config to cfgPath. It fails if the
+// file exists and force is false. A non-empty schemaURL becomes a #:schema
+// first line for Taplo and Even Better TOML.
 func WriteDefaultConfig(cfgPath string, force bool, schemaURL string) error {
 	_, statErr := os.Stat(cfgPath)
 	if statErr == nil && !force {
@@ -69,8 +68,8 @@ func WriteDefaultConfig(cfgPath string, force bool, schemaURL string) error {
 	return nil
 }
 
-// platformDefaultConfig returns the embedded default config with platform-specific
-// adjustments applied (the Linux hotkeys are left commented out).
+// platformDefaultConfig returns the embedded default config, with the hotkeys
+// commented out on Linux.
 func platformDefaultConfig() []byte {
 	content := string(configs.DefaultConfig)
 

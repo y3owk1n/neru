@@ -8,28 +8,18 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/event"
 )
 
-// DefaultCursorSlot is the slot a save or restore uses when none is named.
-//
-// It is an ordinary name rather than a reserved empty string, so the slots are
-// one flat namespace. The default has no privileges the others lack, and
-// `--slot default` and no flag at all are the same request. That also keeps the
-// status payload free of an empty JSON key.
+// DefaultCursorSlot is the slot used when none is named. It's an ordinary
+// name, so `--slot default` equals no flag and status JSON has no empty key.
 const DefaultCursorSlot = "default"
 
-// CursorSlots stores cursor positions under names.
-//
-// One unnamed slot was enough while only a hotkey binding could save a
-// position, because a binding runs to completion before the next one starts.
-// It stopped being enough once a sequence could invoke another one. An inner
-// macro that saves the cursor would overwrite the outer sequence's save, and
-// the outer restore would then move the cursor somewhere it never asked for.
-// Neither side had any way to notice the collision.
+// CursorSlots stores cursor positions under names, so a nested macro's save
+// doesn't clobber the outer sequence's.
 type CursorSlots struct {
 	mu    sync.RWMutex
 	slots map[string]image.Point
 
-	// events announces each save and restore. Each is published under mu, so
-	// racing ones reach subscribers in the order they applied.
+	// events gets each save and restore, published under mu so subscribers see
+	// them in apply order.
 	events *event.Bus
 }
 
@@ -60,11 +50,8 @@ func (c *CursorSlots) Save(name string, pos image.Point) {
 	c.events.Publish(event.Event{Name: event.CursorSave, Slot: name, Point: pos})
 }
 
-// Take removes the named slot and reports what it held.
-//
-// Reading and clearing are one operation because a restore consumes the slot.
-// Were they separate, two restores racing on the same slot could both see it
-// occupied and both move the cursor.
+// Take removes the named slot and reports what it held. Atomic, so two racing
+// restores can't both consume it.
 func (c *CursorSlots) Take(name string) (image.Point, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -80,9 +67,8 @@ func (c *CursorSlots) Take(name string) (image.Point, bool) {
 	return pos, true
 }
 
-// Snapshot returns a copy of the occupied slots, for reporting. The result is
-// never nil, so a caller reporting it always has an object to encode rather
-// than sometimes a null.
+// Snapshot returns a copy of the occupied slots. Never nil, so it always
+// encodes as a JSON object.
 func (c *CursorSlots) Snapshot() map[string]image.Point {
 	c.mu.RLock()
 	defer c.mu.RUnlock()

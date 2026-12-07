@@ -1,8 +1,8 @@
 name: nix-hashes
-# Keeps the Nix package's hashes current, so nobody needs Nix on their own
-# machine: latestVersion and the release zip hashes after a release, vendorHash
-# after a go.mod or go.sum change. It runs after release-please, which runs on
-# every push to main and finishes only once a release's zips are uploaded.
+# Keeps the Nix package's hashes current so contributors don't need Nix:
+# latestVersion and the zip hashes after a release, vendorHash after a go.mod or
+# go.sum change. Runs after release-please, which finishes once a release's zips
+# are uploaded.
 on:
     workflow_run:
         workflows: ["release-please"]
@@ -10,8 +10,8 @@ on:
     workflow_dispatch:
 permissions:
     contents: read
-# Every run force-pushes the same branch, so runs go one at a time. A queued
-# run still checks out main as it is when it starts.
+# Each run force-pushes the same branch, so runs go one at a time. A queued run
+# checks out main as it is when it starts.
 concurrency:
     group: nix-hashes
 jobs:
@@ -19,8 +19,8 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
         runs-on: ubuntu-latest
         steps:
-            # The PAT, not GITHUB_TOKEN, because a pull request opened with
-            # GITHUB_TOKEN does not start CI.
+            # The PAT, not GITHUB_TOKEN, because PRs opened with GITHUB_TOKEN don't start
+            # CI.
             - uses: actions/checkout@v7
               with:
                   ref: main

@@ -25,7 +25,7 @@ func TestConfigValidateRecursiveGrid_Valid(t *testing.T) {
 	}
 }
 
-func TestConfigValidateRecursiveGrid_SingleDimensionLayoutsValid(t *testing.T) {
+func TestConfigValidateRecursiveGrid_SingleAxis(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.RecursiveGrid.Enabled = true
 	cfg.RecursiveGrid.GridCols = 1
@@ -46,7 +46,7 @@ func TestConfigValidateRecursiveGrid_SingleDimensionLayoutsValid(t *testing.T) {
 	}
 }
 
-func TestConfigValidateRecursiveGrid_1x1_Invalid(t *testing.T) {
+func TestConfigValidateRecursiveGrid_1x1(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.RecursiveGrid.Enabled = true
 	cfg.RecursiveGrid.GridCols = 1
@@ -59,7 +59,7 @@ func TestConfigValidateRecursiveGrid_1x1_Invalid(t *testing.T) {
 	}
 }
 
-func TestConfigValidateRecursiveGrid_InvalidKeyLength(t *testing.T) {
+func TestConfigValidateRecursiveGrid_KeyLength(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.RecursiveGrid.Enabled = true
 	cfg.RecursiveGrid.GridCols = 2
@@ -72,7 +72,7 @@ func TestConfigValidateRecursiveGrid_InvalidKeyLength(t *testing.T) {
 	}
 }
 
-func TestConfigValidateRecursiveGrid_SmallMinSizeAllowed(t *testing.T) {
+func TestConfigValidateRecursiveGrid_SmallMinSize(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.RecursiveGrid.Enabled = true
 	cfg.RecursiveGrid.MinSizeWidth = 5
@@ -84,7 +84,7 @@ func TestConfigValidateRecursiveGrid_SmallMinSizeAllowed(t *testing.T) {
 	}
 }
 
-func TestDefaultConfigRecursiveGridAnimationEnabled(t *testing.T) {
+func TestDefaultRecursiveGridAnimation(t *testing.T) {
 	cfg := config.DefaultConfig()
 
 	if !cfg.RecursiveGrid.Animation.Enabled {
@@ -100,7 +100,7 @@ func TestDefaultConfigRecursiveGridAnimationEnabled(t *testing.T) {
 	}
 }
 
-func TestConfigValidateRecursiveGrid_InvalidAnimationDuration(t *testing.T) {
+func TestConfigValidateRecursiveGrid_AnimDuration(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.RecursiveGrid.Enabled = true
 	cfg.RecursiveGrid.Animation.DurationMS = -1
@@ -111,7 +111,7 @@ func TestConfigValidateRecursiveGrid_InvalidAnimationDuration(t *testing.T) {
 	}
 }
 
-func TestConfig_ValidateRecursiveGrid_ErrorNamesTheUIKey(t *testing.T) {
+func TestConfig_ValidateRecursiveGridUIKey(t *testing.T) {
 	tests := []struct {
 		name   string
 		mutate func(cfg *config.Config)

@@ -26,8 +26,7 @@ func NewSystemPort() (ports.SystemPort, error) {
 	case BackendX11, BackendWaylandWlroots, BackendWaylandKDE, BackendWaylandCOSMIC:
 		return newLinuxSystemAdapter(backend), nil
 	case BackendWaylandGNOME:
-		// Mutter's overlay is drawn on Xwayland. Without it every mode would be
-		// invisible, so refuse here.
+		// The GNOME overlay draws on Xwayland. Without it every mode is invisible.
 		if !XwaylandAvailable() {
 			return nil, unsupportedLinuxBackendError(backend)
 		}
@@ -40,62 +39,51 @@ func NewSystemPort() (ports.SystemPort, error) {
 	}
 }
 
-// NewFontResolver returns a Linux-backed FontResolver backed by fontconfig
-// (CGO builds) or a no-CGO passthrough that still maps generic aliases.
+// NewFontResolver returns a fontconfig FontResolver (CGO builds) or a
+// passthrough that still maps generic aliases.
 func NewFontResolver() ports.FontResolver {
 	return linux.NewFontResolver()
 }
 
-// NewTextMeasurer returns a cairo-backed TextMeasurer (CGO builds) or one that
-// reports CodeNotSupported, which leaves callers on their estimate.
+// NewTextMeasurer returns a cairo TextMeasurer (CGO builds) or one that reports
+// CodeNotSupported so callers estimate.
 func NewTextMeasurer() ports.TextMeasurer {
 	return linux.NewTextMeasurer()
 }
 
 // ShowConfigOnboardingAlert tells a first-time user that Neru started on
-// built-in defaults, and how to get a config file, then answers with that
-// choice.
+// built-in defaults and how to create a config, then returns that choice.
 //
-// Unlike macOS's modal NSAlert, Linux answers instead of asking, deliberately.
-// A dialog needs a toolkit Neru does not link or a helper (zenity, kdialog) a
-// minimal session may lack, and blocking startup on an invisible dialog is
-// worse than starting. Neru runs on defaults, changes nothing on disk, and
-// says what happened and what to type.
+// Linux sends a notification and doesn't ask. A dialog needs a toolkit Neru
+// doesn't link or a helper (zenity, kdialog) a minimal session may lack.
 func ShowConfigOnboardingAlert(configPath string) int {
 	title := "Neru is running on built-in defaults"
 	message := "No configuration file at " + configPath +
 		". Run `neru config init` to create one."
 
-	// Bounded by the adapter's own notify deadline. These run before the daemon
-	// is up, so a wedged session bus costs a moment rather than the launch.
+	// Bounded by the adapter's notify deadline, so a wedged session bus can't
+	// hang startup.
 	err := linux.ShowAlert(context.Background(), title, message)
 	if err != nil {
-		// Onboarding has no other channel. Nothing upstream prints this, so a
-		// session with no notification daemon would otherwise learn nothing.
+		// Nothing upstream prints this, so fall back to stderr.
 		fmt.Fprintf(os.Stderr, "⚠️  %s.\n%s\n\n", title, message)
 	}
 
 	return ConfigOnboardingDefaults
 }
 
-// ShowConfigValidationErrorAlert puts a rejected configuration in front of the
-// user before Neru exits, then answers as the dismissed macOS dialog does.
-//
-// It is a notification for the reasons above, in the alert shape that stays on
-// screen until dismissed.
+// ShowConfigValidationErrorAlert shows a rejected config as a notification
+// that stays until dismissed, then returns what the dismissed macOS dialog does.
 func ShowConfigValidationErrorAlert(errorMessage, configPath string) int {
-	// The launcher already wrote this failure to stderr, so a missing
-	// notification daemon loses only the desktop copy.
+	// The launcher already wrote this to stderr.
 	_ = linux.ShowAlert(context.Background(), "Neru could not load "+configPath, errorMessage)
 
 	return ConfigValidationOK
 }
 
-// ShowStartupFailureAlert puts a startup failure in front of the user before
-// Neru exits, as a notification for the reasons above.
+// ShowStartupFailureAlert shows a startup failure as a notification.
 func ShowStartupFailureAlert(errorMessage string) {
-	// The launcher already wrote this failure to stderr, so a missing
-	// notification daemon loses only the desktop copy.
+	// The launcher already wrote this to stderr.
 	_ = linux.ShowAlert(context.Background(), "Neru could not start", errorMessage)
 }
 

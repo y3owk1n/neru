@@ -7,7 +7,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-func TestMeasureText_DefaultRefusesLoudly(t *testing.T) {
+func TestMeasureText_DefaultErrors(t *testing.T) {
 	ports.SetTextMeasurer(nil)
 	t.Cleanup(func() { ports.SetTextMeasurer(nil) })
 

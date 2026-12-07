@@ -7,9 +7,8 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// ColorPattern is the regular expression a color value matches: #RGB,
-// #RRGGBB or #AARRGGBB. SolidColorPattern is the same without the alpha form,
-// for the theme palette. The published config schema repeats both.
+// ColorPattern matches #RGB, #RRGGBB or #AARRGGBB. SolidColorPattern drops
+// the alpha form, for the theme palette. The config schema repeats both.
 const (
 	ColorPattern      = `^#([A-Fa-f0-9]{3}|[A-Fa-f0-9]{6}|[A-Fa-f0-9]{8})$`
 	SolidColorPattern = `^#([A-Fa-f0-9]{3}|[A-Fa-f0-9]{6})$`
@@ -20,20 +19,18 @@ var (
 	solidColorRegex = regexp.MustCompile(SolidColorPattern)
 )
 
-// Color is a color that can be specified as either a single value
-// (same for both light/dark themes) or as separate light and dark values.
+// Color is one value for both themes, or separate light and dark values.
 type Color struct {
 	Light string `json:"light" toml:"light"`
 	Dark  string `json:"dark"  toml:"dark"`
 }
 
-// errUnsupportedColorType is returned when an unsupported type is provided
-// during color unmarshaling.
+// errUnsupportedColorType is returned when a color is neither a string nor a
+// table.
 var errUnsupportedColorType = derrors.New(derrors.CodeInvalidConfig, "unsupported color type")
 
-// UnmarshalTOML implements custom unmarshaling for TOML.
-// It accepts both a plain string (same color for both themes)
-// and an inline table with "light" and "dark" keys.
+// UnmarshalTOML accepts a plain string for both themes, or an inline table
+// with "light" and "dark" keys.
 func (c *Color) UnmarshalTOML(data any) error {
 	switch val := data.(type) {
 	case string:
@@ -72,9 +69,8 @@ func (c *Color) UnmarshalTOML(data any) error {
 	return nil
 }
 
-// MarshalTOML implements custom marshaling for TOML.
-// If light and dark are the same, it outputs a simple string.
-// Otherwise, it outputs an inline table.
+// MarshalTOML writes a plain string when light and dark match, else an inline
+// table.
 func (c *Color) MarshalTOML() ([]byte, error) {
 	if c.Light == c.Dark {
 		return fmt.Appendf(nil, `"%s"`, c.Light), nil
@@ -93,8 +89,8 @@ func (c *Color) IsSameForBothThemes() bool {
 	return c.Light == c.Dark
 }
 
-// ForTheme returns the appropriate color based on the current theme.
-// If a color variant is not set, it falls back to the provided defaults.
+// ForTheme returns the color for the current theme, falling back to the
+// given defaults for an unset variant.
 func (c *Color) ForTheme(theme ThemeProvider, defaultLight, defaultDark string) string {
 	light := c.Light
 	dark := c.Dark
@@ -114,9 +110,8 @@ func (c *Color) ForTheme(theme ThemeProvider, defaultLight, defaultDark string) 
 	return light
 }
 
-// ForThemeWithOverride resolves a color with a three-tier fallback. The
-// per-mode override (the receiver) wins, then the shared UI default, then the
-// hardcoded default.
+// ForThemeWithOverride resolves the receiver (per-mode override), then
+// uiDefault, then the hardcoded defaults.
 func (c *Color) ForThemeWithOverride(
 	uiDefault Color,
 	theme ThemeProvider,
@@ -153,8 +148,8 @@ func (c *Color) Validate(fieldName string) error {
 	return nil
 }
 
-// ValidateSolidColor checks if the color value is a valid solid hex color.
-// Unlike Color.Validate, this rejects alpha-bearing #AARRGGBB inputs.
+// ValidateSolidColor checks color is #RGB or #RRGGBB. Unlike Color.Validate
+// it rejects #AARRGGBB.
 func ValidateSolidColor(color, fieldName string) error {
 	if color == "" {
 		return nil

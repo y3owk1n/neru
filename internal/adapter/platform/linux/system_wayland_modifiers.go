@@ -4,11 +4,9 @@ package linux
 
 import "sync"
 
-// wlrootsModifierDispatcher deduplicates overlapping synthetic modifier usage.
-// Sticky modifiers keep a virtual key held across navigation, while individual
-// clicks may temporarily request the same modifier for a single pointer action.
-// We only emit the physical key transition when the first holder appears or the
-// last holder releases it.
+// wlrootsModifierDispatcher ref counts synthetic modifiers. Sticky modifiers
+// and clicks may hold the same one. It emits a press for the first holder and
+// a release for the last.
 type wlrootsModifierDispatcher struct {
 	mu     sync.Mutex
 	counts map[string]int

@@ -13,7 +13,7 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
 )
 
-func TestEventTapEnqueueKey_NonBlockingWhenQueueBackedUp(t *testing.T) {
+func TestEventTapEnqueueKey_FullQueue(t *testing.T) {
 	blockCh := make(chan struct{})
 
 	var callbackStarted atomic.Int32
@@ -40,8 +40,8 @@ func TestEventTapEnqueueKey_NonBlockingWhenQueueBackedUp(t *testing.T) {
 		t.Fatal("callback did not start in time")
 	}
 
-	// Verify that enqueueing into the unbounded queue never blocks the caller,
-	// even when the consumer is blocked.
+	// Enqueueing into the unbounded queue never blocks, even with the consumer
+	// blocked.
 	eventTap.enqueueKey("second", darwin.KeyStamp{})
 
 	start := time.Now()
@@ -55,7 +55,7 @@ func TestEventTapEnqueueKey_NonBlockingWhenQueueBackedUp(t *testing.T) {
 	close(blockCh)
 }
 
-func TestEventTapEnqueuePassthrough_PreservesSnapshotOrder(t *testing.T) {
+func TestEventTapEnqueuePassthrough_Order(t *testing.T) {
 	var (
 		receivedMu sync.Mutex
 		received   []string
@@ -134,25 +134,15 @@ func TestEventTapEnqueuePassthrough_PreservesSnapshotOrder(t *testing.T) {
 	}
 }
 
-// TestEventTap_Destroy_WaitsForAnInFlightKeyDispatch pins the darwin half of
-// what makes eventtap.Adapter.Destroy's lock discipline load-bearing.
+// TestEventTap_DestroyInFlightKey is the darwin side of
+// eventtap.Adapter.Destroy's lock rule. stopDispatcher joins the dispatch
+// goroutine, so Destroy lasts as long as the key being delivered into the mode
+// handler under its lock. The adapter must not hold its lock across this call.
 //
-// This backend reaches the wait by a different route than the Linux tap.
-// stopDispatcher closes the queue and joins the dispatch goroutine, rather
-// than closing the dispatch channel. The consequence is the same. Destroy
-// runs for as long as the key that goroutine is delivering takes, and that key
-// is delivered into the mode handler under its own lock. So the adapter must
-// not hold its lock across this call.
-//
-// The Linux twin of this test also re-enters the tap from the in-flight
-// callback. This one does not, and the asymmetry is the backends', not the
-// test's. The Linux tap guards its whole state with one mutex the dispatch
-// goroutine takes, so a Destroy holding it across the wait would park the
-// dispatcher. Here nothing the dispatcher runs takes a tap lock at all.
-// handleKeyCallback reads the callback under callbackMu and releases it before
-// invoking, and Destroy takes callbackMu only after the join. So there is no
-// tap-level hold to pin, and the adapter's lock is the whole hazard.
-func TestEventTap_Destroy_WaitsForAnInFlightKeyDispatch(t *testing.T) {
+// Unlike the Linux twin, this doesn't re-enter the tap from the callback.
+// handleKeyCallback releases callbackMu before invoking, and Destroy takes it
+// only after the join, so the dispatcher takes no tap lock.
+func TestEventTap_DestroyInFlightKey(t *testing.T) {
 	callbackEntered := make(chan struct{})
 	releaseCallback := make(chan struct{})
 

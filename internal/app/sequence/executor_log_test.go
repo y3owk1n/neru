@@ -15,10 +15,7 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-// A failed step's reply quotes the step's arguments, such as an exec command
-// line, a fed key or a rejected config value. The CLI still reports the reply.
-// No log line may carry it, at any level.
-func TestExecutor_Run_LogsNoTextFromAFailedStepsReply(t *testing.T) {
+func TestExecutor_NoReplyTextLogged(t *testing.T) {
 	const secret = "SENTINEL_SECRET"
 
 	tests := []struct {

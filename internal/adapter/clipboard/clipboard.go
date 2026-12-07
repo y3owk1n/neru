@@ -11,8 +11,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// writeTimeout bounds one clipboard write, so a copier that hangs fails the
-// action instead of holding it open.
+// writeTimeout bounds one clipboard write, so a hung copier fails the action.
 const writeTimeout = 2 * time.Second
 
 // Adapter implements ports.ClipboardPort.
@@ -20,8 +19,7 @@ type Adapter struct {
 	logger *zap.Logger
 }
 
-// NewAdapter creates a clipboard adapter. A nil logger is replaced with a
-// no-op.
+// NewAdapter creates a clipboard adapter. logger may be nil.
 func NewAdapter(logger *zap.Logger) *Adapter {
 	if logger == nil {
 		logger = zap.NewNop()
@@ -46,5 +44,4 @@ func (a *Adapter) WriteText(ctx context.Context, text string) error {
 	return writeText(ctx, text)
 }
 
-// Ensure Adapter implements ports.ClipboardPort.
 var _ ports.ClipboardPort = (*Adapter)(nil)

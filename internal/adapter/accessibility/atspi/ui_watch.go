@@ -18,52 +18,35 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// Hints auto-refresh on Linux. While hints are open, a goroutine of its own
-// listens on a second connection to the AT-SPI bus for the structural events
-// of the application the last scan read, and reports each change once. The
-// connection is its own because godbus hands every signal to every channel on
-// a connection, so these events would also reach the window:activate listener.
-//
-// What counts as a change, from what the toolkits send:
-//
-//   - A child added or removed at an index (ChildrenChanged). Firefox reports
-//     a text rewrite with index -1, so those are ignored. Chromium reports it
-//     as a child removed and a child of role static added at the same index.
-//     A text child added (static or label) is no change, and cancels a removal
-//     at its index, in either order, within uiWatchBalance. A removed child
-//     cannot be read, so a removal waits that long for its text add.
-//   - An element shown or hidden (StateChanged showing), which is how GTK 3
-//     popovers and Qt widgets appear.
-//   - A window created, destroyed or activated, which covers menus and a
-//     switch to another window of the same app. Deactivation is left out,
-//     because Neru's own keyboard grab on X11 deactivates the watched window
-//     as hints open.
-//   - A document loaded or reloaded.
-//
-// Text, name, bounds and focus events are never subscribed to. GTK 3 sends
-// bounds changes for every text rewrite.
+// Hints auto-refresh on Linux. While hints are open, a goroutine watches the
+// last scanned app on a separate AT-SPI connection (godbus sends every signal
+// to every channel) and reports changes: children added or removed (index -1
+// ignored for Firefox), shown or hidden, window create, destroy or activate,
+// and document load. A text child added at a removal's index within
+// uiWatchBalance cancels it (Chromium text rewrites). Deactivation is skipped
+// since our X11 grab causes it. Bounds are skipped since GTK 3 sends them on
+// every text rewrite.
 const (
-	// uiWatchBalance is how long a removal waits for the text add that would
-	// make it a text rewrite. Chromium sends the two about 2 ms apart.
+	// uiWatchBalance is how long a removal waits for a matching text add.
+	// Chromium sends them about 2 ms apart.
 	uiWatchBalance = 50 * time.Millisecond
 
-	// uiWatchQuiet is how long the watcher ignores events after a report. It
-	// matches the debounce the scan waits for, which already covers them.
+	// uiWatchQuiet is how long events are ignored after a report. It matches
+	// the scan's debounce.
 	uiWatchQuiet = 150 * time.Millisecond
 
-	// uiWatchQueue bounds the signals waiting for the watcher goroutine. A full
-	// queue counts as a change rather than blocking the connection.
+	// uiWatchQueue bounds queued signals. A full queue counts as a change, so
+	// the connection never blocks.
 	uiWatchQueue = 256
 
-	// atspiRoleStatic and atspiRoleLabel are ATSPI_ROLE_STATIC, the role
-	// Chromium gives a run of text, and ATSPI_ROLE_LABEL, GTK 4's. GTK 4 adds a
-	// label as the X11 keyboard grab deactivates its window. The numeric role is
-	// read because WebKit answers GetRoleName with an empty string.
+	// atspiRoleStatic (Chromium text) and atspiRoleLabel (GTK 4 text). GTK 4
+	// adds a label when the X11 grab deactivates its window. Numeric roles
+	// because WebKit returns an empty GetRoleName.
 	atspiRoleStatic = 116
 	atspiRoleLabel  = 29
 
-	// atspiEventAnyData is the index of an event's any_data variant, where
-	// ChildrenChanged carries the child.
+	// atspiEventAnyData is the index of any_data, which holds the
+	// ChildrenChanged child.
 	atspiEventAnyData = 3
 
 	atspiRegistryDeregisterEvent = "org.a11y.atspi.Registry.DeregisterEvent"
@@ -73,9 +56,8 @@ const (
 	dbusGetNameOwner             = "org.freedesktop.DBus.GetNameOwner"
 )
 
-// uiWatchEvents are the event classes registered with the registry, so that
-// toolkits gating emission on a listener (Qt, and window and document events
-// in the ATK bridge) send them.
+// uiWatchEvents are registered with the registry, since Qt and the ATK bridge
+// emit some events only to registered listeners.
 var uiWatchEvents = []string{
 	"object:children-changed",
 	"object:state-changed:showing",
@@ -88,12 +70,10 @@ var uiWatchEvents = []string{
 
 var _ ports.UIChangeSource = (*Client)(nil)
 
-// WatchUI starts or moves the watch to the application the last hints scan
-// read, and sends each change it sees to onChange. It runs under the mode
-// handler's lock, so it reads only what the scan recorded and hands the rest
-// to the watcher goroutine. It refuses with CodeNotSupported when that scan
-// could not reach the AT-SPI bus. With no application to watch, as when no
-// window was focused, the current watch stays, as the port specifies.
+// WatchUI points the watch at the last scanned app and sends changes to
+// onChange. It runs under the mode handler's lock, so it only reads what the
+// scan recorded. Returns CodeNotSupported if the scan couldn't reach the bus.
+// With no app to watch the current watch stays, per the port.
 func (c *Client) WatchUI(onChange func()) error {
 	c.watchMu.Lock()
 	reachable := c.watchBus
@@ -116,14 +96,14 @@ func (c *Client) WatchUI(onChange func()) error {
 	return nil
 }
 
-// StopWatchingUI stops the watch. The watcher goroutine and its connection
-// stay for the next one.
+// StopWatchingUI stops the watch. The goroutine and connection stay for the
+// next one.
 func (c *Client) StopWatchingUI() {
 	c.uiWatch.post(uiWatchTarget{})
 }
 
-// noteWatchFrame records the frame a selection returned, and whether it
-// reached the bus. A new frame forgets the bus names the last scan found.
+// noteWatchFrame records the selected frame and whether the bus replied. A
+// new frame clears the last scan's bus names.
 func (c *Client) noteWatchFrame(reachable bool, frame accRef) {
 	c.watchMu.Lock()
 	defer c.watchMu.Unlock()
@@ -136,8 +116,8 @@ func (c *Client) noteWatchFrame(reachable bool, frame accRef) {
 	}
 }
 
-// noteWatchNodes records the bus names a scan of frame found elements on
-// besides the frame's own, as a browser page in a process of its own.
+// noteWatchNodes records other bus names a scan of frame found elements on,
+// such as a browser page in a separate process.
 func (c *Client) noteWatchNodes(frame accRef, nodes []ax.Node) {
 	var names []string
 
@@ -156,7 +136,7 @@ func (c *Client) noteWatchNodes(frame accRef, nodes []ax.Node) {
 	}
 }
 
-// watchSenders is the frame's bus name and the others its scan found.
+// watchSenders returns the frame's bus name and the others its scan found.
 func watchSenders(frame accRef, nodes []string) []string {
 	if frame.Name == "" {
 		return nil
@@ -165,17 +145,15 @@ func watchSenders(frame accRef, nodes []string) []string {
 	return append([]string{frame.Name}, nodes...)
 }
 
-// uiWatchTarget is what the watcher should listen to: the bus names of the
-// watched application, and the callback a change goes to. No senders means
-// stop listening.
+// uiWatchTarget is the bus names to watch and the change callback. No senders
+// means stop.
 type uiWatchTarget struct {
 	senders []string
 	notify  func()
 }
 
-// uiWatcher owns the goroutine and connection behind the watch. post runs
-// under the mode handler's lock, so it only hands the target over. Its mutex
-// is a leaf.
+// uiWatcher runs the watch goroutine and connection. post runs under the mode
+// handler's lock, so it only hands over the target. Its mutex is a leaf.
 type uiWatcher struct {
 	logger *zap.Logger
 	dial   func(handler dbus.SignalHandler) (*dbus.Conn, error)
@@ -195,8 +173,8 @@ func newUIWatcher(
 	return &uiWatcher{logger: logger, dial: dial}
 }
 
-// post hands the watcher a new target, replacing one it has not taken yet.
-// The first target with senders starts the goroutine.
+// post hands over a new target, replacing one not yet taken. The first target
+// with senders starts the goroutine.
 func (w *uiWatcher) post(target uiWatchTarget) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -228,8 +206,8 @@ func (w *uiWatcher) post(target uiWatchTarget) {
 	w.targets <- target
 }
 
-// close stops the goroutine and waits for it to disconnect. It runs at
-// shutdown, outside the mode handler's lock.
+// close stops the goroutine and waits for it to disconnect. Runs at shutdown,
+// outside the mode handler's lock.
 func (w *uiWatcher) close() {
 	w.mu.Lock()
 
@@ -254,9 +232,8 @@ func (w *uiWatcher) close() {
 	}
 }
 
-// signalQueue is the connection's signal handler. godbus calls it on the
-// connection's read loop, so it never blocks. A signal that does not fit sets
-// overflow instead.
+// signalQueue is the connection's signal handler. It runs on godbus's read
+// loop, so it never blocks. A signal that doesn't fit sets overflow.
 type signalQueue struct {
 	signals  chan *dbus.Signal
 	overflow atomic.Bool
@@ -270,18 +247,17 @@ func (q *signalQueue) DeliverSignal(_, _ string, signal *dbus.Signal) {
 	}
 }
 
-// uiWatchLoop is the state the watcher goroutine owns.
+// uiWatchLoop is the watcher goroutine's state. Only that goroutine uses it.
 type uiWatchLoop struct {
 	logger *zap.Logger
 	dial   func(handler dbus.SignalHandler) (*dbus.Conn, error)
 
 	conn   *dbus.Conn
 	queue  *signalQueue
-	scoped bool // the registry takes app-scoped registrations (at-spi2-core 2.46+)
-	global bool // the events are registered for every application
+	scoped bool // registry takes per-app registrations (at-spi2-core 2.46+)
+	global bool // events are registered for every app
 
-	// watched maps each requested bus name to its unique name, which signals
-	// carry as their sender.
+	// watched maps each bus name to its unique name, the signal sender.
 	watched map[string]string
 	notify  func()
 
@@ -305,8 +281,8 @@ func (l *uiWatchLoop) run(targets <-chan uiWatchTarget, stop, done chan struct{}
 
 		select {
 		case <-stop:
-			// Closing is enough. The bus drops the connection's match rules and
-			// the registry its registrations, so shutdown waits on no call.
+			// Closing drops the match rules and registrations, so no call is
+			// needed.
 			if l.conn != nil {
 				_ = l.conn.Close()
 			}
@@ -325,7 +301,7 @@ func (l *uiWatchLoop) run(targets <-chan uiWatchTarget, stop, done chan struct{}
 			}
 		}
 
-		// Wake for the next removal that may go unbalanced.
+		// Wake when the next removal falls due.
 		if deadline, ok := l.classifier.next(); ok && timerC == nil {
 			timer.Reset(time.Until(deadline))
 			timerC = timer.C
@@ -358,8 +334,7 @@ func (l *uiWatchLoop) handle(signal *dbus.Signal, now time.Time) {
 	}
 }
 
-// report tells the mode handler the watched UI changed, then ignores events
-// for uiWatchQuiet.
+// report calls the change callback, then ignores events for uiWatchQuiet.
 func (l *uiWatchLoop) report(now time.Time) {
 	l.classifier.reset()
 	l.quietUntil = now.Add(uiWatchQuiet)
@@ -389,9 +364,8 @@ func (l *uiWatchLoop) roleOf(ref accRef) (uint32, bool) {
 	return role, err == nil
 }
 
-// retarget moves the subscriptions to the target's senders, leaving those it
-// already has. Every hints refresh retargets, so an unchanged set costs
-// nothing and opens no gap in the events.
+// retarget moves subscriptions to the target's senders and keeps existing
+// ones. Every refresh retargets, so an unchanged set costs nothing.
 func (l *uiWatchLoop) retarget(target uiWatchTarget) {
 	l.classifier.reset()
 
@@ -403,7 +377,7 @@ func (l *uiWatchLoop) retarget(target uiWatchTarget) {
 	}
 
 	if l.conn != nil && !l.conn.Connected() {
-		// The bus went away. Its subscriptions went with it.
+		// The bus is gone, and its subscriptions with it.
 		l.conn = nil
 		l.queue = nil
 		l.global = false
@@ -449,8 +423,8 @@ func (l *uiWatchLoop) retarget(target uiWatchTarget) {
 	}
 }
 
-// connect opens the watcher's own connection and asks the registry whether it
-// takes app-scoped registrations.
+// connect opens the watcher's connection and asks whether the registry takes
+// per-app registrations.
 func (l *uiWatchLoop) connect() bool {
 	queue := &signalQueue{signals: make(chan *dbus.Signal, uiWatchQueue)}
 
@@ -472,10 +446,9 @@ func (l *uiWatchLoop) connect() bool {
 	return true
 }
 
-// registryScopesEvents reports whether RegisterEvent takes an application bus
-// name, which at-spi2-core added in 2.46. An older registry refuses the
-// three-argument call yet replies with success, so only its introspection
-// tells them apart.
+// registryScopesEvents reports whether RegisterEvent takes an app bus name
+// (at-spi2-core 2.46). Older registries ignore the extra argument but reply
+// success, so check introspection.
 func (l *uiWatchLoop) registryScopesEvents() bool {
 	ctx, cancel := context.WithTimeout(context.Background(), atspiCallTimeout)
 	defer cancel()
@@ -513,8 +486,7 @@ func (l *uiWatchLoop) uniqueName(name string) (string, bool) {
 }
 
 // matchRules are the signals taken from one sender. ChildrenChanged details
-// vary ("add" against "add/system"), so the handler reads them rather than
-// the rule.
+// vary ("add" or "add/system"), so the handler checks them.
 func matchRules(sender string) [][]dbus.MatchOption {
 	from := dbus.WithMatchSender(sender)
 
@@ -569,8 +541,7 @@ func (l *uiWatchLoop) unwatchSender(unique string) {
 	}
 }
 
-// unwatchAll drops every subscription. The connection stays open for the next
-// watch.
+// unwatchAll drops every subscription. The connection stays open.
 func (l *uiWatchLoop) unwatchAll() {
 	for name, unique := range l.watched {
 		l.unwatchSender(unique)
@@ -580,9 +551,8 @@ func (l *uiWatchLoop) unwatchAll() {
 	l.setGlobalEvents(false)
 }
 
-// setGlobalEvents registers or deregisters the events for every application,
-// which is all a registry older than 2.46 offers. The match rules still keep
-// other applications' signals away from Neru.
+// setGlobalEvents registers or deregisters events for every app, the only
+// option before 2.46. Match rules still filter other apps' signals.
 func (l *uiWatchLoop) setGlobalEvents(register bool) {
 	if l.global == register || l.conn == nil {
 		return
@@ -618,13 +588,13 @@ type uiEventKind int
 
 const (
 	uiEventIgnored uiEventKind = iota
-	uiEventChanged             // the UI changed, report at once
-	uiEventRemoved             // a child removed, a change unless a text add balances it
-	uiEventText                // a static or label child added, which balances a removal
+	uiEventChanged             // UI changed, report now
+	uiEventRemoved             // child removed, a change unless a text add balances it
+	uiEventText                // static or label child added, balances a removal
 )
 
-// childSlot is where a child was added or removed. A text rewrite removes and
-// adds at the same slot.
+// childSlot is where a child was added or removed. A text rewrite uses the
+// same slot for both.
 type childSlot struct {
 	sender string
 	path   dbus.ObjectPath
@@ -637,9 +607,8 @@ type uiEvent struct {
 }
 
 // classifySignal reads one AT-SPI event. roleOf reads an added child's role.
-// An added child whose role cannot be read counts as text, because it is gone
-// by the time it is read, and so that a page rewriting text in an app whose
-// reads fail does not rescan on every rewrite.
+// An unreadable child counts as text, so apps with failing reads don't rescan
+// on every text rewrite.
 func classifySignal(signal *dbus.Signal, roleOf func(accRef) (uint32, bool)) uiEvent {
 	dot := strings.LastIndexByte(signal.Name, '.')
 	if dot < 0 {
@@ -714,8 +683,7 @@ func bodyAt[T any](signal *dbus.Signal, index int) (T, bool) {
 	return value, ok
 }
 
-// childOf reads the (so) reference a ChildrenChanged event carries in its
-// variant.
+// childOf reads the (so) reference in a ChildrenChanged variant.
 func childOf(signal *dbus.Signal) (accRef, bool) {
 	variant, hasData := bodyAt[dbus.Variant](signal, atspiEventAnyData)
 	if !hasData {
@@ -737,11 +705,11 @@ func childOf(signal *dbus.Signal) (accRef, bool) {
 	return accRef{Name: name, Path: path}, true
 }
 
-// uiChangeClassifier pairs removals with the text adds that make them a text
-// rewrite. It is owned by the watcher goroutine.
+// uiChangeClassifier pairs removals with text adds. Only the watcher goroutine
+// uses it.
 type uiChangeClassifier struct {
 	removes map[childSlot][]time.Time // removals waiting for a text add
-	texts   map[childSlot][]time.Time // text adds that came before their removal
+	texts   map[childSlot][]time.Time // text adds seen before their removal
 }
 
 // observe records one event and reports whether the UI changed now.
@@ -765,8 +733,8 @@ func (c *uiChangeClassifier) observe(event uiEvent, now time.Time) bool {
 	return false
 }
 
-// expireTexts drops text adds too old to balance a removal, so a page that
-// keeps adding text in new places does not grow the map.
+// expireTexts drops text adds too old to balance a removal, so the map stays
+// small.
 func (c *uiChangeClassifier) expireTexts(now time.Time) {
 	for slot, times := range c.texts {
 		if now.Sub(times[len(times)-1]) > uiWatchBalance {
@@ -775,8 +743,8 @@ func (c *uiChangeClassifier) expireTexts(now time.Time) {
 	}
 }
 
-// take spends the oldest entry at slot still within uiWatchBalance of now,
-// dropping older ones.
+// take uses the oldest entry at slot within uiWatchBalance of now and drops
+// older ones.
 func (c *uiChangeClassifier) take(
 	entries map[childSlot][]time.Time,
 	slot childSlot,

@@ -7,11 +7,10 @@
 #include <stdio.h>
 #include <string.h>
 
-// A draw asks again for the same few texts, such as the word under vim's
-// cursor, so the last answers are kept. Sorting every font takes milliseconds.
-// An answer is kept under a hash of its family and text, never the text, since
-// the text can be what vim read off the screen. Two texts sharing a hash at
-// worst draw one in a font that misses some of its characters.
+// Draws repeat the same few texts and sorting every font takes milliseconds,
+// so recent results are cached. Keys are a hash of family and text, never the
+// text, since it can be screen content. A collision at worst draws one text in
+// a font missing some of its characters.
 #define NERU_FONT_CACHE_SIZE 32
 #define NERU_FONT_FAMILY_SIZE 256
 
@@ -24,8 +23,8 @@ static pthread_mutex_t neru_font_cache_mutex = PTHREAD_MUTEX_INITIALIZER;
 static NeruFontCacheEntry neru_font_cache[NERU_FONT_CACHE_SIZE];
 static int neru_font_cache_next;
 
-// neru_font_key is the FNV-1a hash of family, a line break and text. Zero
-// marks an empty entry, so a hash of zero is moved to one.
+// FNV-1a of family, a line break and text. Zero marks an empty entry, so a
+// zero hash becomes one.
 static uint64_t neru_font_key(const char *family, const char *text) {
 	uint64_t hash = 14695981039346656037ULL;
 	const char *parts[] = {family, "\n", text};
@@ -49,9 +48,8 @@ static int neru_font_is_ascii(const char *text) {
 	return 1;
 }
 
-// neru_font_covering finds the first font, in fontconfig's order for family,
-// whose characters include every one of text's. Returns 1 and writes its
-// family to out when there is one.
+// Finds the first font in fontconfig's order for family that covers every
+// character of text. Returns 1 and writes its family to out when found.
 static int neru_font_covering(const char *family, const char *text, char *out, size_t out_len) {
 	FcCharSet *need = FcCharSetCreate();
 	if (need == NULL)
@@ -139,8 +137,8 @@ void neru_font_family_for_text(const char *family, const char *text, char *out, 
 	pthread_mutex_unlock(&neru_font_cache_mutex);
 }
 
-// The probe's verdicts for the last few families asked. A draw asks for the
-// configured family and, for text it lacks, the family that covers it.
+// Probe results for recent families: the configured one and whichever covers
+// text it lacks.
 #define NERU_FONT_PROBE_CACHE_SIZE 8
 
 typedef struct {
@@ -152,13 +150,12 @@ static pthread_mutex_t neru_font_probe_mutex = PTHREAD_MUTEX_INITIALIZER;
 static NeruFontProbeEntry neru_font_probe_cache[NERU_FONT_PROBE_CACHE_SIZE];
 static int neru_font_probe_next;
 
-// neru_font_draws reports whether cairo's toy API can draw with family.
+// Reports whether cairo's toy API can draw with family.
 //
-// On some cairo and fontconfig setups, such as certain Nix closures on
-// non-NixOS hosts, cairo_show_text with a specific family, even "DejaVu Sans",
-// fails with CAIRO_STATUS_NO_MEMORY. That leaves the context in an error state,
-// and every later draw on it does nothing. Generic families resolve there. The
-// probe runs on a throwaway context, so a failure cannot break a real one.
+// On some setups (certain Nix closures on non-NixOS hosts) cairo_show_text
+// with a specific family fails with CAIRO_STATUS_NO_MEMORY and leaves the
+// context broken for every later draw. Generic families work there. The probe
+// uses a throwaway context.
 static int neru_font_draws(const char *family) {
 	pthread_mutex_lock(&neru_font_probe_mutex);
 
@@ -199,8 +196,8 @@ void neru_font_family_to_draw(const char *family, const char *text, char *out, s
 
 	neru_font_family_for_text(drawable, text, out, out_len);
 
-	// The family covering text is a concrete font, which can fail where the
-	// generic one does not.
+	// The covering family is a concrete font and can fail where the generic one
+	// doesn't.
 	if (strcmp(out, drawable) != 0 && !neru_font_draws(out))
 		snprintf(out, out_len, "%s", drawable);
 }

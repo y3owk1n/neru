@@ -8,17 +8,12 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
-// The heuristic classifier hands back a *native* role name, because that is
-// what the hint pipeline filters on. ports.ElementFilter.Roles holds the
-// configured clickable roles already resolved to the running platform's
-// vocabulary. A classifier that answered "AXButton" on Linux would be compared
-// against a list holding "push button", match nothing, and produce a vision
-// strategy that finds text and hints none of it.
+// The classifier returns native role names because ports.ElementFilter.Roles
+// holds roles already resolved to the platform vocabulary. "AXButton" matches
+// nothing on Linux.
 
-// classifiableRoles pairs each field of classifierRoles that names a real
-// semantic role with that role, so the two tests below can walk them together.
-// Generic and Unknown are absent on purpose, because neither is a semantic role a user
-// can write, and both exist for regions the classifier could not identify.
+// classifiableRoles pairs each classifierRoles field with its semantic role.
+// Generic and Unknown are left out because users can't write them.
 var classifiableRoles = []struct {
 	field    string
 	semantic element.SemanticRole
@@ -35,11 +30,7 @@ var classifiableRoles = []struct {
 	},
 }
 
-// TestClassifierRolesFor_CoversEveryAccessibilityVocabulary is the guardrail
-// for that failure. Any platform whose accessibility backend has a vocabulary
-// can grow a vision backend, and the day it does the role table must already
-// answer in that vocabulary rather than silently borrowing macOS's.
-func TestClassifierRolesFor_CoversEveryAccessibilityVocabulary(t *testing.T) {
+func TestClassifierRolesFor_EveryVocabulary(t *testing.T) {
 	for _, goos := range []string{"darwin", "linux", "windows"} {
 		vocab, hasVocabulary := element.VocabularyForGOOS(goos)
 		if !hasVocabulary {
@@ -63,12 +54,7 @@ func TestClassifierRolesFor_CoversEveryAccessibilityVocabulary(t *testing.T) {
 	}
 }
 
-// TestClassifierRolesFor_AnswersInTheVocabularyItWasAskedFor pins the names
-// themselves against the role vocabulary they have to match, rather than
-// against a copy of the table under test. Every name a classifier emits must be
-// one the platform's own semantic role expands to, or the configured
-// clickable_roles will never contain it.
-func TestClassifierRolesFor_AnswersInTheVocabularyItWasAskedFor(t *testing.T) {
+func TestClassifierRolesFor_AskedVocabulary(t *testing.T) {
 	vocabularies := []element.NativeVocabulary{
 		element.VocabularyAX,
 		element.VocabularyATSPI,

@@ -14,22 +14,20 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/state"
 )
 
-// testScrollDownStep is a bound action that held_repeat is willing to repeat,
-// so a test can drive the repeat loop through the real binding path.
+// testScrollDownStep is a binding held_repeat will repeat, so tests can drive
+// the repeat loop through the real binding path.
 const testScrollDownStep = "action scroll_down"
 
-// testSpaceKey is bound in more than one mode where a test checks that one
-// mode's sequence does not silence another mode's binding.
+// testSpaceKey is bound in several modes, for checking one mode's sequence
+// doesn't silence another mode's binding.
 const testSpaceKey = "Space"
 
-// singleFlightTestWait bounds every wait in this file. A run is held open by the
-// test itself, so the only real wait is the scheduler putting a dispatched
-// goroutine on a core.
+// singleFlightTestWait bounds every wait in this file. Runs are held open by
+// the test, so the only real wait is goroutine scheduling.
 const singleFlightTestWait = 2 * time.Second
 
-// newSingleFlightTestHandler builds a handler whose bindings come from cfg and
-// whose executor is run, so a test can press keys through the whole dispatch
-// path and watch what reaches the sequence runner.
+// newSingleFlightTestHandler builds a handler with bindings from cfg and run
+// as the executor, so tests can press keys through the full dispatch path.
 func newSingleFlightTestHandler(
 	cfg *configpkg.Config,
 	run func(source string, steps []string),
@@ -54,8 +52,8 @@ func newSingleFlightTestHandler(
 	})
 }
 
-// recursiveGridBindings is the config the single-binding tests share: one
-// recursive-grid binding and held_repeat as the caller wants it.
+// recursiveGridBindings is the shared config for single-binding tests: one
+// recursive-grid binding and held_repeat as given.
 func recursiveGridBindings(
 	hotkeys map[string]configpkg.StringOrStringArray,
 	heldRepeat configpkg.HeldRepeatConfig,
@@ -66,8 +64,8 @@ func recursiveGridBindings(
 	}
 }
 
-// waitForBindingDispatch waits for a binding's sequence to reach the executor, which
-// runs on a goroutine of its own.
+// waitForBindingDispatch waits for a binding's sequence to reach the
+// executor, which runs on a separate goroutine.
 func waitForBindingDispatch(t *testing.T, started <-chan string, want string) {
 	t.Helper()
 
@@ -81,11 +79,8 @@ func waitForBindingDispatch(t *testing.T, started <-chan string, want string) {
 	}
 }
 
-// pressUntilDispatched presses key again and again until the binding reaches the
-// executor. A press that lands while that binding's previous run is still going
-// is dropped by design, so proving the binding answers again is done by asking
-// again rather than by reading the guard: the test then passes or fails on the
-// behavior, and survives the guard changing shape.
+// pressUntilDispatched presses key until the executor runs the binding. A
+// press during the binding's previous run is dropped, so it retries.
 func pressUntilDispatched(
 	t *testing.T,
 	handler *Handler,
@@ -116,8 +111,8 @@ func pressUntilDispatched(
 	}
 }
 
-// waitForCount waits until reads returns want, and fails the test on the value it
-// settled on.
+// waitForCount waits until reads returns want, and fails with the last value
+// read.
 func waitForCount(t *testing.T, desc string, reads func() int32, want int32) {
 	t.Helper()
 
@@ -134,11 +129,7 @@ func waitForCount(t *testing.T, desc string, reads func() int32, want int32) {
 	}
 }
 
-// A key the kernel repeats, or a second tap landing inside a run, must not
-// stack a second copy of the same binding on top of the first. The two copies
-// share the cursor slot their steps save and restore through, so overlapping
-// them is what walked the cursor away while a pan key was held.
-func TestHandlerState_DispatchHotkeyActions_DropsARepeatOfABindingStillRunning(t *testing.T) {
+func TestHandlerState_DispatchRepeatDropped(t *testing.T) {
 	t.Parallel()
 
 	started := make(chan string, 4)
@@ -169,14 +160,11 @@ func TestHandlerState_DispatchHotkeyActions_DropsARepeatOfABindingStillRunning(t
 
 	close(release)
 
-	// With the run finished the binding answers again, so the drop is the
-	// run's length and not the key being stuck forever.
+	// Once the run finishes the binding runs again.
 	pressUntilDispatched(t, handler, "j", started, "j")
 }
 
-// One slow binding may not hold up other bindings. A user panning with one key
-// still expects a click on another to land while the pan is running.
-func TestHandlerState_DispatchHotkeyActions_RunsADifferentBindingWhileOneIsInFlight(t *testing.T) {
+func TestHandlerState_DispatchOtherBinding(t *testing.T) {
 	t.Parallel()
 
 	started := make(chan string, 4)
@@ -208,11 +196,7 @@ func TestHandlerState_DispatchHotkeyActions_RunsADifferentBindingWhileOneIsInFli
 	close(release)
 }
 
-// The same key bound in two modes is two bindings, so a sequence that holds it
-// in one mode leaves the other answering. wait_for_mode_exit is the case that
-// makes it visible: a sequence waiting for hints to end can hold Space for as
-// long as the hints session is up.
-func TestHandlerState_DispatchHotkeyActions_SeparatesOneKeyAcrossModes(t *testing.T) {
+func TestHandlerState_DispatchAcrossModes(t *testing.T) {
 	t.Parallel()
 
 	var dispatched, live, peak atomic.Int32
@@ -251,8 +235,8 @@ func TestHandlerState_DispatchHotkeyActions_SeparatesOneKeyAcrossModes(t *testin
 	handler.HandleKeyPress(testSpaceKey)
 	waitForBindingDispatch(t, started, testSpaceKey)
 
-	// The grid run is still holding its slot. The same key in the other mode
-	// is another binding, so this press runs rather than being dropped.
+	// The grid run still holds its slot. In the other mode the same key is a
+	// different binding, so this press runs.
 	handler.appState.SetMode(domain.ModeRecursiveGrid)
 	handler.HandleKeyPress(testSpaceKey)
 	waitForBindingDispatch(t, started, testSpaceKey)
@@ -270,11 +254,7 @@ func TestHandlerState_DispatchHotkeyActions_SeparatesOneKeyAcrossModes(t *testin
 	}
 }
 
-// A fed key is a real press from `neru action feed`, not the kernel repeating
-// one, so it runs every time. A script feeds keys back to back, far faster than
-// any sequence finishes, and dropping the tail of a feed would make
-// `neru action feed --mode j j` scroll once instead of three times.
-func TestHandler_HandleFedKeyPress_RunsEveryFedPressWhileOneIsRunning(t *testing.T) {
+func TestHandler_FedPressesNotDropped(t *testing.T) {
 	t.Parallel()
 
 	var ran, live atomic.Int32
@@ -299,7 +279,7 @@ func TestHandler_HandleFedKeyPress_RunsEveryFedPressWhileOneIsRunning(t *testing
 		},
 	)
 
-	// Three presses with no wait between them, the way a script feeds them.
+	// Three presses back to back, as a script feeds them.
 	for range 3 {
 		handler.HandleFedKeyPress("j")
 	}
@@ -317,9 +297,7 @@ func TestHandler_HandleFedKeyPress_RunsEveryFedPressWhileOneIsRunning(t *testing
 	waitForCount(t, "runs still in flight", live.Load, 0)
 }
 
-// The slot is released after a panic too, or one bad step in one binding would
-// leave that key dead for the rest of the session.
-func TestHandlerState_RunSequence_ReleasesTheSlotAfterAPanic(t *testing.T) {
+func TestHandlerState_RunSequencePanic(t *testing.T) {
 	t.Parallel()
 
 	var panics atomic.Int32
@@ -347,10 +325,8 @@ func TestHandlerState_RunSequence_ReleasesTheSlotAfterAPanic(t *testing.T) {
 		t.Fatalf("the panicking sequence ran %d time(s), want 1", got)
 	}
 
-	// The slot comes back as the panic unwinds, after the count above was
-	// observed, so a press landing inside that release window is dropped by
-	// design. The second run is asked for until it lands rather than pressed
-	// once and assumed.
+	// The slot is released as the panic unwinds, and a press before that is
+	// dropped.
 	pressUntilDispatched(t, handler, "j", started, "j")
 
 	if got := panics.Load(); got != 2 {
@@ -358,11 +334,7 @@ func TestHandlerState_RunSequence_ReleasesTheSlotAfterAPanic(t *testing.T) {
 	}
 }
 
-// A held key repeats the binding, and the repeat never runs a second copy of it
-// while the previous one is still going. A sequence slower than the interval
-// then sets the cadence, and the repeats it outran are dropped rather than
-// queued, so nothing is left running once the key comes up.
-func TestHandler_HandleKeyPress_HeldRepeatNeverStacksTwoRunsOfOneBinding(t *testing.T) {
+func TestHandler_HeldRepeatNoStacking(t *testing.T) {
 	t.Parallel()
 
 	var live, peak, runs atomic.Int32
@@ -385,7 +357,7 @@ func TestHandler_HandleKeyPress_HeldRepeatNeverStacksTwoRunsOfOneBinding(t *test
 				}
 			}
 
-			// Long enough that several repeats land while this one runs.
+			// Long enough for several repeats to land during this run.
 			time.Sleep(3 * time.Millisecond)
 
 			live.Add(-1)
@@ -395,16 +367,15 @@ func TestHandler_HandleKeyPress_HeldRepeatNeverStacksTwoRunsOfOneBinding(t *test
 
 	handler.HandleKeyPress("j")
 
-	// A repeat that never fires would still pass the overlap check below, so
-	// the test holds the key down until the repeat has run the binding twice
-	// more.
+	// A repeat that never fires would pass the overlap check, so hold the key
+	// until the binding has run twice more.
 	deadline := time.Now().Add(singleFlightTestWait)
 	for runs.Load() < 3 && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
 	}
 
-	// The test releases the key before any check can fail. Otherwise a failed
-	// run would leave the repeat firing during the tests that run after it.
+	// Release the key before any check can fail, or a failed run would leave the
+	// repeat firing into later tests.
 	handler.HandleKeyPress(keyUpPrefix + "j")
 
 	if got := runs.Load(); got < 3 {
@@ -412,8 +383,7 @@ func TestHandler_HandleKeyPress_HeldRepeatNeverStacksTwoRunsOfOneBinding(t *test
 			got, singleFlightTestWait)
 	}
 
-	// The key is up, so no tick is starting and the last one in flight has to
-	// come back down.
+	// The key is up, so the last run in flight has to finish.
 	waitForCount(t, "runs still in flight after the key came up", live.Load, 0)
 
 	if got := peak.Load(); got != 1 {

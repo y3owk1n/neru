@@ -14,8 +14,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/motion"
 )
 
-// deltaRecorder captures the native relative motions a drain injects so tests
-// can assert on exactness without a compositor.
+// deltaRecorder captures the motions a drain injects, so tests check exactness
+// without a compositor.
 type deltaRecorder struct {
 	mu     sync.Mutex
 	deltas []image.Point
@@ -49,10 +49,7 @@ func (r *deltaRecorder) count() int {
 	return len(r.deltas)
 }
 
-// TestRelativeCursorAnimatorDrainsExactly pins the core invariant. The posted
-// chunks sum exactly to the requested delta, with nothing lost to rounding,
-// and the motion is chunked, not a single warp-sized jump.
-func TestRelativeCursorAnimatorDrainsExactly(t *testing.T) {
+func TestRelativeCursorAnimatorDrains(t *testing.T) {
 	t.Parallel()
 
 	rec := &deltaRecorder{}
@@ -78,14 +75,7 @@ func TestRelativeCursorAnimatorDrainsExactly(t *testing.T) {
 	}
 }
 
-// TestRelativeCursorAnimatorFloorsShortDrainsAtConfigMinimum is the drain twin
-// of cursoranim.TestAnimatorFloorsShortAnimationsAtConfigMinimum. This
-// animator floors a below-floor drain at the same
-// motion.MinCursorAnimationDuration, so a gesture asked for in more
-// chunks than the floor can schedule posts exactly one chunk per
-// cursoranim.MinStepDelay of the floor. Exactness of the drained total is
-// TestRelativeCursorAnimatorDrainsExactly's question, not this one's.
-func TestRelativeCursorAnimatorFloorsShortDrainsAtConfigMinimum(t *testing.T) {
+func TestRelativeCursorAnimatorMinDuration(t *testing.T) {
 	t.Parallel()
 
 	wantChunks := motion.MinCursorAnimationDuration / cursoranim.MinStepDelay
@@ -93,8 +83,8 @@ func TestRelativeCursorAnimatorFloorsShortDrainsAtConfigMinimum(t *testing.T) {
 	rec := &deltaRecorder{}
 	animator := newRelativeCursorAnimator(rec.moveBy)
 
-	// Sized so every scheduled chunk carries at least one pixel. A chunk that
-	// rounded to zero would post nothing and undercount the schedule.
+	// Each chunk is at least one pixel. A zero chunk posts nothing and
+	// undercounts.
 	delta := image.Point{X: 10 * wantChunks, Y: 0}
 	animator.addDelta(delta, wantChunks*100, 1)
 
@@ -116,10 +106,7 @@ func TestRelativeCursorAnimatorFloorsShortDrainsAtConfigMinimum(t *testing.T) {
 	}
 }
 
-// TestRelativeCursorAnimatorComposesConcurrentDeltas pins that deltas folded
-// in from concurrent movers all reach the compositor. It is the drain
-// equivalent of the absolute animator's pending-endpoint extension.
-func TestRelativeCursorAnimatorComposesConcurrentDeltas(t *testing.T) {
+func TestRelativeCursorAnimatorConcurrent(t *testing.T) {
 	t.Parallel()
 
 	rec := &deltaRecorder{}
@@ -140,7 +127,7 @@ func TestRelativeCursorAnimatorComposesConcurrentDeltas(t *testing.T) {
 
 	waitGroup.Wait()
 
-	// Flush whatever is still draining, then everything must have landed.
+	// Flush what's still draining. Then all of it must have arrived.
 	animator.settle()
 
 	if want := (image.Point{X: movers * deltasPerMover}); rec.sum() != want {
@@ -148,16 +135,13 @@ func TestRelativeCursorAnimatorComposesConcurrentDeltas(t *testing.T) {
 	}
 }
 
-// TestRelativeCursorAnimatorSettleFlushesRemainder pins settle(). An action
-// firing mid-drain must receive the full accumulated motion immediately, as
-// one final native flush, and waiters must be released.
-func TestRelativeCursorAnimatorSettleFlushesRemainder(t *testing.T) {
+func TestRelativeCursorAnimatorSettle(t *testing.T) {
 	t.Parallel()
 
 	rec := &deltaRecorder{}
 	animator := newRelativeCursorAnimator(rec.moveBy)
 
-	// A very slow drain so most of the delta is still pending at settle time.
+	// Slow drain so most of the delta is pending at settle.
 	delta := image.Point{X: 100, Y: 60}
 	animator.addDelta(delta, 10, 10000)
 
@@ -176,10 +160,7 @@ func TestRelativeCursorAnimatorSettleFlushesRemainder(t *testing.T) {
 	}
 }
 
-// TestRelativeCursorAnimatorStopDiscardsRemainder pins stop(). An absolute
-// move superseding the drain discards what has not been posted yet, and no
-// canceled chunk lands after the stop fence.
-func TestRelativeCursorAnimatorStopDiscardsRemainder(t *testing.T) {
+func TestRelativeCursorAnimatorStop(t *testing.T) {
 	t.Parallel()
 
 	rec := &deltaRecorder{}
@@ -211,8 +192,6 @@ func TestRelativeCursorAnimatorStopDiscardsRemainder(t *testing.T) {
 	}
 }
 
-// TestRelativeCursorAnimatorWaitIdle preserves the WaitForCursorIdle no-op
-// contract when no drain has ever run.
 func TestRelativeCursorAnimatorWaitIdle(t *testing.T) {
 	t.Parallel()
 
@@ -227,8 +206,8 @@ func TestRelativeCursorAnimatorWaitIdle(t *testing.T) {
 	}
 }
 
-// smoothOn serves smooth cursor enabled at the default tuning, for tests
-// that exercise the animated MoveCursorBy paths.
+// smoothOn enables smooth cursor at default tuning for the animated MoveCursorBy
+// tests.
 func smoothOn() (motion.Animation, bool) {
 	return motion.Animation{Cursor: motion.SmoothCursor{
 		MoveMouseEnabled:         true,
@@ -239,16 +218,12 @@ func smoothOn() (motion.Animation, bool) {
 	}}, true
 }
 
-// TestMoveCursorBySmoothKeepsStubErrorLoud pins the CGO-off contract. With
-// smooth cursor enabled on a wlroots backend, MoveCursorBy must keep
-// surfacing the nocgo stub's CodeNotSupported instead of laundering it
-// through the best-effort drain, which drops injection errors by design.
-func TestMoveCursorBySmoothKeepsStubErrorLoud(t *testing.T) {
+func TestMoveCursorBySmoothStubError(t *testing.T) {
 	if nativeBackendsCompiledIn {
 		t.Skip("only meaningful on CGO-off builds, where the wlroots injector is the loud stub")
 	}
 
-	// No t.Parallel, because this mutates the process-global config provider.
+	// No t.Parallel. This mutates the global config provider.
 	SetAnimationSource(smoothOn)
 	defer SetAnimationSource(nil)
 
@@ -265,18 +240,13 @@ func TestMoveCursorBySmoothKeepsStubErrorLoud(t *testing.T) {
 	}
 }
 
-// failingMover errors on every native motion, simulating a lost virtual
-// pointer or disconnected compositor client.
+// failingMover fails every motion, like a lost virtual pointer or dropped
+// compositor client.
 func failingMover(image.Point) error {
 	return derrors.New(derrors.CodeActionFailed, "virtual pointer lost")
 }
 
-// TestRelativeCursorAnimatorInjectionFailureEndsDrainAndFlags pins the
-// failure contract. A failed native motion is not counted as posted, the
-// drain ends instead of livelocking on a broken backend, waiters are
-// released, and the failure stays flagged, sending every subsequent move
-// down the loud direct path, until recovery is explicitly proven.
-func TestRelativeCursorAnimatorInjectionFailureEndsDrainAndFlags(t *testing.T) {
+func TestRelativeCursorAnimatorInjectFail(t *testing.T) {
 	t.Parallel()
 
 	animator := newRelativeCursorAnimator(failingMover)
@@ -306,14 +276,12 @@ func TestRelativeCursorAnimatorInjectionFailureEndsDrainAndFlags(t *testing.T) {
 	}
 }
 
-// TestRelativeCursorAnimatorSettleFlushFailureFlags pins that a failed
-// settle flush is also flagged, so the loss is surfaced on the next move.
-func TestRelativeCursorAnimatorSettleFlushFailureFlags(t *testing.T) {
+func TestRelativeCursorAnimatorFlushFail(t *testing.T) {
 	t.Parallel()
 
 	animator := newRelativeCursorAnimator(failingMover)
 
-	// A very slow drain so the remainder is still pending at settle time.
+	// Slow drain so the remainder is pending at settle.
 	animator.addDelta(image.Point{X: 100, Y: 0}, 10, 10000)
 
 	animator.settle()

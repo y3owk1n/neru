@@ -12,22 +12,20 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform/darwin" // Link CGO implementations
 )
 
-// Pin the main thread during package init so TestMain still runs on it.
+// Lock the main thread during init so TestMain runs on it.
 func init() {
 	runtime.LockOSThread()
 }
 
-// TestMain services the macOS main run loop while the tests run. Registering a
-// hotkey needs the keyboard layout maps and a CGEventTap, both of which are
-// built on the main queue, and nothing drains that queue in a plain `go test`
-// binary.
+// TestMain services the macOS main run loop. Registering a hotkey needs the
+// layout maps and a CGEventTap, both built on the main queue, which a plain
+// `go test` binary never drains.
 func TestMain(m *testing.M) {
 	os.Exit(darwin.RunMainLoopForTesting(m.Run))
 }
 
-// requireDesktop skips unless this run opted into tests that drive the real
-// desktop (cursor, keyboard, overlays). `just test-desktop` sets the variable,
-// and plain `just test` stays hands-off the machine.
+// requireDesktop skips unless the run opted into tests that drive the real
+// desktop. `just test-desktop` sets the variable.
 func requireDesktop(t *testing.T) {
 	t.Helper()
 
@@ -36,19 +34,15 @@ func requireDesktop(t *testing.T) {
 	}
 }
 
-// TestManagerRegistersAgainstTheRealOS exercises the CGEventTap path end to end.
-func TestManagerRegistersAgainstTheRealOS(t *testing.T) {
+func TestManagerRegisterRealOS(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping integration test in short mode")
 	}
 
 	requireDesktop(t)
 
-	// Creating a CGEventTap is behind the macOS Accessibility TCC gate, and a
-	// `go test` binary is not normally granted it. Without the grant every
-	// Register fails, which reads as "the hotkey manager is broken" when what
-	// is missing is the permission. Skipping says what happened. The real path
-	// runs via `just test-desktop` on a granted machine.
+	// Creating a CGEventTap needs the Accessibility grant, which a `go test`
+	// binary usually lacks. `just test-desktop` runs it on a granted machine.
 	if !darwin.CheckAccessibilityPermissions() {
 		t.Skip(
 			"macOS Accessibility permission is not granted to this process, so a " +
@@ -60,15 +54,14 @@ func TestManagerRegistersAgainstTheRealOS(t *testing.T) {
 	log := logger.Get()
 	manager := hotkeys.NewManager(log)
 
-	// NewManager registers the manager for the C callbacks. Clear it again so a
-	// later test does not fire into this one's manager.
+	// NewManager registers itself for the C callbacks. Clear it so a later test
+	// doesn't fire into this manager.
 	defer hotkeys.SetGlobalManager(nil)
 
 	t.Cleanup(manager.UnregisterAll)
 
 	t.Run("Register and Unregister", func(t *testing.T) {
-		// A deliberately awkward chord, so the test does not fight a real
-		// system or application shortcut.
+		// An awkward chord, so it doesn't clash with a real shortcut.
 		const key = "cmd+alt+ctrl+shift+f12"
 
 		hotkeyID, err := manager.Register(key, func() {})
@@ -82,8 +75,7 @@ func TestManagerRegistersAgainstTheRealOS(t *testing.T) {
 
 		manager.Unregister(hotkeyID)
 
-		// Re-registering the same chord only succeeds if Unregister actually
-		// released the underlying tap.
+		// Registering the same chord again works only if Unregister released the tap.
 		secondID, err := manager.Register(key, func() {})
 		if err != nil {
 			t.Fatalf("Register(%q) after Unregister error = %v, want nil", key, err)

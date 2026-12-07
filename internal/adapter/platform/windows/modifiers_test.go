@@ -10,8 +10,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-// keyboardHolding answers the key-state probe for a keyboard holding exactly
-// the given virtual keys.
+// keyboardHolding fakes the key-state probe for a keyboard holding exactly
+// keys.
 func keyboardHolding(keys ...uint16) func(uint32) bool {
 	return func(vk uint32) bool {
 		return slices.Contains(keys, uint16(vk))
@@ -27,10 +27,9 @@ func keycodes(edits []modifierstate.Edit) []uint32 {
 	return codes
 }
 
-// A plain scroll bound to a ctrl chord has to release the ctrl the user is
-// holding for the length of the injection (#1483), and a modified scroll
-// fired with the modifier already down must not press it a second time.
-func TestModifierKeysFrom_PlansAgainstTheLiveKeyboard(t *testing.T) {
+// TestModifierKeysFrom_LiveKeyboard includes #1483, a plain
+// scroll bound to a ctrl chord.
+func TestModifierKeysFrom_LiveKeyboard(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -84,11 +83,7 @@ func TestModifierKeysFrom_PlansAgainstTheLiveKeyboard(t *testing.T) {
 	}
 }
 
-// TestNoteModifierReleased_RecordsOnlyWhileAHoldIsOpen pins the window a
-// physical release is remembered in. A key-up the hook sees between a hold's
-// open and its release is what keeps that key from being pressed back, and
-// one seen outside a hold means nothing.
-func TestNoteModifierReleased_RecordsOnlyWhileAHoldIsOpen(t *testing.T) {
+func TestNoteModifierReleased_OpenHold(t *testing.T) {
 	noteModifierReleased(vkLShift)
 
 	if released := endReleaseTracking(); len(released) != 0 {
@@ -108,11 +103,7 @@ func TestNoteModifierReleased_RecordsOnlyWhileAHoldIsOpen(t *testing.T) {
 	}
 }
 
-// A drag is two calls with the user's movement in between, so the hold the
-// press took has to reach the release intact: the same plan, with the lock and
-// the release record reopened for it, and let go of in between so a scroll
-// fired mid-drag can take them.
-func TestModifierHold_KeepForRelease_HandsThePlanToTheMatchingRelease(t *testing.T) {
+func TestModifierHold_KeepForRelease(t *testing.T) {
 	plan := modifierstate.Plan{
 		Suppress: []modifierstate.Edit{{Keycode: vkLControl, Modifier: action.ModCtrl}},
 		Press:    []modifierstate.Edit{{Keycode: vkLShift, Modifier: action.ModShift}},

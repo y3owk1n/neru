@@ -9,8 +9,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/parity"
 )
 
-// The words the fixtures below are built around, named once so two fixtures
-// cannot disagree about how one of them is spelled.
+// Words the fixtures share.
 const (
 	screenShareHide  = "general.hide_overlay_in_screen_share"
 	hideCursorStep   = "action hide_cursor"
@@ -19,10 +18,7 @@ const (
 	hideCursorAction = "hide_cursor"
 )
 
-// TestWarnInertWords_SaysItOnce reads the sentence a Linux user is shown, from
-// whichever machine the test runs on. The wording is the whole of what the
-// load-time half of ADR 0013 delivers, so it is asserted rather than left to a
-// platform the maintainer does not develop on.
+// Load-time half of ADR 0013.
 func TestWarnInertWords_SaysItOnce(t *testing.T) {
 	t.Parallel()
 
@@ -60,10 +56,7 @@ func TestWarnInertWords_SaysItOnce(t *testing.T) {
 	}
 }
 
-// TestListInert_StopsListingAndCounts pins the bound. A user with forty inert
-// options learns more from a sentence and a command to run than from forty
-// paths in a warning.
-func TestListInert_StopsListingAndCounts(t *testing.T) {
+func TestListInert_Truncates(t *testing.T) {
 	t.Parallel()
 
 	many := make(parity.Declaration, 0, listedInertWords+3)
@@ -87,10 +80,7 @@ func TestListInert_StopsListingAndCounts(t *testing.T) {
 	}
 }
 
-// TestWrittenConfiguration_ReadsPathsAndSteps pins what the reading takes from
-// a decoded file: every key path with the value at it, and every string in the
-// tree as a step to read for a vocabulary.
-func TestWrittenConfiguration_ReadsPathsAndSteps(t *testing.T) {
+func TestWrittenConfiguration(t *testing.T) {
 	t.Parallel()
 
 	raw := map[string]any{

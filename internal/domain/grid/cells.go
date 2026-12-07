@@ -17,11 +17,9 @@ func generateCellsWithRegions(
 	gridCols := plan.dimensions.Cols
 	gridRows := plan.dimensions.Rows
 
-	// Clamp both dimensions into [1, Max]. Dimensions arrive as parameters, so
-	// a zero or negative count would otherwise reach the arithmetic below, and
-	// the constant bounds are what keep the cell count allocation-safe.
-	// Explicit comparisons rather than min/max, because static analysis follows
-	// this form when proving the allocation bound.
+	// Clamp both dimensions into [1, Max] to keep the cell count
+	// allocation-safe. Explicit comparisons so static analysis can prove the
+	// bound.
 	if gridCols < 1 {
 		gridCols = 1
 	}
@@ -38,9 +36,8 @@ func generateCellsWithRegions(
 		gridRows = MaxGridRows
 	}
 
-	// The loop's stop condition. A ceiling, not a count. How many cells the
-	// region walk produces depends on how regions tile the grid, so cells is
-	// grown by append rather than pre-sized.
+	// cellCapacity only stops the loop. The real cell count depends on how
+	// regions tile the grid, so cells grows by append.
 	cellCapacity := gridCols * gridRows
 
 	var cells []*Cell
@@ -190,9 +187,8 @@ func cellEdges(
 	return xStarts, yStarts
 }
 
-// regionsNeeded returns how many regions it takes to cover a gridCols x
-// gridRows grid, counting a clipped edge region as a whole one because that is
-// how the fill loop consumes them.
+// regionsNeeded returns how many regions cover a gridCols x gridRows grid. A
+// clipped edge region counts as whole, as the fill loop uses it.
 func regionsNeeded(gridCols, gridRows, regionCols, regionRows int) int {
 	if regionCols < 1 || regionRows < 1 {
 		return 0
@@ -204,12 +200,9 @@ func regionsNeeded(gridCols, gridRows, regionCols, regionRows int) int {
 	return perBand * bands
 }
 
-// fitToAvailableRegions shrinks the grid until every cell can be reached by an
-// available region prefix.
-//
-// It trims whichever axis currently costs the most regions, so the grid stays
-// as close to the screen's aspect ratio as the prefix budget allows, and never
-// shrinks below the minimum usable grid.
+// fitToAvailableRegions shrinks the grid until the available region prefixes
+// can label all of it. It trims the axis that spans more regions, which keeps
+// the grid near the screen's aspect ratio, and stops at the minimum grid.
 func fitToAvailableRegions(
 	gridCols, gridRows, regionCols, regionRows, availablePrefixes int,
 ) (int, int) {
@@ -222,13 +215,11 @@ func fitToAvailableRegions(
 		canTrimRows := gridRows > MinGridRows
 
 		if !canTrimCols && !canTrimRows {
-			// Already at the floor. The caller's dimensions are the best
-			// available even if some cells go unlabeled.
+			// At the floor. Some cells may go unlabeled.
 			break
 		}
 
-		// Trim the axis spanning more regions, so the grid degrades evenly
-		// rather than collapsing into a stripe.
+		// Trim the axis spanning more regions so the grid shrinks evenly.
 		colBands := (gridCols + regionCols - 1) / regionCols
 		rowBands := (gridRows + regionRows - 1) / regionRows
 

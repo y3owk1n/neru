@@ -27,18 +27,13 @@ const (
 	AspectRatioAdjustment = 1.2
 
 	// MinCharactersLength is the fewest distinct characters a grid can be
-	// labeled from. They count as distinct because repeats are dropped before
-	// the floor is applied (newGridAlphabet).
+	// labeled from, counted after repeats are dropped (newGridAlphabet).
 	MinCharactersLength = 2
 
-	// DefaultCharacters is the alphabet a grid is labeled from: a-z without
-	// `o`, which is hard to tell from `0` at label size. It is both the
-	// shipped default for grid.characters and grid.sublayer_keys (config
-	// assigns them from this constant) and the set newGridAlphabet falls back
-	// to when the configured one cannot label anything. Those were two
-	// literals and they drifted, since the fallback kept the `o` the default
-	// had dropped. They are one constant now, so a user who misconfigures
-	// grid.characters cannot be shown a character the default excludes.
+	// DefaultCharacters is a-z without `o`, which looks like `0` at label
+	// size. It's the shipped default for grid.characters and
+	// grid.sublayer_keys, and the set newGridAlphabet falls back to when the
+	// configured one can't label anything.
 	DefaultCharacters = "abcdefghijklmnpqrstuvwxyz"
 
 	// MinGridCols is the minimum number of grid columns.
@@ -60,12 +55,10 @@ const (
 	// Real display bounds are well under this value (typical max is ~30000).
 	MaxDisplayDimension = 50000
 
-	// MaxKeyIndex is how many cells the subgrid every overlay draws has, and so
-	// the index no key of it reaches. It is what those overlays cap their key
-	// set at (SubgridKeys), which is why it is derived from the shipped
-	// dimensions rather than written. The cells a backend draws and the keys it
-	// draws on them have to be counted the same way, and a 9 written by hand
-	// would be wrong the day the subgrid stops being 3x3.
+	// MaxKeyIndex is the cell count of the subgrid the overlays draw. Key
+	// indexes stay below it, and overlays cap their key set at it (SubgridKeys).
+	// Derived from the shipped dimensions so it follows them if the subgrid
+	// stops being 3x3.
 	MaxKeyIndex = domain.SubgridRows * domain.SubgridCols
 
 	// CenterDivisor is the divisor for center calculation.
@@ -95,8 +88,8 @@ const (
 	// MinLabelLength is the shortest coordinate format supported by the grid.
 	MinLabelLength = LabelLength2
 
-	// DefaultMaxLabelLength preserves the grid's existing automatic 2 to 4 key
-	// coordinate selection and layout when no lower limit is supplied.
+	// DefaultMaxLabelLength keeps the automatic 2 to 4 key coordinate choice
+	// when no limit is set.
 	DefaultMaxLabelLength = LabelLength4
 )
 
@@ -140,8 +133,8 @@ func (c *Cell) Center() image.Point {
 //
 // Labels are grouped into regions named by their first character. Within region
 // A the cells run AAA, ABA, ACA left to right, then AAB, ABB, ACB on the next
-// row, and regions themselves fill left to right and then wrap. That is what
-// lets a user read "C**" as "somewhere in region C".
+// row, and regions fill left to right and then wrap. So "C**" reads as
+// "somewhere in region C".
 //
 // Empty rowLabels or colLabels are inferred from characters.
 func NewGrid(characters string, bounds image.Rectangle, logger *zap.Logger) *Grid {
@@ -168,18 +161,15 @@ type Options struct {
 	RowLabels      string
 	ColLabels      string
 	MaxLabelLength int
-	// DisplayScale is how many physical pixels of bounds make one apparent
-	// unit: 1.5 on a Windows monitor at 150%, 1 wherever the bounds are
-	// already logical. The cell-size tiers describe apparent size, so the
-	// planner reads area and picks cell sizes in those units. Zero means 1.
+	// DisplayScale is physical pixels per apparent unit: 1.5 on a Windows
+	// monitor at 150%, 1 where bounds are already logical. The cell-size tiers
+	// are in apparent units. Zero means 1.
 	DisplayScale float64
 }
 
 // NewGridWithOptions creates a grid from label options. MaxLabelLength limits
 // the coarse coordinate to 2 to 4 keypresses. Zero keeps the default limit of 4.
 func NewGridWithOptions(options Options, bounds image.Rectangle, logger *zap.Logger) *Grid {
-	// Constructors in this tree accept a nil logger and fall back to a no-op
-	// rather than panicking on first use.
 	if logger == nil {
 		logger = zap.NewNop()
 	}
@@ -259,16 +249,10 @@ type gridAlphabet struct {
 	colChars   []rune
 }
 
-// newGridAlphabet uppercases the character sets, drops the characters they
-// repeat, and falls back to DefaultCharacters when the coordinate set is left
-// too small to label anything with.
-//
-// The repeats go here rather than at each of the three sets in turn because this
-// is the one place all three are read from. A coordinate is built from chars,
-// rowChars and colChars together (DistinctKeys says what a repeat costs).
-//
-// Dropping them can make a set too small, because "aa" is one character, not
-// two. The floor is therefore applied to what is left, not to what was written.
+// newGridAlphabet upper-cases the character sets, drops repeats, and falls
+// back to DefaultCharacters when the coordinate set is too small to label with.
+// The floor applies after repeats are dropped, since "aa" is one character.
+// DistinctKeys says what a repeat costs.
 func newGridAlphabet(characters, rowLabels, colLabels string) gridAlphabet {
 	chars := DistinctKeys(characters)
 
@@ -295,32 +279,23 @@ func newGridAlphabet(characters, rowLabels, colLabels string) gridAlphabet {
 	}
 }
 
-// ResolveLabels answers the row and column labels a grid built from these
-// arguments will actually use, so a caller can hold that answer instead of
-// re-deriving it. Empty labels are inferred from characters, which is itself
-// replaced by DefaultCharacters when it is empty or too short to label
-// anything. That second step is why the answer is worth asking for rather than
-// assuming "empty means characters".
+// ResolveLabels returns the row and column labels a grid built from these
+// arguments uses. Empty labels come from characters, which itself falls back
+// to DefaultCharacters when empty or too short.
 //
-// A label set that was written comes back upper-cased and otherwise as it was,
-// repeats and all, even though the grid will drop those (newGridAlphabet). What
-// the derivation settles is what the *user asked for*, and a repeat is the one
-// part of that a reader still needs. config.warnGridKeySets reads these fields
-// to tell the user a character was dropped, and it runs after the derivation.
-// Dropping the repeat here would leave nothing to report, and the grid would be
-// labeled with a set nobody chose without a warning.
+// Written labels come back upper-cased with repeats kept, though the grid
+// drops them (newGridAlphabet). config.warnGridKeySets reads them later to warn
+// about the dropped characters.
 //
-// Passing the result back into NewGridWithLabels builds the same grid as
-// passing the empty strings did, which is what lets config.ResolveGridLabels
-// settle the option at load time.
+// Passing the result back into NewGridWithLabels builds the same grid, so
+// config.ResolveGridLabels can resolve the option at load time.
 func ResolveLabels(characters, rowLabels, colLabels string) (string, string) {
 	alpha := newGridAlphabet(characters, "", "")
 
 	return settleLabels(rowLabels, alpha.chars), settleLabels(colLabels, alpha.chars)
 }
 
-// settleLabels is one label set's answer: what was written, upper-cased, or the
-// characters the grid falls back on when nothing was.
+// settleLabels returns labels upper-cased, or inferred when labels is empty.
 func settleLabels(labels string, inferred []rune) string {
 	if labels == "" {
 		return string(inferred)
@@ -329,14 +304,12 @@ func settleLabels(labels string, inferred []rune) string {
 	return strings.ToUpper(labels)
 }
 
-// ResolveCharacters answers the coordinate characters a grid built from this set
-// will report ([Grid.Characters]): upper-cased, with repeats dropped, and
-// replaced by DefaultCharacters when what is left is too short to label with.
+// ResolveCharacters returns the coordinate characters a grid built from this
+// set reports ([Grid.Characters]): upper-cased, repeats dropped, with the
+// DefaultCharacters fallback.
 //
-// It is for the caller comparing a reloaded configuration against the grid it is
-// already running. A set that differs from the live one only by a repeat or a
-// letter's case is the same set, and treating it as a change rebuilds the grid
-// and discards whatever coordinate the user was halfway through typing.
+// Reload compares it with the live grid. A set that differs only by a repeat
+// or case is the same, and rebuilding would discard a half-typed coordinate.
 func ResolveCharacters(characters string) string {
 	return newGridAlphabet(characters, "", "").characters
 }
@@ -395,8 +368,8 @@ func planGridDimensions(
 	gridCols = max(gridCols, MinGridCols)
 	gridRows = max(gridRows, MinGridRows)
 
-	// Dimensions are screen-derived (< 300), so this clamp only guards
-	// against allocation panics on absurd input.
+	// Dimensions come from the screen and stay under 300. This clamp is for
+	// absurd input that would panic on allocation.
 	gridCols = min(gridCols, MaxGridCols)
 	gridRows = min(gridRows, MaxGridRows)
 
@@ -426,9 +399,7 @@ func planGridDimensions(
 	maxPossibleCells := numChars * numColChars * numRowChars
 	switch labelLength {
 	case LabelLength2:
-		// The original two-key format uses one prefix per horizontal row
-		// segment. Keep that layout whenever the maximum did not shorten the
-		// automatically selected label.
+		// The automatic two-key format uses one prefix per row segment.
 		regionRows = 1
 		maxPossibleCells = numChars * numColChars
 	case LabelLength4:
@@ -444,11 +415,10 @@ func planGridDimensions(
 		gridRows = max(maxPossibleCells/gridCols, 1)
 	}
 
-	// Cells are emitted region by region and a clipped region forfeits its
-	// unused capacity. A small character set can run out of regions mid-grid,
-	// leaving screen area with no cell at all (a 4-character set on 1000x3000
-	// lost the bottom ~430px). Shrink until the regions reach every cell. The
-	// default 25-character alphabet comes through untouched.
+	// A clipped region wastes its unused labels. A small character set can run
+	// out of regions before the grid is full and leave screen area with no
+	// cell. Shrink until each cell has a region. The default alphabet doesn't
+	// hit this.
 	availablePrefixes := numChars
 	if labelLength == LabelLength4 {
 		availablePrefixes *= numChars
@@ -470,9 +440,8 @@ func planGridDimensions(
 	}
 }
 
-// normalizeMaxLabelLength gives the domain a safe zero value for callers that
-// do not come through config validation, then bounds malformed values so the
-// coordinate builder never receives a format it does not support.
+// normalizeMaxLabelLength maps zero to the default and clamps the rest to a
+// supported format, for callers that skip config validation.
 func normalizeMaxLabelLength(maxLabelLength int) int {
 	if maxLabelLength == 0 {
 		return DefaultMaxLabelLength
@@ -481,7 +450,7 @@ func normalizeMaxLabelLength(maxLabelLength int) int {
 	return min(max(maxLabelLength, MinLabelLength), DefaultMaxLabelLength)
 }
 
-// normalizeDisplayScale settles an unset or nonsensical scale to 1. Below 1
+// normalizeDisplayScale returns 1 for an unset scale or one below 1. Below 1
 // would mean a screen smaller than its own pixels.
 func normalizeDisplayScale(scale float64) float64 {
 	if scale < 1 {

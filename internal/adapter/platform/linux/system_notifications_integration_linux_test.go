@@ -14,10 +14,8 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// The freedesktop Desktop Notification Specification, spelled out here rather
-// than imported from the adapter. This test is the independent statement of
-// what has to go on the wire, so sharing the adapter's constants would let a
-// wrong name pass on both sides.
+// Desktop Notification Specification names, spelled out here so a wrong name
+// in the adapter can't pass on both sides.
 const (
 	notificationsName   = "org.freedesktop.Notifications"
 	notificationsPath   = dbus.ObjectPath("/org/freedesktop/Notifications")
@@ -27,8 +25,7 @@ const (
 	daemonChoosesExpiry = int32(-1)
 )
 
-// notifyCall is one delivered Notify, in the argument order the specification
-// fixes.
+// notifyCall is one delivered Notify, in spec argument order.
 type notifyCall struct {
 	appName  string
 	replaces uint32
@@ -40,15 +37,14 @@ type notifyCall struct {
 	expire   int32
 }
 
-// fakeDaemon stands in for mako, dunst or a desktop's own daemon. It owns the
-// notification name for the length of the test and records what arrives.
+// fakeDaemon fakes mako, dunst or a desktop daemon. It holds the notification
+// name for the test and records what arrives.
 type fakeDaemon struct {
 	calls chan notifyCall
 }
 
-// Notify is the spec's single method. godbus exports it by name and derives the
-// signature from these parameters, so a wrong order or type here fails the call
-// exactly as a real daemon would.
+// Notify is the spec's only method. godbus derives the signature from these
+// parameters, so a wrong order or type fails the call like a real daemon would.
 func (d *fakeDaemon) Notify(
 	appName string,
 	replaces uint32,
@@ -71,16 +67,13 @@ func (d *fakeDaemon) Notify(
 	return 1, nil
 }
 
-// startFakeDaemon owns the notification name on the session bus for this test.
-// It skips rather than fails when there is no bus (a container or an ssh
-// session) or when a real daemon already owns the name. Neither says anything
-// about the code under test.
+// startFakeDaemon takes the notification name on the session bus for this
+// test. It skips when there's no bus (container, ssh) or a real daemon holds
+// the name.
 //
-// That makes the delivery tests and TestShowNotification_ReportsASessionWithNoDaemon
-// mutually exclusive by construction, which is the point. A session either has
-// something able to show a notification or it does not, and each test covers
-// the state its machine is actually in. Between a developer desktop and CI both
-// halves get exercised.
+// The delivery tests and TestShowNotification_NoDaemon
+// therefore never both run on one machine. Between them, dev desktops and CI
+// run both.
 func startFakeDaemon(t *testing.T) *fakeDaemon {
 	t.Helper()
 
@@ -113,8 +106,7 @@ func startFakeDaemon(t *testing.T) *fakeDaemon {
 	return daemon
 }
 
-// awaitNotification returns the delivered call, failing rather than hanging if
-// nothing arrives.
+// awaitNotification returns the delivered call, or fails if nothing arrives.
 func (d *fakeDaemon) awaitNotification(t *testing.T) notifyCall {
 	t.Helper()
 
@@ -128,12 +120,7 @@ func (d *fakeDaemon) awaitNotification(t *testing.T) notifyCall {
 	}
 }
 
-// TestShowNotification_ReachesTheFreedesktopDaemon is the wire-level check the
-// unit tests cannot make, that the arguments Neru sends are the ones a real
-// notification daemon accepts, in the order and types the specification fixes.
-// A signature mistake here is invisible to a compiler and silent at runtime.
-// The message never appears.
-func TestShowNotification_ReachesTheFreedesktopDaemon(t *testing.T) {
+func TestShowNotification_Freedesktop(t *testing.T) {
 	daemon := startFakeDaemon(t)
 
 	err := linux.ShowNotification(context.Background(), "Neru", "Scroll invert: on")
@@ -161,11 +148,7 @@ func TestShowNotification_ReachesTheFreedesktopDaemon(t *testing.T) {
 	}
 }
 
-// TestShowNotification_ReportsASessionWithNoDaemon is the other half. It covers
-// a session bus that works and nothing owning the notification name, an
-// ordinary minimal wlroots setup. The bus answers ServiceUnknown, and that has
-// to reach the caller as CodeNotSupported instead of being swallowed.
-func TestShowNotification_ReportsASessionWithNoDaemon(t *testing.T) {
+func TestShowNotification_NoDaemon(t *testing.T) {
 	conn, err := dbus.SessionBus()
 	if err != nil {
 		t.Skipf("no D-Bus session bus on this machine: %v", err)
@@ -184,10 +167,9 @@ func TestShowNotification_ReportsASessionWithNoDaemon(t *testing.T) {
 		t.Skipf("%s is owned here, so the no-daemon path cannot be exercised", notificationsName)
 	}
 
-	// A name nothing owns is not the same as a name nothing answers. A daemon
-	// shipped as a D-Bus service owns nothing until the bus starts it on this
-	// very call, and there the notification arrives. Only a session where the
-	// bus would start nothing either is the one this test is about.
+	// An activatable D-Bus service holds no name until this call starts it.
+	// Then the notification arrives. Only a session with nothing activatable
+	// counts.
 	var activatable []string
 
 	err = conn.BusObject().
@@ -213,11 +195,7 @@ func TestShowNotification_ReportsASessionWithNoDaemon(t *testing.T) {
 	}
 }
 
-// TestShowAlert_ReachesTheDaemonAndStaysUp pins what an alert is on Linux.
-// macOS blocks the user with a modal NSAlert, and the stand-in is a
-// critical-urgency notification with no expiry, so a config error cannot scroll
-// away before it is read.
-func TestShowAlert_ReachesTheDaemonAndStaysUp(t *testing.T) {
+func TestShowAlert_StaysUp(t *testing.T) {
 	daemon := startFakeDaemon(t)
 
 	err := linux.ShowAlert(context.Background(), "Neru could not load the config", "line 3")

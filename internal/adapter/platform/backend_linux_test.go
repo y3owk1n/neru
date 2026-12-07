@@ -16,9 +16,6 @@ const (
 	desktopUbuntuGNOME = "ubuntu:GNOME"
 )
 
-// TestLinuxBackend_IsWayland pins the Wayland/X11 split every subsystem with two
-// implementations dispatches on: the event tap's capture mechanism, the hotkey
-// manager's listener. Both used to answer it for themselves.
 func TestLinuxBackend_IsWayland(t *testing.T) {
 	tests := []struct {
 		backend LinuxBackend
@@ -41,10 +38,6 @@ func TestLinuxBackend_IsWayland(t *testing.T) {
 	}
 }
 
-// TestLinuxBackend_DisplayServer pins the label every backend reports itself
-// under. It is a total mapping rather than only the arms the profile reaches.
-// The label is the answer to "what is the daemon driving", and a backend with no
-// answer here would report the unknown stack while running perfectly.
 func TestLinuxBackend_DisplayServer(t *testing.T) {
 	tests := []struct {
 		backend LinuxBackend
@@ -158,11 +151,6 @@ func TestDetectLinuxBackendFromEnv(t *testing.T) {
 	}
 }
 
-// TestIsHyprlandFromEnv pins the one compositor LinuxBackend does not name.
-// The wlroots arm covers five compositors, so a caller with a Hyprland-only
-// quirk has to ask this instead. It has to answer no for the four others,
-// for KDE (whose modifier goes out on libei, not the wlroots keyboard), and for
-// a desktop variable left over from a session that is not running.
 func TestIsHyprlandFromEnv(t *testing.T) {
 	tests := []struct {
 		name           string

@@ -11,29 +11,20 @@ import (
 	darwinplatform "github.com/y3owk1n/neru/internal/adapter/platform/darwin"
 )
 
-// This exercises the darwin platform package rather than the accessibility
-// adapter, but it lives here on purpose. It drives the one global cursor, and so
-// does TestAccessibilityAdapterIntegration. Tests in a single package run
-// sequentially, whereas `go test ./...` runs packages concurrently, so splitting
-// the two across packages makes them fight over the cursor and fail randomly.
+// These tests are for the darwin platform package but live here because they
+// share the global cursor with TestAccessibilityAdapterIntegration. Packages
+// run concurrently and would fight over it.
 //
-// kCGEventMouseMoved, as passed through to the CGEvent bridge.
+// eventMouseMoved is kCGEventMouseMoved for the CGEvent bridge.
 const (
 	eventMouseMoved = 5
 	// buttonLeft is kCGMouseButtonLeft. Plain moves ignore the button.
 	buttonLeft = 0
 )
 
-// TestSmoothCursorSettlesOnTarget drives the smooth-cursor animator to a spread
-// of absolute points and requires it to settle exactly on each one.
-//
-// This is the counterpart to the direct-move guard in
-// TestAccessibilityAdapterIntegration, and it matters most while macOS
-// Accessibility Zoom is engaged. The animator posts a move per step and each
-// step first pans the zoom viewport, which itself drags the cursor. The two have
-// to converge rather than fight, and the cursor has to end up somewhere the user
-// can actually see.
-func TestSmoothCursorSettlesOnTarget(t *testing.T) {
+// TestSmoothCursorSettles matters most under Accessibility Zoom, where
+// each step also pans the viewport and drags the cursor.
+func TestSmoothCursorSettles(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping integration test in short mode")
 	}
@@ -96,8 +87,8 @@ func TestSmoothCursorSettlesOnTarget(t *testing.T) {
 			time.Sleep(10 * time.Millisecond)
 		}
 
-		// While zoomed in, landing on the point is only half the job. The
-		// viewport has to have followed, or the cursor is correct but off screen.
+		// While zoomed, the viewport must follow too or the cursor is off
+		// screen.
 		if viewport, ok := darwinplatform.ZoomViewportAt(landed); ok && !landed.In(viewport) {
 			t.Errorf(
 				"MoveMouseSmooth(%v) landed at %v, outside the zoom viewport %v",
@@ -107,16 +98,9 @@ func TestSmoothCursorSettlesOnTarget(t *testing.T) {
 	}
 }
 
-// TestDirectMoveOverridesInFlightAnimation requires a direct move to win against
-// a smooth animation it interrupts.
-//
-// Canceling the animator closes its stop channel, but a worker that has already
-// passed its cancellation check can still post one more step. That step lands
-// after the direct move and drags the cursor back toward the abandoned target.
-// While zoomed it drags the zoom viewport with it too, which nothing afterwards
-// corrects. The interruption is timing-dependent, so sweep the delay across a
-// whole animation rather than trying a single one.
-func TestDirectMoveOverridesInFlightAnimation(t *testing.T) {
+// TestDirectMoveMidAnimation is timing dependent, so the delay
+// sweeps a whole animation.
+func TestDirectMoveMidAnimation(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping integration test in short mode")
 	}
@@ -169,17 +153,10 @@ func TestDirectMoveOverridesInFlightAnimation(t *testing.T) {
 	}
 }
 
-// TestConcurrentMovesKeepCursorInViewport runs cursor moves from several
-// goroutines at once and requires the cursor to end up somewhere visible.
-//
-// Cursor moves are not serialized across callers. Every hotkey press dispatches
-// its own goroutine, repeat-while-held runs another, and IPC actions run on the
-// IPC goroutine. While zoomed, each move both pans the magnified region and
-// posts the cursor, and if two moves interleave those halves the cursor is left
-// at a correct coordinate outside the magnified region, a state nothing
-// corrects until the next move. The final position is naturally undefined when
-// callers race, but it must always be somewhere the user can see.
-func TestConcurrentMovesKeepCursorInViewport(t *testing.T) {
+// TestConcurrentMovesInViewport matters while zoomed, where
+// interleaved pan and post halves can leave the cursor outside the magnified
+// region.
+func TestConcurrentMovesInViewport(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping integration test in short mode")
 	}
@@ -198,7 +175,7 @@ func TestConcurrentMovesKeepCursorInViewport(t *testing.T) {
 	startPos := darwinplatform.CursorPosition()
 	defer darwinplatform.MoveMouse(startPos, true)
 
-	// Far apart, so an interleaved pan and post cannot accidentally agree.
+	// Far apart so an interleaved pan and post can't agree by chance.
 	targets := []image.Point{
 		{X: bounds.Min.X + bounds.Dx()/10, Y: bounds.Min.Y + bounds.Dy()/10},
 		{X: bounds.Min.X + bounds.Dx()*9/10, Y: bounds.Min.Y + bounds.Dy()*9/10},

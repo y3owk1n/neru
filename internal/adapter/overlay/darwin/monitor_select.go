@@ -15,15 +15,12 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
 )
 
-// Ensure the darwin manager implements the optional monitor-select extension.
 var _ manager.MonitorSelector = (*Manager)(nil)
 
-// DrawMonitorSelect renders one labeled panel per monitor.
-//
-// The mode handler calls this with its lock held, so the C side copies the
-// targets and the style before it returns and draws with dispatch_async, like
-// the other overlay draws. On the main thread it draws inline, because
-// shutdown removes the panels there after the Cocoa loop stops.
+// DrawMonitorSelect draws one labeled panel per monitor. Callers hold the
+// handler lock, so the C side copies its inputs and draws with dispatch_async.
+// On the main thread it draws inline, since shutdown runs there after the
+// Cocoa loop stops.
 func (m *Manager) DrawMonitorSelect(
 	targets []manager.MonitorSelectTarget,
 	style manager.MonitorSelectStyle,
@@ -36,10 +33,9 @@ func (m *Manager) DrawMonitorSelect(
 
 	cTargets := make([]C.MonitorSelectTargetData, len(targets))
 	for idx, target := range targets {
-		// Each monitor fits its own text, because they differ in size and in name.
-		// Points and pixels are one unit here, so the scale is 1. The
-		// measurement behind this is a direct CoreText call and never reaches
-		// the main queue, which matters because the handler's lock is held.
+		// Fit text per monitor. Scale is 1 since points are pixels here.
+		// Measuring calls CoreText directly and never touches the main queue,
+		// which matters with the handler lock held.
 		fitted := style.FittedTo(target, 1)
 
 		cTargets[idx] = C.MonitorSelectTargetData{
@@ -85,7 +81,7 @@ func (m *Manager) DrawMonitorSelect(
 	return nil
 }
 
-// HideMonitorSelect removes the monitor-select panels.
+// HideMonitorSelect removes the monitor select panels.
 func (m *Manager) HideMonitorSelect() {
 	C.NeruHideMonitorSelectPanels()
 }

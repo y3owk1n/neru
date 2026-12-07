@@ -12,8 +12,8 @@ in a public issue.
 
 ## Getting started
 
-Search existing issues first, open an issue to agree on the approach for a
-non-trivial change, and keep PRs small and focused.
+Search existing issues first. For a non-trivial change, open an issue to
+agree on the approach. Keep PRs small and focused.
 
 Set up with the [development guide](docs/contributing/development.md#development-setup).
 On Linux, install the [build dependencies](docs/contributing/development.md#build-dependencies)
@@ -37,21 +37,21 @@ first, because oku provides the toolchain but not the system libraries.
     ```
 
     Use `//nolint` only for a false positive or where the compliant form is
-    worse, naming the linter with a trailing `// reason`. To suppress one
-    linter repeatedly, propose disabling it in `.golangci.yml` instead.
+    worse. Name the linter and add a trailing `// reason`. If you keep
+    suppressing one linter, propose disabling it in `.golangci.yml`.
 
-    Quit any running `neru` daemon first, because it holds the socket and the
+    Quit any running `neru` daemon first. It holds the socket, which makes the
     IPC integration tests skip. Tests that drive the real cursor and keyboard
     run only under `just test-desktop`
     ([Running integration tests](docs/contributing/development.md#running-integration-tests)).
 
-    Before pushing, run **`just ci`**, the same recipes CI gates your PR on,
-    run on your host only
+    Before pushing, run **`just ci`**. It runs the same recipes CI gates your
+    PR on, on your host only
     ([what it covers](docs/contributing/development.md#what-just-ci-covers-and-what-it-does-not)).
 
 5. **Update the docs** in the same PR. The
    [documentation checklist](docs/contributing/porting.md#documentation-checklist)
-   names the one file that owns each fact. Update that file, not a copy.
+   names the one file that holds each fact. Update that file, not a copy.
 
 6. **Commit** with [conventional commits](#commit-messages), push, and open a
    pull request.
@@ -61,10 +61,10 @@ first, because oku provides the toolchain but not the system libraries.
 [Conventional Commits](https://www.conventionalcommits.org/) drive releases
 through [Release Please](https://github.com/googleapis/release-please).
 
-**The changelog entry is the PR title.** PRs squash-merge, the only merge
-method enabled, so the branch lands as one commit whose subject is the PR
-title. Write it for users. Keep branch commits conventional too, since
-reviewers read them one by one and one of them usually becomes the title.
+**The changelog entry is the PR title.** Squash merge is the only merge
+method enabled. So the branch is merged as one commit whose subject is the PR
+title. Write the title for users. Keep branch commits conventional too.
+Reviewers read them one by one, and one of them usually becomes the title.
 
 ```text
 <type>(<optional scope>): <subject>
@@ -89,20 +89,23 @@ UI changes. All CI checks must pass, and a maintainer reviews before merge.
 
 ## AI-assisted contributions
 
-AI-assisted PRs get the same review bar. [AGENTS.md](AGENTS.md) is the entry
-point to the shared context, skills and review profiles. `CLAUDE.md` and
-`.claude/skills` are git symlinks, so on Windows clone with
+AI-assisted PRs are reviewed the same way. [AGENTS.md](AGENTS.md) is the
+entry point to the shared context, skills and review profiles.
+
+`CLAUDE.md` and `.claude/skills` are git symlinks. On Windows, clone with
 `git config core.symlinks true` (needs Developer Mode) or read `AGENTS.md`
 directly. Claude Code asks once for workspace trust before running the
-format-on-edit hook. You own the result. Run the checks, read the diff, and do
-not submit changes you cannot explain.
+format-on-edit hook.
+
+You are responsible for the result. Run the checks, read the diff, and do not
+submit changes you cannot explain.
 
 ## Where help is most useful
 
 1. **Platform bugs on Linux and Windows.** Issues labelled
-   `needs: linux contributor` or `needs: windows contributor` are the ones the
-   maintainer cannot reproduce on their own hardware.
-2. **A new desktop**, added by mechanism rather than by desktop
+   `needs: linux contributor` or `needs: windows contributor` are ones the
+   maintainer cannot reproduce on their hardware.
+2. **A new desktop**, added by mechanism and not by desktop name
    ([organize by mechanism](docs/contributing/porting.md#organize-by-mechanism-not-by-desktop)).
 3. **Config reload regression coverage** through the simulation harness in
    `internal/app/simulation_harness_test.go`.

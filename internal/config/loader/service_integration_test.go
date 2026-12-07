@@ -62,9 +62,6 @@ clickable_roles = ["button"]
 	}
 }
 
-// TestService_ReloadWithRoleVocabulary covers config reload across the role
-// vocabulary: a valid change takes effect, and an invalid one is rejected
-// without disturbing the config the daemon is already running with.
 func TestService_ReloadWithRoleVocabulary(t *testing.T) {
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "config.toml")
@@ -147,9 +144,7 @@ additional_clickable_roles = ["heading"]
 	}
 }
 
-// TestService_ReloadRejectsInvalidAppConfigRoles pins validation of the
-// per-app role list, which is merged in before resolution.
-func TestService_ReloadRejectsInvalidAppConfigRoles(t *testing.T) {
+func TestService_ReloadBadAppRoles(t *testing.T) {
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "config.toml")
 

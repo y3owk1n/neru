@@ -1,7 +1,7 @@
 # Platform internals
 
 How each capability is implemented on each platform and backend. This page
-owns mechanism. Status, labels and gaps live in
+covers mechanism. Status, labels and gaps are in
 [platform support](../reference/platform-support.md), and where platform code
 goes is in the [porting guide](porting.md).
 
@@ -74,11 +74,12 @@ Each footnote gives the mechanism. The effect a user sees is in the
 [user notes](../reference/platform-support.md#notes) and the [font rules](../reference/configuration.md#fonts).
 
 ¹ **Font resolution.** Linux and Windows resolve a family at load and fall back
-when it is missing. Linux also draws and measures text a family has no glyphs
-for, such as Chinese in a Latin font, in the first font fontconfig finds that
-has them, since Cairo's text API never falls back by itself. macOS and the
-non-CGO Linux build let the renderer substitute at draw time. **Text measurement** sizes boxes from the text,
-except on the non-CGO Linux build, which has no Cairo and estimates.
+when it is missing. Some text has no glyphs in the family, such as Chinese in a
+Latin font. Linux draws and measures that text in the first font fontconfig
+finds that has them, because Cairo's text API does not fall back by itself.
+macOS and the non-CGO Linux build let the renderer substitute at draw time.
+**Text measurement** sizes boxes from the text. The non-CGO Linux build has no
+Cairo, so it estimates.
 
 ² **Service management** writes a systemd user unit tied to
 `graphical-session.target`, so logging out and in restarts the daemon. Other
@@ -92,86 +93,111 @@ least one.
 
 ⁴ **Screen capture.** X11, wlroots and Windows capture without a prompt. KWin
 supports neither protocol, so KDE uses the `org.freedesktop.portal.ScreenCast`
-portal over PipeWire, with the grant kept under `$XDG_STATE_HOME/neru/`. A
+portal over PipeWire. The grant is kept under `$XDG_STATE_HOME/neru/`. A
 region that leaves the screen, spans two Wayland outputs, or lies on an
 unshared monitor fails rather than coming back clipped. Scaled outputs return
-physical pixels. On macOS, Neru caches ScreenCaptureKit's list of displays and
-drops it when the display configuration changes or a capture fails. `contour`
-and `segment` capture only their region, through a source rect, at its size in
-points, and fall back to the whole display holding it. `vision` captures the
-whole display at its size in points. Neru does not use macOS 15.2's
-`captureImageInRect:`, because it leaks the captured image on every call. On
-Windows the `contour` and `segment` strategies get the monitor's DPI scale, so
-their size rules are in points while their results stay in physical pixels.
-The rectangle half of `vision` still applies them in physical pixels.
-On macOS the capture leaves Neru's own windows out through the
-ScreenCaptureKit content filter. From Windows 10 version 2004 each capture sets
-`SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` on every window Neru shows,
-waits one `DwmFlush` for the compositor to apply it, reads the screen with
-`BitBlt` and restores `WDA_NONE`. Between captures the windows stay in a screen
-share or recording, unless the overlay is hidden from screen shares. Then every
-window keeps `WDA_EXCLUDEFROMCAPTURE`, a window opened later gets it when it
-registers, and a capture skips the restore. On Linux the overlay takes itself
-off the screen around each capture, through a hider it registers with
-`platform/linux` (`capture_exclusion.go`). Under its render lock it clears
-what it shows without unmapping, so the overlay keeps the keyboard. Wayland
-commits a cleared spare buffer and waits for the compositor's frame callback.
-X11 copies the window into a server-side pixmap, clears it, syncs, and waits
-120 ms when a compositing manager owns `_NET_WM_CM_S<n>`. After the capture
-the drawn buffer or the copy goes back, untouched. The mode and
-sticky-modifier badges are surfaces of their own, a sub-surface of the overlay
-on Wayland and a window beside it on X11, so the hider takes each one inside
-the captured rectangle off with the overlay and puts it back after. The click indicator is a
-surface of its own too and stays in the capture. Windows builds older than 2004
-capture Neru's windows with the rest of the screen. There a hints refresh with
-a screen-reading strategy takes the old labels off before it captures, and
-snap refuses those strategies while a mode is open.
+physical pixels.
 
-⁵ **Vision.** Linux uses tesseract, which finds language data through
-`TESSDATA_PREFIX` and then the distribution paths, and a missing
-`eng.traineddata` gets `ERR_NOT_SUPPORTED` naming that file. A vim accurate
-read reads the frame a second time in the languages of other scripts the
-locale names, such as Chinese or Russian. With none named, vim keeps the fast
-read and reads nothing a second time. That read runs on an engine with a
-lock of its own, so the fast read a keystroke waits on never queues behind it.
-Its line replaces eng's where it has a wide character or mostly non-Latin
-letters and eng's has neither. A few Cyrillic lookalikes that a Russian read
-puts in an English line do not count. tesseract's boxes for Chinese and Japanese
-characters drift by most of a character, so a run of them becomes one word,
-cut into cells of even pitch at blank columns where it can be. The second read
-scales the frame to two pixels a point, because at one tesseract keeps eng's
-reading of small Chinese.
-Windows uses
-`Windows.Media.Ocr`, which reports no per-word confidence. Its engine reads in
-the first account language with an OCR pack. A vim accurate read also reads
-the frame with an engine for the first Chinese, Japanese or Korean language in
-`GlobalizationPreferences.Languages`, built with `TryCreateFromLanguage`, and
-merges its lines as Linux does. With no such language, or with the first
-engine already reading it, vim keeps the fast read. Each engine runs on a
-worker thread of its own, and the accurate read has its own copy of the first
-engine, so a fast read never queues behind it. On both, the
-contour detector finds rectangles in the same frame, with its shipped
-thresholds. macOS places hints with Vision's fast recognizer over the whole
-frame. At that size it misreads small text, and it reads Latin script alone,
-so Chinese, Japanese or Korean comes out as Latin noise. `copy_text` reads a
-screen-found hint again on a capture of only the hint's box. Once vim mode's
-accurate read is prepared, `copy_text` reads that capture with the accurate
-recognizer, in the helper process vim mode uses. The accurate recognizer reads
-every script and spells small text right. Until the preparation is done, when
-the helper fails, and when the accurate read finds no text, `copy_text` uses
-the fast recognizer instead, with language correction off, at three times the
-box's size in points. Any one fast read of that capture can still swap a
-letter, so Neru reads a one-line box at five heights from 80 to 120 pixels and
-keeps the read most of them give. That reads every line of the OCR fixtures
-word for word. One read at the captured size misread about one line in seven.
+On macOS, Neru caches ScreenCaptureKit's list of displays. It drops the cache
+when the display configuration changes or a capture fails. `contour` and
+`segment` capture only their region, through a source rect, at its size in
+points. They fall back to the whole display holding it. `vision` captures the
+whole display at its size in points. Neru does not use macOS 15.2's
+`captureImageInRect:`, because it leaks the captured image on every call.
+
+On Windows the `contour` and `segment` strategies get the monitor's DPI scale.
+Their size rules are in points and their results stay in physical pixels.
+The rectangle half of `vision` still applies them in physical pixels.
+
+How each platform handles Neru's own windows in a capture:
+
+- macOS leaves them out with the ScreenCaptureKit content filter.
+- From Windows 10 version 2004, each capture sets
+  `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` on every window Neru shows.
+  It waits one `DwmFlush` for the compositor to apply it, reads the screen with
+  `BitBlt` and restores `WDA_NONE`. Between captures the windows show up in a
+  screen share or recording. When the overlay is hidden from screen shares,
+  every window keeps `WDA_EXCLUDEFROMCAPTURE`. A window opened later gets it
+  when it registers, and a capture skips the restore.
+- On Linux the overlay hides itself around each capture, through a hider it
+  registers with `platform/linux` (`capture_exclusion.go`). Under its render
+  lock it clears what it shows without unmapping, so the overlay keeps the
+  keyboard. Wayland commits a cleared spare buffer and waits for the
+  compositor's frame callback. X11 copies the window into a server-side
+  pixmap, clears it, syncs, and waits 120 ms when a compositing manager owns
+  `_NET_WM_CM_S<n>`. After the capture the drawn buffer or the copy is put
+  back unchanged.
+
+  The mode and sticky-modifier badges are separate surfaces. On Wayland each is
+  a sub-surface of the overlay, and on X11 a window beside it. The hider hides
+  each one inside the captured rectangle along with the overlay and restores it
+  after. The click indicator is also a separate surface and stays in the
+  capture.
+- Windows builds older than 2004 capture Neru's windows with the rest of the
+  screen. There a hints refresh with a screen-reading strategy removes the old
+  labels before it captures, and snap refuses those strategies while a mode is
+  open.
+
+⁵ **Vision.** Linux uses tesseract. It finds language data through
+`TESSDATA_PREFIX` and then the distribution paths. A missing
+`eng.traineddata` gets `ERR_NOT_SUPPORTED` naming that file.
+
+On Linux, a vim accurate read reads the frame a second time in the languages of other
+scripts the locale names, such as Chinese or Russian. With none named, vim
+keeps the fast read and reads nothing a second time. The second read runs on a
+separately locked engine, so the fast read a keystroke waits on does not
+queue behind it.
+
+The second read's line replaces eng's where it has a wide character or mostly
+non-Latin letters and eng's has neither. A few Cyrillic lookalikes that a
+Russian read puts in an English line do not count.
+
+tesseract's boxes for
+Chinese and Japanese characters drift by most of a character. So a run of them
+becomes one word, cut into cells of even pitch at blank columns where possible.
+The second read scales the frame to two pixels a point, because at one
+tesseract keeps eng's reading of small Chinese.
+
+Windows uses `Windows.Media.Ocr`, which reports no per-word confidence. Its
+engine reads in the first account language with an OCR pack. A vim accurate
+read also reads the frame with an engine for the first Chinese, Japanese or
+Korean language in `GlobalizationPreferences.Languages`, built with
+`TryCreateFromLanguage`. It merges the lines as Linux does. With no such
+language, or when the first engine already reads it, vim keeps the fast read.
+
+Each engine runs on its own worker thread, and the accurate read has its own
+copy of the first engine. A fast read does not queue behind it.
+
+On Linux and Windows, the contour detector finds rectangles in the same frame,
+with its shipped thresholds.
+
+macOS places hints with Vision's fast recognizer over the whole frame. At that
+size it misreads small text. It reads only Latin script, so Chinese, Japanese
+or Korean comes out as Latin noise.
+
+On macOS, `copy_text` reads a screen-found hint again on a capture of only
+the hint's box. Once vim mode's accurate read is prepared, `copy_text` reads that capture
+with the accurate recognizer, in the helper process vim mode uses. The accurate
+recognizer reads all scripts and spells small text correctly.
+
+`copy_text` uses the fast recognizer in three cases: until the preparation is
+done, when the helper fails, and when the accurate read finds no text. It runs
+with language correction off, at three times the box's size in points.
+
+Any one fast read of that capture can still swap a letter. So Neru reads a
+one-line box at five heights from 80 to 120 pixels and keeps the most common
+result. That reads every line of the OCR fixtures word for word. One read at
+the captured size misread about one line in seven.
+
 A read that takes longer than 500 ms is dropped, and the copy uses the hints
-pass's text. Recognized
-text is never logged or stored.
+pass's text.
+
+Recognized text is not logged or stored.
 
 ⁶ **Modifiers on injected input.** On X11, Wayland and Windows, an injected
-pointer event carries whatever modifiers the keyboard holds, so a chord still
-held when you pick a hint would make a ctrl+click. Neru releases those
-modifiers, presses the requested ones, and restores both afterwards, across an
+pointer event gets whatever modifiers the keyboard holds. A chord still held
+when you pick a hint would make a ctrl+click. Neru releases those modifiers,
+presses the requested ones, and restores both afterwards. This holds across an
 animated scroll and until a drag's release. On Wayland the evdev proxy does
 this. Without a forwarding proxy (no `/dev/uinput`, or the wl-keyboard
 fallback) the click stays modified.
@@ -181,11 +207,11 @@ fallback) the click stays modified.
 on the tray icon, so with no tray they report `ERR_NOT_SUPPORTED`. Windows
 alerts are `MessageBoxW` and need no tray.
 
-⁸ **Hyprland scroll** goes out on the uinput wheel, because Chromium and
-Electron there ignore a virtual-pointer scroll, and Hyprland drops one while a
-modifier is held. Everywhere else a scroll avoids the uinput wheel, because
-the compositor would apply the user's mouse settings to it, and natural
-scrolling would reverse it.
+⁸ **Hyprland scroll** uses the uinput wheel. Chromium and Electron there
+ignore a virtual-pointer scroll, and Hyprland drops one while a modifier is
+held. Other compositors do not use the uinput wheel for scroll. The compositor
+would apply the user's mouse settings to it, and natural scrolling would
+reverse it.
 
 ⁹ **windows/arm64 overlay** is GDI only, because the Direct2D binding is
 amd64-only.
@@ -196,43 +222,51 @@ amd64-only.
 app_id, and per-app config keys on it. They expose no process ID, so anything
 that needs one is matched best-effort from the app_id.
 
-**App watcher.** Every platform reports activation and deactivation. While
-hints auto-refresh watches, every platform also reports front-app switches and
-the focused app's UI changes. Launch, terminate, Mission Control and menu
-tracking events are macOS-only. On Windows and Linux a menu of the watched app
-arrives as a UI change. Neru watches the focused app only while hints are open with
-`hints.auto_refresh.enabled` on, and installs nothing before that.
+**App watcher.** All platforms report activation and deactivation. While
+hints auto-refresh watches, they also report front-app switches and the
+focused app's UI changes. Launch, terminate, Mission Control and menu tracking
+events are macOS-only. On Windows and Linux a menu of the watched app arrives
+as a UI change. Neru watches the focused app only while hints are open with
+`hints.auto_refresh.enabled` on. It installs nothing before that.
 
 - On macOS an accessibility observer reports the focused app's UI changes. The
   front-app switch and menu tracking sources fire system-wide, so Neru
   installs them only for that time as well.
 - On Windows a dedicated thread hooks the process that owns the foreground
-  window for menu events and for objects created, destroyed, shown or hidden.
-  It hooks the processes that own the window's child windows too, because a
-  UWP app draws its content in a process of its own. Text, name, value and location changes are outside the hooked ranges.
-  Browsers report rewritten text as the old text node hidden and a new one
-  shown, so a goroutine looks up the MSAA role of each shown object
-  (`AccessibleObjectFromEvent`, `IAccessible::get_accRole`). A shown text
-  node is not a change, and a hidden object counts only when no text node
-  shows within 50 ms to balance it.
+  window. It listens for menu events and for objects created, destroyed, shown
+  or hidden. It also hooks the processes that own the window's child windows,
+  because a UWP app draws its content in a separate process. Text, name, value
+  and location changes are outside the hooked ranges.
+
+  Browsers report
+  rewritten text as the old text node hidden and a new one shown. So a
+  goroutine looks up the MSAA role of each shown object
+  (`AccessibleObjectFromEvent`, `IAccessible::get_accRole`). A shown text node
+  is not a change. A hidden object counts only when no text node shows within
+  50 ms to balance it.
 - On Linux the AT-SPI client opens a second connection to the accessibility
   bus, so the events do not reach its `window:activate` listener. It watches
   the bus name of the window the last hints scan read, and any other bus name
-  that scan found elements on. It takes children added or removed, elements
-  shown or hidden, window creation, destruction and activation, and documents
-  loaded or reloaded, matched by sender. Deactivation is left out, because
-  Neru's keyboard grab on X11 deactivates the watched window as hints open.
-  at-spi2-core 2.46 and later take a registration scoped to those bus names.
-  An older registry takes only a registration for every app, and answers the
-  scoped call with success while ignoring it. So Neru reads the registry's
-  introspection to tell the two apart. Firefox reports rewritten text as a child changed at
-  index -1, which is ignored. Chromium reports it as a child removed and a
-  child of role static added at the same index, so a goroutine reads the role
-  of each added child (`Accessible.GetRole`). A static or label child is not a
-  change, and a removal counts only when no such child is added at its index
-  within 50 ms to balance it. GTK 4 adds a label as that X11 grab deactivates
-  its window. A switch to another window of the same app arrives as that app's
-  window activation.
+  that scan found elements on. It takes these events, matched by sender:
+  children added or removed, elements shown or hidden, window creation,
+  destruction and activation, and documents loaded or reloaded. Deactivation
+  is left out, because Neru's keyboard grab on X11 deactivates the watched
+  window as hints open.
+
+  at-spi2-core 2.46 and later accept a registration scoped to those bus names.
+  An older registry accepts only a registration for all apps. It returns
+  success for the scoped call and ignores it. So Neru reads the registry's
+  introspection to tell the two apart.
+
+  Firefox reports rewritten text as a child changed at index -1, which is
+  ignored. Chromium reports it as a child removed and a child of role static
+  added at the same index. So a goroutine reads the role of each added child
+  (`Accessible.GetRole`). A static or label child is not a change. A removal
+  counts only when no such child is added at its index within 50 ms to balance
+  it. GTK 4 adds a label when that X11 grab deactivates its window.
+
+  A switch to another window of the same app arrives as that app's window
+  activation.
 
 See
 [App identity across platforms](../reference/configuration.md#app-identity-across-platforms-bundle_id).
@@ -241,14 +275,16 @@ On macOS, Neru treats Mission Control as up while the Dock's accessibility tree
 has a child group with the identifier `mc`. It checks once a second and on
 every Space change while `hints.detect_mission_control` is on.
 
-The Dock's tree is the signal because App Expose, Show Desktop and the Apps
-launcher never add that group. The window list cannot tell, because the Dock
+Neru uses the Dock's tree because App Expose, Show Desktop and the Apps
+launcher do not add that group. The window list cannot tell, because the Dock
 keeps a full-display window on screen whenever the Dock itself is visible.
 
 WindowManager draws Mission Control's windows and Spaces bar, so hints read its
-tree while Mission Control is up. WindowManager lists the windows of every
-desktop, so a thumbnail counts only while its window, named by an undocumented
-`wid` attribute, is on screen. A Spaces bar button reports its center as its
+tree while Mission Control is up. WindowManager lists the windows of all
+desktops. A thumbnail counts only while its window is on screen. The window is
+named by an undocumented `wid` attribute.
+
+A Spaces bar button reports its center as its
 position, so Neru moves its frame back by half its size. While the bar is
 collapsed those centers lie above the screen, so its desktops get hints only
 once it expands.
@@ -256,26 +292,27 @@ once it expands.
 **Global hotkeys on Wayland** use an evdev keyboard proxy
 ([ADR 0014](../adr/0014-the-wayland-keyboard-is-a-proxy.md)) that needs the
 `input` group and a CGO build. With `/dev/uinput` writable, the focused app
-never sees a matched chord. Without it, the app gets the chord too. If either
-requirement is missing, Neru warns once with the remedy and the fallback,
-binding `neru <mode>` in the compositor.
+does not see a matched chord. Without it, the app gets the chord too. If
+either requirement is missing, Neru warns once with the fix and the fallback,
+which is to bind `neru <mode>` in the compositor.
 
 **Native alerts on Linux** are critical notifications with no expiry, sent to
 the session's notification daemon over D-Bus. With no notification daemon they
 report `ERR_NOT_SUPPORTED`, and `neru doctor` says what to install.
 
-**Smooth cursor animation** is off by default on every platform
-(`smooth_cursor.move_mouse_enabled`). Clicks stay instant, and actions that
-depend on the cursor position wait for it to finish.
+**Smooth cursor animation** is off by default on all platforms
+(`smooth_cursor.move_mouse_enabled`). Clicks stay instant. Actions that depend
+on the cursor position wait for the animation to finish.
 
 ## Input injection
 
-Every click, press, release, move, drag and scroll behaves the same on every
-platform. The [implementation matrix](#implementation-matrix) names the API each one
-uses, and KDE reaches libei through the
+Clicks, presses, releases, moves, drags and scrolls behave the same on all
+platforms. The [implementation matrix](#implementation-matrix) names the API
+each one uses. KDE reaches libei through the
 `org.freedesktop.portal.RemoteDesktop` portal. A modified scroll holds the real
-key on Linux and Windows, and a backend that cannot send the modifier answers
+key on Linux and Windows. A backend that cannot send the modifier returns
 `ERR_NOT_SUPPORTED`. Neru releases held mouse buttons when it returns to idle.
+
 On Windows, a move while a button is held is sent as a short relative glide,
 because apps such as Windows Terminal select text only from that motion. Linux
 backends warp the pointer and let the compositor infer the drag.
@@ -288,32 +325,33 @@ backends warp the pointer and let the compositor infer the drag.
 | **Global hotkeys**    | One shared CGEventTap  | `XGrabKey`              | Chord matcher on the evdev proxy         | `RegisterHotKey`        |
 | **Modifier passthrough** | event tap forwards or blocks | none, grab is all-or-nothing | evdev proxy only              | `WH_KEYBOARD_LL` forwards or blocks |
 
-**A held global hotkey** is one press and one release on every platform, which
-is what `[held_repeat]` repeats between.
+**A held global hotkey** is one press and one release on all platforms.
+`[held_repeat]` repeats between the two.
 
 **A global chord while a mode is active.** `[hotkeys]` bindings keep working
-inside a mode, and the mode's own binding for the same chord wins. Only chords
+inside a mode. The mode's own binding for the same chord wins. Only chords
 with Ctrl, Alt or Cmd fall through, because a bare key is a hint label or grid
-key. On Linux the mode owns the keyboard, so a chord bound in the compositor
+key. On Linux the mode holds the keyboard, so a chord bound in the compositor
 cannot fire while a mode is open.
 
 **Keys Neru types while a mode is open.** Vim mode types into the focused app
-while the mode holds the keyboard. An X11 key event carries no origin, so under
+while the mode holds the keyboard. An X11 key event has no origin, so under
 the grab each typed key would come straight back to Neru. The X11 tap releases
 the grab for each key, sends it through XTest, and grabs again once the server
-has handled it. A key the user presses in that moment goes to the app. The
-Wayland evdev proxy never grabs Neru's own devices, and macOS and Windows tag
-injected keys. The wl-keyboard fallback takes the keyboard through Neru's own
-overlay surface, where typed keys also come back to Neru. A key sent through
-uinput or the compositor gives no sign of when it has gone to the app, so
-nothing can step aside for it. There the tap answers that keys do not reach
-the app, and vim mode refuses each edit before it clicks or types.
+has handled it. A key the user presses in that moment goes to the app.
 
-**One key, one name.** Every backend names a key by the character it types,
-or by keysym name when it types none, so `Shift+;` has one name everywhere. On
-a non-QWERTY layout, a `[hotkeys]` chord binds the key bearing that character
-on the reference layout. A layout is ASCII-capable when its letter row types
-ASCII.
+The Wayland evdev proxy does not grab Neru's own devices. macOS and Windows
+tag injected keys. The wl-keyboard fallback takes the keyboard through Neru's
+own overlay surface, where typed keys also come back to Neru. A key sent
+through uinput or the compositor gives no sign of when it has reached the app,
+so Neru cannot release the keyboard for it. There the tap reports that keys do
+not reach the app, and vim mode refuses each edit before it clicks or types.
+
+**One key, one name.** Each backend names a key by the character it types,
+or by keysym name when it types none. So `Shift+;` has the same name
+everywhere. On a non-QWERTY layout, a `[hotkeys]` chord binds the key with
+that character on the reference layout. A layout is ASCII-capable when its
+letter row types ASCII.
 
 - **X11**: the active layout if ASCII-capable, else the first ASCII-capable
   layout in the keymap, else the active layout. Read when a mode starts.
@@ -329,14 +367,14 @@ ASCII.
   which the X11 `[hotkeys]` grab also follows, or a keyboard layout identifier
   on Windows.
 
-With `us,ru` or `ru,us`, every binding, hint label and grid key stays on its
-physical key while Russian is active. Shift, Caps Lock, NumLock and AltGr
-still pick the level, and modifiers are read from the active layout, where
-remaps such as `ctrl:swapcaps` live. `ISO_Left_Tab` folds back to `Tab`, so
-the default `Shift+Tab` hint binding fires.
+With `us,ru` or `ru,us`, bindings, hint labels and grid keys stay on their
+physical keys while Russian is active. Shift, Caps Lock, NumLock and AltGr
+still pick the level. Modifiers are read from the active layout, where remaps
+such as `ctrl:swapcaps` live. `ISO_Left_Tab` maps back to `Tab`, so the
+default `Shift+Tab` hint binding fires.
 
 **Modifier passthrough.** In a mode Neru captures the keyboard, so unbound
-shortcuts never reach the app. `general.passthrough_unbounded_keys` lets
+shortcuts do not reach the app. `general.passthrough_unbounded_keys` lets
 unbound Ctrl, Alt and Cmd chords through, and
 `general.should_exit_after_passthrough` exits the mode afterwards. Neither
 X11 nor the Wayland wl-keyboard fallback supports it. On X11 it warns once at
@@ -370,11 +408,13 @@ apps and Firefox need no flag.
 clients are window-relative, so Neru asks the compositor for the window's
 screen origin. When it gets one, it reads element positions in window
 coordinates and adds the origin, less the frame's own window position. When it
-gets none, it reads screen coordinates and uses them as they are, which is
-right on X11 and for XWayland clients. Neru makes the choice per scan because GTK
-4 reports a zero origin for every element in screen coordinates. Native
-Firefox, Chromium, Qt and GTK 3 clients report the same numbers in both,
-measured on niri.
+gets none, it reads screen coordinates and uses them as they are. That is
+correct on X11 and for XWayland clients.
+
+Neru makes the choice per scan
+because GTK 4 reports a zero origin for every element in screen coordinates.
+Native Firefox, Chromium, Qt and GTK 3 clients report the same numbers in
+both, measured on niri.
 
 | Compositor | Source                                                       | Limits                                                                                                                    |
 | ---------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
@@ -421,20 +461,23 @@ Mode logic is shared. Only these rows differ, by rendering or element discovery.
 | **Vim**           | Whole mode                     | Vision line reads with per-character boxes, CALayers on the shared window | tesseract character boxes placed by their ink, Cairo on the shared overlay | Windows.Media.Ocr word boxes split into characters by their ink, the shared overlay window |
 
 On macOS vim mode's accurate read runs in a helper process. It is the same
-binary, started with the hidden `read-text-lines` command for each read, and
-the daemon sends it the captured pixels through a pipe. The first time Vision
-meets a script, it compiles a model for it, which takes seconds, and every
-other read in the process waits for the compile. So the daemon itself runs
-only fast reads. Vision keeps what it compiled in a cache keyed by the app's
-bundle ID, or its executable's name, and the macOS build, so the compile comes
-back after an install, a macOS update or a renamed binary, not after a
-rebuild. The vision adapter has the helper read a sample of Latin, Arabic,
-Devanagari and Chinese text, which compiles all of it. That starts at launch
-when the configuration can open vim mode, and otherwise at the first vim
-session, and vim mode's accurate reads wait for it rather than compile the
-same models in a second process.
+binary, started with the hidden `read-text-lines` command for each read. The
+daemon sends it the captured pixels through a pipe.
 
-Everything else is the same on all three, including label placement, the
+The first time Vision sees a script, it compiles a model for it. That takes
+seconds, and all other reads in the process wait for the compile. So the
+daemon itself runs only fast reads. Vision caches the compiled models, keyed
+by the app's bundle ID (or its executable's name) and the macOS build. So the
+compile runs again after an install, a macOS update or a renamed binary, but
+not after a rebuild.
+
+The vision adapter has the helper read a sample of Latin, Arabic, Devanagari
+and Chinese text, which compiles all of those models. This starts at launch
+when the configuration can open vim mode, and otherwise at the first vim
+session. Vim mode's accurate reads wait for it, so the same models are not
+compiled in a second process.
+
+The rest is the same on all three, including label placement, the
 search badge, label sizing, virtual pointer indicators, transition animations,
 the recursive-grid sub-key preview, and what an open subgrid shows.
 The cursor-replacement virtual pointer is a [platform exclusive](../reference/platform-support.md#platform-exclusives).

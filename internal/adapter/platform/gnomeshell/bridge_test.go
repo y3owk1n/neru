@@ -13,7 +13,7 @@ import (
 
 const testOwner = ":1.5"
 
-func TestWindowFromBody_ReadsTheStateTuple(t *testing.T) {
+func TestWindowFromBody_StateTuple(t *testing.T) {
 	tests := []struct {
 		name      string
 		body      []any
@@ -64,7 +64,7 @@ func TestWindowFromBody_ReadsTheStateTuple(t *testing.T) {
 	}
 }
 
-func TestOwnerFrom_ReadsOnlyTheExtensionsName(t *testing.T) {
+func TestOwnerFrom_ExtensionOnly(t *testing.T) {
 	tests := []struct {
 		name      string
 		signal    *dbus.Signal
@@ -102,9 +102,7 @@ func TestOwnerFrom_ReadsOnlyTheExtensionsName(t *testing.T) {
 	}
 }
 
-// A bridge nobody has connected reports that, not an unfocused desktop. The
-// caller must be able to tell the two apart.
-func TestBridge_Focused_ReportsNotConnectedBeforeTheFirstAttempt(t *testing.T) {
+func TestBridge_FocusedBeforeAttempt(t *testing.T) {
 	bridge := newBridge(nil)
 
 	_, found, err := bridge.Focused()
@@ -113,7 +111,7 @@ func TestBridge_Focused_ReportsNotConnectedBeforeTheFirstAttempt(t *testing.T) {
 	}
 }
 
-func TestBridge_Update_WakesTheFocusPipeAndClearsTheReason(t *testing.T) {
+func TestBridge_UpdateWakesPipe(t *testing.T) {
 	bridge := newBridge(nil)
 
 	eventFD, available := bridge.FocusEventFD()

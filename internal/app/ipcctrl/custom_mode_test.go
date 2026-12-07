@@ -16,8 +16,8 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// newDeclaredModeController builds a controller over a configuration that
-// declares one mode, so the custom mode command has something to enter.
+// newDeclaredModeController builds a controller over a config declaring one
+// mode.
 func newDeclaredModeController() (*ipcctrl.Controller, *state.AppState) {
 	cfg := config.DefaultConfig()
 	cfg.Modes = map[string]config.CustomModeConfig{
@@ -44,11 +44,7 @@ func newDeclaredModeController() (*ipcctrl.Controller, *state.AppState) {
 	}), appState
 }
 
-// TestHandleCommand_CustomModeCommandEntersADeclaredMode pins the wire shape
-// of "mode <name>". The name travels as the first argument, a declared one is
-// entered, and an undeclared one is refused in the grammar's words with the
-// code a script branches on.
-func TestHandleCommand_CustomModeCommandEntersADeclaredMode(t *testing.T) {
+func TestHandleCommand_CustomMode(t *testing.T) {
 	controller, appState := newDeclaredModeController()
 
 	resp := controller.HandleCommand(context.Background(), ipc.Command{
@@ -79,7 +75,7 @@ func TestHandleCommand_CustomModeCommandEntersADeclaredMode(t *testing.T) {
 		t.Errorf("code = %q, want %q", refused.Code, ipc.CodeInvalidInput)
 	}
 
-	if want := `mode "nobody" is not declared; declare it as [modes.nobody]`; refused.Message != want {
+	if want := `mode "nobody" is not declared. Declare it as [modes.nobody]`; refused.Message != want {
 		t.Errorf("message = %q, want %q", refused.Message, want)
 	}
 }

@@ -222,11 +222,7 @@ func TestHotkeyActionsRepeatWhileHeld(t *testing.T) {
 	}
 }
 
-// A binding may name a mode directly or carry it inside a "run" sequence.
-// Both spellings have to be visible to the callers that inspect a binding
-// before dispatching it, or a mode switch written as a sequence would skip
-// modifier suppression and the disabled-mode check.
-func TestBindingInspectionSeesModesInsideRun(t *testing.T) {
+func TestBindingInspection_NestedRun(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.DefaultConfig()
@@ -246,15 +242,14 @@ func TestBindingInspectionSeesModesInsideRun(t *testing.T) {
 			wantModeSwitch: true,
 		},
 		{
-			// A declared mode is entered by the mode word, so the chord that
-			// enters it has its modifiers suppressed like any other.
+			// A declared mode is entered by the mode word, so its chord's modifiers are
+			// suppressed too.
 			name:           "declared mode by the mode word",
 			actions:        []string{"mode window"},
 			wantModeSwitch: true,
 		},
 		{
-			// Idle is a mode command that leaves a mode, and nothing about the
-			// chord that left needs suppressing.
+			// Idle leaves a mode, so its chord needs no suppression.
 			name:           "idle leaves rather than enters",
 			actions:        []string{"idle"},
 			wantModeSwitch: false,
@@ -265,15 +260,13 @@ func TestBindingInspectionSeesModesInsideRun(t *testing.T) {
 			wantModeSwitch: true,
 		},
 		{
-			// A run step may itself be a run, and the executor follows it, so a
-			// mode below the first level must still be visible here.
+			// The executor follows nested runs, so a deeper mode must still show.
 			name:           "mode inside a nested run",
 			actions:        []string{`run 'run "hints"' 'action left_click'`},
 			wantModeSwitch: true,
 		},
 		{
-			// A macro body is as much part of what the binding does as an
-			// inline step is.
+			// A macro body counts as much as an inline step.
 			name:           "mode inside a macro",
 			actions:        []string{"macro open_hints"},
 			wantModeSwitch: true,
@@ -325,7 +318,7 @@ func TestBindingInspectionSeesModesInsideRun(t *testing.T) {
 	}
 }
 
-func TestActionsReferenceDisabledModeSeesModesInsideRun(t *testing.T) {
+func TestActionsReferenceDisabledMode(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.DefaultConfig()
@@ -343,10 +336,7 @@ func TestActionsReferenceDisabledModeSeesModesInsideRun(t *testing.T) {
 	}
 }
 
-// The walk must stop where the executor does. Past the nesting limit a
-// sequence is refused, so its steps never run and must not be reported as
-// things the binding does.
-func TestAnyBindingStep_StopsAtTheExecutorsNestingLimit(t *testing.T) {
+func TestAnyBindingStep_NestingLimit(t *testing.T) {
 	t.Parallel()
 
 	mode := domain.ModeString(domain.ModeHints)
@@ -369,16 +359,13 @@ func TestAnyBindingStep_StopsAtTheExecutorsNestingLimit(t *testing.T) {
 	}
 }
 
-// A binding whose macros fan out into each other multiplies at every level,
-// and this runs on the key-press path, so the walk is bounded rather than
-// trusted.
-func TestAnyBindingStep_IsBounded(t *testing.T) {
+func TestAnyBindingStep_Budget(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.DefaultConfig()
 
-	// Each level expands into eight calls to the next, which without a budget
-	// would visit thousands of steps before answering.
+	// Each level calls the next eight times, which would visit thousands of
+	// steps without a budget.
 	fanOut := func(next string) config.StringOrStringArray {
 		steps := make([]string, 0, 8)
 		for range 8 {

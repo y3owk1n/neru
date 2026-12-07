@@ -8,9 +8,8 @@ import (
 	"testing"
 )
 
-// storeUnderTempState builds a store rooted in a throwaway XDG_STATE_HOME, so
-// the permission assertions below measure what the store creates rather than
-// whatever the developer's real state directory happens to carry.
+// storeUnderTempState builds a store under a throwaway XDG_STATE_HOME, so the
+// permission checks see only what the store creates.
 func storeUnderTempState(t *testing.T) (*fileRestoreTokenStore, string) {
 	t.Helper()
 
@@ -25,11 +24,7 @@ func storeUnderTempState(t *testing.T) (*fileRestoreTokenStore, string) {
 	return store, filepath.Join(state, "neru")
 }
 
-// TestFileRestoreTokenStore_SaveWritesATokenOnlyItsOwnerCanRead is the reason
-// this store exists rather than a plain os.WriteFile call. A RemoteDesktop
-// restore token is a credential that replays a granted input session, so any
-// other user on the machine being able to read it would hand them the grant.
-func TestFileRestoreTokenStore_SaveWritesATokenOnlyItsOwnerCanRead(t *testing.T) {
+func TestFileRestoreTokenStore_SaveOwnerOnly(t *testing.T) {
 	store, dir := storeUnderTempState(t)
 
 	err := store.save("token-abc")
@@ -60,11 +55,7 @@ func TestFileRestoreTokenStore_SaveWritesATokenOnlyItsOwnerCanRead(t *testing.T)
 	}
 }
 
-// TestFileRestoreTokenStore_SaveTightensPermissionsOnALooseFile covers the
-// upgrade path. A token file left world-readable by an earlier write (or by a
-// user's own tinkering) must not stay that way just because the path already
-// exists.
-func TestFileRestoreTokenStore_SaveTightensPermissionsOnALooseFile(t *testing.T) {
+func TestFileRestoreTokenStore_SaveTightens(t *testing.T) {
 	store, dir := storeUnderTempState(t)
 
 	err := os.MkdirAll(dir, restoreTokenDirMode)
@@ -96,11 +87,7 @@ func TestFileRestoreTokenStore_SaveTightensPermissionsOnALooseFile(t *testing.T)
 	}
 }
 
-// TestFileRestoreTokenStore_ClearRemovesTheStoredToken pins both halves of the
-// refusal path: the dead token goes away, and clearing again is not an error.
-// The caller clears on every refusal without first asking whether it stored
-// anything.
-func TestFileRestoreTokenStore_ClearRemovesTheStoredToken(t *testing.T) {
+func TestFileRestoreTokenStore_Clear(t *testing.T) {
 	store, _ := storeUnderTempState(t)
 
 	err := store.save("token-abc")
@@ -123,10 +110,9 @@ func TestFileRestoreTokenStore_ClearRemovesTheStoredToken(t *testing.T) {
 	}
 }
 
-// TestFileRestoreTokenStore_LoadIgnoresSurroundingWhitespace keeps a token
-// written with a trailing newline, by us or by a user inspecting the file,
-// from being replayed with the newline attached, which the portal would refuse.
-func TestFileRestoreTokenStore_LoadIgnoresSurroundingWhitespace(t *testing.T) {
+// TestFileRestoreTokenStore_LoadWhitespace exists because the
+// portal refuses a trailing newline.
+func TestFileRestoreTokenStore_LoadWhitespace(t *testing.T) {
 	store, dir := storeUnderTempState(t)
 
 	err := os.MkdirAll(dir, restoreTokenDirMode)
@@ -144,8 +130,7 @@ func TestFileRestoreTokenStore_LoadIgnoresSurroundingWhitespace(t *testing.T) {
 	}
 }
 
-// onDesktop records backend as the desktop the stored grants belong to for the
-// length of the test.
+// onDesktop sets backend as the stored grants' desktop for the test.
 func onDesktop(t *testing.T, backend string) {
 	t.Helper()
 
@@ -155,7 +140,7 @@ func onDesktop(t *testing.T, backend string) {
 	t.Cleanup(func() { tokenDesktop.Store(previous) })
 }
 
-// storeOn builds the screen-cast token store backend's desktop uses.
+// storeOn builds the screencast token store for backend's desktop.
 func storeOn(t *testing.T, backend string) *fileRestoreTokenStore {
 	t.Helper()
 
@@ -169,11 +154,7 @@ func storeOn(t *testing.T, backend string) *fileRestoreTokenStore {
 	return store
 }
 
-// TestFileRestoreTokenStore_KeepsEachDesktopsGrantApart pins that a grant one
-// desktop's portal issued is never presented to another's. KDE and GNOME each
-// keep their own token, so switching between them restores each grant without
-// a prompt instead of overwriting one with the other.
-func TestFileRestoreTokenStore_KeepsEachDesktopsGrantApart(t *testing.T) {
+func TestFileRestoreTokenStore_PerDesktop(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 
 	err := storeOn(t, backendWaylandKDE).save("kde-grant")
@@ -200,11 +181,7 @@ func TestFileRestoreTokenStore_KeepsEachDesktopsGrantApart(t *testing.T) {
 	}
 }
 
-// TestFileRestoreTokenStore_ReadsTheSharedTokenFromBeforeUntilItIsRefused pins
-// the upgrade. A desktop with no token of its own presents the one every
-// desktop shared before, so the grant a user already has is restored instead
-// of prompting, and clearing a refused grant removes that shared token too.
-func TestFileRestoreTokenStore_ReadsTheSharedTokenFromBeforeUntilItIsRefused(t *testing.T) {
+func TestFileRestoreTokenStore_LegacyShared(t *testing.T) {
 	state := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", state)
 

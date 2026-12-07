@@ -1,7 +1,5 @@
-// Test support for the evdev integration tests, built only under the
-// integration tag: a proxy keyboard of the test's own that can type, and a grab
-// from a second fd standing in for a remapper. Nothing here reaches a shipped
-// binary.
+// Integration test support. A test proxy keyboard that types, and a grab from
+// a second fd that acts as a remapper.
 
 //go:build integration && linux && cgo
 
@@ -19,8 +17,7 @@ import (
 
 var errUinputRefused = errors.New("uinput refused to create the device")
 
-// testProxyKeyboard is a uinput keyboard created the way the proxy creates its
-// own, held by its uinput fd.
+// testProxyKeyboard is a uinput keyboard made like the proxy's, by its fd.
 type testProxyKeyboard struct {
 	fd C.int
 }
@@ -40,7 +37,7 @@ func createTestProxyKeyboard() (*testProxyKeyboard, error) {
 	return &testProxyKeyboard{fd: descriptor}, nil
 }
 
-// node finds the keyboard's event node as the proxy finds its own.
+// node opens the keyboard's event node like the proxy does.
 func (k *testProxyKeyboard) node() *proxyNode {
 	return openProxyNode(k.fd)
 }
@@ -49,13 +46,13 @@ func (k *testProxyKeyboard) destroy() {
 	C.neru_uinput_destroy(k.fd)
 }
 
-// key sends one key event on the keyboard, as a user's keypress would arrive.
+// key sends one key event on the keyboard.
 func (k *testProxyKeyboard) key(code uint16, value int32) {
 	frame := keyFrame(code, value)
 	C.neru_evdev_write_events(k.fd, &frame[0], C.int(len(frame)))
 }
 
-// grabFile takes or releases an exclusive grab on file, as a remapper would.
+// grabFile grabs or releases file, like a remapper.
 func grabFile(file *os.File, grab bool) error {
 	var flag C.int
 	if grab {

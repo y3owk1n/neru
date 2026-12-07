@@ -9,11 +9,10 @@ import "C"
 
 import "fmt"
 
-// uinputScrollDeviceError reports why the uinput scroll wheel cannot be
-// created, or nil when it can. It builds and destroys the same device the
-// scroll path uses, so a node that opens but refuses an ioctl is reported
-// too. The errno is the part a user acts on: "permission denied" means a
-// udev rule or group, "no such file" means the uinput module is not loaded.
+// uinputScrollDeviceError reports why the uinput scroll wheel can't be
+// created, or nil. It builds and destroys the real device, so ioctl refusals
+// show too. "permission denied" means a udev rule or group is missing. "no
+// such file" means the uinput module isn't loaded.
 func uinputScrollDeviceError() error {
 	created, errno := C.neru_uinput_probe_scroll()
 	if created == 0 {

@@ -1,8 +1,7 @@
 package app_test
 
-// Journeys for [hints.select_with]: a label whose completing key is typed with
-// modifiers held runs the entry for those modifiers in place of the session's
-// --action.
+// Journeys for [hints.select_with]. A label whose last key is typed with
+// modifiers runs the entry for those modifiers in place of --action.
 
 import (
 	"context"
@@ -19,7 +18,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
-// postSelectionQuiet is how long a journey waits for work that must not happen.
+// postSelectionQuiet is how long a journey waits for work that must not
+// happen.
 const postSelectionQuiet = 150 * time.Millisecond
 
 const (
@@ -28,8 +28,8 @@ const (
 	stepHintsClick = "hints left_click"
 )
 
-// typeLabelWith presses a label one character at a time, every character held
-// with modifiers, as the event tap spells such a chord.
+// typeLabelWith types label one character at a time with modifiers held, the
+// way the event tap spells that chord.
 func (h *simHarness) typeLabelWith(modifiers, label string) {
 	for _, r := range strings.ToUpper(label) {
 		h.press(modifiers + "+" + string(r))
@@ -48,10 +48,7 @@ func (h *simHarness) openHints() []string {
 	return h.overlay.lastHintLabels()
 }
 
-// TestSimulation_SelectWith_FinishesARepeatSessionInOneKey is the request the
-// option exists for. Under --repeat a plain label clicks and reopens hints, and
-// the same label typed with the entry's modifier clicks once more and exits.
-func TestSimulation_SelectWith_FinishesARepeatSessionInOneKey(t *testing.T) {
+func TestSimulation_SelectWith_EndsRepeat(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[hintsHotkey] = []string{stepHintsRepeatClicks}
 	cfg.Hints.SelectWith = map[string]config.StringOrStringArray{
@@ -88,11 +85,7 @@ func TestSimulation_SelectWith_FinishesARepeatSessionInOneKey(t *testing.T) {
 	}
 }
 
-// TestSimulation_SelectWith_EntryRunsInPlaceOfTheActionThenOnExit pins that an
-// entry replaces the session's action rather than adding to it, that a session
-// without --repeat still exits after it, and that the binding's --on-exit still
-// runs once the entry is done.
-func TestSimulation_SelectWith_EntryRunsInPlaceOfTheActionThenOnExit(t *testing.T) {
+func TestSimulation_SelectWith_RunsEntry(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[hintsHotkey] = []string{
 		"hints --action=left_click --on-exit='action middle_click'",
@@ -123,10 +116,7 @@ func TestSimulation_SelectWith_EntryRunsInPlaceOfTheActionThenOnExit(t *testing.
 	}
 }
 
-// TestSimulation_SelectWith_ModifierHeldThroughALongerLabel pins that holding
-// the modifier for the whole label works, since every modified hint character
-// types into the label and only the completing one decides.
-func TestSimulation_SelectWith_ModifierHeldThroughALongerLabel(t *testing.T) {
+func TestSimulation_SelectWith_LongerLabel(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hints.HintCharacters = "sd"
 	cfg.Hotkeys.Bindings[hintsHotkey] = []string{stepHintsClick}
@@ -166,10 +156,7 @@ func TestSimulation_SelectWith_ModifierHeldThroughALongerLabel(t *testing.T) {
 	}
 }
 
-// TestSimulation_SelectWith_ModifiersWithoutAnEntryLeaveTheLabelAlone pins
-// that only a modifier set with an entry types into the label. Any other
-// chord goes to the bindings, so the label typed after it still selects.
-func TestSimulation_SelectWith_ModifiersWithoutAnEntryLeaveTheLabelAlone(t *testing.T) {
+func TestSimulation_SelectWith_NoEntry(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[hintsHotkey] = []string{stepHintsClick}
 	cfg.Hints.SelectWith = map[string]config.StringOrStringArray{
@@ -194,9 +181,7 @@ func TestSimulation_SelectWith_ModifiersWithoutAnEntryLeaveTheLabelAlone(t *test
 	}
 }
 
-// TestSimulation_SelectWith_AppEntryReplacesTheGlobalOne pins the per-app
-// table. The focused app's entry for a modifier set wins over the global one.
-func TestSimulation_SelectWith_AppEntryReplacesTheGlobalOne(t *testing.T) {
+func TestSimulation_SelectWith_AppEntry(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[hintsHotkey] = []string{stepHintsClick}
 	cfg.Hints.SelectWith = map[string]config.StringOrStringArray{
@@ -218,12 +203,7 @@ func TestSimulation_SelectWith_AppEntryReplacesTheGlobalOne(t *testing.T) {
 	}
 }
 
-// TestSimulation_SelectWith_LabelsWaitForTheEntrysSteps pins the window while
-// an entry's steps run. The hints on screen still belong to that selection, so
-// a label typed meanwhile is dropped rather than moving the cursor under the
-// steps, the entry's click lands on the hint it was typed on, and --on-exit
-// runs once.
-func TestSimulation_SelectWith_LabelsWaitForTheEntrysSteps(t *testing.T) {
+func TestSimulation_SelectWith_WaitsForSteps(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[hintsHotkey] = []string{
 		"hints --action=left_click --on-exit='action middle_click'",
@@ -239,8 +219,8 @@ func TestSimulation_SelectWith_LabelsWaitForTheEntrysSteps(t *testing.T) {
 	labels := sim.openHints()
 	first := sim.overlay.lastHintCenter(t, labels[0])
 
-	// The first key after a finished label only resets the input, so the
-	// second label is typed twice to be sure it would select.
+	// The first key after a finished label only resets input, so type the
+	// second label twice to be sure it would select.
 	sim.typeLabelWith("Ctrl", labels[0])
 	sim.typeLabel(labels[1])
 	sim.typeLabel(labels[1])
@@ -250,7 +230,7 @@ func TestSimulation_SelectWith_LabelsWaitForTheEntrysSteps(t *testing.T) {
 		return len(sim.ax.recordedClicks()) >= 2
 	})
 
-	// Long enough for a doubled --on-exit or a second selection to land.
+	// Long enough for a doubled --on-exit or a second selection to run.
 	time.Sleep(postSelectionQuiet)
 
 	clicks := sim.ax.recordedClicks()
@@ -268,11 +248,7 @@ func TestSimulation_SelectWith_LabelsWaitForTheEntrysSteps(t *testing.T) {
 	}
 }
 
-// TestSimulation_SessionActionRunsTheSessionsActionAtTheCursor covers
-// session_action outside an entry. It refuses outside hints, does nothing in a
-// session opened without --action, and otherwise clicks at the cursor holding
-// the session's --modifier, leaving the mode open.
-func TestSimulation_SessionActionRunsTheSessionsActionAtTheCursor(t *testing.T) {
+func TestSimulation_SessionActionAtCursor(t *testing.T) {
 	runSessionAction := func(sim *simHarness) ipc.Response {
 		return sim.app.HandleCommand(context.Background(), ipc.Command{
 			Action: domain.CommandAction,
@@ -326,8 +302,8 @@ func TestSimulation_SessionActionRunsTheSessionsActionAtTheCursor(t *testing.T) 
 	})
 }
 
-// lastHintCenter returns the center of the element the most recent hints frame
-// labeled label.
+// lastHintCenter returns the center of the element labeled label in the
+// latest hints frame.
 func (m *simOverlayPort) lastHintCenter(t *testing.T, label string) image.Point {
 	t.Helper()
 

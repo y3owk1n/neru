@@ -16,10 +16,7 @@ const (
 	validName  = "abc"
 )
 
-// TestCheck_RefusesAKeywordItDoesNotApply pins that a schema rule the check
-// cannot apply fails the check, rather than passing every value as though the
-// rule held.
-func TestCheck_RefusesAKeywordItDoesNotApply(t *testing.T) {
+func TestCheck_UnknownKeyword(t *testing.T) {
 	node := map[string]any{keyType: typeString, "minLength": float64(1)}
 
 	err := schematest.Check(node, node, "", keyName)
@@ -28,9 +25,7 @@ func TestCheck_RefusesAKeywordItDoesNotApply(t *testing.T) {
 	}
 }
 
-// TestCheck_AppliesTheKeywordsItKnows pins one value each way through the
-// keywords the renderers emit, so the check is not passing everything.
-func TestCheck_AppliesTheKeywordsItKnows(t *testing.T) {
+func TestCheck_KnownKeywords(t *testing.T) {
 	node := map[string]any{
 		keyType:                "object",
 		"required":             []any{keyName},

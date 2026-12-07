@@ -7,14 +7,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain"
 )
 
-// This is a whitebox test. It calls the unexported generator directly, which
-// the _internal_test.go suffix permits.
-//
-// generateCellsWithRegions takes its dimensions as parameters rather than
-// deriving them, so a caller can hand it anything. These are the inputs that
-// would reach the arithmetic and the allocation unbounded if the clamp were
-// not there: zero, negative, and larger than the grid can hold.
-func TestGenerateCellsWithRegions_SurvivesDegenerateDimensions(t *testing.T) {
+func TestGenerateCellsWithRegions_Degenerate(t *testing.T) {
 	tests := []struct {
 		name     string
 		gridCols int
@@ -49,12 +42,8 @@ func TestGenerateCellsWithRegions_SurvivesDegenerateDimensions(t *testing.T) {
 				10, 10, 0, 0,
 			)
 
-			// Returning at all is most of the point. Each of these inputs
-			// reaches arithmetic and an allocation that only the clamp keeps
-			// in range. The assertions pin what the clamp guarantees: a
-			// result no larger than the clamped grid can hold, and no nil
-			// cells. The exact count is left unpinned, since what a degenerate
-			// grid should contain is not what this covers.
+			// The clamp promises no more cells than the clamped grid holds and no nil
+			// cells. The exact count isn't tested.
 			if len(cells) > MaxGridCols*MaxGridRows {
 				t.Errorf("returned %d cells, more than the clamped maximum", len(cells))
 			}

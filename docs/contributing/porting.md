@@ -1,6 +1,6 @@
 # Platform porting guide
 
-Where platform code goes and what a platform change must leave behind. Layers
+Where platform code goes and what a platform change must include. Layers
 are in [architecture](architecture.md), and per-platform status in
 [platform support](../reference/platform-support.md).
 
@@ -26,7 +26,7 @@ A platform-varying capability takes one of three forms, by **who needs it**:
 
 ### Tier 1: Port
 
-The app and domain layers never import an adapter package to reach an OS
+The app and domain layers do not import an adapter package to reach an OS
 capability. A port is done only with all four:
 
 1. An interface in `internal/ports`, documenting what each platform does and
@@ -38,19 +38,21 @@ capability. A port is done only with all four:
 [`keyfeed`](../../internal/adapter/keyfeed/) is the reference example: shared
 normalization untagged in `keyfeed.go`, one unexported `postKey` per platform,
 `Adapter` implementing the port, capability entry, mock, contract tests.
-[`mouse`](../../internal/adapter/mouse/) has the same shape, with the rules
-every platform shares in `adapter.go` and one `platformBackend` per platform.
+[`mouse`](../../internal/adapter/mouse/) has the same shape. The shared rules
+are in `adapter.go`, with one `platformBackend` per platform.
 
 ### Tier 2: In-package dispatch
 
 A capability only one adapter package uses is not a port. Put an
 **unexported** function such as the mouse adapter's `platformBackend` in
-`backend_darwin.go`, `backend_other.go` and so on, because an exported one
-becomes another package's dependency and so a badly specified port. Examples:
-`accessibility/priming_*.go`, `appwatcher/platform_*.go`. The exception is a
-package whose whole job is the platform split and which several packages
-need. `internal/ipcendpoint` exports its functions because the daemon, the CLI
-and the public `client` package all reach the endpoint through it.
+`backend_darwin.go`, `backend_other.go` and so on. An exported one becomes
+another package's dependency, which makes it a badly specified port. Examples:
+`accessibility/priming_*.go`, `appwatcher/platform_*.go`.
+
+The exception is a package that exists only for the platform split and that
+several packages need. `internal/ipcendpoint` exports its functions because
+the daemon, the CLI and the public `client` package all reach the endpoint
+through it.
 
 ### Tier 3: Optional port extension
 
@@ -58,20 +60,22 @@ When only some platforms can do a job better than shared code, declare a small
 interface **in `ports`, next to the port it extends**, such as
 `RelativeCursorMover` in `ports/system.go`. The caller finds it with a type
 assertion and keeps a working fallback. Adapters that opt in assert it
-(`var _ ports.RelativeCursorMover = (*SystemAdapter)(nil)`) so a signature
-drift fails to compile instead of silently downgrading the platform. Some
-extensions have no fallback, such as `SystemCursorHider`. A caller that finds
-no implementation refuses with `CodeNotSupported`, so a platform must never
-implement one with methods that do nothing. The one
-extension off `ports` is `SyntheticModifierSink` on the Linux `tap.Tap`
-backend contract, because only X11 cannot tell its own injected key events
+(`var _ ports.RelativeCursorMover = (*SystemAdapter)(nil)`). Then a signature
+change fails to compile and does not silently downgrade the platform.
+
+Some extensions have no fallback, such as `SystemCursorHider`. A caller that
+finds no implementation refuses with `CodeNotSupported`. So a platform must
+not implement one with methods that do nothing.
+
+The one extension outside `ports` is `SyntheticModifierSink` on the Linux
+`tap.Tap` backend contract. Only X11 cannot tell its own injected key events
 from the user's.
 
 ### Not ports
 
 Do not lift these behind interfaces: `platform/{darwin,linux,windows}`
 internals, `wlr_protocol`, overlay drawing in `internal/adapter/overlay`,
-`logger`, and IPC transport. A port that already exists reaches them.
+`logger`, and IPC transport. An existing port reaches them.
 
 ### Dependency direction
 
@@ -93,9 +97,9 @@ The third rule has three exemptions:
 | Tier 2 dispatch | build-tagged platform files in the app layer |
 
 A violation that cannot be fixed in the same change goes in
-`knownLayeringExceptions`, one entry per file with a reason, never to silence
-one. The list is **empty** and can only shrink. A second test fails when
-an entry stops being a real violation, so a fixed one has to be deleted.
+`knownLayeringExceptions`, one entry per file with a reason. Do not use it to
+silence one. The list is **empty** and can only shrink. A second test fails
+when an entry stops being a real violation, so a fixed one has to be deleted.
 
 ## File Layout Rules
 
@@ -119,19 +123,21 @@ enforces these, so a violation fails `just test`:
 | `*_integration_cgo.go`            | cgo scaffolding for an integration test, `//go:build … && integration` so it never ships |
 
 Inside a one-platform package (`adapter/*/darwin`, `adapter/*/linux`,
-`adapter/platform/windows`) drop the OS token, because the directory carries
-it: `overlay/linux/wayland_cgo.go`, not
+`adapter/platform/windows`) drop the OS token, because the directory already
+has it: `overlay/linux/wayland_cgo.go`, not
 `overlay/linux/overlay_linux_wayland_cgo.go`. The four Linux backend rows are
-the spelling for a mixed package, and none uses them today. The
-`*_integration_cgo.go` row exists because Go rejects `import "C"` in a
+the spelling for a mixed package, and none uses them today.
+
+The `*_integration_cgo.go` row exists because Go rejects `import "C"` in a
 `_test.go` file. Darwin scaffolding in a mixed package is spelled
-`*_integration_darwin.go`, since the package needs the OS token and darwin code
-never carries a cgo tag (`vision/readtext_support_integration_darwin.go`).
+`*_integration_darwin.go`. The package needs the OS token, and darwin code has
+no cgo tag (`vision/readtext_support_integration_darwin.go`).
 
 The guardrail rejects `_stub.go`, `_default.go`, `_fallback.go`, `_noop.go`
-and similar names, and requires an OS tag on every file in a single-platform
+and similar names. It requires an OS tag on every file in a single-platform
 package. [cgo_includes_test.go](../../internal/architecture/cgo_includes_test.go)
-checks that every relative `#include` resolves. Never add empty platform files.
+checks that every relative `#include` resolves. Do not add empty platform
+files.
 
 ## Backend packages
 
@@ -146,23 +152,23 @@ adapter/systray/{darwin, linux, windows, icon}
 adapter/overlay/{manager, darwin, linux, windows}
 ```
 
-The parent package keeps the port adapter and a small build-tagged factory,
-the only place that knows which implementation exists. Every other capability
-stays one package of build-tagged files. That covers a small per-platform
-function, as in [`keyfeed`](../../internal/adapter/keyfeed/), and one real
-renderer plus small stubs, as in
+The parent package keeps the port adapter and a small build-tagged factory.
+The factory is the only place that knows which implementation exists. Other
+capabilities stay one package of build-tagged files. That covers a small
+per-platform function, as in [`keyfeed`](../../internal/adapter/keyfeed/), and
+one real renderer plus small stubs, as in
 `overlay/render/{grid,hints,recursivegrid,modeindicator,stickyindicator}`.
 
 To split a capability, extract the methods the shell calls into a leaf
 contract package (`accessibility/ax`, `eventtap/tap`) and move each platform
-behind a build-tagged factory. Alias package-level symbols instead, as
-`accessibility/native` does. Callback types go in the contract package, since
-named function types do not interchange. A factory returning a concrete `*T`
+behind a build-tagged factory. For package-level symbols, use aliases, as
+`accessibility/native` does. Callback types go in the contract package,
+because named function types are not interchangeable. A factory returning a concrete `*T`
 as an interface returns a typed nil (`staticcheck` SA4023).
 
-Render models (`hints.Hint`, `grid.Style`) live in `adapter/overlay/render/`,
-declared once for all platforms with the Cairo and GDI forms as accessors.
-Per-mode `Context` types live in `internal/app/components/`.
+Render models (`hints.Hint`, `grid.Style`) are in `adapter/overlay/render/`.
+They are declared once for all platforms, with the Cairo and GDI forms as
+accessors. Per-mode `Context` types are in `internal/app/components/`.
 
 ## Where to implement what
 
@@ -192,7 +198,7 @@ dependencies in [Building on Linux](development.md#building-on-linux).
 Linux has two separate axes:
 
 - **Compile time (OS + CGO)**: build tags and file suffixes. KDE and GNOME are
-  both `linux` + Wayland at compile time, so a suffix never encodes one desktop.
+  both `linux` + Wayland at compile time, so a suffix does not name a desktop.
   The `common` slot holds shared types, fallbacks and routing, `x11` the X11
   code, and `wayland` compositor capture, overlay, layer-shell and outputs.
 - **Run time (which compositor is live)**: the `LinuxBackend` family in
@@ -200,7 +206,8 @@ Linux has two separate axes:
   detected from environment variables and routed by `factory.go` and dispatch
   seams such as `system_wayland_input.go`.
 
-Most Linux accessibility stays shared around AT-SPI even where other subsystems split.
+Most Linux accessibility code is shared around AT-SPI, even where other
+subsystems split.
 
 ### Organize by mechanism, not by desktop
 
@@ -213,8 +220,8 @@ Desktops share mechanisms, so split code by mechanism:
 - **Overlay**: layer-shell works on KDE, wlroots and COSMIC. GNOME lacks it,
   so its overlay is the X11 backend on Xwayland.
 - **DE-specific**: active-window geometry and hotkey registration go in
-  DE-named files, or a DE-named package (`platform/kwin`, `platform/gnomeshell`)
-  when several subsystems need the same fact. A mechanism shared across
+  DE-named files. When several subsystems need the same fact, use a DE-named
+  package (`platform/kwin`, `platform/gnomeshell`). A mechanism shared across
   compositors gets a package named for it, such as `platform/compositorcli` for
   niri, Sway and Hyprland.
 
@@ -227,9 +234,9 @@ a path no existing mechanism file fits. Per-desktop setup is in
 ## Windows model
 
 Windows is one backend family. Use `*_windows.go` and pure Go Win32 and COM
-bindings (`x/sys/windows` or syscall), and add no further Windows backend
-naming without a real need. User Interface Privilege Isolation keeps elevated
-windows out of reach of `SendInput` and the `WH_KEYBOARD_LL` hook
+bindings (`x/sys/windows` or syscall). Do not add more Windows backend naming
+without a real need. User Interface Privilege Isolation keeps elevated windows
+out of reach of `SendInput` and the `WH_KEYBOARD_LL` hook
 ([Known Gaps](../reference/platform-support.md#known-gaps)). Smooth cursor
 animation uses the same animator as Linux
 ([cursoranim](../../internal/adapter/platform/cursoranim/animator.go)) and
@@ -252,8 +259,8 @@ A backend that changes how Neru builds updates profile.go, the
 ## Hotkeys and modifiers
 
 Shared code uses `Primary` for the main accelerator modifier (`Cmd` on macOS,
-`Ctrl` elsewhere), keeps key translation inside `adapter/platform`, and never
-names X11, Wayland, Carbon or Win32 concepts
+`Ctrl` elsewhere). It keeps key translation inside `adapter/platform`, and does
+not name X11, Wayland, Carbon or Win32 concepts
 ([modifiers.go](../../internal/domain/action/modifiers.go),
 [binder.go](../../internal/app/keybinding/binder.go),
 [config.go](../../internal/config/config.go)). macOS layout changes are in the
@@ -277,9 +284,9 @@ wiring in `startup_phases.go`. Copy [`keyfeed`](../../internal/adapter/keyfeed/)
 
 ### Adding a capability to `neru doctor`
 
-Add the `PlatformCapabilities` field and a `CapabilityKey` constant, register
-the pair in `Entries()`, which every renderer iterates, and fill all three
-presets in [capability_presets.go](../../internal/ports/capability_presets.go).
+Add the `PlatformCapabilities` field and a `CapabilityKey` constant. Register
+the pair in `Entries()`, which all renderers iterate. Fill all three presets
+in [capability_presets.go](../../internal/ports/capability_presets.go).
 [capabilities_test.go](../../internal/ports/capabilities_test.go) fails on an
 unregistered field.
 
@@ -298,18 +305,25 @@ while a word has no column.
 ## Testing checklist
 
 [Testing](development.md#testing) lists the tiers. A platform change's tests
-show that the adapter returns `CodeNotSupported` where unsupported, the
-capability matrix reflects the new state, backend selection routes to the
-intended Linux slot, and shared logic stays platform-neutral.
+show that:
+
+- the adapter returns `CodeNotSupported` where unsupported
+- the capability matrix reflects the new state
+- backend selection routes to the intended Linux slot
+- shared logic stays platform-neutral
 
 ## Documentation checklist
 
-Land docs in the same PR. Each fact has one home. Update it there, and link to
-it from everywhere else rather than restating it. A list, path, default, value
-or procedure is never copied. Two things may be restated in passing: a term's
-short gloss where it is first used (such as "`Primary` is `Cmd` on macOS"), and
-the README's pitch, install command and showcase examples, since it is the
-landing page. The homes:
+Update docs in the same PR. Each fact has one home. Update it there, and link
+to it from other pages. Do not copy a list, path, default, value or procedure.
+Two things may be restated in passing:
+
+- a term's short gloss where it is first used (such as "`Primary` is `Cmd` on
+  macOS")
+- the README's pitch, install command and showcase examples, since it is the
+  landing page
+
+The homes:
 
 | What changed | Owner |
 | --- | --- |
@@ -349,6 +363,10 @@ Starter tasks are in [Good first contributions](../../CONTRIBUTING.md#good-first
 introducing CGO to a pure-Go backend, moving shared logic into platform
 packages, or mixing backend detection into app or service code.
 
-A platform PR, even a small one, puts the code in the intended file slot,
-returns an explicit error on unsupported paths, updates capability reporting,
-tests the new behavior or contract, and updates the docs that own what changed.
+A platform PR, even a small one, does all of these:
+
+- puts the code in the intended file slot
+- returns an explicit error on unsupported paths
+- updates capability reporting
+- tests the new behavior or contract
+- updates the docs that own what changed

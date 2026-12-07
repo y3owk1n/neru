@@ -11,16 +11,15 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// gnomeGeometry is the part of the bridge this source uses, an interface so
-// the accept-or-reject rules can be tested without GNOME Shell. The bridge is
-// process-wide, so a test pushing into it would push into every test's cache.
+// gnomeGeometry is the part of the bridge this source uses. It's an interface
+// so tests can skip GNOME Shell and the process wide bridge.
 type gnomeGeometry interface {
 	EnsureStarted()
 	Focused() (gnomeshell.Window, bool, error)
 }
 
-// gnomeOriginSource offsets AT-SPI's window-relative coordinates by the frame
-// the Neru GNOME Shell extension reports for the focused window.
+// gnomeOriginSource offsets AT-SPI window coordinates by the focused window
+// frame from the Neru GNOME Shell extension.
 type gnomeOriginSource struct {
 	logger   *zap.Logger
 	geometry gnomeGeometry
@@ -39,14 +38,12 @@ func newGNOMEOriginSource(logger *zap.Logger) *gnomeOriginSource {
 
 func (s *gnomeOriginSource) start() { s.geometry.EnsureStarted() }
 
-// originFor returns the cached origin only when the cached window is the
-// window the frame describes. The frame's app_id and title came from the same
-// bridge, so identity disagrees only when focus moved between the two reads,
-// which is the race the check exists for. Size is the check that catches a
-// transient the shell reported and AT-SPI did not.
+// originFor returns the cached origin only if the cached window is the frame's
+// window. Identity catches focus moving between reads. Size catches a
+// transient the shell saw and AT-SPI didn't.
 func (s *gnomeOriginSource) originFor(frame windowFrame) (image.Point, bool, error) {
-	// Asked on every activation, since the shell can reload the extension. It
-	// never blocks.
+	// Asked every activation since the shell can reload the extension. Never
+	// blocks.
 	s.geometry.EnsureStarted()
 
 	window, cached, err := s.geometry.Focused()
@@ -91,8 +88,8 @@ func gnomeOrigin(
 	return rect.Min, true, nil
 }
 
-// gnomeAppMatches is the tolerant comparison frame selection already uses. An
-// identity either side did not report is not a mismatch.
+// gnomeAppMatches matches like frame selection does. A missing identity on
+// either side is not a mismatch.
 func gnomeAppMatches(windowAppID, frameAppID string) bool {
 	if windowAppID == "" || frameAppID == "" {
 		return true

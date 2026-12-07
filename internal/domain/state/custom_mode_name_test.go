@@ -7,11 +7,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/state"
 )
 
-// TestAppState_ModeName_NamesTheOpenDeclaredMode pins what a status report
-// says about a declared mode: the declaration's name while one is open, the
-// mode's own name otherwise, and the declared name gone the moment any other
-// mode is entered.
-func TestAppState_ModeName_NamesTheOpenDeclaredMode(t *testing.T) {
+func TestAppState_ModeName(t *testing.T) {
 	t.Parallel()
 
 	appState := state.NewAppState()

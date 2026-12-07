@@ -114,7 +114,7 @@ func TestIsKnownName(t *testing.T) {
 		{action.NameFeed, true},
 		{action.NameHideCursor, true},
 		{action.NameShowCursor, true},
-		// Scroll sub-actions are recognized by IsKnownName (superset of knownNames).
+		// IsKnownName recognizes scroll sub-actions too.
 		{action.NameScrollUp, true},
 		{action.NameScrollDown, true},
 		{action.NameScrollLeft, true},
@@ -142,7 +142,6 @@ func TestIsScrollSubAction(t *testing.T) {
 		name string
 		want bool
 	}{
-		// Scroll sub-actions return true.
 		{"scroll_up", true},
 		{"scroll_down", true},
 		{"scroll_left", true},
@@ -151,7 +150,6 @@ func TestIsScrollSubAction(t *testing.T) {
 		{"go_bottom", true},
 		{"page_up", true},
 		{"page_down", true},
-		// Non-scroll actions return false.
 		{"scroll_diagonal", false},
 		{testLeftClick, false},
 		{testRightClick, false},
@@ -169,7 +167,6 @@ func TestIsScrollSubAction(t *testing.T) {
 		{"move_monitor", false},
 		{"hide_cursor", false},
 		{"show_cursor", false},
-		// Unknown / empty return false.
 		{"unknown", false},
 		{"", false},
 	}
@@ -183,8 +180,6 @@ func TestIsScrollSubAction(t *testing.T) {
 	}
 }
 
-// TestSupportedNamesString pins the list the invalid-action error shows. It
-// must name every known action, each once, in KnownNames order.
 func TestSupportedNamesString(t *testing.T) {
 	listed := strings.Split(action.SupportedNamesString(), ", ")
 	known := action.KnownNames()
@@ -262,7 +257,7 @@ func TestName_ToType(t *testing.T) {
 		{action.NameMoveMouse, action.TypeMoveMouse, false},
 		{action.NameMoveMouseRelative, action.TypeMoveMouseRelative, false},
 		{action.NameScroll, action.TypeScroll, false},
-		// Scroll sub-actions all map to the generic TypeScroll.
+		// Scroll sub-actions all map to TypeScroll.
 		{action.NameScrollUp, action.TypeScroll, false},
 		{action.NameScrollDown, action.TypeScroll, false},
 		{action.NameScrollLeft, action.TypeScroll, false},

@@ -4,11 +4,10 @@ import (
 	"sync"
 )
 
-// Context holds the state and context for scroll mode operations.
+// Context holds scroll mode state.
 type Context struct {
 	mu sync.RWMutex
 
-	// isActive indicates whether scroll mode is currently active
 	isActive bool
 }
 

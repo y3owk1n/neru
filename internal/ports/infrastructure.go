@@ -2,8 +2,7 @@ package ports
 
 import "context"
 
-// EventTapPort is the interface for capturing keyboard events.
-// Implementations handle platform-specific event monitoring.
+// EventTapPort captures keyboard events.
 type EventTapPort interface {
 	// Enable starts capturing keyboard events.
 	Enable(ctx context.Context) error
@@ -20,26 +19,24 @@ type EventTapPort interface {
 	// SetHotkeys configures which hotkeys the event tap should monitor.
 	SetHotkeys(hotkeys []string)
 
-	// SetModifierPassthrough configures whether unbound Cmd/Ctrl/Alt shortcuts
-	// should pass through to macOS, plus an optional blacklist of shortcuts to
-	// keep consumed by Neru even when they are otherwise unbound.
+	// SetModifierPassthrough sets whether unbound Cmd/Ctrl/Alt shortcuts pass
+	// through to the OS, plus a blacklist of shortcuts Neru still consumes.
 	SetModifierPassthrough(enabled bool, blacklist []string)
 
-	// SetInterceptedModifierKeys configures which modifier shortcuts the active
-	// mode still wants Neru to consume while modifier passthrough is enabled.
+	// SetInterceptedModifierKeys sets which modifier shortcuts the active mode
+	// still consumes while modifier passthrough is on.
 	SetInterceptedModifierKeys(keys []string)
 
-	// SetPassthroughCallback registers a function invoked when a modifier
-	// shortcut passes through to macOS. Pass nil to clear.
+	// SetPassthroughCallback registers a function called when a modifier
+	// shortcut passes through to the OS. Pass nil to clear.
 	SetPassthroughCallback(cb func())
 
-	// SetStickyModifierToggle enables or disables sticky modifier toggle detection.
-	// When enabled, modifier key events are detected and callback is invoked with
-	// "__modifier_<name>_down/up" strings for sticky modifier toggling.
+	// SetStickyModifierToggle turns sticky modifier detection on or off. When
+	// on, modifier events reach the handler as "__modifier_<name>_down/up".
 	SetStickyModifierToggle(enabled bool)
 
-	// SetKeyboardLayout configures the reference keyboard layout used for key translation.
-	// Returns false when an explicit layout ID is provided but cannot be resolved.
+	// SetKeyboardLayout sets the reference layout for key translation. Returns
+	// false when an explicit layout ID can't be resolved.
 	SetKeyboardLayout(layoutID string) bool
 
 	// PostModifierEvent simulates a physical modifier key press or release.
@@ -50,8 +47,7 @@ type EventTapPort interface {
 	Destroy()
 }
 
-// IPCPort is the interface for inter-process communication.
-// Implementations handle the IPC server and client functionality.
+// IPCPort is the IPC server and client.
 type IPCPort interface {
 	// Start starts the IPC server.
 	Start(ctx context.Context) error
@@ -67,14 +63,14 @@ type IPCPort interface {
 }
 
 // EventTapLivenessChecker is an optional EventTapPort extension for platforms
-// that can turn a tap off without Neru asking. macOS does, on a slow callback
-// and on some user input, and announces it with a notice a tap can miss.
+// that can disable a tap unasked. macOS does, on a slow callback and some user
+// input, and its notice can be missed.
 //
-// The rules for optional extensions are in system.go and apply here too.
-// Callers must treat a missing implementation as a live tap.
+// Optional extension rules are in system.go. Callers treat a missing
+// implementation as a live tap.
 type EventTapLivenessChecker interface {
-	// CheckLiveness turns back on, without waiting, any tap that is off while
-	// Neru wants it on, and reports what the previous check found.
+	// CheckLiveness re-enables, without waiting, any tap that is off but
+	// wanted on, and reports what the previous check found.
 	CheckLiveness() TapLiveness
 }
 
@@ -84,16 +80,15 @@ type TapLiveness struct {
 	Reenabled int
 	// Stuck reports a tap that stayed off after being turned back on.
 	Stuck bool
-	// PermissionReturns counts the times the taps went back on because a lost
-	// permission returned. It counts a loss and return that happened between
-	// two permission checks, which neither check sees.
+	// PermissionReturns counts the times the taps came back because a lost
+	// permission returned, including a loss and return between two permission
+	// checks.
 	PermissionReturns int
 }
 
-// KeyboardLayoutReporter is an optional EventTapPort extension: the keyboard
-// layouts the tap names keys against, spelled as general.kb_layout_to_use
-// takes them, and the one it names keys in. neru doctor lists them so a user
-// can copy the one to force.
+// KeyboardLayoutReporter is an optional EventTapPort extension listing the
+// available layouts, spelled as general.kb_layout_to_use takes them, and the
+// reference one. neru doctor prints them so a user can copy one.
 type KeyboardLayoutReporter interface {
 	KeyboardLayouts() KeyboardLayouts
 }
@@ -101,11 +96,10 @@ type KeyboardLayoutReporter interface {
 // KeyboardLayouts is what a KeyboardLayoutReporter reports.
 type KeyboardLayouts struct {
 	Names []string
-	// Reference is the layout keys are named in, or "" when that is whichever
-	// layout is active.
+	// Reference is the layout keys are named in, or "" for the active layout.
 	Reference string
-	// Unmatched is true when general.kb_layout_to_use names a layout the
-	// platform could not find. The platform decides, because it accepts more
-	// than the names it lists. macOS also takes a layout's localized name.
+	// Unmatched is true when general.kb_layout_to_use is set to a layout the
+	// platform can't find. The platform decides, since it accepts more than it
+	// lists (macOS also takes localized names).
 	Unmatched bool
 }

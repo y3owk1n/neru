@@ -28,7 +28,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// subgridCellBackground is the translucent fill painted behind a subgrid cell.
+// subgridCellBackground is the fill behind a subgrid cell.
 const subgridCellBackground uint32 = 0x10000000
 
 const (
@@ -36,35 +36,32 @@ const (
 	keyboardChanBuffer = 64
 	halfDivisor        = 2
 	paddingMultiplier  = 2
-	// hintAutoRadiusMax caps the auto (border_radius = -1) hint badge corner
-	// radius, matching the macOS overlay's MIN(height/2, 6).
+	// hintAutoRadiusMax caps the auto (border_radius = -1) hint badge radius,
+	// matching macOS's MIN(height/2, 6).
 	hintAutoRadiusMax = 6
-	// hintBoundaryAutoRadiusMax caps the auto boundary_highlight corner
-	// radius, matching macOS's 4.0 fallback and Windows'
-	// winAutoRadiusBoundaryCap. Without it a large element box rounds into an
-	// oval.
+	// hintBoundaryAutoRadiusMax caps the auto boundary_highlight radius so big
+	// boxes don't turn into ovals. Matches macOS's 4.0 and Windows'
+	// winAutoRadiusBoundaryCap.
 	hintBoundaryAutoRadiusMax = 4
-	// searchInputAutoRadiusMax caps the auto search_input_ui corner radius,
-	// matching macOS's MIN(height/2, 8). It is looser than the hint badge's
-	// cap because the box is taller.
+	// searchInputAutoRadiusMax caps the auto search_input_ui radius, matching
+	// macOS's MIN(height/2, 8).
 	searchInputAutoRadiusMax = 8
 )
 
-// badgeOutcome is what drawing an indicator badge came to.
+// badgeOutcome is the result of drawing an indicator badge.
 type badgeOutcome int
 
 const (
-	// badgeNotShown found nothing to put the badge on yet, such as a hidden
-	// overlay, and the next draw tries again.
+	// badgeNotShown means no surface yet, such as a hidden overlay. The next
+	// draw retries.
 	badgeNotShown badgeOutcome = iota
 	badgeShown
-	// badgeUnsupported is a backend with no surface to give a badge.
+	// badgeUnsupported means the backend can't give a badge a surface.
 	badgeUnsupported
 )
 
-// The badge slot each indicator draws in. A slot is a surface of the
-// backend's own, a Wayland sub-surface or an X11 window, so a badge moves and
-// hides without touching what the overlay shows under it.
+// Badge slots per indicator. Each slot is a Wayland subsurface or X11 window,
+// so a badge moves and hides without touching the overlay under it.
 const (
 	modeIndicatorBadgeSlot = 0
 	stickyBadgeSlot        = 1
@@ -84,16 +81,15 @@ type Manager struct {
 
 	logger *zap.Logger
 
-	// placementRefusal warns once per hint placement this overlay refuses,
-	// rather than on every hints draw.
+	// placementRefusal warns once per refused hint placement.
 	placementRefusal logonce.Latch
 
-	// renderMu serializes all rendering dispatch to the backends, because
-	// Cairo, X11 and Wayland calls are not thread-safe.
+	// renderMu serializes backend rendering. Cairo, X11 and Wayland calls
+	// aren't thread safe.
 	renderMu sync.Mutex
 
-	// vimScene and vimStyle are the vim frame last drawn, and vimSpin turns
-	// its notice spinner while it shows a notice. renderMu guards all three.
+	// vimScene and vimStyle are the last vim frame. vimSpin runs the notice
+	// spinner. renderMu protects all three.
 	vimSpin  *manager.VimSpin
 	vimScene manager.VimScene
 	vimStyle manager.VimStyle
@@ -102,11 +98,10 @@ type Manager struct {
 	x11     *x11Overlay
 	wlroots *wlrootsOverlay
 
-	// The mouse-action indicator has its own lazily created overlay window,
-	// because it fires after a click, once the mode overlay is hidden.
-	// indicatorMu serializes creation and dispatch. indicatorRenderMu is its
-	// render lock, and it must not share renderMu since it owns an
-	// independent X11/Wayland connection.
+	// The mouse action indicator gets a lazily created window, since it fires
+	// after the mode overlay hides. indicatorMu serializes creation and
+	// dispatch. indicatorRenderMu is its render lock, separate from renderMu
+	// because it has its own X11 or Wayland connection.
 	indicatorMu       sync.Mutex
 	indicatorRenderMu sync.Mutex
 	x11Indicator      *x11Overlay
@@ -114,21 +109,19 @@ type Manager struct {
 
 	keyboardCaptureEnabled bool
 
-	// The indicator badges on screen and where, so a capture can leave them
-	// out. Each is a surface of its own (see modeIndicatorBadgeSlot).
+	// Where the indicator badges are, so a capture can leave them out. Each is
+	// a separate surface (see modeIndicatorBadgeSlot).
 	stickyBadgeRect    image.Rectangle
 	stickyBadgeVisible bool
 
 	modeIndicatorBadgeRect    image.Rectangle
 	modeIndicatorBadgeVisible bool
 
-	// badgeRefusal warns once when the backend has no surface to give an
-	// indicator badge.
+	// badgeRefusal warns once when the backend has no badge surface.
 	badgeRefusal logonce.Latch
 
-	// searchBadgeRect is where the hints search badge was last painted, empty
-	// when none is on screen. Unlike the indicator badges it is painted on the
-	// one shared surface, so taking it off means knowing what it covered.
+	// searchBadgeRect is where the search badge was last painted, empty when
+	// none is up. It's on the shared surface, so hiding it needs the rect.
 	searchBadgeRect image.Rectangle
 }
 
@@ -157,9 +150,8 @@ func NewOverlayManager(logger *zap.Logger) *Manager {
 	case linuxOverlayBackendWaylandWlroots:
 		instance.wlroots = newWlrootsOverlay(logger)
 
-		// Share renderMu with the wlroots overlay so the keyboard poller
-		// serializes wl_display access with rendering. setRenderMu must run
-		// before startPoller, which reads the mutex on every iteration.
+		// The keyboard poller shares renderMu for wl_display access. Call
+		// setRenderMu before startPoller.
 		if instance.wlroots != nil {
 			instance.wlroots.setRenderMu(&instance.renderMu)
 			instance.wlroots.startPoller()
@@ -257,16 +249,15 @@ func (m *Manager) Clear() {
 		m.wlroots.Clear()
 	}
 
-	// The indicator badges are not on the surface just cleared, so they stay.
+	// Indicator badges are separate surfaces and stay.
 	m.forgetSurfaceRecordsLocked()
 }
 
-// ClearCache is a no-op on Linux. The overlay backend does not retain stale
-// cross-mode cache state.
+// ClearCache is a no-op on Linux. The backend keeps no cache across modes.
 func (m *Manager) ClearCache() {}
 
-// scaleBadgeFont returns a copy of style with its font size multiplied by the
-// backend scale, so badgeBounds computes a rect matching the scaled draw.
+// scaleBadgeFont scales style's font size by scale, so badgeBounds matches
+// the scaled draw.
 func scaleBadgeFont(style overlayBadgeStyle, scale float64) overlayBadgeStyle {
 	scaled := style
 	scaled.fontSize = style.fontSize * scale
@@ -286,10 +277,9 @@ func (m *Manager) ResizeToActiveScreen() {
 	}
 }
 
-// SetActiveScreenOrigin records the active screen's top-left origin in global
-// coordinates, so the backend can move screen-local grid, recursive-grid and
-// hint content onto the right monitor. The Linux overlays span the whole
-// desktop, so without it that content lands on the leftmost monitor.
+// SetActiveScreenOrigin records the active screen's global origin. The Linux
+// overlay spans the desktop, so screen-local content is offset by it to land
+// on the right monitor.
 func (m *Manager) SetActiveScreenOrigin(origin image.Point) {
 	m.renderMu.Lock()
 	defer m.renderMu.Unlock()
@@ -308,10 +298,8 @@ func (m *Manager) Destroy() {
 	platformlinux.SetOwnWindowsHider(nil)
 	platformlinux.SetOwnWindowsDrawnOn(nil)
 
-	// Capture and nil the backend pointers under the lock, then release it
-	// before calling Destroy. The wlroots Destroy waits for the
-	// keyboardPoller goroutine, which takes renderMu every iteration, so
-	// holding renderMu here would deadlock.
+	// Take the pointers under renderMu but call Destroy outside it. wlroots
+	// Destroy waits for the keyboard poller, which takes renderMu.
 	m.renderMu.Lock()
 	m.stopVimSpinLocked()
 	x11 := m.x11
@@ -356,15 +344,12 @@ func (m *Manager) WindowPtr() unsafe.Pointer {
 	return nil
 }
 
-// BuildComponents constructs the render components this manager draws
-// through. Everything renders onto the one surface it owns, so the components
-// hold its handle and nothing else.
+// BuildComponents builds the render components on this manager's surface.
 func (m *Manager) BuildComponents(
 	cfg *config.Config,
 	theme config.ThemeProvider,
 ) (manager.Components, error) {
-	// A backend that found no display server is handed out as a typed nil,
-	// and reaching Base through it would panic.
+	// With no display server the manager is a typed nil.
 	if m == nil {
 		return manager.Components{}, nil
 	}
@@ -378,10 +363,8 @@ func (m *Manager) BuildComponents(
 	})
 }
 
-// ConfigureComponents hands the configuration to the render components, as
-// Base does, then measures the characters badges are sized around
-// (manager.WarmBadgeTextWidths). Configuration arrives here at startup and on
-// reload, so a draw, which has a key waiting on it, measures nothing.
+// ConfigureComponents calls Base, then warms badge text widths
+// (manager.WarmBadgeTextWidths) so draws don't measure.
 func (m *Manager) ConfigureComponents(cfg *config.Config, pointer manager.PointerAppearance) {
 	if m == nil {
 		return
@@ -391,14 +374,12 @@ func (m *Manager) ConfigureComponents(cfg *config.Config, pointer manager.Pointe
 	manager.WarmBadgeTextWidths(cfg)
 }
 
-// Every backend reports headlessness through manager.HeadlessReporter.
 var _ manager.HeadlessReporter = (*Manager)(nil)
 
-// Linux draws vim mode's surface on the shared overlay.
 var _ manager.VimDrawer = (*Manager)(nil)
 
-// Headless reports whether no backend surface was created: no display server,
-// a failed backend init, or a build without cgo.
+// Headless reports whether no backend surface exists, from no display server,
+// a failed init, or a build without cgo.
 func (m *Manager) Headless() bool {
 	return m == nil || (m.x11 == nil && m.wlroots == nil)
 }
@@ -443,12 +424,10 @@ func (m *Manager) OverlayCapabilities() ports.FeatureCapability {
 	}
 }
 
-// DrawHintsWithStyle draws the hints overlay using the active Linux backend.
-// The placement is resolved once, before anything is drawn, and one this
-// overlay cannot draw is reported rather than drawn centered.
+// DrawHintsWithStyle draws hints. An unsupported placement returns
+// CodeNotSupported before anything is drawn.
 func (m *Manager) DrawHintsWithStyle(hintsSlice []*hints.Hint, style hints.StyleMode) error {
-	// Cancel first so a refusal cannot leave an animation painting the
-	// surface. The same call reads the backend pointers under renderMu.
+	// Cancel first so a refusal can't leave an animation running.
 	attached := m.cancelBackendAnimation()
 	if !attached {
 		return derrors.New(
@@ -459,9 +438,8 @@ func (m *Manager) DrawHintsWithStyle(hintsSlice []*hints.Hint, style hints.Style
 
 	offset, offsetErr := badge.ResolveHintOffset(style.Placement())
 	if offsetErr != nil {
-		// The mode handler degrades quietly on CodeNotSupported, so warn here too
-		// or the user loses every hint with only a debug line. The placement is a
-		// fixed configuration keyword.
+		// The handler degrades quietly, so warn here. The placement is a
+		// config keyword, safe to log.
 		m.placementRefusal.Warn(m.logger, style.Placement(),
 			"Hint placement not drawn by the linux overlay",
 			zap.String("placement", style.Placement()),
@@ -475,9 +453,8 @@ func (m *Manager) DrawHintsWithStyle(hintsSlice []*hints.Hint, style hints.Style
 	m.renderMu.Lock()
 	defer m.renderMu.Unlock()
 
-	// A hints draw clears the whole surface, taking any search badge with it.
-	// Forgetting it keeps the next hide from erasing a rectangle out of the
-	// hints.
+	// A hints draw clears the surface, search badge included. Forget it so
+	// the next hide doesn't erase part of the hints.
 	m.searchBadgeRect = image.Rectangle{}
 
 	if m.x11 != nil {
@@ -486,8 +463,7 @@ func (m *Manager) DrawHintsWithStyle(hintsSlice []*hints.Hint, style hints.Style
 		return nil
 	}
 
-	// Nil-checked again, because a Destroy may land while renderMu was
-	// released for the cancel (../AGENTS.md).
+	// Check again, Destroy may have run during the cancel (../AGENTS.md).
 	if m.wlroots != nil {
 		m.wlroots.DrawHints(hintsSlice, style, offset)
 	}
@@ -495,13 +471,8 @@ func (m *Manager) DrawHintsWithStyle(hintsSlice []*hints.Hint, style hints.Style
 	return nil
 }
 
-// DrawHintSearchInput paints the hints search badge on the active backend.
-// It only displays. The mode handler owns the query, and keys go to the event
-// tap.
-//
-// Nothing is cleared first. The badge is painted over the hints the same draw
-// cycle just put down, since erasing the labels being narrowed would defeat
-// the search.
+// DrawHintSearchInput paints the search badge over the hints without clearing.
+// Display only. The query comes from the handler.
 func (m *Manager) DrawHintSearchInput(
 	query string,
 	resultCount int,
@@ -519,8 +490,7 @@ func (m *Manager) DrawHintSearchInput(
 		m.searchBadgeRect = m.wlroots.DrawHintSearchInput(label, frame, style)
 	}
 
-	// An empty rectangle means nothing was painted (no backend, or a closed
-	// handle). Reporting success then would claim a query was on screen.
+	// Empty means nothing was painted (no backend or a closed handle).
 	if m.searchBadgeRect.Empty() {
 		return derrors.New(
 			derrors.CodeNotSupported,
@@ -531,15 +501,11 @@ func (m *Manager) DrawHintSearchInput(
 	return nil
 }
 
-// HideHintSearchInput takes the hints search badge off the shared surface.
-// It is errorless on purpose (#1328). A draw makes a claim about the screen
-// that only the error channel can withdraw, while a hide claims nothing that
-// could be untrue, and it runs from teardown where no caller could act on an
-// error.
+// HideHintSearchInput removes the search badge. It returns no error on
+// purpose (#1328). It runs during teardown, where no caller could act on one.
 func (m *Manager) HideHintSearchInput() {
-	// Cancel before the lock (see cancelBackendAnimation), so a running
-	// animation does not paint over the repainted hints. For the same reason
-	// the repaint uses repaintHints, not drawHints.
+	// Cancel before the lock (see cancelBackendAnimation) so an animation
+	// doesn't paint over the hints. Same reason the repaint uses repaintHints.
 	if !m.cancelBackendAnimation() {
 		return
 	}
@@ -554,8 +520,7 @@ func (m *Manager) HideHintSearchInput() {
 
 	m.searchBadgeRect = image.Rectangle{}
 
-	// Nil-checked again, because a Destroy may land while renderMu was
-	// released for the cancel.
+	// Check again, Destroy may have run during the cancel.
 	if m.x11 != nil {
 		m.x11.HideHintSearchInput(painted)
 	} else if m.wlroots != nil {
@@ -661,8 +626,8 @@ func (m *Manager) DrawRecursiveGrid(
 	)
 }
 
-// DrawBisect draws the bisect region divided in four, with the transition
-// [bisect.animation] configures on the component built for it.
+// DrawBisect draws the bisect region in four quadrants, animated per
+// [bisect.animation].
 func (m *Manager) DrawBisect(
 	bounds image.Rectangle,
 	depth int,
@@ -677,21 +642,15 @@ func (m *Manager) DrawBisect(
 	)
 }
 
-// bisectDimensions is the one shape a bisect region is drawn in: four
-// quadrants.
+// bisectDimensions is a bisect region's shape, four quadrants.
 func bisectDimensions() domain.GridDimensions {
 	return domain.GridDimensions{Rows: 2, Cols: 2} //nolint:mnd // four quadrants
 }
 
-// DrawGridPointer puts grid mode's pointer stand-in on the shared surface.
-//
-// Recursive grid does not come through here. Its pointer rides the frame each
-// keystroke hands over, so it is already painted with the cells. Grid mode
-// has no such frame, because narrowing and opening a subgrid are plain calls
-// (ADR 0003), so its pointer arrives alone and is kept for the next repaint.
-//
-// Overrides the Base method, whose render components own no surface off
-// darwin (#1463). Recursive grid is still delegated to Base.
+// DrawGridPointer draws grid mode's virtual pointer on the shared surface and
+// keeps it for the next repaint. Recursive grid's pointer comes with its frame
+// (ADR 0003) and is delegated to Base. Overrides Base, whose components have
+// no surface off darwin (#1463).
 func (m *Manager) DrawGridPointer(
 	mode manager.Mode,
 	point image.Point,
@@ -717,9 +676,7 @@ func (m *Manager) DrawGridPointer(
 	})
 }
 
-// HideGridPointer takes grid mode's pointer stand-in off the shared surface,
-// leaving the grid. Mode teardown reaches it through ClearFrame, after the
-// surface is cleared, and so does the mode's selection going away.
+// HideGridPointer removes grid mode's virtual pointer and leaves the grid.
 func (m *Manager) HideGridPointer(mode manager.Mode) {
 	if m == nil {
 		return
@@ -746,13 +703,9 @@ func (m *Manager) UpdateGridMatches(prefix string) {
 	}
 }
 
-// ShowSubgrid shows the subgrid overlay with the pointer stand-in that belongs
-// on it once the cell is picked (#1492). Both are painted into one Cairo
-// target, so handing over the pointer before the paint keeps a keystroke to
-// one repaint, which matters for arrow keys repeating inside a subgrid.
-//
-// It cancels before taking the lock (see cancelBackendAnimation), and the
-// same call answers whether there is a backend at all.
+// ShowSubgrid shows the subgrid with its virtual pointer in one Cairo paint,
+// so a keystroke costs one repaint (#1492). It cancels before taking the lock
+// (see cancelBackendAnimation), which also reports whether a backend exists.
 func (m *Manager) ShowSubgrid(
 	cell *domainGrid.Cell,
 	style grid.Style,
@@ -765,8 +718,7 @@ func (m *Manager) ShowSubgrid(
 	m.renderMu.Lock()
 	defer m.renderMu.Unlock()
 
-	// Nil-checked again, because a Destroy may land while renderMu was
-	// released for the cancel.
+	// Check again, Destroy may have run during the cancel.
 	if m.x11 != nil {
 		m.syncSublayerKeysLocked(&m.x11.sublayerKeys)
 
@@ -805,13 +757,10 @@ func (m *Manager) Flush() {
 	}
 }
 
-// warnXwaylandScaleMismatch warns when the GNOME overlay would draw in a
-// coordinate space other than the shared logical layout. Mutter keeps the X
-// root equal to that layout by default, but with its experimental
-// xwayland-native-scaling feature the root is in physical pixels and Xft.dpi
-// announces the factor. The overlay and the X-root cursor position would then
-// be wrong on any scaled monitor. Grid and scroll on a 1x layout still work,
-// so the daemon starts, but the mismatch must not be silent.
+// warnXwaylandScaleMismatch warns when GNOME's X root isn't in logical
+// pixels. Mutter's experimental xwayland-native-scaling puts it in physical
+// pixels (Xft.dpi gives the factor), which misplaces the overlay and cursor
+// on scaled monitors. The daemon still starts.
 func warnXwaylandScaleMismatch(logger *zap.Logger, scale float64) {
 	if logger == nil || scale == 1 ||
 		platform.DetectLinuxBackend() != platform.BackendWaylandGNOME {
@@ -824,18 +773,17 @@ func warnXwaylandScaleMismatch(logger *zap.Logger, scale float64) {
 	)
 }
 
-// detectLinuxOverlayBackend delegates to platform.DetectLinuxBackend so
-// compositor detection stays consistent across layers.
+// detectLinuxOverlayBackend maps platform.DetectLinuxBackend to an overlay
+// backend.
 func detectLinuxOverlayBackend() linuxOverlayBackend {
 	switch platform.DetectLinuxBackend() {
 	case platform.BackendX11:
 		return linuxOverlayBackendX11
 	case platform.BackendWaylandGNOME:
-		// Mutter has no layer shell, and a fullscreen xdg_toplevel is animated
-		// on map and takes focus. An override-redirect Xwayland window stacks
-		// above every toplevel, honors an empty input shape, and is neither
-		// animated nor focused. The factory already refused GNOME without
-		// Xwayland (platform.XwaylandAvailable).
+		// Mutter has no layer shell, and a fullscreen xdg_toplevel animates
+		// and takes focus. An override-redirect Xwayland window stacks on
+		// top, takes an empty input shape, and does neither. The factory
+		// rejects GNOME without Xwayland (platform.XwaylandAvailable).
 		return linuxOverlayBackendX11
 	case platform.BackendWaylandWlroots, platform.BackendWaylandKDE, platform.BackendWaylandCOSMIC:
 		return linuxOverlayBackendWaylandWlroots
@@ -847,9 +795,8 @@ func detectLinuxOverlayBackend() linuxOverlayBackend {
 }
 
 const (
-	// These mirror monitor_select_overlay_darwin.m: auto padding from the
-	// label font for -1, a label/subtitle gap, an 80% panel cap, and default
-	// font sizes.
+	// Mirror monitor_select_overlay_darwin.m: auto padding for -1, label to
+	// subtitle gap, 80% panel cap, default font sizes.
 	monitorSelectLabelGap       = 4
 	monitorSelectAutoPadXMin    = 24
 	monitorSelectAutoPadYMin    = 12
@@ -861,8 +808,7 @@ const (
 	monitorSelectDefaultSubFont = 18
 )
 
-// monitorSelectFontOr returns the configured font size, or a default when unset
-// (<= 0), matching the macOS overlay's fallbacks (96 label / 18 subtitle).
+// monitorSelectFontOr returns value, or fallback when value <= 0.
 func monitorSelectFontOr(value, fallback int) float64 {
 	if value <= 0 {
 		return float64(fallback)
@@ -871,10 +817,10 @@ func monitorSelectFontOr(value, fallback int) float64 {
 	return float64(value)
 }
 
-// monitorSelectPanelLayout computes, in device pixels, the centered panel
-// rect, the label and subtitle rects, and the corner radius, mirroring macOS
-// sizing and its -1 "auto" sentinels. scale is the backend HiDPI factor (X11
-// Xft.dpi, 1 on Wayland, which scales via the compositor buffer).
+// monitorSelectPanelLayout returns the centered panel, label and subtitle
+// rects and corner radius in device pixels, mirroring macOS and its -1 auto
+// values. scale is Xft.dpi on X11 and 1 on Wayland, where the compositor
+// scales.
 func monitorSelectPanelLayout(
 	monitor image.Rectangle,
 	label, subtitle string,
@@ -884,7 +830,7 @@ func monitorSelectPanelLayout(
 	labelFont := monitorSelectFontOr(style.FontSize, monitorSelectDefaultFont) * scale
 	subFont := monitorSelectFontOr(style.SubtitleFontSize, monitorSelectDefaultSubFont) * scale
 
-	// Auto padding from the label font when the config uses -1 (matching darwin).
+	// -1 means auto padding from the label font, as on darwin.
 	padX := float64(style.PaddingX) * scale
 	if style.PaddingX < 0 {
 		padX = math.Max(
@@ -918,7 +864,7 @@ func monitorSelectPanelLayout(
 		panelH += subH + gap
 	}
 
-	// Cap the panel to a fraction of the monitor, matching darwin.
+	// Cap the panel to a fraction of the monitor, as on darwin.
 	if maxW := int(float64(monitor.Dx()) * monitorSelectMaxFraction); panelW > maxW {
 		panelW = maxW
 	}
@@ -927,20 +873,19 @@ func monitorSelectPanelLayout(
 		panelH = maxH
 	}
 
-	// The panel hangs on the monitor's center point.
 	center := image.Pt(
 		monitor.Min.X+monitor.Dx()/halfDivisor,
 		monitor.Min.Y+monitor.Dy()/halfDivisor,
 	)
 	panel := badge.CenteredOn(center, panelW, panelH)
 
-	// Corner radius: auto = min(panelH/2, 16), matching darwin.
+	// Auto radius is min(panelH/2, 16), as on darwin.
 	radius := float64(style.BorderRadius) * scale
 	if style.BorderRadius < 0 {
 		radius = math.Min(float64(panelH)/halfDivisor, monitorSelectMaxRadius*scale)
 	}
 
-	// Vertically center the label (+ subtitle) block within the panel.
+	// Center the label and subtitle vertically.
 	totalTextH := labelH
 	if subtitle != "" {
 		totalTextH += gap + subH
@@ -959,10 +904,10 @@ func monitorSelectPanelLayout(
 	return panel, labelRect, subtitleRect, radius
 }
 
-// monitorSelectDrawSpec holds the once-parsed colors shared by both backends'
-// DrawMonitorSelect. Font sizes are not here, because each target fits its
-// own (manager.MonitorSelectStyle.FittedTo). Like darwin, every label uses
-// the single text color, so matched and selected states look the same.
+// monitorSelectDrawSpec holds the parsed colors both backends'
+// DrawMonitorSelect use. Font sizes are fitted per target
+// (manager.MonitorSelectStyle.FittedTo). As on darwin, all labels share one
+// text color.
 type monitorSelectDrawSpec struct {
 	backdrop     uint32
 	background   uint32
@@ -985,9 +930,8 @@ func newMonitorSelectDrawSpec(style manager.MonitorSelectStyle) monitorSelectDra
 	}
 }
 
-// DrawMonitorSelect renders one labeled panel per monitor for the monitor
-// picker, then shows the overlay. Unlike macOS's NSPanel per display, it
-// reuses the shared spanning surface.
+// DrawMonitorSelect draws one labeled panel per monitor on the shared
+// spanning surface, then shows the overlay.
 func (m *Manager) DrawMonitorSelect(
 	targets []manager.MonitorSelectTarget,
 	style manager.MonitorSelectStyle,
@@ -1017,8 +961,7 @@ func (m *Manager) DrawMonitorSelect(
 	)
 }
 
-// DrawVim paints vim mode's surface. The adapter has already brought the
-// shared window up, so this only draws.
+// DrawVim draws the vim surface. The adapter has already shown the window.
 func (m *Manager) DrawVim(scene manager.VimScene, style manager.VimStyle) error {
 	m.cancelBackendAnimation()
 
@@ -1046,7 +989,7 @@ func (m *Manager) DrawVim(scene manager.VimScene, style manager.VimStyle) error 
 	return nil
 }
 
-// HideMonitorSelect hides the monitor_select overlay, clearing its panels.
+// HideMonitorSelect hides the monitor picker.
 func (m *Manager) HideMonitorSelect() {
 	m.Hide()
 }
@@ -1067,7 +1010,7 @@ type overlayBadgeStyle struct {
 	offsetY     int
 }
 
-// DrawVirtualPointer renders the cursor-following virtual pointer overlay.
+// DrawVirtualPointer draws the virtual pointer.
 func (m *Manager) DrawVirtualPointer(xCoordinate, yCoordinate, size int, fillColor string) {
 	if m.VirtualPointerOverlay() == nil {
 		return
@@ -1076,9 +1019,8 @@ func (m *Manager) DrawVirtualPointer(xCoordinate, yCoordinate, size int, fillCol
 	m.VirtualPointerOverlay().Draw(xCoordinate, yCoordinate, size, fillColor)
 }
 
-// DrawMouseActionIndicator animates a transient indicator at the click point
-// on a lazily created window of its own, so it survives the mode exit that
-// follows a click.
+// DrawMouseActionIndicator animates the click indicator on a separate, lazily
+// created window, so it outlives the mode exit after a click.
 func (m *Manager) DrawMouseActionIndicator(
 	point image.Point,
 	style ports.MouseActionIndicatorStyle,
@@ -1090,9 +1032,8 @@ func (m *Manager) DrawMouseActionIndicator(
 	m.indicatorMu.Lock()
 	defer m.indicatorMu.Unlock()
 
-	// Both draws are nil-checked because the lazy build below can fail and
-	// return a raw nil. This is the one place a backend pointer is created
-	// outside startup (../AGENTS.md).
+	// The lazy build can fail and return nil, so check before drawing. The
+	// only backend created after startup (../AGENTS.md).
 	switch m.backend {
 	case linuxOverlayBackendX11:
 		if m.x11Indicator == nil {
@@ -1109,8 +1050,8 @@ func (m *Manager) DrawMouseActionIndicator(
 		if m.wlrootsIndicator == nil {
 			m.wlrootsIndicator = newWlrootsOverlay(m.logger)
 			if m.wlrootsIndicator != nil {
-				// The indicator surface uses the indicator render lock and its
-				// own poller, which only pumps configure and frame events.
+				// Separate render lock and poller, which only pumps configure
+				// and frame events.
 				m.wlrootsIndicator.setRenderMu(&m.indicatorRenderMu)
 				m.wlrootsIndicator.setKeyboardCaptureEnabled(false)
 				m.wlrootsIndicator.startPoller()
@@ -1124,16 +1065,13 @@ func (m *Manager) DrawMouseActionIndicator(
 	}
 }
 
-// HideIndicator takes an indicator off the screen. On Linux an indicator is a
-// badge on a surface of its own that the render component knows nothing
-// about, so its Hide is a no-op and hiding that surface is the hide. Without
-// this it would stay on screen until the mode ends.
+// HideIndicator hides an indicator. On Linux an indicator is a badge surface
+// the render component doesn't know about, so the badge is hidden here.
 func (m *Manager) HideIndicator(indicator ports.Indicator) {
 	m.Base.HideIndicator(indicator)
 
-	// The virtual pointer draws into its own surface, so there is nothing to
-	// erase. Return before the lock, because the cursor-visibility path calls
-	// this with the mode handler's lock held and every draw contends renderMu.
+	// The virtual pointer has a separate surface. Return before taking
+	// renderMu, since the cursor visibility path calls this under h.mu.
 	if indicator == ports.VirtualPointerIndicator {
 		return
 	}
@@ -1151,8 +1089,7 @@ func (m *Manager) HideIndicator(indicator ports.Indicator) {
 	}
 }
 
-// drawVimLocked paints scene with the last vim style on whichever backend is
-// up. The caller holds renderMu.
+// drawVimLocked paints scene with the last vim style. Caller holds renderMu.
 func (m *Manager) drawVimLocked(scene manager.VimScene) {
 	if m.x11 != nil {
 		m.x11.DrawVim(scene, m.vimStyle)
@@ -1161,15 +1098,14 @@ func (m *Manager) drawVimLocked(scene manager.VimScene) {
 	}
 }
 
-// stopVimSpinLocked stops the notice spinner. The caller holds renderMu.
+// stopVimSpinLocked stops the notice spinner. Caller holds renderMu.
 func (m *Manager) stopVimSpinLocked() {
 	m.vimSpin.Stop()
 	m.vimSpin = nil
 }
 
-// drawRegionGrid paints one region divided into cells on the shared surface,
-// reading the transition settings from the render component that owns the
-// mode being drawn. what names the mode for the refusal.
+// drawRegionGrid paints a region of cells on the shared surface, with
+// animation settings from component. what is the mode name for the error.
 func (m *Manager) drawRegionGrid(
 	component *recursivegrid.Overlay,
 	what string,
@@ -1235,14 +1171,10 @@ func (m *Manager) drawRegionGrid(
 	)
 }
 
-// cancelBackendAnimation stops any animation the attached backend is running,
-// and reports whether a backend was attached.
-//
-// Destroy nils both backend pointers under renderMu, so this reads them under
-// it too, then releases the lock before canceling, because the cancel waits
-// for a goroutine that takes renderMu every frame. Each pointer is captured
-// once. Reading the field again for the call could hand a nil backend to the
-// promoted cancelAnimation, which dereferences the receiver before any guard.
+// cancelBackendAnimation stops the backend's animation and reports whether a
+// backend is attached. It reads the pointers under renderMu (Destroy nils
+// them there) and cancels outside it, since the cancel waits for a goroutine
+// that takes renderMu. Read each pointer once. cancelAnimation panics on nil.
 func (m *Manager) cancelBackendAnimation() bool {
 	m.renderMu.Lock()
 	x11 := m.x11
@@ -1261,9 +1193,8 @@ func (m *Manager) cancelBackendAnimation() bool {
 	return true
 }
 
-// overlayScale returns the active backend's HiDPI scale. X11 scales fonts and
-// geometry by Xft.dpi. Wayland renders in logical units and returns 1. It
-// sizes badge clear rects to match what is drawn.
+// overlayScale returns the backend's HiDPI scale, Xft.dpi on X11 and 1 on
+// Wayland. Used to size badge clear rects.
 func (m *Manager) overlayScale() float64 {
 	if m.x11 != nil {
 		return m.x11.Scale()
@@ -1272,13 +1203,9 @@ func (m *Manager) overlayScale() float64 {
 	return 1
 }
 
-// dispatchGridPointer hands the pointer state to the attached backend, which
-// keeps it and repaints the grid surface.
-//
-// Unlike DrawHintsWithStyle it cancels no animation. The only animation on
-// this surface is the recursive-grid transition, which the frame coming up
-// already canceled. The mouse-action indicator runs on its own backend
-// behind indicatorRenderMu, so it shares neither surface nor lock.
+// dispatchGridPointer hands the pointer to the backend, which keeps it and
+// repaints. No cancel needed. The recursive grid transition was canceled by
+// its frame, and the click indicator has a separate backend and lock.
 func (m *Manager) dispatchGridPointer(pointer recursivegrid.VirtualPointerState) {
 	m.renderMu.Lock()
 	defer m.renderMu.Unlock()
@@ -1290,8 +1217,8 @@ func (m *Manager) dispatchGridPointer(pointer recursivegrid.VirtualPointerState)
 	}
 }
 
-// forgetBadgesLocked drops every record of what the overlay shows. It
-// follows a Hide, which takes the indicator badges down with the surface.
+// forgetBadgesLocked drops every record of what the overlay shows, after a
+// Hide.
 func (m *Manager) forgetBadgesLocked() {
 	m.stickyBadgeVisible = false
 	m.stickyBadgeRect = image.Rectangle{}
@@ -1300,14 +1227,12 @@ func (m *Manager) forgetBadgesLocked() {
 	m.forgetSurfaceRecordsLocked()
 }
 
-// forgetSurfaceRecordsLocked drops the records of what is painted on the
-// shared surface. It follows a Clear, after which they would describe a
-// screen that is gone.
+// forgetSurfaceRecordsLocked drops records of what's painted on the shared
+// surface, after a Clear.
 func (m *Manager) forgetSurfaceRecordsLocked() {
 	m.searchBadgeRect = image.Rectangle{}
 
-	// The grid pointer record lives on the backend, whose pass paints it, but
-	// it describes the same surface and goes too.
+	// The grid pointer record lives on the backend.
 	if m.x11 != nil {
 		m.x11.forgetGridPointer()
 	} else if m.wlroots != nil {
@@ -1315,8 +1240,8 @@ func (m *Manager) forgetSurfaceRecordsLocked() {
 	}
 }
 
-// drawBadgeLocked shows an indicator badge in slot and reports whether it is
-// on screen. A backend with no surface to give it is warned about once.
+// drawBadgeLocked shows a badge in slot and reports whether it's on screen.
+// Warns once if the backend has no surface for it.
 func (m *Manager) drawBadgeLocked(
 	slot, posX, posY int,
 	text string,
@@ -1358,7 +1283,7 @@ func (m *Manager) hideBadgeLocked(slot int) {
 	}
 }
 
-// badgeRectsLocked returns where the indicator badges on screen are.
+// badgeRectsLocked returns the visible indicator badge rects.
 func (m *Manager) badgeRectsLocked() []image.Rectangle {
 	var rects []image.Rectangle
 	if m.modeIndicatorBadgeVisible {
@@ -1485,7 +1410,7 @@ func badgeBounds(posX, posY int, text string, style overlayBadgeStyle) image.Rec
 		posX, posY,
 		style.offsetX, style.offsetY,
 		text,
-		// An indicator badge is drawn bold (drawBadge).
+		// Badges are bold (drawBadge).
 		badge.TextFont{Family: style.fontFamily, Size: style.fontSize, Bold: true},
 		style.paddingX, style.paddingY,
 	)
@@ -1494,29 +1419,26 @@ func badgeBounds(posX, posY int, text string, style overlayBadgeStyle) image.Rec
 // badgeStrokeHalves splits a badge's stroke either side of its outline.
 const badgeStrokeHalves = 2
 
-// badgeStrokeWidth is the width a badge's outline is stroked at.
+// badgeStrokeWidth is a badge's outline width.
 func badgeStrokeWidth(style overlayBadgeStyle, scale float64) float64 {
 	return max(style.borderWidth, 1) * scale
 }
 
-// badgeStrokePad is the margin round a badge's rectangle its surface keeps
-// for the half of the stroke outside it.
+// badgeStrokePad is the margin a badge surface keeps for the outer half of
+// the stroke.
 func badgeStrokePad(strokeWidth float64) int {
 	return int(math.Ceil(strokeWidth/badgeStrokeHalves)) + 1
 }
 
-// Hint connector tail edge, matching the C hint-badge renderer: which badge
-// edge the triangular tail is merged into (0 = none).
+// Badge edge the hint tail merges into, matching the C renderer.
 const (
 	hintTailNone   = 0
-	hintTailTop    = 1 // tail on the badge's top edge, apex above (placement "bottom")
-	hintTailBottom = 2 // tail on the badge's bottom edge, apex below (placement "top")
+	hintTailTop    = 1 // apex above, placement "bottom"
+	hintTailBottom = 2 // apex below, placement "top"
 )
 
-// hintTailEdge reports which badge edge the connector tail merges into, so
-// the renderer can draw badge and tail as one outline. It returns
-// hintTailNone when there is no arrow. It lives here, not beside
-// badge.PlaceHint, because its values are the C renderer's.
+// hintTailEdge returns the badge edge the tail merges into, so badge and
+// tail draw as one outline. hintTailNone without an arrow.
 func hintTailEdge(badgeRect image.Rectangle, arrow badge.HintArrow, hasArrow bool) int {
 	if !hasArrow {
 		return hintTailNone
@@ -1538,9 +1460,9 @@ func expandRect(rect image.Rectangle, amount int) image.Rectangle {
 	)
 }
 
-// syncSublayerKeysLocked hands the surface the subgrid keys. Every draw that
-// can show a subgrid calls it, because a surface with no keys draws a subgrid
-// the user cannot see but can still act on (config.ResolveSublayerKeys).
+// syncSublayerKeysLocked copies the subgrid keys to the surface. Call it in
+// every draw that can show a subgrid, or the subgrid draws without labels
+// (config.ResolveSublayerKeys).
 func (m *Manager) syncSublayerKeysLocked(target *string) {
 	if m.GridOverlay() == nil {
 		return
@@ -1549,8 +1471,8 @@ func (m *Manager) syncSublayerKeysLocked(target *string) {
 	*target = m.GridOverlay().Config().SublayerKeys
 }
 
-// drawnOn returns where the overlay drew since it was last cleared, in global
-// pixels, for the captures that leave it up.
+// drawnOn returns where the overlay drew since the last clear, in global
+// pixels, for captures that leave it up.
 func (m *Manager) drawnOn() []image.Rectangle {
 	m.renderMu.Lock()
 	defer m.renderMu.Unlock()
@@ -1566,17 +1488,14 @@ func (m *Manager) drawnOn() []image.Rectangle {
 }
 
 // hideForCapture runs capture with the overlay cleared inside region, then
-// restores exactly what it showed. It clears nothing when nothing it drew is
-// inside region. It holds renderMu throughout, so no draw lands between the
-// clear and the capture. On Wayland the keyboard poller reads under the same
-// lock, so keys typed meanwhile are read once it ends. The click indicator
-// has its own surface and stays in the capture.
+// restores it. Skips the clear if nothing drawn is in region. Holds renderMu
+// throughout, so no draw happens mid capture and Wayland keys are read after.
+// The click indicator has a separate surface and stays in the capture.
 func (m *Manager) hideForCapture(region image.Rectangle, capture func() error) error {
 	m.renderMu.Lock()
 	defer m.renderMu.Unlock()
 
-	// The indicator badges are surfaces of their own, which the blank takes
-	// off with the overlay.
+	// The blank hides the badge surfaces too.
 	badges := m.badgeRectsLocked()
 
 	if m.x11 != nil && (drawnInside(m.x11.showsNothing(), m.x11.drawnOn(), region) ||
@@ -1592,9 +1511,8 @@ func (m *Manager) hideForCapture(region image.Rectangle, capture func() error) e
 	return capture()
 }
 
-// drawnInside reports whether an overlay shows anything a capture of region
-// would see. It counts an overlay that keeps no record of where it drew as
-// showing something everywhere, unless it shows nothing at all.
+// drawnInside reports whether a capture of region would see the overlay. With
+// no record of where it drew, any visible overlay counts.
 func drawnInside(showsNothing bool, drawnOn []image.Rectangle, region image.Rectangle) bool {
 	if showsNothing {
 		return false

@@ -29,7 +29,7 @@ See 'neru config <subcommand> --help' for details on each.`,
 var configDumpCmd = &cobra.Command{
 	Use:   "dump",
 	Short: "Print the active configuration as JSON",
-	Long:  "Print the currently active Neru configuration (as resolved by the running daemon) as pretty-printed JSON. Useful for verifying that your config file is being parsed correctly.",
+	Long:  "Print the currently active Neru configuration (as resolved by the running daemon) as pretty-printed JSON.",
 	PreRunE: func(_ *cobra.Command, _ []string) error {
 		return requiresRunningInstance()
 	},

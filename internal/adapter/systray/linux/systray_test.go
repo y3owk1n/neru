@@ -9,20 +9,17 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/systray"
 )
 
-// Regression test for the Linux quit race. Quit before Run/RunHeadless must
-// not be lost (the daemon host can call Quit from the app goroutine before
-// the systray loop creates its quit channel).
-// It does not test the D-Bus SNI/dbusmenu transport, which needs a session bus.
+// Tests for the Linux quit race. The D-Bus transport isn't tested here because
+// it needs a session bus.
 //
 // resetState clears the tray's process-wide state after the test. The parent
-// package has its own copy for the backend-agnostic tests. Duplicating three
-// lines is cheaper than exporting a test helper across a package boundary.
+// package keeps its own copy.
 func resetState(t *testing.T) {
 	t.Helper()
 	t.Cleanup(systray.ResetForTesting)
 }
 
-func TestQuitBeforeRunHeadlessDoesNotBlock(t *testing.T) {
+func TestQuitBeforeRunHeadless(t *testing.T) {
 	resetState(t)
 
 	systray.Quit()

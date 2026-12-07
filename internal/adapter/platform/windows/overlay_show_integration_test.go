@@ -12,14 +12,9 @@ import (
 
 var errForcedGDI = errors.New("forced onto gdi by the test")
 
-// TestOverlayWindow_Show_PresentsAClearQueuedBeforeTheHide covers the mode
-// switch in #1906. A mode exit queues a clear and hides without flushing it.
-// The next mode's Show has to present that clear, and nothing else, before the
-// window comes up. Skipping the clear left the previous mode's pixels on
-// screen until a later flush. Repainting them under the clear presented them
-// for one frame. On GDI the clear lands on a surface the release resized, and
-// it has to present the whole window or the old frame stays on it.
-func TestOverlayWindow_Show_PresentsAClearQueuedBeforeTheHide(t *testing.T) {
+// TestOverlayWindow_ShowClearBeforeHide is the mode switch
+// from #1906.
+func TestOverlayWindow_ShowClearBeforeHide(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {

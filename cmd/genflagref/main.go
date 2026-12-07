@@ -1,10 +1,6 @@
-// Package main is the entry point for the genflagref command, which writes the
-// mode-flag reference into a documentation page from the grammar's descriptor
-// table.
-//
-// It is the writing half of the same contract the guardrail test in
-// internal/architecture reads. The test fails when a page is out of date, and
-// this is what brings it back.
+// Package main is the genflagref command. It writes the mode-flag reference
+// into a doc page from the grammar's descriptor table. Run it when the
+// internal/architecture guardrail says the page is stale.
 package main
 
 import (

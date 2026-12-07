@@ -5,27 +5,18 @@ import (
 	"testing"
 )
 
-// The platform a role list is judged against is an argument to the pass rather
-// than something a test can arrange, so these run against the unexported form
-// that takes one. The alternative is a suite that can only assert this
-// behavior on the two platforms where it happens, which would leave the
-// primary platform's CI blind to it. A semantic role with no native
-// equivalent cannot exist on macOS, where every mapping carries an AX name.
+// These call the unexported form that takes a platform, to run each
+// platform's rules on any host. On macOS each semantic role has an AX name.
 const (
 	goosDarwin  = "darwin"
 	goosLinux   = "linux"
 	goosWindows = "windows"
 )
 
-// A role every platform can express, as the company an unresolvable one keeps.
-// A list is only reported entry by entry if the rest of it survives.
+// testRoleButton resolves on every platform.
 const testRoleButton = "button"
 
-// TestConfig_WarnUnresolvableClickableRoles_NamesEntriesThatResolveToNothing
-// pins what a user is told about a role that this platform's accessibility
-// vocabulary has no counterpart for. The entry is named, and so is the field it
-// was written in.
-func TestConfig_WarnUnresolvableClickableRoles_NamesEntriesThatResolveToNothing(t *testing.T) {
+func TestConfig_UnresolvableRoles(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -44,8 +35,7 @@ func TestConfig_WarnUnresolvableClickableRoles_NamesEntriesThatResolveToNothing(
 			},
 		},
 		{
-			// UI Automation has neither, and each is reported on its own so a
-			// list with two mistakes does not hide one behind the other.
+			// UI Automation has neither. Each is reported separately.
 			name:  "two roles UI Automation cannot express",
 			goos:  goosWindows,
 			roles: []string{"menu_button", testRoleButton, "switch"},
@@ -61,9 +51,8 @@ func TestConfig_WarnUnresolvableClickableRoles_NamesEntriesThatResolveToNothing(
 			want:  nil,
 		},
 		{
-			// A native entry addressed to another platform is how one
-			// configuration serves several machines, and stays silent on
-			// purpose. It is not a mistake, it is the other machine's line.
+			// Native entries for another platform let one config serve
+			// several machines, so they stay silent.
 			name:  "a native entry belonging to another platform",
 			goos:  goosDarwin,
 			roles: []string{testRoleButton, "atspi:push button", "uia:Button"},
@@ -88,12 +77,9 @@ func TestConfig_WarnUnresolvableClickableRoles_NamesEntriesThatResolveToNothing(
 	}
 }
 
-// TestConfig_WarnUnresolvableClickableRoles_LeavesTheShippedListAlone is the
-// gate the whole pass hangs on. The roles neru ships are one list for every
-// platform, and some of them resolve to nothing on Linux and Windows. Warning
-// about those would greet every user of two platforms with a complaint about a
-// file they have not written a line of.
-func TestConfig_WarnUnresolvableClickableRoles_LeavesTheShippedListAlone(t *testing.T) {
+// TestConfig_UnresolvableRolesDefaults is needed because some shipped roles
+// resolve to nothing on Linux and Windows.
+func TestConfig_UnresolvableRolesDefaults(t *testing.T) {
 	t.Parallel()
 
 	for _, goos := range []string{goosDarwin, goosLinux, goosWindows} {
@@ -110,13 +96,7 @@ func TestConfig_WarnUnresolvableClickableRoles_LeavesTheShippedListAlone(t *test
 	}
 }
 
-// TestConfig_WarnUnresolvableClickableRoles_ReadsAnApplicationsExtraRoles pins
-// the other place a role list is written. An application's extra roles are
-// never shipped, so every entry in one is the user's own and there is nothing
-// to compare against. Each list is named with its index, so a file with
-// several overrides says which one to go and edit rather than reporting them
-// all under one name.
-func TestConfig_WarnUnresolvableClickableRoles_ReadsAnApplicationsExtraRoles(t *testing.T) {
+func TestConfig_UnresolvableAppRoles(t *testing.T) {
 	t.Parallel()
 
 	cfg := DefaultConfig()

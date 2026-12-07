@@ -15,12 +15,7 @@ const (
 	stepModeWindow = "mode window"
 )
 
-// TestParse_ReadsTheCustomModeName pins where the declared name is read from:
-// the first bare argument, in both shapes the wire carries. A binding writes
-// "mode window --toggle" and the CLI repeats the command word, and both have to
-// reach the same activation or a script and a binding would enter different
-// modes.
-func TestParse_ReadsTheCustomModeName(t *testing.T) {
+func TestParse_CustomModeName(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -74,10 +69,7 @@ func TestParse_ReadsTheCustomModeName(t *testing.T) {
 	}
 }
 
-// TestParse_RefusesACustomActivationWithoutAName pins that the word alone
-// names nothing, and that a second bare word is a stray argument rather than a
-// positional action, because a declared mode makes no selection to act on.
-func TestParse_RefusesACustomActivationWithoutAName(t *testing.T) {
+func TestParse_CustomWithoutName(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -133,10 +125,7 @@ func TestParse_RefusesACustomActivationWithoutAName(t *testing.T) {
 	}
 }
 
-// TestRoundTrip_CarriesTheCustomModeName pins the name through both trips:
-// rendered first, so that parsing the rendering finds it where a binding
-// would have written it.
-func TestRoundTrip_CarriesTheCustomModeName(t *testing.T) {
+func TestRoundTrip_CustomModeName(t *testing.T) {
 	t.Parallel()
 
 	built := modecmd.Activation{Mode: domain.ModeCustom, Name: modeNameWindow, Toggle: new(true)}
@@ -156,10 +145,7 @@ func TestRoundTrip_CarriesTheCustomModeName(t *testing.T) {
 	}
 }
 
-// TestValidate_RefusesANameOnABuiltInMode pins the other side of the rule. A
-// name on a built-in activation is dropped by the rendering, so accepting it
-// would let a caller build an activation that says one thing and sends another.
-func TestValidate_RefusesANameOnABuiltInMode(t *testing.T) {
+func TestValidate_NameOnBuiltInMode(t *testing.T) {
 	t.Parallel()
 
 	err := modecmd.Validate(modecmd.Activation{Mode: domain.ModeHints, Name: modeNameWindow})
@@ -172,11 +158,7 @@ func TestValidate_RefusesANameOnABuiltInMode(t *testing.T) {
 	}
 }
 
-// TestLookupMode_RecognizesTheCustomCommandWord pins the word a binding step
-// is recognized by. The configuration decides whether "mode window" is a mode
-// command with this lookup, so the word has to be the one the daemon
-// dispatches on.
-func TestLookupMode_RecognizesTheCustomCommandWord(t *testing.T) {
+func TestLookupMode_CustomWord(t *testing.T) {
 	t.Parallel()
 
 	mode, isMode := modecmd.LookupMode(strings.Fields(stepModeWindow)[0])

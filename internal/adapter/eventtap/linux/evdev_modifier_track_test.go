@@ -2,10 +2,10 @@
 
 package linux
 
-// Both consumers of the proxy track held modifiers through this one helper. What
-// must never happen is a count going negative, because prefix() reads a modifier
-// as held only above zero and a chord then stops matching for good. A release
-// with no press behind it is reported, not counted.
+// Both proxy consumers track held modifiers through this helper. A count must
+// never go negative, because prefix() treats a modifier as held only above zero
+// and chords would stop matching for good. A release with no press is reported
+// and left uncounted.
 
 import "testing"
 
@@ -84,9 +84,7 @@ func TestWaylandEvdevKeyState_TrackModifier(t *testing.T) {
 	}
 }
 
-// With no keymap to ask, the proxy falls back to the scan-code table rather than
-// answering nothing. Those are the names a us layout would give.
-func TestWaylandEvdevCapture_NamesFallBackToTheScanCodeTable(t *testing.T) {
+func TestWaylandEvdevCapture_ScanCodeNames(t *testing.T) {
 	t.Parallel()
 
 	var capture *waylandEvdevCapture
@@ -103,7 +101,7 @@ func TestWaylandEvdevCapture_NamesFallBackToTheScanCodeTable(t *testing.T) {
 		t.Errorf("modifierName(semicolon) = %q, want no modifier", got)
 	}
 
-	// Feeding a capture that has no keymap is a no-op rather than a crash, because the
-	// proxy feeds every key it reads and may never have got a keymap.
+	// Feeding a capture with no keymap is a no-op. The proxy feeds every key it
+	// reads and may never get a keymap.
 	capture.feedKey(evdevKeySemicolon, true)
 }

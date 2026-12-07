@@ -1,12 +1,12 @@
 # Installation
 
-Every way to install, update and remove Neru. Supported systems are in
+All the ways to install, update and remove Neru. Supported systems are in
 [Platform support](../reference/platform-support.md#platform-status). After
 installing, continue with [Getting started](getting-started.md).
 
 ## Install script
 
-The recommended method on every platform. Run it again to update.
+The recommended method on all platforms. Run it again to update.
 
 ```bash
 # macOS and Linux
@@ -19,20 +19,20 @@ irm https://raw.githubusercontent.com/y3owk1n/neru/main/scripts/install.ps1 | ie
 ```
 
 It installs the binary, `Neru.app` on macOS, man pages, shell completions and,
-if you accept, the login service. It checks every download against its
+if you accept, the login service. It checks each download against its
 published `.sha256` file.
 
 > [!NOTE]
 > On Linux, install the [runtime libraries](linux.md#runtime-libraries)
 > first. The script checks for them and stops with a list if any are missing.
 
-Every flag, and where each file goes, is in
+All flags, and where each file goes, are in
 [Install script reference](#install-script-reference).
 
 ### Channels and versions
 
 The default is the latest **stable** release. **Nightly** is rebuilt from
-every push to `main`. A rerun stays on the installed channel, and the script
+each push to `main`. A rerun stays on the installed channel, and the script
 asks before it switches channels.
 
 ```bash
@@ -101,13 +101,13 @@ neru = { ref = "github:y3owk1n/neru", service = true }
 - **One service only:** use oku's service or `neru services install`, not
   both. `neru services install` does not see oku's service.
 - **From source:** `oku add -g github:y3owk1n/neru --from-source` builds the
-  release tag with Go, which oku installs, and writes `from_source = true` to
-  your list so every update builds too. A Linux machine with musl libc has no
-  release zip and always builds. The build needs what
+  release tag with Go, which oku installs. It writes `from_source = true` to
+  your list, so updates build from source too. A Linux machine with musl libc
+  has no release zip and always builds. The build needs what
   [From source](#from-source) lists, and oku names any missing part.
 - **Latest main:** `oku add -g github:y3owk1n/neru#neru-main` builds the
   newest commit of `main` instead of a release, and needs the same tools. Its
-  version is the date and commit, such as `2026.10.09-a73243f`, and
+  version is the date and commit, such as `2026.10.09-a73243f`.
   `oku update neru` takes the newest commit. It installs the same `neru`, so
   remove the release package first. Add `--service` to keep Neru starting at
   login.
@@ -118,8 +118,8 @@ neru = { ref = "github:y3owk1n/neru", service = true }
 Download `neru-<os>-<arch>.zip` from
 [GitHub Releases](https://github.com/y3owk1n/neru/releases/latest). `<os>` is
 `darwin`, `linux` or `windows`, and `<arch>` is `arm64` (Apple Silicon, ARM64)
-or `amd64` (Intel, x86_64). Every archive has a `.sha256` file, and releases
-from v1.51.0 on carry a build provenance attestation:
+or `amd64` (Intel, x86_64). Each archive has a `.sha256` file. Releases from
+v1.51.0 on also include a build provenance attestation:
 
 ```bash
 gh attestation verify neru-darwin-arm64.zip --repo y3owk1n/neru
@@ -180,9 +180,9 @@ Service options per module:
 | home-manager | `launchd.enable`, `launchd.keepAlive` on macOS. `systemd.enable` (`true`), `systemd.restart`, `systemd.restartSec` on Linux | Same as above, and writes `~/.config/neru/config.toml` |
 
 > [!WARNING]
-> With no config set, the modules use `configs/default-config.toml` as is,
-> which binds `Primary+Shift+...` hotkeys even on Linux, where `Primary` is
-> `Ctrl` and `Ctrl+Shift+C` shadows your terminal's copy. On Linux, set your
+> With no config set, the modules use `configs/default-config.toml` as is.
+> It binds `Primary+Shift+...` hotkeys even on Linux. There `Primary` is
+> `Ctrl`, and `Ctrl+Shift+C` shadows your terminal's copy. On Linux, set your
 > own `[hotkeys]`, or an empty table to leave binding to your compositor. See
 > [Bind your first hotkey](getting-started.md#bind-your-first-hotkey).
 
@@ -230,7 +230,7 @@ Service options per module:
 | Windows  | Git for Windows, whose `sh` runs the `just` recipes. The build has CGO off, so no C compiler        |
 
 `just install` builds Neru into `build/dist/` and runs the install script on
-that tree, so a source install lands in the same places as a release.
+that tree, so a source install puts files in the same places as a release.
 
 ```bash
 git clone https://github.com/y3owk1n/neru.git && cd neru
@@ -273,18 +273,21 @@ What it registers on each platform, and when it refuses, is under
 
 ## Set up with an agent
 
-Three skills for coding agents such as Claude Code, Codex and Cursor.
-`neru-ask` answers what Neru can do and which command or option does it.
-`neru-setup-config` writes, validates and applies your config.
-`neru-build-integration` helps you build a script or program on Neru's CLI,
-IPC socket or Go client. All three read the installed version's help, man
-pages and docs, so no checkout is needed.
+Three skills for coding agents such as Claude Code, Codex and Cursor:
+
+- `neru-ask` explains what Neru can do and which command or option does it.
+- `neru-setup-config` writes, validates and applies your config.
+- `neru-build-integration` helps you build a script or program on Neru's CLI,
+  IPC socket or Go client.
+
+All three read the installed version's help, man pages and docs, so no
+checkout is needed.
 
 ```bash
 npx skills add y3owk1n/neru --skill neru-ask --skill neru-setup-config --skill neru-build-integration
 ```
 
-Add `-g` to install them for every project.
+Add `-g` to install them for all projects.
 
 An agent with no skill installed can run `neru agent-guide` instead. It
 prints a short guide written for the installed build. Point the agent at it

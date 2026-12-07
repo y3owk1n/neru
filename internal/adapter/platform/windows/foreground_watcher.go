@@ -13,18 +13,13 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Foreground-window change notifications via SetWinEventHook.
+// Foreground window changes via an EVENT_SYSTEM_FOREGROUND hook, the Win32
+// counterpart of NSWorkspace activation. The hook delivers on the installing
+// thread's message loop, so the watcher runs its own locked pump (doc.go). The
+// keyboard hook's loop only exists while a mode is active.
 //
-// EVENT_SYSTEM_FOREGROUND fires when the foreground window changes, which is
-// the Win32 equivalent of macOS's NSWorkspace activation notification. An
-// out-of-context hook delivers it on the message loop of the thread that
-// installed it, so the watcher owns a runtime.LockOSThread pump of its own
-// (doc.go) rather than borrowing the keyboard hook's, which only exists while
-// a mode is active.
-//
-// The hook procedure hands the HWND to the caller's callback and returns.
-// Everything the callback does is on the pump thread, so it must never block
-// or take a lock something on this thread could be waiting for.
+// The callback runs on the pump thread. It must not block or take a lock
+// anything on this thread could be waiting for.
 const (
 	eventSystemForeground = 0x0003
 	wineventOutOfContext  = 0x0000
@@ -35,14 +30,11 @@ var (
 	procUnhookWinEvent  = user32.NewProc("UnhookWinEvent")
 
 	// activeForegroundWatcher is the watcher foregroundEventProc dispatches to.
-	// It is atomic for the reason activeKeyboardHook is. The pump thread stores
-	// it and Windows calls the procedure on that same thread, but Stop reads it
-	// from the caller's goroutine.
+	// Atomic because Stop reads it from the caller's goroutine.
 	activeForegroundWatcher atomic.Pointer[ForegroundWatcher]
 
-	// foregroundEventProcPtr is allocated once for the process, never per
-	// watcher. A syscall.NewCallback slot is never freed and the process has a
-	// fixed 2000 of them (see keyboardHookProcPtr).
+	// foregroundEventProcPtr is allocated once per process. Callback slots are
+	// never freed and capped at 2000 (see keyboardHookProcPtr).
 	foregroundEventProcPtr = sync.OnceValue(func() uintptr {
 		return syscall.NewCallback(foregroundEventProc)
 	})
@@ -55,7 +47,7 @@ var (
 	)
 )
 
-// ForegroundWatcher delivers foreground-window changes to a callback.
+// ForegroundWatcher delivers foreground window changes to a callback.
 type ForegroundWatcher struct {
 	callback func(hwnd uintptr)
 	threadID uint32
@@ -64,10 +56,9 @@ type ForegroundWatcher struct {
 	startErr chan error
 }
 
-// StartForegroundWatcher installs an EVENT_SYSTEM_FOREGROUND hook on a
-// dedicated message-loop thread and calls callback with each new foreground
-// HWND, on that thread. It returns once the hook is installed, or the install
-// error.
+// StartForegroundWatcher installs the hook on a dedicated message loop thread
+// and calls callback there with each new foreground HWND. Returns once the hook
+// is installed, or the install error.
 func StartForegroundWatcher(callback func(hwnd uintptr)) (*ForegroundWatcher, error) {
 	if callback == nil {
 		return nil, errForegroundWatcherCallbackNil
@@ -94,17 +85,15 @@ func StartForegroundWatcher(callback func(hwnd uintptr)) (*ForegroundWatcher, er
 }
 
 // Stop unhooks and waits for the pump thread to exit. No callback fires after
-// it returns. Unlike KeyboardHook.Stop the join is unbounded, because the callback
-// contract above forbids the one thing that made a bounded join necessary
-// there, a callback parked on a lock the caller holds.
+// it returns. The join is unbounded since the callback must not block on a lock
+// the caller holds.
 func (w *ForegroundWatcher) Stop() {
 	if w == nil {
 		return
 	}
 
 	w.stopOnce.Do(func() {
-		// threadID is written before startErr closes, and Start does not
-		// return the watcher before that, so it is always set here.
+		// threadID is set before startErr closes, so it's valid here.
 		_, _, _ = procPostThreadMessageW.Call(uintptr(w.threadID), wmQuit, 0, 0)
 	})
 
@@ -112,9 +101,7 @@ func (w *ForegroundWatcher) Stop() {
 }
 
 // foregroundEventProc is the WINEVENTPROC Windows calls on the pump thread.
-// The hook range is EVENT_SYSTEM_FOREGROUND only, so event is always that. It
-// is checked anyway because the procedure is process-wide and the range is a
-// property of the installing call, not of the procedure.
+// The event check is defensive since the range belongs to the install call.
 func foregroundEventProc(
 	_ uintptr,
 	event uint32,
@@ -159,8 +146,8 @@ func (w *ForegroundWatcher) run() {
 		return
 	}
 
-	// SetWinEventHook is a user32 call, so this thread has a message queue
-	// from here on and Stop's PostThreadMessage cannot be lost.
+	// SetWinEventHook created the message queue, so Stop's PostThreadMessage
+	// can't be lost.
 	threadID, _, _ := procGetCurrentThreadID.Call()
 	w.threadID = uint32(threadID)
 	activeForegroundWatcher.Store(w)
@@ -185,11 +172,9 @@ func (w *ForegroundWatcher) run() {
 	}
 }
 
-// WindowApplicationIdentity resolves a foreground HWND to the identity
-// FocusedApplicationIdentity produces for the focused app: the executable's
-// base name and its full path, which is what per-app configuration keys on.
-// The bool is false when the handle stands for no application (null,
-// destroyed, or the desktop) or its process cannot be read.
+// WindowApplicationIdentity returns the executable base name and full path for
+// hwnd, matching FocusedApplicationIdentity. Per-app config keys on these.
+// False when hwnd is null, destroyed, the desktop, or its process can't be read.
 func WindowApplicationIdentity(hwnd uintptr) (string, string, bool) {
 	handle, err := usableWindowHandle(windows.HWND(hwnd))
 	if err != nil {

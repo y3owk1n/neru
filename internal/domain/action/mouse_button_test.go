@@ -35,7 +35,7 @@ func TestParsePhase(t *testing.T) {
 	}{
 		{"down", action.PhaseDown, false},
 		{"up", action.PhaseUp, false},
-		// click and toggle have their own flags, so they are not --state values.
+		// click and toggle have their own flags, so aren't --state values.
 		{"click", 0, true},
 		{"toggle", 0, true},
 		{"sideways", 0, true},
@@ -62,7 +62,7 @@ func TestParsePhase(t *testing.T) {
 				t.Errorf("ParsePhase(%q) = %v, want %v", testCase.input, got, testCase.want)
 			}
 
-			// The CLI help prints the phase's String, so it must parse back.
+			// CLI help prints String, so it must parse back.
 			if got.String() != testCase.input {
 				t.Errorf(
 					"ParsePhase(%q).String() = %q, want the input back",
@@ -157,8 +157,6 @@ func TestMouseButtonName(t *testing.T) {
 	}
 }
 
-// TestMouseButtonName_RoundTrip pins that every name produced by
-// MouseButtonName parses back to a type describing the same button and phase.
 func TestMouseButtonName_RoundTrip(t *testing.T) {
 	phases := []action.MousePhase{
 		action.PhaseClick,
@@ -188,9 +186,7 @@ func TestMouseButtonName_RoundTrip(t *testing.T) {
 	}
 }
 
-// TestLegacyLeftButtonNamesStillParse pins the compatibility promise. Configs
-// written before right and middle button support keep working.
-func TestLegacyLeftButtonNamesStillParse(t *testing.T) {
+func TestLegacyLeftButtonNames(t *testing.T) {
 	tests := []struct {
 		name string
 		want action.Type

@@ -27,11 +27,7 @@ func (m *countingMeasurer) Measure(
 	return ports.TextMetrics{Width: float64(utf8.RuneCountInString(text)) * size, Height: size}, nil
 }
 
-// TestWarmBadgeTextWidths_LeavesADrawNothingToMeasure pins what the warming is
-// for. Hint narrowing and the search badge redraw on every keystroke, so the
-// characters they size their boxes around are measured when the configuration
-// arrives and never with a key waiting on it.
-func TestWarmBadgeTextWidths_LeavesADrawNothingToMeasure(t *testing.T) {
+func TestWarmBadgeTextWidths(t *testing.T) {
 	measurer := &countingMeasurer{}
 
 	ports.SetTextMeasurer(measurer)
@@ -62,7 +58,7 @@ func TestWarmBadgeTextWidths_LeavesADrawNothingToMeasure(t *testing.T) {
 	}
 
 	for _, draw := range draws {
-		// Any size and any display scale, because a face is warmed once for all of them.
+		// Any size and scale. A face is warmed once for all of them.
 		for _, size := range []float64{10, 12.5, 20, 30} {
 			badge.TextWidth(draw.text, ports.ResolveFont(draw.family), size, draw.bold)
 		}

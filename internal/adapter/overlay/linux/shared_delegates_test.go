@@ -18,11 +18,8 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// closedSurface is an overlaySurface whose native handle is gone. alive says
-// so, and every primitive fails the test. It is the state Destroy leaves a
-// backend in, and the one each moved delegate used to guard for itself with an
-// `o.raw != nil` prologue before those prologues became one shared alive()
-// call.
+// closedSurface is an overlaySurface whose native handle is gone. alive returns
+// false and each primitive fails the test. Destroy leaves a backend in this state.
 type closedSurface struct{ t *testing.T }
 
 func (s *closedSurface) alive() bool { return false }
@@ -75,17 +72,16 @@ func (s *closedSurface) badgePrim(int, image.Point, badgeLook) badgeOutcome {
 
 func (s *closedSurface) hideBadgePrim(int) { s.touched("hideBadgePrim") }
 
-// movedDelegate is one of the eighteen methods the two backends used
-// to declare identically and now share, called with arguments that would draw.
-// Passing empty ones would let a delegate look guarded when it was only
-// short-circuiting on its input.
+// movedDelegate is one of the eighteen methods both backends share, called with
+// arguments that would draw. A delegate can't pass by returning early on empty
+// input.
 type movedDelegate struct {
 	name string
 	call func(*sharedOverlay)
 }
 
-// drawMonitorSelectName is spelled once here because two other test files in
-// this package already name the same method and goconst counts the literal.
+// drawMonitorSelectName exists because two other test files name the same
+// method and goconst counts the literal.
 const drawMonitorSelectName = "DrawMonitorSelect"
 
 func movedDelegates() []movedDelegate {
@@ -156,19 +152,8 @@ func movedDelegates() []movedDelegate {
 	}
 }
 
-// The eighteen delegates on sharedOverlay (fourteen moved there in #1415) are promoted
-// into both backends, so the per-backend `o != nil && o.raw != nil` prologue
-// they each carried is gone. The receiver half of it is the manager's job,
-// since promotion panics before any guard could run, which is why manager.go's
-// nil-checked dispatch stays (ADR 0010). The handle half is that a backend
-// that was torn down, or one whose surface was never wired, must still return
-// without reaching C.
-//
-// These are the states the manager can hold one in. The zero value is not
-// hypothetical. It is what every test that stands a Manager up without a
-// display server attaches, and what a backend looks like between construction
-// and its first draw.
-func TestSharedOverlay_MovedDelegates_ReachNoSurfaceWithoutALiveHandle(t *testing.T) {
+// A torn down or never wired backend must return without calling C (ADR 0010).
+func TestSharedOverlay_MovedNoHandle(t *testing.T) {
 	t.Parallel()
 
 	states := map[string]func(*testing.T) *sharedOverlay{
@@ -216,12 +201,9 @@ func TestSharedOverlay_MovedDelegates_ReachNoSurfaceWithoutALiveHandle(t *testin
 	}
 }
 
-// The methods that stayed per-backend guard their own receiver, so the manager
-// can call them on a nil backend pointer. The moved delegates cannot, since a
-// method promoted through a nil pointer panics before any guard could run,
-// which is why manager.go nil-checks a backend at every dispatch site
-// (ADR 0010).
-func TestBackends_PerBackendMethodsSurviveANilReceiver(t *testing.T) {
+// Promoted delegates can't check a nil receiver, so manager.go nil-checks the
+// backend at each dispatch site (ADR 0010).
+func TestBackends_NilReceiver(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]func(){
@@ -245,12 +227,7 @@ func TestBackends_PerBackendMethodsSurviveANilReceiver(t *testing.T) {
 	}
 }
 
-// The two delegates that touch no surface keep working after the handle is
-// gone, which is what their removed guards did. Neither checked o.raw. They
-// record what the next draw needs, and a draw that happens after a new handle
-// is attached would otherwise draw on the wrong monitor, or stop hiding
-// unmatched cells, for no reason either caller could see.
-func TestSharedOverlay_StateOnlyDelegates_StillRecordWithoutALiveHandle(t *testing.T) {
+func TestSharedOverlay_StateOnlyNoHandle(t *testing.T) {
 	t.Parallel()
 
 	overlay := &sharedOverlay{srf: &closedSurface{t: t}}

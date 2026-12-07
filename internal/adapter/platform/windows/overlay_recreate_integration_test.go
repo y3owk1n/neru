@@ -13,12 +13,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// TestOverlayWindow_Show_RecreateCatchesUpToAMidCreateResize stops a recreate
-// on the UI thread right after it snapshots the bounds and calls ResizeTo in
-// that gap. The handle is 0 there, so ResizeTo only records the bounds, and
-// the window that Show finishes building has to end up at them anyway. It is
-// not parallel, because the hook is package state.
-func TestOverlayWindow_Show_RecreateCatchesUpToAMidCreateResize(t *testing.T) {
+// TestOverlayWindow_ShowMidCreateResize can't run in
+// parallel because the hook is package state.
+func TestOverlayWindow_ShowMidCreateResize(t *testing.T) {
 	overlay, err := NewOverlayWindowAt(0, 0, 64, 64)
 	if err != nil {
 		msg := err.Error()
@@ -48,8 +45,8 @@ func TestOverlayWindow_Show_RecreateCatchesUpToAMidCreateResize(t *testing.T) {
 		<-resume
 	}
 
-	// Registered after Destroy, so it runs first. A failing test must not
-	// leave the UI thread parked in the hook.
+	// Registered after Destroy so it runs first, freeing a UI thread parked
+	// in the hook if the test fails.
 	t.Cleanup(func() {
 		release()
 

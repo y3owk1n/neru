@@ -80,8 +80,8 @@ func (r *eventRecorder) waitFor(t *testing.T, want []watchEvent) {
 	}
 }
 
-// fakeHook stands in for the Win32 foreground hook. The test fires events by
-// calling the callback the backend subscribed with.
+// fakeHook is a fake Win32 foreground hook. Tests fire events through
+// the callback the backend subscribed with.
 type fakeHook struct {
 	mu       sync.Mutex
 	callback func(uintptr)
@@ -116,7 +116,7 @@ func (f *fakeHook) fire(hwnd uintptr) {
 	}
 }
 
-// fakeDisplayHook stands in for the hidden display-change window.
+// fakeDisplayHook is a fake of the hidden display-change window.
 type fakeDisplayHook struct {
 	mu       sync.Mutex
 	callback func()
@@ -190,14 +190,14 @@ func newTestBackendWithDisplay(
 	return backend, recorder
 }
 
-func TestWindowsAppWatcher_Start_PublishesForegroundChanges(t *testing.T) {
+func TestWindowsAppWatcher_Foreground(t *testing.T) {
 	hook := &fakeHook{}
 	backend, recorder := newTestBackend(hook, hwndNotepad)
 
 	backend.start()
 	defer backend.stop()
 
-	// The app in front at start is published without waiting for a switch.
+	// The front app at start is published without waiting for a switch.
 	recorder.waitFor(t, []watchEvent{
 		{kindActivate, nameNotepad, pathNotepad},
 	})
@@ -209,7 +209,7 @@ func TestWindowsAppWatcher_Start_PublishesForegroundChanges(t *testing.T) {
 		{kindActivate, nameCode, pathCode},
 	})
 
-	// A second window of the same application is not a change of application.
+	// Another window of the same app isn't an app change.
 	hook.fire(hwndCode)
 	// Focusing the desktop deactivates without activating anything.
 	hook.fire(hwndDesktop)
@@ -221,7 +221,7 @@ func TestWindowsAppWatcher_Start_PublishesForegroundChanges(t *testing.T) {
 	})
 }
 
-func TestWindowsAppWatcher_Stop_UnhooksBeforeSilencing(t *testing.T) {
+func TestWindowsAppWatcher_StopOrder(t *testing.T) {
 	hook := &fakeHook{}
 	backend, recorder := newTestBackend(hook, hwndDesktop)
 
@@ -237,7 +237,7 @@ func TestWindowsAppWatcher_Stop_UnhooksBeforeSilencing(t *testing.T) {
 
 	recorder.waitFor(t, nil)
 
-	// A second stop is a no-op, and a restart is a fresh subscription.
+	// A second stop is a no-op, and a restart subscribes fresh.
 	backend.stop()
 	backend.start()
 
@@ -247,21 +247,21 @@ func TestWindowsAppWatcher_Stop_UnhooksBeforeSilencing(t *testing.T) {
 	recorder.waitFor(t, []watchEvent{{kindActivate, nameNotepad, pathNotepad}})
 }
 
-func TestWindowsAppWatcher_Start_HookFailureLeavesWatcherIdle(t *testing.T) {
+func TestWindowsAppWatcher_HookFailure(t *testing.T) {
 	hook := &fakeHook{err: errHookInstall}
 	backend, recorder := newTestBackend(hook, hwndNotepad)
 
 	backend.start()
 
-	// A working start publishes the app in front at once, so a loop started
-	// despite the failure has had the time to publish before this checks.
+	// A working start publishes the front app at once, so give a wrongly started
+	// loop time to publish before checking.
 	time.Sleep(50 * time.Millisecond)
 	recorder.waitFor(t, nil)
 
 	backend.stop()
 
-	// The failed start left nothing half-installed, so a start whose hook
-	// installs is a fresh subscription that publishes.
+	// The failed start left nothing half installed, so a start whose hook installs
+	// subscribes fresh and publishes.
 	hook.err = nil
 
 	backend.start()
@@ -270,7 +270,7 @@ func TestWindowsAppWatcher_Start_HookFailureLeavesWatcherIdle(t *testing.T) {
 	recorder.waitFor(t, []watchEvent{{kindActivate, nameNotepad, pathNotepad}})
 }
 
-func TestWindowsAppWatcher_Start_PublishesDisplayChanges(t *testing.T) {
+func TestWindowsAppWatcher_DisplayChanges(t *testing.T) {
 	display := &fakeDisplayHook{}
 	backend, recorder := newTestBackendWithDisplay(&fakeHook{}, display, hwndDesktop)
 
@@ -292,7 +292,7 @@ func TestWindowsAppWatcher_Start_PublishesDisplayChanges(t *testing.T) {
 	recorder.waitFor(t, []watchEvent{{kindScreen, "", ""}})
 }
 
-func TestWindowsAppWatcher_Start_DisplayWatcherFailureKeepsForegroundLive(t *testing.T) {
+func TestWindowsAppWatcher_DisplayFailure(t *testing.T) {
 	hook := &fakeHook{}
 	display := &fakeDisplayHook{err: errHookInstall}
 	backend, recorder := newTestBackendWithDisplay(hook, display, hwndDesktop)
@@ -304,11 +304,7 @@ func TestWindowsAppWatcher_Start_DisplayWatcherFailureKeepsForegroundLive(t *tes
 	recorder.waitFor(t, []watchEvent{{kindActivate, nameNotepad, pathNotepad}})
 }
 
-// TestWindowsAppWatcher_Tick_ReportsFrontSwitchesOnlyWhileWatching pins the
-// front-app switch hints auto-refresh listens for. It fires only while the UI
-// is watched, as on macOS, and then for any new foreground window, another
-// window of the same app included.
-func TestWindowsAppWatcher_Tick_ReportsFrontSwitchesOnlyWhileWatching(t *testing.T) {
+func TestWindowsAppWatcher_TickWatching(t *testing.T) {
 	hook := &fakeHook{}
 	backend, recorder := newTestBackend(hook, hwndNotepad)
 

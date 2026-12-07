@@ -14,11 +14,9 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// TreeNode is a node in the accessibility element hierarchy. On Windows the
-// tree is flat: a root window node whose children are the clickable controls
-// UI Automation found at any depth below the window, in one cached query.
-// Each node owns a unique *Element so callers can use the pointer identity as
-// a stable element ID.
+// TreeNode is a node in the accessibility tree. On Windows it's flat: a window
+// root whose children are every clickable control from one cached UIA query.
+// Each node has a distinct *Element, so the pointer works as an element ID.
 type TreeNode struct {
 	element  *Element
 	info     *ElementInfo
@@ -101,14 +99,13 @@ type TreeOptions struct {
 	MaxDepth int
 	Bounds   image.Rectangle
 	logger   *zap.Logger
-	// settingsSource answers the per-app visible check. nil means off.
+	// settingsSource has the per-app visible check setting. nil means off.
 	settingsSource ax.SettingsSource
-	// Roles is the set of UIA control-type names to enumerate. An empty set
-	// falls back to the shipped defaults. It is applied during enumeration so
-	// unwanted controls are rejected before their properties are read.
+	// Roles is the UIA control type names to enumerate, defaults when empty.
+	// Applied during enumeration, before properties are read.
 	Roles map[string]struct{}
-	// readState asks for each control's identifier and focused state, which
-	// only `neru query hints` reports.
+	// readState reads each control's identifier and focused state, for
+	// `neru query hints`.
 	readState bool
 }
 
@@ -121,8 +118,7 @@ func DefaultTreeOptions(logger *zap.Logger) TreeOptions {
 	return TreeOptions{logger: logger}
 }
 
-// SetMaxDepth sets the deepest control-view level enumeration reads, 0 for
-// unlimited.
+// SetMaxDepth sets the deepest control view level read, 0 for unlimited.
 func (o *TreeOptions) SetMaxDepth(depth int) { o.MaxDepth = depth }
 
 // SetSettingsSource records the config source the visible check reads.
@@ -131,15 +127,15 @@ func (o *TreeOptions) SetSettingsSource(provider ax.SettingsSource) { o.settings
 // SetFilterFunc is a no-op on Windows.
 func (o *TreeOptions) SetFilterFunc(_ func(*ElementInfo) bool) {}
 
-// SetRoles records the UIA control-type names to enumerate.
+// SetRoles records the UIA control type names to enumerate.
 func (o *TreeOptions) SetRoles(roles map[string]struct{}) { o.Roles = roles }
 
 // SetReadState records whether to read each control's identifier and focused
 // state.
 func (o *TreeOptions) SetReadState(readState bool) { o.readState = readState }
 
-// ignoreClickableCheckFor resolves hints.ignore_clickable_check for the
-// window's application, per-app override first.
+// ignoreClickableCheckFor resolves hints.ignore_clickable_check for bundleID,
+// per app override first.
 func (o *TreeOptions) ignoreClickableCheckFor(bundleID string) bool {
 	if o.settingsSource == nil {
 		return false
@@ -150,8 +146,8 @@ func (o *TreeOptions) ignoreClickableCheckFor(bundleID string) bool {
 	return cfg != nil && cfg.ShouldIgnoreClickableCheckForApp(bundleID)
 }
 
-// visibleCheckFor resolves hints.visible_check_enabled for the window's
-// application, per-app override first.
+// visibleCheckFor resolves hints.visible_check_enabled for bundleID, per app
+// override first.
 func (o *TreeOptions) visibleCheckFor(bundleID string) bool {
 	if o.settingsSource == nil {
 		return false
@@ -165,15 +161,12 @@ func (o *TreeOptions) visibleCheckFor(bundleID string) bool {
 	return cfg.ShouldEnableVisibleCheckForApp(bundleID)
 }
 
-// BuildTree enumerates the clickable controls under the given window element
-// via UI Automation and returns a root node with one child per control. For
-// non-window elements (no HWND) it returns an empty root.
+// BuildTree enumerates the clickable controls under root via UI Automation,
+// one child per control. An element with no HWND gets an empty root.
 //
-// The default UIA query is one blocking COM call that cannot be interrupted,
-// so the context is checked before and after it. A deadline that has already
-// passed skips the query. One that passes during it discards the result
-// instead of handing stale elements to a caller that has stopped waiting. The
-// depth-limited walk also stops between its calls once the context is done.
+// The default UIA query is one blocking COM call, so ctx is checked before and
+// after it, and a late result is discarded. The depth limited walk also checks
+// ctx between calls.
 func BuildTree(ctx context.Context, root *Element, opts TreeOptions) (*TreeNode, error) {
 	if root == nil {
 		return &TreeNode{}, nil
@@ -249,8 +242,8 @@ func ProcessClickableNodes(root *TreeNode) []*TreeNode {
 	return root.FindClickableElements(nil, nil, false)
 }
 
-// ReleaseTreeExcept releases the tree except the nodes in keep. Windows nodes
-// hold no live COM references, so nothing is freed.
+// ReleaseTreeExcept releases the tree except keep. Windows nodes hold no COM
+// references, so nothing is freed.
 func ReleaseTreeExcept(tree *TreeNode, keep []*TreeNode) {
 	keepSet := make(map[*Element]struct{}, len(keep))
 	for _, node := range keep {

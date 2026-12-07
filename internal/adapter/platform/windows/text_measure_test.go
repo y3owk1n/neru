@@ -10,8 +10,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// measureOrFail measures and fails the test on an error, so each case reads as
-// the claim it makes.
+// measureOrFail measures and fails the test on error.
 func measureOrFail(t *testing.T, text, family string, size float64, bold bool) ports.TextMetrics {
 	t.Helper()
 
@@ -34,14 +33,9 @@ func measureOrFail(t *testing.T, text, family string, size float64, bold bool) p
 	return metrics
 }
 
-func TestTextMeasurer_Measure_ScalesLinearlyWithFontSize(t *testing.T) {
-	// The fit policy measures once at the configured size and derives every
-	// smaller size by arithmetic. That is only sound if this holds.
-	//
-	// Width is what a fit is decided on, and it holds closely. GDI hints the
-	// line height at small pixel sizes, so Segoe UI's grows 4.5x from 10 to 40.
-	// The line height is already taller than the capitals a label is made of,
-	// so the looser bound on it costs a fit nothing.
+func TestTextMeasurer_LinearInSize(t *testing.T) {
+	// The fit policy measures once and scales down. Height gets a looser
+	// bound because GDI hints line height at small sizes.
 	tolerances := map[string]float64{"width": 0.12, "height": 0.2}
 
 	for _, family := range []string{"Segoe UI", "Consolas"} {
@@ -66,7 +60,7 @@ func TestTextMeasurer_Measure_ScalesLinearlyWithFontSize(t *testing.T) {
 	}
 }
 
-func TestTextMeasurer_Measure_LongerTextIsWider(t *testing.T) {
+func TestTextMeasurer_LongerIsWider(t *testing.T) {
 	one := measureOrFail(t, "W", "Segoe UI", 20, false)
 	three := measureOrFail(t, "WWW", "Segoe UI", 20, false)
 
@@ -87,14 +81,14 @@ func TestTextMeasurer_Measure_LongerTextIsWider(t *testing.T) {
 	}
 }
 
-func TestTextMeasurer_Measure_MissingFamilyStillMeasures(t *testing.T) {
-	// The draw path substitutes a font for a family that is not installed, so
-	// the label is drawn either way and has to be fitted either way.
+func TestTextMeasurer_MissingFamily(t *testing.T) {
+	// The draw path substitutes a font for a missing family, so the label
+	// still has to be fitted.
 	measureOrFail(t, "A", "Neru No Such Font Family 4f2a", 12, false)
 	measureOrFail(t, "A", "", 12, true)
 }
 
-func TestTextMeasurer_Measure_IsSafeOffTheMainThread(t *testing.T) {
+func TestTextMeasurer_OffMainThread(t *testing.T) {
 	// Styles are rebuilt on background goroutines at reload and theme change.
 	var group sync.WaitGroup
 

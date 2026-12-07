@@ -13,16 +13,14 @@ const (
 	testHintChars = "qwerty"
 	testColorHex  = "#FF0000AA"
 
-	// The leaves the per-type tables below write, refuse and name.
+	// Leaves the per-type tables use.
 	pathFontSize        = "hints.ui.font_size"
 	pathPassthrough     = "general.passthrough_unbounded_keys"
 	pathBackgroundColor = "hints.ui.background_color"
 	valueTrue           = "true"
 )
 
-// TestSetField_WritesEachLeafType pins that `neru config set` writes each kind
-// of leaf it can name, parsed the way the config file would carry it.
-func TestSetField_WritesEachLeafType(t *testing.T) {
+func TestSetField_LeafTypes(t *testing.T) {
 	tests := []struct {
 		name  string
 		path  string
@@ -100,10 +98,7 @@ func TestSetField_WritesEachLeafType(t *testing.T) {
 // stepWithComma is a step whose command line holds a comma.
 const stepWithComma = "exec echo a,b"
 
-// TestSetField_StepsKeepTheirCommas pins that a list of binding steps is read
-// as the config file reads it, one step or a TOML array, and never split on a
-// comma inside a step.
-func TestSetField_StepsKeepTheirCommas(t *testing.T) {
+func TestSetField_StepCommas(t *testing.T) {
 	tests := []struct {
 		name  string
 		path  string
@@ -152,9 +147,7 @@ func TestSetField_StepsKeepTheirCommas(t *testing.T) {
 	}
 }
 
-// TestSetField_RefusesAValueItCannotWrite pins that `neru config set` refuses a
-// path or value it cannot write rather than leaving the field alone in silence.
-func TestSetField_RefusesAValueItCannotWrite(t *testing.T) {
+func TestSetField_BadValue(t *testing.T) {
 	tests := []struct {
 		name  string
 		path  string
@@ -181,20 +174,15 @@ func TestSetField_RefusesAValueItCannotWrite(t *testing.T) {
 	}
 }
 
-// TestValidateConfigSetField_LeavesSettingsThatDependOnOthersToTheDaemon covers
-// a value that is only valid together with another setting. The defaults are
-// not the user's config, so checking the rule against them would refuse a
-// change the daemon accepts.
-func TestValidateConfigSetField_LeavesSettingsThatDependOnOthersToTheDaemon(t *testing.T) {
+func TestValidateConfigSetField_DependentSetting(t *testing.T) {
 	err := loader.ValidateConfigSetField("hints.detect_mission_control", "true")
 	if err != nil {
 		t.Fatalf("ValidateConfigSetField() refused a value the daemon may accept: %v", err)
 	}
 }
 
-// TestConfigFieldType_NamesEachLeafType pins the type hint `neru config set`
-// shows on a refused value, and the "unknown" ipcctrl keys off.
-func TestConfigFieldType_NamesEachLeafType(t *testing.T) {
+// ipcctrl tests for the "unknown" result.
+func TestConfigFieldType(t *testing.T) {
 	tests := []struct {
 		path string
 		want string

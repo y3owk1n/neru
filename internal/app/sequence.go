@@ -7,14 +7,10 @@ import (
 	"github.com/y3owk1n/neru/internal/app/sequence"
 )
 
-// newSequenceExecutor builds the executor from the App's own components.
-//
-// Every dependency is handed over as a function or a one-method interface, so
-// the executor never sees the App. That is what lets sequencing be tested, and
-// eventually moved, without a daemon.
+// newSequenceExecutor builds the executor. Dependencies go in as functions
+// or small interfaces, so it can be tested without the App.
 func (a *App) newSequenceExecutor() *sequence.Executor {
-	// Handing over a typed nil would defeat the executor's own nil check. The
-	// interface would be non-nil and the first step would dereference it.
+	// Avoid a typed nil, which would pass the executor's nil check.
 	var commands sequence.CommandHandler
 	if a.ipcController != nil {
 		commands = a.ipcController
@@ -25,9 +21,8 @@ func (a *App) newSequenceExecutor() *sequence.Executor {
 		Config:      a.configSnapshot,
 		BaseContext: func() context.Context { return a.ctx },
 		Enabled:     a.appState.IsEnabled,
-		// A step that opens a mode has to clear the modifiers still physically
-		// held from the hotkey that triggered it, or the new mode reads them as
-		// deliberate. Only the App knows the key a source names.
+		// A step that opens a mode must ignore modifiers still held from its
+		// hotkey, or the new mode reads them as pressed on purpose.
 		SuppressModifiers: func(source string) {
 			if a.modes == nil {
 				return
@@ -39,8 +34,7 @@ func (a *App) newSequenceExecutor() *sequence.Executor {
 	})
 }
 
-// sequences returns the executor, building it if initialization has not.
-// Construction is cheap and depends only on fields the App already holds.
+// sequences returns the executor, building one if startup hasn't. Cheap.
 func (a *App) sequences() *sequence.Executor {
 	if a.sequenceExecutor != nil {
 		return a.sequenceExecutor
@@ -49,9 +43,8 @@ func (a *App) sequences() *sequence.Executor {
 	return a.newSequenceExecutor()
 }
 
-// executeActionSequenceWithPolicy runs steps in order and reports what
-// happened. It takes an explicit failure policy, for callers that set one for
-// the whole sequence.
+// executeActionSequenceWithPolicy runs steps in order under policy and
+// returns the outcome.
 func (a *App) executeActionSequenceWithPolicy(
 	ctx context.Context,
 	source string,
@@ -66,15 +59,14 @@ func (a *App) executeMacro(ctx context.Context, name string, args []string) erro
 	return a.sequences().RunMacro(ctx, name, args)
 }
 
-// runActionSequence executes a sequence and discards the outcome. It is the
-// entry point for callers that have nobody to report to, hotkeys and held-key
-// repeat.
+// runActionSequence runs a sequence and discards the outcome, for hotkeys and
+// held key repeat.
 func (a *App) runActionSequence(source string, steps []string) {
 	a.sequences().RunAndForget(source, steps)
 }
 
 // runActionSequenceWithEnv is runActionSequence with env added to every exec
-// step's environment, which is how a mode's --on-exit sees its selection.
+// step. A mode's --on-exit sees its selection this way.
 func (a *App) runActionSequenceWithEnv(source string, steps []string, env []string) {
 	a.sequences().RunAndForgetWithEnv(source, steps, env)
 }

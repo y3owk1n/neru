@@ -11,28 +11,25 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Real Win32 test for FeedKey: a key fed through SendInput must arrive as
-// WM_KEYDOWN / WM_KEYUP in a window this process owns and holds in the
-// foreground. In-package because the message pump helpers are unexported.
+// Real Win32 test for FeedKey. A key sent through SendInput must arrive as
+// WM_KEYDOWN / WM_KEYUP in a foreground window this process owns.
 
 const (
 	keyFeedTestClass = "NeruKeyFeedTest"
 	homeKeyName      = "Home"
-	// keyFeedArrival bounds how long an injected key may take to reach the
-	// window's queue. SendInput is synchronous into the system queue, so a
-	// real arrival is milliseconds. The margin is for a loaded runner.
+	// keyFeedArrival bounds how long an injected key may take to arrive.
+	// Real arrival takes milliseconds. The margin is for a loaded runner.
 	keyFeedArrival = 2 * time.Second
 	// extendedKeyBit is bit 24 of a WM_KEYDOWN lParam, which says the scan code
-	// carried the 0xE0 prefix.
+	// had the 0xE0 prefix.
 	extendedKeyBit = 1 << 24
 )
 
 var procSetFocus = user32.NewProc("SetFocus")
 
 func TestFeedKey_ArrivesInOwnedWindow(t *testing.T) {
-	// The window, the injection and the pump must share one thread, because a
-	// window's messages land on the queue of the thread that created it,
-	// and t.Run would move each case onto another goroutine.
+	// Window, injection and pump share one thread. Messages go to the creating
+	// thread's queue, and t.Run would switch goroutines.
 	runtime.LockOSThread()
 
 	defer runtime.UnlockOSThread()
@@ -63,9 +60,8 @@ func TestFeedKey_ArrivesInOwnedWindow(t *testing.T) {
 	}
 }
 
-// newForegroundTestWindow creates a plain top-level window and brings it to
-// the foreground, skipping when the session refuses foreground activation,
-// which is what a non-interactive window station does.
+// newForegroundTestWindow creates a top-level window and brings it to the
+// foreground, skipping when the session refuses (a non-interactive station).
 func newForegroundTestWindow(t *testing.T) uintptr {
 	t.Helper()
 

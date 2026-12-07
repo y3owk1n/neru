@@ -9,12 +9,8 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// NewManager returns the platform hotkey manager.
-//
-// Each backend implements ports.HotkeyPort directly, with no wrapper. The
-// manager registers itself as the process-wide one here, as a consequence of
-// building it. macOS's native callback needs that, and elsewhere it is a
-// no-op.
+// NewManager returns the platform hotkey manager and registers it as the
+// global one, which the macOS native callback needs.
 func NewManager(logger *zap.Logger) ports.HotkeyPort {
 	manager := linux.NewManager(logger)
 	linux.SetGlobalManager(manager)

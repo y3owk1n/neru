@@ -27,7 +27,7 @@ type definition struct {
 	name        string
 	goType      reflect.Type
 	description string
-	// nullable is a payload that is null rather than an object in one case.
+	// nullable marks a payload that can be null.
 	nullable bool
 	// strict refuses keys the type does not declare.
 	strict bool
@@ -134,8 +134,7 @@ func Render() ([]byte, error) {
 		shapes[shape.name] = node
 	}
 
-	// The config dump is the shape config.toml has, which its own schema
-	// describes, so the definition points there rather than copying it.
+	// The config dump has config.toml's shape, so point at its schema.
 	shapes["config"] = map[string]any{
 		"$ref":        "config.schema.json",
 		"description": "The data of config with no args: the running configuration, as config.toml writes it.",
@@ -199,9 +198,8 @@ func schema(goType reflect.Type, strict bool) (map[string]any, error) {
 	}
 }
 
-// object returns the schema for a struct. The encoder always writes a field
-// without omitempty, so the field is required, and a pointer field without it
-// may be null.
+// object returns the schema for a struct. Fields without omitempty are
+// required, and such pointer fields may be null.
 func object(goType reflect.Type, strict bool) (map[string]any, error) {
 	properties := map[string]any{}
 	required := []string{}

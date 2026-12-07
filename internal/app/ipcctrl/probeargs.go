@@ -7,27 +7,17 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/modecmd"
 )
 
-// probeArgs walks a hints probe's arguments.
-//
-// Every flag that carries a value can be written two ways, "--flag=value" or
-// "--flag value". Reading the second form means looking at the next
-// argument and skipping it on the following pass. Doing that at each flag is
-// the same dozen lines repeated, including a bounds check whose absence is a
-// panic rather than a refusal, so it lives here once.
-//
-// A mode command is read by the grammar in internal/domain/modecmd instead. A
-// probe has its own short vocabulary and no rules between its flags, so it
-// stops here.
+// probeArgs walks a hints probe's arguments, handling both "--flag=value" and
+// "--flag value" with the bounds check in one place. Mode commands use the
+// grammar in internal/domain/modecmd.
 type probeArgs struct {
 	args []string
-	// index is the argument being read. take advances it when it consumes a
-	// following argument as a value.
+	// index is the argument being read. take advances it past a value.
 	index int
 }
 
-// newProbeArgs starts a walk over a request's arguments, skipping the request's
-// own name when the caller included it, as anything modeled on the CLI's
-// traffic does.
+// newProbeArgs starts a walk over a request's arguments, skipping the
+// request's name if the caller included it.
 func newProbeArgs(cmd ipc.Command) *probeArgs {
 	if len(cmd.Args) > 0 && cmd.Args[0] == cmd.Action {
 		return &probeArgs{args: cmd.Args[1:]}
@@ -56,12 +46,8 @@ func (m *probeArgs) is(name modecmd.Flag) bool {
 	return descriptor.Match(m.arg())
 }
 
-// take reads the value belonging to the flag currently being read, in whichever
-// form it was written, and consumes a following argument if that is where the
-// value was.
-//
-// missing is the whole message a user sees when the flag was given with no
-// value at all, so a flag with a constrained vocabulary can name it.
+// take reads the current flag's value in either form, consuming the next
+// argument if needed. missing is the full message shown when there's no value.
 func (m *probeArgs) take(missing string) (string, *ipc.Response) {
 	arg := m.arg()
 

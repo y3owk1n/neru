@@ -16,10 +16,8 @@ import (
 
 const goosWindows = "windows"
 
-// TestExecutor_Run_SkipsExecStepWhileStopped pins that `neru stop` reaches a
-// sequence already under way. An exec step never passes through the command
-// handler that refuses everything else, so the executor asks for itself.
-func TestExecutor_Run_SkipsExecStepWhileStopped(t *testing.T) {
+// Exec steps skip the command handler's stopped check, so the executor checks.
+func TestExecutor_ExecWhileStopped(t *testing.T) {
 	t.Parallel()
 
 	marker := filepath.Join(t.TempDir(), "ran")
@@ -42,11 +40,9 @@ func TestExecutor_Run_SkipsExecStepWhileStopped(t *testing.T) {
 	}
 }
 
-// TestExecutor_Run_ExecStepReturnsWithoutWaitingOnBackgroundChild pins that a
-// step ends when its shell exits. A background child inherits the step's
-// output. Reading that through a pipe blocked the step until the child exited
-// and kept every byte the child wrote in memory.
-func TestExecutor_Run_ExecStepReturnsWithoutWaitingOnBackgroundChild(t *testing.T) {
+// A background child inherits the step's output. Reading it through a pipe
+// would block until the child exits.
+func TestExecutor_ExecBackgroundChild(t *testing.T) {
 	t.Parallel()
 
 	if runtime.GOOS == goosWindows {
@@ -71,11 +67,10 @@ func TestExecutor_Run_ExecStepReturnsWithoutWaitingOnBackgroundChild(t *testing.
 	}
 }
 
-// writeEnvStep is an exec step that writes the variable name to the file the
-// variable outVar names. The step reads the path from the environment rather
-// than the command, so a space in it needs no quoting. Windows runs the step in
-// PowerShell, which useEnvShell sets, because cmd.exe cannot read the quotes Go
-// escapes around an argument.
+// writeEnvStep is an exec step that writes the value of variable name to the
+// file named by outVar. The path comes from the environment so spaces need no
+// quoting. On Windows useEnvShell sets PowerShell, since cmd.exe can't read
+// Go's argument quoting.
 func writeEnvStep(name, outVar string) string {
 	if runtime.GOOS == goosWindows {
 		return fmt.Sprintf(
@@ -100,13 +95,11 @@ func useEnvShell(cfg *config.Config) {
 	}
 }
 
-// TestExecutor_Run_HookEnvReachesExecSteps pins that a hook's payload reaches
-// its exec steps, directly and through a macro, and that a hook's exec step
-// runs while Neru is stopped, since the hooks that fire then report the pause.
-func TestExecutor_Run_HookEnvReachesExecSteps(t *testing.T) {
+// Hook exec steps run while Neru is stopped, since some hooks report the pause.
+func TestExecutor_HookEnv(t *testing.T) {
 	t.Parallel()
 
-	// A space in the path is the case a shell is most likely to get wrong.
+	// Shells most often get a space in the path wrong.
 	dir := filepath.Join(t.TempDir(), "with space")
 
 	mkdirErr := os.Mkdir(dir, 0o700)
@@ -155,10 +148,7 @@ func TestExecutor_Run_HookEnvReachesExecSteps(t *testing.T) {
 	}
 }
 
-// TestExecutor_Run_EnvReachesExecStepsButNotWhileStopped pins what a mode's
-// --on-exit gets. The selection reaches its exec steps, directly and through a
-// macro, but the environment is not a hook's, so Neru stopped still stops them.
-func TestExecutor_Run_EnvReachesExecStepsButNotWhileStopped(t *testing.T) {
+func TestExecutor_EnvWhileStopped(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {

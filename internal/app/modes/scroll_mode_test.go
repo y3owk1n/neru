@@ -9,15 +9,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/state"
 )
 
-// TestScrollMode_HandleKey_DoesNothing covers the one dispatch path in the
-// package with no journey behind it. Scroll is driven entirely by hotkeys,
-// which the dispatcher answers before any mode is reached, so an unbound key
-// arriving at the mode must do nothing at all.
-//
-// A dropped no-op is invisible by construction. No test can tell "does
-// nothing" from "is not there". What this catches is the key being routed
-// somewhere it should not go. The handler here has no components wired, so
-// reaching another mode's key handling panics on a nil field.
+// No components are wired, so routing the key anywhere panics.
 func TestScrollMode_HandleKey_DoesNothing(t *testing.T) {
 	appState := state.NewAppState()
 	appState.SetMode(domain.ModeScroll)

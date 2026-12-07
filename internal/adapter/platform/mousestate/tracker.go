@@ -14,9 +14,8 @@ type held struct {
 	down      bool
 }
 
-// Tracker records which mouse buttons are currently held down, together with
-// the position and modifiers each button was pressed with. The zero value is
-// ready to use and safe for concurrent use.
+// Tracker records held mouse buttons with each one's press position and
+// modifiers. The zero value is ready and safe for concurrent use.
 type Tracker struct {
 	mu      sync.RWMutex
 	buttons map[action.MouseButton]held

@@ -13,7 +13,7 @@ const (
 	minLineWidth = 1
 )
 
-// Style is the resolved visual styling for the recursive-grid overlay.
+// Style is the resolved visual styling for the recursive grid overlay.
 type Style struct {
 	lineColor                       string
 	lineWidth                       int
@@ -36,29 +36,22 @@ type Style struct {
 	subKeyPreviewTextColor          string
 	subKeyPreviewLabelChar          string
 
-	// Packed ARGB forms of the colors above, resolved once when the style is
-	// built. The overlay backends read these inside per-cell draw loops, so
-	// parsing the hex on every read would put the conversion on the keypress
-	// path.
+	// Packed ARGB forms of the colors above, parsed once to keep hex parsing
+	// out of the per cell draw loops.
 	lineColorARGB              uint32
 	highlightColorARGB         uint32
 	textColorARGB              uint32
 	labelBackgroundColorARGB   uint32
 	subKeyPreviewTextColorARGB uint32
 
-	// What a label and a preview key take per unit of font size, measured once
-	// when the style is built so that fitting one to a cell is arithmetic on
-	// the keypress path.
+	// Label and preview key size per font unit, measured once so fitting is
+	// plain math on the keypress path.
 	labelMetrics         badge.LabelMetrics
 	subKeyPreviewMetrics badge.LabelMetrics
 }
 
-// StyleOptions constructs a Style without a configuration.
-//
-// BuildStyle is how the daemon builds one, resolving every field from config
-// and theme. This is for callers that need a style with two or three fields
-// set and defaults elsewhere, mostly overlay tests exercising the autohide
-// thresholds.
+// StyleOptions builds a Style without a config, mostly for tests. The daemon
+// uses BuildStyle.
 type StyleOptions struct {
 	LineColor                       string
 	LineWidth                       int
@@ -183,22 +176,11 @@ func (s Style) SubKeyPreview() bool {
 	return s.subKeyPreview
 }
 
-// LabelFontSizeIn returns the size to draw every cell label of one draw at,
-// and whether to draw them at all. font_size is the ceiling. The label shrinks
-// so that it fits the cell and the cell stays label_autohide_multiplier x the
-// font size, and hides once that would take it under min_font_size
-// (badge.FontFit is the rule). cells are in device pixels and scale is device
-// pixels per font unit, 1 where the two are the same.
-//
-// It takes every rectangle the labels will be drawn in and answers with the
-// size that fits the smallest. The cells of a draw differ by a pixel, and a
-// transition passes its first frame's cells with its last, so a label neither
-// overflows on the way nor changes font on every frame.
-//
-// All three backends call this one. The macOS overlay used to decide a second
-// time in Objective-C, on every animation frame, because its frames never
-// return to Go. It is now handed the two answers a transition needs before the
-// transition starts, so that copy and the test pinning it were deleted
+// LabelFontSizeIn returns the label size for one draw and whether labels show.
+// font_size is the ceiling. The label shrinks to fit the cell with
+// label_autohide_multiplier room, and hides below min_font_size (see
+// badge.FontFit). cells are in device pixels, and scale is device pixels per
+// font unit. The smallest cell decides. All three backends call this
 // (ADR 0007).
 func (s Style) LabelFontSizeIn(scale float64, cells ...image.Rectangle) (float64, bool) {
 	return s.labelFit().SizeAcross(scale, cells...)
@@ -209,8 +191,8 @@ func (s Style) SubKeyPreviewTextColor() string {
 	return s.subKeyPreviewTextColor
 }
 
-// BuildStyle resolves the recursive-grid style from configuration and the
-// active theme.
+// BuildStyle resolves the recursive grid style from config and the active
+// theme.
 func BuildStyle(cfg config.RecursiveGridConfig, theme config.ThemeProvider) Style {
 	return Style{
 		lineColor: cfg.UI.LineColor.ForTheme(
@@ -290,9 +272,8 @@ func (s Style) LabelBackgroundColorARGB() uint32 { return s.labelBackgroundColor
 // SubKeyPreviewTextColorARGB returns the preview label color as packed ARGB.
 func (s Style) SubKeyPreviewTextColorARGB() uint32 { return s.subKeyPreviewTextColorARGB }
 
-// packColors fills the ARGB fields from the hex ones. Both constructors call it
-// as their last step, so no caller can produce a Style whose packed values
-// disagree with its hex ones.
+// packColors fills the ARGB fields from the hex ones. Both constructors call
+// it last.
 func (s Style) packColors() Style {
 	s.lineColorARGB = badge.ParseHexARGB(s.lineColor)
 	s.highlightColorARGB = badge.ParseHexARGB(s.highlightColor)
@@ -313,8 +294,8 @@ func (s Style) labelFit() badge.FontFit {
 	}
 
 	if s.labelBackground {
-		// The plate is what has to fit, and its padding is resolved against
-		// the configured size. A smaller font only ever needs less.
+		// The plate has to fit. Padding is resolved at the configured size,
+		// which a smaller font never exceeds.
 		border := s.LabelBackgroundBorderWidthF()
 		fit.PadX = float64(
 			badge.AutoPadding(fit.Requested, s.labelBackgroundPaddingX, true),
@@ -327,16 +308,15 @@ func (s Style) labelFit() badge.FontFit {
 	return fit
 }
 
-// widestCommonLabel stands in for the keys a style cannot see. Bisect's render
-// configuration carries none, and a region too small for the configured shape
-// falls back to keys of its own. Nothing a keyboard types is wider.
+// widestCommonLabel is used for keys the style can't see, such as bisect's
+// or the fallback keys of a region too small for its shape.
 const widestCommonLabel = "W"
 
-// measureLabels fills the label metrics by asking the platform's text layer,
-// which is why it runs where a style is built and never in a draw. Labels are
-// drawn upper-cased, one key to a cell, unless label_char replaces them all.
+// measureLabels fills the label metrics from the platform text layer, so it
+// runs at style build and never in a draw. Labels are upper case, one key per
+// cell, unless label_char replaces them.
 func (s Style) measureLabels(keys string) Style {
-	// One string per character. Splitting on "" cuts at every UTF-8 sequence.
+	// Splitting on "" cuts at every UTF-8 sequence.
 	alphabet := strings.Split(widestCommonLabel+strings.ToUpper(keys), "")
 
 	labels := alphabet

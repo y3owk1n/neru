@@ -2,13 +2,11 @@ package screentext
 
 import "slices"
 
-// WordStarts marks each letter or digit of folded, text as Fold spells it,
-// that starts a word. That is the first one after a space or symbol, a
-// capital after a small letter, as the A of saveAs, and the last capital of
-// a run that a small letter follows, as the P of XMLParser. It is also a
-// digit after a letter or a letter after a digit, as the 2 of File2. Fold
-// spells each Chinese, Japanese or Korean syllable with a capital, so the Z
-// of ShenZhen starts a word too.
+// WordStarts marks each letter or digit in folded (Fold output) that starts a
+// word. That is one after a space or symbol, a capital after a lowercase
+// letter (the A of saveAs), the last capital of a run before lowercase (the P
+// of XMLParser), or a switch between letters and digits (the 2 of File2). Fold
+// capitalizes each CJK syllable, so the Z of ShenZhen counts too.
 func WordStarts(folded string) []bool {
 	starts := make([]bool, len(folded))
 
@@ -41,12 +39,11 @@ func WordStarts(folded string) []bool {
 	return starts
 }
 
-// Initials is where query's letters can land on text from the word start at,
-// each right after the letter before it or on the next word start on the
-// line, so sas finds Save As and sz finds ShenZhen. It returns each byte the
-// last letter can land on, in order, or none when query does not land. text
-// is as Fold spells it, lowered when query should ignore case, and starts is
-// WordStarts of the same spelling.
+// Initials matches query against text from the word start at. Each letter
+// must come right after the previous one or at the line's next word start, so
+// sas finds Save As and sz finds ShenZhen. Returns the sorted byte offsets
+// where the last letter can match, or nil. text is Fold output, lowered for
+// case insensitive search, and starts is its WordStarts.
 func Initials(text string, starts []bool, query string, at int) []int {
 	if query == "" || at >= len(text) || !starts[at] || text[at] != query[0] {
 		return nil

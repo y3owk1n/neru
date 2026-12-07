@@ -9,11 +9,11 @@
 #   curl -fsSL https://raw.githubusercontent.com/y3owk1n/neru/main/scripts/install.sh | bash -s -- --channel nightly
 #
 # Flags (each also readable from the environment for `curl | bash`):
-#   --channel stable|nightly   NERU_CHANNEL   release channel; default: the installed one, else stable
-#   --version vX.Y.Z           NERU_VERSION   pin a stable release (implies --channel stable)
+#   --channel stable|nightly   NERU_CHANNEL   release channel. Default: the installed one, else stable
+#   --version vX.Y.Z           NERU_VERSION   install one stable release (implies --channel stable)
 #   --from DIR                 NERU_FROM      install a local `just dist` tree instead of downloading
-#   --bin-dir DIR              NERU_BIN_DIR   where `neru` goes; default /usr/local/bin (macOS), ~/.local/bin (Linux)
-#   --app-dir DIR              NERU_APP_DIR   macOS only, where Neru.app goes; default /Applications
+#   --bin-dir DIR              NERU_BIN_DIR   where `neru` goes. Default /usr/local/bin (macOS), ~/.local/bin (Linux)
+#   --app-dir DIR              NERU_APP_DIR   macOS only, where Neru.app goes. Default /Applications
 #   --no-service                              never register or start the login service
 #   --no-completions                          skip shell completions
 #   --no-man                                  skip man pages
@@ -182,12 +182,12 @@ sudo_for() {
     if [ -w "$d" ]; then printf ''; else printf 'sudo'; fi
 }
 
-# stop_daemon -> quits this user's running Neru processes and waits for them
-# to exit. `neru stop` only pauses Neru, so the old daemon would keep the
-# socket and the next `neru launch` would report it as already running. The
-# daemon shuts down cleanly on SIGTERM. pkill matches the exact process name.
-# A command-line pattern with -f matched unrelated processes on macOS. It
-# warns and returns non-zero when Neru may still be running.
+# stop_daemon -> quits this user's Neru processes and waits for them to exit.
+# `neru stop` only pauses, so the old daemon would keep the socket and the
+# next `neru launch` would say it is already running. The daemon exits
+# cleanly on SIGTERM. pkill matches the exact process name (-f matched
+# unrelated processes on macOS). Warns and returns non-zero when Neru may
+# still be running.
 stop_daemon() {
     if ! command -v pkill >/dev/null 2>&1; then
         warn "Cannot quit a running Neru without pkill. Quit it from the menu bar."
@@ -214,8 +214,8 @@ fetch() {
 tmp=""
 cleanup() { [ -z "$tmp" ] || rm -rf "$tmp"; }
 # An update unloads a registered login service before swapping the binary.
-# If the run dies in between, put the service back on whichever binary is
-# at the install path now, so a failed update never costs the user autostart.
+# If the run dies in between, re-register the service on whatever binary is
+# at the install path, so a failed update doesn't lose autostart.
 service_unloaded=0
 restore_service() {
     [ "$service_unloaded" = 1 ] || return 0
@@ -359,12 +359,11 @@ if existing_on_path="$(command -v neru 2>/dev/null)"; then
     esac
 fi
 
-# A nix-darwin or home-manager agent runs Neru straight from the store without
-# putting it on PATH, so look at the agents themselves. Every plist that
-# mentions neru is a candidate, whatever its filename. Its program is the
-# Program key when present, else the first ProgramArguments entry. One that
-# runs anything but the binary this script installs belongs to another
-# installer, and registering ours beside it would start two daemons at login.
+# nix-darwin and home-manager agents run Neru from the store without putting
+# it on PATH, so check the agents. Any plist mentioning neru is a candidate.
+# Its program is the Program key, else the first ProgramArguments entry. One
+# that runs a different binary belongs to another installer, and adding ours
+# would start two daemons at login.
 if [ "$os" = darwin ] && [ "$uninstall" = 0 ]; then
     for plist in "$HOME/Library/LaunchAgents/"*.plist "/Library/LaunchAgents/"*.plist "/Library/LaunchDaemons/"*.plist; do
         [ -e "$plist" ] || continue
@@ -373,9 +372,8 @@ if [ "$os" = darwin ] && [ "$uninstall" = 0 ]; then
         agent_args="$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments' "$plist" 2>/dev/null || true)"
         [ -n "$agent_prog" ] || agent_prog="$(printf '%s\n' "$agent_args" | sed -n '2s/^ *//p')"
         [ -n "$agent_prog" ] && [ "$agent_prog" != "$neru_bin" ] || continue
-        # The agent must actually run a neru binary, directly or through a
-        # shell wrapper as nix-darwin does. The word in a label or log path
-        # of some unrelated agent is not a conflict.
+        # The agent must run a neru binary, directly or through a shell wrapper
+        # (nix-darwin). The word in an unrelated label or log path doesn't count.
         case "$agent_prog $agent_args" in
             *bin/neru | *bin/neru\ * | *bin/neru$'\n'* | *Neru.app/Contents/MacOS/neru*) ;;
             *) continue ;;
@@ -391,12 +389,12 @@ if [ "$os" = darwin ] && [ "$uninstall" = 0 ]; then
     done
 fi
 
-# The installer before this one wrote a plain systemd user unit without the
-# marker `neru services` looks for, so `services uninstall` refuses to touch
-# it. legacy_unit prints that unit's path only when its contents are exactly
-# what that installer wrote for the binary this script manages. A unit the
-# user edited, even by one flag, is theirs and stays. This script removes it
-# and, on update, replaces it with a unit `neru services install` owns.
+# The previous installer wrote a plain systemd user unit without the marker
+# `neru services` looks for, so `services uninstall` won't touch it.
+# legacy_unit prints its path only when the contents match exactly what that
+# installer wrote for this binary. An edited unit is the user's and stays.
+# This script removes a matching one and, on update, replaces it with a unit
+# from `neru services install`.
 legacy_unit() {
     local unit="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/neru.service"
     [ "$os" = linux ] && [ -f "$unit" ] || return 1
@@ -416,8 +414,8 @@ installed_version=""
 installed_channel=""
 if [ -x "$neru_bin" ]; then
     installed_version="$(neru_version "$neru_bin")"
-    # A release tag is exactly vX.Y.Z. A source build carries git describe's
-    # -N-gSHA or -dirty suffix behind it.
+    # A release tag is exactly vX.Y.Z. A source build has git describe's -N-gSHA
+    # or -dirty suffix after it.
     if [ -z "$installed_version" ]; then installed_channel=unknown
     elif [[ "$installed_version" == nightly* ]]; then installed_channel=nightly
     elif [[ "$installed_version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then installed_channel=stable
@@ -466,13 +464,11 @@ if [ "$uninstall" = 1 ]; then
         "$HOME/.zsh/completions/_neru"
         "${XDG_CONFIG_HOME:-$HOME/.config}/fish/completions/neru.fish"
     )
-    # The manifest is user-writable and some removals run under sudo, so it
-    # never chooses a privileged target. A manifest path is honoured only
-    # when it lies inside $HOME (no sudo there) or is exactly the location
-    # this run would use anyway. Anything else needs --bin-dir/--app-dir.
-    # The path is canonicalised through its parent directory first, so
-    # neither `..` segments nor a symlinked parent can make a path outside
-    # the home directory look like one inside it.
+    # The manifest is user-writable and some removals use sudo, so a manifest
+    # path is only used when it is inside $HOME (no sudo) or is exactly the
+    # location this run would use anyway. Anything else needs
+    # --bin-dir/--app-dir. Paths are resolved through their parent directory
+    # first, so `..` or a symlinked parent can't fake a path inside $HOME.
     home_real="$(cd "$HOME" 2>/dev/null && pwd -P)"
     trusted() {
         local parent real
@@ -675,10 +671,10 @@ else
     step "Installing $target_label"
 fi
 
-# Never replace the binary under a live daemon. A registered login service
-# is unloaded (a plain stop would be undone by KeepAlive on macOS) and
-# registered again after the copy. A bare daemon is stopped and mentioned
-# at the end. `services status` always exits 0, so read its text.
+# Don't replace the binary under a live daemon. A registered login service is
+# unloaded (KeepAlive on macOS would undo a plain stop) and registered again
+# after the copy. A bare daemon is stopped and mentioned at the end.
+# `services status` always exits 0, so read its text.
 service_was_installed=0
 daemon_was_running=0
 if remove_legacy_unit; then

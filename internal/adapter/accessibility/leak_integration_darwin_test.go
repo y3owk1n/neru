@@ -13,22 +13,15 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// leakWalkCount is how many full clickable-element scans the regression test
-// runs. The leak class this test pins (an element enqueued by a traversal and
-// never released) leaks per walk, so a handful of walks separates a real leak
-// from noise without slowing the suite.
+// leakWalkCount is how many full scans the leak test runs. A leak grows with
+// each walk, so a handful of walks separates it from noise.
 const leakWalkCount = 5
 
-// TestTreeWalk_ReleasesEveryElement pins the AX element ownership discipline.
-// Every Element a tree walk constructs must be balanced by exactly one
-// Release, including elements a traversal enqueues but abandons. The live
-// wrapper count must return to its baseline after every walk. The leaks
-// fixed in #1150/#1152 (elements retained during priming and never released)
-// would fail this immediately.
-//
-// Requires Accessibility permission and a real focused application. Skipped
-// in short mode per the CI test contract.
-func TestTreeWalk_ReleasesEveryElement(t *testing.T) {
+// TestTreeWalk_NoLeak requires every Element a walk makes to get
+// exactly one Release, abandoned ones included, so the live wrapper count
+// returns to baseline (#1150, #1152). Needs Accessibility permission and a
+// focused app. Skipped in short mode.
+func TestTreeWalk_NoLeak(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping input/permission-dependent integration test in short mode")
 	}
@@ -41,9 +34,8 @@ func TestTreeWalk_ReleasesEveryElement(t *testing.T) {
 	client := native.New(log, nil)
 	adapter := accessibility.NewAdapter(log, client, false)
 
-	// Each walk gets its own context matching the per-call budget, because a
-	// shared deadline would expire cumulatively across six healthy scans and fail a
-	// later walk that never hung.
+	// One context per walk. A shared deadline would add up across healthy
+	// scans and fail a later one.
 	walkOnce := func(what string) error {
 		ctx, cancel := context.WithTimeout(context.Background(), integrationScanBudget)
 		defer cancel()
@@ -57,10 +49,9 @@ func TestTreeWalk_ReleasesEveryElement(t *testing.T) {
 		return err
 	}
 
-	// One warmup walk runs first, because lazily-initialized singletons (system-wide element,
-	// cached application handles) may legitimately outlive the first walk.
-	// runWithinBudget (inside walkOnce) is the hang guard. The AX client
-	// discards its context, so only a watchdog can catch a wedged native query.
+	// Warm up first, since lazy singletons (system wide element, cached app
+	// handles) outlive the first walk. runWithinBudget in walkOnce catches a
+	// hang.
 	warmupErr := walkOnce("warmup ClickableElements walk")
 	if warmupErr != nil {
 		t.Skipf("warmup walk failed (no scannable frontmost app?): %v", warmupErr)
@@ -69,8 +60,8 @@ func TestTreeWalk_ReleasesEveryElement(t *testing.T) {
 	baseline := nativedarwin.LiveElementCount()
 
 	for walk := range leakWalkCount {
-		// The adapter returns domain elements, not live AX wrappers. The walk
-		// owns and must have already released every wrapper it made.
+		// Results are domain elements, so the walk must already have released
+		// every wrapper.
 		walkErr := walkOnce("measured ClickableElements walk")
 		if walkErr != nil {
 			t.Fatalf("walk %d: ClickableElements() error = %v", walk, walkErr)
@@ -87,11 +78,7 @@ func TestTreeWalk_ReleasesEveryElement(t *testing.T) {
 	}
 }
 
-// TestPrimeApplication_ReleasesEveryElement pins the same ownership rule for
-// the tree warmup that runs on every application switch. Whether the warmup
-// finds a ready tree, gives up, or stops at its node budget, it must release
-// every Element it queued before it returns.
-func TestPrimeApplication_ReleasesEveryElement(t *testing.T) {
+func TestPrimeApplication_NoLeak(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping input/permission-dependent integration test in short mode")
 	}

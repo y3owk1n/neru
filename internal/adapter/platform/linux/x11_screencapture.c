@@ -8,10 +8,9 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-// XGetImage answers BadMatch for any rectangle not wholly inside the drawable,
-// which a hotplug between the clip and the request can produce, and Xlib's
-// default handler exits on it. So the capture runs inside the shared
-// protocol-error trap (x11_error_trap.h).
+// XGetImage fails with BadMatch for a rectangle outside the drawable, which a
+// hotplug can cause, and Xlib's default handler exits on it. The capture runs
+// inside the shared error trap (x11_error_trap.h).
 
 // neru_x11_mask_shift returns how far right a channel mask sits.
 static int neru_x11_mask_shift(unsigned long mask) {
@@ -29,7 +28,7 @@ static int neru_x11_mask_shift(unsigned long mask) {
 	return shift;
 }
 
-// neru_x11_mask_width returns how many bits a channel mask covers.
+// neru_x11_mask_width returns how many bits are set in a channel mask.
 static int neru_x11_mask_width(unsigned long mask) {
 	int bits = 0;
 
@@ -41,9 +40,9 @@ static int neru_x11_mask_width(unsigned long mask) {
 	return bits;
 }
 
-// neru_x11_channel extracts one 8-bit channel from a raw pixel. Visuals with
-// fewer than 8 bits per channel (16-bit displays) are scaled up rather than
-// rejected, since the vision strategy reads shapes and text, not exact colours.
+// neru_x11_channel extracts one 8-bit channel from a raw pixel. Narrower
+// channels (16-bit displays) are scaled up. Vision reads shapes and text, so
+// exact colours don't matter.
 static unsigned char neru_x11_channel(unsigned long pixel, unsigned long mask, int shift, int bits) {
 	if (!mask || bits <= 0) {
 		return 0;
@@ -60,9 +59,9 @@ static unsigned char neru_x11_channel(unsigned long pixel, unsigned long mask, i
 	return (unsigned char)((value * 255UL) / max);
 }
 
-// neru_x11_read_pixel returns the raw pixel at (col, row). The 32-bpp case of
-// every modern TrueColor visual is read straight from the image data, because
-// XGetPixel's per-pixel indirect call costs tens of ms on a full-screen grab.
+// neru_x11_read_pixel returns the raw pixel at (col, row). 32 bpp, the modern
+// TrueColor case, is read straight from the image data. XGetPixel costs tens
+// of ms on a full screen grab.
 static unsigned long neru_x11_read_pixel(XImage *image, int col, int row, int direct) {
 	if (!direct) {
 		return XGetPixel(image, col, row);
@@ -84,8 +83,8 @@ static unsigned long neru_x11_read_pixel(XImage *image, int col, int row, int di
 // Go side expects.
 static int neru_x11_capture_convert(XImage *image, int width, int height, NeruCapture *out) {
 	if (!image->red_mask || !image->green_mask || !image->blue_mask) {
-		// A PseudoColor visual, where the pixel value is a colormap index and
-		// the masks are zero. Refusing is better than emitting garbage.
+		// PseudoColor visual. Pixels are colormap indexes and the masks are
+		// zero, so refuse.
 		return NERU_CAPTURE_ERR_FORMAT;
 	}
 
@@ -136,8 +135,8 @@ int neru_x11_capture_region(int x, int y, int w, int h, NeruCapture *out) {
 		return NERU_CAPTURE_ERR_NO_DISPLAY;
 	}
 
-	// Its own connection, because every thread in this package owns its
-	// Display, which is what lets the tree do without XInitThreads.
+	// Each thread in this package opens its own Display, so XInitThreads
+	// isn't needed.
 	Display *display = XOpenDisplay(NULL);
 	if (!display) {
 		return NERU_CAPTURE_ERR_NO_DISPLAY;
@@ -152,7 +151,7 @@ int neru_x11_capture_region(int x, int y, int w, int h, NeruCapture *out) {
 		return NERU_CAPTURE_ERR_FAILED;
 	}
 
-	// Refuse rather than clip (see the header).
+	// Out of bounds fails. See the header.
 	if (x < 0 || y < 0 || x + w > attrs.width || y + h > attrs.height) {
 		XCloseDisplay(display);
 

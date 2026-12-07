@@ -8,10 +8,8 @@ import (
 	"github.com/y3owk1n/neru/internal/ipcschema"
 )
 
-// The committed IPC schema is what a client generates its types from or checks
-// a reply against. A wire type changed without `just genschema` would leave
-// every such client checking against a format the daemon no longer sends.
-func TestIPCSchema_IsGeneratedFromTheWireTypes(t *testing.T) {
+// Clients generate types from the committed schema.
+func TestIPCSchema_Generated(t *testing.T) {
 	want, err := ipcschema.Render()
 	if err != nil {
 		t.Fatalf("Render() error = %v", err)

@@ -12,21 +12,14 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/parity"
 )
 
-// hideCursorAction is the darwin-only action the fixtures below are built
-// around, named once so the fixtures cannot disagree about its spelling.
+// hideCursorAction is the darwin-only action the fixtures below use.
 const hideCursorAction = "hide_cursor"
 
-// errRefusedFixture stands in for whatever refused a configuration. The row
-// under test only asks whether one did.
+// errRefusedFixture is a generic config refusal.
 var errRefusedFixture = derrors.New(derrors.CodeInvalidConfig, "bad file")
 
-// TestPrintPlatformSupportCheck covers the `neru doctor` half of ADR 0013: the
-// row that tells a person which of the words they wrote mean nothing on the
-// platform they are on, and why.
-//
-// The findings are handed in rather than loaded, so the Linux row can be read
-// from any machine. On macOS nothing in the schema is inert, and a test that
-// loaded a file would assert the empty case three times.
+// TestPrintPlatformSupportCheck passes findings in, so the Linux row of the
+// `neru doctor` check (ADR 0013) runs on any host.
 func TestPrintPlatformSupportCheck(t *testing.T) {
 	inert := parity.Declaration{
 		{

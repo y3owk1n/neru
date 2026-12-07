@@ -4,9 +4,8 @@ package linux
 
 import "github.com/y3owk1n/neru/internal/derrors"
 
-// uinputKeyboardAvailable is always false without CGO. The native bridge drives
-// the uinput device, so FeedKey falls through to the compositor backends (which
-// are themselves CGO-only and report CodeNotSupported here).
+// uinputKeyboardAvailable is false without CGO. FeedKey falls through to the
+// compositor backends, which report CodeNotSupported here.
 func uinputKeyboardAvailable() bool {
 	return false
 }

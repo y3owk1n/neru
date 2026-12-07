@@ -11,8 +11,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/motion"
 )
 
-// recorder captures the moves an animator injects so tests can assert on the
-// glide path and final landing point without touching a real display server.
+// recorder captures injected moves so tests can check the glide path and
+// landing point without a display server.
 type recorder struct {
 	mu    sync.Mutex
 	moves []image.Point
@@ -88,18 +88,7 @@ func TestAnimatorLandsOnTarget(t *testing.T) {
 	}
 }
 
-// TestAnimatorFloorsShortAnimationsAtConfigMinimum pins the floor
-// this animator applies to motion.MinCursorAnimationDuration, the same
-// constant ValidateSmoothCursor rejects a shorter relative_movement_duration
-// against, so the value the validator promises to honor is the value the
-// animator honors.
-//
-// It reads the floor back out of behavior rather than comparing constants. A
-// below-floor duration asked for in far more steps than the floor can schedule
-// collapses to one step per MinStepDelay of the floor, so the number of
-// injected moves *is* the floor. Move the config constant and this expectation
-// moves with it. Re-introduce a local copy that disagrees and this fails.
-func TestAnimatorFloorsShortAnimationsAtConfigMinimum(t *testing.T) {
+func TestAnimatorMinDuration(t *testing.T) {
 	t.Parallel()
 
 	wantSteps := motion.MinCursorAnimationDuration / MinStepDelay
@@ -132,13 +121,13 @@ func TestAnimatorFloorsShortAnimationsAtConfigMinimum(t *testing.T) {
 	}
 }
 
-func TestAnimatorCoalescesToLatestTarget(t *testing.T) {
+func TestAnimatorCoalesces(t *testing.T) {
 	t.Parallel()
 
 	rec := &recorder{start: image.Point{X: 0, Y: 0}}
 	animator := New(rec.pos, rec.move)
 
-	// Fire several requests back-to-back. Only the last target must win.
+	// Fire several requests in a row. Only the last target may win.
 	animator.AnimateTo(image.Point{X: 100, Y: 100}, 10, 80, 0.5)
 	animator.AnimateTo(image.Point{X: 500, Y: 50}, 10, 80, 0.5)
 	final := image.Point{X: 640, Y: 480}
@@ -162,14 +151,13 @@ func TestAnimatorCoalescesToLatestTarget(t *testing.T) {
 	}
 }
 
-func TestAnimatorWaitReturnsWhenIdle(t *testing.T) {
+func TestAnimatorWaitIdle(t *testing.T) {
 	t.Parallel()
 
 	rec := &recorder{}
 	animator := New(rec.pos, rec.move)
 
-	// No animation started, so wait must return immediately, preserving the
-	// historical no-op WaitForCursorIdle behavior on the direct move path.
+	// No animation started, so wait returns immediately.
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 
@@ -183,12 +171,7 @@ func TestAnimatorWaitReturnsWhenIdle(t *testing.T) {
 	}
 }
 
-// TestAnimatorWaiterTracksSupersedingTarget guards the coalescing
-// race. A waiter that attaches while an earlier target animates must not be
-// released until the cursor reaches the *latest* target, even when the queued
-// target is superseded mid-flight. A per-request completion would release
-// this waiter early at the intermediate or previous position.
-func TestAnimatorWaiterTracksSupersedingTarget(t *testing.T) {
+func TestAnimatorWaiterSuperseded(t *testing.T) {
 	t.Parallel()
 
 	// Slow the moves so the animation spans the follow-up enqueues.
@@ -240,10 +223,7 @@ func TestAnimatorWaiterTracksSupersedingTarget(t *testing.T) {
 	}
 }
 
-// TestAnimatorBestEffortOnMoveFailure documents that a failing
-// backend warp during the animation is best-effort (matching darwin). The
-// session still settles and WaitForCursorIdle returns without error.
-func TestAnimatorBestEffortOnMoveFailure(t *testing.T) {
+func TestAnimatorMoveFailure(t *testing.T) {
 	t.Parallel()
 
 	failingMove := func(_ image.Point) error {
@@ -265,12 +245,7 @@ func TestAnimatorBestEffortOnMoveFailure(t *testing.T) {
 	}
 }
 
-// TestAnimatorStopFencesInflightStep verifies Stop does not
-// return while a backend injection step is in flight, and blocks any further
-// step from injecting. This is the ordering guarantee that lets a bypassed
-// direct warp (issued right after stop) land last instead of racing a stale
-// animation step.
-func TestAnimatorStopFencesInflightStep(t *testing.T) {
+func TestAnimatorStopFencesStep(t *testing.T) {
 	t.Parallel()
 
 	entered := make(chan struct{}, 1)
@@ -327,11 +302,8 @@ func TestAnimatorStopFencesInflightStep(t *testing.T) {
 	}
 }
 
-// TestAnimatorConcurrentStopAndAnimate guards the animateTo/stop
-// race. A bypassed move (stop) must never strand a smooth request on an
-// orphaned channel with an unclosed done. Run with -race. The test passes if it
-// completes without deadlocking on a wait that never returns.
-func TestAnimatorConcurrentStopAndAnimate(t *testing.T) {
+// TestAnimatorConcurrentStop is for -race. It passes if nothing deadlocks.
+func TestAnimatorConcurrentStop(t *testing.T) {
 	t.Parallel()
 
 	rec := &recorder{}
@@ -366,17 +338,13 @@ func TestAnimatorConcurrentStopAndAnimate(t *testing.T) {
 	waitGroup.Wait()
 }
 
-// TestAnimatorStopReleasesWaiter pins the cancellation window. A waiter
-// already blocked on the running session is released by Stop rather than left
-// hanging, and once Stop returns no further step from the canceled animation
-// lands.
 func TestAnimatorStopReleasesWaiter(t *testing.T) {
 	t.Parallel()
 
 	rec := &recorder{start: image.Point{X: 0, Y: 0}}
 	animator := New(rec.pos, rec.move)
 
-	// Long animation so the waiter attaches, and Stop lands, mid-flight.
+	// Long enough that the waiter attaches and Stop runs mid-flight.
 	animator.AnimateTo(image.Point{X: 5000, Y: 5000}, 200, 5000, 5.0)
 
 	waitResult := make(chan error, 1)
@@ -388,8 +356,8 @@ func TestAnimatorStopReleasesWaiter(t *testing.T) {
 		waitResult <- animator.Wait(ctx)
 	}()
 
-	// The session is still running, so the waiter must still be blocked.
-	// Otherwise Stop releasing it below would prove nothing.
+	// Still running, so the waiter must still be blocked. Otherwise the
+	// release below proves nothing.
 	select {
 	case err := <-waitResult:
 		t.Fatalf("wait returned %v while the animation was still in flight", err)
@@ -420,9 +388,7 @@ func TestAnimatorStopReleasesWaiter(t *testing.T) {
 // relative animation away from screen edges.
 func identityClamp(p image.Point) image.Point { return p }
 
-// TestAnimatorRelativeLandsExactly pins that a relative move from
-// idle animates as a stepped glide and lands exactly on start+delta.
-func TestAnimatorRelativeLandsExactly(t *testing.T) {
+func TestAnimatorRelativeExact(t *testing.T) {
 	t.Parallel()
 
 	start := image.Point{X: 7, Y: 9}
@@ -454,18 +420,13 @@ func TestAnimatorRelativeLandsExactly(t *testing.T) {
 	}
 }
 
-// TestAnimatorRelativeExtendsPendingEndpoint pins the held-repeat
-// contract. A delta arriving mid-animation extends the pending endpoint
-// instead of restarting from the mid-glide position, and Settle warps
-// straight to the extended endpoint. Once Stop cancels a glide, the next
-// delta starts from the cursor again, not from the abandoned endpoint.
-func TestAnimatorRelativeExtendsPendingEndpoint(t *testing.T) {
+func TestAnimatorRelativeExtends(t *testing.T) {
 	t.Parallel()
 
 	rec := &recorder{}
 	animator := New(rec.pos, rec.move)
 
-	// Long fixed durations so both deltas land in one pending session.
+	// Long durations keep both deltas in one pending session.
 	animator.AnimateRelativeBy(image.Point{X: 10, Y: 0}, identityClamp, 10, 5000)
 	animator.AnimateRelativeBy(image.Point{X: 15, Y: 5}, identityClamp, 10, 5000)
 
@@ -511,11 +472,7 @@ func TestAnimatorRelativeExtendsPendingEndpoint(t *testing.T) {
 	}
 }
 
-// TestAnimatorRelativeNoopKeepsAnimation pins the screen-edge
-// guard. A delta the clamp fully absorbs must not cancel and restart the
-// animation already heading to the pending endpoint. A restart is visible as
-// the worker sampling the cursor again for its new start.
-func TestAnimatorRelativeNoopKeepsAnimation(t *testing.T) {
+func TestAnimatorRelativeNoop(t *testing.T) {
 	t.Parallel()
 
 	rec := &recorder{}
@@ -561,12 +518,7 @@ func TestAnimatorRelativeNoopKeepsAnimation(t *testing.T) {
 	}
 }
 
-// TestAnimatorRelativeConcurrentDeltasCompose pins the
-// single-lock read-modify-write of animateRelativeBy. Deltas from concurrent
-// movers must all end up in the final position, none silently overwritten.
-// The recorder's pos() returns the last landed point, so composition must
-// stay exact even across session boundaries.
-func TestAnimatorRelativeConcurrentDeltasCompose(t *testing.T) {
+func TestAnimatorRelativeConcurrent(t *testing.T) {
 	t.Parallel()
 
 	rec := &recorder{}

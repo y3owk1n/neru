@@ -90,12 +90,8 @@ func NewOutputFormatter() *OutputFormatter {
 	return &OutputFormatter{}
 }
 
-// PrintJSON prints a command's payload as indented JSON, for callers that are
-// scripts rather than people.
-//
-// It prints the payload alone rather than the IPC envelope around it. A script
-// asking for the state wants the state, and a failed command reports through
-// the exit status and stderr as every other command does.
+// PrintJSON prints a command's payload as indented JSON for scripts, without
+// the IPC envelope. Failures are reported through stderr and the exit status.
 func (f *OutputFormatter) PrintJSON(cmd *cobra.Command, data any) error {
 	encoded, encodeErr := json.MarshalIndent(data, "", "  ")
 	if encodeErr != nil {
@@ -171,8 +167,7 @@ func (f *OutputFormatter) PrintHealth(cmd *cobra.Command, response ipc.Response)
 			return nil
 		}
 
-		// A daemon that refused the request, such as one running another
-		// version, sends no data but says why.
+		// A daemon that refuses (another version, say) sends only a message.
 		line := "  ⚠️  Health check returned errors"
 		if response.Message != "" {
 			line += ": " + response.Message + " (code: " + response.Code + ")"
@@ -231,7 +226,7 @@ func (f *OutputFormatter) PrintHealth(cmd *cobra.Command, response ipc.Response)
 	}
 
 	cmd.Println()
-	// Sort keys for deterministic output
+	// Sorted for stable output.
 	keys := sortedKeys(components)
 
 	componentWidth := maxComponentWidth(keys)
@@ -303,10 +298,9 @@ func isHealthyHealthStatus(componentKey, status string) bool {
 	return false
 }
 
-// printDarkMode renders a "Dark Mode:" metadata line when the platform
-// adapter populated dark_mode_detection_detail (currently Linux only).
-// On Linux this surfaces the live state ("dark" / "light" / "no preference"
-// + source), or the fix-it hint when no source is reachable.
+// printDarkMode prints a "Dark Mode:" line when dark_mode_detection_detail is
+// set (Linux only): the live state and source, or a fix hint when no source is
+// reachable.
 func printDarkMode(cmd *cobra.Command, rawCapabilities any) {
 	capabilities, ok := rawCapabilities.(map[string]any)
 	if !ok {
@@ -321,10 +315,9 @@ func printDarkMode(cmd *cobra.Command, rawCapabilities any) {
 	cmd.Println("  Dark Mode: " + detail)
 }
 
-// printOverlayBackend renders an "Overlay backend:" line from overlay_detail,
-// which the daemon fills from the overlay itself. The profile's Overlay line
-// above it is the static plan, and this one is what is drawing right now, which
-// on Windows is the difference between Direct2D and the GDI fallback.
+// printOverlayBackend prints an "Overlay backend:" line from overlay_detail.
+// The profile's Overlay line is the planned backend. This line is the one
+// drawing now, such as Direct2D or the GDI fallback on Windows.
 func printOverlayBackend(cmd *cobra.Command, rawCapabilities any) {
 	capabilities, ok := rawCapabilities.(map[string]any)
 	if !ok {
@@ -339,11 +332,9 @@ func printOverlayBackend(cmd *cobra.Command, rawCapabilities any) {
 	cmd.Println("  Overlay backend: " + detail)
 }
 
-// printNotifications renders a "Notifications:" metadata line when the daemon
-// populated notifications_detail, which it does exactly when notifications are
-// unavailable, so the line appears only when there is something to do about
-// it. On Linux that reason is probed live and names the daemon to install. On
-// the other platforms it names what is unbuilt.
+// printNotifications prints a "Notifications:" line when notifications_detail
+// is set, which happens only when notifications are unavailable. On Linux it
+// says which daemon to install.
 func printNotifications(cmd *cobra.Command, rawCapabilities any) {
 	capabilities, ok := rawCapabilities.(map[string]any)
 	if !ok {
@@ -358,15 +349,10 @@ func printNotifications(cmd *cobra.Command, rawCapabilities any) {
 	cmd.Println("  Notifications: " + detail)
 }
 
-// printFocusedApp renders a "Focused app:" metadata line when the daemon
-// populated process_detail, which it does exactly when focused-app inspection
-// did not answer.
-//
-// The status beside it is "stub" whether the subsystem is missing or the
-// desktop simply has nothing focused, because the capability is live-probed and
-// has to report what a caller observes right now. This line is what tells those
-// two apart. Without it, clicking the wallpaper on X11 reads as a broken
-// display server.
+// printFocusedApp prints a "Focused app:" line when process_detail is set,
+// which happens when the focused app lookup returned nothing. The status says
+// "stub" both when the subsystem is missing and when nothing is focused. This
+// line tells them apart.
 func printFocusedApp(cmd *cobra.Command, rawCapabilities any) {
 	capabilities, ok := rawCapabilities.(map[string]any)
 	if !ok {
@@ -381,19 +367,16 @@ func printFocusedApp(cmd *cobra.Command, rawCapabilities any) {
 	cmd.Println("  Focused app: " + detail)
 }
 
-// Status payload keys for the runtime toggles, named as the daemon reports
-// them.
+// Status payload keys for the runtime toggles.
 const (
 	keyScrollInverted        = "scroll_inverted"
 	keyHiddenForScreenShare  = "hidden_for_screen_share"
 	keyCursorFollowSelection = "cursor_follow_selection"
 )
 
-// printToggles prints the runtime toggles that a toggle-* command can change.
-//
-// A toggle that carries no state is skipped rather than printed as off, because
-// cursor-follow-selection only exists while a mode is running, and reading it
-// as "off" would suggest a state the daemon is not in.
+// printToggles prints the runtime toggles a toggle-* command can change. A
+// toggle with no state is skipped. cursor-follow-selection only exists while a
+// mode runs.
 func printToggles(cmd *cobra.Command, statusData map[string]any) {
 	toggles := []struct {
 		label string

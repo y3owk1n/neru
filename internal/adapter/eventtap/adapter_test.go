@@ -11,17 +11,12 @@ import (
 )
 
 // blockedCallTimeout bounds a call that must not block. A lock inversion parks
-// its caller for good, so giving up on the call is the only way to observe one.
+// its caller forever, so timing out is the only way to see one.
 const blockedCallTimeout = 2 * time.Second
 
-// fakeTap stands in for a platform tap. Every method records that it was
-// reached, so a test can say what the adapter did and did not forward.
-//
-// onDestroy is what makes it useful here. All three real backends spend their
-// Destroy waiting for the key dispatcher to drain, through dispatchWg.Wait() on
-// Linux and Windows and stopDispatcher on macOS, and that wait runs whatever
-// the dispatcher is in the middle of delivering. onDestroy is where a test puts
-// that.
+// fakeTap is a fake platform tap that records each method called. Real
+// backends wait in Destroy for the key dispatcher to drain. onDestroy runs in
+// that wait, like a key the dispatcher is delivering.
 type fakeTap struct {
 	mu     sync.Mutex
 	counts map[string]int
@@ -69,7 +64,7 @@ func (f *fakeTap) record(method string) {
 	f.counts[method]++
 }
 
-// count reports how many times a method was reached.
+// count reports how many times a method was called.
 func (f *fakeTap) count(method string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -77,7 +72,7 @@ func (f *fakeTap) count(method string) int {
 	return f.counts[method]
 }
 
-// total reports how many tap methods were reached in all.
+// total reports how many tap methods were called in all.
 func (f *fakeTap) total() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -92,18 +87,14 @@ func (f *fakeTap) total() int {
 
 var _ tap.Tap = (*fakeTap)(nil)
 
-// TestAdapter_Destroy_DoesNotHoldTheLockWhileTheTapDrainsItsDispatcher is the
-// ordering pin for the lock inversion `internal/app/modes/AGENTS.md` states the
-// rule against. Nothing holding the adapter's mu may wait on anything that
-// takes the mode handler's mu.
+// TestAdapter_DestroyDrainUnlocked tests the lock order in
+// `internal/app/modes/AGENTS.md`. Nothing holding the adapter's mu may wait on
+// anything that takes the handler's mu.
 //
-// Tearing a tap down waits for its key dispatcher, and that dispatcher delivers
-// keys into modes.Handler.HandleKeyPress, which takes h.mu and pushes the
-// passthrough lists straight back out through this adapter. Hold the adapter's
-// lock across the wait and a shutdown racing a focus change deadlocks with
-// neither side able to give way. So the push modeled here has to complete
-// while Destroy is still inside the tap.
-func TestAdapter_Destroy_DoesNotHoldTheLockWhileTheTapDrainsItsDispatcher(t *testing.T) {
+// The tap's dispatcher delivers into HandleKeyPress, which takes h.mu and pushes
+// passthrough lists back through this adapter. Holding the adapter lock across
+// the drain deadlocks a shutdown that races a focus change.
+func TestAdapter_DestroyDrainUnlocked(t *testing.T) {
 	t.Parallel()
 
 	fake := newFakeTap()
@@ -131,19 +122,7 @@ func TestAdapter_Destroy_DoesNotHoldTheLockWhileTheTapDrainsItsDispatcher(t *tes
 	adapter.Destroy()
 }
 
-// TestAdapter_Destroy_MakesASecondCallerWaitForTheTeardown keeps the method's
-// postcondition now that the lock no longer supplies it.
-//
-// Holding mu across the teardown used to park a second caller until the tap was
-// down. With the teardown outside the lock, the destroyed flag alone would let
-// that caller return while the dispatcher was still draining. The app closes
-// the rest of its infrastructure on the strength of Destroy having returned, so
-// the second caller waits on the teardown, not on the lock.
-//
-// Two paths reach Destroy, the ordinary shutdown (app/lifecycle.go) and the
-// startup unwind (app/startup_phases.go), so a third call after both returned
-// must not start a second teardown either.
-func TestAdapter_Destroy_MakesASecondCallerWaitForTheTeardown(t *testing.T) {
+func TestAdapter_DestroySecondCaller(t *testing.T) {
 	t.Parallel()
 
 	fake := newFakeTap()
@@ -198,18 +177,9 @@ func TestAdapter_Destroy_MakesASecondCallerWaitForTheTeardown(t *testing.T) {
 	}
 }
 
-// TestAdapter_Destroy_StopsLaterCallsFromReachingTheTap is the other half of
-// letting go of the lock. With the teardown outside it, a caller racing a
-// shutdown can no longer be made to queue behind it, so it must find an adapter
-// that has already stopped answering for the tap.
-//
-// A late call reaching a tap mid-teardown is a use-after-free on macOS, where
-// the tap methods run against a handle Destroy is about to release. It covers
-// every method that takes the adapter's lock to drive the tap, which is every
-// method that reaches the handle. SetKeyboardLayout and PostModifierEvent take
-// no lock and are deliberately left out, because no backend routes either
-// through it. Their doc comments say so.
-func TestAdapter_Destroy_StopsLaterCallsFromReachingTheTap(t *testing.T) {
+// TestAdapter_CallsAfterDestroy matters on macOS, where
+// a late call would use the handle Destroy freed.
+func TestAdapter_CallsAfterDestroy(t *testing.T) {
 	t.Parallel()
 
 	fake := newFakeTap()

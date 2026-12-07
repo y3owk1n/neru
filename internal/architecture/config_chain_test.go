@@ -10,78 +10,54 @@ import (
 	"testing"
 )
 
-// validatorLadder is the method that runs every config validator in order. A
-// validator this one does not call never runs, whatever it checks.
+// validatorLadder runs every config validator in order. A validator it doesn't
+// call never runs.
 const validatorLadder = "ValidateWithWarnings"
 
-// validatorPrefix is the naming convention the ladder's steps share. It is what
-// makes the set of validators discoverable at all. There is no interface, no
-// table and no registration, only the name.
+// validatorPrefix is the name prefix the ladder's steps share. With no
+// interface or registry, it's how validators are found.
 const validatorPrefix = "Validate"
 
-// plainValidator is the ladder's other entry point, which delegates to it. Its
-// name happens to equal validatorPrefix. The two are spelled separately because
-// one names a method and the other a naming convention.
+// plainValidator is the ladder's other entry point and delegates to it. It has
+// the same text as validatorPrefix but is a method name.
 const plainValidator = "Validate"
 
-// defaultsBuilder is the function that assembles the shared defaults. Every
-// schema field has to be assigned by name somewhere it reaches.
+// defaultsBuilder assembles the shared defaults. Every schema field must be
+// assigned by name in it or in a function it calls.
 const defaultsBuilder = "newDefaultConfig"
 
-// ladderEntryPoints are the Validate* methods that are the ladder rather than a
-// step in it, mapped to why they cannot appear inside it.
-//
-// TestValidatorLadderExemptionsStayHonest fails on an entry that stopped
-// describing the code, so this list can only shrink.
+// ladderEntryPoints are the Validate* methods that start the ladder, mapped to
+// why they can't be steps in it. TestValidatorLadderExemptions keeps
+// the list from going stale.
 var ladderEntryPoints = map[string]string{
 	plainValidator:  "the plain entry point; it delegates to " + validatorLadder,
 	validatorLadder: "the ladder itself, which cannot be a step in itself",
 }
 
-// exemptedDefaults is the named allowlist for the explicit-default rule, keyed
-// Type.Field: a schema field with no assignment in the defaults and no
-// structural reason to lack one. It ships empty on purpose, so that the first
-// entry is a decision someone writes a reason for rather than a line appended
-// to a list that was never empty.
-//
-// TestConfigDefaultExemptionsStayHonest fails on an entry that stopped being
-// needed, so this list can only shrink.
+// exemptedDefaults lists schema fields, keyed Type.Field, that have no default
+// and no structural reason to lack one. Empty on purpose. Any entry needs a
+// written reason.
 var exemptedDefaults = map[string]string{}
 
-// minSchemaFields guards against a vacuous pass, the same way
-// minSchemaOptions does for the example checks. The walk finds a few hundred
-// fields today. A reflection bug that returned none would satisfy every
-// assertion here without anyone noticing.
+// minSchemaFields is the fewest schema fields the walk may find. It finds a
+// few hundred today.
 const minSchemaFields = 150
 
-// minLadderSteps guards the other walk. An AST pass that matched nothing,
-// because the ladder was renamed or the receiver stopped being c, would
-// report a perfectly wired ladder made of no validators at all.
+// minLadderSteps catches a broken AST walk. A renamed ladder or receiver would
+// otherwise pass with zero steps.
 const minLadderSteps = 15
 
-// bindingWalk is the helper that reads every action string the configuration
-// can dispatch: the global bindings, each mode's, the per-app overrides of
-// both, the Mission Control hooks and the macro bodies. A validator that goes
-// through it is not checking one section of the file. It is reading all of
-// them, which is why it cannot run before the validators that own them.
+// bindingWalk reads every action string the config can dispatch. A validator
+// that uses it reads every section, so it runs after the validators for those
+// sections.
 const bindingWalk = "eachBindingAction"
 
-// minBindingWalks guards the ordering check against passing vacuously. Two
-// validators go through the binding walk today. A name match that found none
-// would leave it asserting nothing about an empty tail.
+// minBindingWalks is the fewest binding walk users the ordering check expects.
+// Two validators use the walk today.
 const minBindingWalks = 2
 
-// TestEveryConfigValidatorRunsInTheLadder pins the validator link of the option
-// chain (internal/config/AGENTS.md). A validator that is written but never
-// called is indistinguishable, to a user, from one that was never written.
-//
-// Nothing is unwired today and this test finds nothing on the day it lands.
-// That is the bargain, and
-// docs/adr/0006-config-options-get-guardrails-not-generation.md is the answer
-// to "what was this for". It is an AST pass rather than reflection because the
-// ladder is a hand-ordered sequence of calls, and only the source says which
-// calls it makes.
-func TestEveryConfigValidatorRunsInTheLadder(t *testing.T) {
+// See docs/adr/0006-config-options-get-guardrails-not-generation.md.
+func TestValidatorLadder(t *testing.T) {
 	declared := declaredConfigValidators(t)
 	called := validatorsCalledByLadder(t)
 
@@ -110,11 +86,7 @@ func TestEveryConfigValidatorRunsInTheLadder(t *testing.T) {
 	}
 }
 
-// TestValidatorLadderExemptionsStayHonest keeps the two exemptions from
-// outliving what they describe. Both are claims about the code, and claims rot.
-// An entry point that stopped delegating is a validator nobody runs, wearing an
-// exemption that says it is fine.
-func TestValidatorLadderExemptionsStayHonest(t *testing.T) {
+func TestValidatorLadderExemptions(t *testing.T) {
 	declared := declaredConfigValidators(t)
 	called := validatorsCalledByLadder(t)
 
@@ -135,8 +107,8 @@ func TestValidatorLadderExemptionsStayHonest(t *testing.T) {
 		}
 	}
 
-	// The plain entry point is exempt because it delegates. If it ever grew a
-	// ladder of its own, the exemption would be hiding a second one.
+	// The plain entry point is exempt because it delegates. If it stopped, the
+	// exemption would hide a second ladder.
 	if !methodCalls(t, configMethodDecl(t, plainValidator), validatorLadder) {
 		t.Errorf(
 			"Config.%s no longer calls Config.%s; it is exempt from the wiring "+
@@ -146,21 +118,8 @@ func TestValidatorLadderExemptionsStayHonest(t *testing.T) {
 	}
 }
 
-// TestTheBindingWalksCloseTheLadder pins the one ordering the ladder has. Its
-// steps are otherwise independent, since each reads its own section, but the two
-// that read every binding in the file are not, and they close the sequence.
-//
-// The ladder said so in a comment for two releases while it was not true. The
-// comment claimed ValidateMacros ran last and a step appended after it in
-// #1201 left the claim standing (#1270). A stated contract nothing enforces is
-// believed, which is the whole premise of the guardrails around it
-// (docs/adr/0006-config-options-get-guardrails-not-generation.md), so the
-// ordering is either declared here or it is not a contract at all.
-//
-// What it does not pin is the order of the walks among themselves, because neither
-// reads what the other establishes, and pinning that would invent a dependency
-// the code does not have.
-func TestTheBindingWalksCloseTheLadder(t *testing.T) {
+// Steps that read every binding come last (#1270).
+func TestBindingWalksEndLadder(t *testing.T) {
 	order := ladderCallOrder(t)
 	walks := validatorsWalkingBindings(t)
 
@@ -186,15 +145,14 @@ func TestTheBindingWalksCloseTheLadder(t *testing.T) {
 	if len(unwired) > 0 {
 		t.Fatalf(
 			"%v go through %s but Config.%s never calls them, so there is no "+
-				"position for them to hold; TestEveryConfigValidatorRunsInTheLadder "+
+				"position for them to hold; TestValidatorLadder "+
 				"is the check that answers for that",
 			unwired, bindingWalk, validatorLadder,
 		)
 	}
 
-	// From the first walk rather than the last len(walks) entries, because a validator
-	// the ladder happened to call twice would shift a window counted from the
-	// end, and let the step it was hiding through.
+	// Count from the first walk. A window from the end would shift if the
+	// ladder called a validator twice.
 	firstWalk := slices.IndexFunc(order, func(name string) bool { return walks[name] })
 
 	for _, name := range order[firstWalk+1:] {
@@ -212,17 +170,9 @@ func TestTheBindingWalksCloseTheLadder(t *testing.T) {
 	}
 }
 
-// TestEverySchemaFieldHasAnExplicitDefault pins the second universal link of
-// the option chain (internal/config/AGENTS.md). Every field the schema declares
-// is assigned a value by name in the shared defaults, rather than inheriting
-// Go's zero value by omission.
-//
-// Reflection alone cannot tell a deliberate zero from a forgotten one, because
-// both read as "". grid.row_labels and grid.col_labels were the forgotten kind for
-// as long as the guide claimed otherwise, with their real meaning living in a
-// consumer, so the question this asks is whether the source names the field,
-// not what value it ends up with.
-func TestEverySchemaFieldHasAnExplicitDefault(t *testing.T) {
+// Reflection can't tell a deliberate zero from a forgotten one, so this reads
+// the source.
+func TestSchemaFieldDefaults(t *testing.T) {
 	missing := undefaultedSchemaFields(t)
 
 	for _, key := range slices.Sorted(maps.Keys(missing)) {
@@ -243,11 +193,7 @@ func TestEverySchemaFieldHasAnExplicitDefault(t *testing.T) {
 	}
 }
 
-// TestConfigDefaultExemptionsStayHonest keeps the named allowlist from
-// outliving what it describes. The structural exemptions need no companion
-// here, because both are recomputed from the live defaults on every run, so a field
-// that stops qualifying stops being exempt by itself.
-func TestConfigDefaultExemptionsStayHonest(t *testing.T) {
+func TestConfigDefaultExemptions(t *testing.T) {
 	missing := undefaultedSchemaFields(t)
 
 	for key, reason := range exemptedDefaults {
@@ -261,9 +207,9 @@ func TestConfigDefaultExemptionsStayHonest(t *testing.T) {
 	}
 }
 
-// undefaultedField is a schema field the shared defaults leave unstated, with
-// the tally that says how badly: sites is how many times the builder writes a
-// literal of the owning struct, setAt how many of those name the field.
+// undefaultedField is a schema field the shared defaults leave unstated. sites
+// counts literals of the owning struct in the builder, setAt how many name the
+// field.
 type undefaultedField struct {
 	schemaField
 
@@ -271,13 +217,9 @@ type undefaultedField struct {
 	sites int
 }
 
-// undefaultedSchemaFields returns every schema field the shared defaults do not
-// assign by name at every literal of its owning struct, keyed Type.Field.
-//
-// It is keyed by declaration rather than by TOML path because that is the shape
-// of the fix. The mode indicator's per-mode table is one struct reached five
-// times, and one missing line in the defaults is one thing to correct, not
-// five. The path of one place it shows up is kept for the failure message.
+// undefaultedSchemaFields returns each schema field not assigned by name at
+// every literal of its struct, keyed Type.Field. A struct used at five TOML
+// paths reports once, with one path kept for the message.
 func undefaultedSchemaFields(t *testing.T) map[string]undefaultedField {
 	t.Helper()
 
@@ -327,7 +269,7 @@ func undefaultedSchemaFields(t *testing.T) map[string]undefaultedField {
 	return missing
 }
 
-// declaredConfigValidators names every Validate* method declared on *Config
+// declaredConfigValidators returns the Validate* methods declared on *Config
 // across the config package, sorted so failures read in a stable order.
 func declaredConfigValidators(t *testing.T) []string {
 	t.Helper()
@@ -335,40 +277,28 @@ func declaredConfigValidators(t *testing.T) []string {
 	return configMethodsWithPrefix(t, validatorPrefix)
 }
 
-// validatorsCalledByLadder names every Validate* method the ladder calls on its
-// own receiver. A call on anything else is not a step of this ladder.
+// validatorsCalledByLadder returns the Validate* methods the ladder calls on
+// its receiver.
 func validatorsCalledByLadder(t *testing.T) map[string]bool {
 	t.Helper()
 
 	return configMethodsCalledBy(t, validatorLadder, validatorPrefix)
 }
 
-// ladderCallOrder names every validator the ladder calls on its own receiver,
-// in the order the source makes the calls. The set the wiring checks read
-// answers which validators run. Only a sequence answers when.
+// ladderCallOrder returns the validators the ladder calls on its receiver, in
+// source order.
 func ladderCallOrder(t *testing.T) []string {
 	t.Helper()
 
 	return configMethodCallOrder(t, validatorLadder, validatorPrefix)
 }
 
-// validatorsWalkingBindings names every ladder step that goes through the
-// binding walk.
-//
-// The call has to be a direct one, which is how the wiring checks read the
-// ladder itself. A validator that reached the walk through a helper would go
-// unfound here, and the ordering would stop being demanded of it. Nothing is
-// written that way today, since eachBindingAction takes the visitor, so a caller
-// hands it one. And minBindingWalks catches the day this finds none at all.
-//
-// The entry points are excluded rather than found and dropped later, because the ladder
-// calls the validators that walk, so it walks too, and it is not a step in the
-// sequence whose order this is about.
+// validatorsWalkingBindings returns the ladder steps (entry points excluded)
+// that call the binding walk directly. A call through a helper is missed.
 func validatorsWalkingBindings(t *testing.T) map[string]bool {
 	t.Helper()
 
-	// Fails loudly on a renamed walk, rather than leaving every validator
-	// looking like it does not go through one.
+	// Fails on a renamed walk, so validators can't all look walk free.
 	configMethodDecl(t, bindingWalk)
 
 	walks := make(map[string]bool)
@@ -386,10 +316,9 @@ func validatorsWalkingBindings(t *testing.T) map[string]bool {
 	return walks
 }
 
-// configMethodsWithPrefix names every method on *Config whose name starts with
-// the prefix, sorted so failures read in a stable order. The prefix is the only
-// thing that makes such a set discoverable. There is no interface, no table and
-// no registration behind either the validator ladder or the derivation chain.
+// configMethodsWithPrefix returns the methods on *Config starting with prefix,
+// sorted. The validator ladder and the derivation chain have no registry, so
+// the prefix is how their steps are found.
 func configMethodsWithPrefix(t *testing.T, prefix string) []string {
 	t.Helper()
 
@@ -413,8 +342,8 @@ func configMethodsWithPrefix(t *testing.T, prefix string) []string {
 	return names
 }
 
-// configMethodsCalledBy names every prefixed method that the named Config
-// method calls on its own receiver. A call on anything else is not a step of it.
+// configMethodsCalledBy returns the prefixed methods that the given Config
+// method calls on its receiver.
 func configMethodsCalledBy(t *testing.T, method, prefix string) map[string]bool {
 	t.Helper()
 
@@ -427,9 +356,8 @@ func configMethodsCalledBy(t *testing.T, method, prefix string) map[string]bool 
 	return called
 }
 
-// configMethodCallOrder is the same reading in the order the source makes the
-// calls. The set is derived from it rather than walked separately, because two passes
-// over one method would be free to disagree about what a call is.
+// configMethodCallOrder is the same in source order. configMethodsCalledBy
+// derives from it so the two can't disagree.
 func configMethodCallOrder(t *testing.T, method, prefix string) []string {
 	t.Helper()
 
@@ -459,7 +387,7 @@ func writesToTheConfig(decl *ast.FuncDecl) bool {
 	return takesNothing && returnsNothing
 }
 
-// methodCalls reports whether a method calls another one on its own receiver.
+// methodCalls reports whether a method calls another one on its receiver.
 func methodCalls(t *testing.T, decl *ast.FuncDecl, method string) bool {
 	t.Helper()
 
@@ -477,8 +405,8 @@ func methodCalls(t *testing.T, decl *ast.FuncDecl, method string) bool {
 	return found
 }
 
-// methodCallOnReceiver names the method a node calls on the given receiver, or
-// "" when the node is not such a call.
+// methodCallOnReceiver returns the method a node calls on the given receiver,
+// or "" when the node is not such a call.
 func methodCallOnReceiver(node ast.Node, receiver string) string {
 	call, isCall := node.(*ast.CallExpr)
 	if !isCall {
@@ -517,10 +445,8 @@ func receiverName(decl *ast.FuncDecl) string {
 	return decl.Recv.List[0].Names[0].Name
 }
 
-// configMethodDecl finds one method on Config by name, failing when it is gone.
-// A renamed ladder must break this suite loudly rather than leave it checking
-// nothing. It insists on the receiver because the package has more than one
-// Validate, and Color carries its own.
+// configMethodDecl returns the Config method with the given name and fails if
+// it's gone. It checks the receiver since Color also has a Validate.
 func configMethodDecl(t *testing.T, name string) *ast.FuncDecl {
 	t.Helper()
 
@@ -542,20 +468,10 @@ func configMethodDecl(t *testing.T, name string) *ast.FuncDecl {
 	return nil
 }
 
-// defaultLiteralSites reads the shared defaults as the source states them: for
-// each schema struct, one set of field names per composite literal of it that
-// newDefaultConfig() reaches.
-//
-// Per literal rather than merged per type, because merging lets two literals of
-// one struct cover for each other, each omitting a field the other sets and
-// neither stating a default. That is the exact shape the mode indicator table
-// had when this check first ran, five literals deep.
-//
-// It follows plain function calls out of newDefaultConfig() because the builder
-// is written as one. defaultGrid(), defaultHints() and the rest are that
-// function's body, split up. Platform overrides are deliberately not followed.
-// applyPlatformDefaults() adjusts a default that already exists, and a field
-// that only a platform sets has no shared default at all.
+// defaultLiteralSites returns, for each schema struct, one set of field names
+// per composite literal in newDefaultConfig() and the plain calls it makes.
+// applyPlatformDefaults() isn't followed, since a field only a platform sets
+// has no shared default.
 func defaultLiteralSites(t *testing.T) map[string][]map[string]bool {
 	t.Helper()
 
@@ -611,13 +527,9 @@ func defaultLiteralSites(t *testing.T) map[string][]map[string]bool {
 	return sites
 }
 
-// recordLiteralSite notes the fields one keyed literal of a named struct type
-// sets. An instantiated generic (PerPlatform[string]) is recorded under the
-// name reflect gives it, which is how it is written. A literal whose type is
-// neither is skipped. An unkeyed or elided one names nothing, and the schema
-// structs are never written that way. Skipping fails closed. An unread literal
-// makes its fields look undefaulted, which reports, rather than making them
-// look defaulted, which would not.
+// recordLiteralSite notes the fields one keyed literal of a named struct sets.
+// A generic instance (PerPlatform[string]) is recorded under reflect's name for
+// it. Other literals are skipped, and their fields then look undefaulted.
 func recordLiteralSite(lit *ast.CompositeLit, sites map[string][]map[string]bool) {
 	var name string
 
@@ -646,12 +558,9 @@ func recordLiteralSite(lit *ast.CompositeLit, sites map[string][]map[string]bool
 	sites[name] = append(sites[name], fields)
 }
 
-// parsedConfigPackage parses every non-test Go file in internal/config,
-// platform files included, because the validators are spread across a dozen of them.
-// Build tags are not honored, so a Validate* method declared for one platform
-// only would be demanded of the shared ladder. There are none today, and the
-// demand would be the right one to raise. A validator that runs on one
-// platform and silently not on another is the failure this file exists for.
+// parsedConfigPackage parses the non-test Go files in internal/config,
+// ignoring build tags. A platform only Validate* method must still be in the
+// shared ladder.
 func parsedConfigPackage(t *testing.T) []*ast.File {
 	t.Helper()
 

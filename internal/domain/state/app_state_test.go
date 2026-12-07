@@ -14,25 +14,22 @@ import (
 func TestAppState_ModeExitReason(t *testing.T) {
 	_state := state.NewAppState()
 
-	// Initially should be None.
 	if got := _state.ConsumeModeExitReason(); got != state.ModeExitReasonNone {
 		t.Fatalf("initial ConsumeModeExitReason() = %v, want ModeExitReasonNone", got)
 	}
 
-	// Set and consume Completed.
 	_state.SetModeExitReason(state.ModeExitReasonCompleted)
 
 	if got := _state.ConsumeModeExitReason(); got != state.ModeExitReasonCompleted {
 		t.Fatalf("after Set(Completed) ConsumeModeExitReason() = %v, want Completed", got)
 	}
 
-	// Should be reset to None after consumption.
+	// Consuming resets it to None.
 
 	if got := _state.ConsumeModeExitReason(); got != state.ModeExitReasonNone {
 		t.Fatalf("after consume ConsumeModeExitReason() = %v, want ModeExitReasonNone", got)
 	}
 
-	// Set and consume Canceled.
 	_state.SetModeExitReason(state.ModeExitReasonCancelled)
 
 	if got := _state.ConsumeModeExitReason(); got != state.ModeExitReasonCancelled {
@@ -42,7 +39,7 @@ func TestAppState_ModeExitReason(t *testing.T) {
 		)
 	}
 
-	// Double consume should return None (already reset).
+	// A second consume returns None.
 	_state.SetModeExitReason(state.ModeExitReasonCompleted)
 	_state.ConsumeModeExitReason() // consume once
 
@@ -51,43 +48,40 @@ func TestAppState_ModeExitReason(t *testing.T) {
 	}
 }
 
-func TestAppState_TrySetScreenChangeProcessing_SetsRetryFlag(t *testing.T) {
+func TestAppState_ScreenChangeRetryFlag(t *testing.T) {
 	_state := state.NewAppState()
 
-	// First call should succeed.
 	if !_state.TrySetScreenChangeProcessing() {
 		t.Fatal("Expected first TrySet to succeed")
 	}
 
-	// Second call should fail and set the pending-retry flag.
+	// A second call fails and marks a retry pending.
 	if _state.TrySetScreenChangeProcessing() {
 		t.Fatal("Expected second TrySet to fail while processing")
 	}
 
-	// Finish should report that a retry is pending and keep processing flag set.
+	// Finish reports the pending retry and keeps the processing flag.
 	if !_state.FinishScreenChangeProcessing() {
 		t.Error("Expected FinishScreenChangeProcessing to return true (retry pending)")
 	}
 
-	// The processing flag is still held, so TrySet fails.
+	// Still held, so TrySet fails.
 	if _state.TrySetScreenChangeProcessing() {
 		t.Fatal("Expected TrySet to fail because processing flag is still held after retry")
 	}
 
-	// The failed TrySet above set pendingRetry again as a side effect.
-	// Drain it so we can test a truly clean finish.
+	// That failed TrySet set pendingRetry again. Drain it to test a clean finish.
 	if !_state.FinishScreenChangeProcessing() {
 		t.Error(
 			"Expected FinishScreenChangeProcessing to return true (side-effect retry from TrySet)",
 		)
 	}
 
-	// Finishing with no pending retry clears the processing flag.
+	// A finish with no retry pending clears the flag.
 	if _state.FinishScreenChangeProcessing() {
 		t.Error("Expected FinishScreenChangeProcessing to return false (no retry)")
 	}
 
-	// The processing flag is now cleared, so TrySet succeeds.
 	if !_state.TrySetScreenChangeProcessing() {
 		t.Fatal("Expected TrySet to succeed after clean finish")
 	}
@@ -97,44 +91,42 @@ func TestAppState_TrySetScreenChangeProcessing_SetsRetryFlag(t *testing.T) {
 	}
 }
 
-func TestAppState_TrySetScreenChangeProcessing_MultipleRetries(t *testing.T) {
+func TestAppState_ScreenChangeRetries(t *testing.T) {
 	_state := state.NewAppState()
 
 	if !_state.TrySetScreenChangeProcessing() {
 		t.Fatal("Expected first TrySet to succeed")
 	}
 
-	// Multiple concurrent events should still result in a single retry.
+	// Several concurrent events still give one retry.
 	for range 5 {
 		if _state.TrySetScreenChangeProcessing() {
 			t.Fatal("Expected TrySet to fail while processing")
 		}
 	}
 
-	// Only one retry is reported, and the processing flag stays held.
+	// One retry reported, flag still held.
 	if !_state.FinishScreenChangeProcessing() {
 		t.Error("Expected retry after multiple concurrent events")
 	}
 
-	// The processing flag is still held, so TrySet fails.
+	// Still held, so TrySet fails.
 	if _state.TrySetScreenChangeProcessing() {
 		t.Fatal("Expected TrySet to fail because processing flag is still held")
 	}
 
-	// The failed TrySet above set pendingRetry again as a side effect.
-	// Drain it so we can test a truly clean finish.
+	// That failed TrySet set pendingRetry again. Drain it to test a clean finish.
 	if !_state.FinishScreenChangeProcessing() {
 		t.Error(
 			"Expected FinishScreenChangeProcessing to return true (side-effect retry from TrySet)",
 		)
 	}
 
-	// A clean finish has no retry pending and clears the processing flag.
+	// A clean finish clears the flag.
 	if _state.FinishScreenChangeProcessing() {
 		t.Error("Expected no retry on clean finish")
 	}
 
-	// Now TrySet should succeed.
 	if !_state.TrySetScreenChangeProcessing() {
 		t.Fatal("Expected TrySet to succeed after clean finish")
 	}
@@ -144,10 +136,9 @@ func TestAppState_TrySetScreenChangeProcessing_MultipleRetries(t *testing.T) {
 	}
 }
 
-func TestAppState_ResetScreenChangeProcessing_ClearsBothFlags(t *testing.T) {
+func TestAppState_ScreenChangeReset(t *testing.T) {
 	_state := state.NewAppState()
 
-	// Acquire processing and set pending retry.
 	if !_state.TrySetScreenChangeProcessing() {
 		t.Fatal("Expected TrySet to succeed")
 	}
@@ -156,24 +147,20 @@ func TestAppState_ResetScreenChangeProcessing_ClearsBothFlags(t *testing.T) {
 		t.Fatal("Expected TrySet to fail while processing")
 	}
 
-	// Reset should clear both flags unconditionally.
+	// Reset clears both flags unconditionally.
 	_state.ResetScreenChangeProcessing()
 
-	// After reset, TrySet should succeed again.
 	if !_state.TrySetScreenChangeProcessing() {
 		t.Fatal("Expected TrySet to succeed after Reset")
 	}
 
-	// And Finish should report no pending retry (the old pendingRetry was cleared by Reset).
+	// Reset cleared the old pendingRetry.
 	if _state.FinishScreenChangeProcessing() {
 		t.Error("Expected no retry after Reset cleared pending flag")
 	}
 }
 
-// TestAppState_ScreenChangeProcessing_MutualExclusion verifies that only one
-// goroutine can be inside the critical section at a time by using an atomic
-// counter to detect concurrent entry.
-func TestAppState_ScreenChangeProcessing_MutualExclusion(t *testing.T) {
+func TestAppState_ScreenChangeExclusion(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping stress test in short mode")
 	}
@@ -197,8 +184,7 @@ func TestAppState_ScreenChangeProcessing_MutualExclusion(t *testing.T) {
 				if !_state.TrySetScreenChangeProcessing() {
 					continue
 				}
-				// We are now the exclusive owner. If another goroutine is
-				// also inside, the counter will exceed 1.
+				// Exclusive owner now. A second goroutine inside pushes this past 1.
 				if inside.Add(1) > 1 {
 					violations.Add(1)
 				}
@@ -224,8 +210,7 @@ func TestAppState_ScreenChangeProcessing_MutualExclusion(t *testing.T) {
 		t.Errorf("Mutual exclusion violated %d time(s)", v)
 	}
 
-	// Every owner drained its retries, so the flag must be free for the next
-	// screen change.
+	// Every owner drained its retries, so the flag is free.
 	if !_state.TrySetScreenChangeProcessing() {
 		t.Error("processing flag still held after all goroutines finished")
 	}
@@ -251,13 +236,11 @@ func TestAppState_HotkeyRefreshPending(t *testing.T) {
 	}
 }
 
-// TestAppState_Concurrency tests thread-safe access to state.
 func TestAppState_Concurrency(t *testing.T) {
 	_state := state.NewAppState()
 
 	var waitGroup sync.WaitGroup
 
-	// Concurrent reads and writes
 	for range 100 {
 		waitGroup.Add(2)
 
@@ -278,8 +261,8 @@ func TestAppState_Concurrency(t *testing.T) {
 
 	waitGroup.Wait()
 
-	// The race detector is the primary check. Also assert the state stayed
-	// coherent and writable, so the test can actually fail without -race.
+	// The race detector is the main check. Also assert the state stayed coherent
+	// so the test can fail without -race.
 	settled := _state.CurrentMode()
 	if _state.CurrentMode() != settled {
 		t.Fatal("CurrentMode() disagreed with itself with no writer running")
@@ -292,42 +275,36 @@ func TestAppState_Concurrency(t *testing.T) {
 	}
 }
 
-// TestAppState_StateInvariants validates state invariants.
 func TestAppState_StateInvariants(t *testing.T) {
 	_state := state.NewAppState()
 
-	// Invariant 1: New state should be enabled
 	if !_state.IsEnabled() {
 		t.Error("Invariant violated: new state should be enabled")
 	}
 
-	// Invariant 2: New state should be in ModeIdle
 	if _state.CurrentMode() != domain.ModeIdle {
 		t.Error("Invariant violated: new state should be in ModeIdle")
 	}
 
-	// Invariant 3: Disable() should set enabled to false
 	_state.Disable()
 
 	if _state.IsEnabled() {
 		t.Error("Invariant violated: Disable() should set enabled to false")
 	}
 
-	// Invariant 4: Enable() should set enabled to true
 	_state.Enable()
 
 	if !_state.IsEnabled() {
 		t.Error("Invariant violated: Enable() should set enabled to true")
 	}
 
-	// Invariant 5: SetMode() should update CurrentMode()
 	_state.SetMode(domain.ModeHints)
 
 	if _state.CurrentMode() != domain.ModeHints {
 		t.Error("Invariant violated: SetMode() should update CurrentMode()")
 	}
 
-	// Invariant 6: Mode should persist across enable/disable
+	// Mode persists across disable and enable.
 	_state.Disable()
 
 	if _state.CurrentMode() != domain.ModeHints {
@@ -341,7 +318,7 @@ func TestAppState_StateInvariants(t *testing.T) {
 	}
 }
 
-func TestAppState_OnEnabledStateChanged_Concurrent(t *testing.T) {
+func TestAppState_OnEnabledConcurrent(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping concurrent test in short mode")
 	}
@@ -352,7 +329,6 @@ func TestAppState_OnEnabledStateChanged_Concurrent(t *testing.T) {
 
 	ids := make(chan uint64, 100)
 
-	// Concurrent registrations
 	for range 100 {
 		waitGroup.Go(func() {
 			id := _state.OnEnabledStateChanged(func(enabled bool) {})
@@ -373,7 +349,6 @@ func TestAppState_OnEnabledStateChanged_Concurrent(t *testing.T) {
 		idMap[id] = true
 	}
 
-	// Concurrent unregistrations
 	waitGroup = sync.WaitGroup{}
 
 	for subscriptionID := range idMap {
@@ -388,24 +363,24 @@ func TestAppState_OnEnabledStateChanged_Concurrent(t *testing.T) {
 
 	waitGroup.Wait()
 
-	// State changes should not panic after all unsubscriptions
+	// State changes must not panic once everything unsubscribed.
 	_state.SetEnabled(false)
 	_state.SetEnabled(true)
 }
 
-func TestAppState_SetEnabledAnnounced_ReaderNeverSeesTheAnnouncementBeforeTheState(t *testing.T) {
+func TestAppState_AnnounceOrder(t *testing.T) {
 	_state := state.NewAppState()
 	_state.SetEnabled(false)
 
 	seen := make(chan bool, 1)
 
 	_state.SetEnabledAnnounced(true, func() {
-		// A reader that learns of the announcement now, as a watch snapshot
-		// does from the event bus, reads the state next.
+		// A reader that hears the announcement, as a watch snapshot does from the
+		// event bus, reads the state next.
 		go func() { seen <- _state.IsEnabled() }()
 
-		// Give it the time to read, which it would before the change if
-		// the announcement went out unlocked.
+		// Give it time to read. If the announcement went out unlocked, the read
+		// would happen before the change.
 		time.Sleep(20 * time.Millisecond)
 	})
 

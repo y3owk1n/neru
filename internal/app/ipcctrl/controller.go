@@ -41,47 +41,37 @@ type Controller struct {
 	// Mode management
 	Modes *modes.Handler
 
-	// Reload callback for full app-level config reload
+	// ReloadConfig does a full app level config reload.
 	ReloadConfig func(ctx context.Context, configPath string) error
 
-	// SetConfigField callback for runtime config field changes with full
-	// app-level reconfiguration (component updates, hotkey re-registration, etc.).
-	// If nil, the config is only updated in-memory.
+	// SetConfigField changes a config field at runtime and reconfigures the app.
+	// If nil, only the in-memory config changes.
 	SetConfigField func(ctx context.Context, key, value string) error
 
-	// ExecuteSequence runs an action sequence. If nil, the "run" command
-	// reports that sequencing is unavailable.
+	// ExecuteSequence runs an action sequence. If nil, "run" reports it
+	// unavailable.
 	ExecuteSequence sequenceRunner
 
 	// SetEnabled pauses or resumes the application. See Deps.SetEnabled.
 	SetEnabled func(enabled bool)
 
-	// ExecuteMacro runs a named macro. If nil, the "macro" command reports
-	// that macros are unavailable.
+	// ExecuteMacro runs a named macro. If nil, "macro" reports it unavailable.
 	ExecuteMacro macroRunner
 
 	// Events is what `neru watch` streams. Nil refuses the stream.
 	Events *event.Bus
 
-	// Info handler for config updates
 	infoHandler *InfoHandler
 
 	Handlers map[string]func(context.Context, ipc.Command) ipc.Response
 
-	// Streams are the commands whose reply is a stream, registered on the
-	// server apart from Handlers.
+	// Streams are the commands that reply with a stream.
 	Streams map[string]ipc.StreamHandler
 }
 
-// Deps collects everything New needs.
-//
-// It is a struct rather than a positional parameter list because the list had
-// grown to fourteen arguments, most of them nil at any given call site. That
-// made every new port a mechanical edit across seven test files and made the
-// nils impossible to read. Zero values are valid. A nil service means
-// the corresponding commands report that it is unavailable, and EventTap and
-// IPCServer are legitimately nil until initialization phase 8 fills them in via
-// SetInfrastructure.
+// Deps collects everything New needs. Zero values are valid. A nil service
+// makes its commands report unavailable. EventTap and IPCServer stay nil until
+// startup phase 8 calls SetInfrastructure.
 type Deps struct {
 	// Services
 	HintService   *services.HintService
@@ -99,8 +89,8 @@ type Deps struct {
 
 	// Infrastructure ports
 	System ports.SystemPort
-	// Overlay answers the live overlay capability for status and health. Nil
-	// leaves the system port's preset in place.
+	// Overlay reports the live overlay capability for status and health. Nil
+	// keeps the system port's preset.
 	Overlay   ports.OverlayPort
 	EventTap  ports.EventTapPort
 	IPCServer ports.IPCPort
@@ -118,9 +108,9 @@ type Deps struct {
 	// ExecuteMacro runs a named macro on behalf of the "macro" command.
 	ExecuteMacro macroRunner
 
-	// SetEnabled pauses or resumes the application for "stop" and "start".
-	// It flips the flag, exits the active mode and unregisters or restores the
-	// global hotkeys. When nil, the hotkeys wait for the binder's next refresh.
+	// SetEnabled pauses or resumes the app for "stop" and "start". It flips the
+	// flag, exits the mode and unregisters or restores global hotkeys. When nil,
+	// hotkeys wait for the binder's next refresh.
 	SetEnabled func(enabled bool)
 
 	// Events is the bus `neru watch` streams.
@@ -185,13 +175,12 @@ func (c *Controller) HandleCommand(ctx context.Context, command ipc.Command) ipc
 		}
 	}
 
-	// `neru stop` promises that every mode and action is off until `neru
-	// start`. The CLI and every step a hotkey, macro or --on-exit runs all
-	// arrive here, so this one check enforces that.
+	// `neru stop` turns off every mode and action until `neru start`. CLI,
+	// hotkey, macro and --on-exit steps all pass through here.
 	if !c.AppState.IsEnabled() && !answeredWhilePaused[command.Action] {
 		return ipc.Response{
 			Success: false,
-			Message: "neru is stopped; run `neru start` first",
+			Message: "neru is stopped. Run `neru start` first",
 			Code:    ipc.CodeNotRunning,
 		}
 	}
@@ -199,9 +188,8 @@ func (c *Controller) HandleCommand(ctx context.Context, command ipc.Command) ipc
 	return handler(ctx, command)
 }
 
-// answeredWhilePaused lists what `neru stop` does not switch off: lifecycle,
-// status, the queries, describe and configuration, and the preference
-// toggles. Anything else is refused while paused.
+// answeredWhilePaused lists commands that still work while stopped:
+// lifecycle, status, queries, describe, config and preference toggles.
 var answeredWhilePaused = map[string]bool{
 	domain.CommandPing:                        true,
 	domain.CommandStart:                       true,
@@ -229,10 +217,9 @@ func (c *Controller) UpdateConfig(cfg *config.Config) {
 	}
 }
 
-// SetConfigFieldCallback sets the callback for runtime config field changes
-// and propagates it to the info handler. Must be called after construction
-// (e.g. from initializeIPCController) since the constructor's registerHandlers
-// runs before the callback can be set.
+// SetConfigFieldCallback sets the runtime config field callback on the
+// controller and its info handler. Call it after New, since the callback needs
+// the fully built app.
 func (c *Controller) SetConfigFieldCallback(
 	cb func(ctx context.Context, key, value string) error,
 ) {
@@ -242,9 +229,8 @@ func (c *Controller) SetConfigFieldCallback(
 	}
 }
 
-// SetInfrastructure updates the infrastructure references on the controller
-// and its info handler. This is called after event tap and IPC server are
-// initialized (Phase 8), since the IPC controller is created earlier (Phase 7).
+// SetInfrastructure sets the event tap and IPC server on the controller and
+// its info handler. Called in startup phase 8, after New in phase 7.
 func (c *Controller) SetInfrastructure(eventTap ports.EventTapPort, ipcServer ports.IPCPort) {
 	c.EventTap = eventTap
 
@@ -275,9 +261,7 @@ func (c *Controller) setEnabled(enabled bool) {
 func (c *Controller) registerHandlers(cfg *config.Config) {
 	lifecycleHandler := NewLifecycleHandler(c.AppState, c.Modes, c.setEnabled, c.Logger)
 	modesHandler := NewModesHandler(c.Modes, c.Logger)
-	// The slots are IPC-session state with no dependencies, so the controller
-	// owns them. The actions handler writes them and the info handler reports
-	// them, and nothing outside this controller needs to reach them.
+	// The actions handler writes the slots and the info handler reports them.
 	cursorSlots := state.NewCursorSlots()
 	cursorSlots.PublishTo(c.Events)
 
@@ -291,8 +275,7 @@ func (c *Controller) registerHandlers(cfg *config.Config) {
 		cursorSlots,
 		c.Logger,
 	)
-	// SetConfigField stays zero here. SetConfigFieldCallback fills it in after
-	// construction, since the callback needs the fully built app.
+	// SetConfigFieldCallback fills SetConfigField in later.
 	c.infoHandler = NewInfoHandler(InfoHandlerDeps{
 		ConfigService: c.ConfigService,
 		AppState:      c.AppState,

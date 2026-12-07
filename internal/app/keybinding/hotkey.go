@@ -13,23 +13,18 @@ import (
 )
 
 // ModeBindings reports what the active mode does with a key, and clears
-// modifiers left held by the hotkey that opened it.
-//
-// It is declared here, at the consumer, rather than taken from the component
-// that satisfies it, and names only the two methods binding hotkeys calls. That
-// is what let this package leave internal/app. The App passes its mode handler
-// without dragging the package along. The other interfaces here follow suit.
+// modifiers left held by the hotkey that opened it. Declared at the consumer
+// so this package doesn't import internal/app.
 type ModeBindings interface {
-	// ModeHotkeyOverride reports the actions the active mode binds to key, and
-	// whether it binds it at all.
+	// ModeHotkeyOverride returns the actions the active mode binds to key, and
+	// whether it binds it.
 	ModeHotkeyOverride(key string) ([]string, bool)
-	// SuppressModifiersForHotkey stops modifiers still physically held from
-	// leaking into the mode a hotkey just opened.
+	// SuppressModifiersForHotkey keeps held modifiers from leaking into the
+	// mode a hotkey just opened.
 	SuppressModifiersForHotkey(mods action.Modifiers)
 }
 
-// EnabledState is the part of the application state that decides whether
-// hotkeys should be registered at all.
+// EnabledState is the app state that decides whether hotkeys are registered.
 type EnabledState interface {
 	IsEnabled() bool
 	HotkeysRegistered() bool
@@ -37,8 +32,7 @@ type EnabledState interface {
 	SetHotkeyCounts(taken, requested int)
 }
 
-// FocusedApp reports the frontmost application, which selects the per-app
-// hotkey table.
+// FocusedApp reports the frontmost app, which picks the per-app hotkey table.
 type FocusedApp interface {
 	FocusedAppBundleID(ctx context.Context) (string, error)
 }
@@ -47,45 +41,37 @@ type FocusedApp interface {
 type Deps struct {
 	// Manager is the platform hotkey backend.
 	Manager ports.HotkeyPort
-	// Modes resolves per-mode overrides. May be nil before the mode handler
-	// exists, in which case every key falls through to its global binding.
+	// Modes resolves per-mode overrides. Nil means every key uses its global
+	// binding.
 	Modes ModeBindings
 	// State gates registration on the daemon being enabled.
 	State EnabledState
-	// FocusedApp selects the per-app table. May be nil, which means the global
-	// table is always used.
+	// FocusedApp selects the per-app table. Nil means always global.
 	FocusedApp FocusedApp
-	// Config reads the live configuration, so a reload changes the next
-	// registration rather than needing the binder rebuilt.
+	// Config reads the live config, so a reload applies on the next
+	// registration.
 	Config func() *config.Config
 	// RunSequence executes a binding's steps. It is the sequence executor's
-	// RunAndForget, since hotkeys have nobody to report an outcome to.
+	// RunAndForget, since hotkeys report no outcome.
 	RunSequence func(source string, steps []string)
-	// PublishRegisteredHotkeys reports the chords the platform backend actually
-	// took, every time the table is rebuilt. May be nil.
+	// PublishRegisteredHotkeys reports the chords the backend accepted, each
+	// time the table is rebuilt. May be nil.
 	//
-	// The event taps need it because two of them hand a registered chord back to
-	// the mechanism that owns it rather than dispatching it themselves (macOS in
-	// its tap, Windows in its hook), and a chord the backend *refused* is owned by
-	// nobody. Handing that one back drops it, where dispatching it at least lets
-	// the mode handler resolve it. Registration is the only place that knows which
-	// is which. The configured table cannot tell, because a refusal is logged and
-	// skipped (registerHotkeys).
+	// The macOS tap and Windows hook pass a registered chord through to its
+	// owner. A refused chord has no owner, so passing it through would drop it.
+	// Only registration knows which chords were refused.
 	PublishRegisteredHotkeys func(keys []string)
-	// Context bounds held-key repeat, so shutdown stops a repeating key.
+	// Context bounds held key repeat, so shutdown stops a repeating key.
 	Context func() context.Context
-	// Motion is the binder's namespace in the held-key glide controller.
-	// Nil leaves every held move_mouse_relative on the repeat path.
+	// Motion is the binder's group in the held key glide controller. Nil
+	// leaves held move_mouse_relative on the repeat path.
 	Motion *heldmotion.Group
 
 	Logger *zap.Logger
 }
 
-// Binder owns hotkey registration and the held-key repeat loop.
-//
-// The repeat state below, the cancel table and the two mutexes, is private to
-// this file. A repeating key is a goroutine per key that has to be cancellable
-// from the event-tap thread, which is what the table and its lock are for.
+// Binder registers hotkeys and runs the held key repeat loop. Each repeating
+// key is a goroutine the event tap thread must be able to cancel.
 type Binder struct {
 	hotkeyManager     ports.HotkeyPort
 	modes             ModeBindings
@@ -98,17 +84,16 @@ type Binder struct {
 	motion            *heldmotion.Group
 	logger            *zap.Logger
 
-	// hotkeyRepeatMu guards the repeat cancel table against the event-tap
-	// thread and the repeat goroutines.
+	// hotkeyRepeatMu protects hotkeyRepeatCancels.
 	hotkeyRepeatMu      sync.Mutex
 	hotkeyRepeatCancels map[string]context.CancelFunc
 
-	// hotkeyRegistrationMu serializes re-registration, which can be triggered
-	// concurrently by a focus change, a config reload and the systray.
+	// hotkeyRegistrationMu serializes registration from focus changes, config
+	// reloads and the systray.
 	hotkeyRegistrationMu  sync.Mutex
 	currentHotkeyBundleID string
-	// closed is set by Close, and every registration after it is refused.
-	// Guarded by hotkeyRegistrationMu.
+	// closed is set by Close and refuses later registrations. Guarded by
+	// hotkeyRegistrationMu.
 	closed bool
 }
 
@@ -134,22 +119,17 @@ func New(deps Deps) *Binder {
 	}
 }
 
-// Register registers the hotkeys for the given application bundle identifier.
+// Register registers the hotkeys for bundleID.
 func (b *Binder) Register(bundleID string) { b.registerHotkeys(bundleID) }
 
-// RefreshFor re-registers hotkeys for an application, or for the currently
-// focused one when bundleID is empty.
+// RefreshFor re-registers hotkeys for bundleID, or the focused app when empty.
 func (b *Binder) RefreshFor(bundleID string) { b.refreshHotkeysForAppOrCurrent(bundleID) }
 
-// StopAllRepeats cancels every in-flight held-key repeat. Shutdown and mode
-// changes both need it.
+// StopAllRepeats cancels every running held key repeat.
 func (b *Binder) StopAllRepeats() { b.stopAllHotkeyRepeats() }
 
-// Unregister drops every registered hotkey and stops the repeats they own.
-//
-// It takes the registration lock, so a focus change or a systray toggle cannot
-// re-register underneath a config reload that is midway through tearing the
-// table down.
+// Unregister drops every hotkey and stops their repeats. It takes the
+// registration lock so nothing re-registers mid teardown.
 func (b *Binder) Unregister() {
 	b.hotkeyRegistrationMu.Lock()
 	defer b.hotkeyRegistrationMu.Unlock()
@@ -157,15 +137,12 @@ func (b *Binder) Unregister() {
 	b.unregisterLocked()
 }
 
-// Close waits for a registration in progress, unregisters every hotkey, and
-// refuses every later registration. A later Unregister has nothing left to do.
+// Close waits for any registration in progress, unregisters every hotkey, and
+// refuses later registrations.
 //
-// Quit calls it while the platform event loop still runs. On macOS registering
-// and unregistering both wait on that loop's main queue. Cleanup runs on the
-// main thread after the loop has stopped, and takes the registration lock. A
-// registration or unregistration still in progress then holds the lock while
-// it waits on the main thread, the main thread waits for the lock, and quit
-// hangs.
+// Quit must call it while the event loop still runs. On macOS registration
+// waits on the main queue, so doing this in cleanup after the loop stops can
+// deadlock on the registration lock.
 func (b *Binder) Close() {
 	b.hotkeyRegistrationMu.Lock()
 	defer b.hotkeyRegistrationMu.Unlock()
@@ -174,19 +151,15 @@ func (b *Binder) Close() {
 	b.closed = true
 }
 
-// ForceRefresh unregisters and registers again for the focused application.
-//
-// A plain RefreshFor is a no-op when the bundle identifier has not changed,
-// which is wrong after a config reload, because the bindings changed even though the
-// application did not. This drops the table first so the new config always
-// takes effect.
+// ForceRefresh unregisters and registers again for the focused app. Use it
+// after a config reload, where RefreshFor would skip an unchanged bundle ID.
 func (b *Binder) ForceRefresh() {
 	b.Unregister()
 	b.RefreshFor("")
 }
 
-// Restore re-registers hotkeys if the daemon is enabled and they are currently
-// down. It is the recovery path after a config reload that failed to apply.
+// Restore re-registers hotkeys if the daemon is enabled and they are down.
+// Used after a config reload fails.
 func (b *Binder) Restore() {
 	b.hotkeyRegistrationMu.Lock()
 	defer b.hotkeyRegistrationMu.Unlock()
@@ -195,8 +168,7 @@ func (b *Binder) Restore() {
 		return
 	}
 
-	// Ask which application is focused now rather than trusting the cached
-	// identifier, because focus can change while the blocking reload alert is up.
+	// Query focus again. It can change while the reload alert is up.
 	bundleID := ""
 
 	if b.actionService != nil {
@@ -206,8 +178,7 @@ func (b *Binder) Restore() {
 		}
 	}
 
-	// An excluded app in front keeps hotkeys down. The focus change that
-	// leaves it registers them again.
+	// Excluded app in front. The focus change away from it registers them.
 	if b.settings().IsAppExcluded(bundleID) {
 		return
 	}
@@ -219,11 +190,8 @@ func (b *Binder) Restore() {
 	b.logger.Debug("Hotkeys restored after failed config reload")
 }
 
-// Reregister drops the hotkey table and builds it again for the focused
-// application, keeping the whole cycle under one lock.
-//
-// A keyboard layout change needs this. Key names like "Space" or "H" map to
-// different keycodes afterwards, so every registration is stale at once.
+// Reregister rebuilds the hotkey table for the focused app under one lock.
+// Needed after a keyboard layout change, which remaps every keycode.
 func (b *Binder) Reregister() {
 	b.hotkeyRegistrationMu.Lock()
 	defer b.hotkeyRegistrationMu.Unlock()
@@ -240,8 +208,7 @@ func (b *Binder) Reregister() {
 
 	b.unregisterLocked()
 
-	// Ask which application is focused so the [[app_configs]] overrides match
-	// the app the user is actually in.
+	// Query focus so [[app_configs]] overrides match the current app.
 	bundleID := ""
 
 	if b.actionService != nil {
@@ -256,9 +223,8 @@ func (b *Binder) Reregister() {
 	b.appState.SetHotkeysRegistered(true)
 }
 
-// RunActions dispatches a binding's steps under the given source name, without
-// waiting for them. Callers that are not hotkeys use it for the same grammar,
-// the Mission Control hooks for instance.
+// RunActions dispatches a binding's steps under source without waiting. Non
+// hotkey callers such as the Mission Control hooks use it too.
 func (b *Binder) RunActions(source string, actions []string) {
 	b.dispatchHotkeyActionsAsync(source, actions)
 }
@@ -293,8 +259,7 @@ func (b *Binder) context() context.Context {
 	return context.Background()
 }
 
-// settings returns the live configuration, or an empty one if no reader was
-// wired, so a missing dependency degrades instead of panicking.
+// settings returns the live config, or an empty one if none is wired.
 func (b *Binder) settings() *config.Config {
 	if b.configSnapshot == nil {
 		return &config.Config{}

@@ -69,7 +69,7 @@ func (m *MockAppWatcher) HandleMissionControlDeactivated() {
 	m.mcDeactivatedCalls.Add(1)
 }
 
-func TestAppWatcherDispatchDroppedAfterClear(t *testing.T) {
+func TestAppWatcherDispatchAfterClear(t *testing.T) {
 	darwin.InitializeLogger(zap.NewNop())
 
 	mock := &MockAppWatcher{}
@@ -104,7 +104,7 @@ func TestCallbacks(t *testing.T) {
 		darwin.SetAppWatcher(nil)
 	})
 
-	// Enable Mission Control detection so the handlers forward events
+	// Enable Mission Control detection so the handlers forward events.
 	darwin.SetDetectMissionControlEnabled(true)
 	t.Cleanup(func() {
 		darwin.SetDetectMissionControlEnabled(false)
@@ -163,7 +163,7 @@ func TestCallbacks(t *testing.T) {
 	t.Run("HandleMenuTrackingChanged", func(t *testing.T) {
 		darwin.HandleMenuTrackingChanged()
 
-		// The handler is dispatched in a goroutine, so wait briefly for it to complete.
+		// The handler runs in a goroutine, so give it a moment.
 		time.Sleep(50 * time.Millisecond)
 
 		if got := mock.menuTrackingCalls.Load(); got != 1 {
@@ -174,7 +174,7 @@ func TestCallbacks(t *testing.T) {
 	t.Run("HandleScreenParametersChanged", func(t *testing.T) {
 		darwin.HandleScreenParametersChanged()
 
-		// The handler is dispatched in a goroutine, so wait briefly for it to complete.
+		// The handler runs in a goroutine, so give it a moment.
 		time.Sleep(50 * time.Millisecond)
 
 		if got := mock.screenChangeCalls.Load(); got != 1 {
@@ -185,7 +185,7 @@ func TestCallbacks(t *testing.T) {
 	t.Run("HandleMissionControlActivated", func(t *testing.T) {
 		darwin.HandleMissionControlActivated()
 
-		// The handler is dispatched in a goroutine, so wait briefly for it to complete.
+		// The handler runs in a goroutine, so give it a moment.
 		time.Sleep(50 * time.Millisecond)
 
 		if got := mock.mcActivatedCalls.Load(); got != 1 {
@@ -196,7 +196,7 @@ func TestCallbacks(t *testing.T) {
 	t.Run("HandleMissionControlDeactivated", func(t *testing.T) {
 		darwin.HandleMissionControlDeactivated()
 
-		// The handler is dispatched in a goroutine, so wait briefly for it to complete.
+		// The handler runs in a goroutine, so give it a moment.
 		time.Sleep(50 * time.Millisecond)
 
 		if got := mock.mcDeactivatedCalls.Load(); got != 1 {
@@ -227,9 +227,8 @@ func TestActiveScreenBounds(t *testing.T) {
 	}
 }
 
-// TestSetApplicationAttribute pins the false a caller gets when the attribute
-// cannot be set. Each row is one the bridge refuses whether or not this process
-// holds accessibility permission, so the test never changes another app.
+// TestSetApplicationAttribute uses rows that are refused with or without AX
+// permission. It never changes another app.
 func TestSetApplicationAttribute(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -263,12 +262,8 @@ func TestSetApplicationAttribute(t *testing.T) {
 	}
 }
 
-// TestIsSecureInputEnabled exercises the CGO binding.
-//
-// The real value depends on whether a password field happens to be focused, so
-// this cannot assert a specific result. It does assert the probe is a stable
-// pure read. Two calls with nothing between them must agree, which catches an
-// uninitialized bridge returning garbage.
+// TestIsSecureInputEnabled can't assert a value because it depends on whether a
+// password field is focused. Two back to back calls must agree.
 func TestIsSecureInputEnabled(t *testing.T) {
 	darwin.InitializeLogger(zap.NewNop())
 

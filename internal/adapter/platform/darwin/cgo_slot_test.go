@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-func TestCgoSlotInterfaceNilDoesNotPanic(t *testing.T) {
+func TestCgoSlotInterfaceNil(t *testing.T) {
 	type handler interface {
 		Handle()
 	}
@@ -24,7 +24,7 @@ func TestCgoSlotInterfaceNilDoesNotPanic(t *testing.T) {
 	}
 }
 
-func TestCgoSlotFuncZeroDoesNotPanic(t *testing.T) {
+func TestCgoSlotFuncZero(t *testing.T) {
 	var slot cgoSlot[func()]
 
 	slot.Set(func() {})
@@ -40,16 +40,9 @@ func TestCgoSlotFuncZeroDoesNotPanic(t *testing.T) {
 	}
 }
 
-// TestCgoSlotDispatchesAValidSnapshot pins the half of the generation guard
-// that says yes. A snapshot nothing invalidated must actually reach its
-// callback, on both dispatch paths.
-//
-// Every other dispatch assertion in this file is negative, "want 0 calls",
-// so without this one a stillValid that rejected everything would pass the
-// whole package. The async wait is bounded rather than slept on, because
-// the timeout is a failure bound, not a race window, so a loaded runner is
-// slow here, not red.
-func TestCgoSlotDispatchesAValidSnapshot(t *testing.T) {
+// TestCgoSlotValidSnapshot is the only dispatch test that expects a
+// call.
+func TestCgoSlotValidSnapshot(t *testing.T) {
 	var (
 		slot      cgoSlot[int]
 		syncCalls atomic.Int32
@@ -85,20 +78,7 @@ func TestCgoSlotDispatchesAValidSnapshot(t *testing.T) {
 	}
 }
 
-// TestCgoSlotStaleSnapshotDoesNotDispatchAcrossGoroutines pins the guarantee
-// the generation counter exists for. A reader holding a snapshot taken before
-// a concurrent clear must not dispatch it.
-//
-// The interleaving is driven rather than hoped for. The reader takes its
-// snapshot and hands the generation to the writer, the writer clears the slot
-// and says so, and only then does the reader dispatch. That is the exact order
-// that makes the snapshot stale, on every schedule and every machine.
-//
-// The reader stands in for the goroutine withValidAsync spawns, and runs the
-// same guard that goroutine runs rather than a copy of it, because that
-// window cannot be forced through withValidAsync from outside, so driving
-// the shared body directly is what keeps the guard covered.
-func TestCgoSlotStaleSnapshotDoesNotDispatchAcrossGoroutines(t *testing.T) {
+func TestCgoSlotStaleSnapshot(t *testing.T) {
 	var (
 		slot       cgoSlot[int]
 		dispatched atomic.Int32
@@ -112,8 +92,8 @@ func TestCgoSlotStaleSnapshotDoesNotDispatchAcrossGoroutines(t *testing.T) {
 
 	waitGroup.Add(2)
 
-	// The reader: withValidAsync's dispatch goroutine, with the window between
-	// taking the snapshot and running the dispatch opened deliberately.
+	// Reader, as withValidAsync's goroutine, with the gap between snapshot and
+	// dispatch held open.
 	go func() {
 		defer waitGroup.Done()
 
@@ -133,14 +113,14 @@ func TestCgoSlotStaleSnapshotDoesNotDispatchAcrossGoroutines(t *testing.T) {
 
 		<-cleared
 
-		// The guarded dispatch itself, the same call the async goroutine
-		// makes. By now the clear has happened, so the callback must not run.
+		// Same guarded call the async goroutine makes. The clear already happened, so
+		// the callback must not run.
 		slot.dispatchIfValid(value, generation, func(int) {
 			dispatched.Add(1)
 		})
 	}()
 
-	// The writer: clears only once the reader is holding its snapshot.
+	// Writer clears only once the reader holds its snapshot.
 	go func() {
 		defer waitGroup.Done()
 
@@ -156,15 +136,9 @@ func TestCgoSlotStaleSnapshotDoesNotDispatchAcrossGoroutines(t *testing.T) {
 	}
 }
 
-// TestCgoSlotConcurrentSetAndDispatch soaks the snapshot/validity pair against
-// a writer toggling the slot, under the race detector.
-//
-// It asserts only what holds under every schedule. An active snapshot always
-// carries a value. Whether any given reader is caught mid-round by the writer
-// is the scheduler's decision, so the counts are reported rather than asserted.
-// Asserting on them is what made this test fail green changes on a loaded
-// runner. Both directions of the guard have deterministic tests above.
-func TestCgoSlotConcurrentSetAndDispatch(t *testing.T) {
+// TestCgoSlotConcurrent is for the race detector. Hit counts depend
+// on scheduling, so they're only logged.
+func TestCgoSlotConcurrent(t *testing.T) {
 	var (
 		slot      cgoSlot[int]
 		calls     atomic.Int32
@@ -193,8 +167,7 @@ func TestCgoSlotConcurrentSetAndDispatch(t *testing.T) {
 					return
 				}
 
-				// Encourage interleaving so concurrent Set(0)/Set(1) updates can
-				// invalidate this snapshot before stillValid checks it.
+				// Yield so a concurrent Set can invalidate the snapshot before stillValid runs.
 				runtime.Gosched()
 
 				if !slot.stillValid(generation) {
@@ -211,8 +184,7 @@ func TestCgoSlotConcurrentSetAndDispatch(t *testing.T) {
 	go func() {
 		defer waitGroup.Done()
 
-		// Yield so readers can observe the initial slot.Set(1) before
-		// we start toggling between 1 and 0.
+		// Yield so readers see the initial Set(1) before toggling starts.
 		for range 50 {
 			runtime.Gosched()
 		}

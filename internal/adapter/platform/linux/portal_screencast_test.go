@@ -13,11 +13,9 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Two monitors side by side, the second one to the right of the first, already
-// placed: logical position and logical size in the same global top-left space
-// Neru uses everywhere. This is what a Plasma that speaks screencasting v6
-// reports directly, and what placeScreenCastStreams produces for every
-// released Plasma, which names only a size.
+// twoMonitorStreams is two monitors side by side in Neru's global top-left
+// logical space. Plasma with screencasting v6 reports this directly.
+// placeScreenCastStreams builds it for released Plasma, which gives only a size.
 func twoMonitorStreams() []screenCastStream {
 	return []screenCastStream{
 		{nodeID: 41, bounds: image.Rect(0, 0, 1920, 1080), positioned: true},
@@ -25,11 +23,7 @@ func twoMonitorStreams() []screenCastStream {
 	}
 }
 
-// TestSelectScreenCastStream_PicksTheMonitorHoldingTheRegion is the region
-// contract's first half. A caller asking for a window on the second monitor
-// gets that monitor's node, with the region translated into its local
-// coordinates so the crop lands on the right pixels.
-func TestSelectScreenCastStream_PicksTheMonitorHoldingTheRegion(t *testing.T) {
+func TestSelectScreenCastStream_HoldsRegion(t *testing.T) {
 	stream, local, err := selectScreenCastStream(
 		twoMonitorStreams(),
 		image.Rect(2020, 100, 2420, 400),
@@ -48,11 +42,8 @@ func TestSelectScreenCastStream_PicksTheMonitorHoldingTheRegion(t *testing.T) {
 	}
 }
 
-// TestSelectScreenCastStream_RefusesARegionNoMonitorContains is the other half,
-// and the contract #1459 set. A rectangle that leaves the screen, or that spans
-// two monitors, fails rather than coming back clipped. A clipped frame carries
-// nothing that says where its own top-left is.
-func TestSelectScreenCastStream_RefusesARegionNoMonitorContains(t *testing.T) {
+// TestSelectScreenCastStream_NoMonitor is for #1459.
+func TestSelectScreenCastStream_NoMonitor(t *testing.T) {
 	tests := []struct {
 		name   string
 		region image.Rectangle
@@ -78,11 +69,7 @@ func TestSelectScreenCastStream_RefusesARegionNoMonitorContains(t *testing.T) {
 	}
 }
 
-// TestSelectScreenCastStream_RefusesAStreamWithNoGeometry pins what happens
-// when the portal hands over a node but names no size for it. Without a size
-// there is no way to say which pixels of the frame the caller's rectangle is,
-// so the capture refuses instead of guessing.
-func TestSelectScreenCastStream_RefusesAStreamWithNoGeometry(t *testing.T) {
+func TestSelectScreenCastStream_NoGeometry(t *testing.T) {
 	streams := []screenCastStream{{nodeID: 7}}
 
 	_, _, err := selectScreenCastStream(streams, image.Rect(0, 0, 100, 100))
@@ -95,26 +82,14 @@ func TestSelectScreenCastStream_RefusesAStreamWithNoGeometry(t *testing.T) {
 	}
 }
 
-// TestSelectScreenCastStream_RefusesASessionStreamingNothing covers the session
-// the user approved with no monitor selected. There is nothing to read, and
-// saying so beats a nil dereference or an empty frame.
-func TestSelectScreenCastStream_RefusesASessionStreamingNothing(t *testing.T) {
+func TestSelectScreenCastStream_NoStreams(t *testing.T) {
 	_, _, err := selectScreenCastStream(nil, image.Rect(0, 0, 100, 100))
 	if err == nil {
 		t.Fatal("selectScreenCastStream() error = nil, want a refusal")
 	}
 }
 
-// TestScreenCastSelectSourcesOptions_AsksForPersistentCursorlessMonitors pins
-// the four values the whole backend rests on. It asks for monitors rather than
-// windows, because only a monitor stream carries a position and a region has to
-// be placeable. It asks for every monitor the user is willing to share, because
-// a region can land on any of them. It asks for no cursor, because the frame
-// exists to be read for text and a pointer drawn into it is a shape the
-// detector would try to interpret. And it asks for a persistence mode that
-// outlives the process, since persist_mode 1 would keep the grant only while
-// this daemon runs, which is the restart the restore token exists to survive.
-func TestScreenCastSelectSourcesOptions_AsksForPersistentCursorlessMonitors(t *testing.T) {
+func TestScreenCastSelectSourcesOptions(t *testing.T) {
 	options := screenCastSelectSourcesOptions(storedToken)
 
 	types, isUint := options["types"].Value().(uint32)
@@ -145,10 +120,6 @@ func TestScreenCastSelectSourcesOptions_AsksForPersistentCursorlessMonitors(t *t
 	}
 }
 
-// TestScreenCastSelectSourcesOptions_OmitsTheRestoreTokenWhenThereIsNothingToRestore
-// keeps an empty string out of the options map, for the same reason the input
-// grant does. A portal that validates the key it was given would refuse the
-// call outright, turning the ordinary first run into a hard failure.
 func TestScreenCastSelectSourcesOptions_OmitsTheRestoreTokenWhenThereIsNothingToRestore(
 	t *testing.T,
 ) {
@@ -159,9 +130,9 @@ func TestScreenCastSelectSourcesOptions_OmitsTheRestoreTokenWhenThereIsNothingTo
 	}
 }
 
-// portalStreamReply builds the streams entry of a Start reply the way godbus
-// decodes one, in which a(ua{sv}) arrives as a slice of two-element slices, and
-// each (ii) member as a slice of int32.
+// portalStreamReply builds a Start reply's streams entry as godbus decodes it.
+// a(ua{sv}) arrives as a slice of two element slices, and each (ii) as a slice
+// of int32.
 func portalStreamReply(entries ...[]any) map[string]dbus.Variant {
 	return map[string]dbus.Variant{"streams": dbus.MakeVariant(entries)}
 }
@@ -176,8 +147,8 @@ func portalStreamEntry(nodeID uint32, x, y, width, height int32) []any {
 	}
 }
 
-// portalSizedStreamEntry is the monitor stream every released Plasma (5.27
-// through 6.5) reports: a size and a source type, no position.
+// portalSizedStreamEntry is the stream released Plasma (5.27 to 6.5) reports,
+// a size and source type with no position.
 func portalSizedStreamEntry(nodeID uint32, width, height int32, mappingID string) []any {
 	properties := map[string]dbus.Variant{
 		"size":        dbus.MakeVariant([]any{width, height}),
@@ -190,19 +161,14 @@ func portalSizedStreamEntry(nodeID uint32, width, height int32, mappingID string
 	return []any{nodeID, properties}
 }
 
-// The connector names KWin reports for two outputs, as mapping ids and as
-// wl_output names.
+// Connector names KWin reports for two outputs, as mapping ids and wl_output
+// names.
 const (
 	leftOutputName  = "DP-1"
 	rightOutputName = "DP-2"
 )
 
-// TestDecodeScreenCastStreams_KeepsASizedStreamWithoutAPosition is the shape
-// every released Plasma sends, and the one the first release of this backend
-// refused as "named no geometry". The size is kept at the origin, the stream
-// is marked unpositioned so it can be placed later, and a mapping id is read
-// when a newer Plasma attaches one.
-func TestDecodeScreenCastStreams_KeepsASizedStreamWithoutAPosition(t *testing.T) {
+func TestDecodeScreenCastStreams_NoPosition(t *testing.T) {
 	streams := decodeScreenCastStreams(portalStreamReply(
 		portalSizedStreamEntry(7, 1280, 800, ""),
 		portalSizedStreamEntry(8, 1920, 1080, leftOutputName),
@@ -223,12 +189,7 @@ func TestDecodeScreenCastStreams_KeepsASizedStreamWithoutAPosition(t *testing.T)
 	}
 }
 
-// TestPlaceScreenCastStreams_PlacesUnpositionedStreams is the whole reason
-// hints work on a released Plasma. It pins the placement rule case by case: a
-// mapping id wins over size, a size finds the one output of that size, two
-// identical outputs pair off in order, and a stream nothing can place stays
-// at the origin. A stream the portal positioned itself is never touched.
-func TestPlaceScreenCastStreams_PlacesUnpositionedStreams(t *testing.T) {
+func TestPlaceScreenCastStreams_Unpositioned(t *testing.T) {
 	sized := func(nodeID uint32, w, h int) screenCastStream {
 		return screenCastStream{nodeID: nodeID, bounds: image.Rect(0, 0, w, h)}
 	}
@@ -326,11 +287,7 @@ func TestPlaceScreenCastStreams_PlacesUnpositionedStreams(t *testing.T) {
 	}
 }
 
-// TestDecodeScreenCastStreams_ReadsEachMonitorsPlaceOnScreen is what makes a
-// captured frame placeable. The portal's position and size are the only source
-// for where a streamed monitor sits, and without them a crop could not be
-// mapped back to the caller's global coordinates.
-func TestDecodeScreenCastStreams_ReadsEachMonitorsPlaceOnScreen(t *testing.T) {
+func TestDecodeScreenCastStreams_Positions(t *testing.T) {
 	streams := decodeScreenCastStreams(portalStreamReply(
 		portalStreamEntry(41, 0, 0, 1920, 1080),
 		portalStreamEntry(42, 1920, 0, 1920, 1080),
@@ -348,13 +305,7 @@ func TestDecodeScreenCastStreams_ReadsEachMonitorsPlaceOnScreen(t *testing.T) {
 	}
 }
 
-// TestDecodeScreenCastStreams_KeepsAStreamWhoseGeometryIsMissing pins the
-// choice between two ways of being wrong. A stream the portal named no size
-// for is useless for placing a region, but dropping it would leave the caller
-// with an empty list and the sentence "this session streams no monitor", which
-// is a different problem with a different remedy. It is kept with zero bounds
-// so the refusal names the geometry that is missing.
-func TestDecodeScreenCastStreams_KeepsAStreamWhoseGeometryIsMissing(t *testing.T) {
+func TestDecodeScreenCastStreams_NoGeometry(t *testing.T) {
 	streams := decodeScreenCastStreams(portalStreamReply(
 		[]any{uint32(7), map[string]dbus.Variant{}},
 	))
@@ -372,11 +323,7 @@ func TestDecodeScreenCastStreams_KeepsAStreamWhoseGeometryIsMissing(t *testing.T
 	}
 }
 
-// TestDecodeScreenCastStreams_SurvivesAReplyItCannotRead keeps a malformed
-// answer from panicking the capture path. Every field here comes off the bus
-// as an interface value, so a portal backend that types one differently must
-// produce an empty list rather than a type assertion that fails hard.
-func TestDecodeScreenCastStreams_SurvivesAReplyItCannotRead(t *testing.T) {
+func TestDecodeScreenCastStreams_BadReply(t *testing.T) {
 	tests := []struct {
 		name    string
 		results map[string]dbus.Variant
@@ -402,8 +349,7 @@ func TestDecodeScreenCastStreams_SurvivesAReplyItCannotRead(t *testing.T) {
 	}
 }
 
-// screenCastAnswer builds a portal answer carrying a fresh restore token, for
-// the restore-policy tests below.
+// screenCastAnswer builds a portal answer with a fresh restore token.
 func screenCastAnswer(token string) screenCastGrant {
 	return screenCastGrant{
 		streams:      twoMonitorStreams(),
@@ -411,11 +357,7 @@ func screenCastAnswer(token string) screenCastGrant {
 	}
 }
 
-// TestRestorePortalGrant_NeverPromptsWhenNothingIsStored is the promise the
-// capture path makes. It establishes a session out of a stored grant or it
-// refuses, and it never reaches a handshake whose only possible outcome is a
-// dialog. The opener counts its calls, and the test fails if there is any.
-func TestRestorePortalGrant_NeverPromptsWhenNothingIsStored(t *testing.T) {
+func TestRestorePortalGrant_NothingStored(t *testing.T) {
 	store := &fakeTokenStore{}
 
 	attempts := 0
@@ -440,11 +382,7 @@ func TestRestorePortalGrant_NeverPromptsWhenNothingIsStored(t *testing.T) {
 	}
 }
 
-// TestRestorePortalGrant_RestoresTheStoredGrantAndKeepsTheNextToken is the
-// happy path, and it shares every line of its policy with the input grant. The
-// stored token is presented, and the one the portal hands back replaces it,
-// because a restore token is invalidated by the use that consumes it.
-func TestRestorePortalGrant_RestoresTheStoredGrantAndKeepsTheNextToken(t *testing.T) {
+func TestRestorePortalGrant_KeepsNextToken(t *testing.T) {
 	store := &fakeTokenStore{token: storedToken}
 
 	var presented []string
@@ -473,9 +411,7 @@ func TestRestorePortalGrant_RestoresTheStoredGrantAndKeepsTheNextToken(t *testin
 	}
 }
 
-// TestRestorePortalGrant_DropsATokenThePortalRefused keeps a dead credential
-// from being replayed on every later capture.
-func TestRestorePortalGrant_DropsATokenThePortalRefused(t *testing.T) {
+func TestRestorePortalGrant_RefusedToken(t *testing.T) {
 	store := &fakeTokenStore{token: revokedToken}
 
 	attempts := 0
@@ -499,11 +435,7 @@ func TestRestorePortalGrant_DropsATokenThePortalRefused(t *testing.T) {
 	}
 }
 
-// TestRestorePortalGrant_KeepsATokenTheFailureWasNotAbout is the other side of
-// that. A bus that could not be reached says nothing about the grant, and
-// throwing the token away would cost the user a fresh consent dialog for a
-// failure the token had no part in.
-func TestRestorePortalGrant_KeepsATokenTheFailureWasNotAbout(t *testing.T) {
+func TestRestorePortalGrant_OtherFailure(t *testing.T) {
 	store := &fakeTokenStore{token: storedToken}
 
 	open := func(context.Context, string) (screenCastGrant, error) {

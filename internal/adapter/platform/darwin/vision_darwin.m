@@ -61,8 +61,8 @@ static void releaseScreenshotState(NeruScreenshotState *state) {
 	free(state);
 }
 
-// storeScreenshot keeps image for the waiting caller, unless the wait already
-// gave up, in which case releaseScreenshotState frees it with the state.
+// storeScreenshot keeps image for the waiting caller. If the wait already gave
+// up, releaseScreenshotState frees it with the state.
 static void storeScreenshot(NeruScreenshotState *state, CGImageRef image) {
 	if (image == NULL) {
 		return;
@@ -78,9 +78,9 @@ static void storeScreenshot(NeruScreenshotState *state, CGImageRef image) {
 // defaultCaptureTimeoutMS bounds a capture whose caller set no deadline.
 static const int64_t defaultCaptureTimeoutMS = 5000;
 
-// awaitScreenshot runs start, which must store any image through
-// storeScreenshot and leave group exactly once, and waits up to timeoutMS for
-// it. The caller owns the returned image.
+// awaitScreenshot runs start and waits up to timeoutMS. start must store any
+// image via storeScreenshot and leave group exactly once. Caller owns the
+// returned image.
 static CGImageRef awaitScreenshot(
     int64_t timeoutMS, void (^start)(NeruScreenshotState *state, dispatch_group_t group)) {
 	NeruScreenshotState *state = calloc(1, sizeof(NeruScreenshotState));
@@ -117,33 +117,25 @@ static CGImageRef awaitScreenshot(
 	return image;
 }
 
-// The shareable-content list costs ScreenCaptureKit tens of milliseconds to
-// assemble, and every capture used to ask for it afresh. Only its displays and
-// Neru's own application are read, so they alone are kept. The window list and
-// its titles are let go with the content they came in. The kept entries last
-// until the display configuration changes, or until a capture made from them
-// fails. The reconfiguration callback is delivered through the main run loop,
-// which the daemon runs. A process without one relies on the failed-capture
-// reset alone.
-// Typed id so the variable needs no availability annotation. Only macOS 14+
-// code reads it.
+// Fetching shareable content costs tens of ms, so the displays and Neru's own
+// app are cached until the display config changes or a capture from them
+// fails. The reconfiguration callback needs the main run loop. Without one only
+// the failed-capture reset applies. Cached values are typed id to skip
+// availability annotations.
 //
-// contentLock is a leaf (internal/app/modes/AGENTS.md), held only across a
-// pointer read or swap, never with another lock, and nothing under it reaches
-// Go.
+// contentLock is a leaf (internal/app/modes/AGENTS.md). Hold it only for a
+// pointer read or swap, never with another lock, and never call into Go.
 static os_unfair_lock contentLock = OS_UNFAIR_LOCK_INIT;
 static id cachedDisplays = nil;
-// cachedOwnApplication is Neru's entry in the same list, or nil when the list
-// did not include it.
+// cachedOwnApplication is Neru's entry in the cached list, or nil.
 static id cachedOwnApplication = nil;
-// displaysGeneration counts resets, so a lookup that started before one
-// cannot put the list it fetched back afterwards.
+// displaysGeneration counts resets so a lookup started before one can't cache
+// a stale list.
 static uint64_t displaysGeneration = 0;
 
 // forgetShareableContent drops the cached list and starts a new generation.
-// The old list is let go after the lock, in a pool of its own, because the
-// display-change callback and ScreenCaptureKit's completion queues both land
-// here, and nothing should deallocate while the lock is held.
+// The old list is released after unlock in a separate pool so nothing
+// deallocates under the lock.
 static void forgetShareableContent(void) {
 	@autoreleasepool {
 		os_unfair_lock_lock(&contentLock);
@@ -167,7 +159,7 @@ static void displaysReconfigured(CGDirectDisplayID display, CGDisplayChangeSumma
 	}
 }
 
-// ownApplication finds Neru's own entry in content's applications, or nil.
+// ownApplication returns Neru's entry in content's applications, or nil.
 static SCRunningApplication *ownApplication(SCShareableContent *content) API_AVAILABLE(macos(12.3)) {
 	pid_t pid = getpid();
 	for (SCRunningApplication *application in content.applications) {
@@ -178,9 +170,8 @@ static SCRunningApplication *ownApplication(SCShareableContent *content) API_AVA
 	return nil;
 }
 
-// rememberedDisplays returns the cached list, or nil, with Neru's own
-// application from the same lookup and the generation it belongs to, which a
-// lookup made now hands back to rememberDisplays.
+// rememberedDisplays returns the cached list or nil, plus Neru's app entry and
+// the generation to pass back to rememberDisplays.
 static NSArray<SCDisplay *> *rememberedDisplays(uint64_t *generation, SCRunningApplication **own)
     API_AVAILABLE(macos(12.3)) {
 	static dispatch_once_t onceToken;
@@ -220,14 +211,10 @@ static void rememberDisplays(NSArray<SCDisplay *> *displays, SCRunningApplicatio
 	}
 }
 
-// captureDisplay screenshots source, a display-local rectangle in points, or
-// the whole display when source is CGRectNull. A region comes back at scale
-// times its size in points. Detection asks for 1, the size the rest of the
-// pipeline was written against, and copy_text's re-read of one hint asks for
-// more. When own is known, the filter leaves Neru's own windows out, so a scan
-// that runs while labels are on screen does not read them back as targets. The configuration leaves the pointer out
-// too, because a pixel detector reads it as a control under the cursor, where a
-// snap starts looking.
+// captureDisplay screenshots source, a display-local rect in points, or the
+// whole display for CGRectNull, at scale. Detection uses 1, copy_text's hint
+// re-read uses more. Neru's own windows (when own is known) and the pointer
+// are left out so neither reads back as a target.
 static void captureDisplay(
     SCDisplay *display, SCRunningApplication *own, CGRect source, double scale, NeruScreenshotState *state,
     dispatch_group_t group) API_AVAILABLE(macos(14.0)) {
@@ -245,8 +232,8 @@ static void captureDisplay(
 		config.sourceRect = source;
 		config.width = (size_t)(source.size.width * scale);
 		config.height = (size_t)(source.size.height * scale);
-		// With this off, ScreenCaptureKit only scales down. A 2x read of a 1x
-		// display then comes back as 1x pixels in the image's top-left quarter.
+		// Without this ScreenCaptureKit only scales down, and a 2x capture of a
+		// 1x display fills only the top-left quarter.
 		config.scalesToFit = YES;
 	}
 
@@ -264,11 +251,9 @@ static void captureDisplay(
 }
 
 // captureWithScreenCaptureKit captures source (see captureDisplay) on
-// displayID, from the remembered displays when they still list it and from a
-// fresh fetch otherwise. A whole-display capture of a display the fetch does
-// not list takes the first one, as it always has. A region capture gives up
-// instead, because its source rect is local to displayID and would land on the
-// wrong pixels anywhere else. Its caller then falls back to the display path.
+// displayID, from the cache or a fresh fetch. If displayID isn't listed, a
+// whole-display capture takes the first display and a region capture fails,
+// since its rect is local to displayID. Callers then use the display path.
 static CGImageRef captureWithScreenCaptureKit(
     CGDirectDisplayID displayID, CGRect source, double scale, int64_t timeoutMS) {
 	if (@available(macOS 14.0, *)) {
@@ -318,13 +303,10 @@ static CGImageRef captureDisplayImage(CGDirectDisplayID displayID, int64_t timeo
 	}
 }
 
-// displayContaining resolves which display holds rect, falling back to the
-// main display when none does.
+// displayContaining returns the display holding rect, else the main display.
 //
-// CGGetDisplaysWithRect asserts on a process with no window-server connection
-// yet, where CGMainDisplayID opens one. The daemon's NSApplication has always
-// opened it by now, but a test binary or a CLI process has not, so it is opened
-// here once rather than trusted.
+// CGGetDisplaysWithRect asserts without a window server connection. Tests and
+// CLI processes may not have one yet, so CGMainDisplayID opens it first.
 static CGDirectDisplayID displayContaining(CGRect rect) {
 	static dispatch_once_t connected;
 	dispatch_once(&connected, ^{
@@ -348,12 +330,9 @@ CGImageRef NeruCaptureDisplayContaining(CGRect rect, CGRect *outBounds, int64_t 
 	return captureDisplayImage(display, timeoutMS);
 }
 
-// NeruCaptureRect goes through captureImageWithFilter with a source rect.
-// +[SCScreenshotManager captureImageInRect:] would skip the content lookup and
-// return sooner, but it leaks a CGImage and the IOSurface behind it on every
-// call, whatever the caller does with the image, which `leaks` shows from a
-// plain Objective-C loop. A daemon that captures on every activation cannot
-// carry that.
+// NeruCaptureRect uses captureImageWithFilter with a source rect.
+// +[SCScreenshotManager captureImageInRect:] is faster but leaks a CGImage and
+// its IOSurface on every call.
 CGImageRef NeruCaptureRect(CGRect rect, CGRect *outCaptured, int64_t timeoutMS) {
 	return NeruCaptureRectAtScale(rect, 1, outCaptured, timeoutMS);
 }
@@ -411,21 +390,18 @@ static NSArray<VNRecognizedTextObservation *> *detectText(CGImageRef image) {
 	return request.results ?: @[];
 }
 
-// readTextHeights are the heights in pixels a one-line crop is read at. The
-// fast recognizer misreads a line of small UI text below about 80 pixels
-// tall. Above that, any one height can still swap a letter, such as an e for
-// an 8, but a different letter at each height, so the answer most heights
-// agree on is usually right.
+// readTextHeights are the pixel heights a one-line crop is read at. The fast
+// recognizer misreads small UI text below about 80 px, and each height above
+// that swaps different letters (e for 8), so the majority read usually wins.
 static const CGFloat readTextHeights[] = {80, 90, 100, 110, 120};
 static const size_t readTextHeightCount = sizeof(readTextHeights) / sizeof(readTextHeights[0]);
 
-// readTextMaxLineHeight is the tallest crop read as one line. A taller one,
-// such as a contour hint around a whole panel, is read once at its own size,
-// since scaling it to one line's height would shrink its text away.
+// readTextMaxLineHeight is the tallest crop read as one line. Taller crops
+// (a contour hint around a panel) are read once at their own size.
 static const size_t readTextMaxLineHeight = 160;
 
-// scaledToHeight draws image at height pixels tall, keeping its aspect ratio.
-// The caller releases the result, which is NULL on failure.
+// scaledToHeight redraws image height pixels tall, keeping aspect ratio.
+// Returns NULL on failure. Caller releases it.
 static CGImageRef scaledToHeight(CGImageRef image, CGFloat height) {
 	CGFloat scale = height / (CGFloat)CGImageGetHeight(image);
 	size_t width = (size_t)ceil((CGFloat)CGImageGetWidth(image) * scale);
@@ -446,13 +422,11 @@ static CGImageRef scaledToHeight(CGImageRef image, CGFloat height) {
 }
 
 // readTextOnce reads image with the fast recognizer, top to bottom, joining
-// lines with a space. It returns an empty string when it finds no text.
+// lines with a space. Returns "" for no text.
 static NSString *readTextOnce(CGImageRef image) {
-	// The fast recognizer, as hint detection uses, needs no model loaded
-	// first. The accurate one's first load can take tens of seconds and holds
-	// up every fast request in the process meanwhile, hint detection's
-	// included. Language correction stays off, since it rewrites paths, flags
-	// and identifiers into dictionary words.
+	// Fast needs no model load. The accurate model's first load takes tens of
+	// seconds and blocks every fast request meanwhile. Language correction
+	// stays off since it turns paths, flags and identifiers into words.
 	VNRecognizeTextRequest *request = [[VNRecognizeTextRequest alloc] init];
 	request.recognitionLevel = VNRequestTextRecognitionLevelFast;
 	request.usesLanguageCorrection = NO;
@@ -464,11 +438,9 @@ static NSString *readTextOnce(CGImageRef image) {
 		return @"";
 	}
 
-	// Vision's boxes have a bottom-left origin, so the line highest up has
-	// the largest y. Reading order is top to bottom, then left to right.
-	// Two boxes whose middles sit within half the shorter one's height are
-	// on the same line, since words on one line come back with different
-	// heights.
+	// Vision boxes are bottom-left origin, so the top line has the largest y.
+	// Order is top to bottom, then left to right. Boxes whose middles are
+	// within half the shorter height share a line.
 	NSArray<VNRecognizedTextObservation *> *lines = [request.results
 	    sortedArrayUsingComparator:^NSComparisonResult(VNRecognizedTextObservation *a, VNRecognizedTextObservation *b) {
 		    CGFloat ay = CGRectGetMidY(a.boundingBox), by = CGRectGetMidY(b.boundingBox);
@@ -490,9 +462,8 @@ static NSString *readTextOnce(CGImageRef image) {
 	return [parts componentsJoinedByString:@" "];
 }
 
-// readTextByVote reads image at each of readTextHeights and returns the read
-// most of them give. When no read comes up more often than another, the one
-// at the middle height wins.
+// readTextByVote reads image at each of readTextHeights and returns the most
+// common read. Ties go to the middle height.
 static NSString *readTextByVote(CGImageRef image) {
 	NSMutableArray<NSString *> *reads = [NSMutableArray arrayWithCapacity:readTextHeightCount];
 	for (size_t i = 0; i < readTextHeightCount; i++) {
@@ -546,23 +517,20 @@ VisionResult *NeruDetectElements(CGRect screenBounds, NeruVisionConfig config) {
 		CGFloat imgW = (CGFloat)CGImageGetWidth(image);
 		CGFloat imgH = (CGFloat)CGImageGetHeight(image);
 
-		// Compute scale from the actual image pixels vs display bounds (points).
-		// CGDisplayPixelsWide can return point-count on some systems, so we rely
-		// on the captured image for the true pixel resolution.
-		// Scale handles high DPI / retina screens.
+		// Scale from image pixels to display points. CGDisplayPixelsWide can
+		// return points on some systems, so trust the image.
 		CGFloat scaleX = imgW / displayBounds.size.width;
 		CGFloat scaleY = imgH / displayBounds.size.height;
 
 		CGRect imgRect = CGRectMake(0, 0, imgW, imgH);
 
-		// Vision reports normalized coordinates with a bottom-left origin.
-		// visionRectToCGRect converts them to top-left-origin pixels within the
-		// image. We then scale from pixels to points and offset by the display's
-		// global origin to get global top-left-origin screen coordinates.
+		// visionRectToCGRect turns Vision's normalized bottom-left boxes into
+		// top-left image pixels. Scale to points and offset by the display
+		// origin for global coordinates.
 		CGFloat originX = displayBounds.origin.x;
 		CGFloat originY = displayBounds.origin.y;
 
-		// Run Vision requests in parallel using dispatch group
+		// Run the Vision requests in parallel.
 		dispatch_group_t group = dispatch_group_create();
 		__block NSArray<VNRectangleObservation *> *rects = nil;
 		__block NSArray<VNRecognizedTextObservation *> *texts = nil;
@@ -588,10 +556,8 @@ VisionResult *NeruDetectElements(CGRect screenBounds, NeruVisionConfig config) {
 		}
 		CGImageRelease(image);
 
-		// Build region list from all observations
 		NSMutableArray *regionList = [NSMutableArray array];
 
-		// Add detected rectangles
 		for (VNRectangleObservation *obs in rects) {
 			CGRect r = [obs boundingBox];
 			CGRect pixelRect = visionRectToCGRect(imgRect, r);
@@ -606,13 +572,12 @@ VisionResult *NeruDetectElements(CGRect screenBounds, NeruVisionConfig config) {
 			}];
 		}
 
-		// Add detected text regions
 		for (VNRecognizedTextObservation *obs in texts) {
 			VNRecognizedText *top = [[obs topCandidates:1] firstObject];
 			NSString *text = top ? top.string : @"";
 
 			if (config.wordLevel && top && text.length > 0) {
-				// Split into word-level regions
+				// Split into words.
 				[text enumerateSubstringsInRange:NSMakeRange(0, text.length)
 				                         options:NSStringEnumerationByWords
 				                      usingBlock:^(
@@ -653,7 +618,6 @@ VisionResult *NeruDetectElements(CGRect screenBounds, NeruVisionConfig config) {
 			}
 		}
 
-		// Build C result
 		VisionResult *result = malloc(sizeof(VisionResult));
 		result->count = (int)[regionList count];
 		result->regions = malloc(sizeof(VisionRegion) * result->count);
@@ -699,7 +663,7 @@ CGContextRef NeruCreateBGRABitmapContext(
 
 #pragma mark - Read lines
 
-/// The ranges of the runs of non-whitespace in text.
+/// Ranges of the non-whitespace runs in text.
 static NSArray<NSValue *> *tokenRanges(NSString *text) {
 	NSMutableArray<NSValue *> *ranges = [NSMutableArray array];
 	NSCharacterSet *space = [NSCharacterSet whitespaceAndNewlineCharacterSet];
@@ -716,7 +680,7 @@ static NSArray<NSValue *> *tokenRanges(NSString *text) {
 	return ranges;
 }
 
-/// A captured image's pixels as 8-bit RGBA, for measuring glyphs.
+/// An image as 8-bit RGBA, for measuring glyphs.
 typedef struct {
 	uint8_t *data;
 	size_t width;
@@ -724,7 +688,7 @@ typedef struct {
 	size_t stride;
 } NeruPixels;
 
-/// Draws image into a buffer the caller frees with free(pixels.data).
+/// Draws image into a buffer. Caller frees pixels.data.
 static NeruPixels pixelsOf(CGImageRef image) {
 	NeruPixels px = {0};
 	px.width = CGImageGetWidth(image);
@@ -747,11 +711,10 @@ static NeruPixels pixelsOf(CGImageRef image) {
 	return px;
 }
 
-// bordersOf looks borderReachLines times a word's height above and below it.
-// A row is a border when at least borderCoverPercent of the samples across the
-// word's line differ from its background by more than borderContrast in a
-// channel and lie within borderContrast of each other, which a line of text
-// never does. line_pieces.go does the same in Go.
+// bordersOf searches borderReachLines word heights above and below a word. A
+// row is a border when borderCoverPercent of samples across the line differ
+// from the background by more than borderContrast in a channel and sit within
+// borderContrast of each other. Text never does. line_pieces.go mirrors this.
 static const int borderReachLines = 3;
 static const int borderCoverPercent = 90;
 static const int borderContrast = 12;
@@ -769,7 +732,7 @@ static BOOL contrasts(const uint8_t *a, const uint8_t *b) {
 
 enum { rawBackgroundSlots = 64 };
 
-/// Counts color once among the first rawBackgroundSlots colors seen.
+/// Counts color among the first rawBackgroundSlots colors seen.
 static void tallyColor(uint32_t color, uint32_t *colors, int *counts, int *used) {
 	for (int i = 0; i < *used; i++) {
 		if (colors[i] == color) {
@@ -789,7 +752,7 @@ static uint32_t colorAt(NeruPixels px, long x, long y) {
 	return (uint32_t)p[0] << 16 | (uint32_t)p[1] << 8 | p[2];
 }
 
-/// The most common exact color along the edges of box, as RGB in out.
+/// Most common exact edge color of box, written to out.
 static BOOL rawBackgroundOf(NeruPixels px, CGRect box, uint8_t out[3]) {
 	long left = MAX((long)floor(box.origin.x) - 1, 0), top = MAX((long)floor(box.origin.y) - 1, 0);
 	long right = MIN((long)ceil(CGRectGetMaxX(box)) + 1, (long)px.width);
@@ -840,8 +803,8 @@ static BOOL borderRow(NeruPixels px, long y, long left, long right, const uint8_
 	return samples > 0 && covered * 100 >= samples * borderCoverPercent;
 }
 
-/// How far above and below box, a word, the nearest border runs across the
-/// columns left to right of its line, in pixels, or zero for none within reach.
+/// Pixel distance from word box to the nearest border above and below, across
+/// columns left to right, or 0 for none in reach.
 static void bordersOf(NeruPixels px, CGRect box, long left, long right, double *above, double *below) {
 	*above = 0;
 	*below = 0;
@@ -864,20 +827,14 @@ static void bordersOf(NeruPixels px, CGRect box, long left, long right, double *
 	}
 }
 
-/// The luma of the pixel at x, y, top-left origin, from 0 to 255.
+/// Luma from 0 to 255 at x, y, top-left origin.
 static int lumaAt(NeruPixels px, size_t x, size_t y) {
 	const uint8_t *p = px.data + y * px.stride + x * 4;
 	return (p[0] * 299 + p[1] * 587 + p[2] * 114) / 1000;
 }
 
-/// The columns of a word's box, in pixels, that each of its count glyphs
-/// covers, read from where ink is: a column holds ink when a pixel in it
-/// stands apart from the box's background. Runs of ink columns are glyphs.
-/// More runs than glyphs, as a quote mark's two strokes make, are joined
-/// across the narrowest gaps. Fewer runs, glyphs that touch, return nil.
-/// ink reports the outermost ink columns whatever the count.
-/// The color behind a word: the most common color along its box's edges, at
-/// four bits a channel, as 0xRRGGBB. It is zero when there are no pixels.
+/// Color behind a word, the most common edge color of box at four bits a
+/// channel, as 0xRRGGBB. 0 when there are no pixels.
 static uint32_t backgroundOf(NeruPixels px, CGRect box) {
 	if (!px.data)
 		return 0;
@@ -892,7 +849,7 @@ static uint32_t backgroundOf(NeruPixels px, CGRect box) {
 	uint16_t counts[1 << 12] = {0};
 	uint16_t best = 0;
 	for (size_t i = 0; i < 2 * (x1 - x0) + 2 * (y1 - y0); i++) {
-		// Walk the top and bottom rows, then the left and right columns.
+		// Top and bottom rows, then left and right columns.
 		size_t width = x1 - x0, height = y1 - y0, x, y;
 		if (i < 2 * width) {
 			x = x0 + i % width;
@@ -914,10 +871,11 @@ static uint32_t backgroundOf(NeruPixels px, CGRect box) {
 	return (red << 16) | (green << 8) | blue;
 }
 
-/// The cell of each of count glyphs in box, measured from the runs of ink.
-/// seeds, when set, are the columns the recognizer placed each character in.
-/// Each boundary between two of them then moves to the nearest blank column
-/// within window pixels. ink is set to where the word's ink runs.
+/// Cell of each of count glyphs in box, from the runs of ink columns. Extra
+/// runs (a quote's two strokes) join across the narrowest gaps. Too few runs
+/// return nil. seeds, if set, are the recognizer's character columns, and each
+/// boundary snaps to the nearest blank column within window pixels. ink gets
+/// the word's outer ink columns.
 static NSArray<NSValue *> *glyphColumns(
     NeruPixels px, CGRect box, NSUInteger count, NSArray<NSValue *> *seeds, NSUInteger window, NSRange *ink) {
 	*ink = NSMakeRange(NSNotFound, 0);
@@ -931,7 +889,7 @@ static NSArray<NSValue *> *glyphColumns(
 	if (x1 <= x0 + 1 || y1 <= y0 + 1)
 		return nil;
 
-	// The background is the most common luma along the box's edges.
+	// Background is the most common edge luma.
 	int histogram[256] = {0};
 	for (size_t x = x0; x < x1; x++) {
 		histogram[lumaAt(px, x, y0)]++;
@@ -965,11 +923,10 @@ static NSArray<NSValue *> *glyphColumns(
 	NSRange first = runs.firstObject.rangeValue, last = runs.lastObject.rangeValue;
 	*ink = NSMakeRange(first.location, NSMaxRange(last) - first.location);
 
-	// Many wide characters, such as 川 or 明, have gaps inside them, and
-	// punctuation such as 」 is set narrower, so neither the gaps nor an even
-	// split find where they meet. The recognizer places each one within a
-	// point or two, and moving each boundary to the nearest blank column puts
-	// it in the gap between the two characters.
+	// Wide characters like 川 or 明 have inner gaps and 」 is narrower, so
+	// neither gaps nor an even split find the boundaries. The recognizer's
+	// seeds are within a point or two, so snap each to the nearest blank
+	// column.
 	if (seeds) {
 		BOOL (^blank)(NSInteger) = ^BOOL(NSInteger x) {
 			for (NSValue *run in runs)
@@ -1019,9 +976,8 @@ static NSArray<NSValue *> *glyphColumns(
 	if (runs.count != count)
 		return nil;
 
-	// Each glyph's cell runs to the middle of the gaps either side of its
-	// ink, and the outer ones half a gap past it, so the cells meet where
-	// the characters do.
+	// Cells run to the middle of the gaps either side, and the outer ones half
+	// a gap past the ink, so neighbors meet.
 	CGFloat halfGap = 1;
 	if (runs.count > 1) {
 		CGFloat gaps = 0;
@@ -1041,8 +997,7 @@ static NSArray<NSValue *> *glyphColumns(
 	return cells;
 }
 
-/// Whether the composed character c takes two cells, as Chinese, Japanese and
-/// Korean characters and fullwidth forms do.
+/// Whether c takes two cells (CJK and fullwidth forms).
 static BOOL isWide(NSString *c) {
 	UTF32Char u = 0;
 	if (![c getBytes:&u
@@ -1059,9 +1014,8 @@ static BOOL isWide(NSString *c) {
 	       (u >= 0xFF00 && u <= 0xFF60) || (u >= 0xFFE0 && u <= 0xFFE6) || (u >= 0x20000 && u <= 0x3FFFD);
 }
 
-/// The columns the recognizer placed each composed character of the word at
-/// range in. Returns nil when the word has no wide character, since the gaps
-/// between its characters already show where they meet.
+/// Recognizer's column for each character of the word at range, or nil when
+/// it has no wide character and the gaps suffice.
 static NSArray<NSValue *> *seedsOf(
     VNRecognizedText *text, NSRange range, NSArray<NSValue *> *characters, CGFloat imageW) {
 	BOOL wide = NO;
@@ -1087,7 +1041,7 @@ static NSArray<NSValue *> *seedsOf(
 	return seeds;
 }
 
-/// Whether text is written right to left, by its first letter.
+/// Whether text runs right to left, by its first letter.
 static BOOL isRightToLeft(NSString *text) {
 	NSCharacterSet *letters = [NSCharacterSet letterCharacterSet];
 	for (NSUInteger i = 0; i < text.length; i++) {
@@ -1099,7 +1053,7 @@ static BOOL isRightToLeft(NSString *text) {
 	return NO;
 }
 
-/// The ranges of the composed characters in text.
+/// Ranges of text's composed characters.
 static NSArray<NSValue *> *characterRanges(NSString *text) {
 	NSMutableArray<NSValue *> *ranges = [NSMutableArray array];
 	[text enumerateSubstringsInRange:NSMakeRange(0, text.length)
@@ -1110,9 +1064,8 @@ static NSArray<NSValue *> *characterRanges(NSString *text) {
 	return ranges;
 }
 
-/// The Chinese, Japanese or Korean recognition language the user reads, from
-/// the first of the system's preferred languages that is one, or override
-/// when set, or nil when the user reads none of them.
+/// override if set, else the first CJK language in the system's preferred
+/// languages, else nil.
 static NSString *wideLanguage(NSString *override) {
 	if (override.length > 0)
 		return override;
@@ -1132,7 +1085,7 @@ static NSString *wideLanguage(NSString *override) {
 	return nil;
 }
 
-/// Whether text has a character that takes two cells.
+/// Whether text has a two-cell character.
 static BOOL hasWide(NSString *text) {
 	__block BOOL wide = NO;
 	[text enumerateSubstringsInRange:NSMakeRange(0, text.length)
@@ -1144,18 +1097,16 @@ static BOOL hasWide(NSString *text) {
 	return wide;
 }
 
-/// The top candidate's text of an observation.
+/// Top candidate's text of an observation.
 static NSString *topText(VNRecognizedTextObservation *observation) {
 	return [[observation topCandidates:1] firstObject].string ?: @"";
 }
 
-/// The detected lines, with a line replaced by the wide-language read of it
-/// when that read has a wide character and detection's has none. That is a
-/// Chinese word read as Latin noise. A line detection read with wide
-/// characters stays, since detection reads Korean and Japanese that the
-/// Chinese model would garble. A wide-language line detection missed is
-/// added. Two reads are the same line when their boxes overlap by at least
-/// half the smaller box.
+/// Detected lines, each swapped for its wide-language read when only that read
+/// has wide characters (Chinese read as Latin noise). Lines detection read as
+/// wide stay, since the Chinese model garbles Korean and Japanese. Wide lines
+/// detection missed are added. Reads overlapping by half the smaller box are
+/// the same line.
 static NSArray<VNRecognizedTextObservation *> *mergeWideLines(
     NSArray<VNRecognizedTextObservation *> *detected, NSArray<VNRecognizedTextObservation *> *wide) {
 	NSMutableArray<VNRecognizedTextObservation *> *merged = [NSMutableArray arrayWithArray:detected ?: @[]];
@@ -1181,11 +1132,11 @@ static NSArray<VNRecognizedTextObservation *> *mergeWideLines(
 	return merged;
 }
 
-/// How often a read with a cancel flag looks at it.
+/// How often a read checks its cancel flag.
 static const int64_t readCancelPollMS = 10;
 
-/// Waits for group by deadline, and reports whether it finished. With a cancel
-/// flag it wakes every readCancelPollMS to look at it, and gives up once set.
+/// Waits for group until deadline and reports whether it finished. With cancel
+/// it polls every readCancelPollMS and gives up once set.
 static BOOL waitForRead(dispatch_group_t group, dispatch_time_t deadline, const int *cancel) {
 	if (!cancel)
 		return dispatch_group_wait(group, deadline) == 0;
@@ -1201,28 +1152,26 @@ static BOOL waitForRead(dispatch_group_t group, dispatch_time_t deadline, const 
 
 void NeruCancelRead(int *flag) { __atomic_store_n(flag, 1, __ATOMIC_RELEASE); }
 
-/// Reads image's lines by deadline as NeruReadLines does, with captured as
-/// the global rect the image shows. It stops once *cancel is set, when cancel
-/// is not NULL.
+/// Reads image like NeruReadLines by deadline. captured is the global rect the
+/// image shows. Stops once *cancel is set, if cancel is non-NULL.
 static NeruTextResult *readLines(
     CGImageRef image, CGRect captured, int accurate, NSString *languageOverride, dispatch_time_t deadline,
     const int *cancel) {
 	@autoreleasepool {
 		VNRecognizeTextRequest *request = [[VNRecognizeTextRequest alloc] init];
 		request.recognitionLevel = accurate ? VNRequestTextRecognitionLevelAccurate : VNRequestTextRecognitionLevelFast;
-		// Off, since it rewrites paths, flags and identifiers into words.
+		// Off. It turns paths, flags and identifiers into words.
 		request.usesLanguageCorrection = NO;
-		// Only the accurate level reads more than Latin script, and with no
-		// language set it reads English alone. Detecting the script reads
-		// Chinese, Japanese, Korean, Thai and the rest in any mix.
+		// Only accurate reads non-Latin script, and without a language only
+		// English. Script detection reads CJK, Thai and others in any mix.
 		if (@available(macOS 13.0, *))
 			request.automaticallyDetectsLanguage = accurate != 0;
 		request.minimumTextHeight = 0;
 		NSMutableArray<VNRequest *> *requests = [NSMutableArray arrayWithObject:request];
 
-		// Detection picks one model per line, so a Chinese word in an English
-		// line reads as Latin noise. The user's own Chinese, Japanese or Korean
-		// model, with English, reads such lines whole.
+		// Detection picks one model per line, so Chinese in an English line
+		// reads as noise. A second pass with the user's CJK model plus English
+		// reads those lines.
 		VNRecognizeTextRequest *wide = nil;
 		NSString *language = accurate ? wideLanguage(languageOverride) : nil;
 		if (language) {
@@ -1245,7 +1194,7 @@ static NeruTextResult *readLines(
 				lines = wide ? mergeWideLines(request.results, wide.results) : request.results;
 			CGImageRelease(image);
 		});
-		// A read given up on is canceled too, so Vision stops working on it.
+		// Cancel abandoned reads so Vision stops working on them.
 		if (!waitForRead(group, deadline, cancel)) {
 			for (VNRequest *pending in requests)
 				[pending cancel];
@@ -1280,9 +1229,9 @@ static NeruTextResult *readLines(
 				    b.origin.x * imageW, (1.0 - b.origin.y - b.size.height) * imageH, b.size.width * imageW,
 				    b.size.height * imageH);
 
-				// Vision's word boxes run a little past the ink, and it places
-				// no character exactly, so each glyph is measured from the
-				// pixels, or at least the word is cut to its ink.
+				// Vision's word boxes overshoot the ink and its character
+				// positions are approximate, so measure glyphs from pixels, or
+				// at least trim the word to its ink.
 				NSString *word = [top.string substringWithRange:range];
 				NSArray<NSValue *> *characters = characterRanges(word);
 				NSRange ink;
@@ -1290,8 +1239,7 @@ static NeruTextResult *readLines(
 				NSUInteger window = (NSUInteger)ceil(3 / toPointsX);
 				NSArray<NSValue *> *glyphs =
 				    glyphColumns(px, pixel, characters.count, seedsOf(top, range, characters, imageW), window, &ink);
-				// The cells run left to right and the characters in reading
-				// order, so a word written right to left is left whole.
+				// Cells run left to right, so leave right to left words whole.
 				if (isRightToLeft(word))
 					glyphs = nil;
 				uint32_t background = backgroundOf(px, pixel);
@@ -1358,7 +1306,7 @@ static NeruTextResult *readLines(
 
 NeruTextResult *NeruReadLines(CGRect rect, double scale, int accurate, int64_t timeoutMS) {
 	@autoreleasepool {
-		// One deadline covers the capture and the read together.
+		// One deadline applies to the capture and the read together.
 		dispatch_time_t deadline = dispatch_time(DISPATCH_TIME_NOW, timeoutMS * NSEC_PER_MSEC);
 		CGRect captured = CGRectZero;
 		CGImageRef image = NeruCaptureRectAtScale(rect, scale, &captured, timeoutMS);
@@ -1380,9 +1328,8 @@ NeruTextResult *NeruReadImageLines(
 
 CGImageRef NeruTextSampleImage(void) {
 	@autoreleasepool {
-		// One line per model Vision compiles on first use. Latin text also
-		// brings in the models Cyrillic, Thai, Chinese, Japanese and Korean
-		// read with, and Arabic and Devanagari each have one of their own.
+		// One line per model Vision compiles on first use. Latin also loads
+		// Cyrillic, Thai and CJK. Arabic and Devanagari each need their own.
 		NSArray<NSString *> *lines = @[ @"Neru reads text", @"مرحبا بالعالم", @"नमस्ते दुनिया", @"你好世界" ];
 		const size_t width = 900, lineHeight = 90, height = lineHeight * lines.count;
 		CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
@@ -1395,7 +1342,7 @@ CGImageRef NeruTextSampleImage(void) {
 		CGContextSetRGBFillColor(context, 1, 1, 1, 1);
 		CGContextFillRect(context, CGRectMake(0, 0, width, height));
 
-		// CoreText falls back to a font that has each script's glyphs.
+		// CoreText falls back to a font with each script's glyphs.
 		CTFontRef font = CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, 48, NULL);
 		if (!font) {
 			CGContextRelease(context);
@@ -1409,8 +1356,7 @@ CGImageRef NeruTextSampleImage(void) {
 		for (NSUInteger index = 0; index < lines.count; index++) {
 			NSAttributedString *text = [[NSAttributedString alloc] initWithString:lines[index] attributes:attributes];
 			CTLineRef line = CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)text);
-			// The context's origin is its bottom left, so the first line is
-			// drawn highest.
+			// Bottom-left origin, so the first line goes highest.
 			CGContextSetTextPosition(context, 20, (CGFloat)(height - (index + 1) * lineHeight + 25));
 			CTLineDraw(line, context);
 			CFRelease(line);

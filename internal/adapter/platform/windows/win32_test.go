@@ -43,10 +43,7 @@ func TestPackMonitorPoint(t *testing.T) {
 	}
 }
 
-// TestUniquelyNamedScreens_SuffixesOnlyRepeatedNames pins the naming rule
-// behind Screens. Two displays that both report "Generic PnP Monitor" get
-// their device names as suffixes, and a display with its own name keeps it.
-func TestUniquelyNamedScreens_SuffixesOnlyRepeatedNames(t *testing.T) {
+func TestUniquelyNamedScreens_Repeated(t *testing.T) {
 	t.Parallel()
 
 	screens := uniquelyNamedScreens([]displayMonitor{

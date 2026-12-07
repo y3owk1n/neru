@@ -17,7 +17,7 @@ Only the **latest release** receives security fixes. We do not back-port patches
 
 Instead, report them privately:
 
-1. **GitHub Security Advisories (preferred).** Go to [Security → Report a vulnerability](https://github.com/y3owk1n/neru/security/advisories/new) on this repository. This creates a private advisory that only maintainers can see.
+1. **GitHub Security Advisories (preferred).** Go to Security, then [Report a vulnerability](https://github.com/y3owk1n/neru/security/advisories/new) on this repository. This creates a private advisory that only maintainers can see.
 2. **Direct contact.** Reach out to [@y3owk1n](https://github.com/y3owk1n) via GitHub if you cannot use the advisory flow.
 
 Please include:
@@ -41,14 +41,14 @@ This section describes what Neru can access, which defines what counts as a vuln
 
 ### Permissions
 
-Neru requires **macOS Accessibility permission** to function. This grants it the ability to:
+Neru needs **macOS Accessibility permission** to work. This lets it:
 
 - Read UI element metadata (labels, roles, bounds) via the Accessibility API.
 - Simulate mouse actions (click, scroll, drag) at specific coordinates.
 - Monitor global keyboard events via an event tap.
 - Register global hotkeys.
 
-These are powerful system permissions. Neru uses them **only** for keyboard-driven navigation and does **not** record, transmit, or log the content of UI elements or keystrokes beyond what is needed for its navigation modes.
+These are powerful system permissions. Neru uses them **only** for keyboard-driven navigation. It does **not** record, transmit, or log the content of UI elements or keystrokes beyond what its navigation modes need.
 
 ### No Network Access
 
@@ -62,15 +62,23 @@ All communication is local. The CLI and daemon talk over a **Unix domain socket*
 
 ### IPC
 
-The CLI communicates with the running daemon over that endpoint using a JSON-based message protocol. It is never exposed over the network, and it is scoped to the user running the daemon. The socket is mode `0600` inside a `0700` directory that user owns, the named pipe carries that user's SID in its name and a security descriptor naming that SID alone, and on macOS and Linux the daemon also reads the connecting process's uid from the kernel and serves only its own. See [Architecture](docs/contributing/architecture.md#runtime-shape) for the exact locations.
+The CLI talks to the running daemon over that endpoint using a JSON-based message protocol. The endpoint is not exposed over the network. It is scoped to the user running the daemon:
+
+- The socket is mode `0600` inside a `0700` directory that user owns.
+- The named pipe has that user's SID in its name, and a security descriptor naming only that SID.
+- On macOS and Linux the daemon also reads the connecting process's uid from the kernel and serves only its own user.
+
+See [Architecture](docs/contributing/architecture.md#runtime-shape) for the exact locations.
 
 ### Who Can Drive Neru
 
-The IPC endpoint refuses other users. It does not refuse other programs you run. Any process running as your user can send the daemon any command and use Neru's permissions through it. `neru query hints` returns the titles of the elements in the focused window, `neru run` runs `exec` steps, and the action commands click anywhere on screen. That process could also edit your `config.toml` and bind an `exec` action, so gating single commands would protect nothing. Your user account is the boundary. Run only programs you trust as your user, as with any tool that holds the Accessibility permission.
+The IPC endpoint refuses other users. It does not refuse other programs you run. Any process running as your user can send the daemon any command and use Neru's permissions through it. For example, `neru query hints` returns the titles of the elements in the focused window, `neru run` runs `exec` steps, and the action commands click anywhere on screen.
+
+That process could also edit your `config.toml` and bind an `exec` action. So restricting single commands would protect nothing. Your user account is the boundary. Run only programs you trust as your user, as with any tool that has the Accessibility permission.
 
 ### CGo / Objective-C Bridge
 
-Neru uses CGo to call macOS Objective-C APIs for accessibility, overlays, hotkeys, and event taps. The bridge code lives in `internal/adapter/platform/darwin/` and is the primary attack surface for memory-safety issues. If you find a vulnerability in this layer (buffer overflow, use-after-free, etc.), please report it.
+Neru uses CGo to call macOS Objective-C APIs for accessibility, overlays, hotkeys, and event taps. The bridge code is in `internal/adapter/platform/darwin/`. It is the main attack surface for memory-safety issues. If you find a vulnerability in this layer (buffer overflow, use-after-free, etc.), please report it.
 
 ### Dependencies
 

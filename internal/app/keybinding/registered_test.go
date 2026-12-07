@@ -1,10 +1,8 @@
 package keybinding_test
 
-// What the event taps are told about global hotkeys is the set registration
-// actually took, not the set the configuration asked for. Two of the three taps
-// hand a chord in that set straight back to the backend that owns it rather than
-// dispatching it, so a chord the backend refused must not be in it, or nobody
-// would run it at all.
+// Two of the three taps pass a registered chord back to its backend without
+// dispatching it. A chord the backend refused must be left out of the set or
+// it never runs.
 
 import (
 	"errors"
@@ -24,10 +22,10 @@ const (
 	refusedChord = "Ctrl+Alt+H"
 )
 
-// errChordTaken is the shape of a backend refusing a chord another process owns.
+// errChordTaken mimics a backend refusing a chord another process registered.
 var errChordTaken = errors.New("hotkey already registered by another process")
 
-func TestBinder_Register_PublishesOnlyTheChordsTheBackendTook(t *testing.T) {
+func TestBinder_RegisterAcceptedChords(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.DefaultConfig()
@@ -38,7 +36,6 @@ func TestBinder_Register_PublishesOnlyTheChordsTheBackendTook(t *testing.T) {
 
 	manager := &portmocks.MockHotkeyPort{}
 	manager.RegisterFunc = func(keyString string, _ ports.HotkeyCallback) (ports.HotkeyID, error) {
-		// The shape of a chord another process already owns.
 		if keyString == keyvocab.CanonicalHotkeyForPlatform(refusedChord) {
 			return 0, errChordTaken
 		}

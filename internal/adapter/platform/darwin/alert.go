@@ -48,9 +48,8 @@ func ShowConfigValidationError(errorMessage, configPath string) ConfigValidation
 	return ConfigValidationChoice(C.NeruShowConfigValidationErrorAlert(cError, cPath))
 }
 
-// RefuseAlerts dismisses an open modal alert and refuses every later one. It is
-// safe from any goroutine. Quitting calls it, because the main thread runs
-// nothing else while an alert is up.
+// RefuseAlerts dismisses an open modal alert and refuses later ones. Safe from
+// any goroutine. Quit calls it since an alert blocks the main thread.
 func RefuseAlerts() {
 	C.NeruRefuseAlerts()
 }

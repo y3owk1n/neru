@@ -12,8 +12,8 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// The compositor sockets the wlroots arm reads, named once so a case sets the
-// same variable the reset loop clears.
+// Compositor sockets the wlroots arm reads, named once so cases set the same
+// variables the reset loop clears.
 const (
 	niriSocketEnv        = "NIRI_SOCKET"
 	swaySocketEnv        = "SWAYSOCK"
@@ -21,12 +21,7 @@ const (
 	staleSwaySocket      = "/run/sway.sock"
 )
 
-// TestWaylandFocusedWindowSource_FollowsTheBackend pins which source answers
-// for each session, including the two orderings that were wrong before. KDE
-// fell through the socket switch to nothing at all, and a KDE session that
-// inherited a stale wlroots socket asked that compositor's CLI about a window
-// it has never seen.
-func TestWaylandFocusedWindowSource_FollowsTheBackend(t *testing.T) {
+func TestWaylandFocusedWindowSource(t *testing.T) {
 	cases := []struct {
 		name    string
 		backend string
@@ -93,12 +88,11 @@ func TestWaylandFocusedWindowSource_FollowsTheBackend(t *testing.T) {
 	}
 }
 
-// fakeCLIMode is what a fake compositor CLI is written with: executable by its
-// owner and nobody else.
+// fakeCLIMode makes a fake compositor CLI executable by its owner only.
 const fakeCLIMode = 0o700
 
-// The compositor CLIs a case installs a fake of, and the body of one that
-// cannot reach its compositor.
+// Compositor CLIs a case can fake, and the body of one that can't reach its
+// compositor.
 const (
 	cliHyprctl = "hyprctl"
 	cliSwaymsg = "swaymsg"
@@ -107,21 +101,11 @@ const (
 	cliExitsWithAnError = "exit 1"
 )
 
-// fakeCompositorCLIs points PATH at a directory holding only the compositor
-// CLIs a case names, each a shell script printing what that case wants the
-// compositor to say. A CLI the map omits is one this session does not have
-// installed, which is a case in its own right.
+// fakeCompositorCLIs points PATH at a directory holding only the given
+// compositor CLIs, each a shell script printing the case's output. A CLI
+// missing from the map is one the session doesn't have.
 //
-// Spawning a process is the mechanism under test rather than an implementation
-// detail behind it. What separates "the compositor answered, and nothing is
-// focused" from "the query never happened" is entirely in how that process
-// behaved, and a stubbed decoder would pin neither.
-//
-// The same scaffolding stands in
-// internal/adapter/accessibility/atspi/window_origin_test.go, and stays
-// duplicated on purpose. Sharing it between two test packages in different
-// trees would mean a test-only package in the production tree, which is a
-// larger thing to own than sixty lines that answer to a compiler.
+// A copy lives in internal/adapter/accessibility/atspi/window_origin_test.go.
 func fakeCompositorCLIs(t *testing.T, scripts map[string]string) {
 	t.Helper()
 
@@ -139,17 +123,15 @@ func fakeCompositorCLIs(t *testing.T, scripts map[string]string) {
 	t.Setenv("PATH", dir)
 }
 
-// boundsAnswer is one focused-window answer, so a case can be compared with
-// what it expected in one place.
+// boundsAnswer is one focused window answer.
 type boundsAnswer struct {
 	rect  image.Rectangle
 	found bool
 	err   error
 }
 
-// assertBoundsAnswer holds an arm to the contract all of them share. A failed
-// query is an error naming the CLI that failed, and everything else is either a
-// rectangle or a plain not-found.
+// assertBoundsAnswer checks the contract every arm shares. A failed query is an
+// error naming the CLI. Anything else is a rectangle or a plain not-found.
 func assertBoundsAnswer(t *testing.T, cli string, got, want boundsAnswer, wantErr bool) {
 	t.Helper()
 
@@ -180,13 +162,9 @@ func assertBoundsAnswer(t *testing.T, cli string, got, want boundsAnswer, wantEr
 	}
 }
 
-// TestHyprlandFocusedWindowBounds_SeparatesAFailedQueryFromAnEmptyDesktop is
-// the shape #1493 is about, on the arm with the simplest CLI.
-//
-// A hyprctl that is missing, wedged or broken used to answer exactly what a
-// desktop with nothing focused answers, not-found with no error, so callers
-// widened to the whole active screen and nothing said why.
-func TestHyprlandFocusedWindowBounds_SeparatesAFailedQueryFromAnEmptyDesktop(t *testing.T) {
+// TestHyprlandFocusedWindowBounds_Empty is
+// for #1493.
+func TestHyprlandFocusedWindowBounds_Empty(t *testing.T) {
 	cases := []struct {
 		name      string
 		scripts   map[string]string
@@ -235,29 +213,24 @@ func TestHyprlandFocusedWindowBounds_SeparatesAFailedQueryFromAnEmptyDesktop(t *
 	}
 }
 
-// swayTreeWithFocus is a trimmed `swaymsg -t get_tree` whose focused node sits
-// two levels down, so finding it means descending.
+// swayTreeWithFocus is a trimmed `swaymsg -t get_tree` with the focused node
+// two levels down.
 const swayTreeWithFocus = `{"focused":false,"rect":{"x":0,"y":0,"width":1920,"height":1080},
  "nodes":[{"focused":false,"rect":{"x":960,"y":0,"width":960,"height":1080},
  "nodes":[{"focused":true,"rect":{"x":960,"y":0,"width":960,"height":1080},
  "nodes":[],"floating_nodes":[]}],"floating_nodes":[]}],"floating_nodes":[]}`
 
-// swayTreeWithNoFocus is the same tree with nothing focused in it, a real
-// answer from a working compositor.
+// swayTreeWithNoFocus is the same tree with nothing focused, a valid answer.
 const swayTreeWithNoFocus = `{"focused":false,"rect":{"x":0,"y":0,"width":1920,"height":1080},
  "nodes":[],"floating_nodes":[]}`
 
-// echoJSON makes a fake CLI print the given JSON. It goes through the shell's
-// own echo rather than anything on disk, because PATH holds nothing but the
-// fake CLIs themselves.
+// echoJSON makes a fake CLI print the given JSON with the shell builtin echo.
+// PATH holds only the fake CLIs.
 func echoJSON(body string) string {
 	return "echo '" + body + "'"
 }
 
-// TestSwayFocusedWindowBounds_SeparatesAFailedQueryFromAnEmptyDesktop pins the
-// same separation on Sway, where the empty answer is a whole tree with no
-// focused node in it rather than an empty object.
-func TestSwayFocusedWindowBounds_SeparatesAFailedQueryFromAnEmptyDesktop(t *testing.T) {
+func TestSwayFocusedWindowBounds_Empty(t *testing.T) {
 	cases := []struct {
 		name      string
 		scripts   map[string]string
@@ -301,10 +274,9 @@ func TestSwayFocusedWindowBounds_SeparatesAFailedQueryFromAnEmptyDesktop(t *test
 	}
 }
 
-// niriCLI is a fake `niri msg -j <what>` answering the two subcommands the
-// bounds query asks, each case supplying what it wants said. An empty answer
-// makes that subcommand exit non-zero, which is how a case proves a query was
-// made or never made.
+// niriCLI is a fake `niri msg -j <what>` for the two subcommands the bounds
+// query uses. An empty reply makes that subcommand exit non-zero. A case can
+// then tell whether a query ran.
 func niriCLI(focusedWindow, focusedOutput string) map[string]string {
 	answer := func(body string) string {
 		if body == "" {
@@ -323,18 +295,11 @@ func niriCLI(focusedWindow, focusedOutput string) map[string]string {
 	}, "\n")}
 }
 
-// TestNiriFocusedWindowBounds_KeepsATiledWindowAnAnswer is the constraint that
-// decides the shape of the niri arm.
-//
-// Before niri#4711, niri populates tile_pos_in_workspace_view for floating
-// windows only (niri#2381), so a tiled window, the ordinary case on niri, has
-// no on-screen position to report. That is the compositor answering, not a query
-// that failed, and turning it into an error would warn a niri user on every
-// activation. The second query is not made either, because there is nothing
-// left for an output origin to be added to.
-func TestNiriFocusedWindowBounds_KeepsATiledWindowAnAnswer(t *testing.T) {
-	// focused-output is wired to fail, so an error here would mean the tiled
-	// answer had not stopped the query before it.
+// TestNiriFocusedWindowBounds_Tiled is for niri before niri#4711, which sets
+// tile_pos_in_workspace_view for floating windows only (niri#2381).
+func TestNiriFocusedWindowBounds_Tiled(t *testing.T) {
+	// focused-output fails. An error here means the tiled result didn't stop
+	// the second query.
 	fakeCompositorCLIs(t, niriCLI(`{"layout":{"window_size":[946,942]}}`, ""))
 
 	rect, found, err := niriFocusedWindowBounds()
@@ -345,11 +310,7 @@ func TestNiriFocusedWindowBounds_KeepsATiledWindowAnAnswer(t *testing.T) {
 	}
 }
 
-// TestNiriFocusedWindowBounds_SeparatesAFailedQueryFromAnEmptyDesktop pins the
-// rest of the niri arm around that constraint. A floating window is reported,
-// an unreachable niri is a failure, and neither of the two queries may swallow
-// one.
-func TestNiriFocusedWindowBounds_SeparatesAFailedQueryFromAnEmptyDesktop(t *testing.T) {
+func TestNiriFocusedWindowBounds_Empty(t *testing.T) {
 	const floating = `{"layout":{"window_size":[946,942],` +
 		`"tile_pos_in_workspace_view":[958,52]}}`
 

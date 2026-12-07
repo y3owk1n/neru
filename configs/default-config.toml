@@ -179,11 +179,10 @@ visible_check_enabled = false
 "Left" = "action move_mouse_relative --dx=-10 --dy=0"
 "Right" = "action move_mouse_relative --dx=10 --dy=0"
 
-# Steps that run in place of the session's --action when you type the key that
-# completes a label with these modifiers held. No default, so this stays
-# commented out. Neru refuses a modifier set when its chord with a hint
-# character is already bound, so shift needs Shift+L rebound while "l" is a
-# hint character.
+# Steps that run instead of the session's --action when you complete a label
+# with these modifiers held. No default, so this stays commented out. A
+# modifier set is rejected when its chord with a hint character is already
+# bound, so shift needs Shift+L rebound while "l" is a hint character.
 # [hints.select_with]
 # ctrl = ["action session_action", "idle"]  # the session's action, then exit
 # alt = "action right_click"
@@ -413,8 +412,8 @@ font_family = ""
 [vim.keymaps.visual]
 # "H" = "^"
 
-# A key bound here runs its action and vim never sees it, so every key stays
-# vim's until bound. Per-app bindings and capture scopes go in [[vim.app_configs]].
+# A key bound here runs its action and vim never sees it. Unbound keys go to
+# vim. Per-app bindings and capture scopes go in [[vim.app_configs]].
 [vim.hotkeys]
 # "Ctrl+c" = "idle"
 # "Ctrl+h" = "hints"

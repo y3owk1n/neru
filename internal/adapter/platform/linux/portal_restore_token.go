@@ -9,70 +9,61 @@ import (
 	"sync/atomic"
 )
 
-// Persistence for portal restore tokens, which turn KDE's consent prompt into
-// a one-time grant. The portal returns one for a session started with
-// persist_mode, and presenting it later restores the session without asking.
+// Stores portal restore tokens, so KDE's consent prompt is asked once. The
+// portal returns a token for a persist_mode session, and presenting it later
+// restores the session without a prompt.
 //
-// RemoteDesktop (input) and ScreenCast (capture) are separate consents, so each
-// gets its own file. One file would make revoking one silently lose the other.
+// RemoteDesktop (input) and ScreenCast (capture) are separate consents with
+// separate files, so revoking one keeps the other.
 //
-// A token is a credential. It replays a grant over this user's session, so it
-// is stored owner-only under the user's state directory and is never logged,
-// put in an error message, or reported by `neru doctor`.
+// A token is a credential. Store it owner only and never log it, put it in an
+// error, or show it in `neru doctor`.
 const (
-	// restoreTokenFileMode keeps the token readable by its owner alone.
+	// restoreTokenFileMode is owner read and write only.
 	restoreTokenFileMode os.FileMode = 0o600
-	// restoreTokenDirMode keeps the token's directory owner-only too.
+	// restoreTokenDirMode is owner only.
 	restoreTokenDirMode os.FileMode = 0o700
 	// remoteDesktopTokenBase and screenCastTokenBase start the token file names
-	// under XDG_STATE_HOME/neru. A token is machine-specific state that should
-	// survive restarts, not configuration.
+	// under XDG_STATE_HOME/neru.
 	remoteDesktopTokenBase = "remote-desktop"
 	screenCastTokenBase    = "screen-cast"
-	// restoreTokenSuffix ends every token file's name.
+	// restoreTokenSuffix ends every token file name.
 	restoreTokenSuffix = ".token"
 )
 
-// tokenDesktop is the backend label (wayland-kde, wayland-gnome) whose portal
-// issued the stored grants. Each desktop's portal honors only its own tokens,
-// so each gets its own file, and a desktop switch never presents KDE's grant
-// to GNOME. NewSystemAdapter records it once, since it is fixed per process.
+// tokenDesktop is the backend label (wayland-kde, wayland-gnome) that issued
+// the stored grants. Each desktop's portal only honors its own tokens, so
+// each gets its own file. Set once by NewSystemAdapter.
 var tokenDesktop atomic.Pointer[string]
 
-// setTokenDesktop records the backend whose portal the stored grants belong
-// to.
+// setTokenDesktop records the backend the stored grants belong to.
 func setTokenDesktop(backend string) {
 	tokenDesktop.Store(&backend)
 }
 
-// restoreTokenStore holds the restore token across daemon restarts. It is an
-// interface so the establish policy is testable without a filesystem.
+// restoreTokenStore keeps the restore token across restarts. An interface so
+// tests can skip the filesystem.
 type restoreTokenStore interface {
-	// load returns the stored token, or "" when none is stored or it cannot be
-	// read. Both mean "ask the portal to prompt".
+	// load returns the stored token, or "" if missing or unreadable.
 	load() string
 	// save replaces the stored token.
 	save(token string) error
-	// clear removes the stored token. Clearing when nothing is stored is not an
-	// error, so callers clear on refusal without first asking what they hold.
+	// clear removes the stored token. Clearing nothing is not an error.
 	clear() error
 }
 
-// fileRestoreTokenStore stores the token in a file under Neru's state
-// directory.
+// fileRestoreTokenStore stores the token in Neru's state directory.
 type fileRestoreTokenStore struct {
 	path string
-	// legacyPath is the file all desktops shared before each got its own. load
-	// falls back to it so an upgrade keeps its grant, and clear removes it too.
-	// It equals path when no desktop was recorded.
+	// legacyPath is the old file shared by all desktops. load falls back to it
+	// and clear removes it. Equals path when no desktop was recorded.
 	legacyPath string
 }
 
 var _ restoreTokenStore = (*fileRestoreTokenStore)(nil)
 
-// newFileRestoreTokenStore resolves grant's token path for the recorded
-// desktop under XDG_STATE_HOME, as LogDir does. It creates nothing, so a
-// session that never reaches the portal leaves no trace.
+// newFileRestoreTokenStore resolves grant's token path under XDG_STATE_HOME
+// for the recorded desktop, like LogDir. It creates nothing on disk.
 func newFileRestoreTokenStore(grant string) (*fileRestoreTokenStore, error) {
 	base, err := xdgDir("XDG_STATE_HOME", ".local", "state")
 	if err != nil {
@@ -90,8 +81,7 @@ func newFileRestoreTokenStore(grant string) (*fileRestoreTokenStore, error) {
 	return &fileRestoreTokenStore{path: path, legacyPath: legacy}, nil
 }
 
-// load reads the stored token, trimmed so a trailing newline never reaches the
-// portal, falling back to the legacy shared file.
+// load reads the trimmed token, falling back to the legacy file.
 func (s *fileRestoreTokenStore) load() string {
 	contents, err := os.ReadFile(s.path)
 	if err != nil {
@@ -105,9 +95,8 @@ func (s *fileRestoreTokenStore) load() string {
 	return strings.TrimSpace(string(contents))
 }
 
-// save writes the token owner-readable only, via a temp file renamed over the
-// target. The new file gets restoreTokenFileMode whatever the old one had, and
-// a crash mid-write leaves the previous token intact rather than truncated.
+// save writes the token through a temp file renamed over the target. The file
+// always gets restoreTokenFileMode, and a crash mid write keeps the old token.
 func (s *fileRestoreTokenStore) save(token string) error {
 	dir := filepath.Dir(s.path)
 
@@ -116,14 +105,14 @@ func (s *fileRestoreTokenStore) save(token string) error {
 		return err
 	}
 
-	// The temporary file is named after the token it will become, so two stores
-	// saving at once cannot collide and a leftover is traceable to its grant.
+	// Temp file named after its target, unique so concurrent saves don't
+	// collide.
 	temp, err := os.CreateTemp(dir, "."+filepath.Base(s.path)+".*")
 	if err != nil {
 		return err
 	}
 
-	// From here on the temporary file must not be left behind on any path.
+	// Always remove the temp file.
 	defer func() { _ = os.Remove(temp.Name()) }()
 
 	err = temp.Chmod(restoreTokenFileMode)
@@ -148,8 +137,7 @@ func (s *fileRestoreTokenStore) save(token string) error {
 	return os.Rename(temp.Name(), s.path)
 }
 
-// clear removes the stored token and the shared one from before, treating an
-// already-absent file as success.
+// clear removes the token and the legacy file. Missing files are fine.
 func (s *fileRestoreTokenStore) clear() error {
 	for _, path := range []string{s.path, s.legacyPath} {
 		err := os.Remove(path)

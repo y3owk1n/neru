@@ -10,10 +10,8 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-// Overlay manages the rendering of sticky modifiers indicator overlay
-// (non-darwin stub). Drawing happens in the overlay manager's native surface
-// (Cairo on Linux, GDI on Windows). This type only carries the configuration
-// and theme the manager resolves colors through.
+// Overlay holds the sticky modifiers indicator config and theme on non-darwin
+// targets. The overlay manager's native surface does the drawing.
 type Overlay struct {
 	uiConfig config.StickyModifiersUI
 	theme    config.ThemeProvider
@@ -66,7 +64,7 @@ func (o *Overlay) SetConfig(cfg config.StickyModifiersUI) {
 	o.uiConfig = cfg
 }
 
-// UIConfig returns the current sticky-modifier UI config.
+// UIConfig returns the current sticky modifier UI config.
 func (o *Overlay) UIConfig() config.StickyModifiersUI {
 	o.configMu.RLock()
 	defer o.configMu.RUnlock()

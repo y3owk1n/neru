@@ -10,14 +10,12 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Tesseract resolves its language data at *use*, from a directory no linking
-// decision can pin down. Distributions disagree about where tessdata lives, and
-// the language pack is a separate package from the library. So the whole of
-// "the vision strategy is unavailable because eng.traineddata is not
-// installed" is decided here, in Go, where the message can name the file and
-// the tests can run without an engine present.
+// Tesseract finds its language data at use time, and distros put tessdata in
+// different places with the language pack shipped separately. So whether
+// eng.traineddata is missing is decided here in Go, where the message can name
+// the file and tests run without an engine.
 
-func TestResolveTessdataDir_PrefersTheEnvironmentOverTheSystemPaths(t *testing.T) {
+func TestResolveTessdataDir_EnvFirst(t *testing.T) {
 	env := stubEnv{tessdataEnvVar: "/opt/tessdata"}
 	exists := stubExists{
 		"/opt/tessdata/eng.traineddata":       true,
@@ -34,12 +32,10 @@ func TestResolveTessdataDir_PrefersTheEnvironmentOverTheSystemPaths(t *testing.T
 	}
 }
 
-// TestResolveTessdataDir_AcceptsBothMeaningsOfTessdataPrefix covers the version
-// split that trips every tesseract consumer. Tesseract 4 read TESSDATA_PREFIX
-// as the *parent* of a tessdata/ directory, tesseract 5 reads it as the
-// directory itself, and both spellings are in the wild in shell profiles today.
-// Refusing one of them would look like missing language data.
-func TestResolveTessdataDir_AcceptsBothMeaningsOfTessdataPrefix(t *testing.T) {
+// TestResolveTessdataDir_PrefixMeanings handles tesseract 4,
+// which reads TESSDATA_PREFIX as the parent of tessdata/, and tesseract 5, which
+// reads it as the directory itself.
+func TestResolveTessdataDir_PrefixMeanings(t *testing.T) {
 	env := stubEnv{tessdataEnvVar: "/usr/share/tesseract-ocr/5"}
 	exists := stubExists{
 		tessdataDebianDir + "/" + ocrLanguageData: true,
@@ -55,7 +51,7 @@ func TestResolveTessdataDir_AcceptsBothMeaningsOfTessdataPrefix(t *testing.T) {
 	}
 }
 
-func TestResolveTessdataDir_FallsBackToTheDistributionPaths(t *testing.T) {
+func TestResolveTessdataDir_DistroPaths(t *testing.T) {
 	env := stubEnv{}
 	exists := stubExists{tessdataDebianDir + "/" + ocrLanguageData: true}
 
@@ -69,10 +65,7 @@ func TestResolveTessdataDir_FallsBackToTheDistributionPaths(t *testing.T) {
 	}
 }
 
-// TestResolveTessdataDir_NamesWhatIsMissing is the acceptance criterion in test
-// form. A user whose distribution installed the library but not the language
-// pack must be told which file is absent, not that "vision failed".
-func TestResolveTessdataDir_NamesWhatIsMissing(t *testing.T) {
+func TestResolveTessdataDir_Missing(t *testing.T) {
 	dir, err := resolveTessdataDir(stubEnv{}.get, stubExists{}.has)
 	if err == nil {
 		t.Fatalf("resolveTessdataDir succeeded with %q and no tessdata anywhere", dir)
@@ -87,10 +80,7 @@ func TestResolveTessdataDir_NamesWhatIsMissing(t *testing.T) {
 	}
 }
 
-// TestResolveTessdataDir_IgnoresAnEmptyEnvironmentEntry keeps an exported but
-// blank TESSDATA_PREFIX, which a wrapper script can leave behind, from
-// resolving to the root directory.
-func TestResolveTessdataDir_IgnoresAnEmptyEnvironmentEntry(t *testing.T) {
+func TestResolveTessdataDir_EmptyEnv(t *testing.T) {
 	env := stubEnv{tessdataEnvVar: ""}
 	exists := stubExists{"/usr/share/tessdata/eng.traineddata": true}
 
@@ -104,12 +94,7 @@ func TestResolveTessdataDir_IgnoresAnEmptyEnvironmentEntry(t *testing.T) {
 	}
 }
 
-// TestOCRError_MapsEveryStatusToAnActionableSentence pins the half of the
-// native contract a Go test can see: which failures a caller should stop
-// retrying, and that no status falls through to an empty message. Even the
-// success code is an error, because ocrError is only reached on a failure
-// path and answering nil there would turn a wrong branch into a silent success.
-func TestOCRError_MapsEveryStatusToAnActionableSentence(t *testing.T) {
+func TestOCRError_EveryStatus(t *testing.T) {
 	tests := []struct {
 		status       ocrStatus
 		notSupported bool
@@ -157,7 +142,7 @@ type stubExists map[string]bool
 
 func (s stubExists) has(path string) bool { return s[path] }
 
-func TestLocaleLanguages_NamesEachLanguageInAnotherScript(t *testing.T) {
+func TestLocaleLanguages_OtherScripts(t *testing.T) {
 	const lang = "LANG"
 
 	tests := []struct {

@@ -4,11 +4,7 @@ package linux
 
 import "testing"
 
-// TestOCRConfig_ReadsASecondLanguageOnAnEngineOfItsOwn pins the engine slot a
-// read takes. The fast read a keystroke waits on reads eng in slot 0, and a
-// second-language read takes slot 1, whose lock it never shares, so the fast
-// read cannot queue behind it.
-func TestOCRConfig_ReadsASecondLanguageOnAnEngineOfItsOwn(t *testing.T) {
+func TestOCRConfig_SecondLanguage(t *testing.T) {
 	tests := []struct {
 		name     string
 		language string

@@ -14,38 +14,26 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// halfDivisor halves a length, thirdDivisor takes a third of one, and
-// quarterDivisor a quarter.
+// Divisors for a half, a third and a quarter of a length.
 const (
 	halfDivisor    = 2
 	thirdDivisor   = 3
 	quarterDivisor = 4
 )
 
-// lineSymbol is one character a recognizer read, with the box of its ink in
-// the captured image's pixels, and its line and its word within the line.
+// lineSymbol is one recognized character, its ink box in image pixels, and
+// its line and word index.
 type lineSymbol struct {
 	text       string
 	ink        image.Rectangle
 	line, word int
 }
 
-// piecesFromSymbols turns the characters a recognizer read into ReadLines
-// pieces, one per character, in the global coordinates of region, which img
-// shows. A word's characters get cells that meet halfway between their ink and
-// share the word's height, so a point between two characters falls on one of
-// them. Each piece carries its word's background color. macOS measures the
-// same cells from the pixels in its bridge.
-//
-// tesseract places characters roughly, so each boundary between two of a
-// word's cells then moves to the nearest blank column, as macOS does for wide
-// characters. Sometimes one character's ink starts left of the one before it.
-// Such a word becomes one piece, and vim mode splits it by the characters'
-// widths.
-//
-// tesseract reads each Chinese, Japanese or Korean character as a word of its
-// own, and its boxes for them drift by most of a character. A run of such
-// words is placed from the ink instead (placeWideRuns).
+// piecesFromSymbols turns recognized characters into ReadLines pieces in
+// region's global coordinates, as the macOS bridge does. A word's cells meet
+// halfway between their ink and snap to blank columns, since tesseract boxes
+// are rough. A word whose ink runs backwards becomes one piece. Chinese,
+// Japanese and Korean runs are placed from the ink (placeWideRuns).
 func piecesFromSymbols(
 	symbols []lineSymbol,
 	img *image.RGBA,
@@ -145,12 +133,11 @@ func piecesFromSymbols(
 	return lines
 }
 
-// placeWideRuns places each run of characters in a line that are words of
-// their own or take two cells, when the run has one that takes two cells,
-// keyed by the symbol's index. A run is one word, as Chinese and Japanese
-// have no spaces, where tesseract reads each character as a word. A space
-// ends a run, so Korean words stay apart. evenPitchCells cuts the run's ink
-// into cells.
+// placeWideRuns places runs of single character words or double width
+// characters that contain at least one double width character, keyed by
+// symbol index. A run counts as one word, since Chinese and Japanese have no
+// spaces. A space ends a run, keeping Korean words apart. evenPitchCells cuts
+// the cells.
 func placeWideRuns(symbols []lineSymbol, img *image.RGBA) map[int]wideCell {
 	single := func(index int) bool {
 		symbol := symbols[index]
@@ -173,9 +160,8 @@ func placeWideRuns(symbols []lineSymbol, img *image.RGBA) map[int]wideCell {
 			continue
 		}
 
-		// A run stops at a space between two words of several characters, as
-		// between Korean words. tesseract's boxes for these characters drift,
-		// so the space is looked for in the pixels.
+		// A space between multi character words (Korean) ends the run. Boxes
+		// drift, so look for the space in the pixels.
 		joins := func(index int) bool {
 			if symbols[index].word == symbols[index-1].word || single(index) || single(index-1) {
 				return true
@@ -206,15 +192,14 @@ func placeWideRuns(symbols []lineSymbol, img *image.RGBA) map[int]wideCell {
 	return placed
 }
 
-// wideCell is where placeWideRuns put a character, and the word it is in.
+// wideCell is a cell placeWideRuns assigned and its word.
 type wideCell struct {
 	cell image.Rectangle
 	word int
 }
 
-// spaceBetween reports whether img shows a blank stretch wider than a third
-// of the characters' height between two characters' boxes, reaching across
-// both since the boxes can drift.
+// spaceBetween reports a blank stretch wider than a third of the characters'
+// height across both boxes, which can drift.
 func spaceBetween(img *image.RGBA, previous, current image.Rectangle) bool {
 	box := previous.Union(current).Intersect(img.Rect)
 	if box.Empty() {
@@ -252,9 +237,9 @@ func allPlaced(placed map[int]wideCell, start, end int) bool {
 	return true
 }
 
-// evenPitchCells cuts the ink under run into one cell per character, by
-// evenPitchCuts. A gap inside a character, as between the halves of 测, would
-// leave a sliver of a cell, which the pitch rules out.
+// evenPitchCells cuts the ink under run into one cell per character with
+// evenPitchCuts. The pitch keeps a gap inside a character (the halves of 测)
+// from making a sliver cell.
 func evenPitchCells(run []lineSymbol, img *image.RGBA) []image.Rectangle {
 	box := run[0].ink
 	for _, symbol := range run[1:] {
@@ -270,10 +255,8 @@ func evenPitchCells(run []lineSymbol, img *image.RGBA) []image.Rectangle {
 
 	inked := func(column int) bool { return inkedColumn(img, column, box, background) }
 
-	// tesseract's box can stop inside a character or short of it, so the
-	// run reaches to the ink at either end. It reaches at most a character's
-	// height past the box, so a background whose columns all read as ink
-	// cannot stretch it to the frame's edges.
+	// Extend to the ink at each end, at most one character height past the
+	// box, so an inked background can't stretch it to the frame edges.
 	left, right := box.Min.X, box.Max.X
 	for left > box.Min.X-box.Dy() && inked(left-1) {
 		left--
@@ -306,11 +289,9 @@ func evenPitchCells(run []lineSymbol, img *image.RGBA) []image.Rectangle {
 	return cells
 }
 
-// evenPitchCuts cuts left to right into count cells closest to an even pitch,
-// by the sum of squared differences, where a cut through ink costs as much as
-// being half a pitch off. So cuts land in the gaps between characters, and
-// where two characters touch, near the pitch. It returns the count+1 edges,
-// evenly spaced when no cuts fit.
+// evenPitchCuts cuts left..right into count cells closest to an even pitch by
+// squared error. A cut through ink costs as much as half a pitch off, so cuts
+// favor gaps. Returns count+1 edges, evenly spaced when nothing fits.
 func evenPitchCuts(left, right int, inked func(int) bool, count int) []int {
 	width := right - left
 	pitch := float64(width) / float64(count)
@@ -325,12 +306,12 @@ func evenPitchCuts(left, right int, inked func(int) bool, count int) []int {
 		return edges
 	}
 
-	// A cell is a third of a pitch to twice one wide.
+	// A cell is a third of a pitch to two pitches wide.
 	narrowest := max(int(pitch/thirdDivisor), 1)
 	widest := int(pitch*halfDivisor) + 1
 
-	// best[cells][offset] is the least cost of cutting left to left+offset into
-	// that many cells, and from[cells][offset] where the last of them starts.
+	// best[cells][offset] is the least cost of cutting left..left+offset into
+	// that many cells. from[cells][offset] is where the last one starts.
 	best := make([][]float64, count+1)
 	from := make([][]int, count+1)
 
@@ -378,9 +359,8 @@ func evenPitchCuts(left, right int, inked func(int) bool, count int) []int {
 	return edges
 }
 
-// fullwidthPunctuation is the fullwidth form of the ASCII punctuation tesseract
-// reads a Chinese or Japanese mark in a run as, such as "，" for ",". Other text
-// is returned as is.
+// fullwidthPunctuation maps ASCII punctuation tesseract read in a Chinese or
+// Japanese run to its fullwidth form, such as "，" for ",".
 func fullwidthPunctuation(text string) string {
 	const fullwidthOffset = 0xFEE0
 
@@ -402,13 +382,10 @@ func textHasWide(text string) bool {
 	return false
 }
 
-// wordSymbols splits a word into one symbol per character for
-// piecesFromSymbols, when the recognizer gave a box for the whole word only.
-// box is in img's pixels. Each character takes a run of ink columns. The
-// narrowest gaps between runs merge until there is one run per character, as
-// macOS measures a word Vision gave no character boxes for. A word with fewer
-// runs than characters, such as one whose letters touch, splits by the
-// characters' widths.
+// wordSymbols splits a word box (img pixels) into one symbol per character.
+// The narrowest gaps between ink runs merge until there's one run per
+// character, as on macOS. With fewer runs than characters (touching letters)
+// it splits by character width.
 func wordSymbols(img *image.RGBA, text string, box image.Rectangle, line, word int) []lineSymbol {
 	var chars []string
 	for char := graphemes.FromString(text); char.Next(); {
@@ -469,8 +446,7 @@ func wordSymbols(img *image.RGBA, text string, box image.Rectangle, line, word i
 	return symbols
 }
 
-// inkRuns is the runs of columns of box in img that have ink, each as its
-// first column and the one past its last.
+// inkRuns returns the inked column runs of box as [first, last+1).
 func inkRuns(img *image.RGBA, box image.Rectangle) [][2]int {
 	background := lumaOf(img, box)
 
@@ -504,9 +480,8 @@ func leftToRight(word []lineSymbol) bool {
 	return true
 }
 
-// symbolCells is the left and right edge of each character's cell in word:
-// halfway between its ink and its neighbors', and half the word's mean gap
-// past the ink at either end.
+// symbolCells returns each character's cell edges, halfway to its neighbors'
+// ink, and half the mean gap past the ink at the word's ends.
 func symbolCells(word []lineSymbol) [][2]int {
 	halfGap := 1
 
@@ -537,11 +512,11 @@ func symbolCells(word []lineSymbol) [][2]int {
 	return cells
 }
 
-// snapPoints is how far, in points, a boundary between two characters may move
-// to reach a blank column, as on macOS.
+// snapPoints is how far a character boundary may move to a blank column, in
+// points. Same as macOS.
 const snapPoints = 3
 
-// snapWindow is snapPoints in the pixels of an image that shows region.
+// snapWindow is snapPoints in image pixels.
 func snapWindow(pixels, region image.Rectangle) int {
 	if region.Dx() == 0 {
 		return snapPoints
@@ -550,15 +525,13 @@ func snapWindow(pixels, region image.Rectangle) int {
 	return max(snapPoints*pixels.Dx()/region.Dx(), 1)
 }
 
-// inkContrast is how far a pixel's luma has to be from the background's to
-// count as ink, as on macOS.
+// inkContrast is the luma distance from background that counts as ink. Same
+// as macOS.
 const inkContrast = 64
 
-// snapToBlankColumns moves each boundary between two of a word's cells to the
-// nearest column of box with no ink, within window pixels. tesseract places a
-// character's box only roughly, so the halfway point between two boxes can
-// land inside one of the characters, while the gap between them is a column or
-// two away.
+// snapToBlankColumns moves each boundary between cells to the nearest blank
+// column within window pixels, since tesseract's rough boxes can put the
+// midpoint inside a character.
 func snapToBlankColumns(cells [][2]int, img *image.RGBA, box image.Rectangle, window int) [][2]int {
 	if len(cells) <= 1 {
 		return cells
@@ -600,9 +573,8 @@ func snapToBlankColumns(cells [][2]int, img *image.RGBA, box image.Rectangle, wi
 	return cells
 }
 
-// inkedColumn reports whether column of img has ink between box's top and
-// bottom, a pixel whose luma is more than inkContrast from background. A
-// column outside img has none.
+// inkedColumn reports whether column has a pixel more than inkContrast from
+// background between box's top and bottom. Columns outside img have none.
 func inkedColumn(img *image.RGBA, column int, box image.Rectangle, background int) bool {
 	if column < img.Rect.Min.X || column >= img.Rect.Max.X {
 		return false
@@ -618,14 +590,11 @@ func inkedColumn(img *image.RGBA, column int, box image.Rectangle, background in
 	return false
 }
 
-// lumaOf is the background luma inside box in img. It finds the band of lumas
-// backgroundBand either side of a center that holds the most pixels, then
-// takes the most common luma in that band. Text covers less of its own box
-// than the background does, while the pixels around the box can run along a
-// border, such as an editor's current-line highlight. A gradient behind a
-// video's title spreads over many lumas while solid text sits on one, so the
-// single most common luma can be the text's. The band counts the gradient's
-// lumas together.
+// lumaOf is the background luma inside box. It picks the densest band of
+// lumas (backgroundBand each side), then its most common luma. Inside the box
+// beats the edges, which can sit on a border like a current line highlight.
+// The band groups a gradient's lumas, which would otherwise lose to solid
+// text.
 func lumaOf(img *image.RGBA, box image.Rectangle) int {
 	var histogram [256]int
 
@@ -658,8 +627,7 @@ func lumaOf(img *image.RGBA, box image.Rectangle) int {
 	return best
 }
 
-// backgroundBand is how many lumas the band in lumaOf reaches on either side
-// of its center.
+// backgroundBand is lumaOf's band half width.
 const backgroundBand = 8
 
 // The Rec. 601 luma weights, in thousandths.
@@ -683,8 +651,7 @@ func abs(value int) int {
 	return value
 }
 
-// toRegion maps rect from the pixels of an image that shows region to region's
-// global coordinates.
+// toRegion maps rect from image pixels to region's global coordinates.
 func toRegion(rect, pixels, region image.Rectangle) image.Rectangle {
 	scale := func(value, from, to, fromSize, toSize int) int {
 		if fromSize == 0 {
@@ -702,9 +669,8 @@ func toRegion(rect, pixels, region image.Rectangle) image.Rectangle {
 	)
 }
 
-// toRegionLength scales a vertical length in img's pixels to region's units,
-// as toRegion scales a box. Zero stays zero, and any other length stays at
-// least one, since zero means no border.
+// toRegionLength scales a vertical length from image pixels to region units.
+// Nonzero stays at least 1, since 0 means no border.
 func toRegionLength(length int, pixels, region image.Rectangle) int {
 	if length == 0 || pixels.Dy() == 0 {
 		return length
@@ -713,8 +679,7 @@ func toRegionLength(length int, pixels, region image.Rectangle) int {
 	return max(length*region.Dy()/pixels.Dy(), 1)
 }
 
-// lineSpans is each line's columns, from its first character's ink to its
-// last's.
+// lineSpans returns each line's column span, first ink to last.
 func lineSpans(symbols []lineSymbol) map[int][2]int {
 	spans := map[int][2]int{}
 
@@ -730,11 +695,10 @@ func lineSpans(symbols []lineSymbol) map[int][2]int {
 	return spans
 }
 
-// bordersOf looks borderReachLines times a word's height above and below it.
-// A row is a border when at least borderCoverPercent of the samples across
-// the line differ from the word's background by more than borderContrast in a
-// channel, and lie within borderContrast of each other, which a line of text
-// never does. borderSamples is how many samples a row gets.
+// bordersOf looks borderReachLines word heights above and below. A row is a
+// border when borderCoverPercent of its borderSamples differ from the
+// background by more than borderContrast in a channel and agree with each
+// other within borderContrast. Text never does.
 const (
 	borderReachLines   = 3
 	borderCoverPercent = 90
@@ -744,10 +708,9 @@ const (
 	borderPercent = 100
 )
 
-// bordersOf is how far above and below box, a word in img, the nearest
-// border runs across span, the word's line's columns, in pixels, or zero for
-// none within reach. Comparing a whole line keeps a link's underline or the
-// ink of the line above from reading as one.
+// bordersOf returns the pixel distance above and below box to the nearest
+// border across span (the line's columns), or 0. Checking the whole line
+// keeps underlines and the line above from counting.
 func bordersOf(img *image.RGBA, box image.Rectangle, span [2]int) (int, int) {
 	background, found := rawBackgroundOf(img, box)
 	if !found || span[1] <= span[0] {
@@ -818,8 +781,8 @@ func contrasts(a, b color.RGBA) bool {
 	return differ(a.R, b.R) || differ(a.G, b.G) || differ(a.B, b.B)
 }
 
-// rawBackgroundOf is the most common exact color along the edges of box in
-// img, the color a border has to stand apart from.
+// rawBackgroundOf is the most common exact color along box's edges, which a
+// border must contrast with.
 func rawBackgroundOf(img *image.RGBA, box image.Rectangle) (color.RGBA, bool) {
 	box = box.Inset(-1).Intersect(img.Rect)
 	if box.Empty() {
@@ -849,18 +812,17 @@ func rawBackgroundOf(img *image.RGBA, box image.Rectangle) (color.RGBA, bool) {
 	return best, true
 }
 
-// pixelLess orders colors, so a tie between two picks the same one each time.
+// pixelLess orders colors so ties break the same way every time.
 func pixelLess(a, b color.RGBA) bool {
 	return uint32(a.R)<<16|uint32(a.G)<<8|uint32(a.B) < uint32(b.R)<<16|uint32(b.G)<<8|uint32(b.B)
 }
 
-// backgroundChannelBits is how many high bits of each channel the background
-// is told apart by, so antialiased ink and gradients fall into the same color.
+// backgroundChannelBits is the high bits per channel kept when comparing
+// backgrounds, so antialiasing and gradients bucket together.
 const backgroundChannelBits = 4
 
-// backgroundOf is the most common color along the edges of box in img, as
-// 0xRRGGBB with each channel cut to its top backgroundChannelBits, or zero
-// when box shows no pixels.
+// backgroundOf is the most common color along box's edges as 0xRRGGBB, each
+// channel cut to backgroundChannelBits, or 0 for an empty box.
 func backgroundOf(img *image.RGBA, box image.Rectangle) uint32 {
 	box = box.Inset(-1).Intersect(img.Rect)
 	if box.Empty() {
@@ -903,15 +865,10 @@ func backgroundOf(img *image.RGBA, box image.Rectangle) uint32 {
 	return red<<16 | green<<8 | blue
 }
 
-// mergeSecondLines is the eng lines, with the lines a second-language line
-// overlaps replaced by it, when it is in another script and none of them are,
-// which is a line eng read as Latin noise, sometimes in pieces. A line is in
-// another script when it has a character taking two cells, as a Chinese word
-// in an English line does, or when most of its letters are outside Latin
-// script. A Russian read can give an English line a few Cyrillic lookalikes,
-// which do not count. A line eng read in another script stays, and a line
-// only the second read found joins the rest. Two reads are the same line when
-// their boxes overlap by at least half the smaller box, as on macOS.
+// mergeSecondLines replaces eng lines with an overlapping second language line
+// when that line is in another script (lineInOtherScript) and they aren't.
+// Those are lines eng garbled. Lines only the second read found are added.
+// Lines match when they overlap by half the smaller box, as on macOS.
 func mergeSecondLines(detected, second [][]ports.TextPiece) [][]ports.TextPiece {
 	merged := slices.Clone(detected)
 

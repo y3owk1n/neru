@@ -19,14 +19,13 @@ var failCalls = map[string]bool{
 	"Skip": true, "Skipf": true, "SkipNow": true,
 }
 
-// TestNoTestSwallowsAnErrorWithoutFailing forbids the
+// TestNoSwallowedErrors forbids
 //
 //	if err != nil { t.Logf("...", err) }
 //
-// shape, where the code under test can break on every run and the suite stays
-// green. Use t.Error for real failures or t.Skip for environments where the
-// case cannot run. A skip is visible, a swallowed error is not.
-func TestNoTestSwallowsAnErrorWithoutFailing(t *testing.T) {
+// which stays green while the code breaks. Use t.Error, or t.Skip where the
+// case can't run.
+func TestNoSwallowedErrors(t *testing.T) {
 	var offenders []string
 
 	forEachTestFile(t, func(_ repoFile, fset *token.FileSet, file *ast.File) {
@@ -53,13 +52,10 @@ func TestNoTestSwallowsAnErrorWithoutFailing(t *testing.T) {
 		"error branch logs the error but never fails or skips the test")
 }
 
-// TestEveryTestBodyCanFail forbids test functions and subtests that contain no
-// failure-producing call at all. They exercise code without checking anything,
-// so they only ever catch an outright panic.
-//
-// A function whose body only delegates to t.Run is fine, because the assertions live in
-// the subtests, which are checked individually.
-func TestEveryTestBodyCanFail(t *testing.T) {
+// TestTestBodiesCanFail forbids test functions and subtests with no call
+// that can fail. A body that only delegates to t.Run is fine, since each
+// subtest is checked.
+func TestTestBodiesCanFail(t *testing.T) {
 	var offenders []string
 
 	forEachTestFile(t, func(_ repoFile, fset *token.FileSet, file *ast.File) {
@@ -87,8 +83,7 @@ func TestEveryTestBodyCanFail(t *testing.T) {
 }
 
 // checkBodyCanFail reports a body that neither asserts nor delegates to
-// subtests, recursing into each t.Run closure so subtests are judged on their
-// own contents.
+// subtests, recursing into each t.Run closure.
 func checkBodyCanFail(
 	fset *token.FileSet,
 	name string,
@@ -122,7 +117,7 @@ func checkBodyCanFail(
 
 		checkBodyCanFail(fset, subName, closure.Body, offenders)
 
-		// Do not descend further here. The recursive call covers this closure.
+		// The recursive call above already walked this closure.
 		return false
 	})
 
@@ -138,9 +133,9 @@ func checkBodyCanFail(
 		fset.Position(body.Pos()).String()+"\t"+name)
 }
 
-// scanForCalls reports whether the node contains a t.Log-style call and whether
-// it contains anything that can fail or skip the test. Nested t.Run closures
-// are not descended into, because they are separate scopes with their own assertions.
+// scanForCalls reports whether the node contains a t.Log call and whether it
+// contains anything that can fail or skip the test. Nested t.Run closures are
+// skipped.
 func scanForCalls(node ast.Node) (bool, bool) {
 	var logged, failed bool
 
@@ -165,9 +160,8 @@ func scanForCalls(node ast.Node) (bool, bool) {
 			}
 		}
 
-		// Any call taking the testing handle as its first argument is treated
-		// as an assertion helper: testify's assert.Equal(t, ...), a local
-		// requireX(t, ...), and so on.
+		// Any call taking t first counts as an assertion helper, such as
+		// assert.Equal(t, ...) or a local requireX(t, ...).
 		if len(call.Args) > 0 {
 			if ident, ok := call.Args[0].(*ast.Ident); ok &&
 				(ident.Name == "t" || ident.Name == "tb") {
@@ -181,8 +175,8 @@ func scanForCalls(node ast.Node) (bool, bool) {
 	return logged, failed
 }
 
-// isErrNotNilCond reports whether cond is an `err != nil`-shaped check, for any
-// identifier whose name mentions "err".
+// isErrNotNilCond reports whether cond is an `err != nil` check on any
+// identifier whose name contains "err".
 func isErrNotNilCond(cond ast.Expr) bool {
 	binary, ok := cond.(*ast.BinaryExpr)
 	if !ok || binary.Op != token.NEQ {
@@ -199,9 +193,8 @@ func isErrNotNilCond(cond ast.Expr) bool {
 	return isIdent && right.Name == "nil"
 }
 
-// forEachTestFile parses every _test.go file in the repository, including
-// build-tagged ones, and hands it to fn. Tagged files are parsed rather than
-// built, so integration tests are covered on every platform.
+// forEachTestFile parses every _test.go file in the repository, build tagged
+// ones included, and hands it to fn.
 func forEachTestFile(
 	t *testing.T,
 	visit func(source repoFile, fset *token.FileSet, file *ast.File),
@@ -231,7 +224,7 @@ func forEachTestFile(
 }
 
 // reportOffenders fails the test with one line per offending site, relative to
-// the repo root so the output is clickable.
+// the repo root.
 func reportOffenders(t *testing.T, offenders []string, problem string) {
 	t.Helper()
 

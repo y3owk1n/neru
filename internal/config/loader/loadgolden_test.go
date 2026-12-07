@@ -15,7 +15,7 @@ import (
 	"github.com/y3owk1n/neru/internal/config/loader"
 )
 
-// loadCase is one config file and the aspects of the load worth naming.
+// loadCase is a named config file and optional override file.
 type loadCase struct {
 	name     string
 	config   string
@@ -24,30 +24,19 @@ type loadCase struct {
 
 // loadSnapshot is what a case records.
 type loadSnapshot struct {
-	// Delta is every path at which the loaded config differs from the baseline,
-	// which is this same setup loading an empty file. It is left out when the
-	// load was refused, because a refusal hands back the platform defaults, and which
-	// defaults those are is a platform question covered by other tests.
+	// Delta lists paths where the loaded config differs from loading an empty
+	// file. Empty on refusal, which returns platform defaults.
 	Delta []string `json:"delta"`
 
-	// ValidationError is the reason the file was refused, empty when it loaded.
-	// A refused config still comes back populated, so recording only the config
-	// would let a refusal read as a clean load.
+	// ValidationError is why the file was refused, empty when it loaded.
 	ValidationError string `json:"validationError"`
 
-	// Warnings are the parts of the file that loaded and will not do what they
-	// say. Recorded alongside the delta so a case can show both at once: that
-	// the binding is there, and that it was reported.
+	// Warnings are the load warnings, recorded beside the delta.
 	Warnings []string `json:"warnings,omitempty"`
 }
 
-// fixedHotkeyDefaults is the binding set every case starts from.
-//
-// The platform defaults disagree, since Linux clears them entirely, so a case that
-// merges over a default binding, replaces one, or disables one would be testing
-// something different on each OS, and on Linux would be testing nothing at all.
-// Injecting one set through the service's defaults gives every platform the same
-// starting point.
+// fixedHotkeyDefaults is the binding set every case starts from. Platform
+// defaults differ (Linux has none), so cases inject this one set.
 func fixedHotkeyDefaults() *config.Config {
 	cfg := config.DefaultConfig()
 	cfg.Hotkeys.Bindings = map[string][]string{
@@ -95,9 +84,8 @@ func loadCases() []loadCase {
 `,
 		},
 		{
-			// Two actions, so that the rule replacing a rebound built-in
-			// launcher does not fire and the case is left testing only the
-			// case-folding it is named for.
+			// Two actions, so the launcher rebind rule doesn't fire and only
+			// case folding is tested.
 			name: "a differently cased hotkey replaces the default it matches",
 			config: `
 [hotkeys]
@@ -105,8 +93,7 @@ func loadCases() []loadCase {
 `,
 		},
 		{
-			// A built-in mode launched from a new chord drops its default
-			// launcher, so the mode is not reachable from two places.
+			// A mode launched from a new chord drops its default launcher.
 			name: "rebinding a mode launcher replaces its default",
 			config: `
 [hotkeys]
@@ -146,8 +133,7 @@ enabled = false
 `,
 		},
 		{
-			// The chord of a disabled mode's launcher stays free for the user
-			// to bind to something else.
+			// A disabled mode's launcher chord is free to rebind.
 			name: "a disabled modes launcher chord can be rebound",
 			config: `
 [hints]
@@ -199,8 +185,8 @@ bundle_id = "com.apple.Safari"
 `,
 		},
 		{
-			// The default is spelled "Escape", and this must replace it rather than
-			// add a second binding that never fires.
+			// The default is spelled "Escape". This must replace it, not add a
+			// second binding that never fires.
 			name: "a differently cased mode hotkey replaces its default",
 			config: `
 [hints.hotkeys]
@@ -222,8 +208,7 @@ font_size = 42
 		},
 		{
 			// Per-app hints settings live under [[hints.app_configs]]. A hints
-			// table under the global [[app_configs]] is not an option, so
-			// nothing reads it, and the warning says so.
+			// table under the global [[app_configs]] is unread and warns.
 			name: "a hints table under a global app config is reported",
 			config: `
 [[app_configs]]
@@ -233,9 +218,7 @@ font_size = 21
 `,
 		},
 		{
-			// The binding works minus the flag, so it keeps working. The delta
-			// shows it loaded, and the warning says what it will not do.
-			// Refusing it would cost the user every other binding in the file.
+			// The binding still works without the flag, so it loads and warns.
 			name: "a binding with an inert flag loads and warns",
 			config: `
 [hotkeys]
@@ -244,8 +227,7 @@ font_size = 21
 `,
 		},
 		{
-			// A flag nothing knows was never going to activate anything, so
-			// this is refused like the unknown command it resembles.
+			// An unknown flag is refused like an unknown command.
 			name: "a binding with an unknown flag is refused",
 			config: `
 [hotkeys]
@@ -289,8 +271,8 @@ func loadConfigFor(t *testing.T, testCase loadCase) *config.LoadResult {
 		}
 	}
 
-	// WithDefaults is the injection point for the hotkey defaults. NewService's
-	// first argument is the active config, not the defaults a load starts from.
+	// WithDefaults injects the hotkey defaults. NewService's first argument is
+	// the active config.
 	service := loader.NewService(nil, path, zap.NewNop(), nil).
 		WithDefaults(fixedHotkeyDefaults())
 
@@ -302,8 +284,7 @@ func loadConfigFor(t *testing.T, testCase loadCase) *config.LoadResult {
 	return result
 }
 
-// flattenConfig renders a config as one entry per leaf, keyed by its path, so
-// two configs can be compared without knowing their shape.
+// flattenConfig maps each leaf path of cfg to its encoded value.
 func flattenConfig(t *testing.T, cfg *config.Config) map[string]string {
 	t.Helper()
 
@@ -337,8 +318,7 @@ func flattenInto(prefix string, value any, out map[string]string) {
 			flattenInto(fmt.Sprintf("%s[%d]", prefix, index), child, out)
 		}
 	default:
-		// A leaf decoded from JSON is a string, number, bool or nil, all of
-		// which re-encode without error.
+		// JSON leaves are string, number, bool or nil, which always re-encode.
 		encoded, encodeErr := json.Marshal(value)
 		if encodeErr != nil {
 			out[prefix] = "<unencodable>"
@@ -382,14 +362,9 @@ func configDelta(t *testing.T, baseline, loaded *config.Config) []string {
 	return lines
 }
 
-// TestLoadWithValidation_MatchesItsSnapshot compares what each config file
-// *changed* against a recorded delta. Whole-config snapshots cannot work, because
-// the defaults vary by platform and machine (Linux ships no global hotkeys, macOS
-// adds menu-bar targets, Windows derives its shell from %SystemRoot%), while
-// the change a file makes is the same everywhere. Set UPDATE_GOLDEN=1 to
-// re-record after an intentional change. A failing diff is the difference
-// between two daemons.
-func TestLoadWithValidation_MatchesItsSnapshot(t *testing.T) {
+// Records a delta because defaults vary by machine. Set UPDATE_GOLDEN=1 to
+// re-record.
+func TestLoadWithValidation_Snapshot(t *testing.T) {
 	baseline := loadConfigFor(t, loadCase{name: "baseline"})
 	if baseline.ValidationError != nil {
 		t.Fatalf("the baseline config was refused: %v", baseline.ValidationError)

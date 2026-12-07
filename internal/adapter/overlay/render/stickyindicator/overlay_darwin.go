@@ -17,17 +17,16 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/overlayutil"
-	// The overlay.h included above only declares its symbols. Importing the
-	// bridge is what links the Objective-C that defines them (ADR 0009).
+	// Links the Objective-C behind overlay.h. See ADR 0009.
 	_ "github.com/y3owk1n/neru/internal/adapter/platform/darwin"
 	"github.com/y3owk1n/neru/internal/config"
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
 const (
-	// NSWindowSharingNone represents NSWindowSharingNone (0), which hides the window from screen sharing.
+	// NSWindowSharingNone hides the window from screen sharing.
 	NSWindowSharingNone = 0
-	// NSWindowSharingReadOnly represents NSWindowSharingReadOnly (1), which shows the window in screen sharing.
+	// NSWindowSharingReadOnly shows the window in screen sharing.
 	NSWindowSharingReadOnly = 1
 )
 
@@ -41,7 +40,7 @@ type Overlay struct {
 
 	configMu sync.RWMutex
 
-	// Cached C strings for labels to avoid malloc/free per draw.
+	// Label C strings, reused across draws.
 	labels overlayutil.LabelCache
 
 	// drawMu serializes draw operations against cache invalidation.
@@ -98,32 +97,23 @@ func (o *Overlay) Clear() {
 	}
 }
 
-// ResizeToActiveScreen makes the next draw go through, because a display change
-// can move the same Quartz point to a different Cocoa frame.
-// The sticky indicator uses a small window positioned dynamically by Draw via
-// NeruShowHintIndicator, so full-screen resizing is unnecessary and
-// would defeat the small-window memory optimization.
+// ResizeToActiveScreen only forces the next draw, since a display change can
+// map the same Quartz point to another Cocoa frame. Draw sizes and places the
+// small window itself.
 func (o *Overlay) ResizeToActiveScreen() {
 	o.memo.Invalidate()
 }
 
-// Draw draws the sticky modifier symbols near the specified cursor position.
-// xCoordinate and yCoordinate are absolute Quartz screen coordinates. The
-// overlay positions a small window around the indicator badge instead of
-// using a full-screen window, saving some memory of backing store per Retina
-// display. The native side clamps the window to a single display to prevent
-// the multi-monitor flicker regression.
-//
-// X/Y offsets from uiConfig are applied internally (under configMu) to match
-// the mode indicator pattern. The caller must call Show() before Draw() for
-// the content to be visible.
+// Draw draws the sticky modifier symbols near the cursor, given in absolute
+// Quartz coordinates. It uses a small window around the badge to save backing
+// store, clamped natively to one display to avoid multi monitor flicker. The
+// configured offsets are applied here. Call Show before Draw.
 func (o *Overlay) Draw(xCoordinate, yCoordinate int, symbols string) {
 	if symbols == "" {
 		return
 	}
 
-	// Hold configMu.RLock for entire draw to prevent SetConfig from
-	// writing to uiConfig while we read it.
+	// Hold configMu for the whole draw so SetConfig can't write uiConfig.
 	o.configMu.RLock()
 	defer o.configMu.RUnlock()
 
@@ -197,7 +187,7 @@ func (o *Overlay) Draw(xCoordinate, yCoordinate int, symbols string) {
 		paddingX:         C.int(o.uiConfig.PaddingX),
 		paddingY:         C.int(o.uiConfig.PaddingY),
 		showArrow:        0,
-		forceFlush:       1, // Indicator must flush synchronously to avoid first-show empty-badge flash
+		forceFlush:       1, // Flush now, or the first show flashes an empty badge.
 	}
 
 	// Must not wait on the main queue. A mode exit waits for this draw while

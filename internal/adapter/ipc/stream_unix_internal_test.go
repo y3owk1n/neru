@@ -31,7 +31,7 @@ func streamServer(handler StreamHandler) *Server {
 }
 
 // openStream connects a client to server, sends cmd, and returns the client
-// end with a decoder positioned after nothing.
+// end with a fresh decoder.
 func openStream(t *testing.T, server *Server, cmd Command) (net.Conn, *json.Decoder) {
 	t.Helper()
 
@@ -79,7 +79,7 @@ func waitClosed(t *testing.T, done <-chan struct{}, what string) {
 	}
 }
 
-func TestServer_Stream_RepliesThenStreamsInOrder(t *testing.T) {
+func TestServer_StreamOrder(t *testing.T) {
 	t.Parallel()
 
 	ended := make(chan struct{})
@@ -124,7 +124,7 @@ func TestServer_Stream_RepliesThenStreamsInOrder(t *testing.T) {
 	server.wg.Wait()
 }
 
-func TestServer_Stop_EndsAnOpenStreamPromptly(t *testing.T) {
+func TestServer_StopEndsStream(t *testing.T) {
 	t.Parallel()
 
 	server := streamServer(func(ctx context.Context, _ Command, emit func(any) error) error {
@@ -155,14 +155,14 @@ func TestServer_Stop_EndsAnOpenStreamPromptly(t *testing.T) {
 		t.Fatalf("Stop() error = %v", stopErr)
 	}
 
-	// Stop waits up to a second for connections before giving up on them, so
-	// a stream it did not end itself would cost that whole second.
+	// Stop waits up to a second for open connections. A stream Stop failed to
+	// end would take that full second.
 	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
 		t.Errorf("Stop() took %v with a stream open, want it to end the stream at once", elapsed)
 	}
 }
 
-func TestServer_Stream_RefusesPastTheCap(t *testing.T) {
+func TestServer_StreamCap(t *testing.T) {
 	t.Parallel()
 
 	server := streamServer(func(ctx context.Context, _ Command, emit func(any) error) error {
@@ -196,7 +196,7 @@ func TestServer_Stream_RefusesPastTheCap(t *testing.T) {
 	}
 }
 
-func TestServer_Stream_RefusesAClientOfAnotherVersion(t *testing.T) {
+func TestServer_StreamVersionMismatch(t *testing.T) {
 	t.Parallel()
 
 	server := streamServer(func(_ context.Context, _ Command, _ func(any) error) error {
@@ -218,7 +218,7 @@ func TestServer_Stream_RefusesAClientOfAnotherVersion(t *testing.T) {
 	server.wg.Wait()
 }
 
-func TestServer_Stream_HandlerErrorBeforeTheFirstLineIsTheReply(t *testing.T) {
+func TestServer_StreamEarlyError(t *testing.T) {
 	t.Parallel()
 
 	server := streamServer(func(_ context.Context, _ Command, _ func(any) error) error {
@@ -235,7 +235,7 @@ func TestServer_Stream_HandlerErrorBeforeTheFirstLineIsTheReply(t *testing.T) {
 	server.wg.Wait()
 }
 
-func TestServer_Stream_AClientLeavingFreesItsPlace(t *testing.T) {
+func TestServer_StreamClientLeaves(t *testing.T) {
 	t.Parallel()
 
 	server := streamServer(func(ctx context.Context, _ Command, emit func(any) error) error {
@@ -285,7 +285,7 @@ func TestServer_Stream_AClientLeavingFreesItsPlace(t *testing.T) {
 	}
 }
 
-func TestServer_Stream_RefusesAStreamAskedForAfterStop(t *testing.T) {
+func TestServer_StreamAfterStop(t *testing.T) {
 	t.Parallel()
 
 	server := streamServer(func(_ context.Context, _ Command, _ func(any) error) error {

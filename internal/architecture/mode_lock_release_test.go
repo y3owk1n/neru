@@ -10,73 +10,30 @@ import (
 )
 
 // modeReleaseFloor is the fewest lock releases expected in the mode handler
-// package. It holds seventy-five today across its source and its tests, so
-// twenty catches a check that has stopped recognizing an unlock, because the
-// package is no longer found or a scope walk returns nothing, and never fires on the
-// package losing a handful of call sites.
+// package, source and tests. It catches a walk that stopped finding unlocks.
 const modeReleaseFloor = 20
 
-// lockAcquireMethods are the calls that take a lock and always get it. The
-// caller returns owning it and owes the release.
+// lockAcquireMethods are the calls that always take the lock.
 var lockAcquireMethods = []string{"Lock", "RLock"}
 
-// lockTryAcquireMethods are the calls that may fail to take the lock. The
-// caller owns it only when the call answered true, so one of these is an
-// acquisition only where the scope reads that answer, as
-// checkedTryAcquisitionsIn describes.
+// lockTryAcquireMethods may fail to take the lock. They count as acquisitions
+// only where the scope reads the answer (see checkedTryAcquisitionsIn).
 var lockTryAcquireMethods = []string{"TryLock", "TryRLock"}
 
 // lockReleaseMethods are the calls that release a lock.
 var lockReleaseMethods = []string{"Unlock", "RUnlock"}
 
 // knownModeLockReleaseExceptions are release sites in internal/app/modes that
-// break the contract and are not fixed yet, keyed by "<file>:<scope>:<lock>"
-// as the failure messages below spell a site.
-//
-// Each entry carries the reason it is still here, so the list can only shrink.
-// TestKnownModeLockReleaseExceptionsAreStillReal deletes nothing on its own but
-// fails on an entry that has stopped violating anything, and a new violation
-// fails the guardrail rather than joining the list. It is currently empty,
-// which is the goal state. The package satisfies the contract as written. Add
-// an entry only when a violation genuinely cannot be fixed in the same change,
-// never to silence one.
+// break the contract and are not fixed yet, keyed by "<file>:<scope>:<lock>",
+// each with its reason. Keep it empty.
 var knownModeLockReleaseExceptions = map[string]string{}
 
-// TestModeHandlerUnlocksAreDeferred fails when a source file in the mode
-// handler package releases a lock outside a defer.
-//
-// The rule internal/app/modes/AGENTS.md states is "every lock is released, via
-// defer, by the method that took it; never unlock mid-method to make a blocking
-// call safe". The tempting breach is precisely the one it names. A method
-// holding h.mu needs to make a call that can block or re-enter, so it unlocks,
-// calls, and locks again. What that buys is a window in the middle of a method
-// whose invariants are written as if the lock were held. The active mode can
-// change, the grid manager can be reassigned by a reload (#1277), and the
-// second acquisition can be the one that inverts the order against a caller
-// that was above it. The alternative the guide gives is to compute a plan under
-// the lock and run it after release (planIndicatorTick/drawIndicators in
-// indicator_polling.go), or to hand the blocking call to a goroutine that
-// re-enters through the outer locked surface (requestScreenCapturePermissionAndResume
-// in hints.go).
-//
-// Nothing catches this today. gocritic's badLock flags a mismatched pair such
-// as Lock with RUnlock, not an unlock that simply is not deferred. The lock is
-// genuinely held, so there is no runtime panic. And the inversion it opens
-// surfaces only as a hang under a race no test reliably hits (ADR 0011).
-//
-// Test files are outside this half of the contract, and that is a scope rather
-// than an exemption. It is not in the list below and nothing shrinks it. The
-// rule's subject is a *method of the handler*, and a test body is not one. It
-// takes h.mu and releases it inline because it is standing in for the locked
-// entry point a production caller would have gone through, and there is no
-// blocking call in the middle for a defer to protect. Twenty-eight releases in
-// the package's tests are that shape. The other half below, that a scope
-// releases only what it took, is asked of the tests too, and so is the
-// hand-off check, because neither is about a lock being held too long.
-func TestModeHandlerUnlocksAreDeferred(t *testing.T) {
+// Unlocking to make a blocking call lets the mode or grid manager change
+// (#1277), and the relock can invert the order. internal/app/modes/AGENTS.md
+// lists the alternatives.
+func TestModeHandlerDeferredUnlocks(t *testing.T) {
 	for _, release := range modeHandlerLockReleases(t) {
-		// A release handed off as a method value is not deferred either, but the
-		// test below has the message for it.
+		// Handed off releases are reported by the next test.
 		if release.isTest || release.deferred || release.handedOff {
 			continue
 		}
@@ -97,53 +54,9 @@ func TestModeHandlerUnlocksAreDeferred(t *testing.T) {
 	}
 }
 
-// TestModeHandlerReleasesOnlyLocksItTook fails when a scope in the mode handler
-// package releases a lock it never takes.
-//
-// "No method releases a lock it did not take" is the sentence that makes the
-// lock order readable at all. The order in modeLockOrder describes who may hold
-// what while taking what, and that reasoning is local only while every hold
-// begins and ends inside one scope. A method that unlocks on its caller's
-// behalf moves the release somewhere the reader of either method cannot see it,
-// and the compiler's split of Handler from handlerState, which stops a
-// lock-held method from calling a locking entry point, says nothing about a
-// stray release.
-//
-// A function literal is its own scope. It runs on its own goroutine or at its
-// own time, so a deferred unlock inside a timer callback must not stand in for
-// the missing one in the method that scheduled it. The exception is the literal
-// a function defers into itself. A defer func() { ... }() runs in that
-// function's frame at its return, and both halves of this contract read it as
-// part of the scope around it.
-// A release named but not called, such as h.mu.Unlock passed as a method value, is
-// the same breach with the frame left blank. Whoever runs it did not take the
-// lock, and no scope here can say who that is.
-//
-// A try-acquire is not a hold. h.mu.TryLock() answers false under contention
-// and the scope keeps running, so a release below it releases a lock this
-// goroutine never took. The result is a fatal "unlock of unlocked mutex", or worse, the
-// holder's lock taken out from under it. Both production uses read the answer
-// and give up on false (planIndicatorTick in indicator_polling.go,
-// rehideSystemCursor in cursor_visibility.go), each using TryLock precisely to
-// avoid deadlocking against the polling goroutine, which is what makes a third
-// site that drops the answer a plausible regression rather than a hypothetical
-// one. So a try-acquire counts as an acquisition only where the scope reads the
-// answer: written into a branch condition, or assigned to a name a branch
-// condition reads. Any other shape fails here, which is the direction to fail
-// in, because the message names the shape the package already uses.
-//
-// What this cannot see is whether the failing branch actually gives up. A scope
-// that reads the answer, logs it and falls through to the release is still
-// unlocking what it may not hold, but telling that from the correct shape means
-// following a negation into the arm the failure lands in and on to the return.
-// That is flow analysis, not a syntactic walk. Reading the answer is the line this test
-// draws.
-//
-// One hold genuinely escapes this, and it escapes by leaving the package. The
-// file hints.go hands &h.outer.mu to domainHint.NewManager, which takes and releases
-// it inside internal/domain/hint. A walk over this directory cannot follow it,
-// and a lock passed to another package is the shape to look at twice.
-func TestModeHandlerReleasesOnlyLocksItTook(t *testing.T) {
+// Not covered: whether a TryLock's false branch gives up, and hints.go passing
+// &h.outer.mu to domainHint.NewManager, which locks it inside the hint package.
+func TestModeHandlerOwnLocksOnly(t *testing.T) {
 	for _, release := range modeHandlerLockReleases(t) {
 		if _, known := knownModeLockReleaseExceptions[release.site()]; known {
 			continue
@@ -188,11 +101,7 @@ func TestModeHandlerReleasesOnlyLocksItTook(t *testing.T) {
 	}
 }
 
-// TestKnownModeLockReleaseExceptionsAreStillReal keeps the exception list
-// honest. An entry that no longer names a violating release site is stale and
-// must be deleted, or the list becomes a place where the locking contract goes
-// to die.
-func TestKnownModeLockReleaseExceptionsAreStillReal(t *testing.T) {
+func TestModeLockReleaseExceptions(t *testing.T) {
 	violating := make(map[string]bool)
 
 	for _, release := range modeHandlerLockReleases(t) {
@@ -220,7 +129,7 @@ type lockRelease struct {
 	file string
 	// position is that path with the line number, so a failure is clickable.
 	position string
-	// scope names the function or function literal the call sits in.
+	// scope is the function or function literal the call sits in.
 	scope string
 	// lock is the expression the release was called on, "h.mu" or "h.outer.mu".
 	lock string
@@ -229,26 +138,23 @@ type lockRelease struct {
 	deferred bool
 	// acquired reports whether the same scope also takes the same lock.
 	acquired bool
-	// triedUnchecked marks a release whose scope only ever try-acquired the
-	// lock and dropped the answer, so it may hold nothing to release. It picks
-	// the failure message. The release is not acquired either way.
+	// triedUnchecked marks a scope that only try-acquired the lock and dropped
+	// the answer. It picks the failure message.
 	triedUnchecked bool
-	// handedOff marks a release named but not called, such as h.mu.Unlock as a method
-	// value, passed to something that will run it in a frame that never held
-	// the lock.
+	// handedOff marks a release named but not called, such as h.mu.Unlock as a
+	// method value.
 	handedOff bool
 	// isTest marks a release in a _test.go file.
 	isTest bool
 }
 
-// site is the key the exception list uses, stable across line moves, so a
-// violation that survives an edit above it keeps its entry.
+// site is the exception list key. It has no line number, so it survives edits
+// above the release.
 func (r lockRelease) site() string {
 	return fmt.Sprintf("%s:%s:%s", r.file, r.scope, r.lock)
 }
 
-// breaksTheContract reports whether this release fails either half of the
-// contract, which is what an entry in the exception list has to be excusing.
+// breaksTheContract reports whether this release fails either check.
 func (r lockRelease) breaksTheContract() bool {
 	if r.handedOff || !r.acquired {
 		return true
@@ -311,9 +217,8 @@ func modeHandlerLockReleases(t *testing.T) []lockRelease {
 	return releases
 }
 
-// calledSelectorsIn maps each method selector a scope calls to the call it is
-// the callee of. A selector missing from it is a method *value*: named, not
-// called, and therefore about to run somewhere this scope cannot see.
+// calledSelectorsIn maps each method selector a scope calls to its call. A
+// selector missing from it is a method value, named but not called.
 func calledSelectorsIn(body *ast.BlockStmt) map[*ast.SelectorExpr]*ast.CallExpr {
 	called := make(map[*ast.SelectorExpr]*ast.CallExpr)
 
@@ -333,21 +238,15 @@ func calledSelectorsIn(body *ast.BlockStmt) map[*ast.SelectorExpr]*ast.CallExpr 
 
 // lockAcquisitions is what one scope did about taking locks.
 type lockAcquisitions struct {
-	// held are the locks the scope owns by the time it can release anything:
-	// taken with Lock or RLock, or with a try-acquire whose answer it read.
+	// held are locks taken with Lock, RLock, or a try-acquire whose answer the
+	// scope reads.
 	held map[string]bool
-	// triedUnchecked are the locks the scope try-acquires without reading
-	// whether it got them. It owns those only by luck.
+	// triedUnchecked are locks try-acquired without reading the answer.
 	triedUnchecked map[string]bool
 }
 
-// locksTakenIn returns the locks a single scope acquires, apart from the ones
-// it only tries for without reading the answer.
-//
-// A try-acquire is not an acquisition on its own. TryLock answers false under
-// contention and the scope runs on holding nothing, so it counts only where the
-// scope reads that answer. TestModeHandlerReleasesOnlyLocksItTook has the
-// hazard and the limits of reading it this way.
+// locksTakenIn returns the locks a single scope acquires. A try-acquire counts
+// only where the answer is read (see TestModeHandlerOwnLocksOnly).
 func locksTakenIn(body *ast.BlockStmt) lockAcquisitions {
 	acquisitions := lockAcquisitions{
 		held:           make(map[string]bool),
@@ -376,12 +275,8 @@ func locksTakenIn(body *ast.BlockStmt) lockAcquisitions {
 }
 
 // checkedTryAcquisitionsIn returns the try-acquires whose answer the scope
-// reads: written straight into a branch condition, as in if !h.mu.TryLock(), or
-// assigned to a name a branch condition reads.
-//
-// A shape it does not recognize is reported as unchecked, so the guardrail
-// fails loudly naming the shape the package uses rather than passing something
-// it cannot read.
+// reads, in a branch condition (if !h.mu.TryLock()) or through a variable a
+// condition reads. Other shapes count as unchecked.
 func checkedTryAcquisitionsIn(body *ast.BlockStmt) map[*ast.CallExpr]bool {
 	checked := make(map[*ast.CallExpr]bool)
 	conditions := branchConditionsIn(body)
@@ -431,9 +326,8 @@ func tryAcquireCall(node ast.Node) (*ast.CallExpr, bool) {
 	return call, true
 }
 
-// branchConditionsIn returns the expressions a scope branches on: the
-// conditions of its if and for statements, the tag of each switch, and the
-// expressions of each case, which are the conditions of a switch with no tag.
+// branchConditionsIn returns the if and for conditions, switch tags and case
+// expressions in a scope.
 func branchConditionsIn(body *ast.BlockStmt) []ast.Expr {
 	var conditions []ast.Expr
 
@@ -457,7 +351,7 @@ func branchConditionsIn(body *ast.BlockStmt) []ast.Expr {
 	return conditions
 }
 
-// identsIn returns the names the given expressions read.
+// identsIn returns the identifiers the given expressions read.
 func identsIn(exprs []ast.Expr) map[string]bool {
 	names := make(map[string]bool)
 
@@ -485,9 +379,9 @@ func deferredCallsIn(body *ast.BlockStmt) map[*ast.CallExpr]bool {
 	return deferred
 }
 
-// lockCallTarget splits a method call into the expression it was called on and
-// the method name, such as "h.mu" and "Unlock" for h.mu.Unlock(). It answers empty
-// strings for anything that is not a method call.
+// lockCallTarget splits a method call into its receiver expression and method
+// name, such as "h.mu" and "Unlock" for h.mu.Unlock(). Other calls return
+// empty strings.
 func lockCallTarget(call *ast.CallExpr) (string, string) {
 	selector, isSelector := call.Fun.(*ast.SelectorExpr)
 	if !isSelector {
@@ -503,21 +397,16 @@ type lockScope struct {
 	name string
 	// body is the block to read.
 	body *ast.BlockStmt
-	// runsDeferred marks a function literal its enclosing function defers into
-	// itself, as in defer func() { ... }(). That literal runs in the enclosing
-	// frame, at the enclosing return, so a release inside it is a deferred
-	// release by the method that took the lock. A literal handed to go, to
-	// time.AfterFunc or to a callback struct is none of those things and stays a
-	// scope of its own.
+	// runsDeferred marks a literal deferred into its enclosing function
+	// (defer func() { ... }()). Its releases count as that function's deferred
+	// releases. Literals passed to go or time.AfterFunc stay separate scopes.
 	runsDeferred bool
-	// outer is what the enclosing scope did about taking locks, carried in only
-	// for a runsDeferred literal, which releases what that scope acquired.
+	// outer is the enclosing scope's acquisitions, set only for runsDeferred.
 	outer lockAcquisitions
 }
 
-// forEachLockScope hands visit every lock scope of a file: each function body,
-// and each function literal inside one, named for the function it was written
-// in.
+// forEachLockScope calls visit for each function body in a file and each
+// function literal inside one, named for the function it was written in.
 func forEachLockScope(file *ast.File, visit func(scope lockScope)) {
 	for _, decl := range file.Decls {
 		funcDecl, isFunc := decl.(*ast.FuncDecl)
@@ -529,8 +418,8 @@ func forEachLockScope(file *ast.File, visit func(scope lockScope)) {
 	}
 }
 
-// visitLockScope hands scope to visit, then descends into the function literals
-// its body holds, each as a scope of its own.
+// visitLockScope hands scope to visit, then visits each function literal in
+// its body as a separate scope.
 func visitLockScope(scope lockScope, visit func(lockScope)) {
 	visit(scope)
 
@@ -579,9 +468,8 @@ func inspectScope(body *ast.BlockStmt, visit func(node ast.Node)) {
 	inspectNode(body, visit)
 }
 
-// inspectNode walks one node the way a lock scope is read: everything under
-// it, stopping at a nested function literal, which is a scope of its own. It
-// takes any node so a branch condition can be read on the same terms as a body.
+// inspectNode walks everything under root, stopping at nested function
+// literals. It takes any node so conditions read like bodies.
 func inspectNode(root ast.Node, visit func(node ast.Node)) {
 	ast.Inspect(root, func(node ast.Node) bool {
 		if node == nil {
@@ -596,9 +484,8 @@ func inspectNode(root ast.Node, visit func(node ast.Node)) {
 	})
 }
 
-// funcName names a function the way a failure message should: with its
-// receiver type when it has one, so Handler.HandleKeyPress is distinguishable
-// from a package-level function of the same name.
+// funcName returns a function's name for failure messages, with its receiver
+// type when it has one (Handler.HandleKeyPress).
 func funcName(funcDecl *ast.FuncDecl) string {
 	if funcDecl.Recv == nil || len(funcDecl.Recv.List) == 0 {
 		return funcDecl.Name.Name
@@ -607,13 +494,12 @@ func funcName(funcDecl *ast.FuncDecl) string {
 	return receiverTypeName(funcDecl.Recv.List[0].Type) + "." + funcDecl.Name.Name
 }
 
-// modeHandlerTestFileFloor is the fewest test files the mode handler package is
-// expected to hold. It carries twenty-two today, so eight catches a filter that
-// has lost the package and never fires on a test file being merged away.
+// modeHandlerTestFileFloor is the fewest test files expected in the mode
+// handler package. It catches a filter that lost the package.
 const modeHandlerTestFileFloor = 8
 
 // modeHandlerTestFiles returns the parsed test files of the mode handler
-// package, off the walk forEachTestFile already does over the checkout.
+// package, from forEachTestFile.
 func modeHandlerTestFiles(t *testing.T) []modeHandlerFile {
 	t.Helper()
 

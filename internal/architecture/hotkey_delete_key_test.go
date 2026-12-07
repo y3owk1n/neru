@@ -12,10 +12,10 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/keyvocab"
 )
 
-// Where each platform turns the base key of a [hotkeys] chord into the
-// physical key it grabs. All three are Go switches. macOS parses chords
-// through its keymap, and TestParseKeyString_NamedKeysParseToTheirCarbonKeyCode
-// (internal/adapter/platform/darwin) checks the key code each name reaches.
+// Where each platform maps a [hotkeys] chord's base key to the physical key it
+// grabs. macOS goes through its keymap, checked by
+// TestParseKeyString_NamedKeys
+// (internal/adapter/platform/darwin).
 const (
 	hotkeyKeyWindowsSource = "internal/adapter/platform/windows/keys.go"
 	hotkeyKeyWindowsFunc   = "nameToVirtualKey"
@@ -23,16 +23,14 @@ const (
 	hotkeyKeyX11Source = "internal/adapter/hotkeys/linux/x11_cgo.go"
 	hotkeyKeyX11Func   = "x11KeysymFor"
 
-	// The Wayland listener spells a configured chord through two folds: the
-	// binding-side one, which is where "Delete" is given its meaning, and the
-	// one it shares with the live side.
+	// Wayland folds a chord twice. The binding fold gives "Delete" its
+	// meaning, then the base fold is shared with live keys.
 	hotkeyKeyEvdevSource      = "internal/adapter/eventtap/linux/global_hotkey_keys.go"
 	hotkeyKeyEvdevBindingFunc = "canonicalBindingBaseKey"
 	hotkeyKeyEvdevBaseFunc    = "canonicalBaseKey"
 
-	// hotkeyKeyVocabPackage and hotkeyKeyVocabPrefix are how a Go switch spells
-	// a named key when it compares against the vocabulary's declaration
-	// (keyvocab.KeyDelete) rather than a literal.
+	// hotkeyKeyVocabPackage and hotkeyKeyVocabPrefix spell a case that
+	// compares against a keyvocab constant such as keyvocab.KeyDelete.
 	hotkeyKeyVocabPackage = "keyvocab"
 	hotkeyKeyVocabPrefix  = "Key"
 )
@@ -55,17 +53,8 @@ var hotkeyKeyGoTables = []hotkeyKeyGoTable{
 	},
 }
 
-// TestEveryHotkeyTableBindsDeleteAndBackspaceToOneKey keeps a [hotkeys]
-// binding on "Delete" meaning the same physical key on every platform: the
-// backspace key, which is what "Backspace" binds and what macOS, the
-// reference, calls kVK_Delete. Inside a mode the two names are already one
-// key, by the vocabulary's alias. This pins the three Go hotkey tables, which
-// resolve names on their own, to the same answer.
-//
-// It reads each table as a map from the name a config writes to the symbol
-// the table returns for it, and asks that "delete" and "backspace" return the
-// same symbol. Which symbol is the platform's business.
-func TestEveryHotkeyTableBindsDeleteAndBackspaceToOneKey(t *testing.T) {
+// Matches macOS kVK_Delete. Mode keys already alias them in the vocabulary.
+func TestHotkeyDeleteBackspace(t *testing.T) {
 	t.Parallel()
 
 	tables := make(map[string]map[string]string, len(hotkeyKeyGoTables))
@@ -98,11 +87,8 @@ func TestEveryHotkeyTableBindsDeleteAndBackspaceToOneKey(t *testing.T) {
 	}
 }
 
-// readHotkeyKeyGoTable reads one Go-side table. For every case in every
-// switch of the named functions, it maps the name the case matches to the
-// first expression the clause returns. The name is lowercased, and a literal,
-// a file-level constant, or a keyvocab.Key* reference all read as the name
-// they spell.
+// readHotkeyKeyGoTable maps each lowercased case name in the named functions'
+// switches to the first expression its clause returns.
 func readHotkeyKeyGoTable(t *testing.T, table hotkeyKeyGoTable) map[string]string {
 	t.Helper()
 
@@ -148,9 +134,8 @@ func readHotkeyKeyGoTable(t *testing.T, table hotkeyKeyGoTable) map[string]strin
 	return resolved
 }
 
-// hotkeyKeyCaseName reads the name one case expression matches. It answers for
-// string literals, file-level string constants, and keyvocab.Key* references.
-// Anything else is not a named key and is skipped.
+// hotkeyKeyCaseName reads the name one case expression matches, from a string
+// literal, a file level string constant or a keyvocab.Key* reference.
 func hotkeyKeyCaseName(expr ast.Expr, consts map[string]string) (string, bool) {
 	switch expr := expr.(type) {
 	case *ast.BasicLit:

@@ -11,9 +11,8 @@ import (
 )
 
 // cosmicOriginSource reads the focused window's origin from cosmic-comp's
-// zcosmic_toplevel_info_v1, which the shared wlroots client already tracks for
-// the focused app_id. No query leaves the process. The geometry is whatever the
-// compositor last pushed.
+// zcosmic_toplevel_info_v1, which the wlroots client already tracks. No query
+// leaves the process. The geometry is the compositor's last push.
 type cosmicOriginSource struct {
 	logger *zap.Logger
 }
@@ -41,9 +40,8 @@ func (s *cosmicOriginSource) originFor(frame windowFrame) (image.Point, bool, er
 	return cosmicOrigin(bounds, frame, s.logger)
 }
 
-// cosmicOrigin accepts the compositor's rectangle only when its size matches
-// the frame, as niri and Sway do, so a focus change racing the AT-SPI read
-// cannot offset one window's hints by another's position.
+// cosmicOrigin accepts the rectangle only if its size matches the frame, so a
+// focus change during the AT-SPI read can't use another window's position.
 func cosmicOrigin(
 	bounds image.Rectangle,
 	frame windowFrame,

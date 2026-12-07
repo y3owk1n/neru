@@ -9,10 +9,9 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/keyvocab"
 )
 
-// nativeKeyEventEmitters lists the native sources that format the synthetic
-// "__keyup_"/"__modifier_" wire events with printf instead of going through
-// internal/domain/keyvocab (C and Objective-C cannot import it). Each entry
-// names the prefixes that file emits.
+// nativeKeyEventEmitters lists the native sources that printf the synthetic
+// "__keyup_"/"__modifier_" wire events, since C and Objective-C can't import
+// internal/domain/keyvocab. Each entry lists the prefixes that file emits.
 var nativeKeyEventEmitters = map[string][]string{
 	"internal/adapter/platform/linux/overlay_wayland.c": {
 		keyvocab.KeyUpPrefix,
@@ -24,16 +23,8 @@ var nativeKeyEventEmitters = map[string][]string{
 	},
 }
 
-// TestNativeKeyEventEmittersMatchKeyvocab pins the two native emitters to the
-// Go wire vocabulary. The synthetic key-up and modifier-toggle events cross a
-// language boundary as bare printf format strings. If the Go prefixes in
-// internal/domain/keyvocab ever change, this test fails on each native file
-// that still emits the old spelling, instead of the protocol silently
-// splitting between the taps and the mode handler.
-//
-// If this test fails because an emitter file was renamed or stopped emitting
-// events, update nativeKeyEventEmitters to match reality.
-func TestNativeKeyEventEmittersMatchKeyvocab(t *testing.T) {
+// If an emitter was renamed or stopped emitting, update nativeKeyEventEmitters.
+func TestKeyEmittersMatchKeyvocab(t *testing.T) {
 	t.Parallel()
 
 	root := findRepoRoot(t)

@@ -25,14 +25,12 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
-// Both scan paths run against a fake application exported on a private
-// dbus-daemon, so the state reads and the editable-text rule are checked in
-// the walk and the Collection path themselves.
+// Both scan paths run against a fake application on a private dbus-daemon.
 
 // errStateUnavailable is what a fake element whose state read fails returns.
 var errStateUnavailable = errors.New("state unavailable")
 
-// fakeAccessible answers the AT-SPI calls a scan makes for one element.
+// fakeAccessible implements the AT-SPI calls a scan makes for one element.
 type fakeAccessible struct {
 	ref             accRef
 	role            string
@@ -45,10 +43,9 @@ type fakeAccessible struct {
 	text            string
 	textReads       atomic.Int32
 	identifierReads atomic.Int32
-	// atPoint is what a point lookup on this element returns, and parent its
-	// Parent property. Nil answers with AT-SPI's null reference. atPointOnly,
-	// when set, is the one point the lookup answers at, and atPointFails
-	// makes the lookup return an error, as parentFails does the Parent read.
+	// atPoint is what a point lookup returns and parent is the Parent property
+	// (nil is AT-SPI's null reference). atPointOnly limits the lookup to one
+	// point. atPointFails and parentFails make those reads fail.
 	atPoint      *fakeAccessible
 	atPointOnly  *image.Point
 	atPointFails bool
@@ -79,8 +76,8 @@ func (f *fakeAccessible) GetChildren() ([]accRef, *dbus.Error) {
 	return refs, nil
 }
 
-// Get answers org.freedesktop.DBus.Properties.Get for the properties a scan
-// reads.
+// Get implements org.freedesktop.DBus.Properties.Get for the properties a
+// scan reads.
 func (f *fakeAccessible) Get(_, property string) (dbus.Variant, *dbus.Error) {
 	switch property {
 	case "Parent":
@@ -100,8 +97,8 @@ func (f *fakeAccessible) Get(_, property string) (dbus.Variant, *dbus.Error) {
 	}
 }
 
-// GetAccessibleAtPoint answers the point lookup with atPoint, at any point
-// unless atPointOnly names one.
+// GetAccessibleAtPoint returns atPoint for any point, or only for atPointOnly
+// when that is set.
 func (f *fakeAccessible) GetAccessibleAtPoint(x, y int32, _ uint32) (accRef, *dbus.Error) {
 	if f.atPointFails {
 		return accRef{}, dbus.NewError("org.freedesktop.DBus.Error.UnknownMethod", nil)
@@ -138,9 +135,8 @@ func (f *fakeAccessible) GetExtents(coordType uint32) (atspiExtents, *dbus.Error
 	return atspiExtents{X: int32(origin.X), Y: int32(origin.Y), W: 10, H: 10}, nil
 }
 
-// GetMatches answers the Collection query as a toolkit does: the descendants
-// at any depth whose role is in the rule and that have every state the rule
-// names.
+// GetMatches returns each descendant whose role and states match the rule, as
+// a toolkit does.
 func (f *fakeAccessible) GetMatches(
 	rule atspiMatchRule,
 	count uint32,
@@ -164,7 +160,7 @@ func (f *fakeAccessible) GetMatches(
 	return refs, nil
 }
 
-func TestClient_ScanPaths_ReadEditableTextAsEntryAndSkipDisabled(t *testing.T) {
+func TestClient_ScanEditableText(t *testing.T) {
 	address := startPrivateBus(t)
 
 	app := connectBus(t, address)
@@ -221,7 +217,7 @@ func TestClient_ScanPaths_ReadEditableTextAsEntryAndSkipDisabled(t *testing.T) {
 	}
 }
 
-func TestClient_ScanPaths_ReadNameDescriptionAndValue(t *testing.T) {
+func TestClient_ScanNameAndValue(t *testing.T) {
 	address := startPrivateBus(t)
 
 	app := connectBus(t, address)
@@ -276,7 +272,7 @@ func TestClient_ScanPaths_ReadNameDescriptionAndValue(t *testing.T) {
 	}
 }
 
-func TestClient_FindFrameByTitle_PicksTheOneWindowWithTheFocusedTitle(t *testing.T) {
+func TestClient_FindFrameByTitle(t *testing.T) {
 	address := startPrivateBus(t)
 
 	app := connectBus(t, address)
@@ -359,15 +355,15 @@ func TestClient_FindFrameByTitle_PicksTheOneWindowWithTheFocusedTitle(t *testing
 	}
 }
 
-func TestClient_FindFocusedFrameByTitle_ChecksTheTitleInTheRememberedApp(t *testing.T) {
+func TestClient_FindFocusedFrameByTitle(t *testing.T) {
 	address := startPrivateBus(t)
 
 	first := connectBus(t, address)
 	second := connectBus(t, address)
 	scanner := connectBus(t, address)
 
-	// Two instances of one app, each on its own bus connection with one
-	// window.
+	// Two instances of one app, each with one window on a separate bus
+	// connection.
 	instance := func(conn *dbus.Conn, title string) (accRef, accRef) {
 		frame := fixtureChild(conn.Names()[0])("frame", "frame", atspiStateShowing)
 		frame.name = title
@@ -410,7 +406,7 @@ func TestClient_FindFocusedFrameByTitle_ChecksTheTitleInTheRememberedApp(t *test
 	}
 }
 
-func TestClient_Walk_HintsGTK4ElementsThatAreOnlySensitive(t *testing.T) {
+func TestClient_WalkGTK4Sensitive(t *testing.T) {
 	address := startPrivateBus(t)
 
 	app := connectBus(t, address)
@@ -444,7 +440,7 @@ func TestClient_Walk_HintsGTK4ElementsThatAreOnlySensitive(t *testing.T) {
 	}
 }
 
-// fixedOrigin is a window-origin source that always gives the same answer.
+// fixedOrigin is a window-origin source that always returns the same origin.
 type fixedOrigin struct {
 	origin image.Point
 	known  bool
@@ -456,7 +452,7 @@ func (f fixedOrigin) originFor(windowFrame) (image.Point, bool, error) {
 	return f.origin, f.known, nil
 }
 
-func TestClient_PlacementFor_PutsHintsOnTheScreen(t *testing.T) {
+func TestClient_PlacementFor(t *testing.T) {
 	address := startPrivateBus(t)
 
 	app := connectBus(t, address)
@@ -464,9 +460,8 @@ func TestClient_PlacementFor_PutsHintsOnTheScreen(t *testing.T) {
 
 	child := fixtureChild(app.Names()[0])
 
-	// A window at (646, 52) with a button 39 by 3 pixels into it. GTK 4
-	// reports a zero origin in screen coordinates. An XWayland client reports
-	// real screen positions there.
+	// A window at (646, 52) with a button 39 by 3 pixels into it. GTK 4 reports
+	// a zero screen origin, and XWayland reports real screen positions.
 	window := image.Pt(646, 52)
 	inside := image.Pt(39, 3)
 
@@ -573,7 +568,7 @@ func fixtureChild(busName string) func(string, string, ...uint) *fakeAccessible 
 	}
 }
 
-func TestClient_ScanPaths_ReadElementStateOnlyWhenAsked(t *testing.T) {
+func TestClient_ScanStateOnDemand(t *testing.T) {
 	address := startPrivateBus(t)
 
 	app := connectBus(t, address)
@@ -643,7 +638,7 @@ func TestClient_ScanPaths_ReadElementStateOnlyWhenAsked(t *testing.T) {
 	}
 }
 
-func TestClient_Scan_ReadsNoDeeperThanMaxDepth(t *testing.T) {
+func TestClient_ScanMaxDepth(t *testing.T) {
 	const depth1, depth2, depth3 = "depth1", "depth2", "depth3"
 
 	address := startPrivateBus(t)
@@ -714,7 +709,7 @@ func TestClient_Scan_ReadsNoDeeperThanMaxDepth(t *testing.T) {
 	}
 }
 
-func TestClient_HitReaches_KeepsOnlyElementsTheirPointLandsOn(t *testing.T) {
+func TestClient_HitReaches(t *testing.T) {
 	address := startPrivateBus(t)
 
 	app := connectBus(t, address)
@@ -735,7 +730,7 @@ func TestClient_HitReaches_KeepsOnlyElementsTheirPointLandsOn(t *testing.T) {
 		return frame.ref, target.ref
 	}
 
-	// Firefox, Qt and GTK 3 answer one level at a time.
+	// Firefox, Qt and GTK 3 return one level at a time.
 	direct := func(frame, target *fakeAccessible) { frame.atPoint = target }
 
 	// Chromium jumps straight to the deepest element, a text leaf inside.
@@ -763,10 +758,10 @@ func TestClient_HitReaches_KeepsOnlyElementsTheirPointLandsOn(t *testing.T) {
 		frame.atPoint = cover
 	}
 
-	// GTK 4 answers no point lookup.
+	// GTK 4 returns nothing for a point lookup.
 	silent := func(*fakeAccessible, *fakeAccessible) {}
 
-	// The frame answers with a pane, and the lookup on the pane fails.
+	// The frame returns a pane, and the lookup on the pane fails.
 	failing := func(frame, target *fakeAccessible) {
 		pane := child(strings.TrimPrefix(string(target.ref.Path), "/fixture/")+"_pane", "panel",
 			atspiStateShowing)
@@ -807,7 +802,7 @@ func staticSettings(cfg *config.Config) ax.SettingsSource {
 	return func() ax.Settings { return cfg }
 }
 
-func TestClient_Scan_KeepsDisabledElementsWhenTheClickableCheckIsIgnored(t *testing.T) {
+func TestClient_ScanIgnoreClickable(t *testing.T) {
 	address := startPrivateBus(t)
 
 	app := connectBus(t, address)
@@ -878,7 +873,7 @@ func TestClient_Scan_KeepsDisabledElementsWhenTheClickableCheckIsIgnored(t *test
 // textEditorName is the AT-SPI application name GNOME Text Editor reports.
 const textEditorName = "gnome-text-editor"
 
-func TestClient_VisibleNodes_HitTestsEachCenterInWindowCoordinates(t *testing.T) {
+func TestClient_VisibleNodes(t *testing.T) {
 	address := startPrivateBus(t)
 
 	app := connectBus(t, address)
@@ -897,9 +892,8 @@ func TestClient_VisibleNodes_HitTestsEachCenterInWindowCoordinates(t *testing.T)
 		element.parent = frame
 	}
 
-	// The window sits at (100, 50) on screen, and each button's center is
-	// (20, 20) into the window. Only that window-relative point answers, so a
-	// scan that hit-tested the screen point would get no answer and keep both.
+	// Window at (100, 50), each button centered at (20, 20) in it. Only the
+	// window relative point gets a lookup result, so the screen point keeps both.
 	center := image.Pt(20, 20)
 	frame.atPoint = shown
 	frame.atPointOnly = &center
@@ -914,8 +908,8 @@ func TestClient_VisibleNodes_HitTestsEachCenterInWindowCoordinates(t *testing.T)
 		&atspiNode{ref: covered.ref, id: "covered", rect: screen},
 	}
 
-	// Both buttons share a center, and the lookup there answers with shown, so
-	// covered is the one dropped.
+	// Both buttons share a center, and the lookup there returns shown, so
+	// covered is dropped.
 	kept := New(zap.NewNop(), nil).visibleNodes(t.Context(), scanner, frame.ref, nodes, place)
 
 	got := make([]string, 0, len(kept))

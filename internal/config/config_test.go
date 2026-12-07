@@ -228,10 +228,8 @@ func TestConfig_ClickableRolesForApp(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			got := testCase.config.ClickableRolesForApp(testCase.bundleID)
 
-			// ClickableRolesForApp returns native role names for the running
-			// platform, so the expectation is resolved the same way. This keeps
-			// the assertion about merge behavior rather than about which
-			// platform the test happens to run on.
+			// ClickableRolesForApp returns native names for the host
+			// platform, so resolve the expectation the same way.
 			want := element.ResolveRolesForCurrentPlatform(testCase.want).Native
 
 			// Convert to maps for comparison since order doesn't matter
@@ -516,16 +514,14 @@ func writeConfigFile(t *testing.T, path string) {
 	}
 }
 
-// TestFindConfigFile_DotConfigFallback pins that ~/.config/neru/config.toml is
-// discovered even when it is not the preferred directory. On Windows the
-// preferred directory is %APPDATA%\neru, so this is what lets a config carried
-// over from a Unix dotfiles repo work without setting XDG_CONFIG_HOME.
+// TestFindConfigFile_DotConfigFallback runs without XDG_CONFIG_HOME. The
+// preferred directory on Windows is %APPDATA%\neru.
 func TestFindConfigFile_DotConfigFallback(t *testing.T) {
 	homeDir := t.TempDir()
 	preferredDir := t.TempDir()
 
-	// Point the preferred directory at an empty location, and os.UserHomeDir
-	// at ours. It reads USERPROFILE on Windows and HOME on Unix.
+	// Empty preferred directory, and os.UserHomeDir pointed here. It reads
+	// USERPROFILE on Windows and HOME on Unix.
 	if runtime.GOOS == goosWindows {
 		t.Setenv("XDG_CONFIG_HOME", "")
 		t.Setenv("APPDATA", preferredDir)
@@ -544,8 +540,6 @@ func TestFindConfigFile_DotConfigFallback(t *testing.T) {
 	}
 }
 
-// TestFindConfigFile_PrefersPreferredDir pins that the ~/.config fallback does
-// not shadow the platform's preferred directory when both exist.
 func TestFindConfigFile_PrefersPreferredDir(t *testing.T) {
 	homeDir := t.TempDir()
 	preferredDir := t.TempDir()
@@ -572,8 +566,6 @@ func TestFindConfigFile_PrefersPreferredDir(t *testing.T) {
 	}
 }
 
-// TestIsValidNamedKey_FunctionKeys pins the full F1-F24 range as valid named
-// keys, case-insensitively, and confirms F25 is not silently accepted.
 func TestIsValidNamedKey_FunctionKeys(t *testing.T) {
 	for index := 1; index <= 24; index++ {
 		display := "F" + strconv.Itoa(index)
@@ -606,11 +598,7 @@ func TestIsValidNamedKey_FunctionKeys(t *testing.T) {
 	}
 }
 
-// TestConfig_ClickableRolesForApp_MixedVocabulary covers app-config merging in
-// the presence of the role vocabulary. Merging happens on the entries as
-// written, resolution afterwards, so two different entries can legitimately
-// expand onto the same native role and must not produce duplicates.
-func TestConfig_ClickableRolesForApp_MixedVocabulary(t *testing.T) {
+func TestConfig_ClickableRolesMixedVocab(t *testing.T) {
 	cfg := config.Config{
 		Hints: config.HintsConfig{
 			ClickableRoles: []string{TestRoleTextField, TestRoleButton},
@@ -621,7 +609,7 @@ func TestConfig_ClickableRolesForApp_MixedVocabulary(t *testing.T) {
 						// Resolves onto the same native role as text_field on
 						// Linux and Windows, and distinct only on macOS.
 						"text_area",
-						// Already in the base list: must not duplicate.
+						// Already in the base list, must not duplicate.
 						TestRoleButton,
 						// Applies on exactly one platform.
 						"ax:AXGenericElement",
@@ -656,7 +644,7 @@ func TestConfig_ClickableRolesForApp_MixedVocabulary(t *testing.T) {
 	}
 
 	// Exactly one of the three prefixed entries applies here. The other two
-	// must resolve to nothing rather than leaking across platforms.
+	// resolve to nothing.
 	exclusive := map[string]string{
 		goosDarwin: "AXGenericElement",
 		"linux":    "page tab list",
@@ -673,9 +661,7 @@ func TestConfig_ClickableRolesForApp_MixedVocabulary(t *testing.T) {
 	}
 }
 
-// TestUsePrimaryModifier_ResolvesPrimaryHotkeys pins that the table the daemon
-// publishes is what a Primary hotkey means to every key comparison after it.
-func TestUsePrimaryModifier_ResolvesPrimaryHotkeys(t *testing.T) {
+func TestUsePrimaryModifier(t *testing.T) {
 	t.Cleanup(func() {
 		config.UsePrimaryModifier(config.DefaultConfig().General.PrimaryModifier)
 	})

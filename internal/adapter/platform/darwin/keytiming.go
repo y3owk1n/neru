@@ -14,12 +14,12 @@ import (
 	"go.uber.org/zap"
 )
 
-// keyTimingHotkey is the report kind for a hotkey's activation, matching
+// keyTimingHotkey is the report kind for a hotkey activation. Matches
 // kKindHotkey in keytiming_darwin.m. The other kind is a key in a mode.
 const keyTimingHotkey = 1
 
-// KeyStamp is where a key was on its way to the screen, in nanoseconds on the
-// clock of a CGEvent's timestamp. A zero Event means timing was off.
+// KeyStamp holds a key's timestamps in ns on the CGEvent clock. Zero Event
+// means timing was off.
 type KeyStamp struct {
 	Event  uint64
 	Entry  uint64
@@ -51,9 +51,8 @@ func TakeKeyStamp() KeyStamp {
 	}
 }
 
-// KeyHandled reports a key in a mode that Go finished handling. The report is
-// logged once the frame the key asked for is built, or at once when it asked
-// for none. A zero stamp, taken while timing was off, reports nothing.
+// KeyHandled reports a mode key Go finished handling. Logged once its frame is
+// built, or at once if it drew nothing. A zero stamp reports nothing.
 func KeyHandled(stamp KeyStamp) {
 	if stamp.Event == 0 {
 		return

@@ -6,13 +6,11 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/modecmd"
 )
 
-// applyHintFlags writes the flags an activation carries into the hint context. A
-// fresh activation and a refresh read an absent flag differently, which is
-// why this is two paths.
+// applyHintFlags writes an activation's flags into the hint context. A fresh
+// activation and a refresh treat an absent flag differently.
 func applyHintFlags(ctx *hints.Context, activation modecmd.Activation, isRefresh bool) {
-	// A refresh does not inherit where the elements come from, so one that
-	// supplies no targets scans. The re-activations inside a session carry
-	// the session's targets for that reason.
+	// Targets aren't inherited, so a refresh without them scans. In-session
+	// re-activations pass the session's targets.
 	ctx.SetTargets(activation.Targets)
 
 	if isRefresh {
@@ -24,10 +22,9 @@ func applyHintFlags(ctx *hints.Context, activation modecmd.Activation, isRefresh
 	applyHintFlagsFresh(ctx, activation)
 }
 
-// applyHintFlagOverrides writes only what a refresh was given. A refresh can
-// arrive with no flags at all (a space change re-entering hints through a
-// configured "hints" action), so anything unset keeps the value the user
-// activated the mode with.
+// applyHintFlagOverrides writes only the flags a refresh set. Unset flags keep
+// the session's values, since a refresh may have none (a space change
+// re-entering hints).
 func applyHintFlagOverrides(ctx *hints.Context, activation modecmd.Activation) {
 	if activation.Action != nil {
 		ctx.SetPendingAction(activation.Action)
@@ -86,8 +83,8 @@ func applyHintFlagOverrides(ctx *hints.Context, activation modecmd.Activation) {
 	}
 }
 
-// applyHintFlagsFresh writes every field, so a flag left off the command
-// line falls back to its default rather than inheriting the last activation's.
+// applyHintFlagsFresh writes every field, so an omitted flag gets its default
+// and not the value from the last activation.
 func applyHintFlagsFresh(ctx *hints.Context, activation modecmd.Activation) {
 	ctx.SetPendingAction(activation.Action)
 	ctx.SetOnExit(activation.OnExit)
@@ -108,12 +105,9 @@ func applyHintFlagsFresh(ctx *hints.Context, activation modecmd.Activation) {
 	ctx.SetSplitWord(derefOr(activation.SplitWord, false))
 }
 
-// hintSessionActivation reads back the flags the open session was activated
-// with, so a re-activation inside it scans the way the session did. OnExit,
-// the pending action and the modifier are left nil, which a refresh reads as
-// keeping what the context holds.
-//
-// The caller holds h.mu and h.hints.Context is not nil.
+// hintSessionActivation rebuilds the open session's activation flags for a
+// re-activation. OnExit, action and modifier stay nil so a refresh keeps the
+// context's. Caller holds h.mu and h.hints.Context is non-nil.
 func (h *handlerState) hintSessionActivation() modecmd.Activation {
 	ctx := h.hints.Context
 	cursorFollowSelection := ctx.CursorFollowSelection()
@@ -141,8 +135,7 @@ func (h *handlerState) hintSessionActivation() modecmd.Activation {
 	}
 }
 
-// derefOr reads a flag that may not have been given, falling back to what
-// leaving it out means.
+// derefOr returns *value, or fallback when the flag is absent.
 func derefOr[T any](value *T, fallback T) T {
 	if value == nil {
 		return fallback
@@ -161,10 +154,9 @@ type hintOverrides struct {
 	splitWord          bool
 }
 
-// resolveHintOverrides reads the overrides in force. They come from the
-// context, which applyHintFlags has just written, so a refresh sees what the
-// mode was activated with rather than the empty activation it carries. The
-// activation's own flags are the fallback when there is no context.
+// resolveHintOverrides reads the overrides from the context applyHintFlags
+// just wrote, so a refresh sees the session's flags. Falls back to the
+// activation when there is no context.
 func (h *handlerState) resolveHintOverrides(activation modecmd.Activation) hintOverrides {
 	if h.hints != nil && h.hints.Context != nil {
 		return hintOverrides{
@@ -187,8 +179,8 @@ func (h *handlerState) resolveHintOverrides(activation modecmd.Activation) hintO
 	}
 }
 
-// abandonHintActivation gives up on an activation. A refresh must also exit the
-// mode, or its overlay keeps showing labels that no longer point at anything.
+// abandonHintActivation gives up on an activation. A refresh also exits, or
+// stale labels stay on screen.
 func (h *handlerState) abandonHintActivation(isRefresh bool) {
 	if isRefresh {
 		h.exitMode()

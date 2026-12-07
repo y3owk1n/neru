@@ -7,22 +7,20 @@ import (
 	"sync/atomic"
 )
 
-// No Linux display server lets a client leave one window out of a capture, so
-// the overlay takes itself off around one instead. Its registered hider clears
-// what it shows inside the captured rectangle, waits until the captured screen
-// no longer has it, runs the capture, and puts back exactly what it showed. The
-// user sees that part of the overlay vanish for at least one frame.
+// Linux display servers can't exclude a window from capture, so the overlay
+// hides itself around one. The hider clears the overlay inside the region,
+// waits until the screen reflects it, runs the capture, and restores it. That
+// part of the overlay disappears for at least one frame.
 //
-// Each overlay backend decides what to wait for. Wayland waits for the frame
-// callback for the cleared buffer, which covers wlr-screencopy and a portal
-// stream alike. X11 waits for the server's sync, then for a compositor repaint.
+// Wayland waits for the frame callback of the cleared buffer (works for
+// wlr-screencopy and portal streams). X11 waits for a server sync, then a
+// compositor repaint.
 var ownWindowsHider atomic.Pointer[func(region image.Rectangle, capture func() error) error]
 
-// SetOwnWindowsHider registers the function that takes Neru's overlay off the
-// screen around a capture, or clears it with nil. hider runs capture with the
-// overlay cleared inside region, the global rectangle captured, or all of it
-// when region is empty. It puts back what the overlay showed, and returns
-// capture's error, or an error of its own when it could not clear the overlay.
+// SetOwnWindowsHider registers the overlay hider, or clears it with nil. hider
+// runs capture with the overlay cleared inside region (global pixels, empty
+// means everything), then restores it. It returns capture's error, or its own
+// if it couldn't clear the overlay.
 func SetOwnWindowsHider(hider func(region image.Rectangle, capture func() error) error) {
 	if hider == nil {
 		ownWindowsHider.Store(nil)
@@ -33,12 +31,12 @@ func SetOwnWindowsHider(hider func(region image.Rectangle, capture func() error)
 	ownWindowsHider.Store(&hider)
 }
 
-// ownWindowsDrawnOn answers where Neru's overlay drew, in global pixels.
+// ownWindowsDrawnOn returns where the overlay drew, in global pixels.
 var ownWindowsDrawnOn atomic.Pointer[func() []image.Rectangle]
 
-// SetOwnWindowsDrawnOn registers the function that answers where Neru's
-// overlay has drawn since it was last cleared, in global pixels, or clears it
-// with nil. The rectangles may cover more than was drawn, never less.
+// SetOwnWindowsDrawnOn registers the function returning where the overlay has
+// drawn since last cleared, in global pixels, or clears it with nil. The rects
+// may overcover but never undercover.
 func SetOwnWindowsDrawnOn(drawnOn func() []image.Rectangle) {
 	if drawnOn == nil {
 		ownWindowsDrawnOn.Store(nil)
@@ -49,9 +47,9 @@ func SetOwnWindowsDrawnOn(drawnOn func() []image.Rectangle) {
 	ownWindowsDrawnOn.Store(&drawnOn)
 }
 
-// OwnWindowsDrawnOn returns where Neru's overlay has drawn, so a caller
-// comparing captures taken with it left up (CaptureScreenRegionWithOverlay)
-// can leave those pixels out. It is nil with no overlay registered.
+// OwnWindowsDrawnOn returns where the overlay has drawn, so callers comparing
+// CaptureScreenRegionWithOverlay captures can skip those pixels. Nil with no
+// overlay registered.
 func OwnWindowsDrawnOn() []image.Rectangle {
 	drawnOn := ownWindowsDrawnOn.Load()
 	if drawnOn == nil {
@@ -61,8 +59,8 @@ func OwnWindowsDrawnOn() []image.Rectangle {
 	return (*drawnOn)()
 }
 
-// CaptureExcludesOwnWindows reports whether CaptureScreenRegion leaves Neru's
-// overlay out, which takes an overlay that registered a hider.
+// CaptureExcludesOwnWindows reports whether CaptureScreenRegion hides the
+// overlay, which needs a registered hider.
 func CaptureExcludesOwnWindows() bool {
 	return registeredHider() != nil
 }
@@ -76,9 +74,8 @@ func registeredHider() func(region image.Rectangle, capture func() error) error 
 	return *hider
 }
 
-// withOwnWindowsHidden runs capture, of region in global pixels, with the
-// overlay taken off that part of the screen, when hide is set and an overlay
-// registered a hider, and plainly otherwise.
+// withOwnWindowsHidden runs capture with the overlay hidden inside region
+// (global pixels) when hide is set and a hider is registered.
 func withOwnWindowsHidden(
 	hide bool,
 	region image.Rectangle,

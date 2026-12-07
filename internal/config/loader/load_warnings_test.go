@@ -14,15 +14,11 @@ import (
 	"github.com/y3owk1n/neru/internal/config/loader"
 )
 
-// accelInertWarning is what a configuration that turns acceleration on without
-// the repeat it would scale is told.
+// accelInertWarning is the warning for accel_enabled with repeat off.
 const accelInertWarning = "held_repeat.accel_enabled has no effect while held_repeat.enabled is false"
 
-// TestLoadWithValidation_ReportsAnInertAccelSetting pins the whole path the
-// warnings tier exists for: the file loads, the setting stays, and the reason
-// it will do nothing rides out on the result so `neru config validate` can
-// print it (ADR 0002, ADR 0006).
-func TestLoadWithValidation_ReportsAnInertAccelSetting(t *testing.T) {
+// ADR 0002 and ADR 0006.
+func TestLoadWithValidation_InertAccel(t *testing.T) {
 	result, logs := loadWithObservedLogger(t, `
 [held_repeat]
 enabled = false
@@ -33,29 +29,22 @@ accel_enabled = true
 		t.Fatalf("an inert setting was refused: %v", result.ValidationError)
 	}
 
-	// Exactly the one warning. A rule that also fired elsewhere in the ladder,
-	// or fired twice, would say more than the user needs to hear.
 	if want := []string{accelInertWarning}; !slices.Equal(result.Warnings, want) {
 		t.Errorf("result.Warnings = %q, want %q", result.Warnings, want)
 	}
 
-	// The setting the user wrote survives. A warning reports, it does not undo.
+	// A warning doesn't undo the setting.
 	if !result.Config.HeldRepeat.AccelEnabled {
 		t.Error("held_repeat.accel_enabled was cleared, want it left as written")
 	}
 
-	// Said once. The daemon logs everything on the result, so a check that also
-	// logs on its own would say it twice to whoever reads the log.
+	// Logged once. The daemon logs the result, so the check must not log too.
 	if got := countLogged(logs, accelInertWarning); got != 1 {
 		t.Errorf("the warning was logged %d times, want exactly 1", got)
 	}
 }
 
-// TestLoadWithValidation_ReadsAnInertAccelSettingAfterOverrides pins that the
-// reading is taken from the configuration the daemon will run on. `neru config
-// set held_repeat.enabled false` writes an override, and that alone is enough
-// to make an accel_enabled the user wrote months ago inert.
-func TestLoadWithValidation_ReadsAnInertAccelSettingAfterOverrides(t *testing.T) {
+func TestLoadWithValidation_AccelOverrideOff(t *testing.T) {
 	result, logs := loadWithObservedLogger(t, `
 [held_repeat]
 enabled = true
@@ -78,11 +67,7 @@ enabled = false
 	}
 }
 
-// TestLoadWithValidation_AnOverrideAnswersAnInertAccelSetting is why the second
-// reading replaces the first rather than adding to it. Turning held-key repeat
-// back on is the answer to the warning, so a merge would leave it standing and
-// `neru config validate` would report a problem the user had just fixed.
-func TestLoadWithValidation_AnOverrideAnswersAnInertAccelSetting(t *testing.T) {
+func TestLoadWithValidation_AccelOverrideOn(t *testing.T) {
 	result, logs := loadWithObservedLogger(t, `
 [held_repeat]
 enabled = false
@@ -105,10 +90,7 @@ enabled = true
 	}
 }
 
-// TestLoadWithValidation_RereadsWarningsAfterAnOverride pins the other side of
-// that replacement. An override answers only what it touches, so a warning the
-// config file earned must be read again and still be there.
-func TestLoadWithValidation_RereadsWarningsAfterAnOverride(t *testing.T) {
+func TestLoadWithValidation_WarningsOverride(t *testing.T) {
 	result, _ := loadWithObservedLogger(t, `
 [hotkeys]
 "Primary+Shift+J" = "hints --repeat"
@@ -127,15 +109,8 @@ font_size = 30
 	}
 }
 
-// TestLoadWithValidation_ReportsAHandWrittenLabelThatMatchesTheInference is
-// issue #1281 through the path it was reported on. The space cannot be typed at
-// a grid and is in both fields, so both are named in one load. The load is
-// what keeps the pre-derivation configuration (config.LoadResult.Written),
-// which is the only place a label the user typed can still be told from one the
-// derivation settled. Judged by value alone the two are the same string, and
-// the label's warning waited for the user to fix grid.characters and run the
-// command a second time.
-func TestLoadWithValidation_ReportsAHandWrittenLabelThatMatchesTheInference(t *testing.T) {
+// #1281. Only LoadResult.Written tells a typed label from an inferred one.
+func TestLoadWithValidation_RedundantLabel(t *testing.T) {
 	result, _ := loadWithObservedLogger(t, `
 [grid]
 characters = "ab c"
@@ -161,8 +136,7 @@ row_labels = "AB C"
 		}
 	}
 
-	// The column labels were left empty, so they are the inference and stay
-	// their source's business. The fix for this file is two lines, not three.
+	// Column labels were left empty, so they aren't named.
 	for _, warning := range result.Warnings {
 		if strings.Contains(warning, "grid.col_labels") {
 			t.Errorf("result.Warnings = %q, want none naming grid.col_labels", result.Warnings)
@@ -170,12 +144,7 @@ row_labels = "AB C"
 	}
 }
 
-// TestLoadWithValidation_LeavesAnInferredLabelToItsSource is the other half,
-// and the reason the answer above had to be the written configuration rather
-// than every field the fault reached. The labels are left empty here, so they
-// are grid.characters, and reporting them too would send the user looking for two
-// lines that are not in their file.
-func TestLoadWithValidation_LeavesAnInferredLabelToItsSource(t *testing.T) {
+func TestLoadWithValidation_InferredLabel(t *testing.T) {
 	result, _ := loadWithObservedLogger(t, `
 [grid]
 characters = "ab c"
@@ -195,10 +164,8 @@ characters = "ab c"
 	}
 }
 
-// loadWithObservedLogger writes a config file, and an override file when one is
-// given, then loads them the way the daemon does with a logger that records.
-// The configure hooks stand in for what a composition root wires onto the
-// service before the load.
+// loadWithObservedLogger writes the config and optional override files, then
+// loads them with a recording logger. configure hooks run before the load.
 func loadWithObservedLogger(
 	t *testing.T,
 	configTOML, overrideTOML string,
@@ -240,8 +207,7 @@ func loadWithObservedLogger(
 	return result, logs
 }
 
-// countLogged reports how many entries mention text, in the message or in any
-// of its fields, so a check that logs on its own is not hidden by wording.
+// countLogged counts log entries that mention text in the message or any field.
 func countLogged(logs *observer.ObservedLogs, text string) int {
 	count := 0
 
@@ -264,10 +230,7 @@ func countLogged(logs *observer.ObservedLogs, text string) int {
 	return count
 }
 
-// TestLoadWithValidation_ReportsADisabledKeyWithNoDefault pins that a
-// __disabled__ entry with nothing to disable is reported on the result, where
-// `neru config validate` prints it, for the global table and a mode's alike.
-func TestLoadWithValidation_ReportsADisabledKeyWithNoDefault(t *testing.T) {
+func TestLoadWithValidation_DisabledNoDefault(t *testing.T) {
 	result, _ := loadWithObservedLogger(t, `
 [hotkeys]
 "Primary+Shift+F12" = "__disabled__"
@@ -290,10 +253,7 @@ func TestLoadWithValidation_ReportsADisabledKeyWithNoDefault(t *testing.T) {
 	}
 }
 
-// TestLoadWithValidation_AcceptsDisablingARelocatedLauncher pins that moving a
-// mode launcher to a new chord and disabling its old one does not warn, because the
-// old chord was a default, even though the move already dropped it.
-func TestLoadWithValidation_AcceptsDisablingARelocatedLauncher(t *testing.T) {
+func TestLoadWithValidation_MovedLauncher(t *testing.T) {
 	var defaultChord string
 
 	for chord, actions := range config.DefaultConfig().Hotkeys.Bindings {
@@ -323,15 +283,13 @@ func TestLoadWithValidation_AcceptsDisablingARelocatedLauncher(t *testing.T) {
 	}
 }
 
-// unknownKeyWarning is what a file is told about a key no option reads.
+// unknownKeyWarning is the warning for a key no option reads.
 func unknownKeyWarning(key string) string {
 	return key + ": not a Neru option, so it does nothing"
 }
 
-// TestLoadWithValidation_ReportsKeysNoOptionReads pins that a misspelled key
-// is reported instead of decoded past, and that the file still loads with it,
-// since a refused file would cost the user every other line (ADR 0002).
-func TestLoadWithValidation_ReportsKeysNoOptionReads(t *testing.T) {
+// ADR 0002.
+func TestLoadWithValidation_UnknownKeys(t *testing.T) {
 	tests := []struct {
 		name string
 		toml string
@@ -377,10 +335,7 @@ func TestLoadWithValidation_ReportsKeysNoOptionReads(t *testing.T) {
 	}
 }
 
-// TestLoadWithValidation_ReadsHotkeyTablesAsKnown pins that the hotkey tables,
-// which the typed decode skips because the loader reads them from the raw map,
-// are not reported as unknown.
-func TestLoadWithValidation_ReadsHotkeyTablesAsKnown(t *testing.T) {
+func TestLoadWithValidation_HotkeyTables(t *testing.T) {
 	result, _ := loadWithObservedLogger(t, `
 [hotkeys]
 "Primary+Shift+P" = "hints"

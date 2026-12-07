@@ -7,14 +7,12 @@ import (
 	"strings"
 )
 
-// sysfsRoot is where the kernel describes input devices to userspace.
+// sysfsRoot is the sysfs mount.
 const sysfsRoot = "/sys"
 
-// isVirtualInputNode reports whether a /dev/input event node belongs to a
-// uinput device, as a remapper's output keyboard does. uinput devices have no
-// parent, so sysfs lists them under devices/virtual/input, while bus and
-// Bluetooth (virtual/misc/uhid) keyboards sit elsewhere. root is the sysfs
-// mount, a test seam.
+// isVirtualInputNode reports whether an event node belongs to a uinput device,
+// such as a remapper's output. Those sit under devices/virtual/input in sysfs,
+// and Bluetooth (virtual/misc/uhid) keyboards don't. root is a test seam.
 func isVirtualInputNode(root string, path string) bool {
 	target, err := filepath.EvalSymlinks(filepath.Join(root, "class", "input", filepath.Base(path)))
 	if err != nil {

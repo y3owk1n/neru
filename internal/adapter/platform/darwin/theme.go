@@ -14,7 +14,7 @@ func IsDarkMode() bool {
 
 var themeHandlerSlot cgoSlot[func(bool)]
 
-// SetThemeChangeHandler sets the callback function to be called when the system theme changes.
+// SetThemeChangeHandler sets the callback run when the system theme changes.
 func SetThemeChangeHandler(handler func(bool)) {
 	themeHandlerSlot.Set(handler)
 }

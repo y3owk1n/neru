@@ -6,23 +6,16 @@ import (
 	"github.com/y3owk1n/neru/internal/domain"
 )
 
-// The messages a mode command's shape gives, as opposed to any one flag's.
+// Messages about the command's overall shape.
 const (
 	msgUnknownFlag       = "unknown flag: "
 	msgUnexpectedArg     = "unexpected argument: "
 	msgDoesNotAcceptVerb = " does not accept "
 )
 
-// Parse reads a mode command's arguments into the activation they describe.
-//
-// The arguments are what a user wrote after the mode's name, in either shape
-// the wire carries. A caller modeled on the CLI's own traffic repeats the
-// mode name as the first argument, and a binding does not. Both reach the same
-// activation.
-//
-// It validates before returning, so no caller can forget to. [Validate] is
-// exported separately for the caller that builds an activation from typed
-// flags and never parses a string.
+// Parse reads a mode command's arguments into an activation and validates it.
+// A leading repeat of the mode name, as the CLI sends, is dropped. [Validate]
+// is exported for callers that build an activation from typed flags.
 func Parse(mode domain.Mode, args []string) (Activation, error) {
 	activation, unsupported, err := read(mode, args)
 	if err != nil {
@@ -41,14 +34,8 @@ func Parse(mode domain.Mode, args []string) (Activation, error) {
 	return activation, nil
 }
 
-// read reads the arguments into the activation they describe, and hands back
-// the flags the named mode does not accept rather than stopping at the first
-// one.
-//
-// Reading past such a flag is what lets [Diagnose] weigh a whole command.
-// Every caller that enters a mode refuses the first of them, and the one
-// caller that does not, a configuration deciding what a mistake costs, needs
-// all of them.
+// read parses the arguments and returns every flag the mode doesn't accept,
+// so [Diagnose] can report them all. [Parse] refuses the first.
 func read(mode domain.Mode, args []string) (Activation, []Flag, error) {
 	activation := Activation{Mode: mode}
 	rest := withoutModeName(mode, args)
@@ -62,10 +49,7 @@ func read(mode domain.Mode, args []string) (Activation, []Flag, error) {
 
 		switch {
 		case known && !descriptor.AcceptedBy(mode):
-			// Read for its shape and then dropped. Stepping over the value it
-			// was written with is what keeps the rest of the command readable.
-			// Left where it is, that value would be taken as the positional
-			// action.
+			// Skip its value too, or it would be read as the positional action.
 			unsupported = append(unsupported, descriptor.name)
 			index += skipped(descriptor, rest, index)
 
@@ -78,20 +62,15 @@ func read(mode domain.Mode, args []string) (Activation, []Flag, error) {
 			index += consumed
 
 		case looksLikeAFlag(arg):
-			// Taking it as the positional action instead is how a typo used to
-			// travel all the way to the mode as an unusable action name.
 			return Activation{}, nil, invalid(msgUnknownFlag + arg)
 
 		case mode == domain.ModeCustom && activation.Name == "":
-			// The first argument of a custom activation is the declared mode
-			// it enters, which is the one thing a bare word can mean there. A
-			// custom mode makes no selection, so it takes no action.
+			// A custom activation's first bare word is the declared mode. It
+			// takes no action.
 			activation.Name = arg
 
 		case activation.Action == nil && accepts(FlagAction, mode):
-			// An argument matching no flag is the positional action, which is
-			// how "hints left_click" is written. Once an action is set there
-			// is nothing left for a stray argument to mean.
+			// Positional action, as in "hints left_click".
 			positional := arg
 			activation.Action = &positional
 
@@ -112,9 +91,8 @@ func apply(
 	index int,
 ) (int, error) {
 	if !descriptor.TakesValue() {
-		// A value attached to a flag that carries none is the flag's own to
-		// refuse. Reading it here is what stops it from being dropped.
-		// Otherwise "--toggle=false" would toggle.
+		// Pass an attached value through so the flag refuses it. Otherwise
+		// "--toggle=false" would toggle.
 		_, attached, _ := strings.Cut(args[index], "=")
 
 		return 0, descriptor.set(activation, attached)
@@ -128,12 +106,8 @@ func apply(
 	return consumed, descriptor.set(activation, value)
 }
 
-// valueAt reads the value belonging to the flag at index, in whichever form it
-// was written, and reports whether it consumed the following argument.
-//
-// A flag that carries a value can be written "--flag=value" or "--flag value",
-// and reading the second form means looking ahead, including the bounds check
-// whose absence would be a panic rather than a refusal.
+// valueAt reads the value of the flag at index, written "--flag=value" or
+// "--flag value", and reports whether it consumed the next argument.
 func valueAt(descriptor Descriptor, args []string, index int) (string, int, error) {
 	if _, after, attached := strings.Cut(args[index], "="); attached {
 		return after, 0, nil
@@ -146,14 +120,9 @@ func valueAt(descriptor Descriptor, args []string, index int) (string, int, erro
 	return args[index+1], 1, nil
 }
 
-// skipped reports how many further arguments a flag occupies whose value is
-// never going to be read, which is the flag the mode does not accept.
-//
-// It reads the value the same way applying the flag would, so the two cannot
-// disagree about where it ends. It stops short in one case, because another
-// flag is never this one's value, whatever it was written next to. Stepping over
-// "--search" in "grid --strategy --search" would drop a flag in silence, which
-// is the failure this package exists to remove.
+// skipped reports how many arguments an unaccepted flag's value takes, read
+// the same way apply would. Another flag is never its value, so "--search" in
+// "grid --strategy --search" isn't swallowed.
 func skipped(descriptor Descriptor, args []string, index int) int {
 	if !descriptor.TakesValue() {
 		return 0
@@ -171,12 +140,8 @@ func skipped(descriptor Descriptor, args []string, index int) int {
 	return consumed
 }
 
-// withoutModeName drops the mode's own name when the caller repeated it as the
-// first argument.
-//
-// The CLI sends it, so "neru grid --action left_click" arrives as
-// ["grid", "--action", "left_click"]. A binding does not, so both shapes
-// have to reach the same parse.
+// withoutModeName drops a leading repeat of the mode name. The CLI sends
+// ["grid", "--action", "left_click"], a binding doesn't.
 func withoutModeName(mode domain.Mode, args []string) []string {
 	if len(args) > 0 && args[0] == domain.ModeString(mode) {
 		return args[1:]
@@ -196,8 +161,8 @@ func match(arg string) (Descriptor, bool) {
 	return Descriptor{}, false
 }
 
-// looksLikeAFlag reports whether an argument was written as one. No action
-// name starts with a dash, so anything that does was meant to be a flag.
+// looksLikeAFlag reports whether an argument starts with a dash. No action
+// name does.
 func looksLikeAFlag(arg string) bool {
 	return strings.HasPrefix(arg, "-")
 }
@@ -209,9 +174,7 @@ func accepts(name Flag, mode domain.Mode) bool {
 	return known && descriptor.AcceptedBy(mode)
 }
 
-// notAccepted builds the refusal for a flag the named mode has no use for.
-// Accepting it and dropping it is what made a flag in a binding look like it
-// worked.
+// notAccepted builds the refusal for a flag the mode doesn't accept.
 func notAccepted(mode domain.Mode, name Flag) error {
 	return invalid(domain.ModeString(mode) + msgDoesNotAcceptVerb + name.Long())
 }

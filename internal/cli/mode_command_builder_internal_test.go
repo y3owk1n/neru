@@ -11,8 +11,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain"
 )
 
-// The values these cases repeat, spelled out once so a case still pins the
-// exact text a user would type.
+// Values the cases share, as a user would type them.
 const (
 	argActionLeftClick = "--action=left_click"
 	argRoleButton      = "--role=AXButton"
@@ -23,13 +22,8 @@ const (
 // asks for an action.
 const strayArgument = "left_click"
 
-// modeCommands are the seven commands the builder produces, each against the mode
-// it enters.
-//
-// Which flags each one offers is not asserted here. That the command line
-// registers exactly what the grammar declares is a contract rather than a
-// behavior, and it is pinned in internal/architecture alongside the published
-// reference it has to agree with.
+// modeCommands are the seven commands the builder produces, each with the mode
+// it enters. Their flags are tested in internal/architecture.
 func modeCommands() map[domain.Mode]*cobra.Command {
 	return map[domain.Mode]*cobra.Command{
 		domain.ModeHints:         HintsCmd,
@@ -42,18 +36,15 @@ func modeCommands() map[domain.Mode]*cobra.Command {
 	}
 }
 
-// TestModeCommands_RefuseStrayArguments pins that a mode command is its flags
-// and nothing else. Idle used to forward whatever it was given to a daemon that
-// ignored it entirely.
-func TestModeCommands_RefuseStrayArguments(t *testing.T) {
+func TestModeCommands_StrayArgs(t *testing.T) {
 	t.Parallel()
 
 	for mode, cmd := range modeCommands() {
 		t.Run(domain.ModeString(mode), func(t *testing.T) {
 			t.Parallel()
 
-			// The custom mode command takes the declared name and nothing
-			// after it, so its stray argument is a second one.
+			// The custom mode command takes the declared name, so the stray
+			// argument is a second one.
 			stray := []string{strayArgument}
 			if mode == domain.ModeCustom {
 				stray = []string{"window", strayArgument}
@@ -67,13 +58,7 @@ func TestModeCommands_RefuseStrayArguments(t *testing.T) {
 	}
 }
 
-// TestReadModeCommand_SendsWhatWasTyped pins the trip a typed flag makes: read
-// off the command, into an activation, and back out as the arguments the daemon
-// reads.
-//
-// The mode name is not among them. It names the request already, and the CLI
-// repeating it inside the arguments is the redundancy the wire is free of.
-func TestReadModeCommand_SendsWhatWasTyped(t *testing.T) {
+func TestReadModeCommand_Valid(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -109,8 +94,7 @@ func TestReadModeCommand_SendsWhatWasTyped(t *testing.T) {
 			},
 		},
 		{
-			// A repeated flag keeps every step, in the order written. Reading
-			// it as a plain value would silently come down to the last one.
+			// A repeated flag keeps every step, in order.
 			name:   "on-exit repeated keeps every step",
 			config: ModeConfig{Mode: domain.ModeHints},
 			argv: []string{
@@ -165,10 +149,7 @@ func TestReadModeCommand_SendsWhatWasTyped(t *testing.T) {
 	}
 }
 
-// TestReadModeCommand_RefusesWhatTheGrammarRefuses pins that the rules reach a
-// typed command too, in the grammar's own words, before the daemon is
-// contacted. The rules themselves are the grammar's to test.
-func TestReadModeCommand_RefusesWhatTheGrammarRefuses(t *testing.T) {
+func TestReadModeCommand_Invalid(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -193,7 +174,7 @@ func TestReadModeCommand_RefusesWhatTheGrammarRefuses(t *testing.T) {
 			name:   "an action no mode can perform",
 			config: ModeConfig{Mode: domain.ModeGrid},
 			argv:   []string{"--action=scroll_up"},
-			want:   `scroll sub-action "scroll_up" cannot be used as a mode action; only mouse button actions and move_mouse can`,
+			want:   `scroll sub-action "scroll_up" cannot be used as a mode action. Only mouse button actions and move_mouse can`,
 		},
 		{
 			name:   "an unusable value",
@@ -235,8 +216,8 @@ func TestReadModeCommand_RefusesWhatTheGrammarRefuses(t *testing.T) {
 	}
 }
 
-// readTyped builds the command, gives it the arguments a user would type, and
-// returns the request it would send.
+// readTyped builds the command, parses args, and returns the request it would
+// send.
 func readTyped(t *testing.T, config ModeConfig, argv []string) modeRequest {
 	t.Helper()
 

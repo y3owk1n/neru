@@ -6,9 +6,9 @@ type FeatureStatus string
 const (
 	// FeatureStatusSupported means the feature is implemented and expected to work.
 	FeatureStatusSupported FeatureStatus = "supported"
-	// FeatureStatusHeadless means the feature is intentionally disabled in a healthy headless/no-op environment.
+	// FeatureStatusHeadless means the feature is off on purpose in a healthy headless environment.
 	FeatureStatusHeadless FeatureStatus = "headless"
-	// FeatureStatusStub means the feature is intentionally stubbed and not yet implemented.
+	// FeatureStatusStub means the feature is stubbed and not implemented yet.
 	FeatureStatusStub FeatureStatus = "stub"
 )
 
@@ -24,56 +24,50 @@ func (c FeatureCapability) Supported() bool {
 }
 
 // CapabilityKey is the stable wire identifier for one platform capability.
-//
-// These keys are what `neru doctor` prints and what the IPC info response
-// serializes, so they are part of the external contract. Renaming one breaks
-// every consumer that parses the output. Adding a key is safe, but never
-// rename one.
+// `neru doctor` and the IPC info response expose these keys. Add freely, never
+// rename.
 type CapabilityKey string
 
 // Capability keys, in the canonical order Entries reports them.
 const (
-	// CapabilityProcess covers focused-application identification.
+	// CapabilityProcess is focused-application identification.
 	CapabilityProcess CapabilityKey = "process"
-	// CapabilityScreen covers display enumeration and bounds.
+	// CapabilityScreen is display enumeration and bounds.
 	CapabilityScreen CapabilityKey = "screen"
-	// CapabilityCursor covers cursor movement and position tracking.
+	// CapabilityCursor is cursor movement and position tracking.
 	CapabilityCursor CapabilityKey = "cursor"
-	// CapabilityScroll covers scroll injection at the cursor.
+	// CapabilityScroll is scroll injection at the cursor.
 	CapabilityScroll CapabilityKey = "scroll"
-	// CapabilityMouseButtons covers mouse button injection: clicks, presses
-	// and releases at a point.
+	// CapabilityMouseButtons is mouse button injection: clicks, presses and
+	// releases at a point.
 	CapabilityMouseButtons CapabilityKey = "mouse_buttons"
-	// CapabilityAccessibility covers clickable-element discovery.
+	// CapabilityAccessibility is clickable-element discovery.
 	CapabilityAccessibility CapabilityKey = "accessibility"
-	// CapabilityOverlay covers native overlay windows.
+	// CapabilityOverlay is native overlay windows.
 	CapabilityOverlay CapabilityKey = "overlay"
-	// CapabilityNotifications covers native alerts and toast notifications.
+	// CapabilityNotifications is native alerts and toast notifications.
 	CapabilityNotifications CapabilityKey = "notifications"
-	// CapabilityGlobalHotkeys covers global hotkey registration.
+	// CapabilityGlobalHotkeys is global hotkey registration.
 	CapabilityGlobalHotkeys CapabilityKey = "global_hotkeys"
-	// CapabilityKeyboardEventTap covers in-mode keyboard capture.
+	// CapabilityKeyboardEventTap is in-mode keyboard capture.
 	CapabilityKeyboardEventTap CapabilityKey = "keyboard_event_tap"
-	// CapabilityAppWatcher covers focused-application change detection.
+	// CapabilityAppWatcher is focused-application change detection.
 	CapabilityAppWatcher CapabilityKey = "app_watcher"
-	// CapabilityDarkModeDetection covers system dark-mode detection.
+	// CapabilityDarkModeDetection is system dark-mode detection.
 	CapabilityDarkModeDetection CapabilityKey = "dark_mode_detection"
-	// CapabilityVision covers OCR/vision-based element detection.
+	// CapabilityVision is OCR/vision-based element detection.
 	CapabilityVision CapabilityKey = "vision"
-	// CapabilityKeyFeed covers synthetic key injection into the focused app.
+	// CapabilityKeyFeed is synthetic key injection into the focused app.
 	CapabilityKeyFeed CapabilityKey = "key_feed"
-	// CapabilitySystray covers the system tray / notification-area icon.
+	// CapabilitySystray is the system tray / notification-area icon.
 	CapabilitySystray CapabilityKey = "systray"
-	// CapabilityClipboard covers writing text to the system clipboard.
+	// CapabilityClipboard is writing text to the system clipboard.
 	CapabilityClipboard CapabilityKey = "clipboard"
 )
 
-// PlatformCapabilities describes the current platform support surface.
-//
-// Every FeatureCapability field must also be listed in Entries. The registry
-// is what `neru doctor` and the IPC info response iterate, and
-// TestPlatformCapabilities_EntriesCoverEveryField fails if a field is added
-// without registering it.
+// PlatformCapabilities describes the current platform support surface. Every
+// FeatureCapability field must be listed in Entries
+// (TestPlatformCapabilities_AllFields).
 type PlatformCapabilities struct {
 	Platform          string
 	Process           FeatureCapability
@@ -101,16 +95,13 @@ type CapabilityEntry struct {
 
 	// Key is the stable wire identifier for this capability.
 	Key CapabilityKey
-	// Field is the PlatformCapabilities struct field this entry reads. It
-	// exists so the coverage test can prove the registry is exhaustive.
+	// Field is the PlatformCapabilities field this entry reads, for the
+	// coverage test.
 	Field string
 }
 
-// Entries returns every capability in a stable, canonical order.
-//
-// This is the single source of truth for the capability list. Renderers
-// (`neru doctor`, the IPC info map) iterate it rather than spelling out the
-// fields, so a new capability reaches every consumer by being added here once.
+// Entries returns every capability in a stable, canonical order. `neru doctor`
+// and the IPC info map iterate it, so a new capability goes here once.
 func (c PlatformCapabilities) Entries() []CapabilityEntry {
 	return []CapabilityEntry{
 		{Key: CapabilityProcess, Field: "Process", FeatureCapability: c.Process},

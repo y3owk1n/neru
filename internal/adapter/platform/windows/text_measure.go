@@ -20,20 +20,16 @@ type gdiSize struct {
 	cy int32
 }
 
-// NewTextMeasurer returns a GDI-backed ports.TextMeasurer. Each string is
-// measured on first use and remembered for the lifetime of the process.
-//
-// GDI measures for both renderers. The DirectComposition path draws with
-// DirectWrite, whose advances differ from GDI's by a few percent at most. The
-// fit policy keeps a margin that covers it, which is cheaper than a second
-// measuring path that would have to be kept in step with this one.
+// NewTextMeasurer returns a GDI-backed ports.TextMeasurer that caches each
+// string for the life of the process. It measures for both renderers.
+// DirectWrite advances differ by a few percent at most, which is within the
+// fit policy's margin.
 func NewTextMeasurer() ports.TextMeasurer {
 	return fontcache.NewMeasurer(measureText)
 }
 
-// measureText realizes the font the GDI renderer would draw with, on a memory
-// device context of its own, so it is safe on any goroutine and never touches
-// the overlay's render thread.
+// measureText realizes the GDI renderer's font on a private memory DC, so
+// it's safe on any goroutine and stays off the render thread.
 func measureText(text, family string, size float64, bold bool) (ports.TextMetrics, error) {
 	if size <= 0 {
 		return ports.TextMetrics{}, derrors.New(
@@ -42,9 +38,8 @@ func measureText(text, family string, size float64, bold bool) (ports.TextMetric
 		)
 	}
 
-	// GDI realizes whole pixel sizes, as gdiTextRenderer.font does. The answer
-	// is scaled back to the size asked for so a fractional size is not
-	// under-measured.
+	// GDI realizes whole pixel sizes, like gdiTextRenderer.font. Scale back
+	// so a fractional size isn't under-measured.
 	pixelSize := max(int(size), 1)
 
 	utf16Text, err := windows.UTF16FromString(text)

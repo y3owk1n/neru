@@ -12,19 +12,15 @@ import (
 	"go.uber.org/zap"
 )
 
-// initialGeneration is the generation a bridge that has seen no compositor
-// change is on, which is what an attempt started before any of them carries.
+// initialGeneration is the generation before any compositor change. An attempt
+// started before one has it.
 const initialGeneration = 0
 
-// errTestInstallFailed stands in for whatever kept the KWin script from being
-// installed. It is deliberately not errKWinAbsent, because what is pinned is that the
-// reason reaches the caller verbatim, whatever it happens to be.
+// errTestInstallFailed is a generic install failure. It differs from
+// errKWinAbsent so the test can check the caller gets the cause unchanged.
 var errTestInstallFailed = errors.New("the session bus refused the connection")
 
-// TestGeometry_BoundsBeforeAnyUpdate pins the cold answer. Nothing has been
-// pushed yet, so the bridge reports "nothing to say". That is not a zero rectangle a
-// caller could mistake for a window at the origin, and not a failure either.
-func TestGeometry_BoundsBeforeAnyUpdate(t *testing.T) {
+func TestGeometry_BoundsBeforeUpdate(t *testing.T) {
 	geometry := newGeometry(zap.NewNop())
 
 	rect, ok, err := geometry.Bounds()
@@ -34,12 +30,7 @@ func TestGeometry_BoundsBeforeAnyUpdate(t *testing.T) {
 	}
 }
 
-// TestGeometry_UpdateActiveWindowRejectsUnusablePayloads keeps a malformed or
-// degenerate push from replacing a good cache. The script is remote code as far
-// as this process is concerned. A truncated payload, a non-numeric field or a
-// zero-area window must leave the last known geometry alone rather than
-// answering with a rectangle nothing can be inside.
-func TestGeometry_UpdateActiveWindowRejectsUnusablePayloads(t *testing.T) {
+func TestGeometry_BadPayloads(t *testing.T) {
 	good := image.Rect(100, 50, 900, 650)
 
 	payloads := []struct {
@@ -78,10 +69,7 @@ func TestGeometry_UpdateActiveWindowRejectsUnusablePayloads(t *testing.T) {
 	}
 }
 
-// TestGeometry_UpdateActiveWindowAcceptsAMissingResourceClass keeps the geometry
-// working when the class is absent. It is a correlation key, not part of the
-// answer, and a KWin version that reports no class must still report a window.
-func TestGeometry_UpdateActiveWindowAcceptsAMissingResourceClass(t *testing.T) {
+func TestGeometry_NoResourceClass(t *testing.T) {
 	geometry := newGeometry(zap.NewNop())
 
 	_ = geometry.UpdateActiveWindow("0,0,1920,1080")
@@ -92,13 +80,9 @@ func TestGeometry_UpdateActiveWindowAcceptsAMissingResourceClass(t *testing.T) {
 	}
 }
 
-// TestGeometry_FocusedCarriesTheWindowIdentity pins the half of the payload the
-// AT-SPI origin path correlates with. Without it a cached rectangle can only be
-// checked by size, and two same-sized windows are indistinguishable (#972).
-//
-// The caption is last in the payload because it is the one field that can
-// contain a comma, so a title with one has to survive the split whole.
-func TestGeometry_FocusedCarriesTheWindowIdentity(t *testing.T) {
+// TestGeometry_FocusedIdentity is for #972. The caption is last
+// because it can contain commas.
+func TestGeometry_FocusedIdentity(t *testing.T) {
 	geometry := newGeometry(zap.NewNop())
 
 	_ = geometry.UpdateActiveWindow(
@@ -120,15 +104,7 @@ func TestGeometry_FocusedCarriesTheWindowIdentity(t *testing.T) {
 	}
 }
 
-// TestGeometry_ClearActiveWindowEmptiesTheCache is the other half of the fix
-// this bridge needed: a rectangle that has stopped describing anything.
-//
-// KWin reported on activation and nothing else, so once a window had been seen
-// the cache could never empty. After the last one closed, "where is the
-// focused window" was answered with the rectangle the dead window had. Emptying
-// it is not a failure and must not be reported as one. The bridge is installed
-// and working, and what it has to say is that nothing is focused.
-func TestGeometry_ClearActiveWindowEmptiesTheCache(t *testing.T) {
+func TestGeometry_ClearActiveWindow(t *testing.T) {
 	geometry := newGeometry(zap.NewNop())
 
 	_ = geometry.UpdateActiveWindow("100,50,800,600,konsole,konsole,Konsole")
@@ -145,10 +121,7 @@ func TestGeometry_ClearActiveWindowEmptiesTheCache(t *testing.T) {
 	}
 }
 
-// TestGeometry_UpdateAfterAClearReportsAgain keeps a clear from being terminal.
-// Focus leaving every window is the ordinary state of a desktop between two
-// windows, not the end of the bridge's usefulness.
-func TestGeometry_UpdateAfterAClearReportsAgain(t *testing.T) {
+func TestGeometry_UpdateAfterClear(t *testing.T) {
 	geometry := newGeometry(zap.NewNop())
 
 	_ = geometry.UpdateActiveWindow("100,50,800,600,konsole,konsole,Konsole")
@@ -161,11 +134,7 @@ func TestGeometry_UpdateAfterAClearReportsAgain(t *testing.T) {
 	}
 }
 
-// TestGeometry_BoundsReportsAFailedInstall is the honesty half. A bridge that
-// never installed cannot answer, and saying "no focused window" there is the
-// silent fallback this source exists to end. The caller would constrain to the
-// active screen believing it had asked and been told there was no window.
-func TestGeometry_BoundsReportsAFailedInstall(t *testing.T) {
+func TestGeometry_BoundsFailedInstall(t *testing.T) {
 	geometry := newGeometry(zap.NewNop())
 
 	geometry.endStart(initialGeneration, errTestInstallFailed)
@@ -180,10 +149,7 @@ func TestGeometry_BoundsReportsAFailedInstall(t *testing.T) {
 	}
 }
 
-// TestGeometry_BoundsPrefersLiveGeometryOverAStaleFailure covers the ordering
-// that matters when the script is reinstalled after a transient failure. A
-// geometry push proves the bridge works, so the recorded reason is spent.
-func TestGeometry_BoundsPrefersLiveGeometryOverAStaleFailure(t *testing.T) {
+func TestGeometry_BoundsPrefersLive(t *testing.T) {
 	geometry := newGeometry(zap.NewNop())
 
 	geometry.endStart(initialGeneration, errTestInstallFailed)
@@ -195,16 +161,7 @@ func TestGeometry_BoundsPrefersLiveGeometryOverAStaleFailure(t *testing.T) {
 	}
 }
 
-// TestGeometry_BeginStartRetriesUntilTheScriptIsInstalled pins the install
-// guard.
-//
-// The daemon starts when the session does, so the first attempt can land before
-// the session bus or KWin is up. A once-only attempt would spend the daemon's
-// only try on that race and leave the whole run with no focused-window
-// geometry, which is the failure this source exists to remove. So a failed
-// attempt is retried by the next caller, while one already in flight is not
-// duplicated and a successful one is never repeated.
-func TestGeometry_BeginStartRetriesUntilTheScriptIsInstalled(t *testing.T) {
+func TestGeometry_BeginStartRetries(t *testing.T) {
 	geometry := newGeometry(zap.NewNop())
 
 	if _, ok := geometry.beginStart(); !ok {
@@ -228,9 +185,7 @@ func TestGeometry_BeginStartRetriesUntilTheScriptIsInstalled(t *testing.T) {
 	}
 }
 
-// TestGeometry_ASuccessfulRetryClearsTheRecordedReason keeps a spent reason
-// from outliving the condition it described.
-func TestGeometry_ASuccessfulRetryClearsTheRecordedReason(t *testing.T) {
+func TestGeometry_RetryClearsReason(t *testing.T) {
 	geometry := newGeometry(zap.NewNop())
 
 	geometry.beginStart()
@@ -246,16 +201,7 @@ func TestGeometry_ASuccessfulRetryClearsTheRecordedReason(t *testing.T) {
 	}
 }
 
-// TestGeometry_RunInstallRetriesWithoutWaitingForACaller pins the half of the
-// retry the request path cannot provide.
-//
-// A caller-triggered retry heals the session but not the caller that triggered
-// it. That request reads the previous failure, and for the AT-SPI origin it is
-// the one that places a screenful of hints at the wrong position. So a failed
-// attempt is retried by the installer itself, and the transient case, a daemon
-// that started before the session bus or KWin did, is over before anything
-// asks.
-func TestGeometry_RunInstallRetriesWithoutWaitingForACaller(t *testing.T) {
+func TestGeometry_RunInstallRetries(t *testing.T) {
 	geometry := newGeometry(zap.NewNop())
 
 	attempts := 0
@@ -288,12 +234,7 @@ func TestGeometry_RunInstallRetriesWithoutWaitingForACaller(t *testing.T) {
 	}
 }
 
-// TestGeometry_RunInstallStopsRetryingAndReportsTheReason keeps the installer's
-// own retry bounded, and keeps it from swallowing the answer when it gives up.
-// A session with no KWin must end up carrying the reason, because the caller
-// that reads it is the one deciding whether to widen to the active screen.
-// Giving up also hands the retry back to the next caller rather than ending it.
-func TestGeometry_RunInstallStopsRetryingAndReportsTheReason(t *testing.T) {
+func TestGeometry_RunInstallGivesUp(t *testing.T) {
 	geometry := newGeometry(zap.NewNop())
 
 	attempts := 0
@@ -320,12 +261,7 @@ func TestGeometry_RunInstallStopsRetryingAndReportsTheReason(t *testing.T) {
 	}
 }
 
-// TestGeometry_RunInstallReportsEachFailureAsItHappens keeps Bounds honest for
-// the length of the backoff. The installer holds its claim across the whole
-// sequence, so if it published nothing until the last attempt, every caller
-// arriving in between would be told "no window", the silent fallback, instead
-// of the reason.
-func TestGeometry_RunInstallReportsEachFailureAsItHappens(t *testing.T) {
+func TestGeometry_RunInstallEachFailure(t *testing.T) {
 	geometry := newGeometry(zap.NewNop())
 
 	var duringBackoff error
@@ -350,9 +286,6 @@ func TestGeometry_RunInstallReportsEachFailureAsItHappens(t *testing.T) {
 	}
 }
 
-// TestShared_ReturnsOneBridge pins the shared derivation. Both callers must
-// read the same cache, because each one that builds its own also owns the
-// D-Bus name and installs the script a second time.
 func TestShared_ReturnsOneBridge(t *testing.T) {
 	first := Shared(zap.NewNop())
 	second := Shared(nil)
@@ -362,11 +295,7 @@ func TestShared_ReturnsOneBridge(t *testing.T) {
 	}
 }
 
-// TestGeometry_ServeOwnerChanges_ReinstallsWhenTheChannelCloses pins what the
-// bridge does when the connection carrying its watch is closed under it. The
-// cache empties, the reason is recorded, and an install is scheduled on the
-// spot rather than waiting for a caller to notice a permanently stale window.
-func TestGeometry_ServeOwnerChanges_ReinstallsWhenTheChannelCloses(t *testing.T) {
+func TestGeometry_OwnerChannelCloses(t *testing.T) {
 	geometry := newGeometry(nil)
 
 	installs := make(chan struct{}, 1)
@@ -402,10 +331,7 @@ func TestGeometry_ServeOwnerChanges_ReinstallsWhenTheChannelCloses(t *testing.T)
 	}
 }
 
-// TestGeometry_ServeOwnerChanges_IgnoresAReplacedConnection pins the other
-// half. A watcher whose connection the bridge has already replaced leaves the
-// successor's claim, cache and install alone when its own channel closes.
-func TestGeometry_ServeOwnerChanges_IgnoresAReplacedConnection(t *testing.T) {
+func TestGeometry_ReplacedConnection(t *testing.T) {
 	geometry := newGeometry(nil)
 	geometry.installer = func() error {
 		t.Error("a retired watcher scheduled an install")

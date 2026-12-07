@@ -12,9 +12,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// DetectElements reports not-supported on the platforms with no vision
-// implementation at all: the CGO-less `other` slot, which no supported OS
-// builds into.
+// DetectElements reports CodeNotSupported.
 func (a *Adapter) DetectElements(
 	_ context.Context,
 	_ image.Rectangle,
@@ -27,8 +25,7 @@ func (a *Adapter) DetectElements(
 	)
 }
 
-// DetectContours reports not-supported. The detector is platform-neutral, but
-// this slot has no capture backend to feed it a frame.
+// DetectContours reports CodeNotSupported. There's no capture backend here.
 func (a *Adapter) DetectContours(
 	_ context.Context,
 	_ image.Rectangle,
@@ -40,7 +37,7 @@ func (a *Adapter) DetectContours(
 	)
 }
 
-// DetectSegments reports not-supported, for the reason DetectContours does.
+// DetectSegments reports CodeNotSupported. There's no capture backend here.
 func (a *Adapter) DetectSegments(
 	_ context.Context,
 	_ image.Rectangle,
@@ -72,12 +69,10 @@ func (a *Adapter) ReadLinesOnceChanged(
 // AccurateReadDiffers is false. This slot reads nothing.
 func (a *Adapter) AccurateReadDiffers() bool { return false }
 
-// CaptureExcludesOwnWindows is false. This slot captures nothing, so every
-// screen-reading scan fails before the answer matters.
+// CaptureExcludesOwnWindows is false. This slot captures nothing.
 func (a *Adapter) CaptureExcludesOwnWindows() bool { return false }
 
-// CaptureScreen reports not-supported, because this slot has no capture backend.
-// Linux has one in adapter_linux.go and Windows in adapter_windows.go.
+// CaptureScreen reports CodeNotSupported.
 func (a *Adapter) CaptureScreen(_ context.Context) (*image.RGBA, error) {
 	return nil, derrors.New(
 		derrors.CodeNotSupported,
@@ -85,8 +80,7 @@ func (a *Adapter) CaptureScreen(_ context.Context) (*image.RGBA, error) {
 	)
 }
 
-// Health reports not-supported, which is how the hint pipeline learns the
-// vision strategy is unavailable here.
+// Health reports CodeNotSupported, so the hint pipeline skips vision.
 func (a *Adapter) Health(_ context.Context) error {
 	return derrors.New(
 		derrors.CodeNotSupported,
@@ -94,13 +88,12 @@ func (a *Adapter) Health(_ context.Context) error {
 	)
 }
 
-// ReadText reports CodeNotSupported. This platform has no capture backend.
+// ReadText reports CodeNotSupported.
 func (a *Adapter) ReadText(_ context.Context, _ image.Rectangle) (string, error) {
 	return "", derrors.New(derrors.CodeNotSupported, "text reading is only supported on macOS")
 }
 
-// ReadLines reports CodeNotSupported. Only the macOS recognizer reads a line
-// a piece at a time, which vim mode needs.
+// ReadLines reports CodeNotSupported.
 func (a *Adapter) ReadLines(
 	_ context.Context,
 	_ image.Rectangle,
@@ -109,6 +102,5 @@ func (a *Adapter) ReadLines(
 	return nil, derrors.New(derrors.CodeNotSupported, "reading lines is only supported on macOS")
 }
 
-// accurateReadPreparation is nil. This slot reads nothing, so there is
-// nothing to prepare.
+// accurateReadPreparation is nil. Nothing to prepare.
 func (a *Adapter) accurateReadPreparation() func() error { return nil }

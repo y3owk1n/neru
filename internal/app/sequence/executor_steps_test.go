@@ -21,8 +21,8 @@ const (
 	stepThree = "step three"
 )
 
-// stepRecorder is the command handler the executor dispatches to, recording
-// every step a sequence dispatched and deciding how each one replies.
+// stepRecorder is the command handler the executor dispatches to. It records
+// every step and decides each reply.
 type stepRecorder struct {
 	respond func(ctx context.Context, step string) ipc.Response
 	steps   []string
@@ -69,7 +69,7 @@ func newStepExecutor(recorder *stepRecorder, macros map[string][]string) *sequen
 	})
 }
 
-func TestExecutor_Run_SkipsBlankSteps(t *testing.T) {
+func TestExecutor_BlankSteps(t *testing.T) {
 	recorder := &stepRecorder{}
 	executor := newStepExecutor(recorder, nil)
 
@@ -89,7 +89,7 @@ func TestExecutor_Run_SkipsBlankSteps(t *testing.T) {
 	}
 }
 
-func TestExecutor_Run_StopsOnBail(t *testing.T) {
+func TestExecutor_StopsOnBail(t *testing.T) {
 	recorder := &stepRecorder{
 		respond: func(_ context.Context, step string) ipc.Response {
 			if step == stepTwo {
@@ -126,7 +126,7 @@ func TestExecutor_Run_StopsOnBail(t *testing.T) {
 	}
 }
 
-func TestExecutor_Run_ContinuesAfterStepFailure(t *testing.T) {
+func TestExecutor_ContinuesAfterFailure(t *testing.T) {
 	recorder := &stepRecorder{
 		respond: func(_ context.Context, step string) ipc.Response {
 			if step == stepOne {
@@ -165,10 +165,7 @@ func TestExecutor_Run_ContinuesAfterStepFailure(t *testing.T) {
 	}
 }
 
-// A step can start another sequence ("run" is itself an action), so the depth
-// carried through the step context is what stops a binding that refers back to
-// itself from recursing without bound.
-func TestExecutor_Run_StopsRunawayNesting(t *testing.T) {
+func TestExecutor_RunawayNesting(t *testing.T) {
 	var (
 		executor *sequence.Executor
 		depth    int
@@ -199,9 +196,7 @@ func TestExecutor_Run_StopsRunawayNesting(t *testing.T) {
 	}
 }
 
-// A step marked fatal ends the sequence, while an unmarked failure beside it
-// does not. That is the whole point of making the policy explicit per step.
-func TestExecutor_Run_StopsAtAFatalStep(t *testing.T) {
+func TestExecutor_FatalStep(t *testing.T) {
 	recorder := &stepRecorder{
 		respond: func(_ context.Context, step string) ipc.Response {
 			if step == stepTwo {
@@ -231,15 +226,15 @@ func TestExecutor_Run_StopsAtAFatalStep(t *testing.T) {
 		t.Fatal("outcome.Bailed = true, want false: a failure is not a chain bail")
 	}
 
-	// The directive is a sequencing instruction, so the step must be dispatched
-	// without it, or the action's own flag parser would reject it.
+	// The directive is stripped before dispatch, or the action's flag parser
+	// would reject it.
 	want := []string{stepOne, stepTwo}
 	if got := recorder.recorded(); !slices.Equal(got, want) {
 		t.Fatalf("dispatched %v, want %v", got, want)
 	}
 }
 
-func TestExecutor_RunWithPolicy_StopOnErrorMarksEveryStep(t *testing.T) {
+func TestExecutor_RunWithPolicyStopOnError(t *testing.T) {
 	recorder := &stepRecorder{
 		respond: func(_ context.Context, step string) ipc.Response {
 			if step == stepOne {
@@ -268,10 +263,7 @@ func TestExecutor_RunWithPolicy_StopOnErrorMarksEveryStep(t *testing.T) {
 	}
 }
 
-// A misplaced directive must not be dispatched as though it were part of the
-// action, because the action's flag parser would reject it with a message that
-// says nothing about sequencing.
-func TestExecutor_Run_RejectsMisplacedDirective(t *testing.T) {
+func TestExecutor_MisplacedDirective(t *testing.T) {
 	recorder := &stepRecorder{}
 	executor := newStepExecutor(recorder, nil)
 
@@ -290,7 +282,7 @@ func TestExecutor_Run_RejectsMisplacedDirective(t *testing.T) {
 	}
 }
 
-func TestExecutor_Run_ExpandsAMacro(t *testing.T) {
+func TestExecutor_ExpandsMacro(t *testing.T) {
 	recorder := &stepRecorder{}
 	executor := newStepExecutor(recorder, map[string][]string{
 		"two": {stepOne, stepTwo},
@@ -317,7 +309,7 @@ func TestExecutor_Run_ExpandsAMacro(t *testing.T) {
 	}
 }
 
-func TestExecutor_Run_SubstitutesMacroArguments(t *testing.T) {
+func TestExecutor_MacroArgs(t *testing.T) {
 	recorder := &stepRecorder{}
 	executor := newStepExecutor(recorder, map[string][]string{
 		"say": {"step $2 $1"},
@@ -335,7 +327,7 @@ func TestExecutor_Run_SubstitutesMacroArguments(t *testing.T) {
 	}
 }
 
-func TestExecutor_Run_RejectsBadMacroCalls(t *testing.T) {
+func TestExecutor_BadMacroCalls(t *testing.T) {
 	tests := []struct {
 		name string
 		step string
@@ -370,9 +362,7 @@ func TestExecutor_Run_RejectsBadMacroCalls(t *testing.T) {
 	}
 }
 
-// A macro that invokes itself is a runaway sequence, and the depth guard is
-// what stops it, the same guard that bounds a nested run.
-func TestExecutor_Run_StopsASelfInvokingMacro(t *testing.T) {
+func TestExecutor_SelfInvokingMacro(t *testing.T) {
 	recorder := &stepRecorder{}
 	executor := newStepExecutor(recorder, map[string][]string{
 		"loop": {stepOne, "macro loop"},
@@ -393,9 +383,7 @@ func TestExecutor_Run_StopsASelfInvokingMacro(t *testing.T) {
 	}
 }
 
-// A canceled mode inside a macro must still read as a bail to the caller,
-// rather than as an ordinary failure it might carry on past.
-func TestExecutor_Run_PropagatesABailOutOfAMacro(t *testing.T) {
+func TestExecutor_BailOutOfMacro(t *testing.T) {
 	recorder := &stepRecorder{
 		respond: func(_ context.Context, step string) ipc.Response {
 			if step == stepOne {
@@ -428,9 +416,7 @@ func TestExecutor_Run_PropagatesABailOutOfAMacro(t *testing.T) {
 	}
 }
 
-// The bail directive is consumed before the call is parsed, so it must not be
-// mistaken for one of the macro's arguments.
-func TestExecutor_Run_BailDirectiveIsNotAMacroArgument(t *testing.T) {
+func TestExecutor_BailNotMacroArg(t *testing.T) {
 	recorder := &stepRecorder{
 		respond: func(_ context.Context, _ string) ipc.Response {
 			return ipc.Response{Success: false, Message: failureMessage, Code: ipc.CodeActionFailed}
@@ -446,8 +432,8 @@ func TestExecutor_Run_BailDirectiveIsNotAMacroArgument(t *testing.T) {
 		[]string{"macro needs_two alpha beta " + sequence.BailOnErrorFlag, stepThree},
 	)
 
-	// The call is well-formed. It is the macro's own step that fails, and the
-	// directive makes that failure end the calling sequence.
+	// The call is valid. The macro's step fails, and the directive makes that
+	// end the calling sequence.
 	if !outcome.Stopped {
 		t.Fatalf("outcome = %+v, want the directive to stop the sequence", outcome)
 	}

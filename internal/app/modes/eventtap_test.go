@@ -7,8 +7,8 @@ import (
 	"go.uber.org/zap"
 )
 
-// newEventTapHandler builds the minimum Handler needed to drive the event-tap
-// helpers: a context, a logger, and nothing else.
+// newEventTapHandler builds the minimal Handler for the event tap helpers: a
+// context and a logger.
 func newEventTapHandler(t *testing.T) *Handler {
 	t.Helper()
 
@@ -18,11 +18,9 @@ func newEventTapHandler(t *testing.T) *Handler {
 	return newHandlerWithState(handlerState{ctx: ctx, logger: zap.NewNop()})
 }
 
-// TestHandler_EventTapHelpersTolerateNilTap pins the nil-safety the whole
-// design depends on. The handler is built in initialization phase 7 and the
-// event tap only arrives in phase 8, so every helper must be callable before
-// SetEventTap and in tests that never wire one.
-func TestHandler_EventTapHelpersTolerateNilTap(t *testing.T) {
+// TestHandler_NilEventTap exists because the handler is built
+// in startup phase 7 and the event tap arrives in phase 8.
+func TestHandler_NilEventTap(t *testing.T) {
 	t.Parallel()
 
 	handler := newEventTapHandler(t)

@@ -1,12 +1,9 @@
-// Settle recheck. Web content often keeps rendering without posting
-// accessibility notifications, so a scan can catch a page mid-render or miss
-// part of a change. After each automatic scan, a settle session checks the
-// page again a few times on a growing timer and compares fingerprints of the
-// hint sets. The session ends at the first check that finds nothing changed,
-// after autoRefreshSettleChecks checks, or when a new notification hands
-// scheduling back to the debounce. Every check walks the accessibility tree
-// under h.mu, where a keystroke waits on it, so the session is short and its
-// length is fixed. The state lives on hintAutoRefresh in auto_refresh.go.
+// Settle recheck. Web content keeps rendering without posting AX
+// notifications, so after each automatic scan a few rechecks on a growing
+// timer compare hint fingerprints. It stops at the first unchanged check,
+// after autoRefreshSettleChecks, or on a new notification. Each check walks
+// the tree under h.mu, so the session stays short. State lives on
+// hintAutoRefresh in auto_refresh.go.
 
 package modes
 
@@ -16,17 +13,16 @@ import (
 	"github.com/y3owk1n/neru/internal/domain"
 )
 
-// Pacing for the settle recheck. The first check runs the base interval after
-// the scan, and each wait after it grows by the growth factor, so the three
-// checks land about 0.25, 0.65 and 1.3 seconds after the scan.
+// Settle recheck pacing. The checks land about 0.25, 0.65 and 1.3 s after the
+// scan.
 const (
 	autoRefreshSettleBaseInterval = 250 * time.Millisecond
 	autoRefreshSettleGrowthFactor = 1.6
 	autoRefreshSettleChecks       = 3
 )
 
-// beginSettle starts a settle session after an automatic scan, since that scan
-// can have caught the page mid-render. Caller must hold h.mu.
+// beginSettle starts a settle session after an automatic scan. Caller must
+// hold h.mu.
 func (h *handlerState) beginSettle() {
 	if h.appState.CurrentMode() != domain.ModeHints || !h.autoRefreshEnabled() {
 		return
@@ -45,10 +41,8 @@ func (h *handlerState) beginSettle() {
 	h.autoRefresh.armTimerLocked(autoRefreshSettleBaseInterval)
 }
 
-// runSettleCheck runs one check of the settle session. It scans again and
-// compares the new hint set with the one the previous check recorded. The scan
-// redraws only the hints that changed, so a check that finds nothing leaves
-// the screen untouched. Caller must hold h.mu.
+// runSettleCheck rescans and compares the hint set with the last check's. Only
+// changed hints redraw. Caller must hold h.mu.
 func (h *handlerState) runSettleCheck() {
 	stillHints := h.appState.CurrentMode() == domain.ModeHints && h.autoRefreshEnabled()
 	if stillHints {
@@ -65,8 +59,8 @@ func (h *handlerState) runSettleCheck() {
 	h.autoRefresh.mu.Lock()
 	defer h.autoRefresh.mu.Unlock()
 
-	// A change that arrived during the scan ended this settle and armed the
-	// debounce timer. Stopping the settle here would cancel that timer.
+	// A change during the scan ended this settle and armed the debounce.
+	// Stopping here would cancel that timer.
 	if !h.autoRefresh.settling {
 		return
 	}
@@ -89,8 +83,8 @@ func (h *handlerState) runSettleCheck() {
 	h.autoRefresh.armTimerLocked(h.autoRefresh.interval)
 }
 
-// beginSettleLocked resets the settle state to the start of a session, with
-// fingerprint as the baseline. Caller must hold mu.
+// beginSettleLocked starts a settle session with fingerprint as the baseline.
+// Caller must hold mu.
 func (ar *hintAutoRefresh) beginSettleLocked(fingerprint uint64) {
 	ar.settling = true
 	ar.lastFingerprint = fingerprint
@@ -98,9 +92,9 @@ func (ar *hintAutoRefresh) beginSettleLocked(fingerprint uint64) {
 	ar.checksLeft = autoRefreshSettleChecks
 }
 
-// advanceSettleLocked counts a settle check and reports whether the session is
-// finished, which it is once a check finds nothing changed or none are left.
-// Otherwise the wait before the next check grows. Caller must hold mu.
+// advanceSettleLocked counts a check and reports whether the session is done
+// (nothing changed or no checks left). Otherwise it grows the wait. Caller
+// must hold mu.
 func (ar *hintAutoRefresh) advanceSettleLocked(changed bool) bool {
 	ar.checksLeft--
 	if !changed || ar.checksLeft == 0 {
@@ -112,8 +106,8 @@ func (ar *hintAutoRefresh) advanceSettleLocked(changed bool) bool {
 	return false
 }
 
-// stopSettleLocked ends the settle session and cancels the timer. Bumping the
-// generation invalidates a fire that already left its timer. Caller must hold
+// stopSettleLocked ends the settle session and cancels the timer. The
+// generation bump makes a fire already in flight do nothing. Caller must hold
 // mu.
 func (ar *hintAutoRefresh) stopSettleLocked() {
 	ar.timerGen++
@@ -127,9 +121,8 @@ func (ar *hintAutoRefresh) stopSettleLocked() {
 	}
 }
 
-// fingerprintHints hashes the scanned hint set (element bounds and role), so
-// two scans can be compared without walking the accessibility tree again.
-// Caller must hold h.mu.
+// fingerprintHints hashes the hint set's bounds and roles so two scans can be
+// compared. Caller must hold h.mu.
 func (h *handlerState) fingerprintHints() uint64 {
 	if h.hints == nil || h.hints.Context == nil || h.hints.Context.SourceHints() == nil {
 		return 0

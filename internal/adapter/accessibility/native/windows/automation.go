@@ -15,17 +15,14 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
-// Pure-Go IUIAutomation (COM) element discovery for the Windows hints mode.
-// Does not perform actions. It returns a flat list of on-screen, clickable
-// controls at any depth under the given top-level window.
+// Pure Go IUIAutomation (COM) element discovery for Windows hints. It returns a
+// flat list of visible clickable controls under a top level window.
 //
-// roleUnknown is the AX-style role returned for UIA control types that neru
-// does not treat as clickable hint targets.
+// roleUnknown is the role for UIA control types that aren't hint targets.
 const roleUnknown = "AXUnknown"
 
-// discardCall consumes a fire-and-forget COM/oleaut32 syscall result. These
-// release calls have no actionable failure path. The sink keeps errcheck happy
-// without a `_, _, _ =` assignment (which trips dogsled).
+// discardCall swallows a COM or oleaut32 release result. It keeps errcheck
+// happy without a `_, _, _ =` that trips dogsled.
 func discardCall(uintptr, uintptr, error) {}
 
 var (
@@ -40,18 +37,15 @@ var (
 )
 
 const (
-	// Multithreaded apartment: UIA enumeration runs on a background worker
-	// goroutine with no Windows message pump, so MTA is required to avoid the
-	// STA cross-process marshaling deadlock (Microsoft recommends MTA for UIA
-	// calls made off the UI thread).
+	// MTA. Enumeration runs off the UI thread with no message pump, where STA
+	// marshaling deadlocks.
 	coinitMultithreaded = 0x0
 	clsctxInprocServer  = 0x1
 
 	// TreeScope_Descendants: every element below the root, at any depth.
 	treeScopeDescendants = 0x4
 
-	// COM HRESULT success codes returned by CoInitializeEx when this call owns
-	// initialization on the thread (and therefore must balance CoUninitialize).
+	// CoInitializeEx results that mean this call must balance CoUninitialize.
 	hresultSOK    = 0
 	hresultSFalse = 1
 )
@@ -71,8 +65,8 @@ func guidMust(value string) windows.GUID {
 	return guid
 }
 
-// Vtable slot indices (IUnknown occupies 0,1,2). These match the public
-// UIAutomationClient IDL and have been stable since Windows 7.
+// Vtable slot indices (IUnknown takes 0, 1, 2), from the UIAutomationClient
+// IDL. Stable since Windows 7.
 const (
 	vtRelease = 2
 
@@ -88,9 +82,8 @@ const (
 	vtWalkerGetFirstChildElementBuildCache  = 10
 	vtWalkerGetNextSiblingElementBuildCache = 12
 
-	// IUIAutomationElement. Only the cached getters are called, since every property
-	// the walk reads is fetched by the cache request, so a Current* getter
-	// would be a second cross-process call for data already in hand.
+	// IUIAutomationElement. Only cached getters, since the cache request
+	// already fetched every property read.
 	vtFindAllBuildCache          = 8
 	vtGetCachedPropertyValue     = 12
 	vtGetCachedControlType       = 53
@@ -130,17 +123,14 @@ const (
 // vtBSTR is the VARTYPE of a VARIANT holding a BSTR.
 const vtBSTR = 8
 
-// AutomationElementMode_None: cached elements carry only the requested
-// properties and no live reference back to the provider, which is all FindAll
-// needs since every value is copied out before the array is released.
-// AutomationElementMode_Full keeps that reference, which a tree walker needs
-// to move from an element to its children and siblings.
+// AutomationElementMode values. None caches properties only, enough for
+// FindAll. Full keeps the provider reference a tree walker needs to move.
 const (
 	automationElementModeNone = 0
 	automationElementModeFull = 1
 )
 
-// UI Automation control-type names referenced from more than one place.
+// UI Automation control type names used in more than one place.
 const (
 	uiaControlButton      = "Button"
 	uiaControlEdit        = "Edit"
@@ -151,13 +141,10 @@ const (
 	uiaControlCheckBox    = "CheckBox"
 )
 
-// controlTypeNames maps UI Automation CONTROLTYPEID values to the programmatic
-// names behind the UIA_*ControlTypeId constants. These names are the
-// vocabulary users address with the "uia:" prefix. LocalizedControlType is not,
-// because it changes with the system language.
-//
-// The range is contiguous and stable. 50000 is Button and 50040 is AppBar, the
-// last control type added (Windows 8).
+// controlTypeNames maps CONTROLTYPEID values to the UIA_*ControlTypeId names
+// users write after "uia:". LocalizedControlType changes with the system
+// language, so it isn't used. The range 50000 (Button) to 50040 (AppBar,
+// Windows 8) is contiguous and stable.
 var controlTypeNames = map[int32]string{
 	50000: uiaControlButton,
 	50001: "Calendar",
@@ -210,9 +197,9 @@ type winRect struct {
 	bottom int32
 }
 
-// variant mirrors the Win32 VARIANT: a VARTYPE, three reserved words, and a
-// union two pointers wide, which is 16 bytes on 386 and 24 on 64-bit targets.
-// cachedValue reads only the BSTR member of the union.
+// variant mirrors the Win32 VARIANT: a VARTYPE, three reserved words and a
+// union two pointers wide (16 bytes on 386, 24 on 64 bit). cachedValue reads
+// only the BSTR member.
 type variant struct {
 	vt       uint16
 	reserved [3]uint16
@@ -220,10 +207,9 @@ type variant struct {
 	_        uintptr
 }
 
-// winElement is the extracted, COM-free description of a clickable control.
-// description is the UIA HelpText, which providers fill from a tooltip or an
-// ARIA title. value is the Value pattern's string, and stays empty for a
-// password field.
+// winElement is a clickable control copied out of COM. description is the UIA
+// HelpText (tooltip or ARIA title). value is the Value pattern string, empty
+// for password fields.
 type winElement struct {
 	bounds      image.Rectangle
 	role        string
@@ -238,40 +224,33 @@ type winElement struct {
 
 // enumerateOptions steers one enumeration.
 type enumerateOptions struct {
-	// frame is the window's visible frame. Controls outside it are dropped
-	// and the rest are clipped to it. An empty frame disables both.
+	// frame is the window's visible frame. Controls outside it are dropped and
+	// the rest clipped. Empty disables both.
 	frame image.Rectangle
-	// roles is the set of UIA control-type names to keep. An empty set falls
-	// back to the shipped defaults.
+	// roles is the UIA control type names to keep, defaults when empty.
 	roles map[string]struct{}
-	// anyState keeps controls that are not enabled. It is
-	// hints.ignore_clickable_check.
+	// anyState keeps disabled controls (hints.ignore_clickable_check).
 	anyState bool
-	// maxDepth is the deepest control-view level read below the window, 0 for
-	// unlimited. It is hints.max_depth.
+	// maxDepth is the deepest control view level read, 0 for unlimited
+	// (hints.max_depth).
 	maxDepth int
-	// visibleCheck hit-tests each control's center and drops the ones another
-	// element covers. It is hints.visible_check_enabled on Windows.
+	// visibleCheck drops controls whose center hit tests to a covering element
+	// (hints.visible_check_enabled).
 	visibleCheck bool
 	// readState also reads each control's identifier and focused state (see
 	// ports.ElementFilter.ReadElementState).
 	readState bool
 }
 
-// comCall invokes the method at vtable slot index on the COM object this.
-// It returns the HRESULT (or boolean/handle) in the low bits of the result.
+// comCall calls vtable slot index on the COM object this and returns the
+// HRESULT (or BOOL or handle) in the low bits.
 //
-// CGO is disabled on Windows (see the justfile), so UI Automation is driven
-// through raw vtable calls rather than a C wrapper. All COM work for one
-// enumeration, from CoInitialize through object creation and property reads to
-// release, happens on a single locked OS thread. Every property is copied into a
-// plain Go value before its object is released, so no COM pointer escapes this
-// file or crosses a goroutine.
+// CGO is off on Windows (see the justfile), so UIA goes through raw vtable
+// calls. One enumeration runs entirely on one locked OS thread, and values are
+// copied out before release, so no COM pointer leaves this file.
 //
-// The out-parameter addresses in args are uintptrs, which the runtime does
-// not track. If the stack grows before SyscallN runs, the caller's variables
-// move and COM writes into the old frame. //go:uintptrescapes moves them to
-// the heap and keeps them alive for the call, as it does for syscall.Proc.Call.
+// Out parameter addresses are untracked uintptrs. //go:uintptrescapes moves
+// them to the heap so a stack growth can't strand COM's writes.
 //
 //go:uintptrescapes
 func comCall(this unsafe.Pointer, index int, args ...uintptr) uintptr {
@@ -292,9 +271,9 @@ func failed(hresult uintptr) bool {
 	return int32(hresult) < 0
 }
 
-// enumerateClickableElements returns the on-screen, clickable controls of the
-// given top-level window handle, filtered as opts says. It returns nil on any
-// failure. Callers treat an empty result as "no hints", never as a crash.
+// enumerateClickableElements returns the visible clickable controls of hwnd,
+// filtered by opts. It returns nil on any failure, which callers read as no
+// hints.
 func enumerateClickableElements(
 	ctx context.Context,
 	hwnd uintptr,
@@ -315,9 +294,8 @@ func enumerateClickableElements(
 
 	hresult, _, _ := procCoInitializeEx.Call(0, coinitMultithreaded)
 
-	// S_OK and S_FALSE mean this call owns initialization on the thread and
-	// must balance it with CoUninitialize. RPC_E_CHANGED_MODE means COM is
-	// already up in another mode. Leave it alone.
+	// S_OK and S_FALSE need a balancing CoUninitialize. RPC_E_CHANGED_MODE
+	// means COM is already up in another mode, so leave it.
 	if uint32(hresult) == hresultSOK || uint32(hresult) == hresultSFalse {
 		defer func() { discardCall(procCoUninitialize.Call()) }()
 	}
@@ -349,8 +327,7 @@ func enumerateClickableElements(
 	}
 	defer comCall(condition, vtRelease)
 
-	// FindAll matches the whole subtree and cannot stop at a depth, so a
-	// limit below the default goes to the walker.
+	// FindAll can't stop at a depth, so a limit below the default walks.
 	walk := opts.maxDepth > 0 && opts.maxDepth < element.DefaultMaxDepth
 
 	mode := uintptr(automationElementModeNone)
@@ -391,9 +368,7 @@ func findAllControls(
 ) []winElement {
 	var array unsafe.Pointer
 
-	// One cross-process round trip fetches the whole control-view subtree with
-	// every property the walk reads already attached, so depth costs nothing
-	// per node.
+	// One round trip fetches the whole control view subtree with properties.
 	hresult := comCall(
 		root,
 		vtFindAllBuildCache,
@@ -411,9 +386,8 @@ func findAllControls(
 }
 
 // walkControls returns the clickable controls no deeper than maxDepth below
-// root. The window's children are depth one, as on macOS. It walks the
-// control view one element at a time, with one round trip per element,
-// because FindAll cannot stop at a depth.
+// root. The window's children are depth one, as on macOS. It costs one round
+// trip per element.
 func walkControls(
 	ctx context.Context,
 	automation, root, cache unsafe.Pointer,
@@ -440,8 +414,8 @@ func walkControls(
 	return result
 }
 
-// walkChildren calls visit on each control-view child of parent at depth,
-// then on their children, down to maxDepth. It stops once ctx is done.
+// walkChildren visits each control view child of parent, depth first, down to
+// maxDepth. It stops once ctx is done.
 func walkChildren(
 	ctx context.Context,
 	walker, cache, parent unsafe.Pointer,
@@ -488,13 +462,9 @@ func walkChildren(
 	}
 }
 
-// visibleControls keeps the controls whose center hit-tests to themselves or
-// to a descendant, the same gate the AX walk applies behind
-// hints.visible_check_enabled. A control another element covers, in this
-// window or another, hit-tests to that element and is dropped. A hit-test
-// that fails keeps the control, so a provider that cannot answer does not
-// blank the hints. The hits are cached in Full mode, since the walk up from a
-// hit needs the live reference that the FindAll cache leaves out.
+// visibleControls keeps controls whose center hit tests to themselves or a
+// descendant, like the macOS visible check. A failed hit test keeps the
+// control. Hits use a Full mode cache, since walking up needs live references.
 func visibleControls(
 	automation, condition unsafe.Pointer,
 	frame image.Rectangle,
@@ -526,8 +496,8 @@ func visibleControls(
 	return kept
 }
 
-// elementAt returns the cached element under point, or nil when UIA has no
-// answer. The caller releases it.
+// elementAt returns the cached element under point, or nil when UIA finds
+// nothing. The caller releases it.
 func elementAt(automation, cache unsafe.Pointer, point image.Point) unsafe.Pointer {
 	var hit unsafe.Pointer
 
@@ -545,16 +515,12 @@ func elementAt(automation, cache unsafe.Pointer, point image.Point) unsafe.Point
 	return hit
 }
 
-// maxHitAncestors bounds the walk from a hit element up to the window root.
-// Real trees are far shallower. The bound only stops a provider that cycles.
+// maxHitAncestors bounds the walk up from a hit, against cycling providers.
 const maxHitAncestors = 64
 
-// hitReaches reports whether the hit element, or one of its control-view
-// ancestors, is the control. It is the same walk the AX check does with
-// element identity. Cached elements from two queries carry no comparable identity, so
-// each ancestor is matched on its control type, name and frame-clipped
-// bounds, all three of which the control itself satisfies and a covering
-// element does not. It releases hit.
+// hitReaches reports whether hit or a control view ancestor is control. Cached
+// elements from two queries have no comparable identity, so it matches on
+// control type, name and clipped bounds. It releases hit.
 func hitReaches(
 	walker, cache unsafe.Pointer,
 	hit unsafe.Pointer,
@@ -595,13 +561,13 @@ func hitReaches(
 	return false
 }
 
-// sameControl reports whether two extracted descriptions name one control.
+// sameControl reports whether two extracted descriptions are the same control.
 func sameControl(a, b winElement) bool {
 	return a.bounds == b.bounds && a.role == b.role && a.name == b.name
 }
 
-// packPoint lays a Win32 POINT out as the single register ElementFromPoint
-// takes it in: x in the low 32 bits, y in the high 32 bits.
+// packPoint packs a POINT into one register for ElementFromPoint: x low 32
+// bits, y high 32 bits.
 func packPoint(point image.Point) uintptr {
 	return uintptr(uint32(int32(point.X))) | uintptr(uint32(int32(point.Y)))<<32
 }
@@ -610,12 +576,10 @@ func centerOf(rect image.Rectangle) image.Point {
 	return image.Pt(rect.Min.X+rect.Dx()/2, rect.Min.Y+rect.Dy()/2)
 }
 
-// createCacheRequest builds the cache request that FindAllBuildCache and the
-// walker fill, in the given AutomationElementMode. It holds the properties
-// extractWinElement and readControlDetails read, filtered to the control view
-// so the provider never serializes raw-view scaffolding. It adds
-// the identifier and focus properties, which only `neru query hints` reports,
-// only with readState, because the provider computes every cached property
+// createCacheRequest builds the cache request FindAllBuildCache and the walker
+// fill, in mode. It holds the properties extractWinElement and
+// readControlDetails read, filtered to the control view. Identifier and focus
+// are added only with readState, since providers compute every cached property
 // for every control.
 func createCacheRequest(
 	automation unsafe.Pointer,
@@ -708,10 +672,9 @@ func collectArray(
 	return result
 }
 
-// appendControl appends element to result when it is a clickable control. It
-// drops a disabled control before reading its text, since a disabled control
-// gets no hint, as on macOS, unless anyState keeps it for
-// hints.ignore_clickable_check. The caller releases element.
+// appendControl appends element if it's a clickable control. Disabled ones
+// are dropped before their text is read, unless anyState. The caller releases
+// element.
 func appendControl(
 	result []winElement,
 	element unsafe.Pointer,
@@ -735,16 +698,11 @@ func appendControl(
 	return append(result, extracted)
 }
 
-// extractWinElement copies the relevant properties from a single UIA element.
-// It returns ok=false for offscreen or zero-size controls, for controls whose
-// role is not in keptRoles (nil keeps every role), and for controls outside
-// frame. Bounds are clipped to frame so a control straddling the window edge
-// targets its visible part.
+// extractWinElement copies one UIA element's properties. It returns false for
+// offscreen or empty controls, roles not in keptRoles (nil keeps all), and
+// controls outside frame. Bounds are clipped to frame.
 //
-// Role selection happens here rather than downstream because the cache request
-// returns the whole control-view subtree, and rejecting an element by role before
-// its bounds and name are decoded keeps the per-element work to one cached
-// read.
+// Role is checked first so a rejected element costs one cached read.
 func extractWinElement(
 	element unsafe.Pointer,
 	frame image.Rectangle,
@@ -757,8 +715,7 @@ func extractWinElement(
 
 	role, known := controlTypeName(controlType)
 	if !known {
-		// Unknown provider-specific control type: keep it addressable by id
-		// rather than dropping it outright.
+		// Unknown provider control type. Keep it, addressable by id.
 		role = strconv.FormatInt(int64(controlType), 10)
 	}
 
@@ -793,10 +750,9 @@ func extractWinElement(
 	}, true
 }
 
-// readControlDetails copies a kept control's description and value and, with
-// readState, its identifier and focused state. The visible check matches
-// controls on what extractWinElement reads, so these reads happen only for a
-// control that becomes a hint.
+// readControlDetails copies a kept control's description and value, plus its
+// identifier and focused state with readState. Only controls that become hints
+// pay for these reads.
 func readControlDetails(element unsafe.Pointer, control *winElement, readState bool) {
 	control.description = cachedString(element, vtGetCachedHelpText)
 
@@ -810,13 +766,10 @@ func readControlDetails(element unsafe.Pointer, control *winElement, readState b
 	}
 }
 
-// clipToFrame returns the part of bounds inside the window frame, which is
-// empty for a control laid out past the window edge. An empty frame means the
-// frame is unknown and bounds come back unchanged.
-//
-// The provider sets IsOffscreen, and Chromium leaves it false for controls it
-// has laid out past the window edge, such as the hidden part of a long
-// vertical tab strip in Edge. Clipping to the window frame catches those.
+// clipToFrame returns the part of bounds inside frame. An empty frame means
+// unknown and returns bounds unchanged. Chromium leaves IsOffscreen false for
+// controls past the window edge (Edge's long vertical tab strip), so this
+// catches them.
 func clipToFrame(bounds, frame image.Rectangle) image.Rectangle {
 	if frame.Empty() {
 		return bounds
@@ -841,7 +794,7 @@ func cachedString(element unsafe.Pointer, slot int) string {
 }
 
 // cachedBool reads the cached BOOL property behind the getter at slot, or
-// fallback when the provider cannot answer.
+// fallback when the provider cannot provide it.
 func cachedBool(element unsafe.Pointer, slot int, fallback bool) bool {
 	var value int32
 	if failed(comCall(element, slot, uintptr(unsafe.Pointer(&value)))) {
@@ -852,7 +805,7 @@ func cachedBool(element unsafe.Pointer, slot int, fallback bool) bool {
 }
 
 // cachedValue reads the Value pattern's cached string. A control without the
-// pattern answers with an empty VARIANT, which reads as "".
+// pattern returns an empty VARIANT, which reads as "".
 func cachedValue(element unsafe.Pointer) string {
 	var value variant
 	if failed(
@@ -870,10 +823,8 @@ func cachedValue(element unsafe.Pointer) string {
 	return windows.UTF16PtrToString(value.bstr)
 }
 
-// controlTypeName returns the programmatic name for a UIA CONTROLTYPEID. The
-// second result is false for ids outside the known range, which a third-party
-// provider may still report. Those elements carry the numeric id so they remain
-// addressable rather than silently disappearing.
+// controlTypeName returns the name for a UIA CONTROLTYPEID, or false for ids
+// outside the known range. Third party providers can report those.
 func controlTypeName(controlType int32) (string, bool) {
 	name, ok := controlTypeNames[controlType]
 	if !ok {
@@ -883,9 +834,8 @@ func controlTypeName(controlType int32) (string, bool) {
 	return name, true
 }
 
-// defaultClickableRoles is used when the caller supplies no role filter. It is
-// the shipped default role list resolved into UIA control-type names, so the
-// fallback and a default configuration select exactly the same elements.
+// defaultClickableRoles is the default role list resolved to UIA names, used
+// when no role filter is given. It matches a default config exactly.
 var defaultClickableRoles = func() map[string]struct{} {
 	resolution := element.ResolveRoles(element.DefaultClickableRoles, "windows")
 

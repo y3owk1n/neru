@@ -14,8 +14,6 @@ import (
 	"github.com/y3owk1n/neru/internal/config/loader"
 )
 
-// TestService_Update pins that a hot reload installs a valid configuration and
-// keeps the running one when the new one is refused, nil included.
 func TestService_Update(t *testing.T) {
 	const path = "/tmp/config.toml"
 
@@ -97,10 +95,8 @@ func TestService_Replace(t *testing.T) {
 
 	watchCh := service.Watch(ctx)
 
-	// Drain the initial notification. Bounded rather than a bare receive, because if
-	// Watch ever stops emitting it, that is the regression this test exists
-	// around, and it should be reported as a failure instead of hanging until
-	// the package's test timeout kills every other test in the binary.
+	// Drain the initial notification. Bounded so a missing one fails the test
+	// and doesn't hang the binary.
 	select {
 	case <-watchCh:
 	case <-time.After(5 * time.Second):
@@ -124,10 +120,7 @@ func TestService_Replace(t *testing.T) {
 	}
 }
 
-// TestService_Animation_FollowsAnUpdate pins that a source taken once reads
-// the configuration current at each call, which is how a reload reaches the
-// platform adapters on their next move.
-func TestService_Animation_FollowsAnUpdate(t *testing.T) {
+func TestService_AnimationUpdate(t *testing.T) {
 	t.Parallel()
 
 	service := loader.NewService(config.DefaultConfig(), "", zap.NewNop(), nil)
@@ -158,9 +151,7 @@ func TestService_Animation_FollowsAnUpdate(t *testing.T) {
 	}
 }
 
-// TestService_Animation_ReportsNoneWithoutAConfiguration pins the unset case
-// the adapters read as "do not animate".
-func TestService_Animation_ReportsNoneWithoutAConfiguration(t *testing.T) {
+func TestService_AnimationNoConfig(t *testing.T) {
 	t.Parallel()
 
 	service := loader.NewService(config.DefaultConfig(), "", zap.NewNop(), nil)
@@ -172,8 +163,8 @@ func TestService_Animation_ReportsNoneWithoutAConfiguration(t *testing.T) {
 	}
 }
 
-// concurrencyProbeChars is a distinctive value the concurrency test writes
-// last, so the final read proves the service is still accepting updates.
+// concurrencyProbeChars is written last. The final read shows updates still
+// apply.
 const concurrencyProbeChars = "xyz"
 
 func TestService_Concurrency(t *testing.T) {
@@ -208,9 +199,8 @@ func TestService_Concurrency(t *testing.T) {
 
 	waitGroup.Wait()
 
-	// The race detector is the primary check. Also assert the service still
-	// returns a coherent, non-nil config and accepts a further update, so the
-	// test is not vacuous without -race.
+	// The race detector is the main check. These asserts keep the test useful
+	// without -race.
 	settled := service.Get()
 	if settled == nil {
 		t.Fatal("Get() returned nil after concurrent updates")
@@ -243,7 +233,7 @@ func writeTempToml(t *testing.T, content string) string {
 	return configPath
 }
 
-func TestService_LoadWithValidation_AppConfigsDuplicateNormalizedHotkeys(t *testing.T) {
+func TestService_AppDuplicateHotkeys(t *testing.T) {
 	service := loader.NewService(config.DefaultConfig(), "", zap.NewNop(), nil)
 
 	tests := []struct {

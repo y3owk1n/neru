@@ -11,9 +11,8 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// configSnapshot returns the current config pointer under a read lock.
-// Callers should use the returned pointer for all reads within a single
-// logical operation to avoid seeing a partially-updated config.
+// configSnapshot returns the current config under a read lock. Use one
+// snapshot per operation so a reload can't change it partway.
 func (a *App) configSnapshot() *config.Config {
 	a.configMu.RLock()
 	cfg := a.config
@@ -22,9 +21,8 @@ func (a *App) configSnapshot() *config.Config {
 	return cfg
 }
 
-// SetEnabled pauses or resumes the application. Pausing exits the open mode
-// and unregisters the global hotkeys now, not at the next application switch.
-// Resuming registers them again now.
+// SetEnabled pauses or resumes Neru. Pausing exits the open mode and
+// unregisters global hotkeys immediately. Resuming registers them again.
 func (a *App) SetEnabled(enabled bool) {
 	a.enabledMu.Lock()
 	defer a.enabledMu.Unlock()
@@ -37,8 +35,7 @@ func (a *App) IsEnabled() bool {
 	return a.appState.IsEnabled()
 }
 
-// ToggleEnabled atomically toggles the enabled state, as SetEnabled does. The
-// read and the write are one step because every writer holds enabledMu.
+// ToggleEnabled toggles the enabled state atomically under enabledMu.
 func (a *App) ToggleEnabled() {
 	a.enabledMu.Lock()
 	defer a.enabledMu.Unlock()
@@ -46,14 +43,12 @@ func (a *App) ToggleEnabled() {
 	a.setEnabledLocked(!a.appState.IsEnabled())
 }
 
-// setEnabledLocked applies a pause or resume and publishes it when it changes
-// anything. Caller holds enabledMu.
+// setEnabledLocked applies a pause or resume and publishes it if anything
+// changed. Caller holds enabledMu.
 //
-// A resume is published before it takes effect and a pause after, so every
-// mode event falls between the two. Nothing can enter a mode until the state
-// flips, and a pause closes the open mode before it reports itself. The resume
-// is published under the state's lock, so a reader that sees it, such as a
-// `neru watch` snapshot, also sees Neru enabled.
+// Resume is published before it applies and pause after, so mode events fall
+// between them. Resume publishes under the state lock, so a `neru watch`
+// snapshot that sees it also sees Neru enabled.
 func (a *App) setEnabledLocked(enabled bool) {
 	changed := a.appState.IsEnabled() != enabled
 
@@ -77,9 +72,8 @@ func (a *App) Events() *event.Bus {
 	return a.events
 }
 
-// applyEnabled tells the mode handler and the hotkey binder about an
-// enabled-state change. Call it from unlocked context, because ExitMode takes
-// the handler's lock.
+// applyEnabled tells the mode handler and hotkey binder about an enabled
+// change. Don't hold the handler's lock, since ExitMode takes it.
 func (a *App) applyEnabled(enabled bool) {
 	if !enabled && a.modes != nil {
 		a.modes.ExitMode()
@@ -90,8 +84,8 @@ func (a *App) applyEnabled(enabled bool) {
 	}
 }
 
-// ModeEnabled reports whether the configuration enables mode. A mode with no
-// enabled switch, such as scroll, is always enabled.
+// ModeEnabled reports whether the config enables mode. Modes with no enabled
+// switch, such as scroll, always are.
 func (a *App) ModeEnabled(mode Mode) bool {
 	cfg := a.configSnapshot()
 
@@ -146,8 +140,8 @@ func (a *App) GetSystrayComponent() SystrayComponent {
 	return a.systrayComponent
 }
 
-// OnEnabledStateChanged registers a callback for when the enabled state changes.
-// Returns a subscription ID that can be used to unsubscribe later.
+// OnEnabledStateChanged registers a callback for enabled state changes and
+// returns its subscription ID.
 func (a *App) OnEnabledStateChanged(callback func(bool)) uint64 {
 	return a.appState.OnEnabledStateChanged(callback)
 }
@@ -162,14 +156,14 @@ func (a *App) IsOverlayHiddenForScreenShare() bool {
 	return a.appState.IsHiddenForScreenShare()
 }
 
-// SetOverlayHiddenForScreenShare sets whether the overlay should be hidden from
-// screen sharing. Where nothing can hide it, the state stays visible.
+// SetOverlayHiddenForScreenShare sets whether the overlay hides from screen
+// sharing. Stays visible where the platform can't hide it.
 func (a *App) SetOverlayHiddenForScreenShare(hide bool) {
 	a.appState.SetHiddenForScreenShare(hide && config.HidesFromScreenShareHere())
 }
 
-// ToggleOverlayHiddenForScreenShare atomically toggles the screen share hidden
-// state. Where nothing can hide the overlay, it changes nothing.
+// ToggleOverlayHiddenForScreenShare toggles the screen share hidden state. A
+// no-op where the platform can't hide the overlay.
 func (a *App) ToggleOverlayHiddenForScreenShare() bool {
 	if !config.HidesFromScreenShareHere() {
 		return a.appState.IsHiddenForScreenShare()
@@ -178,7 +172,8 @@ func (a *App) ToggleOverlayHiddenForScreenShare() bool {
 	return a.appState.ToggleHiddenForScreenShare()
 }
 
-// OnScreenShareStateChanged registers a callback for when the screen share state changes.
+// OnScreenShareStateChanged registers a callback for screen share state
+// changes.
 func (a *App) OnScreenShareStateChanged(callback func(bool)) uint64 {
 	return a.appState.OnScreenShareStateChanged(callback)
 }
@@ -199,7 +194,7 @@ func (a *App) SetScrollInverted(inverted bool) {
 	a.syncScrollInvertToService(inverted)
 }
 
-// ToggleScrollInvert toggles the scroll direction inversion and returns the new state.
+// ToggleScrollInvert toggles scroll inversion and returns the new state.
 func (a *App) ToggleScrollInvert() bool {
 	newState := a.appState.ToggleScrollInverted()
 	a.syncScrollInvertToService(newState)
@@ -207,7 +202,7 @@ func (a *App) ToggleScrollInvert() bool {
 	return newState
 }
 
-// OnScrollInvertStateChanged registers a callback for when the scroll invert state changes.
+// OnScrollInvertStateChanged registers a callback for scroll invert changes.
 func (a *App) OnScrollInvertStateChanged(callback func(bool)) uint64 {
 	return a.appState.OnScrollInvertStateChanged(callback)
 }
@@ -217,7 +212,8 @@ func (a *App) OffScrollInvertStateChanged(id uint64) {
 	a.appState.OffScrollInvertStateChanged(id)
 }
 
-// syncScrollInvertToService syncs the scroll invert state from AppState to the scroll service.
+// syncScrollInvertToService pushes the scroll invert state to the scroll
+// service.
 func (a *App) syncScrollInvertToService(inverted bool) {
 	if a.scrollService != nil {
 		a.scrollService.SetInvertScroll(inverted)

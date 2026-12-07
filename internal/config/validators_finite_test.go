@@ -9,21 +9,14 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-// minFloatFields guards the sweep against passing vacuously. The schema
-// carries well over twenty float options today.
+// minFloatFields keeps the sweep from passing vacuously.
 const minFloatFields = 20
 
-// mapFixtureKey is the key the sweep invents when a float sits under a map,
-// which is the user's own vocabulary there (a custom mode name, say).
+// mapFixtureKey is the key the sweep uses when a float sits under a map (a
+// custom mode name, for example).
 const mapFixtureKey = "sweep"
 
-// TestConfig_ValidateFinite_RejectsEveryNonFiniteFloat sets each float field
-// in the schema to NaN, +Inf and -Inf in turn and expects validation to name
-// the field. The walk is over types rather than the default values, so a
-// float behind a nil pointer or inside a collection that ships empty is
-// reached by allocating one, and a float added tomorrow in any of those
-// shapes is covered on the day it lands.
-func TestConfig_ValidateFinite_RejectsEveryNonFiniteFloat(t *testing.T) {
+func TestConfig_ValidateFinite(t *testing.T) {
 	routes := floatFieldRoutes(t)
 	if len(routes) < minFloatFields {
 		t.Fatalf(
@@ -56,20 +49,18 @@ func TestConfig_ValidateFinite_RejectsEveryNonFiniteFloat(t *testing.T) {
 	}
 }
 
-// floatRoute is the way from the root of the schema to one float: a field
-// name per struct hop, with the collection kinds that need an element made
-// on the way down.
+// floatRoute is the path from the schema root to one float, one hop per field
+// or collection.
 type floatRoute []routeHop
 
 type routeHop struct {
-	// name is the toml name of the field, empty for the final hop when the
-	// float sits directly in a collection rather than in a struct.
+	// name is the toml field name, empty for a final hop into a collection.
 	name string
 	kind reflect.Kind // the container met before the field: Pointer, Slice, Array, Map or Invalid
 }
 
-// String is the path the validator reports: toml names joined by dots, with
-// the fixture key where a map sits in the way.
+// String returns the path the validator reports, toml names joined by dots
+// with the fixture key for maps.
 func (r floatRoute) String() string {
 	parts := make([]string, 0, len(r))
 
@@ -95,8 +86,8 @@ func (r floatRoute) set(t *testing.T, val reflect.Value, value float64) {
 		val = enterContainer(val)
 
 		if val.Kind() == reflect.Map {
-			// Map elements are not addressable, so the rest of the route
-			// runs on a fresh element that is stored once it is written.
+			// Map elements aren't addressable, so write a fresh element and
+			// store it.
 			if val.IsNil() {
 				val.Set(reflect.MakeMap(val.Type()))
 			}
@@ -139,7 +130,7 @@ func (r floatRoute) set(t *testing.T, val reflect.Value, value float64) {
 }
 
 // enterContainer returns the settable value behind pointers, slices and
-// arrays, making the element it has to pass through. A map is returned as is.
+// arrays, allocating as needed. A map is returned as is.
 func enterContainer(val reflect.Value) reflect.Value {
 	for {
 		switch val.Kind() { //nolint:exhaustive // only the kinds the schema nests through
@@ -163,18 +154,14 @@ func enterContainer(val reflect.Value) reflect.Value {
 	}
 }
 
-// floatFieldRoutes lists every float in the schema by walking types, so a
-// nil pointer or an empty collection in the defaults hides nothing.
+// floatFieldRoutes lists every float in the schema by walking types.
 func floatFieldRoutes(t *testing.T) []floatRoute {
 	t.Helper()
 
 	return floatRoutesOf(reflect.TypeFor[config.Config]())
 }
 
-// TestFloatRoutes_ReachEveryShape pins the sweep's own machinery on a fixture
-// carrying every shape the walker supports, so a future option in one of them
-// is written rather than skipped or panicked on.
-func TestFloatRoutes_ReachEveryShape(t *testing.T) {
+func TestFloatRoutes_Shapes(t *testing.T) {
 	type leaf struct {
 		Ratio float64 `toml:"ratio"`
 	}
@@ -233,8 +220,7 @@ func floatRoutesOf(root reflect.Type) []floatRoute {
 		switch typ.Kind() { //nolint:exhaustive // only the kinds that can hold or contain a float matter
 		case reflect.Float32, reflect.Float64:
 			if via != reflect.Invalid {
-				// The float sits directly in a collection, so the hop records
-				// the collection and no field name.
+				// Float directly in a collection, so no field name.
 				route = append(append(floatRoute{}, route...), routeHop{kind: via})
 			}
 

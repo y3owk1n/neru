@@ -1,7 +1,5 @@
-// Package grid renders the grid overlay: the cells laid over the screen, their
-// key labels, and the subgrid drawn inside a chosen cell.
-//
-// It owns style and drawing only. The grid's geometry and the input matching
-// live in internal/domain/grid, and the state one grid session keeps lives in
+// Package grid renders the grid overlay: cells, their key labels, and the
+// subgrid inside a chosen cell. Style and drawing only. Geometry and input
+// matching live in internal/domain/grid, session state in
 // internal/app/components/grid.
 package grid

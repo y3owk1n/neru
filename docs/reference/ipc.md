@@ -2,7 +2,7 @@
 
 The wire format between the `neru` CLI and the daemon. Use it to drive Neru
 without spawning the `neru` binary. For most scripts, calling `neru` is
-simpler, see [Scripting](../guide/scripting.md).
+simpler. See [Scripting](../guide/scripting.md).
 
 Each call sends one JSON request and reads one JSON response, except a
 [stream](#streaming), which keeps sending lines after it. The request needs
@@ -18,11 +18,12 @@ The endpoint is private to your user:
 | macOS and Linux | `$XDG_RUNTIME_DIR/neru/neru.sock`, else `$TMPDIR/neru-<uid>/neru.sock`   |
 | Windows         | The named pipe `\\.\pipe\neru-<SID>`                                     |
 
-When `$XDG_RUNTIME_DIR` is unset, Neru uses `/run/user/<uid>` in its place if
-that directory exists, as it does in a Linux login session. `$TMPDIR` falls back to
+When `$XDG_RUNTIME_DIR` is unset, Neru uses `/run/user/<uid>` if that
+directory exists, as it does in a Linux login session. `$TMPDIR` falls back to
 `/tmp`. The `neru` CLI looks in both places. To check the path a client should
 dial, read `ipc_endpoint.path` from [`neru doctor --json`](cli.md#neru-doctor).
-The daemon prints its endpoint at startup. It answers each connection as it
+
+The daemon prints its endpoint at startup. It handles each connection as it
 arrives, so commands from several clients run at the same time.
 
 ## Request
@@ -61,7 +62,7 @@ then drops the connection.
 
 ## Compatibility
 
-Every response carries `protocol`, the version of this contract the daemon
+Every response includes `protocol`, the version of this contract the daemon
 speaks. It is `1`.
 
 Within one protocol, the request and response fields, the response codes, the
@@ -85,9 +86,9 @@ Writing a client:
 - Send `protocol` with the number you wrote against, and check `protocol` in
   the reply. A daemon on a higher one may have changed something you use.
 - To tell whether the daemon has a command or flag, send it. A daemon without
-  one answers `ERR_UNKNOWN_COMMAND` or `ERR_INVALID_INPUT`.
+  one replies with `ERR_UNKNOWN_COMMAND` or `ERR_INVALID_INPUT`.
 - A daemon from before the protocol was numbered refuses the `protocol` field
-  as unknown, and its replies carry none. Send `{"action":"ping"}` first to
+  as unknown, and its replies have none. Send `{"action":"ping"}` first to
   find out which you have.
 
 A Go program can import `github.com/y3owk1n/neru/client` instead of writing
@@ -105,10 +106,10 @@ types the daemon encodes:
 https://raw.githubusercontent.com/y3owk1n/neru/main/schemas/ipc.schema.json
 ```
 
-Replace `main` with a release tag to read that release's copy. Releases from
-before the schema have no copy of it. [`neru schema ipc`](cli.md#neru-schema)
-prints the installed build's copy without fetching anything. Each shape is a definition to `$ref`,
-such as `#/definitions/status`:
+Replace `main` with a release tag to read that release's copy. Releases older
+than the schema have no copy. [`neru schema ipc`](cli.md#neru-schema) prints
+the installed build's copy without fetching anything. Each shape is a
+definition to `$ref`, such as `#/definitions/status`:
 
 | Definition | Shape |
 | ---------- | ----- |
@@ -122,20 +123,20 @@ such as `#/definitions/status`:
 | `config` | The `data` of `config` with no `args`, a reference to `config.schema.json` |
 
 A key the schema marks required is always present, and may be `null` where
-the schema allows it. A reply may carry keys the schema does not list, as
-[Compatibility](#compatibility) allows, and a request may not.
+the schema allows it. A reply may include keys the schema does not list, as
+[Compatibility](#compatibility) allows. A request may not.
 
 ## Commands
 
 `args` are the words a user types after the command, one string each, with
 flags written as `--flag=value` or as two entries.
 
-The daemon parses mode flags exactly as the CLI does. It refuses an unknown
-flag, a flag the mode does not accept, an unusable value, or an unmet
-dependency such as `--on-exit` without `--action` with `ERR_INVALID_INPUT`. It
-ignores a leading repeat of the mode's own name in `args`.
+The daemon parses mode flags exactly as the CLI does. It refuses these with
+`ERR_INVALID_INPUT`: an unknown flag, a flag the mode does not accept, an
+unusable value, or an unmet dependency such as `--on-exit` without `--action`.
+It ignores the mode's name if `args` repeats it at the start.
 
-The last column says whether the command answers while Neru is stopped by
+The last column says whether the command works while Neru is stopped by
 `neru stop`. A command marked no gets `ERR_NOT_RUNNING` until `start`.
 
 | Command | `args` | `data` | Answers while stopped |
@@ -171,7 +172,7 @@ saved gets `ERR_ACTION_FAILED`. `config reset` with an unknown key gets
 `query-displays`, `query-cursor`, `query-window`, `query-app` and
 `query-hints` return in `data` the objects [`neru query`](cli.md#neru-query)
 prints with `--json`. The one exception is `query-window` when no window has
-focus. It answers `OK` with no `data` key at all, where
+focus. It returns `OK` with no `data` key. In that case
 `neru query window --json` prints `null`.
 
 Only `query-hints` takes `args`: `--role`, `--text`, `--strategy`,
@@ -194,7 +195,7 @@ are the ones [`neru watch`](cli.md#neru-watch) prints.
 ```
 
 With `--event`, the daemon sends only the events named, and every snapshot.
-An unknown event name refuses the stream with `ERR_INVALID_INPUT`.
+An unknown event name gets `ERR_INVALID_INPUT` and no stream.
 
 Send nothing after the request. To end a watch, close your end. Shutting
 down only your write side ends it too. The daemon disconnects a reader once a
@@ -216,4 +217,4 @@ line has waited 5 seconds to send, and a 17th open watch gets `ERR_BUSY`.
 | `ERR_VERSION_MISMATCH`  | The client needs a newer protocol, or the `neru` binary and the daemon are different builds. Restart the daemon after an upgrade. |
 | `ERR_BUSY`              | Too many watches are open                                |
 
-A connection error rather than a response code means no daemon is running.
+A connection error, with no response code, means no daemon is running.

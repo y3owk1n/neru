@@ -8,13 +8,11 @@ import (
 	"testing"
 )
 
-// TestMain moves the endpoint into a directory of the run's own. NewServer
-// binds DaemonPath and clears this user's socket there first, so a run that
-// shares the real path unlinks a running daemon's socket and leaves the CLI
-// unable to reach it until the daemon restarts.
+// TestMain moves the endpoint into a temp directory. NewServer clears the
+// socket at DaemonPath and would unlink a running daemon's socket.
 func TestMain(m *testing.M) {
-	// t.TempDir is not available here, and its names are too long for a
-	// socket path anyway.
+	// t.TempDir isn't available here, and its names are too long for a socket
+	// path.
 	dir, err := os.MkdirTemp("", "neru")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "MkdirTemp:", err)

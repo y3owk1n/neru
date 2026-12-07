@@ -1,13 +1,11 @@
-// Package client talks to a running Neru daemon over its IPC endpoint, using
-// the protocol in https://github.com/y3owk1n/neru/blob/main/docs/reference/ipc.md.
+// Package client talks to a running Neru daemon over IPC, using the protocol
+// in https://github.com/y3owk1n/neru/blob/main/docs/reference/ipc.md.
 //
-// Status, the queries, Watch and Ping return typed replies. Every other
-// command goes through Send, which takes the words `neru` takes after the
-// command name.
+// Status, the queries, Watch and Ping return typed replies. Other commands go
+// through Send, which takes the same words as `neru` after the command name.
 //
-// The client speaks protocol 1, so it needs a daemon whose replies carry a
-// protocol number. Like the protocol, this package breaks only at a major Neru
-// release.
+// The client speaks protocol 1. Like the protocol, it breaks only at a major
+// Neru release.
 package client
 
 import (
@@ -24,18 +22,16 @@ import (
 	"github.com/y3owk1n/neru/internal/ipcendpoint"
 )
 
-// ProtocolVersion is the protocol this package speaks. Every request carries
-// it, and a daemon on a lower one refuses the request with
-// ERR_VERSION_MISMATCH.
+// ProtocolVersion is the protocol this package speaks. A daemon on a lower one
+// refuses requests with ERR_VERSION_MISMATCH.
 const ProtocolVersion = 1
 
-// ErrNoDaemon is what a call returns when no daemon listens on the endpoint.
-// A daemon that is up while Neru is stopped answers instead, refusing most
-// commands with ERR_NOT_RUNNING.
+// ErrNoDaemon means no daemon listens on the endpoint. A daemon that is up
+// but stopped returns ERR_NOT_RUNNING for most commands.
 var ErrNoDaemon = errors.New("no neru daemon is listening")
 
-// Error is a request the daemon refused. Code is one of the ERR_ codes the
-// IPC reference lists under Response codes.
+// Error is a request the daemon refused. Code is one of the ERR_ codes in the
+// IPC reference.
 type Error struct {
 	Code    string
 	Message string
@@ -45,13 +41,12 @@ func (e *Error) Error() string {
 	return e.Code + ": " + e.Message
 }
 
-// Client sends requests to this user's daemon. Each call opens its own
+// Client sends requests to this user's daemon. Each call opens a new
 // connection, so a Client is safe to share.
 type Client struct{}
 
-// New returns a client for this user's daemon. Each call finds the endpoint
-// the way the neru CLI does, so a client made before the daemon starts still
-// reaches it.
+// New returns a client for this user's daemon. The endpoint is looked up per
+// call, so a client made before the daemon starts still finds it.
 func New() *Client {
 	return &Client{}
 }
@@ -70,8 +65,7 @@ type reply struct {
 	Data     json.RawMessage `json:"data"`
 }
 
-// Send runs one command with args and returns the data of its reply, which is
-// empty for a command that answers with none.
+// Send runs one command and returns its reply data, empty if there is none.
 func (c *Client) Send(ctx context.Context, action string, args ...string) (json.RawMessage, error) {
 	answer, err := c.exchange(ctx, action, args, nil)
 	if err != nil {
@@ -81,8 +75,8 @@ func (c *Client) Send(ctx context.Context, action string, args ...string) (json.
 	return answer.Data, nil
 }
 
-// Ping returns the protocol the daemon speaks. A number above ProtocolVersion
-// means the daemon may have changed something this package relies on.
+// Ping returns the daemon's protocol. Above ProtocolVersion means the daemon
+// may have changed something this package relies on.
 func (c *Client) Ping(ctx context.Context) (int, error) {
 	answer, err := c.exchange(ctx, "ping", nil, nil)
 	if err != nil {
@@ -97,8 +91,7 @@ func (c *Client) Status(ctx context.Context) (StatusData, error) {
 	return call[StatusData](ctx, c, "status")
 }
 
-// Describe returns what `neru describe --json` prints: every word Neru reads,
-// with the platforms each works on.
+// Describe returns what `neru describe --json` prints.
 func (c *Client) Describe(ctx context.Context) (DescribeData, error) {
 	return call[DescribeData](ctx, c, "describe")
 }
@@ -129,18 +122,15 @@ func (c *Client) Hints(ctx context.Context, flags ...string) (HintsData, error) 
 	return call[HintsData](ctx, c, "query-hints", flags...)
 }
 
-// Snap moves the cursor onto the nearest element hints would label, as `neru
-// action snap` does, and returns where it landed. flags are the flags `neru
-// action snap` takes, such as "--direction", "right".
+// Snap runs `neru action snap` and returns where the cursor landed. flags are
+// its flags, such as "--direction", "right".
 func (c *Client) Snap(ctx context.Context, flags ...string) (SnapData, error) {
 	return call[SnapData](ctx, c, "action", append([]string{"snap"}, flags...)...)
 }
 
-// Watch calls each with every line of the watch stream: the status snapshot
-// it opens with, then one line per event. Naming events sends only those, and
-// every snapshot still. It returns nil when the daemon ends the stream, the
-// error each returns, or the context's error once it is done. If closing
-// the connection fails after the daemon ends the stream, it returns that error.
+// Watch calls each with every line of the watch stream, starting with a status
+// snapshot. Naming events filters events but not snapshots. It returns nil when
+// the daemon ends the stream, or the first error from each, ctx, or the close.
 func (c *Client) Watch(ctx context.Context, each func(WatchLine) error, events ...string) error {
 	var args []string
 	if len(events) > 0 {
@@ -179,8 +169,7 @@ func call[T any](ctx context.Context, c *Client, action string, args ...string) 
 		return data, err
 	}
 
-	// A reply with no data, such as query-window with no window focused,
-	// leaves the zero value.
+	// No data (query-window with nothing focused) leaves the zero value.
 	if len(raw) == 0 {
 		return data, nil
 	}
@@ -199,11 +188,8 @@ func call[T any](ctx context.Context, c *Client, action string, args ...string) 
 }
 
 // exchange sends one request and reads its reply. A refused request returns
-// *Error. When stream is set and the request succeeded, stream reads the rest
-// of the connection.
-//
-// Canceling ctx closes the connection, which is what ends a call blocked on
-// a read, a watch stream included.
+// *Error. If stream is set and the request succeeded, stream reads the rest of
+// the connection. Canceling ctx closes the connection to end a blocked read.
 func (c *Client) exchange(
 	ctx context.Context,
 	action string,
@@ -240,15 +226,13 @@ func converse(
 
 	answer, err := talk(conn, req, stream)
 
-	// When the context has already closed the connection, that close error is
-	// not worth reporting.
+	// Skip the close if ctx already closed it.
 	var closeErr error
 	if stop() {
 		closeErr = conn.Close()
 	}
 
-	// A read on a connection the context closed fails with a closed-connection
-	// error, and the context's own error is the one worth reporting.
+	// Report ctx's error over the closed connection error it caused.
 	if err != nil && ctx.Err() != nil {
 		return answer, ctx.Err()
 	}
@@ -257,8 +241,7 @@ func converse(
 		return answer, err
 	}
 
-	// A close that fails after a good reply still fails the call, since the
-	// caller has no other way to hear about it.
+	// A failed close still fails the call. The caller can't see it otherwise.
 	if closeErr != nil {
 		return answer, derrors.Wrapf(
 			closeErr,
@@ -271,8 +254,8 @@ func converse(
 	return answer, nil
 }
 
-// talk writes req to conn and reads the reply, then hands the rest of the
-// connection to stream when it is set and the request succeeded.
+// talk writes req and reads the reply, then hands the rest of the connection
+// to stream if set and the request succeeded.
 func talk(conn net.Conn, req request, stream func(*json.Decoder) error) (reply, error) {
 	err := json.NewEncoder(conn).Encode(req)
 	if err != nil {

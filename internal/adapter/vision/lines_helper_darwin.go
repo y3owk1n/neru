@@ -29,36 +29,33 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// The accurate read of text lines runs in a helper process of this
-// executable, one per read. The first time Vision meets a script, it compiles
-// a model for it, which takes seconds. Every other read in that process waits
-// for the compile, including the fast reads a key is waiting on. A compile in
-// another process of the same executable blocks nothing here, and it leaves
-// the model cached under the executable's name for later reads.
+// Accurate line reads run in a helper process of this executable, one per
+// read. Vision compiles a model the first time it meets a script, which takes
+// seconds and blocks all other reads in that process, fast ones too. In a
+// child it blocks nothing, and the model stays cached under the executable's
+// name.
 //
-// The daemon captures the region and writes a header and then the pixels to
-// the helper's stdin. The helper writes the pieces it read to stdout as JSON.
-// The pixels pass through a pipe to a child process of the same binary and
-// user, never through a file, and neither side logs the pixels or the text.
+// The daemon writes a header and the pixels to the helper's stdin, and the
+// helper writes the pieces as JSON to stdout. Pixels go through a pipe and are
+// not written to a file. Neither side logs pixels or text.
 
-// linesHeader opens a request to the helper. Version is the daemon's build,
-// since a binary replaced under a running daemon may read the request
-// differently.
+// linesHeader starts each request to the helper. Version is the daemon's build,
+// since the binary can be replaced under a running daemon.
 type linesHeader struct {
 	Magic   [4]byte
 	Version [32]byte
 	Width   uint32
 	Height  uint32
-	// The global rect, in points, the pixels show.
+	// The global rect the pixels show, in points.
 	X, Y, W, H float64
 	// TimeoutMS bounds the read, compile included.
 	TimeoutMS int64
-	// Language is the Chinese, Japanese or Korean language to read with
-	// too, such as "zh-Hans", or empty for the one the user prefers.
+	// Language is an extra Chinese, Japanese or Korean language such as
+	// "zh-Hans", or empty for the user's preferred one.
 	Language [16]byte
 }
 
-// linesMagic opens every request.
+// linesMagic is the first 4 bytes of each request.
 var linesMagic = [4]byte{'N', 'R', 'L', '1'}
 
 // linePiece is one piece of a line read, as the helper writes it.
@@ -79,8 +76,8 @@ type linePiece struct {
 // helperWaitDelay bounds the wait for the helper's pipes once it is killed.
 const helperWaitDelay = 2 * time.Second
 
-// maxLinesPixels is the most pixels a request may carry, an 8K display at
-// two pixels per point, so a garbled header cannot ask for a huge buffer.
+// maxLinesPixels caps a request at an 8K display at 2x, so a garbled header
+// can't ask for a huge buffer.
 const maxLinesPixels = 15360 * 8640
 
 // readLinesInHelper captures region and has the helper read it accurately.
@@ -140,15 +137,12 @@ func (a *Adapter) readLinesInHelper(
 }
 
 // runHelper runs executable with arg, writes request to its stdin and returns
-// what it wrote to stdout, killing it when ctx ends. It starts it with
-// posix_spawn rather than os/exec, which forks. A fork shares every page of
-// the daemon with the child copy-on-write, and macOS goes on counting those
-// pages after Go gives them back, so each read would leave the screen it
-// copied counted against the daemon until the system ran short of memory.
+// its stdout, killing it when ctx ends. Uses posix_spawn, since os/exec forks.
+// macOS keeps counting copy on write pages against the daemon after Go frees
+// them. With fork, each read would leak its screen copy.
 func runHelper(ctx context.Context, executable, arg string, request io.Reader) ([]byte, error) {
-	// os.Pipe marks both ends close-on-exec under the lock os/exec forks
-	// with, so no other child takes one along. posix_spawn hands the child
-	// its ends as stdin and stdout.
+	// os.Pipe sets close on exec under os/exec's fork lock, so no other
+	// child inherits these. posix_spawn hands the child its ends.
 	stdinRead, stdinWrite, err := os.Pipe()
 	if err != nil {
 		return nil, derrors.Wrap(
@@ -195,7 +189,7 @@ func runHelper(ctx context.Context, executable, arg string, request io.Reader) (
 
 	defer func() { _ = stdoutRead.Close() }()
 
-	// FindProcess cannot fail on Unix. It names the child for Wait and Kill.
+	// FindProcess cannot fail on Unix. The handle is for Wait and Kill.
 	helper, _ := os.FindProcess(int(pid))
 
 	go func() {
@@ -236,8 +230,8 @@ func runHelper(ctx context.Context, executable, arg string, request io.Reader) (
 		err = errors.Join(ctx.Err(), <-exited)
 	}
 
-	// A child of the helper could hold its stdout open past its exit, so
-	// what it wrote is waited for only so long.
+	// A grandchild could hold stdout open past the helper's exit, so bound
+	// the wait.
 	var out output
 
 	select {
@@ -262,12 +256,12 @@ func runHelper(ctx context.Context, executable, arg string, request io.Reader) (
 	return out.data, nil
 }
 
-// prepareTimeout bounds the sample read that compiles Vision's models, which
-// took 56 seconds on an M5 with nothing compiled.
+// prepareTimeout bounds the sample read that compiles Vision's models. A cold
+// compile took 56 s on an M5.
 const prepareTimeout = 3 * time.Minute
 
-// accurateReadPreparation is readTextSample when accurate reads run in the
-// helper, and nil when they run here, as in tests.
+// accurateReadPreparation is readTextSample, or nil when there is no helper
+// (in tests).
 func (a *Adapter) accurateReadPreparation() func() error {
 	if a.linesHelper == "" {
 		return nil
@@ -276,9 +270,8 @@ func (a *Adapter) accurateReadPreparation() func() error {
 	return a.readTextSample
 }
 
-// readTextSample has the helper read the text sample through the request
-// every accurate read makes, so Vision compiles its models for this read
-// rather than a later one.
+// readTextSample has the helper read a sample image so Vision compiles its
+// models ahead of the first real read.
 func (a *Adapter) readTextSample() error {
 	executable, err := os.Executable()
 	if err != nil {
@@ -323,8 +316,8 @@ func textSample() (*image.RGBA, error) {
 	return img, err
 }
 
-// encodeLinesRequest writes the request for img, showing the global rect
-// shows, in points, to be read within timeoutMS.
+// encodeLinesRequest encodes a request to read img within timeoutMS. shows is
+// the global rect img shows, in points.
 func encodeLinesRequest(
 	img *image.RGBA,
 	shows image.Rectangle,
@@ -365,9 +358,8 @@ const helperParentPoll = 500 * time.Millisecond
 // launchdPID is the pid of launchd, which adopts a process whose parent died.
 const launchdPID = 1
 
-// exitWithParent exits the process once launchd adopts it or its parent
-// otherwise stops being parent, until done closes. A daemon gone before the
-// helper read its parent leaves launchd as parent from the start.
+// exitWithParent exits the process when its parent changes or is launchd,
+// until done closes.
 func exitWithParent(parent int, done <-chan struct{}) {
 	ticker := time.NewTicker(helperParentPoll)
 
@@ -385,7 +377,7 @@ func exitWithParent(parent int, done <-chan struct{}) {
 	}
 }
 
-// writeRows writes img's pixels row by row, without any padding past each.
+// writeRows writes img's pixels row by row, without stride padding.
 func writeRows(out *bytes.Buffer, img *image.RGBA) {
 	rowBytes := img.Rect.Dx() * bytesPerPixel
 
@@ -395,9 +387,8 @@ func writeRows(out *bytes.Buffer, img *image.RGBA) {
 	}
 }
 
-// ServeTextLines is the helper's side. It reads one request from request,
-// reads its pixels accurately and writes the pieces to out as JSON. It exits
-// once the daemon that started it has gone.
+// ServeTextLines is the helper side. It reads one request, OCRs it accurately
+// and writes the pieces to out as JSON. Exits if the daemon goes away.
 func ServeTextLines(_ context.Context, request io.Reader, out io.Writer) error {
 	done := make(chan struct{})
 	defer close(done)
@@ -444,7 +435,7 @@ func ServeTextLines(_ context.Context, request io.Reader, out io.Writer) error {
 	return nil
 }
 
-// versionField is this build's version as a request header carries it.
+// versionField is this build's version in header form.
 func versionField() [32]byte {
 	var version [32]byte
 
@@ -453,8 +444,7 @@ func versionField() [32]byte {
 	return version
 }
 
-// readImageLines reads img accurately, as showing the global rect header
-// names.
+// readImageLines reads img accurately. img shows the header's global rect.
 func readImageLines(img *image.RGBA, header linesHeader) ([]linePiece, error) {
 	var (
 		pieces []linePiece
@@ -542,8 +532,8 @@ func groupLines(pieces []linePiece) [][]ports.TextPiece {
 	return lines
 }
 
-// borderLength rounds a border's distance to whole points, keeping a border
-// found at least one away, since zero means none.
+// borderLength rounds a border distance to whole points, at least 1, since 0
+// means none.
 func borderLength(points float64) int {
 	if points <= 0 {
 		return 0
@@ -552,16 +542,16 @@ func borderLength(points float64) int {
 	return max(int(math.Round(points)), 1)
 }
 
-// withCGImage hands use img as a CGImage, with the color space it was made
-// in, and keeps the pixels alive until use returns.
+// withCGImage passes img to use as a CGImage with its color space, valid
+// until use returns.
 func withCGImage(img *image.RGBA, use func(C.CGImageRef, C.CGColorSpaceRef)) {
 	width, height := img.Rect.Dx(), img.Rect.Dy()
 	if width == 0 || height == 0 {
 		return
 	}
 
-	// The context keeps its buffer across calls, so the pixels are copied
-	// into C memory rather than handed over as a Go pointer.
+	// The context keeps its buffer, so copy the pixels into C memory. Go
+	// pointers can't be retained.
 	size := C.size_t(len(img.Pix))
 	buffer := C.malloc(size)
 	defer C.free(buffer)

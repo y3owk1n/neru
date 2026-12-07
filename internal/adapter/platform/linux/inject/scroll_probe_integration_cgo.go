@@ -2,11 +2,9 @@
 
 package inject
 
-// A Wayland client that records the scroll a compositor delivers, so the
-// smooth-scroll measurement can assert that a sub-notch delta reaches an
-// application. It is a non-test file behind the integration tag because Go
-// forbids cgo in test files, and the tag keeps it out of the shipped binary.
-// The xdg-shell bindings come from the blank-imported wlr_protocol package.
+// A Wayland client that records delivered scrolls, so the smooth scroll test
+// can check a fractional notch is delivered to an app. Not a _test.go file because Go
+// forbids cgo in tests. The integration tag keeps it out of the binary.
 
 /*
 #cgo pkg-config: wayland-client
@@ -418,12 +416,10 @@ import (
 // distance, and whether a wheel-step count came with it.
 type probeScrollEvent struct {
 	value float64
-	// horizontal is the frame's horizontal distance, in the Wayland convention
-	// where positive is right.
+	// horizontal is the horizontal distance, positive right.
 	horizontal float64
 	hasStep    bool
-	// source is the wl_pointer.axis_source the frame declared, or -1 when it
-	// declared none.
+	// source is the frame's wl_pointer.axis_source, or -1 if none.
 	source int
 }
 
@@ -432,8 +428,8 @@ type scrollProbe struct {
 	handle *C.neru_probe
 }
 
-// startScrollProbe maps the window. false means this session cannot carry one,
-// a skip rather than a failure.
+// startScrollProbe maps the window. false means the session can't host one,
+// so the test should skip.
 func startScrollProbe() (*scrollProbe, bool) {
 	handle := C.neru_probe_start()
 	if handle == nil {
@@ -447,14 +443,13 @@ func (p *scrollProbe) stop() {
 	C.neru_probe_stop(p.handle)
 }
 
-// dispatch reads whatever the compositor has sent, waiting up to timeoutMs for
-// something to arrive.
+// dispatch reads pending compositor events, waiting up to timeoutMs.
 func (p *scrollProbe) dispatch(timeoutMs int) {
 	C.neru_probe_dispatch(p.handle, C.int(timeoutMs))
 }
 
-// entered reports whether the pointer is over the window. A client with no
-// pointer focus receives no scroll however it is injected.
+// entered reports whether the pointer is over the window. Without pointer
+// focus no scroll arrives.
 func (p *scrollProbe) entered() bool {
 	return C.neru_probe_entered(p.handle) != 0
 }

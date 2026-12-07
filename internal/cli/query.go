@@ -113,9 +113,8 @@ Examples:
 	},
 }
 
-// hintsQueryFlags are the hints flags that decide which elements are
-// collected. The rest of the hints vocabulary describes an activation, which a
-// query is not.
+// hintsQueryFlags are the hints flags that select elements. The others only
+// make sense for an activation.
 var hintsQueryFlags = []modecmd.Flag{
 	modecmd.FlagRole,
 	modecmd.FlagText,
@@ -168,8 +167,8 @@ Examples:
 	},
 }
 
-// runQuery sends one query with args and prints its payload, as JSON with
-// --json and through render otherwise.
+// runQuery sends one query and prints its payload, as JSON with --json or
+// through render.
 func runQuery[T any](
 	cmd *cobra.Command,
 	action string,
@@ -192,8 +191,7 @@ func runQuery[T any](
 		return communicator.HandleResponse(cmd, ipcResponse)
 	}
 
-	// The payload arrives decoded into maps, so it is read back into its
-	// type, which keeps the JSON keys in the order the type declares.
+	// The payload arrives as maps. Decoding into T keeps the type's key order.
 	var data T
 
 	decodeErr := decodePayload(ipcResponse.Data, &data)

@@ -7,11 +7,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// TestPlatformCapabilities_EntriesCoverEveryField is the guardrail behind the
-// capability registry. Entries is the single list every renderer iterates, so a
-// FeatureCapability field that is not registered would be invisible to
-// `neru doctor` and the IPC info response without anything failing to compile.
-func TestPlatformCapabilities_EntriesCoverEveryField(t *testing.T) {
+func TestPlatformCapabilities_AllFields(t *testing.T) {
 	registered := make(map[string]ports.CapabilityKey)
 
 	for _, entry := range (ports.PlatformCapabilities{}).Entries() {
@@ -55,10 +51,7 @@ func TestPlatformCapabilities_EntriesCoverEveryField(t *testing.T) {
 	}
 }
 
-// TestPlatformCapabilities_EntriesKeysAreUnique pins the wire contract. The
-// keys become map keys in the IPC response, so a duplicate would silently drop
-// one capability from the output.
-func TestPlatformCapabilities_EntriesKeysAreUnique(t *testing.T) {
+func TestPlatformCapabilities_UniqueKeys(t *testing.T) {
 	seen := make(map[ports.CapabilityKey]string)
 
 	for _, entry := range (ports.PlatformCapabilities{}).Entries() {
@@ -75,11 +68,7 @@ func TestPlatformCapabilities_EntriesKeysAreUnique(t *testing.T) {
 	}
 }
 
-// TestPlatformCapabilities_EntriesReadTheMatchingField catches a copy-paste
-// slip where an entry is wired to the wrong struct field. The registry would
-// still look exhaustive but would report one capability's status under
-// another's key.
-func TestPlatformCapabilities_EntriesReadTheMatchingField(t *testing.T) {
+func TestPlatformCapabilities_FieldMatch(t *testing.T) {
 	featureType := reflect.TypeFor[ports.FeatureCapability]()
 
 	for field := range reflect.TypeFor[ports.PlatformCapabilities]().Fields() {
@@ -87,8 +76,7 @@ func TestPlatformCapabilities_EntriesReadTheMatchingField(t *testing.T) {
 			continue
 		}
 
-		// Give exactly one field a distinctive value, then assert only the
-		// entry claiming that field carries it.
+		// Mark one field, then check that only its entry has the mark.
 		probe := ports.PlatformCapabilities{}
 		marker := ports.FeatureCapability{
 			Status: ports.FeatureStatusStub,

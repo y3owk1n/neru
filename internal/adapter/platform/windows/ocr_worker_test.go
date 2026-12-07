@@ -10,11 +10,7 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// TestOCRWorker_Do_GivesUpWaitingForABusyWorkerWhenTheContextEnds pins that a
-// read queued behind another on the same worker stops waiting when its own
-// deadline passes. A fast read is made under the mode handler's lock, so
-// waiting out the read ahead of it would hold every keystroke that long.
-func TestOCRWorker_Do_GivesUpWaitingForABusyWorkerWhenTheContextEnds(t *testing.T) {
+func TestOCRWorker_DoBusyCanceled(t *testing.T) {
 	worker := (&ocrWorker{}).start()
 
 	release := holdWorker(worker)
@@ -48,11 +44,7 @@ func TestOCRWorker_Do_GivesUpWaitingForABusyWorkerWhenTheContextEnds(t *testing.
 	}
 }
 
-// TestOCRHealth_DoesNotWaitBehindABusyWorker pins the engine check that hints
-// and vim make before every read. A slow read on the profile worker must not
-// hold it. Once the engine is made the check answers without queuing, and
-// before that it stops waiting at its own deadline.
-func TestOCRHealth_DoesNotWaitBehindABusyWorker(t *testing.T) {
+func TestOCRHealth_BusyWorker(t *testing.T) {
 	worker := profileOCR.start()
 
 	defer holdWorker(worker)()

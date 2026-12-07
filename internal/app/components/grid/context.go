@@ -113,13 +113,13 @@ func (c *baseContext) Reset() {
 	c.ClearSelectionPoint()
 }
 
-// SetCaptureScope records which region the session covers, screen or window,
-// so a repeat and a screen change start from the same kind of region.
+// SetCaptureScope records whether the session spans the screen or a window.
+// A repeat and a screen change start from the same kind of region.
 func (c *baseContext) SetCaptureScope(scope string) {
 	c.captureScope = scope
 }
 
-// CaptureScope returns which region the session covers.
+// CaptureScope returns the scope set by SetCaptureScope.
 func (c *baseContext) CaptureScope() string {
 	return c.captureScope
 }
@@ -132,14 +132,14 @@ type Context struct {
 	noSubgrid    bool
 }
 
-// SetNoSubgrid sets whether a full cell label completes the selection rather
-// than opening the subgrid.
+// SetNoSubgrid sets whether a full cell label completes the selection, skipping
+// the subgrid.
 func (c *Context) SetNoSubgrid(noSubgrid bool) {
 	c.noSubgrid = noSubgrid
 }
 
-// NoSubgrid returns whether a full cell label completes the selection rather
-// than opening the subgrid.
+// NoSubgrid returns whether a full cell label completes the selection,
+// skipping the subgrid.
 func (c *Context) NoSubgrid() bool {
 	return c.noSubgrid
 }

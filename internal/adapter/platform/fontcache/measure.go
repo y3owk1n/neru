@@ -6,12 +6,11 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// maxMeasurements bounds what a Measurer remembers. Starting over costs one
-// re-measurement per string still in use, which is cheaper than tracking which
-// entries are.
+// maxMeasurements caps a Measurer's entries. When full it clears and starts
+// over, cheaper than tracking which entries are still in use.
 const maxMeasurements = 4096
 
-// measureKey is one measurement, named by everything the answer depends on.
+// measureKey holds every input a measurement depends on.
 type measureKey struct {
 	text   string
 	family string
@@ -19,22 +18,18 @@ type measureKey struct {
 	bold   bool
 }
 
-// Measurer answers how much room a string takes at a font, remembering each
-// answer so the platform's text layer is asked once per string and font. It is
-// safe for concurrent use.
+// Measurer caches text measurements per string and font. Safe for concurrent
+// use.
 //
-// What it measures comes from configuration and from the displays attached, so
-// a session asks for a few hundred strings. Somebody changing fonts and sizes
-// again and again would still add to it for the daemon's lifetime, so it holds
-// at most maxMeasurements and starts over when it is full. A failure is not
-// remembered, so a text layer that was briefly unusable is asked again.
+// It holds at most maxMeasurements entries and clears when full. Failures
+// aren't cached, so a briefly unusable text layer is asked again.
 type Measurer struct {
 	mu      sync.RWMutex
 	entries map[measureKey]ports.TextMetrics
 	measure func(text, family string, size float64, bold bool) (ports.TextMetrics, error)
 }
 
-// NewMeasurer returns a Measurer that remembers what measure answers.
+// NewMeasurer returns a Measurer that remembers what measure returns.
 func NewMeasurer(
 	measure func(text, family string, size float64, bold bool) (ports.TextMetrics, error),
 ) *Measurer {

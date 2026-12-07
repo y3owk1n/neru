@@ -10,18 +10,15 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/keyvocab"
 )
 
-// modifierTogglePrefix aliases the shared wire vocabulary so the many prefix
-// checks in this package stay short.
+// modifierTogglePrefix aliases keyvocab.ModifierTogglePrefix.
 const modifierTogglePrefix = keyvocab.ModifierTogglePrefix
 
-// modifierToggleDebounce is the short quiet window after modifier release
-// before we commit a sticky toggle. If a regular key arrives in this window,
-// the tap is treated as part of a combo instead of a sticky toggle.
+// modifierToggleDebounce is the quiet window after a modifier release before a
+// sticky toggle commits. A regular key in the window makes it a combo.
 const (
 	modifierToggleDebounce = 50 * time.Millisecond
-	// Keep launch-hotkey modifiers suppressed long enough that users can
-	// comfortably hold Cmd/Shift after entering a mode without their eventual
-	// release being reinterpreted as a fresh sticky-modifier tap.
+	// Long enough to keep holding the activation chord's modifiers without the
+	// release counting as a sticky tap.
 	activationModifierSuppressionWindow = 2 * time.Second
 )
 
@@ -39,9 +36,8 @@ var allStickyModifiers = []action.Modifiers{
 	action.ModCtrl,
 }
 
-// parseModifierEvent parses a modifier event key like "__modifier_shift_down"
-// or "__modifier_cmd_up" into the modifier and whether it's a down or up event.
-// Returns (modifier, isDown, ok).
+// parseModifierEvent parses "__modifier_shift_down" style keys into
+// (modifier, isDown, ok).
 func parseModifierEvent(key string) (action.Modifiers, bool, bool) {
 	name, isDown, ok := keyvocab.ParseModifierToggle(key)
 	if !ok {
@@ -53,9 +49,9 @@ func parseModifierEvent(key string) (action.Modifiers, bool, bool) {
 	return mod, isDown, known
 }
 
-// handleModifierToggle processes modifier down/up events for sticky toggle.
-// A modifier becomes sticky when its down/up pair completes without any
-// intervening regular key, and pressing the same modifier again toggles it off.
+// handleModifierToggle handles modifier down and up events. A tap with no
+// regular key in between toggles the modifier sticky, and another tap clears
+// it.
 func (h *handlerState) handleModifierToggle(key string) bool {
 	if !h.stickyModifiersEnabled() {
 		return false
@@ -70,9 +66,7 @@ func (h *handlerState) handleModifierToggle(key string) bool {
 
 	if isDown {
 		if h.suppressedModifiers.Has(mod) {
-			// Record this as a fresh press so the UP handler can
-			// distinguish between a chord release (no fresh press)
-			// and a non-chord modifier tap (fresh press while suppressed).
+			// Lets the up handler tell a chord release from a fresh tap.
 			if h.modifierFreshPress == nil {
 				h.modifierFreshPress = make(map[action.Modifiers]bool)
 			}
@@ -87,11 +81,8 @@ func (h *handlerState) handleModifierToggle(key string) bool {
 			return true
 		}
 
-		// Non-chord modifier detection at Go level: if a non-suppressed modifier
-		// is pressed while suppressedModifiers is set (from a previous
-		// hotkey chord), this signals a non-chord modifier press. Create pending keys
-		// for all suppressed modifiers so their subsequent UP events
-		// are handled as sticky toggles.
+		// Another modifier pressed while a chord's modifiers are suppressed
+		// isn't a chord. Make the suppressed ones pending so their ups toggle.
 		if h.suppressedModifiers != 0 {
 			now := time.Now()
 
@@ -139,10 +130,8 @@ func (h *handlerState) handleModifierToggle(key string) bool {
 
 	downTime, pending := h.pendingModifierKeys[mod]
 	if !pending {
-		// If this modifier was pressed fresh while suppressed (set by
-		// the suppressed DOWN handler), treat the release as a tap.
-		// This handles the non-chord modifier case where stale suppression bits
-		// would otherwise cause the UP to be silently dropped.
+		// A fresh press while suppressed releases as a tap, or stale
+		// suppression would drop it.
 		if h.modifierFreshPress[mod] {
 			delete(h.modifierFreshPress, mod)
 
@@ -178,8 +167,7 @@ func (h *handlerState) handleModifierToggle(key string) bool {
 		return true
 	}
 
-	// If a tap-max-duration is configured, reject holds that exceeded it
-	// before even scheduling the debounce.
+	// Reject holds longer than tap_max_duration.
 	if maxDur := h.config.StickyModifiers.TapMaxDuration; maxDur > 0 {
 		elapsed := time.Since(downTime)
 		if elapsed > time.Duration(maxDur)*time.Millisecond {
@@ -193,8 +181,7 @@ func (h *handlerState) handleModifierToggle(key string) bool {
 		}
 	}
 
-	// Wait briefly before committing the toggle so remapped follow-up keys can
-	// still cancel the tap and turn it into a normal modifier combo.
+	// Debounce so a remapped follow up key can still turn it into a combo.
 	h.scheduleModifierToggle(mod, downTime)
 
 	return true
@@ -211,8 +198,8 @@ func (h *handlerState) stopPendingModifierTimer(mod action.Modifiers) {
 	}
 }
 
-// scheduleModifierToggle starts a debounce timer that will toggle the given
-// modifier after modifierToggleDebounce unless canceled by a regular key press.
+// scheduleModifierToggle toggles mod after modifierToggleDebounce unless a
+// regular key cancels it.
 func (h *handlerState) scheduleModifierToggle(mod action.Modifiers, downTime time.Time) {
 	if h.pendingModifierTimers == nil {
 		h.pendingModifierTimers = make(map[action.Modifiers]*time.Timer)
@@ -231,13 +218,9 @@ func (h *handlerState) scheduleModifierToggle(mod action.Modifiers, downTime tim
 		defer h.outer.mu.Unlock()
 		defer h.notifyDebounceComplete()
 
-		// Guard against stale timer: if the mode session changed (user exited
-		// and re-entered a mode) while we were waiting, this timer belongs to
-		// a previous session and must not toggle anything. The primary cleanup
-		// path (cancelPendingModifierToggle via setAppMode) already
-		// stops timers and nils pendingModifierKeys, but this check provides
-		// defense-in-depth in case a timer fires between the mode exit and the
-		// cancel, matching the pattern refreshHintsTimer uses.
+		// A timer from an earlier mode session does nothing. Backs up
+		// cancelPendingModifierToggle in setAppMode for a timer firing between
+		// exit and cancel.
 		if h.modeSession != timerSession {
 			delete(h.pendingModifierTimers, mod)
 
@@ -292,9 +275,8 @@ func (h *handlerState) scheduleModifierToggle(mod action.Modifiers, downTime tim
 	h.pendingModifierTimers[mod] = timer
 }
 
-// notifyDebounceComplete sends a non-blocking signal on debounceNotify so
-// tests can synchronize with the timer callback. In production the channel
-// is nil and this is a no-op.
+// notifyDebounceComplete signals debounceNotify without blocking, for tests.
+// It's nil in production.
 func (h *handlerState) notifyDebounceComplete() {
 	if h.debounceNotify != nil {
 		select {
@@ -304,12 +286,9 @@ func (h *handlerState) notifyDebounceComplete() {
 	}
 }
 
-// clearStickyModifiers releases any physically held sticky modifiers and resets internal state.
-// UsedInChordModifiers is NOT reset here because it may have been set by
-// SuppressModifiersForHotkey (called from the global hotkey dispatch path)
-// to prevent modifier UP events from starting debounce timers during a
-// mode switch. Resetting it here would undo the suppression before the
-// UP events arrive, causing unintended sticky modifier toggles.
+// clearStickyModifiers releases posted sticky modifiers and resets state. It
+// keeps usedInChordModifiers, which SuppressModifiersForHotkey may have set so
+// a mode switch chord's modifier ups don't toggle.
 func (h *handlerState) clearStickyModifiers() {
 	if h.modifierState == nil {
 		return
@@ -342,8 +321,8 @@ func (h *handlerState) clearStickyModifiers() {
 	}
 }
 
-// publishStickyModifiers reports the sticky modifiers now held. Caller holds
-// h.mu, which orders the reports as the changes applied.
+// publishStickyModifiers publishes the sticky modifiers now held. Caller holds
+// h.mu, which keeps events in order.
 func (h *handlerState) publishStickyModifiers(mods action.Modifiers) {
 	h.events.Publish(event.Event{Name: event.StickyModifiers, Modifiers: mods.Canonical()})
 }
@@ -354,7 +333,7 @@ func (h *handlerState) cancelPendingModifierToggle() {
 		h.logger.Debug("Modifier tap canceled")
 	}
 
-	// Stop all debounce timers so the toggle callback finds no pending entry.
+	// Stop every debounce timer.
 	for key, timer := range h.pendingModifierTimers {
 		timer.Stop()
 		delete(h.pendingModifierTimers, key)
@@ -371,9 +350,8 @@ func (h *handlerState) markHeldModifiersUsedInChord() {
 	}
 }
 
-// SuppressModifiersUntilReleased marks the given modifiers as temporarily
-// ineligible for sticky toggle. Suppression ends on the first matching release
-// or after a short timeout if that release never arrives.
+// SuppressModifiersUntilReleased keeps mods from toggling sticky until their
+// release, or activationModifierSuppressionWindow if it never comes.
 func (h *Handler) SuppressModifiersUntilReleased(mods action.Modifiers) {
 	if mods == 0 {
 		return
@@ -389,25 +367,17 @@ func (h *Handler) SuppressModifiersUntilReleased(mods action.Modifiers) {
 		if mods.Has(mod) {
 			delete(h.pendingModifierKeys, mod)
 			h.stopPendingModifierTimer(mod)
-			// Don't clear usedInChordModifiers here. It may have been
-			// set by SuppressModifiersForHotkey (called from the global
-			// hotkey dispatch path) before the async mode-action path
-			// reaches us. Clearing it would let a modifier UP event
-			// from the per-mode event tap fall through to the debounce
-			// path and create an unintended sticky toggle.
-			// usedInChordModifiers is cleaned up by handleModifierToggle
-			// on modifier release, or by expireSuppressedModifiersIfNeeded
-			// on suppression timeout.
+			// Keep usedInChordModifiers, which SuppressModifiersForHotkey may
+			// have set, or a modifier up could toggle sticky. Release or
+			// expireSuppressedModifiersIfNeeded clears it.
 		}
 	}
 }
 
-// SuppressModifiersForHotkey suppresses the given modifiers from sticky toggle
-// and also marks them as used-in-chord so that any modifier UP events that were
-// already enqueued by the per-mode event tap (before the synchronous suppression
-// could take effect) will be ignored by handleModifierToggle instead of starting
-// a debounce timer. This provides defense-in-depth against the race between the
-// per-mode event tap thread and the global hotkey callback goroutine.
+// SuppressModifiersForHotkey suppresses mods from sticky toggle and marks them
+// used in a chord, so modifier ups the mode tap already queued don't start a
+// debounce. Covers the race between the mode tap and the global hotkey
+// goroutine.
 func (h *Handler) SuppressModifiersForHotkey(mods action.Modifiers) {
 	if mods == 0 {
 		return
@@ -421,16 +391,12 @@ func (h *Handler) SuppressModifiersForHotkey(mods action.Modifiers) {
 
 	for _, mod := range allStickyModifiers {
 		if mods.Has(mod) {
-			// Clean up any modifierFreshPress state from a previous suppressed
-			// DOWN handler invocation, so stale fresh-press flags cannot
-			// trigger spurious sticky toggles on the next cycle.
+			// A stale fresh press flag would toggle on the next cycle.
 			delete(h.modifierFreshPress, mod)
 			delete(h.pendingModifierKeys, mod)
 			h.stopPendingModifierTimer(mod)
 
-			// Mark as used-in-chord so that modifier UP events from the per-mode
-			// event tap that arrive before our suppression takes effect are still
-			// caught by the usedInChordModifiers check in handleModifierToggle.
+			// Catches ups queued before the suppression took effect.
 			h.usedInChordModifiers |= mod
 		}
 	}

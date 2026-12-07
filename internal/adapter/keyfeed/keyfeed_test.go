@@ -98,9 +98,7 @@ func TestNormalizeKeyForFeed(t *testing.T) {
 	}
 }
 
-// TestAdapter_FeedRejectsEmptyKey pins the shared validation. It runs on every
-// platform because normalization is shared code, unlike the injection behind it.
-func TestAdapter_FeedRejectsEmptyKey(t *testing.T) {
+func TestAdapter_FeedEmptyKey(t *testing.T) {
 	adapter := keyfeed.NewAdapter(nil)
 
 	err := adapter.Feed(t.Context(), "   ")
@@ -113,9 +111,7 @@ func TestAdapter_FeedRejectsEmptyKey(t *testing.T) {
 	}
 }
 
-// TestAdapter_FeedHonorsCanceledContext pins that the port contract's context
-// is actually observed, so a canceled chain stops feeding keys.
-func TestAdapter_FeedHonorsCanceledContext(t *testing.T) {
+func TestAdapter_FeedCanceledContext(t *testing.T) {
 	adapter := keyfeed.NewAdapter(nil)
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -127,15 +123,9 @@ func TestAdapter_FeedHonorsCanceledContext(t *testing.T) {
 	}
 }
 
-// TestNormalizeKeyForFeed_ExplicitModifierSuppressesShiftInjection covers the
-// case the table cannot. An uppercase letter already carrying a modifier must
-// not have Shift added on top of it.
-//
-// It asserts the property rather than an exact string because the rendered
-// modifier name is platform-specific. keyvocab.CanonicalHotkeyForPlatform maps
-// "Cmd" to "Cmd" on macOS and "Super" elsewhere. Pinning "Cmd+A" here is what
-// made this test pass on macOS and fail on Linux.
-func TestNormalizeKeyForFeed_ExplicitModifierSuppressesShiftInjection(t *testing.T) {
+// Asserts no Shift was added. The exact output varies, since "Cmd" renders as
+// "Super" off macOS.
+func TestNormalizeKeyForFeed_ModifierNoShift(t *testing.T) {
 	t.Parallel()
 
 	for _, input := range []string{"Cmd+A", "Ctrl+A", "Alt+A", "Primary+A"} {

@@ -6,7 +6,7 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/ipc"
 )
 
-func TestParseActionArgs_StateAndToggleFlags(t *testing.T) {
+func TestParseActionArgs_StateToggle(t *testing.T) {
 	tests := []struct {
 		name          string
 		args          []string

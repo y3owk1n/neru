@@ -11,22 +11,20 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/modecmd"
 )
 
-// captureScopeBundleTimeout bounds the focused-application lookup a per-app
-// scope needs, so a slow accessibility answer cannot hold an activation.
+// captureScopeBundleTimeout bounds the focused app lookup for a per-app
+// scope, so a slow AX answer can't stall activation.
 const captureScopeBundleTimeout = time.Second
 
-// captureScoped is a configuration section with a capture scope of its own
-// and per-app entries that may shadow it: bisect, grid and recursive grid.
+// captureScoped is a config section with a capture scope and per-app
+// overrides (bisect, grid, recursive grid).
 type captureScoped interface {
 	HasAppCaptureScopeOverrides() bool
 	CaptureScopeForApp(bundleID string) string
 }
 
-// resolveCaptureScope is the region a session starts from: the section's,
-// shadowed by the focused application's app_configs entry, and then by the
-// activation's --capture-scope. The application is asked once, under a short
-// bound, the way hints asks at its activation. A lookup that fails leaves the
-// configured scope in force. mode names the caller in the log.
+// resolveCaptureScope returns the scope a session starts from. Precedence is
+// --capture-scope, then the focused app's app_configs entry, then the section.
+// A failed app lookup falls back to the section. mode is for the log.
 func (h *handlerState) resolveCaptureScope(
 	mode string,
 	activation modecmd.Activation,
@@ -55,10 +53,9 @@ func (h *handlerState) resolveCaptureScope(
 	return section.CaptureScopeForApp(bundleID)
 }
 
-// captureStart is the region a session begins with, in global coordinates:
-// the focused window when the scope asks for it and one is focused, and the
-// screen otherwise. A window that runs off the screen is cut to it, since
-// the frame is drawn in that screen's space. mode names the caller in the log.
+// captureStart returns the starting region in global coordinates. That is
+// the focused window, clipped to screen, when the scope is window and one is
+// focused. Otherwise the screen. mode is for the log.
 func (h *handlerState) captureStart(
 	mode string,
 	screen image.Rectangle,
@@ -70,8 +67,7 @@ func (h *handlerState) captureStart(
 
 	window, focused, err := h.system.FocusedWindowBounds(h.ctx)
 	if err != nil {
-		// Warned at every code, CodeNotSupported included. The user asked for
-		// a window and is getting the screen.
+		// Warn even on CodeNotSupported. The user asked for a window.
 		h.logger.Warn("Failed to get the focused window; using the screen",
 			zap.String("mode", mode), zap.Error(err))
 

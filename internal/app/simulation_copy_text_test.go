@@ -34,10 +34,7 @@ func saveButton(t *testing.T) []*element.Element {
 	return []*element.Element{simElement(t, "save", image.Rect(100, 100, 220, 140), copyTextTitle)}
 }
 
-// TestSimulation_CopyText_AsTheModeActionCopiesWithoutClicking covers the
-// copy hotkey. Typing a label copies its hint's text and exits, and nothing is
-// clicked.
-func TestSimulation_CopyText_AsTheModeActionCopiesWithoutClicking(t *testing.T) {
+func TestSimulation_CopyText_ModeAction(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[hintsHotkey] = []string{hintsCopyText}
 
@@ -57,9 +54,7 @@ func TestSimulation_CopyText_AsTheModeActionCopiesWithoutClicking(t *testing.T) 
 	}
 }
 
-// TestSimulation_CopyText_RepeatCopiesEachSelection pins that a --repeat copy
-// session reopens hints after each copy, as a click session does.
-func TestSimulation_CopyText_RepeatCopiesEachSelection(t *testing.T) {
+func TestSimulation_CopyText_Repeat(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[hintsHotkey] = []string{"hints --action copy_text --repeat"}
 
@@ -80,10 +75,7 @@ func TestSimulation_CopyText_RepeatCopiesEachSelection(t *testing.T) {
 	}
 }
 
-// TestSimulation_CopyText_AsAStepCopiesTheSelectedHint covers copy_text as a
-// step, in a select_with entry and in a binding's --on-exit, where it copies
-// the hint just selected.
-func TestSimulation_CopyText_AsAStepCopiesTheSelectedHint(t *testing.T) {
+func TestSimulation_CopyText_AsStep(t *testing.T) {
 	tests := []struct {
 		name    string
 		mutate  func(cfg *config.Config)
@@ -137,10 +129,7 @@ func TestSimulation_CopyText_AsAStepCopiesTheSelectedHint(t *testing.T) {
 	}
 }
 
-// TestSimulation_CopyText_RefusesWhatItCannotCopy pins the two refusals. With
-// no hint selected there is nothing to copy, and a hint with no text, such as
-// one contour or segment found, leaves the clipboard alone.
-func TestSimulation_CopyText_RefusesWhatItCannotCopy(t *testing.T) {
+func TestSimulation_CopyText_InvalidInput(t *testing.T) {
 	runCopyText := func(sim *simHarness) ipc.Response {
 		return sim.app.HandleCommand(context.Background(), ipc.Command{
 			Action: domain.CommandAction,
@@ -167,7 +156,7 @@ func TestSimulation_CopyText_RefusesWhatItCannotCopy(t *testing.T) {
 		sim.typeLabel(sim.openHints()[0])
 		sim.waitMode(domain.ModeIdle)
 
-		// Long enough for a copy that should not happen to land.
+		// Give a wrong copy time to show up.
 		time.Sleep(postSelectionQuiet)
 
 		if got := sim.clipboard.Written(); len(got) != 0 {
@@ -181,10 +170,7 @@ func TestSimulation_CopyText_RefusesWhatItCannotCopy(t *testing.T) {
 	})
 }
 
-// TestSimulation_CopyText_ConfirmingASearchCopiesTheMatch covers the hint
-// search path. Confirming a search in a copy_text session copies the match
-// instead of clicking it.
-func TestSimulation_CopyText_ConfirmingASearchCopiesTheMatch(t *testing.T) {
+func TestSimulation_CopyText_SearchConfirm(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[hintsHotkey] = []string{"hints --action copy_text --search"}
 
@@ -214,10 +200,7 @@ func TestSimulation_CopyText_ConfirmingASearchCopiesTheMatch(t *testing.T) {
 	}
 }
 
-// TestSimulation_CopyText_ASlowClipboardNeverHoldsUpKeys pins that the
-// clipboard is written off the mode handler's lock. A copier can take up to its
-// deadline, and a key pressed meanwhile must still be handled.
-func TestSimulation_CopyText_ASlowClipboardNeverHoldsUpKeys(t *testing.T) {
+func TestSimulation_CopyText_SlowClipboard(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[hintsHotkey] = []string{hintsCopyText}
 
@@ -260,10 +243,7 @@ func TestSimulation_CopyText_ASlowClipboardNeverHoldsUpKeys(t *testing.T) {
 	sim.waitFor("the text copied", func() bool { return len(sim.clipboard.Written()) == 1 })
 }
 
-// TestSimulation_CopyText_ReportsItsExitAction pins that a completed copy
-// names copy_text on both the selection and the mode exit, so an
-// on_mode_exit hook sees it as NERU_ACTION.
-func TestSimulation_CopyText_ReportsItsExitAction(t *testing.T) {
+func TestSimulation_CopyText_ExitAction(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[hintsHotkey] = []string{hintsCopyText}
 
@@ -284,10 +264,7 @@ func TestSimulation_CopyText_ReportsItsExitAction(t *testing.T) {
 	)
 }
 
-// TestSimulation_CopyText_AFailedCopyRunsNoOnExit pins that a copy that did
-// not happen ends the session as canceled and skips --on-exit, as a failed
-// click does, so an exit step never reads a clipboard the copy left alone.
-func TestSimulation_CopyText_AFailedCopyRunsNoOnExit(t *testing.T) {
+func TestSimulation_CopyText_FailedNoOnExit(t *testing.T) {
 	tests := []struct {
 		name  string
 		title string

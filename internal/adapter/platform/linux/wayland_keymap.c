@@ -11,20 +11,18 @@
 
 struct keymap_ready {
 	struct xkb_state *state;
-	// command_state names keys for Neru's own bindings. It shares the keymap
-	// with state but is never fed a key. Every lookup copies the live
-	// modifiers in and locks the layout to reference_layout, so a language
-	// switch cannot move a binding to another physical key.
+	// Names keys for Neru's bindings. Shares state's keymap but is never fed
+	// a key. Each lookup copies the live modifiers in and locks the layout to
+	// reference_layout, so a language switch can't move a binding.
 	struct xkb_state *command_state;
 	xkb_layout_index_t reference_layout;
-	// requested_layout is the layout name the user forced, or NULL for the
-	// automatic choice. requested_found says whether this keymap has it.
+	// Layout name the user forced, or NULL for automatic. requested_found
+	// says whether this keymap has it.
 	char *requested_layout;
 	int requested_found;
 	int ready;
-	// Set when a keymap arrives after neru_xkb_state_create returned, so the
-	// reader that dispatches this display knows the state it resolves names
-	// against changed (neru_xkb_state_dispatch reports and clears it).
+	// Set when a keymap arrives after neru_xkb_state_create returns.
+	// neru_xkb_state_dispatch reports and clears it.
 	int changed;
 };
 
@@ -33,20 +31,18 @@ struct neru_xkb_state {
 	struct wl_display *display;
 	struct wl_seat *wl_seat;
 	struct wl_keyboard *wl_keyboard;
-	struct keymap_ready kr;  // listener data, alive for lifetime of this struct
+	struct keymap_ready kr;  // listener data, lives as long as this struct
 };
 
-// ---------- Reference layout ----------
+// Reference layout
 
-// The top letter row, AD01 to AD10. Its symbols tell a Latin layout from any
-// other without naming a layout.
+// Top letter row, AD01 to AD10. Its symbols tell a Latin layout from others.
 static const char *const letter_row[] = {"AD01", "AD02", "AD03", "AD04", "AD05",
                                          "AD06", "AD07", "AD08", "AD09", "AD10"};
 
-// layout_is_ascii reports whether every letter-row key types a printable ASCII
-// character at the base level of layout. Dvorak passes, since its row starts
-// with ' , . and continues in Latin letters. Russian and Greek fail. It locks
-// the layout of commands to the one under test, so commands is scratch here.
+// Reports whether every letter row key types printable ASCII at the base level
+// of layout. Dvorak passes (' , . then Latin), Russian and Greek fail. Locks
+// commands to the layout under test, so commands is scratch here.
 static int layout_is_ascii(struct xkb_state *commands, xkb_layout_index_t layout) {
 	struct xkb_keymap *keymap = xkb_state_get_keymap(commands);
 	xkb_state_update_mask(commands, 0, 0, 0, 0, 0, layout);
@@ -64,11 +60,10 @@ static int layout_is_ascii(struct xkb_state *commands, xkb_layout_index_t layout
 	return 1;
 }
 
-// reference_layout picks the layout commands resolve in, which is the first
-// ASCII-capable layout, or XKB_LAYOUT_INVALID when none is. It ignores which
-// layout is active, because mutter, KWin, wlroots and Hyprland send
-// wl_keyboard.modifiers, which carries the active group, only to the focused
-// client, and Neru never holds keyboard focus.
+// The first ASCII capable layout, or XKB_LAYOUT_INVALID. Ignores the active
+// layout, since mutter, KWin, wlroots and Hyprland send wl_keyboard.modifiers
+// (which has the group) only to the focused client, and Neru never has
+// keyboard focus.
 static xkb_layout_index_t reference_layout(struct xkb_state *commands) {
 	xkb_layout_index_t layouts = xkb_keymap_num_layouts(xkb_state_get_keymap(commands));
 	for (xkb_layout_index_t layout = 0; layout < layouts; layout++) {
@@ -79,8 +74,8 @@ static xkb_layout_index_t reference_layout(struct xkb_state *commands) {
 	return XKB_LAYOUT_INVALID;
 }
 
-// layout_by_name returns the index of the layout whose XKB name matches name,
-// ignoring case, or XKB_LAYOUT_INVALID when the keymap has none.
+// Index of the layout whose XKB name matches name (case insensitive), or
+// XKB_LAYOUT_INVALID.
 static xkb_layout_index_t layout_by_name(struct xkb_keymap *keymap, const char *name) {
 	xkb_layout_index_t layouts = xkb_keymap_num_layouts(keymap);
 	for (xkb_layout_index_t layout = 0; layout < layouts; layout++) {
@@ -92,8 +87,8 @@ static xkb_layout_index_t layout_by_name(struct xkb_keymap *keymap, const char *
 	return XKB_LAYOUT_INVALID;
 }
 
-// choose_reference sets the reference layout for the current keymap: the one
-// the user forced by name when the keymap has it, else the automatic choice.
+// Sets the reference layout for the current keymap: the forced one when the
+// keymap has it, else the automatic choice.
 static void choose_reference(struct keymap_ready *kr) {
 	kr->reference_layout = reference_layout(kr->command_state);
 	kr->requested_found = 1;
@@ -109,11 +104,10 @@ static void choose_reference(struct keymap_ready *kr) {
 	kr->reference_layout = forced;
 }
 
-// keymap_ready_load compiles a keymap and replaces both states with fresh ones
-// built from it. A later keymap means the compositor changed its layouts or
-// options, and every name from then on follows the new keymap. GNOME renumbers
-// the layouts when a switch crosses one of its groups of four, so this picks
-// the reference layout again for every keymap.
+// Compiles a keymap and rebuilds both states from it. A later keymap means the
+// compositor changed layouts or options. GNOME renumbers layouts when a switch
+// crosses one of its groups of four, so the reference is picked again for
+// every keymap.
 static void keymap_ready_load(struct keymap_ready *kr, const char *map_str) {
 	struct xkb_context *ctx = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
 	if (!ctx)
@@ -146,7 +140,7 @@ static void keymap_ready_load(struct keymap_ready *kr, const char *map_str) {
 	choose_reference(kr);
 }
 
-// ---------- wl_keyboard listener (only .keymap is used) ----------
+// wl_keyboard listener (only .keymap is used)
 
 static void neru_keyboard_keymap(
     void *data, struct wl_keyboard *wl_keyboard, uint32_t format, int32_t fd, uint32_t size) {
@@ -191,13 +185,12 @@ static const struct wl_keyboard_listener keyboard_listener = {
     .repeat_info = neru_keyboard_repeat_info,
 };
 
-// ---------- wl_seat listener ----------
+// wl_seat listener
 
-// The reader asks for a keyboard only when the seat reports one. Asking a seat
-// that has none is a protocol error that drops the connection. The event is
-// level-triggered, so a seat that loses its keyboard resends it with the bit
-// clear. The reader releases the dead keyboard then, and asks again when the
-// seat gains the next one.
+// Asks for a keyboard only when the seat reports one, since asking a seat
+// without one is a protocol error that drops the connection. The event is
+// level triggered, so losing the keyboard resends it with the bit clear. The
+// dead keyboard is released then and a new one requested when it returns.
 static void neru_seat_capabilities(void *data, struct wl_seat *seat, uint32_t capabilities) {
 	neru_xkb_state *state = data;
 	int has_keyboard = (capabilities & WL_SEAT_CAPABILITY_KEYBOARD) != 0;
@@ -220,11 +213,10 @@ static const struct wl_seat_listener seat_listener = {
     .name = neru_seat_name,
 };
 
-// ---------- wl_registry listener ----------
+// wl_registry listener
 
-// The reader attaches the seat listener at bind, because the compositor sends
-// the seat's capabilities right away and libwayland drops an event for a proxy
-// with no listener.
+// Attaches the seat listener at bind. The compositor sends capabilities right
+// away and libwayland drops events for a proxy with no listener.
 static void neru_registry_global(
     void *data, struct wl_registry *registry, uint32_t name, const char *interface, uint32_t version) {
 	neru_xkb_state *state = data;
@@ -241,7 +233,7 @@ static const struct wl_registry_listener registry_listener = {
     .global_remove = neru_registry_global_remove,
 };
 
-// ---------- Public API ----------
+// Public API
 
 neru_xkb_state *neru_xkb_state_create(void) {
 	neru_xkb_state *state = calloc(1, sizeof(neru_xkb_state));
@@ -260,10 +252,9 @@ neru_xkb_state *neru_xkb_state_create(void) {
 		return NULL;
 	}
 
-	// The first roundtrip binds the seat, the second delivers its
-	// capabilities and asks for the keyboard, and the third delivers the
-	// keymap. A keyboard the seat gains during the third gets its keymap
-	// through neru_xkb_state_dispatch.
+	// Roundtrip 1 binds the seat, 2 delivers capabilities and asks for the
+	// keyboard, 3 delivers the keymap. A keyboard gained during 3 gets its
+	// keymap through neru_xkb_state_dispatch.
 	wl_registry_add_listener(registry, &registry_listener, state);
 	wl_display_roundtrip(state->display);
 	wl_display_roundtrip(state->display);
@@ -285,8 +276,8 @@ int neru_xkb_state_dispatch(neru_xkb_state *state) {
 	if (!state || !state->display)
 		return -1;
 
-	// The libwayland read protocol: announce the intent to read, flush what
-	// is queued, read only if the socket has something, and never block.
+	// libwayland read protocol: prepare, flush, read only if the socket has
+	// data, never block.
 	while (wl_display_prepare_read(state->display) != 0) {
 		if (wl_display_dispatch_pending(state->display) < 0)
 			return -1;
@@ -305,8 +296,8 @@ int neru_xkb_state_dispatch(neru_xkb_state *state) {
 	if (wl_display_dispatch_pending(state->display) < 0)
 		return -1;
 
-	// A capabilities event dispatched above may have requested a keyboard.
-	// Flush so the request goes out with this poll, not the next one.
+	// A capabilities event above may have requested a keyboard. Flush so it
+	// goes out with this poll.
 	wl_display_flush(state->display);
 
 	if (!state->kr.changed)
@@ -321,9 +312,8 @@ void neru_xkb_state_destroy(neru_xkb_state *state) {
 	if (!state)
 		return;
 
-	// Unref kr.state, not state->state. When a keymap change and a connection
-	// error arrive in the same dispatch, kr.state holds the new state while
-	// state->state still points at the old one, which is already freed.
+	// Unref kr.state. A keymap change and a connection error in one dispatch
+	// leave kr.state new and state->state already freed.
 	if (state->kr.state)
 		xkb_state_unref(state->kr.state);
 	if (state->kr.command_state)
@@ -346,18 +336,10 @@ void neru_xkb_state_key(neru_xkb_state *state, uint16_t evdev_code, int is_press
 	xkb_state_update_key(state->state, (xkb_keycode_t)evdev_code + 8, is_press ? XKB_KEY_DOWN : XKB_KEY_UP);
 }
 
-// neru_normalize_xkb_name maps the keysym names of named keys onto the spelling
-// Neru binds. Only keysyms with no character reach it, because
-// neru_xkb_keysym_name names every printable one by its character.
-//
-// With NumLock off the keypad reports keysyms of its own, which fold onto the
-// main-keyboard names. ISO_Left_Tab is Tab once Shift has chosen the level, and
-// a Shift+Tab binding has to reach it.
-//
-// Rows are keyed by xkb_keysym_get_name's answer, the first name
-// xkbcommon-keysyms.h lists and not always the familiar one. The page keys are
-// Prior and Next, never Page_Up and Page_Down. A row keyed by an alias is dead,
-// which is how PageUp went unmatched on this backend.
+// Maps names of keysyms without a character to Neru's spelling. Folds NumLock
+// off keypad keysyms to main keyboard names, and ISO_Left_Tab to Tab. Rows are
+// keyed by xkb_keysym_get_name's answer, the first name in xkbcommon-keysyms.h
+// (Prior and Next, never Page_Up and Page_Down). An alias row never matches.
 static void neru_normalize_xkb_name(char *buf, size_t buf_size) {
 	static const struct {
 		const char *xkb;
@@ -394,18 +376,10 @@ static void neru_normalize_xkb_name(char *buf, size_t buf_size) {
 	}
 }
 
-// neru_xkb_keysym_name names a state-resolved keysym the way the X11 tap names
-// one: by the character it types when it types one, and by name otherwise.
-//
-// Character first is what makes the two Linux backends agree. Shift has already
-// chosen the level, and the shifted keysym name is not the character (Shift+[
-// is "braceleft"). A hand-written table can never be complete, and every miss
-// is a binding that matches on X11 and not here. Only keys with no character
-// (Tab, Return, navigation, the keypad with NumLock off) go by name.
-//
-// Space takes the name path on purpose, because it is a named key ("Space")
-// and a bare " " would be trimmed to nothing downstream. Control characters
-// have no printable form and take the same path.
+// Names a resolved keysym like the X11 tap: by its character when it types
+// one, else by name. Shifted keysym names aren't the character (Shift+[ is
+// "braceleft"), so character first keeps both Linux backends in agreement.
+// Space and control characters go by name, since " " gets trimmed downstream.
 int neru_xkb_keysym_name(uint32_t keysym, char *buf, size_t buf_size) {
 	if (!buf || buf_size == 0)
 		return -1;
@@ -461,8 +435,8 @@ int neru_xkb_state_set_reference_layout(neru_xkb_state *state, const char *name)
 	free(state->kr.requested_layout);
 	state->kr.requested_layout = name && *name ? strdup(name) : NULL;
 
-	// With no keymap yet there is nothing to match the name against.
-	// keymap_ready_load matches it when the first keymap arrives.
+	// No keymap yet to match against. keymap_ready_load matches it when the
+	// first keymap arrives.
 	if (!state->kr.command_state) {
 		state->kr.requested_found = 1;
 		return 1;

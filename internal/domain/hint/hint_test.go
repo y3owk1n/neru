@@ -80,7 +80,7 @@ func TestNewHint(t *testing.T) {
 	}
 }
 
-func TestCollection_FilterBySearch_Normalizes(t *testing.T) {
+func TestCollection_SearchNormalizes(t *testing.T) {
 	cafeElem, _ := element.NewElement(
 		"cafe",
 		image.Rect(10, 10, 50, 50),
@@ -128,14 +128,8 @@ func TestCollection_FilterBySearch_Normalizes(t *testing.T) {
 	}
 }
 
-// TestCollection_FilterBySearch_MatchesInitials covers a query whose letters
-// land on word starts in order: after a space, on a camelCase hump or on a
-// syllable of Chinese, which Fold spells with a capital. A letter can also
-// continue the word. One that lands inside a word, or skips a word, matches
-// nothing.
-//
 //nolint:gosmopolitan // The fixtures are Chinese text.
-func TestCollection_FilterBySearch_MatchesInitials(t *testing.T) {
+func TestCollection_SearchInitials(t *testing.T) {
 	titles := map[string]string{
 		"AA": saveAsTitle, "AB": "openRecentFile", "AC": "深圳", "AD": "Search",
 		"AE": "XMLParser", "AF": "File2",
@@ -186,12 +180,7 @@ func TestCollection_FilterBySearch_MatchesInitials(t *testing.T) {
 	}
 }
 
-// TestCollection_FilterBySearch_RanksTheBestMatchesFirst covers the order of
-// the matches, which Return and Tab follow: the whole title, then its start,
-// the start of a word, the initials and last a match inside a word. The order
-// the hints came in, the reverse of that, keeps no match ahead of a better
-// one.
-func TestCollection_FilterBySearch_RanksTheBestMatchesFirst(t *testing.T) {
+func TestCollection_SearchRanking(t *testing.T) {
 	titles := []string{"Unsaved", "Sa Ve", "Auto Save", saveAsTitle, "Save"}
 
 	hints := make([]*hint.Interface, 0, len(titles))
@@ -220,11 +209,7 @@ func TestCollection_FilterBySearch_RanksTheBestMatchesFirst(t *testing.T) {
 	}
 }
 
-// TestCollection_FilterBySearch_RanksAWholeMatchAheadOfItsLabelMatch covers a
-// query that matches a title whole and also reads as text and a label. save as
-// keeps the Save As labeled AS by its label too, and ranks it as the exact
-// title it is, ahead of a Save As Copy that came first.
-func TestCollection_FilterBySearch_RanksAWholeMatchAheadOfItsLabelMatch(t *testing.T) {
+func TestCollection_SearchWholeOverLabel(t *testing.T) {
 	titles := map[string]string{"AA": "Save As Copy", "AS": saveAsTitle}
 
 	hints := make([]*hint.Interface, 0, len(titles))
@@ -248,7 +233,7 @@ func TestCollection_FilterBySearch_RanksAWholeMatchAheadOfItsLabelMatch(t *testi
 	}
 }
 
-func TestCollection_FilterBySearch_SearchesAdditionalText(t *testing.T) {
+func TestCollection_SearchExtraText(t *testing.T) {
 	rowElem, _ := element.NewElement(
 		"note-row",
 		image.Rect(10, 10, 100, 50),
@@ -264,7 +249,7 @@ func TestCollection_FilterBySearch_SearchesAdditionalText(t *testing.T) {
 	}
 }
 
-func TestAlphabetGenerator_DeduplicatesCharacters(t *testing.T) {
+func TestAlphabetGenerator_DedupChars(t *testing.T) {
 	t.Run("dedup duplicate chars", func(t *testing.T) {
 		generator, err := hint.NewAlphabetGenerator("aab", hint.LabelDirectionReverse)
 		if err != nil {
@@ -298,7 +283,7 @@ func TestAlphabetGenerator_DeduplicatesCharacters(t *testing.T) {
 func TestAlphabetGenerator_TooManyElements(t *testing.T) {
 	generator, _ := hint.NewAlphabetGenerator("as", hint.LabelDirectionReverse) // Max 8 hints (2^3)
 
-	// Try to generate more hints than the key combinations can label.
+	// More hints than the keys can label.
 	elements := make([]*element.Element, 10)
 	for index := range elements {
 		elements[index], _ = element.NewElement(
@@ -336,16 +321,14 @@ func TestAlphabetGenerator_ReverseDirection(t *testing.T) {
 		want  []string
 	}{
 		{
-			// When the count fits within the alphabet, reverse returns
-			// single-char labels in alphabetical order.
+			// A count within the alphabet gives single characters in order.
 			name:  "single char tier",
 			count: 3,
 			want:  []string{"A", "B", "C"},
 		},
 		{
-			// Reverse direction emits fixed-length base-N labels. With 9
-			// labels (3 single-char capacity is exceeded) every label is 2
-			// chars and the output interleaves by leading character.
+			// Reverse emits fixed length base-N labels. 9 exceeds the 3 single slots, so
+			// every label is 2 characters, interleaved by leading character.
 			name:  "two char tier interleaves",
 			count: 9,
 			want: []string{
@@ -372,7 +355,7 @@ func TestAlphabetGenerator_ReverseDirection(t *testing.T) {
 }
 
 func TestAlphabetGenerator_NormalDirection(t *testing.T) {
-	// Normal direction uses the prefix-avoidance algorithm.
+	// Normal direction avoids prefixes.
 	tests := []struct {
 		name       string
 		characters string
@@ -380,16 +363,14 @@ func TestAlphabetGenerator_NormalDirection(t *testing.T) {
 		want       []string
 	}{
 		{
-			// When the count fits within the alphabet, normal returns
-			// single-char labels in alphabetical order.
+			// A count within the alphabet gives single characters in order.
 			name:       "single char tier",
 			characters: charsABC,
 			count:      3,
 			want:       []string{"A", "B", "C"},
 		},
 		{
-			// For "abc" with 9 labels it expands all 3 single-char slots
-			// into 9 two-char labels.
+			// "abc" with 9 labels expands all 3 single slots into 9 pairs.
 			name:       "two char tier",
 			characters: charsABC,
 			count:      9,
@@ -400,9 +381,7 @@ func TestAlphabetGenerator_NormalDirection(t *testing.T) {
 			},
 		},
 		{
-			// For "abcd" with 10 labels the algorithm keeps 2 single-char
-			// slots (A, B) and emits the remaining 8 two-char labels
-			// starting from "C".
+			// "abcd" with 10 labels keeps A and B single and emits 8 pairs from "C".
 			name:       "mixed tiers",
 			characters: "abcd",
 			count:      10,
@@ -413,10 +392,8 @@ func TestAlphabetGenerator_NormalDirection(t *testing.T) {
 			},
 		},
 		{
-			// For "abc" with 15 labels: tier 1 holds 0 (capacity 3 < 15),
-			// tier 2 holds 6 (capacity 9 >= 15 needs 6 of them), tier 3
-			// holds 9. The 9 three-char labels continue from the base-N
-			// cursor [6,0,0].
+			// "abc" with 15 labels puts 0 at length 1, 6 at length 2 and 9 at length 3.
+			// The triples continue from base-N cursor [6,0,0].
 			name:       "expands to three chars",
 			characters: charsABC,
 			count:      15,
@@ -448,9 +425,9 @@ func TestAlphabetGenerator_NormalDirection(t *testing.T) {
 	}
 }
 
-func TestAlphabetGenerator_DirectionsShareCacheKeys(t *testing.T) {
-	// The cache key must include the direction so reverse and normal results
-	// for the same (chars, count) never collide.
+func TestAlphabetGenerator_SharedCacheKeys(t *testing.T) {
+	// The cache key includes the direction so the two never collide for the same
+	// chars and count.
 	reverseGen, err := hint.NewAlphabetGenerator("abc", hint.LabelDirectionReverse)
 	if err != nil {
 		t.Fatalf("NewAlphabetGenerator() reverse: %v", err)
@@ -471,8 +448,7 @@ func TestAlphabetGenerator_DirectionsShareCacheKeys(t *testing.T) {
 		)
 	}
 
-	// Switching direction in place should yield the new direction's labels
-	// without rebuilding the generator.
+	// Switching direction in place gives the new labels without a rebuild.
 	reverseGen.UpdateLabelDirection(hint.LabelDirectionNormal)
 
 	if got := reverseGen.LabelsForTesting(9); !equalStringSlices(got, normalLabels) {
@@ -482,7 +458,6 @@ func TestAlphabetGenerator_DirectionsShareCacheKeys(t *testing.T) {
 		)
 	}
 
-	// And back again.
 	reverseGen.UpdateLabelDirection(hint.LabelDirectionReverse)
 
 	if got := reverseGen.LabelsForTesting(9); !equalStringSlices(got, reverseLabels) {
@@ -551,8 +526,7 @@ func TestLabelDirection_Opposite(t *testing.T) {
 		)
 	}
 
-	// Unknown values fall back to LabelDirectionNormal (the default), and
-	// its opposite is LabelDirectionReverse.
+	// Unknown values fall back to Normal, whose opposite is Reverse.
 	if got := hint.LabelDirection(99).Opposite(); got != hint.LabelDirectionReverse {
 		t.Errorf(
 			"LabelDirection(99).Opposite() = %v, want %v",
@@ -678,7 +652,7 @@ func TestCollection_FilterBySearch(t *testing.T) {
 	}
 }
 
-func TestCollection_FilterBySearch_NarrowsByTrailingLabel(t *testing.T) {
+func TestCollection_SearchTrailingLabel(t *testing.T) {
 	titled := func(id, title string) *element.Element {
 		elem, _ := element.NewElement(
 			element.ID(id),

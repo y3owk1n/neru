@@ -8,13 +8,9 @@ import (
 	domainHint "github.com/y3owk1n/neru/internal/domain/hint"
 )
 
-// ProbeHints runs the hint-generation pipeline once against the focused window
-// and returns the hints that hints mode would draw on the active screen, with
-// their labels, without drawing the overlay or entering hints mode. It backs
-// `neru query hints`.
-//
-// The probe enumerates whatever window is focused when it runs, so when
-// invoked directly from a terminal it reports that terminal's elements.
+// ProbeHints returns the labeled hints that hints mode would draw for the
+// focused window, without drawing or entering the mode. Backs
+// `neru query hints`. Run from a terminal, it reports the terminal's elements.
 func (h *Handler) ProbeHints(
 	ctx context.Context,
 	filterRoles []string,

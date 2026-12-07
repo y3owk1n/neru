@@ -9,20 +9,17 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-// hyprlandScrollSession injects an animated modified scroll on Hyprland, the
-// modifier held on the virtual keyboard for the animation and every chunk sent
-// as whole uinput notches. The usual Wayland session uses the virtual pointer,
-// which Hyprland drops once a virtual-keyboard modifier is down (#1474).
-// Bypassing the animator would silently take smooth_scroll from modified
-// scrolls, which is worse than losing sub-notch precision. Granularity is a
-// whole notch, as on X11, because uinput scrolls in REL_WHEEL clicks.
+// hyprlandScrollSession injects an animated modified scroll on Hyprland as
+// uinput notches, with the modifier held on the virtual keyboard. Hyprland
+// drops virtual pointer scrolls while a virtual keyboard modifier is down
+// (#1474). Granularity is one notch.
 type hyprlandScrollSession struct {
 	pressed action.Modifiers
 	restore func()
 }
 
 // newHyprlandScrollSession presses the modifiers and holds them for the whole
-// animation, so twenty chunks read as one zoom rather than twenty.
+// animation.
 func newHyprlandScrollSession(modifiers action.Modifiers) (scrollanim.Session, error) {
 	err := waylandScrollBackendAvailable()
 	if err != nil {
@@ -54,8 +51,7 @@ func (s *hyprlandScrollSession) Inject(deltaX, deltaY float64) error {
 	return s.notchAxis(uinputScrollAxisHorizontal, deltaX)
 }
 
-// Close lets go of only what this session pressed, so a modifier the user is
-// physically holding survives the animation.
+// Close releases only what this session pressed.
 func (s *hyprlandScrollSession) Close() {
 	defer s.restore()
 
@@ -68,8 +64,8 @@ func (s *hyprlandScrollSession) Close() {
 	_ = releaseWaylandModifiers(s.pressed)
 }
 
-// notchAxis emits one chunk as whole wheel notches. The animator hands it
-// exact notch multiples, so rounding only settles floating-point error.
+// notchAxis emits one chunk as wheel notches. Chunks are whole notches, so
+// rounding only absorbs float error.
 func (s *hyprlandScrollSession) notchAxis(axis int, delta float64) error {
 	notches := int(math.Round(math.Abs(delta) / scrollPixelsPerNotch))
 	if notches == 0 {

@@ -1,6 +1,6 @@
-// Package screentext lays the words read off the screen out as text, so the
-// vim grammar can move over the screen as it moves over a buffer. Each byte
-// of the text maps back to the pixels it was read from.
+// Package screentext lays out words read off the screen as text, so vim
+// motions work on the screen like a buffer. Each byte maps back to the pixels
+// it was read from.
 package screentext
 
 import (
@@ -16,63 +16,57 @@ import (
 )
 
 const (
-	// maxBlankLines is the most blank lines one vertical gap becomes. One is
-	// what paragraph motions need, and more is a picture's empty space.
+	// maxBlankLines caps the blank lines one vertical gap becomes. Paragraph
+	// motions need one.
 	maxBlankLines = 2
 	// halfDivisor halves a length to find a middle.
 	halfDivisor = 2
-	// blankLineHeight is the share of a line's pitch a blank line's box
-	// covers, as a fraction blankLineNumerator over blankLineDenominator.
+	// A blank line's box is blankLineNumerator/blankLineDenominator of the
+	// line pitch tall.
 	blankLineNumerator   = 2
 	blankLineDenominator = 3
 )
 
-// IconGlyph stands in the text for an icon or a picture on screen, which has
-// no text of its own.
+// IconGlyph is the character written for an icon or picture on screen.
 const IconGlyph = "□"
 
-// Word is one word read off the screen, with its bounds in global
-// coordinates. Boxes, when it has one per character of Text, are where each
-// character was read. Without them each character gets a share of Bounds by
-// the cells it takes. Characters are grapheme clusters. Background
-// is the color behind it as 0xRRGGBB, or zero when unknown.
+// Word is one word read off the screen, bounds in global coordinates. Boxes,
+// when there's one per grapheme cluster of Text, are per character bounds.
+// Without them each character gets a share of Bounds by cell width.
+// Background is 0xRRGGBB, or zero when unknown.
 type Word struct {
 	Text       string
 	Bounds     image.Rectangle
 	Boxes      []image.Rectangle
 	Background uint32
-	// Line is the line the reader read the word on, counted from 1, or 0
-	// when unknown. A reader splits a line at a column's gutter, so words
-	// of two lines on one row join only across a gap their own spacing
-	// allows.
+	// Line is the reader's line number, from 1, or 0 when unknown. Readers
+	// split lines at column gutters, so words of two lines on one row join
+	// only across a gap their spacing allows.
 	Line int
-	// BorderAbove and BorderBelow are how far the nearest border above and
-	// below the word is from Bounds, or zero for none. A word never joins
-	// one across a border, so a card or an input is a container of its own
-	// even on a background that barely differs from the page's.
+	// BorderAbove and BorderBelow are the distance from Bounds to the nearest
+	// border, or zero for none. Words never join across a border, so a card or
+	// input is its own container even on a near identical background.
 	BorderAbove, BorderBelow int
 
 	icon bool
 }
 
-// Icon is an icon or a picture at bounds, written into the text as IconGlyph
-// so motions reach it as they reach a word. The app has no such text, so it
-// is left out of what is copied and of what an edit selects.
+// Icon is an icon or picture at bounds, written as IconGlyph so motions can
+// move to it. It's excluded from copies and edit selections, since the app has
+// no such text.
 func Icon(bounds image.Rectangle) Word {
 	return Word{Text: IconGlyph, Bounds: bounds, Boxes: []image.Rectangle{bounds}, icon: true}
 }
 
-// Container is a block of the screen's text that belongs together, such as
-// a column, a sidebar or a card: where it is on screen, and the bytes of the
-// text that are its own.
+// Container is a block of screen text that belongs together, such as a
+// column, sidebar or card, with its screen bounds and byte range.
 type Container struct {
 	Bounds     image.Rectangle
 	Start, End int
-	// Parent is the index, in the tree Text.Tree returns, of the block the
-	// container sits in, or -1 at the top.
+	// Parent indexes the enclosing block in Text.Tree, or is -1 at the top.
 	Parent int
 
-	node int // its own index in the tree
+	node int // index in the tree
 }
 
 // Text is the screen as lines of words. It implements vim.Text.
@@ -88,18 +82,15 @@ type Text struct {
 	cell       int               // the width of one character
 }
 
-// New lays words out the way the screen shows them, as a buffer vim moves
-// over as it would a file of that text. Words that belong together, a column,
-// a sidebar or a card, are a container, and each container is laid out as a
-// block of its own, in reading order, with a blank line before the next, so
-// motions stay inside the block being read. Within a container, a word joins
-// the line whose vertical span covers its vertical center, and words on a
-// line sort left to right. A line's first word starts at the column its left
-// edge is at, counted in the width of one character from the container's left
-// edge, so indentation becomes spaces. A gap between words is one space. j
-// and k use pixel positions, through Host.Goal. A gap between two lines that
-// leaves room for more becomes blank lines, which is where paragraphs end. The
-// padding is not text the app has.
+// New lays words out as a vim buffer. Each container (column, sidebar, card)
+// becomes a block in reading order, separated by a blank line so motions stay
+// in a block.
+//
+// A word joins the line whose vertical span holds its center, and lines sort
+// left to right. Indentation becomes spaces counted in character widths from
+// the container's left edge, and gaps between words are one space. Vertical
+// gaps with room for more lines become blank lines, which end paragraphs.
+// None of this padding is app text. j and k use pixels via Host.Goal.
 func New(words []Word) *Text {
 	kept := slices.DeleteFunc(slices.Clone(words), func(word Word) bool {
 		return strings.TrimSpace(word.Text) == "" || word.Bounds.Empty()
@@ -140,9 +131,8 @@ func New(words []Word) *Text {
 		text.containers = append(text.containers, text.tree[leaf])
 	}
 
-	// A block holds the text of its children, which lie next to each other
-	// since the leaves are laid out depth first. Children come after their
-	// parent, so walking back fills every block from what is below it.
+	// A block spans its children, which are contiguous since leaves are laid
+	// out depth first. Children follow their parent, so walk backwards.
 	for index := len(nodes) - 1; index >= 0; index-- {
 		if children := nodes[index].children; len(children) > 0 {
 			text.tree[index].Start = text.tree[children[0]].Start
@@ -158,18 +148,16 @@ func New(words []Word) *Text {
 	return text
 }
 
-// Edit returns the text with edits made, sorted and apart, at offsets in t,
-// as vim.Host's Apply makes them. An inserted rune takes the box of the
-// character it was inserted before, since nothing on screen shows it yet.
-// The containers go with it, since their bytes moved, until the screen is
-// read again. Each icon moves with its bytes, and an icon an edit touches is
-// gone.
+// Edit returns the text with edits applied. Edits are sorted, non
+// overlapping offsets in t, as vim.Host's Apply passes them. Inserted runes
+// take the box of the character after them. Containers are dropped until the
+// next read. Icons move with their bytes, and an icon an edit touches is gone.
 func (t *Text) Edit(edits []vim.Edit) *Text {
 	out := &Text{words: t.words, cell: t.cell}
 
 	var builder strings.Builder
 
-	// kept are the runs of t the edits leave, each with how far it moved.
+	// kept are the runs of t the edits leave, with how far each moved.
 	type run struct{ from, to, shift int }
 
 	kept := make([]run, 0, len(edits)+1)
@@ -227,10 +215,8 @@ func (t *Text) Edit(edits []vim.Edit) *Text {
 	return out
 }
 
-// AppChars counts the characters of [start, end) the app on screen has, as
-// grapheme clusters, since a Shift+Right selects one: every character but the
-// spaces before a line's first word, which stand for where the line starts
-// on screen rather than for text, and icons.
+// AppChars counts grapheme clusters in [start, end) the app actually has,
+// since Shift+Right selects one. Leading indent spaces and icons don't count.
 func (t *Text) AppChars(start, end int) int {
 	end = min(end, len(t.s))
 	count := 0
@@ -250,9 +236,8 @@ func (t *Text) AppChars(start, end int) int {
 	return count
 }
 
-// AppStart returns pos. When pos is in the padding or the icons before a
-// line's first character, it returns that character instead, since the app
-// has no text for either.
+// AppStart returns pos, or the line's first real character when pos is in
+// the leading padding or icons, since the app has no text for those.
 func (t *Text) AppStart(pos int) int {
 	if pos < 0 || pos >= len(t.s) {
 		return pos
@@ -271,9 +256,9 @@ func (t *Text) AppStart(pos int) int {
 	return pos
 }
 
-// AppText returns the text of [start, end) the app has: every rune but an
-// icon's glyph, and the space an icon leaves doubled or at a line's end, so a
-// line keeps its spacing without the icon.
+// AppText returns the app's text for [start, end). Icon glyphs are dropped,
+// along with a space the icon leaves doubled or trailing, so spacing stays
+// right.
 func (t *Text) AppText(start, end int) string {
 	end = min(end, len(t.s))
 
@@ -307,8 +292,8 @@ func (t *Text) AppText(start, end int) string {
 		}
 	}
 
-	// The layout ends no line with a space, so one left there stood before an
-	// icon that ended the line.
+	// Layout never ends a line with a space, so a trailing one preceded an
+	// icon.
 	lines := strings.Split(builder.String(), "\n")
 	for index, line := range lines {
 		lines[index] = strings.TrimRight(line, " ")
@@ -317,8 +302,8 @@ func (t *Text) AppText(start, end int) string {
 	return strings.Join(lines, "\n")
 }
 
-// IconAfter returns where the count-th icon after pos starts, or before pos
-// when back is true, or false when there are not that many that way.
+// IconAfter returns the start of the count-th icon after pos, or before it
+// when back is true. False when there aren't that many.
 func (t *Text) IconAfter(pos, count int, back bool) (int, bool) {
 	found := 0
 
@@ -349,12 +334,12 @@ func (t *Text) Words() []image.Rectangle { return t.words }
 // Containers returns the innermost containers, in reading order.
 func (t *Text) Containers() []Container { return t.containers }
 
-// Tree returns every container, the blocks that hold others too, root
-// first. A container's Parent indexes into it.
+// Tree returns every container, including enclosing blocks, root first.
+// Container.Parent indexes into it.
 func (t *Text) Tree() []Container { return t.tree }
 
-// ContainerAt returns the index of the container whose bytes hold pos, or
-// false when none does, as on the blank line between two.
+// ContainerAt returns the index of the container holding pos, or false, as
+// on the blank line between two.
 func (t *Text) ContainerAt(pos int) (int, bool) {
 	for index, container := range t.containers {
 		if pos >= container.Start && pos < max(container.End, container.Start+1) {
@@ -450,10 +435,9 @@ func (t *Text) Nearest(point image.Point) int {
 	return best
 }
 
-// enclosing returns the smallest container whose text holds start to end
-// and is more than it, so asking again with what it returned gives the
-// block around that. With around, a container's text runs on through the
-// blank line after it, to where the next one starts.
+// enclosing returns the smallest container strictly larger than start to
+// end, so repeating it walks outward. With around, each container extends
+// through the blank line to the next one.
 func (t *Text) enclosing(start, end int, around bool) (int, int, bool) {
 	best, bestStart, bestEnd := -1, 0, 0
 
@@ -483,8 +467,7 @@ func (t *Text) enclosing(start, end int, around bool) (int, int, bool) {
 	return bestStart, bestEnd, best >= 0
 }
 
-// leading reports whether pos is in the padding or the icons a line starts
-// with, which AppStart skips too.
+// leading reports whether pos is in a line's leading padding or icons.
 func (t *Text) leading(pos int) bool {
 	for at := t.starts[t.LineOf(pos)]; at < pos; at++ {
 		if t.s[at] != ' ' && !t.icons[at] {
@@ -495,11 +478,9 @@ func (t *Text) leading(pos int) bool {
 	return true
 }
 
-// appSpaces is how many spaces the app has for the run of padding from pos,
-// up to end: the run's width on screen in characters, and at least one. The
-// layout places words at columns counted from the block's left edge. A
-// character width read a little narrow then pads a long line with spaces the
-// app does not have, while the run's width on screen stays right.
+// appSpaces is how many spaces the app has for the padding run from pos to
+// end, measured as on screen width in characters, at least one. Counting
+// layout spaces would overcount when the cell width reads slightly narrow.
 func (t *Text) appSpaces(pos, end int) int {
 	last := pos
 	for last+1 < end && t.s[last+1] == ' ' && !t.icons[last+1] {
@@ -511,8 +492,8 @@ func (t *Text) appSpaces(pos, end int) int {
 	return max(int(math.Round(float64(width)/float64(max(t.cell, 1)))), 1)
 }
 
-// addBlock lays out one container's words as lines, and returns the box of
-// the last word written.
+// addBlock lays out one container's words as lines and returns the last
+// word's box.
 func (t *Text) addBlock(builder *strings.Builder, words []Word, cell int) image.Rectangle {
 	sort.SliceStable(words, func(a, b int) bool { return centerY(words[a]) < centerY(words[b]) })
 
@@ -539,8 +520,7 @@ func (t *Text) addBlock(builder *strings.Builder, words []Word, cell int) image.
 	return last[len(last)-1].Bounds
 }
 
-// breakLine ends the line before next, and adds the blank lines the gap
-// between their tops leaves room for at pitch.
+// breakLine ends prev and adds blank lines for the gap to next at pitch.
 func (t *Text) breakLine(builder *strings.Builder, prev, next []Word, left, cell, pitch int) {
 	last := prev[len(prev)-1].Bounds
 	t.newline(builder, image.Rect(last.Max.X, last.Min.Y, last.Max.X+1, last.Max.Y))
@@ -558,10 +538,9 @@ func (t *Text) breakLine(builder *strings.Builder, prev, next []Word, left, cell
 	}
 }
 
-// addLine writes a line's words. The first starts at its column, after spaces
-// that split the indent on screen between them. Every later one follows a
-// single space whose box covers the whole gap before it, so h and l cross a
-// gap in one step.
+// addLine writes a line's words. The first is indented by spaces that split
+// the indent's screen width. Later words follow one space whose box spans
+// the whole gap, so h and l cross it in one step.
 func (t *Text) addLine(builder *strings.Builder, line []Word, left, cell int) {
 	from := left
 
@@ -598,8 +577,8 @@ func (t *Text) newline(builder *strings.Builder, box image.Rectangle) {
 	t.boxes = append(t.boxes, box)
 }
 
-// addWord writes word, each character with the box it was read from, or
-// else its share of the word's width.
+// addWord writes word with each character's read box, or its share of the
+// word's width.
 func (t *Text) addWord(builder *strings.Builder, word Word) {
 	if word.icon {
 		if t.icons == nil {
@@ -670,10 +649,8 @@ func leftEdge(words []Word) int {
 	return left
 }
 
-// cellWidth is the width of one character: the median distance from one
-// character's left edge to the next where each was read, or else the median
-// share of a word's width each of its characters has. Icons say nothing about
-// it.
+// cellWidth is one character's width, the median advance between read
+// character boxes, or else the median word width per cell. Icons are skipped.
 func cellWidth(words []Word) int {
 	var samples []int
 
@@ -709,10 +686,8 @@ func cellWidth(words []Word) int {
 	return max(samples[len(samples)/halfDivisor], 1)
 }
 
-// linePitch is how far apart two lines in a row are: the smallest distance
-// from one line's top to the next's that is at least a line's height, since
-// a paragraph only ever adds to it, or a line's height when no two lines
-// are that far apart.
+// linePitch is the smallest top to top distance between consecutive lines
+// that's at least the median line height, or that height when none is.
 func linePitch(lines [][]Word) int {
 	heights := make([]int, 0, len(lines))
 

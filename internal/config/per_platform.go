@@ -7,11 +7,10 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/parity"
 )
 
-// PerPlatform is an option that takes its own value on each platform, so one
-// config file shared across machines says what each of them runs. Every
-// platform that is neither darwin nor windows reads the linux entry.
+// PerPlatform is an option with a value per platform, so one config file can
+// serve several machines. Anything not darwin or windows reads linux.
 //
-// It is written as a table keyed by platform, or as one value for all three:
+// Write it as one value for all three, or a table keyed by platform:
 //
 //	shell = ["/bin/zsh", "-lc"]
 //
@@ -19,7 +18,7 @@ import (
 //	darwin = ["/bin/zsh", "-lc"]
 //	windows = ['C:\Windows\System32\cmd.exe', "/c"]
 //
-// A table leaves every platform it does not name at the value it already has.
+// A table leaves unnamed platforms at their current value.
 type PerPlatform[T any] struct {
 	Darwin  T `json:"darwin"  toml:"darwin"`
 	Linux   T `json:"linux"   toml:"linux"`
@@ -45,8 +44,8 @@ type platformEntry[T any] struct {
 	value    T
 }
 
-// entries lists each platform with its value, in a fixed order, for a check
-// that has to name the entry it refuses.
+// entries lists each platform and value in a fixed order, so a check can name
+// the entry it refuses.
 func (p PerPlatform[T]) entries() []platformEntry[T] {
 	return []platformEntry[T]{
 		{parity.Darwin, p.Darwin},
@@ -55,15 +54,15 @@ func (p PerPlatform[T]) entries() []platformEntry[T] {
 	}
 }
 
-// PlatformValueType is the type of one platform's value. The config schema
-// asks it to describe the single-value form beside the table.
+// PlatformValueType returns T. The config schema uses it for the single-value
+// form.
 func (p PerPlatform[T]) PlatformValueType() reflect.Type {
 	return reflect.TypeFor[T]()
 }
 
-// UnmarshalTOML reads one value for every platform, or a table that sets only
-// the platforms it names. A key that names no platform is refused, because the
-// decoder hands this table over whole and cannot report it as unknown.
+// UnmarshalTOML reads one value for every platform, or a table that sets the
+// platforms it names. Unknown keys are refused here since the decoder can't
+// flag them.
 func (p *PerPlatform[T]) UnmarshalTOML(data any) error {
 	table, isTable := data.(map[string]any)
 	if !isTable {
@@ -102,8 +101,7 @@ func (p *PerPlatform[T]) UnmarshalTOML(data any) error {
 	return nil
 }
 
-// decodePlatformValue converts what the TOML decoder produced into T, for the
-// value types a PerPlatform option holds.
+// decodePlatformValue converts a decoded TOML value into T.
 func decodePlatformValue[T any](data any) (T, error) {
 	var value T
 

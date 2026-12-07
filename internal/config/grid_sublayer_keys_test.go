@@ -6,15 +6,6 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-// TestResolveSublayerKeys pins the answer to "which keys does a subgrid use
-// when sublayer_keys is unset?". Four consumers answered it before this
-// resolution existed, two of them overlay backends with a hardcoded alphabet of
-// their own, so the overlay could draw one set while the mode layer accepted
-// another. These cases are the rule itself.
-//
-// Unset settles to the characters the grid is *labeled* with, which is the
-// resolved form rather than the configured one: the same answer
-// ResolveGridLabels gives, floor and all.
 func TestResolveSublayerKeys(t *testing.T) {
 	testCases := []struct {
 		name           string
@@ -50,10 +41,8 @@ func TestResolveSublayerKeys(t *testing.T) {
 			want:           gridLabelsFromHintChars,
 		},
 		{
-			// Nothing left to infer from. The grid still labels itself from
-			// the default alphabet, so
-			// resolving to the blank set here would draw a subgrid with no keys
-			// on it under a grid that has them.
+			// Nothing to infer from, but the grid still uses the default
+			// alphabet, so the subgrid must too.
 			name:           "no characters anywhere still leaves a subgrid to navigate",
 			gridCharacters: "",
 			hintCharacters: "",
@@ -80,11 +69,7 @@ func TestResolveSublayerKeys(t *testing.T) {
 	}
 }
 
-// TestResolveSublayerKeys_SettlesToItself covers the second run every caller of
-// the derivation chain makes. Settled keys are indistinguishable from typed
-// ones, so re-running has to leave them alone rather than resolve them again
-// from characters that may have moved on.
-func TestResolveSublayerKeys_SettlesToItself(t *testing.T) {
+func TestResolveSublayerKeys_Idempotent(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Grid.SublayerKeys = ""
 	cfg.Grid.Characters = "asdfg"

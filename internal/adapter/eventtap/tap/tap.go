@@ -1,19 +1,14 @@
 package tap
 
-// Callback receives each key the tap captured, already normalised to Neru's
-// key vocabulary.
+// Callback receives each captured key in Neru's key vocabulary.
 type Callback func(key string)
 
-// PassthroughCallback is invoked when a key the tap was asked to pass through
-// reaches the focused application.
+// PassthroughCallback runs when a passthrough key goes to the focused app.
 type PassthroughCallback func()
 
 // Tap is the platform keyboard capture backend: Quartz on macOS, evdev or X11
-// on Linux, a low-level hook on Windows.
-//
-// The methods are what internal/adapter/eventtap.Adapter calls. Anything a
-// platform cannot do is a no-op or returns false rather than an error. A tap
-// that cannot set a keyboard layout should still capture keys.
+// on Linux, a low-level hook on Windows. Unsupported methods are no-ops or
+// return false, and a tap that can't set a layout still captures keys.
 type Tap interface {
 	// Enable starts capturing. Calling it on an enabled tap is a no-op.
 	Enable()
@@ -22,16 +17,16 @@ type Tap interface {
 	// Destroy releases the tap and its OS resources.
 	Destroy()
 
-	// SetHotkeys sets the keys the tap captures rather than passes through.
+	// SetHotkeys sets the keys the tap captures.
 	SetHotkeys(hotkeys []string)
-	// SetModifierPassthrough lets modifiers reach the focused app, except for
-	// the blacklisted ones.
+	// SetModifierPassthrough lets modifiers pass through to the focused app,
+	// except for the blacklisted ones.
 	SetModifierPassthrough(enabled bool, blacklist []string)
-	// SetInterceptedModifierKeys names the modifier keys the tap swallows.
+	// SetInterceptedModifierKeys sets the modifier keys the tap swallows.
 	SetInterceptedModifierKeys(keys []string)
 	// SetStickyModifierToggle enables the sticky-modifier behavior.
 	SetStickyModifierToggle(enabled bool)
-	// SetPassthroughCallback is invoked when a passthrough key is seen.
+	// SetPassthroughCallback sets the callback for passthrough keys.
 	SetPassthroughCallback(cb PassthroughCallback)
 
 	// SetKeyboardLayout switches the layout used to translate keycodes, and

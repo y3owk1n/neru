@@ -8,26 +8,14 @@ import (
 	"testing"
 )
 
-// bannerPattern matches a file's own path written as a comment near the top,
-// a header line restating where the file lives.
+// bannerPattern matches a header comment naming the file's own path.
 var bannerPattern = regexp.MustCompile(`^// ((?:internal|cmd)/[A-Za-z0-9_./-]+\.go)\s*$`)
 
-// bannerScanLines is how far into a file a path header can appear. It sits
-// after the build tag and before the package clause, so a handful of lines is
-// enough.
+// bannerScanLines is how far into a file a path header can appear, between
+// the build tag and the package clause.
 const bannerScanLines = 6
 
-// TestCommentPaths_HeadersMatchTheirFile catches a header comment left behind by a
-// rename. Not every file carries one. Those that do must be right.
-//
-// A comment that names a source file is a pointer, and a pointer that no longer
-// resolves is worse than no pointer. It sends a reader somewhere that does not
-// exist and costs them the time to work out which of the two is wrong.
-//
-// Renames break these silently. The compiler does not read comments, and a
-// grep for the old name finds only the stale comment itself, which reads like
-// confirmation that the file is still there.
-func TestCommentPaths_HeadersMatchTheirFile(t *testing.T) {
+func TestCommentPaths_Headers(t *testing.T) {
 	for _, file := range goFiles(t) {
 		content, readErr := os.ReadFile(file.absPath)
 		if readErr != nil {
@@ -65,13 +53,7 @@ func TestCommentPaths_HeadersMatchTheirFile(t *testing.T) {
 // as in "see events.go" or "(see darwin/element.go".
 var siblingRefPattern = regexp.MustCompile(`\bsee ([a-z][a-z0-9_]*(?:/[a-z][a-z0-9_]*)*\.go)\b`)
 
-// TestCommentPaths_SiblingReferencesResolve catches "see foo.go" pointing at a file that
-// has been renamed or moved away.
-//
-// The reference is resolved anywhere under internal/ rather than beside the
-// commenting file, because these point at near neighbors and a package split
-// legitimately moves one into a subdirectory.
-func TestCommentPaths_SiblingReferencesResolve(t *testing.T) {
+func TestCommentPaths_Siblings(t *testing.T) {
 	internalPaths := internalFilePaths(t)
 
 	for _, file := range goFiles(t) {
@@ -101,10 +83,8 @@ func TestCommentPaths_SiblingReferencesResolve(t *testing.T) {
 	}
 }
 
-// internalFilePaths returns the slash-relative path of every file under
-// internal/, indexed once for the whole test. The references being resolved
-// number in the hundreds, and a walk apiece would read the tree that many
-// times over.
+// internalFilePaths returns the slash relative path of every file under
+// internal/, walked once for the whole test.
 func internalFilePaths(t *testing.T) []string {
 	t.Helper()
 
@@ -121,14 +101,9 @@ func internalFilePaths(t *testing.T) []string {
 	return found
 }
 
-// resolvesUnderInternal reports whether name matches a file anywhere in the
-// internal tree. A reference may be a bare file name, a trailing directory or
-// two ("darwin/element.go"), or the whole path from the repository root, so it
-// matches on a path component boundary rather than on the string.
-//
-// The paths are repo-relative, which is a narrowing. Matching against absolute
-// paths, as this did before the walks were shared, let the directory the
-// checkout happens to sit in complete a reference and pass it.
+// resolvesUnderInternal reports whether name is the tail of a path under
+// internal/, on component boundaries. name may be a file name, a partial path
+// ("darwin/element.go") or a repo path.
 func resolvesUnderInternal(internalPaths []string, name string) bool {
 	return slices.ContainsFunc(internalPaths, func(relPath string) bool {
 		return relPath == name || strings.HasSuffix(relPath, "/"+name)

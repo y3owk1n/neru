@@ -18,9 +18,6 @@ func clientEvent(event uint32) uiEvent {
 	return uiEvent{event: event, object: objidClient, child: testUIChangeChildIndex}
 }
 
-// TestUIChangeClassifier_Observe pins which hooked events count as a change.
-// A browser rewrites a text node as the old node hidden and a static text node
-// shown, which must wake nothing, while an element added or removed must.
 func TestUIChangeClassifier_Observe(t *testing.T) {
 	for _, scenario := range []struct {
 		name   string
@@ -114,10 +111,7 @@ func TestUIChangeClassifier_Observe(t *testing.T) {
 	}
 }
 
-// TestUIChangeClassifier_Observe_IgnoresEventsWhileQuiet pins the quiet
-// period after a change, which keeps a page load from sending one role lookup
-// per element when one scan covers them all.
-func TestUIChangeClassifier_Observe_IgnoresEventsWhileQuiet(t *testing.T) {
+func TestUIChangeClassifier_ObserveQuiet(t *testing.T) {
 	lookups := 0
 	classifier := uiChangeClassifier{role: func(uiEvent) int32 {
 		lookups++
@@ -147,9 +141,7 @@ func TestUIChangeClassifier_Observe_IgnoresEventsWhileQuiet(t *testing.T) {
 	}
 }
 
-// TestUIChangeClassifier_Observe_ForgetsOldTextShows pins that text shown
-// long before a removal does not balance it.
-func TestUIChangeClassifier_Observe_ForgetsOldTextShows(t *testing.T) {
+func TestUIChangeClassifier_ObserveOldText(t *testing.T) {
 	classifier := uiChangeClassifier{role: func(uiEvent) int32 { return roleSystemStaticText }}
 	now := time.Now()
 
@@ -169,9 +161,7 @@ func TestUIChangeClassifier_Observe_ForgetsOldTextShows(t *testing.T) {
 	}
 }
 
-// TestUIChangeClassifier_Observe_SpendsATextShowOnce pins that a text show
-// that balanced one rewrite does not also balance a removal right after it.
-func TestUIChangeClassifier_Observe_SpendsATextShowOnce(t *testing.T) {
+func TestUIChangeClassifier_ObserveTextOnce(t *testing.T) {
 	classifier := uiChangeClassifier{role: func(uiEvent) int32 { return roleSystemStaticText }}
 	now := time.Now()
 

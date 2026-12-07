@@ -4,13 +4,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// ServicesCmd is the CLI services command for managing the system service.
-//
-// macOS: backed by a launchd user agent.
-// Linux: backed by a systemd user unit. Other init systems return
-// CodeNotSupported.
-// Windows: backed by a Task Scheduler logon task for the current user.
-// Other platforms: stubbed and returns CodeNotSupported until implemented.
+// ServicesCmd manages the login service: a launchd user agent on macOS, a
+// systemd user unit on Linux, a per-user Task Scheduler logon task on Windows.
+// Anything else returns CodeNotSupported.
 var ServicesCmd = &cobra.Command{
 	Use:   "services",
 	Short: "Manage the Neru system service (launchd, systemd, Task Scheduler)",
@@ -19,7 +15,7 @@ var ServicesCmd = &cobra.Command{
 On macOS this manages a launchd agent, on Linux a systemd user unit
 ordered after graphical-session.target, and on Windows a Task Scheduler
 task with a logon trigger, so Neru starts automatically once your
-session is up. Linux service management covers systemd only; other init
+session is up. Linux service management covers systemd only. Other init
 systems report ERR_NOT_SUPPORTED.
 
 Subcommands:
@@ -116,9 +112,8 @@ var ServicesRestartCmd = &cobra.Command{
 	},
 }
 
-// serviceStatus is what `neru services status` reports. Message is the line
-// the human form prints, and the booleans are the same answer for a script.
-// Error is set when the state could not be read, and the booleans then say
+// serviceStatus is what `neru services status` reports. Message is the human
+// line and the booleans are for scripts. When Error is set the booleans mean
 // nothing.
 type serviceStatus struct {
 	Supported     bool   `json:"supported"`

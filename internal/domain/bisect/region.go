@@ -7,12 +7,11 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// MinSide is the smallest a region's side is cut down to, in the pixels the
-// screen is measured in. A cut whose smaller half would fall below it leaves
-// that axis alone.
+// MinSide is the smallest side a cut leaves, in screen pixels. A cut that
+// would go below it leaves that axis alone.
 const MinSide = 2
 
-// Cut is one of the eight ways a region is narrowed: a half on one axis, or a
+// Cut is one of eight ways to narrow a region, a half on one axis or a
 // quadrant on both.
 type Cut uint8
 
@@ -76,8 +75,8 @@ func (c Cut) Signs() (int, int) {
 	}
 }
 
-// ParseCut reads a cut from its spelling, case-insensitively. A hyphen is
-// accepted where the underscore is.
+// ParseCut reads a cut from its spelling, ignoring case. Accepts hyphens for
+// underscores.
 func ParseCut(name string) (Cut, error) {
 	wanted := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(name)), "-", "_")
 
@@ -117,8 +116,8 @@ func (r *Region) Screen() image.Rectangle {
 	return r.screen
 }
 
-// Center returns the point a click lands on, rounded to the nearest pixel
-// inside the region.
+// Center returns the click point, the middle of the region rounded to the
+// nearest pixel inside it.
 func (r *Region) Center() image.Point {
 	return center(r.region)
 }
@@ -128,16 +127,14 @@ func (r *Region) Depth() int {
 	return len(r.history)
 }
 
-// Apply keeps the half or quadrant cut names once and reports whether the
-// region changed.
+// Apply cuts once and reports whether the region changed.
 func (r *Region) Apply(cut Cut) bool {
 	return r.ApplyTimes(cut, 1)
 }
 
-// ApplyTimes applies cut count times as one press. The first cut that
-// changes nothing stops the run. The run is one history entry, so Backtrack
-// undoes the press rather than one cut of it. A count below one, or a run in
-// which no cut fits, changes nothing and costs no history.
+// ApplyTimes applies cut count times as one press, stopping at the first cut
+// that changes nothing. The press is one history entry, so Backtrack undoes it
+// whole. A press that changes nothing adds no history.
 func (r *Region) ApplyTimes(cut Cut, count int) bool {
 	next := r.region
 
@@ -223,7 +220,7 @@ func (r *Region) RemapToNewBounds(newScreen image.Rectangle) {
 	r.screen = newScreen
 }
 
-// center is the middle of rect, on its last pixel rather than past it.
+// center is the middle of rect, clamped to its last pixel.
 func center(rect image.Rectangle) image.Point {
 	if rect.Empty() {
 		return rect.Min
@@ -250,9 +247,8 @@ func remapRect(rect, oldRef, newRef image.Rectangle) image.Rectangle {
 	maxX := newRef.Min.X + divRound((rect.Max.X-oldRef.Min.X)*newRef.Dx(), oldW)
 	maxY := newRef.Min.Y + divRound((rect.Max.Y-oldRef.Min.Y)*newRef.Dy(), oldH)
 
-	// Onto a smaller display both edges of a narrow region can round to the
-	// same pixel. A region that is empty draws nothing and has no center, so
-	// it keeps MinSide on each axis, moved inward at the far edge.
+	// On a smaller display both edges of a narrow region can round to the
+	// same pixel. Keep MinSide so the region still draws and has a center.
 	return atLeastMinSide(image.Rect(minX, minY, maxX, maxY), newRef)
 }
 
@@ -278,7 +274,7 @@ func atLeastMinSide(rect, bounds image.Rectangle) image.Rectangle {
 	return rect
 }
 
-// divRound divides rounding to nearest rather than toward zero.
+// divRound divides, rounding to nearest.
 func divRound(numerator, denominator int) int {
 	if denominator == 0 {
 		return 0

@@ -2,8 +2,7 @@
 
 package cli
 
-// isRunningFromAppBundle always returns false on non-macOS platforms.
-// App bundles (.app/Contents/MacOS) are a macOS-only concept.
+// isRunningFromAppBundle is always false off macOS and Windows.
 func isRunningFromAppBundle() bool {
 	return false
 }

@@ -7,33 +7,32 @@ import (
 	"github.com/y3owk1n/neru/internal/domain"
 )
 
-// The size rules, in logical pixels. They describe desktop UI and are not
-// tuning knobs. Each was checked against rendered light and dark scenes with
-// known clickable boxes.
+// Size rules in logical pixels. They describe desktop UI and aren't tuning
+// knobs. Each was checked against light and dark scenes with known targets.
 const (
-	// maxControlHeight is the tallest frame that is one control. A taller one
-	// is a card or panel whose children are the targets.
+	// maxControlHeight is the tallest single control. Taller is a card or
+	// panel whose children are the targets.
 	maxControlHeight = 64
 	// maxTargetWidth is the widest target. Anything wider is layout.
 	maxTargetWidth = 650
-	// maxPictureSide bounds a picture that is one target (an avatar, a
-	// thumbnail). Bigger pictures are content, and only suppress what is on them.
+	// maxPictureSide bounds a picture that is one target (avatar, thumbnail).
+	// Bigger pictures are content.
 	maxPictureSide = 5 * maxControlHeight
-	// minPictureSide and pictureFill describe a picture: dense ink, unlike text,
-	// which leaves a third of its box empty or more.
+	// minPictureSide and pictureFill describe a picture. Text leaves a third
+	// of its box empty or more.
 	minPictureSide = 16
 	pictureFill    = 0.85
-	// minFrameSide is the smallest box that can be a frame rather than a glyph.
+	// minFrameSide is the smallest box that can be a frame. Smaller is a glyph.
 	minFrameSide = 10
-	// frameCover is the share of each side a frame's ink covers.
+	// frameCover is the least share of each side a frame's ink must cover.
 	frameCover = 0.7
-	// lineArtFill is the ink density under which a big blob is crossing
-	// rules (a table grid, a divider meeting a border) rather than a glyph.
+	// lineArtFill is the ink density under which a big blob is crossing rules,
+	// such as a table grid.
 	lineArtFill = 0.1
 	// lineLength and lineThickness describe a separator.
 	lineLength    = 12
 	lineThickness = 2
-	// minTargetArea drops specks.
+	// minTargetArea is the smallest target area. Smaller blobs are specks.
 	minTargetArea = 12
 	// markGap is how far a dot, accent or underline may sit from its glyph.
 	markGap = 2
@@ -41,27 +40,27 @@ const (
 	// and phraseGap the same when words join into phrases.
 	wordGap   = 0.4
 	phraseGap = 0.6
-	// iconSide is the smallest height at which a label reads as an icon rather
-	// than text. Controls targets keep only icon labels.
+	// iconSide is the smallest height at which a label reads as an icon.
+	// Controls targets keep only icon labels.
 	iconSide = 12
-	// inkCos is the least cosine between two glyphs' ink directions that still
-	// reads as one color.
+	// inkCos is the least cosine between two glyphs' ink directions that
+	// counts as one color.
 	inkCos = 0.97
-	// inkRatio is the least ratio of two glyphs' ink lengths that still reads
-	// as one color, which tells white text from gray.
+	// inkRatio is the least ratio of two glyphs' ink lengths that counts as
+	// one color. It tells white text from gray.
 	inkRatio = 0.5
 	// bgMatch is the largest background difference between glyphs of one label.
 	bgMatch = 40
-	// smallGlyph is the height under which a glyph's ink is too antialiased
-	// to compare, and smallCount the ink count under which a glyph is a mark.
+	// smallGlyph is the height under which ink is too antialiased to compare.
+	// smallCount is the ink count under which a glyph is a mark.
 	smallGlyph = 6
 	smallCount = 12
-	// shellChild: a child at least 1/shellChild of its holder's height makes
-	// the holder a shell even when it is not a frame.
+	// shellChild makes a holder a shell when a child is at least
+	// 1/shellChild of its height, frame or not.
 	shellChild = 4
-	// coincidentSlack and coincidentShare bound how far apart two nested
-	// targets' centers may be and still be one thing: a few pixels, or a
-	// fifth of the outer target's shorter side.
+	// coincidentSlack and coincidentShare bound how far apart nested centers
+	// can be and still count as one target: a few pixels, or a fifth of the
+	// outer target's shorter side.
 	coincidentSlack = 3
 	coincidentShare = 5
 	// gridCell is the bucket size of the spatial index, in frame pixels.
@@ -73,9 +72,8 @@ type limits struct {
 	maxControlHeight, maxTargetWidth, maxPictureSide, minPictureSide int
 	minFrameSide, lineLength, lineThickness, minTargetArea, markGap  int
 	smallGlyph, iconSide                                             int
-	// labelGap is the widest gap within a label, in glyph heights. phrases is
-	// set when words join into phrases, and textOnlyIcons when every label
-	// but an icon is dropped.
+	// labelGap is the widest gap within a label, in glyph heights. phrases
+	// joins words into phrases. textOnlyIcons removes all labels except icons.
 	labelGap      float64
 	phrases       bool
 	textOnlyIcons bool
@@ -113,10 +111,9 @@ const (
 	container
 )
 
-// classify sorts blobs into lines, pictures, controls, containers and glyphs,
-// groups glyphs into labels, and returns the targets in frame pixels:
-// controls, small pictures and labels. Anything inside a control or a picture
-// is part of it and gets no target of its own.
+// classify sorts blobs by kind, groups glyphs into labels, and returns
+// controls, small pictures and labels in frame pixels. Anything inside a
+// control or picture gets no separate target.
 //
 //nolint:varnamelen // blob indices and box sides read as the geometry writes them
 func classify(blobs []blob, lim limits) []image.Rectangle {
@@ -141,11 +138,9 @@ func classify(blobs []blob, lim limits) []image.Rectangle {
 
 	holder := holders(blobs, kinds)
 
-	// A shell holding anything is a control when it is control-sized and a
-	// container when it is not. A shell is a frame, or any outline holding a
-	// child of real size, which is what a round key or an icon tile around its
-	// glyph is. A blob holding only a mark is a glyph cluster enclosing a stray
-	// dot, and stays a glyph.
+	// A shell is a frame or an outline around a real-sized child (a round key,
+	// an icon tile). Control-sized shells are controls, bigger ones containers.
+	// A blob holding only a mark stays a glyph.
 	for i, j := range holder {
 		if j < 0 || kinds[j] != glyph {
 			continue
@@ -164,8 +159,8 @@ func classify(blobs []blob, lim limits) []image.Rectangle {
 		}
 	}
 
-	// scope is the nearest enclosing frame or picture, the surface a blob sits
-	// on. Glyphs only group with glyphs on the same surface.
+	// scope is the nearest enclosing frame or picture. Glyphs group only
+	// within one scope.
 	scope := make([]int, len(blobs))
 	for i := range blobs {
 		j := holder[i]
@@ -202,10 +197,9 @@ func classify(blobs []blob, lim limits) []image.Rectangle {
 		label = joinPhrases(blobs, glyphs, label, groupLabels(blobs, glyphs, scope, wide), lim)
 	}
 
-	// A control holding two or more separate things is a group of them (a
-	// segmented control, a tab strip) rather than one target. Its words are
-	// one thing when they read as one caption ("Save changes"). Frames of its
-	// own are each one thing.
+	// A control holding two or more things (segmented control, tab strip) is a
+	// container. One caption ("Save changes") counts as one thing, as does each
+	// inner frame.
 	wordBoxes := map[int]map[int]image.Rectangle{}
 	frameParts := map[int]int{}
 
@@ -277,8 +271,8 @@ func classify(blobs []blob, lim limits) []image.Rectangle {
 			continue
 		}
 
-		// Controls targets keep icons and drop text. An icon is tall enough
-		// and about as wide as it is tall, which a word is not.
+		// Controls targets keep icons and drop text. Icons are tall enough and
+		// roughly square.
 		if lim.textOnlyIcons && (box.Dy() < lim.iconSide || box.Dx() > 2*box.Dy()) {
 			continue
 		}
@@ -289,9 +283,8 @@ func classify(blobs []blob, lim limits) []image.Rectangle {
 	return dropCoincident(targets)
 }
 
-// dropCoincident removes a target lying inside another with nearly the same
-// center: a ring and the glyph in it, found twice. Both would click the same
-// spot, so only the outer one keeps a hint.
+// dropCoincident drops a target inside another with nearly the same center,
+// such as a ring and its glyph. The outer one keeps the hint.
 //
 //nolint:varnamelen // target indices read as the geometry writes them
 func dropCoincident(targets []image.Rectangle) []image.Rectangle {
@@ -340,9 +333,8 @@ func dropCoincident(targets []image.Rectangle) []image.Rectangle {
 }
 
 // captions counts the captions a control's words make. Words on one line
-// with a gap of at most half their height, about one space, are one caption,
-// as in a button reading "Save changes". Tabs in a strip and links in a bar
-// stand further apart than that.
+// with a gap up to half their height (about a space) are one caption. Tabs
+// and bar links sit further apart.
 //
 //nolint:varnamelen // word indices read as the geometry writes them
 func captions(words map[int]image.Rectangle) int {
@@ -392,9 +384,8 @@ func fits(b *blob, lim limits) bool {
 	return b.height() <= lim.maxControlHeight && b.width() <= lim.maxTargetWidth
 }
 
-// isFrame reports a closed outline: a border or a fill's edge covering at
-// least frameCover of every side of its box. Words cover their baseline, and
-// only their ascenders reach the top.
+// isFrame reports a closed outline, with ink covering at least frameCover of
+// every side. Words fail at the top, where only ascenders reach.
 //
 //nolint:varnamelen // blob indices and box sides read as the geometry writes them
 func isFrame(b *blob, lim limits) bool {
@@ -438,11 +429,9 @@ func holders(blobs []blob, kinds []kind) []int {
 	return holder
 }
 
-// dropSeparators takes thin vertical strokes standing apart between two words
-// on their line, the "|" between links in "hide | 93 comments", out of the
-// glyphs, so they never join two labels into one. A stroke inside a word ("l",
-// "I", "1") sits a pixel from its neighbors, and one with no word on either
-// side is a label of its own, so both stay glyphs.
+// dropSeparators unmarks thin vertical strokes standing between two words,
+// like the "|" in "hide | 93 comments", so they don't join labels. Strokes
+// inside a word ("l", "I", "1") or with no word on one side stay glyphs.
 //
 //nolint:varnamelen // blob indices and box sides read as the geometry writes them
 func dropSeparators(blobs []blob, glyphs []bool, lim limits) {
@@ -483,8 +472,8 @@ func dropSeparators(blobs []blob, glyphs []bool, lim limits) {
 	}
 }
 
-// groupLabels unions glyphs on the same surface that read as one label, and
-// returns each blob's label: the index of one member, shared by the group.
+// groupLabels unions glyphs in one scope that read as one label. Each blob's
+// label is the index of one member of its group.
 //
 //nolint:varnamelen // blob indices and box sides read as the geometry writes them
 func groupLabels(blobs []blob, glyphs []bool, scope []int, lim limits) []int {
@@ -532,10 +521,9 @@ func groupLabels(blobs []blob, glyphs []bool, scope []int, lim limits) []int {
 	return label
 }
 
-// joinPhrases relabels each glyph with its phrase, unless the phrase is wider
-// than a target may be. A line of body text in one color is such a phrase,
-// and its glyphs keep their words rather than losing their hint. A phrase is
-// made of whole words, so a word's label never matches another phrase's.
+// joinPhrases relabels each glyph with its phrase unless the phrase is wider
+// than maxTargetWidth. Then, as for a line of body text, glyphs keep their
+// words. Phrases are whole words, so labels never collide.
 //
 //nolint:varnamelen // blob indices read as the geometry writes them
 func joinPhrases(blobs []blob, glyphs []bool, words, phrases []int, lim limits) []int {
@@ -565,10 +553,9 @@ func joinPhrases(blobs []blob, glyphs []bool, words, phrases []int, lim limits) 
 	return words
 }
 
-// sameLabel reports whether two sibling glyphs read as one label: a mark
-// (dot, accent, underline) stacked on a glyph, or neighbors on one line closer
-// than labelGap heights in the same ink on the same background. A blob never
-// groups with one that encloses it.
+// sameLabel reports whether two glyphs read as one label. That is a mark
+// (dot, accent, underline) on a glyph, or same-line neighbors within labelGap
+// in the same ink and background. Enclosing blobs never group.
 //
 //nolint:varnamelen // blob indices and box sides read as the geometry writes them
 func sameLabel(a, b *blob, lim limits) bool {
@@ -590,9 +577,8 @@ func sameLabel(a, b *blob, lim limits) bool {
 		return false
 	}
 
-	// The mask marks the pixel before each step, so a blob's box starts one
-	// pixel early. The ink gap is one wider, and the ink one shorter, than the
-	// boxes say. Words are told apart on the ink.
+	// Boxes start one pixel early (see rect), so the ink gap is one wider and
+	// the ink one shorter than the boxes.
 	inkGap, inkHeight := gapX+1, hi-1
 	if float64(inkGap) > max(lim.labelGap*float64(inkHeight), float64(lim.markGap)) ||
 		distance(a.bg, b.bg) > bgMatch {
@@ -602,11 +588,10 @@ func sameLabel(a, b *blob, lim limits) bool {
 	return lo < lim.smallGlyph || sameInk(a, b)
 }
 
-// sameInk compares the direction of each glyph's ink away from its background.
-// Antialiasing mixes ink with background linearly, which shortens that vector
-// without turning it, so a thin stroke and a thick one in one color agree.
-// Neutral inks share a direction, so for glyphs big enough to hold a fully
-// covered pixel the lengths must agree too, which tells white from gray.
+// sameInk compares the direction of each glyph's ink from its background.
+// Antialiasing changes the vector's length but not its direction. Neutral inks
+// share a direction, and bigger glyphs must also match length to tell white
+// from gray.
 //
 //nolint:varnamelen // blob indices and box sides read as the geometry writes them
 func sameInk(a, b *blob) bool {
@@ -648,8 +633,7 @@ func newGrid(blobs []blob, pad func(*blob) int) *grid {
 	g := &grid{cols: maxX/gridCell + 1, rows: maxY/gridCell + 1}
 	g.start = make([]int32, g.cols*g.rows+1)
 
-	// Count each cell's blobs, turn the counts into where each cell starts, then
-	// place every blob.
+	// Count per cell, prefix-sum into starts, then place.
 	for i := range blobs {
 		x0, y0, x1, y1 := g.padded(&blobs[i], pad)
 		for cy := y0; cy <= y1; cy++ {
@@ -681,7 +665,7 @@ func newGrid(blobs []blob, pad func(*blob) int) *grid {
 	return g
 }
 
-// padded is the cells a blob's box covers once grown by pad on every side.
+// padded returns the cell span of a blob's box grown by pad on each side.
 func (g *grid) padded(b *blob, pad func(*blob) int) (int, int, int, int) {
 	p := pad(b)
 
@@ -693,8 +677,7 @@ func (g *grid) cell(c int) []int32 {
 	return g.items[g.start[c]:g.start[c+1]]
 }
 
-// span clamps a pixel box to the cells it covers, as the first and last
-// column and row.
+// span returns the first and last column and row under a pixel box.
 func (g *grid) span(minX, minY, maxX, maxY int) (int, int, int, int) {
 	clamp := func(v, n int) int { return min(max(v/gridCell, 0), n-1) }
 
@@ -709,8 +692,8 @@ func (g *grid) at(x, y int) []int32 {
 	return g.cell(y0*g.cols + x0)
 }
 
-// each calls fn for every blob bucketed in the cells a pixel box covers. A blob
-// in several of them is visited once per cell, so fn must tolerate repeats.
+// each calls fn for each blob in the cells under a pixel box. A blob can
+// repeat once per cell, so fn must tolerate repeats.
 func (g *grid) each(minX, minY, maxX, maxY int, fn func(int32)) {
 	x0, y0, x1, y1 := g.span(minX, minY, maxX, maxY)
 	for cy := y0; cy <= y1; cy++ {

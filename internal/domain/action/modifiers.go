@@ -45,9 +45,8 @@ func UsePrimaryModifier(mod Modifiers) {
 	primaryModifier.Store(uint64(mod))
 }
 
-// PrimaryModifier returns the modifier Primary stands for. Until
-// UsePrimaryModifier sets one, that is the platform's default accelerator,
-// Command on macOS and Control on Linux and Windows.
+// PrimaryModifier returns the modifier Primary stands for. Defaults to Command
+// on macOS and Control on Linux and Windows.
 func PrimaryModifier() Modifiers {
 	if mod := Modifiers(primaryModifier.Load()); mod != 0 {
 		return mod
@@ -100,9 +99,7 @@ func (m Modifiers) Has(other Modifiers) bool {
 	return m&other == other
 }
 
-// cmdDisplayName returns the platform-appropriate display name for the
-// Command / Super modifier. On macOS the key is "Cmd" (⌘), and on Linux it
-// is usually called "Super".
+// cmdDisplayName returns "Cmd" on macOS and "Super" elsewhere.
 func cmdDisplayName() string {
 	if runtime.GOOS == "darwin" {
 		return "Cmd"

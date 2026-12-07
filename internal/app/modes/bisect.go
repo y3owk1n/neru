@@ -19,10 +19,9 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// startBisect activates bisect mode. The region starts as the capture area
-// the configuration names, or the one the activation's --capture-scope
-// overrides it with. The cursor goes to its center and the region is handed
-// over as the frame that takes the previous mode's drawing off the screen.
+// startBisect activates bisect mode. The region starts as the configured
+// capture area, or --capture-scope's. The cursor goes to its center and the
+// frame replaces the previous mode's drawing.
 func (h *handlerState) startBisect(activation modecmd.Activation) {
 	isRefresh := h.appState.CurrentMode() == domain.ModeBisect
 
@@ -43,8 +42,7 @@ func (h *handlerState) startBisect(activation modecmd.Activation) {
 	if isRefresh {
 		h.stopIndicatorPolling()
 	} else {
-		// Coming from another mode, the keyboard is handed over rather than
-		// given back. Exit now, release at return if nothing is entered.
+		// Keep the keyboard across the switch. See exitModeForTransition.
 		defer h.exitModeForTransition()()
 	}
 
@@ -61,20 +59,17 @@ func (h *handlerState) startBisect(activation modecmd.Activation) {
 		cursorShouldFollow = resolveCursorFollowSelection(activation.CursorFollowSelection)
 	}
 
-	// The start region is global like the screen. The overlay draws in the
-	// screen's own space.
+	// The start region is global. The overlay draws screen local.
 	h.initializeBisectRegion(h.captureStart(domain.ModeNameBisect, screen, scope).Sub(screen.Min))
 	h.bisect.Context.SetCursorFollowSelection(cursorShouldFollow)
 	h.bisect.Context.SetCaptureScope(scope)
 
-	// The mode is entered before the first frame is built, so the quadrant
-	// labels come from the keymap settled for bisect and the focused app.
+	// Enter before building the frame so quadrant labels use bisect's keymap.
 	if !isRefresh {
 		h.enterMode(domain.ModeBisect)
 	}
 
-	// One draw at activation. The frame comes up as the transition, and the
-	// cursor is placed without the redraw a cut pays.
+	// One draw at activation, with no redraw for the cursor move.
 	center := h.markBisectSelection()
 	h.showFrame(h.bisectFrame(), "show bisect overlay")
 	h.placeBisectCursor(center, "Failed to move cursor to the bisect region center")
@@ -84,8 +79,8 @@ func (h *handlerState) startBisect(activation modecmd.Activation) {
 	h.startIndicatorPolling(domain.ModeBisect)
 }
 
-// bisectScreen is the display the session is drawn on: the active screen,
-// or the bounds the handler already holds when the platform cannot say.
+// bisectScreen returns the active screen, or the held bounds if the platform
+// can't say.
 func (h *handlerState) bisectScreen() image.Rectangle {
 	if h.system == nil {
 		return h.screenBounds
@@ -103,7 +98,7 @@ func (h *handlerState) bisectScreen() image.Rectangle {
 	return bounds
 }
 
-// initializeBisectRegion builds a fresh session over start, in screen-local
+// initializeBisectRegion builds a fresh session over start, in screen local
 // coordinates.
 func (h *handlerState) initializeBisectRegion(start image.Rectangle) {
 	if h.bisect == nil {
@@ -113,8 +108,8 @@ func (h *handlerState) initializeBisectRegion(start image.Rectangle) {
 	h.bisect.Region = bisect.NewRegion(start)
 }
 
-// bisectCut keeps the half or quadrant cut names, count times over as one
-// press, and settles the cursor on the center of what is left.
+// bisectCut applies cut count times as one press and moves the cursor to the
+// center of what remains.
 func (h *handlerState) bisectCut(cut bisect.Cut, count int) {
 	if h.bisect == nil || h.bisect.Region == nil {
 		h.logger.Debug("Bisect region is nil, ignoring key press")
@@ -138,10 +133,8 @@ func (h *handlerState) bisectCut(cut bisect.Cut, count int) {
 	h.settleBisect("Failed to move cursor after bisect cut")
 }
 
-// settleBisect remembers the region's center as the selection, redraws the
-// region with the pointer stand-in riding it, and brings whichever pointer
-// stands in for the selection onto the center: the real cursor when it
-// follows, the virtual one otherwise.
+// settleBisect records the region's center as the selection, redraws, and
+// moves the real or virtual pointer onto the center.
 func (h *handlerState) settleBisect(moveFailureMessage string) {
 	if h.bisect == nil || h.bisect.Region == nil {
 		return
@@ -153,7 +146,7 @@ func (h *handlerState) settleBisect(moveFailureMessage string) {
 }
 
 // markBisectSelection records the region's center as the selection and
-// answers it in global coordinates.
+// returns it in global coordinates.
 func (h *handlerState) markBisectSelection() image.Point {
 	center := geometry.ConvertToAbsoluteCoordinates(h.bisect.Region.Center(), h.screenBounds)
 
@@ -165,8 +158,7 @@ func (h *handlerState) markBisectSelection() image.Point {
 }
 
 // placeBisectCursor moves the real cursor onto center when it follows the
-// selection. When the cursor is held back, the pointer stand-in on the frame
-// marks it.
+// selection. Otherwise the frame's virtual pointer marks it.
 func (h *handlerState) placeBisectCursor(center image.Point, moveFailureMessage string) {
 	if h.bisect.Context != nil && !h.bisect.Context.CursorFollowSelection() {
 		return
@@ -187,8 +179,8 @@ func (h *handlerState) updateBisectOverlay() {
 	h.redrawFrame(h.bisectFrame(), "update bisect overlay")
 }
 
-// bisectFrame describes what should be on screen: the region divided in
-// four, each quadrant labeled with the key that keeps it.
+// bisectFrame returns the region split in four, each quadrant labeled with
+// its key.
 func (h *handlerState) bisectFrame() ports.BisectFrame {
 	if h.bisect == nil || h.bisect.Region == nil {
 		return ports.BisectFrame{}
@@ -202,11 +194,9 @@ func (h *handlerState) bisectFrame() ports.BisectFrame {
 	}
 }
 
-// bisectQuadrantKeys reads the bindings in force for the key bound to each
-// quadrant cut, in reading order, so the cells are labeled with whatever
-// the user actually presses, per-app overrides included. An unbound quadrant
-// is a space, drawn as an unlabelled cell. When several keys reach one
-// quadrant the alphabetically first wins, so the answer is stable.
+// bisectQuadrantKeys returns the key bound to each quadrant cut, in reading
+// order, from the bindings in force. Unbound is a space. With several keys
+// the alphabetically first wins.
 func bisectQuadrantKeys(bindings []configpkg.Binding) string {
 	quadrants := [4]bisect.Cut{
 		bisect.CutUpLeft,
@@ -217,7 +207,7 @@ func bisectQuadrantKeys(bindings []configpkg.Binding) string {
 	labels := [4]string{" ", " ", " ", " "}
 
 	for _, binding := range bindings {
-		// A quadrant cell shows one character, so a named key has no place in it.
+		// A cell shows one character, so skip named keys.
 		if len(binding.Steps) != 1 || utf8.RuneCountInString(binding.Key) != 1 {
 			continue
 		}
@@ -239,8 +229,8 @@ func bisectQuadrantKeys(bindings []configpkg.Binding) string {
 	return strings.Join(labels[:], "")
 }
 
-// bisectCutOfBinding reads the cut out of a binding step of the form
-// "action bisect --direction=<cut>" or "action bisect --direction <cut>".
+// bisectCutOfBinding parses the cut from "action bisect --direction=<cut>"
+// or "action bisect --direction <cut>".
 func bisectCutOfBinding(step string) (bisect.Cut, bool) {
 	fields := strings.Fields(step)
 
@@ -271,16 +261,16 @@ func bisectCutOfBinding(step string) (bisect.Cut, bool) {
 	return 0, false
 }
 
-// refreshBisectForMonitorMove remaps the region onto the known target screen
-// and shows the overlay there.
+// refreshBisectForMonitorMove remaps the region onto the target screen and
+// shows it there.
 func (h *handlerState) refreshBisectForMonitorMove(targetBounds image.Rectangle) {
 	h.setScreenBounds(targetBounds)
 	h.remapBisect(geometry.NormalizeToLocalCoordinates(targetBounds))
 	h.showFrame(h.bisectFrame(), "refresh bisect after monitor move")
 }
 
-// refreshBisectForScreenChange remaps the region onto the display as it now
-// is and hands it over as a transition. The caller holds h.mu (ADR 0004).
+// refreshBisectForScreenChange remaps the region onto the changed display.
+// Caller holds h.mu (ADR 0004).
 func (h *handlerState) refreshBisectForScreenChange() {
 	h.setScreenBounds(h.bisectScreen())
 	h.remapBisect(geometry.NormalizeToLocalCoordinates(h.screenBounds))
@@ -290,9 +280,8 @@ func (h *handlerState) refreshBisectForScreenChange() {
 	}
 }
 
-// remapBisect carries the session onto new screen-local bounds. The region
-// and its history scale proportionally, and the stale selection is dropped.
-// A session with no region is built fresh over the whole screen.
+// remapBisect scales the region and its history onto new screen local
+// bounds and drops the selection. With no region it starts fresh.
 func (h *handlerState) remapBisect(normalizedBounds image.Rectangle) {
 	if h.bisect != nil && h.bisect.Region != nil {
 		h.bisect.Region.RemapToNewBounds(normalizedBounds)
@@ -314,13 +303,11 @@ func (h *handlerState) cleanupBisectMode() {
 
 		h.bisect.Region = nil
 
-		// Take the pointer stand-in down before the frame is cleared, so its
-		// removal does not depend on what the overlay clear happens to reset.
+		// Drop the virtual pointer before the frame clears.
 		h.updateGridPointer(domain.ModeBisect, ports.GridPointer{})
 	}
 
-	// Stop the indicator poller before common cleanup takes the frame off
-	// the screen, because a tick landing after the clear would put one back on it.
+	// Stop the poller before the frame clears, or a late tick redraws it.
 	h.stopIndicatorPolling()
 	h.stopHeldRepeat()
 }

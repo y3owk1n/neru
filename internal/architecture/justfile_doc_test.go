@@ -10,74 +10,31 @@ import (
 	"unicode/utf8"
 )
 
-// This guardrail pins what `just --list` says about each recipe.
-//
-// `just` documents a recipe from the last contiguous comment line above it,
-// and this justfile writes rationale paragraphs there, so for twenty-six of
-// fifty-odd recipes the listed text was the tail of a sentence. `build`
-// advertised itself as "X11/Wayland native backends). Windows currently builds
-// with CGO disabled.", `list-foundation-packages` as "check could see.". Which
-// line `just` happens to read is a function of where someone put a blank line,
-// so the layout fix does not hold either. `build` had one and still rendered
-// wrong.
-//
-// Nothing caught it. The justfile parses, every recipe runs, `just lint` is
-// silent and every test passes with the list wrong, which is how it stayed
-// wrong for months and is exactly the breach ADR 0011 says earns a guardrail.
-// docs/contributing/development.md names `just --list` as how a newcomer sees what the
-// project can do, so the orient step of the first hour was reading as noise.
-//
-// The fix is a declaration rather than a layout. Every recipe `just --list`
-// shows carries its own `[doc('…')]` attribute, which overrides the comment
-// block entirely and leaves the prose above it exactly where it is.
-//
-// This reads the justfile as text and never runs `just`, per ADR 0011, so the
-// tests in this package hold on every CI leg regardless of what is installed.
+// firstHourADR is cited when a listed recipe lacks a `[doc('…')]` summary.
+// Without one, `just` lists the last comment line above the recipe, often the
+// tail of a rationale paragraph.
 const firstHourADR = "docs/adr/0012-the-first-hour-must-not-lie.md"
 
-// maxSummaryColumns is the widest summary a recipe may declare.
-//
-// It caps the summary text, not the line `just --list` prints, and the
-// difference is deliberate. `just` pads every signature out to the widest one
-// it will align, which today is `generate-icons APP_ICON TRAY_ACTIVE
-// TRAY_DISABLED` at 49. Signatures past 50 columns are dropped from the
-// alignment and get their summary on a line of their own. The widest aligned
-// signature puts the summary column at 56, so an 80-column terminal leaves 24
-// for the text. Summaries that short are
-// labels rather than sentences, and they would be a downgrade for the entries
-// that already read correctly today at 40 to 76 columns.
-//
-// So the rule this width states is that a summary is one line and not a
-// paragraph. Past it the text is rationale, and rationale belongs in the
-// comment block above the recipe, which the attribute deliberately leaves
-// alone.
+// maxSummaryColumns is the widest summary text a recipe may declare. The
+// limit applies to the text alone. Longer rationale goes in the comment above
+// the recipe.
 const maxSummaryColumns = 80
 
-// minListedRecipes guards against a vacuous pass. The justfile lists fifty-odd
-// recipes. A parser that matched none, because a header pattern stopped
-// resolving or the justfile was renamed, would satisfy every assertion below while
-// checking nothing at all.
+// minListedRecipes catches a broken parser that finds too few recipes.
 const minListedRecipes = 40
 
-// docAttributePattern captures the text of a `[doc('…')]` attribute, in either
-// quoting. Both are read, because a single-quoted string is raw, so it cannot carry an
-// apostrophe, and the double-quoted form is the only way to write a summary
-// that needs one. The capture is the source text, so an escape in a
-// double-quoted summary counts its backslash toward the width. A summary near
-// enough the cap for that to matter is over it in spirit anyway.
+// docAttributePattern captures a `[doc('…')]` attribute's text in either
+// quoting. Single quotes are raw and can't hold an apostrophe, so double quotes
+// are allowed too. An escape's backslash counts toward the width.
 var docAttributePattern = regexp.MustCompile(
 	`\bdoc\(\s*(?:'([^']*)'|"((?:[^"\\]|\\.)*)")\s*\)`,
 )
 
 // privateAttributePattern matches the `[private]` attribute, which hides a
-// recipe from `just --list`. It is matched as a whole word between the
-// brackets and commas that delimit an attribute list.
+// recipe from `just --list`, as a whole word in an attribute list.
 var privateAttributePattern = regexp.MustCompile(`[\[,]\s*private\s*[,\]]`)
 
-// TestEveryListedRecipeDeclaresItsSummary fails when a recipe `just --list`
-// shows has no summary of its own, so the listed text falls back to whatever
-// line of prose happens to sit above it.
-func TestEveryListedRecipeDeclaresItsSummary(t *testing.T) {
+func TestRecipeSummaries(t *testing.T) {
 	recipes := parseJustfile(t)
 
 	listed := 0
@@ -107,9 +64,8 @@ func TestEveryListedRecipeDeclaresItsSummary(t *testing.T) {
 	assertWalkedAtLeast(t, "recipes `just --list` shows", listed, minListedRecipes)
 }
 
-// recipeIsListed reports whether `just --list` shows the recipe, which is the
-// only place a declared summary is read and so the only place one is owed. A
-// leading underscore and the `[private]` attribute both hide one.
+// recipeIsListed reports whether `just --list` shows the recipe. A leading
+// `_` or `[private]` hides it.
 func recipeIsListed(name string, recipe justRecipe) bool {
 	if strings.HasPrefix(name, "_") {
 		return false
@@ -119,9 +75,7 @@ func recipeIsListed(name string, recipe justRecipe) bool {
 }
 
 // recipeSummary returns the text of the recipe's `[doc('…')]` attribute and
-// whether it declares one at all. The two are separate answers. A recipe with
-// no attribute and one declaring an empty string are different mistakes, and
-// the failure message says which.
+// whether it has one. A missing and an empty attribute fail differently.
 func recipeSummary(recipe justRecipe) (string, bool) {
 	match := docAttributePattern.FindStringSubmatch(recipe.attributes)
 	if match == nil {
@@ -132,8 +86,8 @@ func recipeSummary(recipe justRecipe) (string, bool) {
 	return match[1] + match[2], true
 }
 
-// summaryFault returns why a declared summary fails the rule, phrased to slot
-// into the failure message, or the empty string when it passes.
+// summaryFault returns why a summary fails, worded for the failure message, or
+// "" when it passes.
 func summaryFault(summary string, declared bool) string {
 	switch {
 	case !declared:

@@ -8,18 +8,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
-// TestLoadWithValidation_ReportsARoleThisPlatformCannotExpress is the report a
-// user gets for the configuration this whole tier was built for: one written on
-// a machine whose accessibility vocabulary has a role, carried to one whose
-// vocabulary does not. The file loads, every other role keeps working, and the
-// dead entry rides out on the result so `neru config validate` says so instead
-// of "Configuration is valid" (#1376).
-//
-// The role has to be chosen per machine, and on macOS there is none to choose.
-// Every mapping in the vocabulary carries an AX name, so the diagnostic cannot
-// arise there. What the pass reports on each platform is pinned without a
-// machine to run it on in internal/config.
-func TestLoadWithValidation_ReportsARoleThisPlatformCannotExpress(t *testing.T) {
+// #1376. Skips on macOS, where every role has an AX name.
+func TestLoadWithValidation_UnsupportedRole(t *testing.T) {
 	role, exists := roleWithNoNativeEquivalentHere()
 	if !exists {
 		t.Skipf("every semantic role resolves on %s", runtime.GOOS)
@@ -40,19 +30,14 @@ clickable_roles = ["button", "`+role+`"]
 		t.Errorf("result.Warnings = %q, want it to contain %q", result.Warnings, want)
 	}
 
-	// The entry the user wrote survives. A warning reports, it does not undo.
+	// A warning doesn't undo the entry.
 	if !slices.Contains(result.Config.Hints.ClickableRoles, role) {
 		t.Errorf("hints.clickable_roles = %q, want it left as written",
 			result.Config.Hints.ClickableRoles)
 	}
 }
 
-// TestLoadWithValidation_LeavesTheShippedRolesSilent is the gate that keeps the
-// warning above from reaching everyone. The shipped role list is one list for
-// every platform and several of its roles have no Linux or Windows equivalent,
-// so a file that does not touch hints.clickable_roles must load without a word
-// about them on any machine.
-func TestLoadWithValidation_LeavesTheShippedRolesSilent(t *testing.T) {
+func TestLoadWithValidation_ShippedRoles(t *testing.T) {
 	result, _ := loadWithObservedLogger(t, `
 [hints.ui]
 font_size = 21
@@ -67,9 +52,8 @@ font_size = 21
 	}
 }
 
-// roleWithNoNativeEquivalentHere returns the first semantic role that resolves
-// to nothing on the running platform, and false when every one of them
-// resolves.
+// roleWithNoNativeEquivalentHere returns the first semantic role with no native
+// name on the host, or false if all resolve.
 func roleWithNoNativeEquivalentHere() (string, bool) {
 	for _, mapping := range element.RoleVocabulary {
 		entry := string(mapping.Semantic)

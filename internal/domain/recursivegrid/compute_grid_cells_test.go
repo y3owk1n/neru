@@ -8,15 +8,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/recursivegrid"
 )
 
-// TestComputeGridCells pins the rectangles a recursive-grid level divides its
-// bounds into. The numbers are worked by hand rather than recomputed from the
-// formula, so a change to the formula has to disagree with them.
-//
-// Every case here is deliberately non-square, and the two dimensions are
-// deliberately different in the remainder they leave. A division that read the
-// row count as the column count would have to produce these same rectangles to
-// pass, and it cannot. A 5-column, 2-row grid of a 13x7 rectangle and a
-// 2-column, 5-row one share neither their cell count per row nor their edges.
+// Each case is non-square, so swapped row and column counts fail.
 func TestComputeGridCells(t *testing.T) {
 	testCases := []struct {
 		name   string
@@ -25,9 +17,8 @@ func TestComputeGridCells(t *testing.T) {
 		want   []image.Rectangle
 	}{
 		{
-			// 13 across 5 columns is 2 each with 3 spare, which go to the
-			// first three columns: 3, 3, 3, 2, 2. 7 down 2 rows is 3 each
-			// with 1 spare, which goes to the first row: 4, 3.
+			// 13 across 5 columns is 2 each with 3 spare for the first three columns
+			// (3, 3, 3, 2, 2). 7 down 2 rows is 3 each with 1 spare for the first (4, 3).
 			name:   "spare pixels go to the first cells of each axis",
 			bounds: image.Rect(0, 0, 13, 7),
 			dims:   domain.GridDimensions{Rows: 2, Cols: 5},
@@ -45,10 +36,8 @@ func TestComputeGridCells(t *testing.T) {
 			},
 		},
 		{
-			// The transpose of the case above, on the same bounds: 13 across
-			// 2 columns is 6 each with 1 spare (7, 6), and 7 down 5 rows is
-			// 1 each with 2 spare (2, 2, 1, 1, 1). Nothing about the answer
-			// resembles the one above.
+			// The transpose on the same bounds. 13 across 2 columns gives 7, 6, and 7
+			// down 5 rows gives 2, 2, 1, 1, 1.
 			name:   "swapping the two counts divides the same bounds differently",
 			bounds: image.Rect(0, 0, 13, 7),
 			dims:   domain.GridDimensions{Rows: 5, Cols: 2},
@@ -66,8 +55,7 @@ func TestComputeGridCells(t *testing.T) {
 			},
 		},
 		{
-			// The same non-square division, moved to where a monitor that is
-			// not the primary one actually sits.
+			// The same division, moved to where a secondary monitor sits.
 			name:   "bounds away from the origin divide where they are",
 			bounds: image.Rect(100, 50, 113, 57),
 			dims:   domain.GridDimensions{Rows: 2, Cols: 5},

@@ -1,11 +1,7 @@
-// Package motion holds the platform-neutral arithmetic of the recursive-grid
-// transition: the easing curve, the interpolation between the cells of two
-// depths, and where a transition starts from. The Linux (Cairo) and Windows
-// (Direct2D / GDI) backends both drive a frame loop from here, so a depth
-// change zooms the same way on each. macOS evaluates the same curve, the
-// kCAMediaTimingFunctionEaseInEaseOut control points, on its own 120Hz timer
-// (platform/darwin/overlay_darwin.m), and the choices that make its zoom read
-// as smooth are written down here beside the arithmetic they belong to.
+// Package motion holds the platform-neutral math of the recursive grid
+// transition: easing, cell interpolation, and start positions. The Linux and
+// Windows backends drive their frame loops from here. macOS runs the same
+// curve on a 120Hz timer in platform/darwin/overlay_darwin.m.
 package motion
 
 import (
@@ -39,10 +35,9 @@ func EaseInOut(progress float64) float64 {
 	return progress * progress * (smoothStep3 - smoothStep2*progress)
 }
 
-// Eased maps a raw progress in [0,1] onto the transition curve. A transition
-// that continues one still running keeps a linear curve, because the cells are
-// already moving, and easing in again from where they are reads as a
-// stutter on every fast keystroke. macOS makes the same choice.
+// Eased maps a raw progress in [0,1] onto the transition curve. A continuing
+// transition stays linear, since easing in again stutters on fast keystrokes.
+// macOS does the same.
 func Eased(rawProgress float64, continuing bool) float64 {
 	if continuing {
 		return min(max(rawProgress, 0), 1)
@@ -56,18 +51,15 @@ func Lerp(a, b, t float64) float64 {
 	return a + (b-a)*t
 }
 
-// lerpPixel interpolates one coordinate and lands it on the nearest pixel.
-// Truncating instead would pull every edge towards the origin by up to a
-// pixel, unevenly between the two ends of a cell, which is the jitter that
-// made the software transition read as rough.
+// lerpPixel interpolates one coordinate and rounds to the nearest pixel.
+// Truncating makes cell edges jitter.
 func lerpPixel(from, to int, progress float64) int {
 	return int(math.Round(Lerp(float64(from), float64(to), progress)))
 }
 
-// PointerOrigin answers where the virtual pointer starts its ride on a
-// transition towards target: where an interrupted zoom last painted it, where
-// the last settled frame drew it, or, with no pointer on screen before, at the
-// target itself, so it appears in place rather than flying in.
+// PointerOrigin returns where the virtual pointer starts a transition towards
+// target: where an interrupted zoom left it, where the last settled frame drew
+// it, or at target when no pointer was on screen.
 func PointerOrigin(
 	target, settled, interrupted image.Point,
 	hadPointer, continuing bool,
@@ -111,14 +103,11 @@ func LerpRects(from, to []image.Rectangle, progress float64) []image.Rectangle {
 	return out
 }
 
-// TransitionOrigins answers where each cell of the new depth starts its zoom.
-//
-// The candidates, in order: the cells a previous transition was interrupted
-// on, so a fast keystroke continues from where the screen is; the cells the
-// last depth drew, when it had the same count; each cell collapsed to its own
-// center when nothing was drawn before; and otherwise each new cell placed at
-// its relative position inside the bounds the last depth covered, which is
-// what makes a drill-down read as a zoom into the picked cell.
+// TransitionOrigins returns where each cell of the new depth starts its zoom.
+// It prefers the cells of an interrupted transition, then the last depth's
+// cells when the count matches. With nothing drawn before, each cell starts
+// at its center. Otherwise each cell starts at its relative position inside
+// the last depth's bounds.
 func TransitionOrigins(
 	toRects []image.Rectangle,
 	bounds image.Rectangle,

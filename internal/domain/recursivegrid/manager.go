@@ -19,16 +19,15 @@ type Manager struct {
 	keys      string                // Default key mapping (e.g., "rtyfghvbn")
 	depthKeys map[int]string        // Per-depth key overrides (sparse)
 	dims      domain.GridDimensions // Default shape at depths with no override
-	callbacks SelectionCallbacks    // What the selection tells its owner
+	callbacks SelectionCallbacks    // Update and completion callbacks
 }
 
 // NewManagerWithLayers creates a manager with a custom shape and optional
 // per-depth layout and key overrides. Pass nil for depthLayouts/depthKeys
 // to use default dimensions at all depths.
 //
-// dims arrives as one value rather than a column count beside a row count so
-// that a caller cannot hand over the two in the wrong order (#1313), and
-// callbacks arrives as one value for the same reason (#1346).
+// dims and callbacks are single values so callers can't swap their halves
+// (#1313, #1346).
 func NewManagerWithLayers(
 	screenBounds image.Rectangle,
 	keys string,
@@ -39,15 +38,13 @@ func NewManagerWithLayers(
 	callbacks SelectionCallbacks,
 	logger *zap.Logger,
 ) *Manager {
-	// Constructors in this tree accept a nil logger and fall back to a no-op
-	// rather than panicking on first use.
+	// Nil logger falls back to a no-op.
 	if logger == nil {
 		logger = zap.NewNop()
 	}
 
-	// A shape that cannot narrow anything is replaced with the default one.
-	// UsableDimensions owns that rule. What belongs here is naming the values
-	// it rejected, which it cannot report once it has replaced them.
+	// UsableDimensions swaps in the default shape. Log the rejected values
+	// here, since they're gone after.
 	usableDims, asGiven := UsableDimensions(dims)
 	if !asGiven {
 		logger.Debug("Invalid grid dimensions, using default",
@@ -80,10 +77,8 @@ func NewManagerWithLayers(
 		depthLayouts = make(map[int]DepthLayout)
 	}
 
-	// Validate consistency: every depth that appears in one map must appear
-	// in the other, and the key count must match the layout dimensions.
-	// Mismatched entries are dropped and logged to prevent keyToCell
-	// returning cell indices outside the range of Divide().
+	// Each depth override needs both keys and a layout, with one key per cell.
+	// Drop mismatches so keyToCell never returns a cell outside Divide().
 	for depth := range depthLayouts {
 		depthKey, hasKeys := depthKeys[depth]
 		if !hasKeys {
@@ -166,8 +161,8 @@ func (m *Manager) HandleInput(key string) (image.Point, bool) {
 		zap.Int("center_x", center.X),
 		zap.Int("center_y", center.Y))
 
-	// If complete, call the completion callback and skip the overlay update
-	// because SelectCell returns early without changing bounds/depth.
+	// SelectCell leaves bounds and depth alone on completion, so skip the
+	// overlay update.
 	if isComplete {
 		if m.callbacks.OnComplete != nil {
 			m.callbacks.OnComplete(center)

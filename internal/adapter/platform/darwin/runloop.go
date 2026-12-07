@@ -38,25 +38,22 @@ import (
 	"time"
 )
 
-// mainLoopSlice bounds how long a single run loop pump blocks before the
-// caller re-checks whether the tests finished.
+// mainLoopSlice bounds one run loop pump before re-checking if tests finished.
 const mainLoopSlice = 100 * time.Millisecond
 
-// blockMainQueueLimit bounds how long BlockMainQueueForTesting holds the main
-// thread when a failed test never releases it.
+// blockMainQueueLimit caps how long BlockMainQueueForTesting holds the main
+// thread if a failed test never releases it.
 const blockMainQueueLimit = 30 * time.Second
 
-// cfRunLoopRunFinished mirrors kCFRunLoopRunFinished. The mode had nothing left
-// to service, so CFRunLoopRunInMode returned without waiting out its timeout.
+// cfRunLoopRunFinished mirrors kCFRunLoopRunFinished, returned at once when the
+// mode has no sources.
 const cfRunLoopRunFinished = 1
 
-// RunMainLoopForTesting runs testMain on a background goroutine while the
-// caller services the CoreFoundation main run loop. Native work (keymaps,
-// CGEventTap) is dispatched to the main queue, which only drains while that
-// loop runs. The daemon starts it and a `go test` binary never does, so without
-// this dispatch_async times out and dispatch_sync deadlocks. That was the
-// source of the old macOS test flakes. Use from TestMain, with the main thread locked
-// from an init in the same package:
+// RunMainLoopForTesting runs testMain on a goroutine while the caller runs the
+// CoreFoundation main run loop. Native work (keymaps, CGEventTap) goes to the
+// main queue, which only drains while that loop runs. A `go test` binary never
+// starts it, so dispatch_async times out and dispatch_sync deadlocks. Use from
+// TestMain with the main thread locked in an init:
 //
 //	func init() { runtime.LockOSThread() }
 //
@@ -67,8 +64,7 @@ func RunMainLoopForTesting(testMain func() int) int {
 	go func() {
 		result <- testMain()
 
-		// Cut the current pump short so the exit code is picked up
-		// immediately instead of after the remainder of the slice.
+		// Cut the current pump short so the exit code is seen at once.
 		C.neruStopMainLoop()
 	}()
 
@@ -79,20 +75,17 @@ func RunMainLoopForTesting(testMain func() int) int {
 		default:
 		}
 
-		// A run loop with no sources left returns immediately, so sleep out
-		// the slice instead of spinning on it.
+		// An empty run loop returns at once. Sleep so we don't spin.
 		if C.neruRunMainLoopSlice(C.double(mainLoopSlice.Seconds())) == cfRunLoopRunFinished {
 			time.Sleep(mainLoopSlice)
 		}
 	}
 }
 
-// BlockMainQueueForTesting queues work that holds the main thread until the
-// returned function is called, so a test can see what a caller off the main
-// thread does while the main queue stalls. It returns at once, and work queued
-// after it runs once released. The release function is safe to call more than
-// once, so a test can call it and also register it with t.Cleanup. The main thread is
-// freed after blockMainQueueLimit even if release is never called.
+// BlockMainQueueForTesting stalls the main queue until the returned release
+// runs, so a test can see how off-main callers behave. Returns at once. Release
+// is safe to call more than once (call it and also pass it to t.Cleanup). The
+// thread frees itself after blockMainQueueLimit.
 func BlockMainQueueForTesting() func() {
 	handle := C.neruBlockMainQueue(C.double(blockMainQueueLimit.Seconds()))
 

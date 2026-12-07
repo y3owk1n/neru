@@ -11,18 +11,11 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
-// The AT-SPI role vocabulary: native role names, aliases, the name->ID table,
-// and the clickable-role defaults. It does not walk the tree.
-//
-// atspiRoleNames lists AT-SPI role names in AtspiRole declaration order, so an
-// index is its AtspiRole id, which the Collection.GetMatches bitfield needs.
-// Deriving ids from position makes a gap or a duplicate impossible.
-//
-// A name is the role's GEnum nick with hyphens as spaces, exactly what
-// Accessible.GetRoleName returns. The enum is append-only. The list runs
-// through ATSPI_ROLE_SWITCH, and later roles fall back to the per-node walk.
-// Inserting or removing a line shifts every later id, so
-// TestAtspiRoleNameToIDAnchors pins ids spread across the enum.
+// atspiRoleNames lists AT-SPI role names in AtspiRole order, so the index is
+// the id the Collection.GetMatches bitfield needs. Names are GEnum nicks with
+// spaces for hyphens, as GetRoleName returns. The list stops at
+// ATSPI_ROLE_SWITCH, and later roles use the walk. Adding or removing a line
+// shifts later ids. TestAtspiRoleNameToIDAnchors tests them.
 var atspiRoleNames = []string{
 	"invalid",
 	"accelerator label",
@@ -157,17 +150,15 @@ var atspiRoleNames = []string{
 	"switch",
 }
 
-// atspiRoleNameAliases map an accepted spelling onto the canonical role name
-// it shares an id with. Id 43 is ATSPI_ROLE_BUTTON on current at-spi2-core,
-// formerly ATSPI_ROLE_PUSH_BUTTON and reported as "push button", so both are
-// accepted and one config works on either. "menu button" is accepted because
-// users reach for it before "push button menu".
+// atspiRoleNameAliases map other spellings onto the canonical name. Id 43 is
+// ATSPI_ROLE_BUTTON now and was ATSPI_ROLE_PUSH_BUTTON ("push button"), so
+// both work. "menu button" is the name users try for "push button menu".
 var atspiRoleNameAliases = map[string]string{
 	"button":      atspiRolePushButton,
 	"menu button": atspiRolePushButtonMenu,
 }
 
-// atspiRoleNameToID indexes atspiRoleNames by name, with the aliases folded in.
+// atspiRoleNameToID maps names and aliases to ids.
 var atspiRoleNameToID = func() map[string]int32 {
 	ids := make(map[string]int32, len(atspiRoleNames)+len(atspiRoleNameAliases))
 
@@ -184,8 +175,8 @@ var atspiRoleNameToID = func() map[string]int32 {
 	return ids
 }()
 
-// defaultClickableRoles is the shipped default role list in AT-SPI names, used
-// when the caller passes no filter, so both select the same elements.
+// defaultClickableRoles is the default role list in AT-SPI names, used when
+// the caller passes no roles.
 var defaultClickableRoles = func() map[string]struct{} {
 	resolution := element.ResolveRoles(element.DefaultClickableRoles, "linux")
 
@@ -203,11 +194,9 @@ const (
 	atspiRoleText  = "text"
 )
 
-// effectiveRole returns the role the client matches and reports an element
-// as. GTK 3 reports entries and text views as text, other toolkits use text
-// for read-only text, and only the EDITABLE state tells them apart. Editable
-// text reads as an entry (text_field, text_area), read-only stays text
-// (static_text).
+// effectiveRole returns the role to match and report. GTK 3 reports entries as
+// text, so EDITABLE text becomes an entry (text_field, text_area). Read only
+// text stays text (static_text).
 func effectiveRole(roleName string, states []uint32) string {
 	if roleName == atspiRoleText && atspiStateBit(states, atspiStateEditable) {
 		return atspiRoleEntry
@@ -216,8 +205,8 @@ func effectiveRole(roleName string, states []uint32) string {
 	return roleName
 }
 
-// candidateRole reports whether an element of roleName can be in roles once
-// effectiveRole has read its states.
+// candidateRole reports whether roleName can end up in roles after
+// effectiveRole.
 func candidateRole(roleName string, roles map[string]struct{}) bool {
 	if _, ok := roles[roleName]; ok {
 		return true
@@ -228,10 +217,9 @@ func candidateRole(roleName string, roles map[string]struct{}) bool {
 	return wantsEntry && roleName == atspiRoleText
 }
 
-// deriveTargetRoleIDs returns the AtspiRole ids for the requested role names,
-// so Collection keeps exactly what the walk would. Entries also fetch text,
-// which effectiveRole may read as an entry. Unknown names are skipped, and the
-// caller falls back to the walk when nothing resolves.
+// deriveTargetRoleIDs returns AtspiRole ids for roles so Collection matches
+// the walk. Entries also fetch text, since effectiveRole may make it an entry.
+// Unknown names are skipped.
 func deriveTargetRoleIDs(roleSet map[string]struct{}) []int32 {
 	var ids []int32
 
@@ -264,8 +252,7 @@ func deriveTargetRoleIDs(roleSet map[string]struct{}) []int32 {
 	return ids
 }
 
-// roleBitfield packs AtspiRole ids into the fixed 5-word int32 bitfield libatspi
-// expects: bit (id%32) of word (id/32).
+// roleBitfield packs AtspiRole ids into libatspi's 5 word bitfield.
 func roleBitfield(ids []int32) []int32 {
 	words := make([]int32, atspiRoleWords)
 
@@ -283,13 +270,12 @@ func roleBitfield(ids []int32) []int32 {
 	return words
 }
 
-// isWindowRole reports whether an AT-SPI role name denotes a top-level window
-// (the only frames hint selection considers).
+// isWindowRole reports whether role is a top level window.
 func isWindowRole(role string) bool {
 	return role == atspiRoleFrame || role == "window" || role == "dialog"
 }
 
-// roleName returns the AT-SPI localized-independent role name (e.g. "push button").
+// roleName returns the unlocalized AT-SPI role name, such as "push button".
 func (c *Client) roleName(ctx context.Context, conn *dbus.Conn, ref accRef) string {
 	callCtx, cancel := context.WithTimeout(ctx, atspiCallTimeout)
 	defer cancel()
@@ -307,9 +293,7 @@ func (c *Client) roleName(ctx context.Context, conn *dbus.Conn, ref accRef) stri
 	return name
 }
 
-// rolesSet converts the caller's native AT-SPI role list into a lookup set,
-// falling back to the default clickable roles when empty. It lowercases, as
-// names read from GetRoleName are, so config casing does not matter.
+// rolesSet turns roles into a lowercase set, or the defaults if empty.
 func rolesSet(roles []string) map[string]struct{} {
 	if len(roles) == 0 {
 		return defaultClickableRoles

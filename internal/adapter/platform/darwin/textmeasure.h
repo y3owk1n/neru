@@ -14,13 +14,11 @@
 
 /// Measure one line of text with CoreText.
 ///
-/// Safe on any thread and never dispatches to the main queue. Styles are built
-/// on the main thread before its run loop is servicing, where a dispatch_sync
-/// would deadlock, and on background goroutines afterwards.
+/// Safe on any thread and never dispatches to main. Styles get built on the
+/// main thread before its run loop runs, where a dispatch_sync would deadlock.
 ///
-/// The font is looked up the way OverlayView's resolveFont:size:bold: looks it
-/// up (a PostScript or full name first, then the family, then the system font)
-/// so the font measured is the font drawn.
+/// Fonts resolve like OverlayView's resolveFont:size:bold: (PostScript or full
+/// name, then family, then system font), so the measured font is the drawn one.
 /// @param text UTF-8 text to measure
 /// @param family Font name (PostScript or family), or empty for the system font
 /// @param size Font size in points

@@ -10,12 +10,9 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/virtualpointer"
 )
 
-// TestManager_Destroy_ReleasesTheVirtualPointer pins that a shutdown releases
-// the virtual pointer, which owns a window of its own like the two indicators.
-// Destroy holds shareMu, and this manager's own UseVirtualPointerOverlay takes
-// it again, so forgetting the pointer through that setter would hang the quit.
-// The pointer here has no native window, so its release makes no native call.
-func TestManager_Destroy_ReleasesTheVirtualPointer(t *testing.T) {
+// Destroy holds shareMu, and UseVirtualPointerOverlay takes it again. Clearing
+// the pointer through that setter would hang the quit.
+func TestManager_DestroyReleasesPointer(t *testing.T) {
 	mgr := &darwin.Manager{}
 	mgr.UseVirtualPointerOverlay(&virtualpointer.Overlay{})
 

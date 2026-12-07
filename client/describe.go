@@ -1,17 +1,14 @@
 package client
 
-// DescribeData is the payload of `describe`, and what `neru describe` prints:
-// every word a binding, a mode command or config.toml can carry, with the
-// platforms writing it does something on.
+// DescribeData is the payload of `neru describe`: every word a binding, mode
+// command or config.toml can carry, with the platforms it works on.
 //
-// Platforms lists the platforms a word works on, Here says whether it works
-// on the one answering, and Note says why the list is short, empty when the
-// word works everywhere. Values lists only the values of a word whose
-// platforms differ from the word's own, such as one detection strategy.
+// Platforms lists where a word works, Here says if it works on this host, and
+// Note says why the list is short (empty when it works everywhere). Values
+// lists only values whose platforms differ from the word's.
 //
-// The prose fields (Usage, Description, Value and Note) are for reading and
-// may be reworded in any release. The names, lists and booleans keep their
-// meaning within a protocol.
+// Prose fields (Usage, Description, Value, Note) may be reworded in any
+// release. Names, lists and booleans are stable within a protocol.
 type DescribeData struct {
 	Version   string             `json:"version"`
 	Protocol  int                `json:"protocol"`
@@ -24,9 +21,8 @@ type DescribeData struct {
 	Variables []DescribeVariable `json:"variables"`
 }
 
-// DescribeModeFlag is one flag a mode command takes. Shape is "presence" for
-// a flag written alone, "value" for one written with a value, and "list" for
-// one whose repeats add up.
+// DescribeModeFlag is one mode command flag. Shape is "presence" (bare flag),
+// "value" (takes a value), or "list" (repeats add up).
 type DescribeModeFlag struct {
 	Name      string          `json:"name"`
 	Short     string          `json:"short"`
@@ -39,9 +35,8 @@ type DescribeModeFlag struct {
 	Values    []DescribeValue `json:"values"`
 }
 
-// DescribeAction is one action name. Modes lists the modes whose --action
-// can run it on a selection, and is empty for an action that runs only on its
-// own.
+// DescribeAction is one action name. Modes lists the modes whose --action can
+// run it on a selection. Empty means it runs only standalone.
 type DescribeAction struct {
 	Name      string   `json:"name"`
 	Modes     []string `json:"modes"`
@@ -50,9 +45,8 @@ type DescribeAction struct {
 	Note      string   `json:"note"`
 }
 
-// DescribeOption is one config.toml key, written as its full TOML path. Its
-// type and default are in the config schema, which `neru schema config`
-// prints.
+// DescribeOption is one config.toml key as its full TOML path. Type and
+// default are in `neru schema config`.
 type DescribeOption struct {
 	Name      string          `json:"name"`
 	Platforms []string        `json:"platforms"`
@@ -61,8 +55,8 @@ type DescribeOption struct {
 	Values    []DescribeValue `json:"values"`
 }
 
-// DescribeValue is one value of a flag or an option that works on fewer
-// platforms than the word itself.
+// DescribeValue is a flag or option value that works on fewer platforms than
+// the word itself.
 type DescribeValue struct {
 	Value     string   `json:"value"`
 	Platforms []string `json:"platforms"`
@@ -70,8 +64,8 @@ type DescribeValue struct {
 	Note      string   `json:"note"`
 }
 
-// DescribeEvent is one event, as `watch` names it, with the [hooks] key that
-// runs on it and the variables that hook's exec steps can see.
+// DescribeEvent is one `watch` event, with its [hooks] key and the variables
+// its exec steps see.
 type DescribeEvent struct {
 	Name        string   `json:"name"`
 	Hook        string   `json:"hook"`
@@ -82,7 +76,7 @@ type DescribeEvent struct {
 	Note        string   `json:"note"`
 }
 
-// DescribeVariable is one environment variable a hook's exec steps can see.
+// DescribeVariable is an environment variable a hook's exec steps see.
 type DescribeVariable struct {
 	Name  string `json:"name"`
 	Value string `json:"value"`

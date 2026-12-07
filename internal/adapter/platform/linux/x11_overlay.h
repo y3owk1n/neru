@@ -6,21 +6,19 @@
 #include <X11/Xlib.h>
 #include <cairo/cairo.h>
 
-// NeruX11Badge is an indicator badge in an override-redirect window of its
-// own beside the overlay window. A window of its own means moving or hiding it
-// leaves whatever the overlay drew under it alone. It is a sibling rather than
-// a child, because a child's pixels replace the overlay's instead of being
-// blended over them, and moving one exposes the overlay's transparent
-// background where it was.
+// Indicator badge in its own override redirect window beside the overlay, so
+// moving or hiding it leaves the overlay's drawing alone. A sibling, since a
+// child's pixels replace the overlay's without blending, and moving it exposes
+// the overlay's transparent background.
 typedef struct {
 	Window window;
 	cairo_surface_t *surface;
 	NeruBadgeLook look;   // what the window holds, family resolved
-	NeruBadgeLook asked;  // the look the caller asked for it with
-	int x, y;             // the window's position, in device pixels
+	NeruBadgeLook asked;  // what the caller asked for
+	int x, y;             // window position, device pixels
 	int painted;
 	int visible;
-	int blanked;  // taken off for a capture, to be put back
+	int blanked;  // taken off for a capture, to restore after
 } NeruX11Badge;
 
 typedef struct {
@@ -34,7 +32,7 @@ typedef struct {
 	cairo_t *cr;
 	int width;
 	int height;
-	int mapped;  // the overlay window is shown, so badges may be
+	int mapped;  // overlay window shown, so badges may be too
 
 	NeruX11Badge badges[NERU_BADGE_SLOTS];
 } NeruX11Overlay;
@@ -44,20 +42,18 @@ void neru_x11_overlay_destroy(NeruX11Overlay *overlay);
 void neru_x11_overlay_show(NeruX11Overlay *overlay);
 void neru_x11_overlay_hide(NeruX11Overlay *overlay);
 void neru_x11_overlay_clear(NeruX11Overlay *overlay);
-// neru_x11_overlay_blank copies what the overlay window shows into a pixmap of
-// its own, clears the window and syncs, so the server has the clear before a
-// capture on another connection asks. It sets *composited when a compositing
-// manager runs, whose repaint a capture has to wait for. It returns the copy
-// for neru_x11_overlay_unblank, or NULL when the window is not on screen. It
-// also returns NULL, with *failed set and the window untouched, when the copy
-// could not be made. With a width and height above zero it clears only that
-// rectangle, and the rest of the window stays on screen.
+// Copies the overlay window into a pixmap, clears the window and syncs, so the
+// server has the clear before a capture on another connection. Sets
+// *composited when a compositing manager runs, whose repaint the capture must
+// wait for. Returns the copy for neru_x11_overlay_unblank, or NULL when the
+// window is off screen. Also NULL with *failed set and the window untouched
+// when the copy fails. A positive width and height clear only that rectangle.
 cairo_surface_t *neru_x11_overlay_blank(
     NeruX11Overlay *overlay, int x, int y, int width, int height, int *composited, int *failed);
 void neru_x11_overlay_unblank(NeruX11Overlay *overlay, cairo_surface_t *saved);
-// neru_x11_overlay_composited reports whether a compositing manager owns the
-// screen. Without one the server keeps no window's pixels for it, so a badge
-// moving off the overlay exposes the overlay's background where it was.
+// Reports whether a compositing manager is running. Without one the
+// server keeps no window pixels, so a badge moving off the overlay exposes the
+// overlay's background.
 int neru_x11_overlay_composited(NeruX11Overlay *overlay);
 void neru_x11_overlay_clear_buffered(NeruX11Overlay *overlay);
 void neru_x11_overlay_clear_rect(NeruX11Overlay *overlay, int x, int y, int width, int height);
@@ -75,16 +71,14 @@ void neru_x11_overlay_text(
     NeruX11Overlay *overlay, const char *text, const char *font_family, double x, double y, double font_size,
     unsigned int color, int bold);
 void neru_x11_overlay_flush(NeruX11Overlay *overlay);
-// neru_x11_overlay_badge shows look in badge slot with its window's top-left
-// corner at (x, y), in device pixels, and reports whether it is on screen. It
-// paints only when look changed, and shows nothing while the overlay window
-// is hidden.
+// Shows look in badge slot with its top left at (x, y) in device pixels, and
+// reports whether it's on screen. Paints only when look changed. Shows nothing
+// while the overlay window is hidden.
 int neru_x11_overlay_badge(NeruX11Overlay *overlay, int slot, int x, int y, const NeruBadgeLook *look);
-// neru_x11_overlay_hide_badge takes badge slot off the screen.
+// Takes badge slot off the screen.
 void neru_x11_overlay_hide_badge(NeruX11Overlay *overlay, int slot);
-// neru_x11_overlay_scale returns the desktop-wide HiDPI UI scale from Xft.dpi
-// (clamped to [1.0, 4.0]), or 1.0 when unset. See the implementation for why this
-// is global rather than per-monitor on X11.
+// Desktop wide HiDPI scale from Xft.dpi, clamped to [1.0, 4.0], or 1.0 when
+// unset. X11 has no per monitor scale.
 double neru_x11_overlay_scale(NeruX11Overlay *overlay);
 
 #endif /* X11_OVERLAY_H */

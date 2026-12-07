@@ -8,12 +8,11 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// SetEventTap injects the event tap once infrastructure initialization has
-// created it. It mirrors IPCController.SetInfrastructure and must be called
-// before any mode is activated.
+// SetEventTap injects the event tap. Call it before any mode activates. Like
+// IPCController.SetInfrastructure.
 //
-// Every method here tolerates a nil tap. The handler is built in phase 7 and
-// the tap only exists in phase 8, and mode setup can run in tests with none.
+// Every method here tolerates a nil tap. The handler is built in phase 7, the
+// tap in phase 8, and tests may have none.
 func (h *Handler) SetEventTap(eventTap ports.EventTapPort) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -21,16 +20,13 @@ func (h *Handler) SetEventTap(eventTap ports.EventTapPort) {
 	h.eventTap = eventTap
 }
 
-// hasEventTap reports whether a tap is wired up, for call sites that need to
-// know before doing work rather than relying on the no-op behavior of the
-// methods above.
+// hasEventTap reports whether a tap is wired up.
 func (h *handlerState) hasEventTap() bool {
 	return h.eventTap != nil
 }
 
-// eventTapEnabled reports whether keyboard capture is currently live. A handler
-// with no tap reads as not capturing, which is what a caller asking whether the
-// keyboard has to be given back wants to hear.
+// eventTapEnabled reports whether keyboard capture is live. False with no
+// tap.
 func (h *handlerState) eventTapEnabled() bool {
 	return h.eventTap != nil && h.eventTap.IsEnabled()
 }
@@ -47,10 +43,8 @@ func (h *handlerState) enableEventTap() {
 	}
 }
 
-// disableEventTap stops keyboard capture.
-//
-// It uses a background context rather than h.ctx because it also runs on the
-// cleanup path, after h.ctx has been canceled.
+// disableEventTap stops keyboard capture. It uses a background context since
+// it also runs during cleanup, after h.ctx is canceled.
 func (h *handlerState) disableEventTap() {
 	if h.eventTap == nil {
 		return
@@ -72,8 +66,8 @@ func (h *handlerState) setModifierPassthrough(enabled bool, blacklist []string) 
 	h.eventTap.SetModifierPassthrough(enabled, blacklist)
 }
 
-// setInterceptedModifierKeys configures which modifier shortcuts the active
-// mode still wants consumed while passthrough is on.
+// setInterceptedModifierKeys sets which modifier shortcuts the active mode
+// still consumes while passthrough is on.
 func (h *handlerState) setInterceptedModifierKeys(keys []string) {
 	if h.eventTap == nil {
 		return
@@ -82,8 +76,8 @@ func (h *handlerState) setInterceptedModifierKeys(keys []string) {
 	h.eventTap.SetInterceptedModifierKeys(keys)
 }
 
-// setPassthroughCallback registers a function invoked when a modifier shortcut
-// passes through. Pass nil to clear.
+// setPassthroughCallback sets the function called when a modifier shortcut
+// passes through. Nil clears it.
 func (h *handlerState) setPassthroughCallback(callback func()) {
 	if h.eventTap == nil {
 		return

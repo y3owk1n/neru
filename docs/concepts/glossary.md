@@ -21,8 +21,8 @@ table, such as `"Primary+Shift+Space" = "hints"`. See
 whole `screen`. Set with `capture_scope` or `--capture-scope`.
 
 **Daemon.** The background process `neru launch` starts. It registers the
-hotkeys and draws the overlays. Every other `neru` command sends it a request, so most commands
-fail with a connection error when it is not running.
+hotkeys and draws the overlays. Other `neru` commands send it a request, so
+most commands fail with a connection error when it is not running.
 
 **Event.** Something that happens inside Neru, such as a mode opening or Neru
 pausing. A hook runs steps when one fires. See
@@ -83,7 +83,7 @@ Linux and Windows. Write `Primary` in a hotkey to share one config across
 platforms.
 
 **Probe.** A read-only question asked with `neru query`, such as which
-elements hints mode would label. Neru answers it without opening the mode. See
+elements hints mode would label. Neru replies without opening the mode. See
 [`neru query`](../reference/cli.md#neru-query).
 
 **Selection.** The point a mode has picked, such as a typed hint or a grid
@@ -99,7 +99,7 @@ See [Sequences](bindings.md#sequences).
 config command, or `exec` with a shell command. See
 [What a step can be](bindings.md#what-a-step-can-be).
 
-**Sticky modifier.** A modifier you tap on its own inside a mode, which then
+**Sticky modifier.** A modifier you tap by itself inside a mode. It then
 stays held for the following clicks and scrolls. See
 [Using Neru](../guide/using-neru.md#more-than-a-left-click).
 

@@ -20,18 +20,14 @@ const (
 	minScrollAnimationDuration = 10 // Minimum animation duration in ms
 	minScrollStepDelay         = 1  // Minimum delay between steps in ms
 	easeOutCubicExponent       = 3  // Exponent for ease-out cubic easing
-	// defaultScrollSteps answers a caller that supplied a nonsense step count
-	// (<= 0). ValidateSmoothScroll already requires steps >= 1, so no validated
-	// configuration reaches it. It exists so a direct caller cannot divide by
-	// zero. Linux's animator keeps the same fallback.
+	// defaultScrollSteps is used when a direct caller passes steps <= 0, to
+	// avoid a divide by zero. ValidateSmoothScroll already requires steps >= 1. Linux
+	// uses the same fallback.
 	defaultScrollSteps = 12
 )
 
-// scrollRequest is one animated scroll. The modifier set belongs to the
-// request rather than to the call that started the animation, because a
-// request preempts whatever is in flight. A plain scroll_down arriving mid-zoom
-// cancels the zoom and finishes unmodified, which is what the second binding
-// asked for.
+// scrollRequest is one animated scroll. Modifiers belong to the request, so a
+// plain scroll_down arriving mid-zoom cancels the zoom and finishes unmodified.
 type scrollRequest struct {
 	deltaX, deltaY   int
 	modifiers        action.Modifiers
@@ -41,13 +37,9 @@ type scrollRequest struct {
 }
 
 type scrollAnimator struct {
-	// pos samples the live cursor position and post emits one scroll chunk
-	// there. Both are injected so the schedule can be driven without cgo, since
-	// the animator is otherwise only observable through the events it posts to
-	// the window server. This mirrors smoothCursorAnimator's pos/post pair.
-	//
-	// Neither may call back into the animator. The production pair are plain
-	// cgo calls, which is what makes that safe.
+	// pos samples the cursor and post emits one scroll chunk there. Injected so
+	// tests can drive the schedule without cgo. Neither may call back into the
+	// animator.
 	pos  func() image.Point
 	post func(at image.Point, deltaX, deltaY int, modifiers action.Modifiers)
 
@@ -56,8 +48,7 @@ type scrollAnimator struct {
 	stopCh chan struct{}
 }
 
-// postScrollEvent posts one scroll chunk at point through CoreGraphics. It is
-// the production half of the animator's post seam.
+// postScrollEvent posts one scroll chunk at point through CoreGraphics.
 func postScrollEvent(at image.Point, deltaX, deltaY int, modifiers action.Modifiers) {
 	cgPos := C.CGPoint{x: C.double(at.X), y: C.double(at.Y)}
 	C.NeruScrollAtPoint(cgPos, C.int(deltaX), C.int(deltaY), modifiersToCGEventFlags(modifiers))
@@ -113,16 +104,10 @@ func (a *scrollAnimator) animate(
 	a.enqueueLocked(req)
 }
 
-// enqueueLocked places req on the worker channel, folding in a queued request
-// the worker has not taken yet. The caller must hold a.mu.
-//
-// Under the lock we are the only producer and the worker is the only consumer,
-// so after draining the buffer is empty and the follow-up send cannot block.
-//
-// A request still sitting in the buffer has had none of its delta delivered, so
-// composeUndelivered folds all of it in. It uses the same rule the worker applies
-// when a request preempts it mid-animation, which is what keeps the two seams
-// from disagreeing about whether a same-modifier scroll can be dropped.
+// enqueueLocked puts req on the worker channel, folding in any request still
+// queued via composeUndelivered, the same rule the worker uses on preemption.
+// Caller must hold a.mu, which makes this the only producer, so the send after
+// the drain can't block.
 func (a *scrollAnimator) enqueueLocked(req scrollRequest) {
 	select {
 	case a.reqCh <- req:
@@ -157,9 +142,8 @@ func (a *scrollAnimator) run(reqCh <-chan scrollRequest, stopCh <-chan struct{})
 	}
 }
 
-// runRequest animates one request to completion, or until a newer one preempts
-// it. The preempting request is then played next, carrying whatever
-// composeUndelivered folded into it.
+// runRequest plays req, then any request that preempts it, with the leftover
+// delta folded in by composeUndelivered.
 func (a *scrollAnimator) runRequest(
 	req scrollRequest,
 	reqCh <-chan scrollRequest,
@@ -176,8 +160,7 @@ func (a *scrollAnimator) runRequest(
 	}
 }
 
-// runOnce plays one request's schedule. It reports the request that preempted
-// this one, if any.
+// runOnce plays one request and returns the one that preempted it, if any.
 func (a *scrollAnimator) runOnce(
 	req scrollRequest,
 	reqCh <-chan scrollRequest,
@@ -208,10 +191,9 @@ func (a *scrollAnimator) runOnce(
 
 	stepDelay := time.Duration(stepDelayMs) * time.Millisecond
 
-	// sentX/sentY is what has actually gone out. The curve is eased on the
-	// cumulative position and each chunk is the difference between two points
-	// on it, so at the last step they equal the request's delta exactly. That
-	// is what makes req.delta - sent the undelivered remainder.
+	// sentX and sentY are what went out. Each chunk is the gap between two
+	// points on the eased curve, so the sent totals reach the full delta on the
+	// last step and the remainder is the delta minus sent.
 	var sentX, sentY int
 
 	for step := 1; step <= actualSteps; step++ {
@@ -234,8 +216,8 @@ func (a *scrollAnimator) runOnce(
 		sentX = targetX
 		sentY = targetY
 
-		// The modifiers travel with every chunk, so a request that preempts
-		// this one stamps its own on the chunks that remain.
+		// Each chunk is posted with its request's modifiers, so a preempting
+		// request uses its own.
 		a.post(a.pos(), chunkX, chunkY, req.modifiers)
 
 		if step < actualSteps {
@@ -257,20 +239,10 @@ func (a *scrollAnimator) runOnce(
 	return scrollRequest{}, false
 }
 
-// composeUndelivered folds remX and remY, the part of inflight that never went
-// out, into the request preempting it, but only when the two ask for the same
-// modifiers.
-//
-// Same modifiers is the held-repeat case, since a repeat re-sends the binding
-// it is repeating. Without this, every tick throws away whatever the previous
-// tick had not yet emitted, and holding a scroll key travels visibly less than
-// the same number of discrete presses.
-//
-// Different modifiers is the deliberate cancel scrollRequest documents. A plain
-// scroll_down arriving mid-zoom finishes unmodified, which is what the second
-// binding asked for. Carrying the zoom's remainder into it would emit that
-// distance as a plain scroll the user never asked for, so it is dropped
-// exactly as before.
+// composeUndelivered adds inflight's unsent remainder (remX, remY) to next when
+// both have the same modifiers. That's key repeat, and without it a held
+// scroll key travels less than the same number of presses. With different
+// modifiers the remainder is dropped (see scrollRequest).
 func composeUndelivered(next, inflight scrollRequest, remX, remY int) scrollRequest {
 	if next.modifiers != inflight.modifiers {
 		return next

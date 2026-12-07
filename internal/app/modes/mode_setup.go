@@ -16,52 +16,45 @@ func (h *handlerState) CurrModeString() string {
 }
 
 func (h *handlerState) setAppMode(mode domain.Mode) {
-	// Read before SetMode, which clears the reason on the way into a mode.
+	// Read the exit reason before SetMode clears it.
 	reason := h.appState.PendingModeExitReason()
 
 	h.modeSession++
 	h.appState.SetMode(mode)
 
-	// A mode opening starts a new selection, so copy_text forgets the last
-	// one. Returning to idle keeps it, for a step that runs after the exit.
+	// A new mode forgets copy_text's last selection. Idle keeps it for steps
+	// that run after the exit.
 	if mode != domain.ModeIdle {
 		h.hintSelected = false
 		h.selectedHintText = ""
 	}
 
-	// The idle between two modes of a transition publishes nothing. The old
-	// mode's exit goes out here when the next mode opens, or from the
-	// transition's release if none does.
+	// A transition's idle publishes nothing. The old mode's exit goes out when
+	// the next mode opens, or from the release if none does.
 	if !h.switchPending {
 		h.publishModeChange(reason)
 	} else if mode != domain.ModeIdle {
 		h.publishSwitch(state.ModeExitReasonSwitched)
 	}
 
-	// Reset sticky modifier state before enabling detection for the new session.
-	// Activation-hotkey modifiers are suppressed explicitly by the hotkey path.
+	// The hotkey path suppresses the activation chord's own modifiers.
 	if h.modifierState != nil {
 		h.clearStickyModifiers()
 	}
 
-	// Cancel any pending modifier tap state from the previous mode session.
 	h.cancelPendingModifierToggle()
 
-	// Settle the keymap for the mode being entered before anything reads it.
-	// Entering a mode is a one-shot the user is waiting on, which is where
-	// learning the focused app from the platform is allowed to happen. Doing it
-	// here is what leaves the keystrokes after it with nothing to ask (ADR 0005).
+	// Settle now, where asking the platform for the focused app is allowed,
+	// so later keystrokes have nothing to ask (ADR 0005).
 	h.settledKeymap()
 
 	h.syncModifierPassthrough(mode)
 	h.syncStickyModifierToggle(mode)
 }
 
-// publishModeChange publishes the exit of the mode last reported open and the
-// entry of the one open now, when they differ. It compares names rather than
-// modes, so moving between two declared modes is a change, and so is every
-// path into a mode, including scroll and declared modes, which are entered
-// without passing through idle.
+// publishModeChange publishes the last reported mode's exit and the current
+// mode's entry when their names differ. Names, so two declared modes count as
+// different.
 func (h *handlerState) publishModeChange(reason state.ModeExitReason) {
 	idle := domain.ModeString(domain.ModeIdle)
 
@@ -93,11 +86,9 @@ func (h *handlerState) publishModeChange(reason state.ModeExitReason) {
 	h.publishedMode = current
 }
 
-// publishSwitch settles a transition's held-back exit: the old mode's exit
-// with reason, then the entry of the mode open now, if any. Unlike
-// publishModeChange it publishes both even when the names match, because
-// re-opening a mode from inside itself, such as the monitor picker, really
-// does close it and open it again.
+// publishSwitch publishes a transition's held exit with reason, then the
+// current mode's entry. Unlike publishModeChange it publishes even when names
+// match, since reopening a mode (the monitor picker) is a real exit and entry.
 func (h *handlerState) publishSwitch(reason state.ModeExitReason) {
 	idle := domain.ModeString(domain.ModeIdle)
 
@@ -120,9 +111,8 @@ func (h *handlerState) publishSwitch(reason state.ModeExitReason) {
 	h.publishedMode = current
 }
 
-// exitReason names a recorded exit reason for an event. A mode that closed
-// with nothing recorded, such as on Escape, was canceled, which is how
-// wait_for_mode_exit --bail reads it too.
+// exitReason maps an exit reason to its event value. No reason (Escape) means
+// canceled, matching wait_for_mode_exit --bail.
 func exitReason(reason state.ModeExitReason) event.ExitReason {
 	switch reason {
 	case state.ModeExitReasonCompleted:
@@ -141,8 +131,8 @@ func (h *handlerState) syncStickyModifierToggle(mode domain.Mode) {
 		return
 	}
 
-	// Every mode but idle captures the keyboard, and sticky modifiers are a
-	// captured keyboard's to toggle.
+	// Sticky modifiers need the keyboard captured, which every mode but idle
+	// does.
 	isNavMode := mode != domain.ModeIdle
 
 	enabled := isNavMode && h.config != nil && h.config.StickyModifiers.Enabled
@@ -150,12 +140,11 @@ func (h *handlerState) syncStickyModifierToggle(mode domain.Mode) {
 	h.setStickyModifierToggle(enabled)
 }
 
-// SetModeIdle switches the application to idle, disables the event tap, and
-// takes whatever was on screen off it.
+// SetModeIdle switches to idle, disables the event tap and clears the overlay.
 //
-// NOTE: Every code path that calls appState.SetMode() must also call
-// syncModifierPassthrough() with the same mode to keep the event tap
-// passthrough state consistent. See also: performCommonCleanup, enterMode.
+// NOTE: every appState.SetMode() caller must also call
+// syncModifierPassthrough() with the same mode. See performCommonCleanup and
+// enterMode.
 func (h *Handler) SetModeIdle() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -169,11 +158,8 @@ func (h *Handler) SetModeIdle() {
 	h.clearOverlayFrame()
 }
 
-// enterMode sets the application mode and enables the event tap, without
-// touching the overlay. A mode that hands over a Frame gets its overlay shown
-// and switched when the Frame is realized, and doing it here as well would put
-// a second owner on a sequence that has exactly one.
-// Caller must hold h.mu.
+// enterMode sets the mode and enables the event tap. The overlay is shown when
+// the mode's Frame is drawn. Caller must hold h.mu.
 func (h *handlerState) enterMode(appMode domain.Mode) {
 	h.setAppMode(appMode)
 
@@ -202,17 +188,13 @@ func (h *handlerState) activateModeBase(
 
 	h.prepareForModeActivation()
 
-	// The overlay is not sized here. Every mode that reaches this hands over a
-	// Frame, and sizing to the active screen is the first step of realizing
-	// one. Doing it here as well is a second trip to the main thread for a
-	// screen the frame is about to ask for anyway.
+	// Drawing the Frame sizes the overlay, so don't size it here.
 
 	return actionEnum, true
 }
 
-// SetModeHints switches the application to hints mode and enables the event
-// tap to capture the keyboard. The overlay comes up when the mode hands over
-// its Frame, not here.
+// SetModeHints enters hints mode and enables the event tap. The overlay comes
+// up with the mode's Frame.
 func (h *Handler) SetModeHints() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -220,9 +202,8 @@ func (h *Handler) SetModeHints() {
 	h.enterMode(domain.ModeHints)
 }
 
-// SetModeGrid switches the application to grid mode and enables the event
-// tap to capture the keyboard. The overlay comes up when the mode hands over
-// its Frame, not here.
+// SetModeGrid enters grid mode and enables the event tap. The overlay comes up
+// with the mode's Frame.
 func (h *Handler) SetModeGrid() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -230,9 +211,8 @@ func (h *Handler) SetModeGrid() {
 	h.enterMode(domain.ModeGrid)
 }
 
-// SetModeRecursiveGrid switches the application to recursive-grid mode and
-// enables the event tap to capture the keyboard. The overlay comes up when the
-// mode hands over its Frame, not here.
+// SetModeRecursiveGrid enters recursive grid mode and enables the event tap.
+// The overlay comes up with the mode's Frame.
 func (h *Handler) SetModeRecursiveGrid() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -240,9 +220,8 @@ func (h *Handler) SetModeRecursiveGrid() {
 	h.enterMode(domain.ModeRecursiveGrid)
 }
 
-// SetModeScroll switches the application to scroll mode and enables the event
-// tap to capture the keyboard. The overlay comes up when the mode hands over
-// its Frame, not here.
+// SetModeScroll enters scroll mode and enables the event tap. The overlay
+// comes up with the mode's Frame.
 func (h *Handler) SetModeScroll() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -250,8 +229,8 @@ func (h *Handler) SetModeScroll() {
 	h.enterMode(domain.ModeScroll)
 }
 
-// activationLogFields returns the fields of a grid mode's activation line. They
-// are the mode's action and scope, plus --action and --repeat when given.
+// activationLogFields returns a grid mode's activation log fields: action and
+// scope, plus --action and --repeat when given.
 func activationLogFields(actionString, scope string, activation modecmd.Activation) []zap.Field {
 	fields := []zap.Field{
 		zap.String("action", actionString),

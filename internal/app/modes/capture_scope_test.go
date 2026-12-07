@@ -33,7 +33,7 @@ func newCaptureScopeHandler(bundleID string, bundleErr error) *handlerState {
 	}
 }
 
-func TestResolveCaptureScope_FlagThenAppThenSection(t *testing.T) {
+func TestResolveCaptureScope_Precedence(t *testing.T) {
 	window := domain.CaptureScopeWindow
 	withOverride := config.GridConfig{
 		CaptureScope: domain.CaptureScopeScreen,
@@ -93,7 +93,7 @@ func TestResolveCaptureScope_FlagThenAppThenSection(t *testing.T) {
 	}
 }
 
-func TestCaptureStart_WindowScopeUsesTheFocusedWindowClippedToTheScreen(t *testing.T) {
+func TestCaptureStart_WindowScope(t *testing.T) {
 	screen := image.Rect(0, 0, 1000, 800)
 
 	tests := []struct {

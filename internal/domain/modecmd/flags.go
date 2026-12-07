@@ -11,8 +11,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-// Flag is a mode flag's long name without the dashes, the form cobra registers
-// and the form a user writes in a binding.
+// Flag is a mode flag's long name without the dashes, as cobra registers it
+// and a binding writes it.
 type Flag string
 
 // The flags a mode command accepts.
@@ -27,7 +27,7 @@ const (
 	// FlagOnExit is a step to run once the action is fulfilled. Repeatable.
 	FlagOnExit Flag = "on-exit"
 
-	// FlagRepeat re-activates the mode after the action, for repeated clicks.
+	// FlagRepeat reactivates the mode after the action, for repeated clicks.
 	FlagRepeat Flag = "repeat"
 
 	// FlagToggle exits to idle when the mode is already active.
@@ -61,17 +61,18 @@ const (
 	// FlagLabelDirection chooses how hint labels are enumerated.
 	FlagLabelDirection Flag = "label-direction"
 
-	// FlagSplitWord splits detected text into word-level regions.
+	// FlagSplitWord splits detected text into word regions.
 	FlagSplitWord Flag = "split-word"
 
-	// FlagTargets supplies the targets hints mode labels, in place of a scan.
+	// FlagTargets supplies fixed targets for hints mode to label, skipping the
+	// scan.
 	FlagTargets Flag = "targets"
 
 	// FlagNoSubgrid completes a grid selection as soon as a cell label is
 	// typed, without the subgrid.
 	FlagNoSubgrid Flag = "no-subgrid"
 
-	// FlagZoomToDepth auto-zooms recursive grid to a depth.
+	// FlagZoomToDepth zooms recursive grid straight to a depth.
 	FlagZoomToDepth Flag = "zoom-to-depth"
 
 	// FlagCursorSelectionMode chooses how the real cursor behaves during
@@ -79,13 +80,8 @@ const (
 	FlagCursorSelectionMode Flag = "cursor-selection-mode"
 )
 
-// The one message each flag gives when its value is missing or unusable.
-//
-// Missing and unusable share a message on purpose. They are the same mistake
-// seen from two sides, and the answer to both is the same sentence. Each is
-// written to be true wherever it is read, whether on a command line, in an IPC
-// response, or as advice about a binding, so none of them names a way of
-// invoking Neru that only one of those three has.
+// The message each flag gives when its value is missing or unusable. Worded to
+// fit the CLI, an IPC reply and a binding diagnostic alike.
 const (
 	msgActionValue              = "--action requires a value"
 	msgModifierValue            = "--modifier requires a value"
@@ -99,24 +95,17 @@ const (
 	msgZoomToDepthValue         = "--zoom-to-depth requires a non-negative integer"
 	msgCursorSelectionModeValue = "--cursor-selection-mode requires follow or hold"
 
-	// msgCycleRepeats completes the message a cycle list gives when it names a
-	// value twice. A repeated value would make the next entry ambiguous.
+	// msgCycleRepeats completes the message for a cycle list that repeats a
+	// value, which would make the next entry ambiguous.
 	msgCycleRepeats = " lists a value twice, and a cycle names each value once"
 
-	// msgTakesNoValue completes the message a presence-only flag gives when it
-	// is written with one. Absent and false say the same thing about such a
-	// flag, so there is no value for it to carry.
+	// msgTakesNoValue completes the message for a presence flag written with a
+	// value.
 	msgTakesNoValue = " takes no value"
 )
 
-// What each flag is for, in one sentence.
-//
-// A flag is explained here rather than where it is registered, for the same
-// reason its rules are. A mode command is written in three places, and the
-// sentence that says what a flag does is true in all of them. It is worded to
-// read as advice about a flag rather than about a command line, so a reader
-// that is not one, such as the daemon's answer or a generated reference, can
-// say it too.
+// One line help for each flag. Worded to fit CLI help, the daemon's describe
+// answer and the generated reference.
 const (
 	usageToggle              = "Open the mode, or leave it if it is already open"
 	usageRepeat              = "Reopen the mode after the action runs. Needs --action"
@@ -138,14 +127,14 @@ const (
 	usageZoomToDepth         = "Open recursive grid already zoomed to this depth at the cursor"
 )
 
-// usageCycle is what a comma-separated list means on the flags that cycle.
+// usageCycle is what a comma separated list means on the flags that cycle.
 const usageCycle = "A comma-separated list cycles, moving to the next value each time the command runs while the mode is open"
 
 // usageCycleToggle is how --toggle changes a cycle list.
 const usageCycleToggle = "With --toggle, running the command on the last value leaves the mode instead of wrapping"
 
-// usageAction names the actions a mode can perform, so the vocabulary a user
-// is offered is the one the rules accept rather than a list kept alongside it.
+// usageAction lists the actions a mode can perform, read from the action
+// package.
 var usageAction = "Action to run on the selection: " +
 	action.ModeActionNamesString() +
 	". move_mouse only leaves the cursor there. Chain with commas, as in left_click,left_click. " +
@@ -161,38 +150,27 @@ func (f Flag) Long() string { return "--" + string(f) }
 // "--action=left_click".
 func (f Flag) Assign(value string) string { return "--" + string(f) + "=" + value }
 
-// Descriptor is everything the grammar knows about one flag: how it is
-// written, which modes accept it, how a written value becomes part of an
-// activation, and how it is written back out.
-//
-// Its fields are unexported and it is built only by the two constructors
-// below, so a flag cannot be declared without saying how it parses and how it
-// renders. The compiler asks for both.
+// Descriptor is everything the grammar knows about one flag: spelling, modes
+// that accept it, parse and render. Only the constructors below build one, so
+// a flag can't skip parse or render.
 type Descriptor struct {
 	name  Flag
 	short string
 	usage string
 	kind  Kind
-	// valueMessage is the whole message this flag gives when its value is
-	// missing or unusable.
+	// valueMessage is the message for a missing or unusable value.
 	valueMessage string
 	modes        []domain.Mode
 	set          func(*Activation, string) error
 	render       func(Activation) []string
 }
 
-// Kind is the shape a flag is written in, and the whole of what a reader needs
-// to know to offer it and read it back.
-//
-// It is one value rather than a pair of booleans so that a reader answers it
-// once, exhaustively. A reader deciding "does it take a value, and if so may it
-// be repeated?" for itself has somewhere for a shape it has not heard of to
-// fall through to, which is the shape of mistake this package exists to stop.
+// Kind is the shape a flag is written in. One enum so readers switch on it
+// exhaustively.
 type Kind int
 
 const (
-	// KindPresence is a flag that carries no value. Writing it is the whole
-	// statement.
+	// KindPresence is a flag with no value.
 	KindPresence Kind = iota
 
 	// KindValue is a flag written with a value, where a second occurrence
@@ -227,14 +205,8 @@ func valueFlag(
 	}
 }
 
-// listFlag declares a value flag that may be written more than once, each
-// occurrence adding to the list the earlier ones started.
-//
-// It is a value flag in every other respect. What separates the two is what a
-// second occurrence means. On a plain value flag the last one wins, and on one
-// of these none of them is lost. A reader that offers the flag has to know
-// which, or the steps of an --on-exit sequence would silently come down to the
-// last one written.
+// listFlag declares a value flag where each occurrence appends. On a plain
+// value flag the last one wins, which would drop --on-exit steps.
 func listFlag(
 	name Flag,
 	short string,
@@ -250,12 +222,8 @@ func listFlag(
 	return descriptor
 }
 
-// presenceFlag declares a flag that carries no value. Writing it is the whole
-// statement.
-//
-// A value written onto one anyway is refused rather than dropped. Taking
-// "--toggle=false" as a request to toggle is the shape of mistake this module
-// exists to stop. The flag was read, the value was not, and nothing said so.
+// presenceFlag declares a flag with no value. A value written onto one is
+// refused, so "--toggle=false" doesn't toggle.
 func presenceFlag(
 	name Flag,
 	short string,
@@ -286,12 +254,11 @@ func presenceFlag(
 // Name returns the flag this describes.
 func (d Descriptor) Name() Flag { return d.name }
 
-// Short returns the single-letter alias, empty when there is none. Cobra reads
-// an empty shorthand the same way.
+// Short returns the one letter alias, or "" when there is none, which cobra
+// accepts.
 func (d Descriptor) Short() string { return d.short }
 
-// Usage returns the one sentence saying what this flag does, as a command
-// line's help and the flag reference both read it.
+// Usage returns the flag's one line help.
 func (d Descriptor) Usage() string { return d.usage }
 
 // Kind returns the shape this flag is written in.
@@ -300,46 +267,27 @@ func (d Descriptor) Kind() Kind { return d.kind }
 // TakesValue separates "--repeat" from "--modifier=cmd".
 func (d Descriptor) TakesValue() bool { return d.kind != KindPresence }
 
-// Apply reads one written value into an activation, as this flag's own rule
-// says. A presence-only flag is applied with an empty value, because writing it
-// is the whole statement.
-//
-// It is exported for the reader that holds a flag's value already typed rather
-// than as an argument to be found. The CLI reads cobra's own flags this way.
-// Going through the same function a parse does is what keeps the two from
-// disagreeing about what a written value means.
+// Apply reads one value into an activation using this flag's parser. Pass ""
+// for a presence flag. The CLI uses it for cobra flags, so both paths parse
+// alike.
 func (d Descriptor) Apply(activation *Activation, value string) error {
 	return d.set(activation, value)
 }
 
-// Render writes just this flag back out, empty when the activation was not
-// given it. [Render] is the whole table's version of the same thing.
-//
-// It is exported for a reader that carries some of the vocabulary but not all
-// of it. The hints probe takes the flags that decide which elements are
-// collected and refuses the rest, and answering "was this one given?" is what
-// it needs to say so.
+// Render writes just this flag back out, empty when it wasn't given. The
+// hints probe uses it to refuse flags it doesn't take.
 func (d Descriptor) Render(activation Activation) []string { return d.render(activation) }
 
-// ValueMessage returns the whole message this flag gives when its value is
-// missing or unusable. The two are one mistake seen from two sides, so they
-// share a sentence.
+// ValueMessage returns the message for a missing or unusable value.
 func (d Descriptor) ValueMessage() string { return d.valueMessage }
 
-// AcceptedBy reports whether the mode accepts this flag. Which modes accept a
-// given flag is part of the flag's definition, not of the mode's.
+// AcceptedBy reports whether the mode accepts this flag.
 func (d Descriptor) AcceptedBy(mode domain.Mode) bool {
 	return slices.Contains(d.modes, mode)
 }
 
-// AcceptedModes returns the modes that accept this flag, in the order the
-// vocabulary declares them.
-//
-// [Descriptor.AcceptedBy] answers the question a reader with a mode in hand
-// asks. This answers the one a reader without a mode asks. The published flag
-// reference lists which modes take a flag, and reading that from the same
-// declaration is what stops the document from claiming a mode the binary does
-// not offer it on.
+// AcceptedModes returns the modes that accept this flag, in declaration order.
+// The generated flag reference reads it.
 func (d Descriptor) AcceptedModes() []domain.Mode {
 	return slices.Clone(d.modes)
 }
@@ -361,15 +309,13 @@ func matchesForm(arg, form string) bool {
 
 // The modes each group of flags belongs to.
 var (
-	// selectionModes make a selection the user then acts on, so they take the
-	// flags that describe what happens to it. Vim clicks with keys of its own
-	// and stays open after, so it takes none of them.
+	// selectionModes make a selection to act on, so they take the action
+	// flags. Vim clicks with its own keys and stays open, so it doesn't.
 	selectionModes = []domain.Mode{
 		domain.ModeHints, domain.ModeGrid, domain.ModeRecursiveGrid,
 	}
 
-	// enterableModes are the modes a user enters. Every mode except idle,
-	// which is the departure rather than an arrival.
+	// enterableModes is every mode except idle.
 	enterableModes = []domain.Mode{
 		domain.ModeHints,
 		domain.ModeGrid,
@@ -381,13 +327,11 @@ var (
 		domain.ModeVim,
 	}
 
-	// hintsOnly are the flags that describe element detection, which only
-	// hints does.
+	// hintsOnly is for element detection flags.
 	hintsOnly = []domain.Mode{domain.ModeHints}
 
-	// cursorModes are the modes with a selection the real cursor can follow
-	// or hold back from: the selection modes, and bisect, whose selection is
-	// the center of its region.
+	// cursorModes have a selection the real cursor can follow. For bisect
+	// that's the region's center.
 	cursorModes = []domain.Mode{
 		domain.ModeHints,
 		domain.ModeGrid,
@@ -396,8 +340,8 @@ var (
 		domain.ModeVim,
 	}
 
-	// scopedModes are the modes that read a capture scope: hints and vim,
-	// whose capture scans it, and the region modes, whose region starts as it.
+	// scopedModes read a capture scope. Hints and vim scan it, the region
+	// modes start with it as their region.
 	scopedModes = []domain.Mode{
 		domain.ModeHints,
 		domain.ModeGrid,
@@ -406,49 +350,34 @@ var (
 		domain.ModeVim,
 	}
 
-	// gridOnly is the one flag about the subgrid.
+	// gridOnly is for the subgrid flag.
 	gridOnly = []domain.Mode{domain.ModeGrid}
 
-	// recursiveGridOnly is the one flag about zooming.
+	// recursiveGridOnly is for the zoom flag.
 	recursiveGridOnly = []domain.Mode{domain.ModeRecursiveGrid}
 
-	// modes is every mode a mode command can name: the ones a user enters, and
-	// idle, which is how they leave.
+	// modes is every mode a mode command can name, idle included.
 	modes = append(slices.Clone(enterableModes), domain.ModeIdle)
 )
 
-// Modes returns every mode a mode command can name, idle included.
-//
-// It is exported for the reader that has to answer "is every mode accounted
-// for?" rather than "what does this one accept?". The guardrail that pins a
-// command to the vocabulary needs the list to walk, and reading it from here is
-// what makes a mode added to the grammar and forgotten on the command line a
-// build failure.
+// Modes returns every mode a mode command can name, idle included. A
+// guardrail walks it to check every mode has a CLI command.
 func Modes() []domain.Mode {
 	return slices.Clone(modes)
 }
 
-// modeNamePattern is what a declared mode may be called: the same identifier
-// shape a macro name takes, so a mode command is read by splitting on spaces
-// and the second token is the whole name.
+// modeNamePattern is the shape of a declared mode name, the same as a macro
+// name. It has no spaces, so "mode <name>" splits cleanly.
 var modeNamePattern = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]*$`)
 
 // ValidModeName reports whether name may be used as a declared mode's name.
-//
-// It is exported for the configuration, which judges the keys of [modes] by
-// the same rule the grammar judges the argument of a mode command. A name one
-// accepts and the other refuses is a mode that can be declared and never
-// entered.
+// Config checks [modes] keys with it, so every declared mode can be entered.
 func ValidModeName(name string) bool {
 	return modeNamePattern.MatchString(name)
 }
 
-// LookupMode returns the mode a command word names.
-//
-// It is exported for the reader that has to decide whether something is a mode
-// command before it can be parsed. A configuration holds its bindings as text,
-// and the word it recognizes has to be the word the daemon dispatches on, or
-// the two would disagree about which steps are even mode commands.
+// LookupMode returns the mode for a command word. Config uses it to spot
+// mode commands in bindings, matching what the daemon dispatches on.
 func LookupMode(word string) (domain.Mode, bool) {
 	for _, mode := range modes {
 		if domain.ModeString(mode) == word {
@@ -459,8 +388,7 @@ func LookupMode(word string) (domain.Mode, bool) {
 	return domain.ModeIdle, false
 }
 
-// descriptors is the vocabulary, in the order a rendering writes it and the
-// documentation lists it.
+// descriptors is the vocabulary, in render and documentation order.
 var descriptors = []Descriptor{
 	valueFlag(FlagAction, "a", usageAction, msgActionValue, selectionModes,
 		func(activation *Activation, value string) error {
@@ -690,13 +618,8 @@ func Lookup(name Flag) (Descriptor, bool) {
 	return Descriptor{}, false
 }
 
-// ParseStrategy reads an element-detection strategy, the value --strategy
-// accepts.
-//
-// It is exported because the hints probe takes the same flag without being a
-// mode command. A probe reports what hints mode would target and enters
-// nothing, so it has an argument list of its own. Reading the vocabulary from
-// here is what stops the two from disagreeing about what "axtree" means.
+// ParseStrategy reads a --strategy value. Exported for the hints probe, which
+// takes the same flag outside a mode command.
 func ParseStrategy(value string) (string, error) {
 	switch value {
 	case domain.StrategyAXTree,
@@ -710,8 +633,8 @@ func ParseStrategy(value string) (string, error) {
 	return value, nil
 }
 
-// ParseCaptureScope reads a capture scope, the value --capture-scope accepts.
-// Exported for the hints probe, for the reason ParseStrategy is.
+// ParseCaptureScope reads a --capture-scope value. Exported for the hints
+// probe.
 func ParseCaptureScope(value string) (string, error) {
 	if value != domain.CaptureScopeWindow && value != domain.CaptureScopeScreen {
 		return "", invalid(msgCaptureScopeValue)
@@ -720,8 +643,8 @@ func ParseCaptureScope(value string) (string, error) {
 	return value, nil
 }
 
-// ParseLabelDirection reads a label direction, the value --label-direction
-// accepts. Exported for the hints probe, for the reason ParseStrategy is.
+// ParseLabelDirection reads a --label-direction value. Exported for the hints
+// probe.
 func ParseLabelDirection(value string) (string, error) {
 	if value != domain.LabelDirectionNormal && value != domain.LabelDirectionReverse {
 		return "", invalid(msgLabelDirectionValue)
@@ -731,12 +654,9 @@ func ParseLabelDirection(value string) (string, error) {
 }
 
 // parseCycle reads a value that may be a cycle list. It returns the first
-// entry, which is the value the activation starts with, and the whole list
-// when it has more than one entry.
-//
-// Each entry must pass the single value's parser, so a list cannot hold a word
-// the flag refuses alone. A single entry returns a nil cycle, so a later
-// occurrence of the flag clears a list an earlier one set.
+// entry and, for two or more, the whole list. Each entry must pass parse. A
+// single entry returns a nil cycle, so a later occurrence clears an earlier
+// list.
 func parseCycle(
 	name Flag,
 	value string,
@@ -762,7 +682,7 @@ func parseCycle(
 	return entries[0], entries, nil
 }
 
-// renderCycle writes the list when the flag carries one, and the single value
+// renderCycle writes the list when the flag has one, and the single value
 // otherwise.
 func renderCycle(name Flag, value *string, cycle []string) []string {
 	if len(cycle) > 0 {
@@ -772,23 +692,16 @@ func renderCycle(name Flag, value *string, cycle []string) []string {
 	return renderValue(name, value)
 }
 
-// NextInCycle returns the entry after current, wrapping at the end, and the
-// first entry when current is not in the cycle at all.
-//
-// It is exported for the mode handler, the only reader that knows which value
-// is in use.
+// NextInCycle returns the entry after current, wrapping, or the first entry
+// when current isn't in the cycle. Used by the mode handler.
 func NextInCycle(cycle []string, current string) string {
 	index := slices.Index(cycle, current)
 
 	return cycle[(index+1)%len(cycle)]
 }
 
-// setOnExit appends one step to the sequence that runs once the action is
-// fulfilled.
-//
-// A value that is empty after trimming adds no step but still marks the
-// sequence as given, which is how a command says "run nothing on exit" as
-// distinct from saying nothing at all. See [Activation.OnExit].
+// setOnExit appends one on exit step. An empty value adds nothing but still
+// marks the sequence as given. See [Activation.OnExit].
 func setOnExit(activation *Activation, value string) error {
 	if activation.OnExit == nil {
 		activation.OnExit = []string{}
@@ -804,8 +717,8 @@ func setOnExit(activation *Activation, value string) error {
 	return nil
 }
 
-// renderOnExit writes one argument per step, and the empty flag when the
-// sequence was given with no steps in it.
+// renderOnExit writes one argument per step, or the empty flag for a given
+// but empty sequence.
 func renderOnExit(activation Activation) []string {
 	if activation.OnExit == nil {
 		return nil
@@ -832,7 +745,7 @@ func renderValue(name Flag, value *string) []string {
 	return []string{name.Assign(*value)}
 }
 
-// renderPresence writes a flag whose presence is the whole statement.
+// renderPresence writes a presence flag.
 func renderPresence(name Flag, value *bool) []string {
 	if value == nil || !*value {
 		return nil
@@ -841,8 +754,7 @@ func renderPresence(name Flag, value *bool) []string {
 	return []string{name.Long()}
 }
 
-// renderList writes a repeatable list flag as the one comma-separated
-// argument that parses back into the same entries.
+// renderList writes a list flag as one comma separated argument.
 func renderList(name Flag, values []string) []string {
 	if len(values) == 0 {
 		return nil
@@ -851,15 +763,14 @@ func renderList(name Flag, values []string) []string {
 	return []string{name.Assign(strings.Join(values, ","))}
 }
 
-// enabled returns a pointer to true, which is what a presence-only flag sets.
+// enabled returns a pointer to true, which a presence flag sets.
 func enabled() *bool {
 	on := true
 
 	return &on
 }
 
-// splitCSV reads the comma-separated form the list flags accept. An empty
-// value filters nothing, so it is refused rather than quietly doing nothing.
+// splitCSV reads a list flag's comma separated value. Empty is refused.
 func splitCSV(value, missing string) ([]string, error) {
 	if value == "" {
 		return nil, invalid(missing)
@@ -868,8 +779,7 @@ func splitCSV(value, missing string) ([]string, error) {
 	return strings.Split(value, ","), nil
 }
 
-// invalid builds the refusal a grammar rule returns. Every one of them is
-// invalid input, which is the response code a script branches on.
+// invalid builds a grammar refusal with CodeInvalidInput.
 func invalid(message string) error {
 	return derrors.New(derrors.CodeInvalidInput, message)
 }

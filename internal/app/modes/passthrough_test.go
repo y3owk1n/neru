@@ -14,7 +14,7 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-func TestHandlePassthroughLocked_IgnoresStaleSession(t *testing.T) {
+func TestHandlePassthroughLocked_Stale(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.General.PassthroughUnboundedKeys = true
 
@@ -35,11 +35,7 @@ func TestHandlePassthroughLocked_IgnoresStaleSession(t *testing.T) {
 	}
 }
 
-// TestPassthroughCallbackFor_CapturesModeSession keeps the mode the same and
-// moves only the session, so the callback must answer to the session it was
-// built in. TestSimulation_StalePassthroughCallback changes the mode as well
-// and passes on the mode check alone.
-func TestPassthroughCallbackFor_CapturesModeSession(t *testing.T) {
+func TestPassthroughCallbackFor(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.General.PassthroughUnboundedKeys = true
 
@@ -68,7 +64,7 @@ func TestPassthroughCallbackFor_CapturesModeSession(t *testing.T) {
 	}
 }
 
-func TestHandlePassthroughLocked_SchedulesHintRefreshForMatchingSession(t *testing.T) {
+func TestHandlePassthroughLocked_HintRefresh(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.General.PassthroughUnboundedKeys = true
 
@@ -91,18 +87,11 @@ func TestHandlePassthroughLocked_SchedulesHintRefreshForMatchingSession(t *testi
 	handler.refreshHintsTimer.Stop()
 }
 
-// The bug in #1252 and the tests that pin it.
-//
-// Switching applications mid-mode changed which bindings the next keystroke
-// resolved against but not which chords the event tap let through, so the mode
-// consumed the keys the application the user left had bound and passed through
-// the ones the application they arrived in binds. The issue names every mode
-// that takes per-app overrides, so these run over all four rather than over the
-// one the reproduction happened to use.
+// #1252: switching apps mid-mode left the tap's passthrough lists on the old
+// app. These tests run over the four modes with per-app overrides.
 
 const (
-	// The action steps the fixture bindings run. Which one a key runs is never
-	// asserted here. What matters is that a binding exists to be routed.
+	// Steps the fixture bindings run. Only the binding's existence matters.
 	stepLeftClick  = "action left_click"
 	stepRightClick = "action right_click"
 
@@ -149,10 +138,8 @@ var passthroughModes = []struct {
 	},
 }
 
-// perAppPassthroughConfig puts a different modifier chord in force in each of
-// two applications, on every mode that takes per-app overrides, so the lists
-// pushed into the event tap say which application's overrides they were built
-// from whichever mode is open.
+// perAppPassthroughConfig binds a different modifier chord for each of two
+// apps, so the tap's lists show which app they were built for.
 func perAppPassthroughConfig() *config.Config {
 	cfg := &config.Config{
 		General: config.GeneralConfig{PassthroughUnboundedKeys: true},
@@ -180,9 +167,8 @@ func perAppPassthroughConfig() *config.Config {
 	return cfg
 }
 
-// newPassthroughHandler builds a handler with the event tap wired up and the
-// given application published as focused, then opens mode through enter, so the
-// tap holds the lists mode entry pushed into it.
+// newPassthroughHandler builds a handler with the event tap wired and the given
+// app published as focused, then opens the mode through enter.
 func newPassthroughHandler(
 	t *testing.T,
 	cfg *config.Config,
@@ -208,7 +194,7 @@ func newPassthroughHandler(
 	return handler, tap
 }
 
-func TestRefreshPassthroughForFocusedAppChange_RetargetsTheEventTap(t *testing.T) {
+func TestRefreshPassthroughForFocusedAppChange_Retargets(t *testing.T) {
 	t.Parallel()
 
 	const unboundChord = "Cmd+Ctrl+J"
@@ -266,11 +252,7 @@ func TestRefreshPassthroughForFocusedAppChange_RetargetsTheEventTap(t *testing.T
 	}
 }
 
-// TestRefreshPassthroughForFocusedAppChange_LeavesTheTapAlone covers the three
-// ways a focus change cannot have moved either list. Each of them is a push
-// into the event tap on every application switch that would buy nothing, and
-// the tap is on the path of every keystroke.
-func TestRefreshPassthroughForFocusedAppChange_LeavesTheTapAlone(t *testing.T) {
+func TestRefreshPassthroughForFocusedAppChange_NoOverrides(t *testing.T) {
 	t.Parallel()
 
 	withoutOverrides := func() *config.Config {
@@ -296,8 +278,7 @@ func TestRefreshPassthroughForFocusedAppChange_LeavesTheTapAlone(t *testing.T) {
 	tests := []struct {
 		name   string
 		config func() *config.Config
-		// enter is nil where the mode stays idle, which is the case the tap is
-		// not even running in.
+		// enter is nil when the mode stays idle and the tap isn't running.
 		enter func(*Handler)
 	}{
 		{
@@ -332,8 +313,7 @@ func TestRefreshPassthroughForFocusedAppChange_LeavesTheTapAlone(t *testing.T) {
 				enter,
 			)
 
-			// Counted from here, so mode entry's own pushes are not attributed
-			// to the focus change.
+			// Count from here so pushes from mode entry don't count.
 			calls := 0
 			tap.SetOnCall(func(string) { calls++ })
 
@@ -347,21 +327,14 @@ func TestRefreshPassthroughForFocusedAppChange_LeavesTheTapAlone(t *testing.T) {
 	}
 }
 
-// TestRefreshPassthroughForFocusedAppChange_IsSafeWhileKeysAreHandled pins the
-// concurrency the fix introduces. The app layer starts one of these per
-// application activation, so several can be in flight at once while the
-// handler is also dispatching keys.
-//
-// They take no application as an argument (each reads the published cell), so
-// the answer they converge on is the last publication, whatever order they
-// arrive in. This has to fail under -race if that ever stops being true.
-func TestRefreshPassthroughForFocusedAppChange_IsSafeWhileKeysAreHandled(t *testing.T) {
+// Fails under -race. One refresh starts per app activation.
+func TestRefreshPassthroughForFocusedAppChange_Race(t *testing.T) {
 	t.Parallel()
 
 	const (
 		switches = 200
-		// A key the mode binds in both applications, so dispatching it stays on
-		// the keymap path the refresh contends with.
+		// Bound in both apps, so dispatch stays on the keymap path the refresh
+		// contends with.
 		sharedKey = "j"
 	)
 
@@ -398,8 +371,7 @@ func TestRefreshPassthroughForFocusedAppChange_IsSafeWhileKeysAreHandled(t *test
 
 	refreshing.Wait()
 
-	// Whichever application is published last is the one both lists describe,
-	// and the handler is still answering keys at all.
+	// Both lists describe the last published app.
 	handler.PublishFocusedApp(passthroughFirstApp)
 	handler.RefreshPassthroughForFocusedAppChange()
 
@@ -409,12 +381,8 @@ func TestRefreshPassthroughForFocusedAppChange_IsSafeWhileKeysAreHandled(t *test
 	}
 }
 
-// The global chords a mode falls back to have to be blacklisted like the mode's
-// own keys. Left off the list, the Wayland evdev tap reads them as unbound
-// shortcuts and re-injects them into the focused application, so the user's own
-// hotkey reaches their editor and the handler never sees the key at all. That
-// is the shape the reported --toggle failure took.
-func TestSyncModifierPassthrough_ConsumesTheGlobalChordsAModeFallsBackTo(t *testing.T) {
+// Without this the Wayland evdev tap re-injects the chord and --toggle breaks.
+func TestSyncModifierPassthrough_Global(t *testing.T) {
 	t.Parallel()
 
 	const globalChord = "Super+;"
@@ -426,16 +394,15 @@ func TestSyncModifierPassthrough_ConsumesTheGlobalChordsAModeFallsBackTo(t *test
 		Hotkeys: config.HotkeysConfig{
 			Bindings: map[string][]string{
 				globalChord: {"recursive_grid --toggle"},
-				// A bare key is never in force inside a mode, so it must not be
-				// consumed on the global table's behalf either.
+				// A bare global key never applies inside a mode, so it isn't
+				// consumed.
 				"F13": {config.ModeNameGrid},
 			},
 		},
 		RecursiveGrid: config.RecursiveGridConfig{
 			Hotkeys: map[string]config.StringOrStringArray{
 				passthroughFirstChord: {stepLeftClick},
-				// A bare key and a sequence are the mode's own input, never
-				// a chord to intercept.
+				// A bare key and a sequence are mode input, never chords.
 				"k":  {"action scroll_up"},
 				"gg": {"action go_top"},
 			},
@@ -463,11 +430,8 @@ func TestSyncModifierPassthrough_ConsumesTheGlobalChordsAModeFallsBackTo(t *test
 	}
 }
 
-// TestSyncModifierPassthrough_ConsumesTheSelectWithChords pins that a hint
-// character held with a select_with modifier set reaches the label. Passed
-// through, the chord would go to the focused application instead. A Shift-only
-// set is never passed through, so it needs no entry.
-func TestSyncModifierPassthrough_ConsumesTheSelectWithChords(t *testing.T) {
+// Shift alone is never passed through, so it needs no entry.
+func TestSyncModifierPassthrough_SelectWith(t *testing.T) {
 	t.Parallel()
 
 	canonical := keyvocab.CanonicalHotkeyForPlatform

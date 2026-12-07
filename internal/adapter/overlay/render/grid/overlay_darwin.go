@@ -35,18 +35,17 @@ const (
 	// DefaultGridLinesCount is the default number of grid lines.
 	DefaultGridLinesCount = 4
 
-	// NSWindowSharingNone represents NSWindowSharingNone (0), which hides the window from screen sharing.
+	// NSWindowSharingNone hides the window from screen sharing.
 	NSWindowSharingNone = 0
-	// NSWindowSharingReadOnly represents NSWindowSharingReadOnly (1), which shows the window in screen sharing.
+	// NSWindowSharingReadOnly shows the window in screen sharing.
 	NSWindowSharingReadOnly = 1
 )
 
 //export gridResizeCompletionCallback
 func gridResizeCompletionCallback(context unsafe.Pointer) {
-	// Read callback context from the C-heap-allocated CallbackContext
 	ctx := *(*overlayutil.CallbackContext)(context)
 
-	// Free the C-allocated context now that we've copied the values
+	// Copied, so free the C heap context.
 	overlayutil.FreeCallbackContext(context)
 
 	overlayutil.CompleteGlobalCallback(ctx.CallbackID, ctx.Generation)
@@ -71,7 +70,7 @@ type Overlay struct {
 
 	callbackManager *overlayutil.CallbackManager
 
-	// Cached C strings for style properties to reduce allocations
+	// Cached C strings for style properties.
 	styleCache *overlayutil.StyleCache
 	labels     overlayutil.LabelCache
 
@@ -79,20 +78,20 @@ type Overlay struct {
 	// Draw paths hold RLock, and freeAllCaches holds Lock.
 	drawMu sync.RWMutex
 
-	// virtualPointerCfg stores the config for rendering the virtual pointer character.
+	// virtualPointerCfg is the config for drawing the virtual pointer.
 	virtualPointerCfg   config.VirtualPointerUI
 	virtualPointerColor string
 
-	// Pre-allocated buffer for grid lines (always 4 lines for highlights)
+	// Highlight lines, always 4.
 	gridLineBuffer [DefaultGridLinesCount]C.CGRect
 
-	// State tracking for dirty rectangle updates
+	// Last draw, for incremental updates.
 	gridStateMu   sync.RWMutex
 	previousGrid  *domainGrid.Grid
 	previousInput string
 	previousStyle Style
 
-	// Viewport tracking for lazy rendering
+	// Viewport for lazy rendering.
 	viewportMu sync.RWMutex
 	viewport   image.Rectangle // Current visible area
 	maxCells   int             // Maximum cells to render (0 = no limit)
@@ -124,7 +123,7 @@ func initGridPools() {
 	})
 }
 
-// getCommonGridSizes returns a list of common screen resolutions for grid prewarming.
+// getCommonGridSizes returns common screen resolutions to prewarm grids for.
 func getCommonGridSizes() []image.Rectangle {
 	return []image.Rectangle{
 		image.Rect(0, 0, 1280, 800),  //nolint:mnd
@@ -202,8 +201,8 @@ func (o *Overlay) SetConfig(config config.GridConfig) {
 	o.freeAllCaches()
 }
 
-// SetVirtualPointerConfig stores the virtual pointer UI config for char rendering.
-// color is the resolved text color hex string (already resolved for the active theme).
+// SetVirtualPointerConfig stores the virtual pointer UI config. color is the
+// text color hex, already resolved for the active theme.
 func (o *Overlay) SetVirtualPointerConfig(cfg config.VirtualPointerUI, color string) {
 	o.configMu.Lock()
 	o.virtualPointerCfg = cfg
@@ -254,7 +253,7 @@ func (o *Overlay) Hide() {
 // Clear clears the grid overlay and resets state.
 func (o *Overlay) Clear() {
 	C.NeruClearOverlay(o.window)
-	// Reset previous state so next draw will be a full redraw
+	// Force a full redraw next time.
 	o.gridStateMu.Lock()
 	o.previousGrid = nil
 	o.previousInput = ""
@@ -262,9 +261,8 @@ func (o *Overlay) Clear() {
 	o.gridStateMu.Unlock()
 }
 
-// Cleanup frees Go-side resources (callbackManager, styleCache, labels)
-// without destroying the native window. Use this for overlays that share a
-// window managed by the overlay Manager.
+// Cleanup frees Go resources (callbackManager, styleCache, labels) but keeps
+// the native window. Use it for overlays sharing the Manager's window.
 func (o *Overlay) Cleanup() {
 	if o.callbackManager != nil {
 		o.callbackManager.Cleanup()
@@ -291,8 +289,8 @@ func (o *Overlay) ResizeToMainScreen() {
 // Falls back to a non-callback resize if the callback ID pool is exhausted.
 func (o *Overlay) ResizeToActiveScreen() {
 	started := o.callbackManager.StartResizeOperation(func(callbackID uint64, generation uint64) {
-		// Pass callback ID and generation as opaque pointer context for C callback.
-		// Uses CallbackIDToPointer to convert in a way that go vet accepts.
+		// CallbackIDToPointer packs the ID and generation in a form go vet
+		// accepts.
 		contextPtr := overlayutil.CallbackIDToPointer(callbackID, generation)
 
 		C.NeruResizeOverlayToActiveScreenWithCallback(
@@ -302,8 +300,7 @@ func (o *Overlay) ResizeToActiveScreen() {
 		)
 	})
 	if !started {
-		// Pool exhausted, so fall back to non-callback resize so the overlay
-		// is still moved to the correct screen.
+		// Pool exhausted. Still move the overlay to the right screen.
 		C.NeruResizeOverlayToActiveScreen(o.window)
 	}
 }
@@ -318,9 +315,7 @@ func (o *Overlay) DrawGrid(grid *domainGrid.Grid, currentInput string, style Sty
 		return nil
 	}
 
-	// Only collect memory stats when debug logging is enabled, because
-	// runtime.ReadMemStats is a stop-the-world operation that would add
-	// a full STW pause to every grid activation on the hot path.
+	// runtime.ReadMemStats stops the world, so only call it at debug level.
 	debugPerf := o.logger.Core().Enabled(zap.DebugLevel)
 
 	var start time.Time
@@ -336,7 +331,6 @@ func (o *Overlay) DrawGrid(grid *domainGrid.Grid, currentInput string, style Sty
 	o.gridStateMu.RUnlock()
 
 	if canIncrementalUpdate {
-		// Try incremental update (handles both input changes and structural changes)
 		if o.drawGridIncremental(grid, currentInput, style) {
 			o.gridStateMu.Lock()
 			o.previousGrid = grid
@@ -345,7 +339,7 @@ func (o *Overlay) DrawGrid(grid *domainGrid.Grid, currentInput string, style Sty
 			o.gridStateMu.Unlock()
 
 			o.logger.Debug("Grid incremental update successful")
-			// Note: Show() should be called separately by the caller to ensure overlay is visible
+			// Caller still calls Show().
 
 			return nil
 		}
@@ -384,21 +378,17 @@ func (o *Overlay) UpdateMatches(prefix string) {
 
 // ShowSubgrid draws a 3x3 subgrid inside the selected cell.
 func (o *Overlay) ShowSubgrid(cell *domainGrid.Cell, style Style) {
-	// Snapshot config fields under configMu to avoid racing with SetConfig.
-	// The keys arrive resolved (config.ResolveSublayerKeys). This overlay is
-	// handed the grid configuration alone and cannot see the characters the
-	// rest of it falls back to, so a fallback here could only disagree with
-	// the keys the mode layer accepts.
+	// Snapshot under configMu to avoid racing SetConfig. Keys arrive resolved
+	// (config.ResolveSublayerKeys), so don't add a fallback here.
 	o.configMu.RLock()
 	keys := o.config.SublayerKeys
 	o.configMu.RUnlock()
 
-	// Hold drawMu.RLock for the entire span from label lookup through the C
-	// draw call so that freeAllCaches cannot free labels mid-draw.
+	// Hold drawMu.RLock from label lookup through the C draw so freeAllCaches
+	// can't free labels mid-draw.
 	o.drawMu.RLock()
 
-	// The keys this subgrid is drawn with, which are the keys the mode layer
-	// selects on (internal/domain/grid/subgrid_keys.go).
+	// Same keys the mode layer selects on (internal/domain/grid/subgrid_keys.go).
 	chars := domainGrid.SubgridKeys(keys, domainGrid.MaxKeyIndex)
 	count := len(chars)
 
@@ -421,13 +411,12 @@ func (o *Overlay) ShowSubgrid(cell *domainGrid.Cell, style Style) {
 	}
 	labels := *labelsPtr
 
-	// The rectangles those keys are drawn on, which are the rectangles the mode
-	// layer moves the cursor into (internal/domain/grid/subgrid_cells.go).
+	// Same rects the mode layer moves the cursor into
+	// (internal/domain/grid/subgrid_cells.go).
 	subCells := domainGrid.SubgridCells(cell.Bounds(), domain.SubgridDimensions())
 
-	// One cell per key, and fewer keys than cells is a configuration that
-	// leaves the last cells unlabelled. The key set is capped at the same count
-	// the division produces, which is what MaxKeyIndex is.
+	// One cell per key. Fewer keys than cells leaves the last cells unlabelled.
+	// MaxKeyIndex caps keys at the cell count.
 	for cellIndex := range cells {
 		label := string(chars[cellIndex])
 		labels[cellIndex] = (*C.char)(o.labels.Get(label))
@@ -440,13 +429,13 @@ func (o *Overlay) ShowSubgrid(cell *domainGrid.Cell, style Style) {
 		gridCell.bounds.size.width = C.double(subCell.Dx())
 		gridCell.bounds.size.height = C.double(subCell.Dy())
 		gridCell.isMatched = C.int(0)
-		gridCell.isSubgrid = C.int(1)           // Mark as subgrid cell
-		gridCell.matchedPrefixLength = C.int(0) // Subgrid cells don't have matched prefixes
+		gridCell.isSubgrid = C.int(1)
+		gridCell.matchedPrefixLength = C.int(0)
 
 		cells[cellIndex] = gridCell
 	}
 
-	// Use cached style strings to avoid repeated allocations
+	// Reuse cached style strings.
 	cachedStyle := o.styleCache.Get(func(cached *overlayutil.CachedStyle) {
 		cached.FontFamily = unsafe.Pointer(C.CString(style.FontFamily()))
 		cached.BgColor = unsafe.Pointer(C.CString(style.BackgroundColor()))
@@ -474,9 +463,8 @@ func (o *Overlay) ShowSubgrid(cell *domainGrid.Cell, style Style) {
 
 	o.drawMu.RUnlock()
 
-	// Zero out cached-label pointers in the backing arrays before returning to pool.
-	// After RUnlock, freeAllCaches could free the C strings these point to;
-	// clearing them prevents any future pool consumer from seeing dangling pointers.
+	// Nil the cached label pointers before pooling. freeAllCaches may free
+	// them once drawMu is released.
 	for i := range *cellsPtr {
 		(*cellsPtr)[i].label = nil
 	}
@@ -488,7 +476,7 @@ func (o *Overlay) ShowSubgrid(cell *domainGrid.Cell, style Style) {
 	*labelsPtr = (*labelsPtr)[:0]
 	subgridCellSlicePool.Put(cellsPtr)
 	subgridLabelSlicePool.Put(labelsPtr)
-	// Cached style strings are reused across draws, so they are not freed here.
+	// Cached style strings outlive the draw, so don't free them here.
 }
 
 // SetViewport sets the current viewport for lazy rendering and forces a full redraw on next draw.
@@ -497,7 +485,7 @@ func (o *Overlay) SetViewport(viewport image.Rectangle) {
 	o.viewport = viewport
 	o.viewportMu.Unlock()
 
-	// Invalidate incremental grid state so the next DrawGrid performs a full redraw
+	// Force a full redraw on the next DrawGrid.
 	o.gridStateMu.Lock()
 	o.previousGrid = nil
 	o.previousInput = ""
@@ -535,7 +523,7 @@ func (o *Overlay) drawGridIncremental(
 	o.gridStateMu.RUnlock()
 
 	if previousGrid == nil {
-		return false // No previous state to compare against
+		return false
 	}
 
 	if o.gridsAreStructurallyEqual(grid, previousGrid) && style == previousStyle {
@@ -546,16 +534,15 @@ func (o *Overlay) drawGridIncremental(
 			return true
 		}
 		// Nothing changed, but the overlay may have been cleared between
-		// activations and Go cannot ask whether it is empty. Empty input with
-		// no previous input may be the first draw after a clear, so redraw.
+		// activations and Go can't ask. Empty input on both sides may be the
+		// first draw after a clear, so redraw.
 		if currentInput == "" && previousInput == "" {
 			return false
 		}
-		// Otherwise, assume overlay is still showing and no redraw needed
+		// Assume the overlay is still showing.
 		return true
 	}
 
-	// Handle structural changes (grid size/layout changes) using incremental C API
 	return o.drawGridIncrementalStructural(
 		grid,
 		previousGrid,
@@ -566,7 +553,8 @@ func (o *Overlay) drawGridIncremental(
 	)
 }
 
-// gridsAreStructurallyEqual checks if two grids have the same structure (same cells in same positions).
+// gridsAreStructurallyEqual reports whether a and b have the same cells in the
+// same positions.
 func (o *Overlay) gridsAreStructurallyEqual(a, b *domainGrid.Grid) bool {
 	aCells := a.AllCells()
 	bCells := b.AllCells()
@@ -588,8 +576,6 @@ func (o *Overlay) gridsAreStructurallyEqual(a, b *domainGrid.Grid) bool {
 
 // updateMatchesIncremental updates match states incrementally when input changes.
 func (o *Overlay) updateMatchesIncremental(grid *domainGrid.Grid, newInput, oldInput string) {
-	// Use the existing UpdateMatches method which calls NeruUpdateGridMatchPrefix
-	// This updates match states without clearing the entire overlay
 	o.UpdateMatches(newInput)
 
 	o.logger.Debug("Incremental match update",
@@ -609,28 +595,24 @@ func (o *Overlay) drawGridIncrementalStructural(
 	currentCells := currentGrid.AllCells()
 	previousCells := previousGrid.AllCells()
 
-	// Reuse the coordinate-to-cell index already built on the Grid domain object
-	// instead of allocating new maps on every structural diff.
+	// Reuse the grids' prebuilt coordinate index.
 	previousCellMap := previousGrid.Index()
 	currentCellMap := currentGrid.Index()
 
-	// Find cells to add/update (in current but not in previous, or changed)
+	// New, moved, or restyled cells.
 	var cellsToAdd []*domainGrid.Cell
 	for _, cell := range currentCells {
 		prevCell, exists := previousCellMap[cell.Coordinate()]
 		if !exists { //nolint:gocritic
-			// New cell
 			cellsToAdd = append(cellsToAdd, cell)
 		} else if cell.Bounds() != prevCell.Bounds() {
-			// Cell bounds changed (position/size changed)
 			cellsToAdd = append(cellsToAdd, cell)
 		} else if currentInput != previousInput || currentStyle != previousStyle {
-			// Cell exists but match state or style changed
 			cellsToAdd = append(cellsToAdd, cell)
 		}
 	}
 
-	// Find cells to remove (in previous but not in current)
+	// Cells gone from the current grid.
 	var cellsToRemove []image.Rectangle
 	for _, cell := range previousCells {
 		if _, exists := currentCellMap[cell.Coordinate()]; !exists {
@@ -638,8 +620,7 @@ func (o *Overlay) drawGridIncrementalStructural(
 		}
 	}
 
-	// If we need to add all cells (overlay is likely empty), do a full redraw instead
-	// This handles the case where the overlay was cleared between activations
+	// Every cell changed, likely a cleared overlay, so do a full redraw.
 	if len(cellsToAdd) == len(currentCells) && len(cellsToRemove) == len(previousCells) {
 		return false
 	}
@@ -648,8 +629,8 @@ func (o *Overlay) drawGridIncrementalStructural(
 		return true
 	}
 
-	// Hold drawMu.RLock for the entire span from label lookup through the C
-	// draw call so that freeAllCaches cannot free labels mid-draw.
+	// Hold drawMu.RLock from label lookup through the C draw so freeAllCaches
+	// can't free labels mid-draw.
 	o.drawMu.RLock()
 
 	cellsToAddC := o.convertCellsToC(cellsToAdd, currentInput)
@@ -720,9 +701,8 @@ func (o *Overlay) drawGridIncrementalStructural(
 	return true
 }
 
-// convertCellsToC converts domain grid cells to C GridCell structures.
-// Caller must hold drawMu.RLock to prevent label cache invalidation while
-// the returned structs reference cached C strings.
+// convertCellsToC converts domain grid cells to C GridCells. Caller must hold
+// drawMu.RLock while the result is in use, since it points at cached labels.
 func (o *Overlay) convertCellsToC(cellsGo []*domainGrid.Cell, currentInput string) []C.GridCell {
 	if len(cellsGo) == 0 {
 		return nil
@@ -754,7 +734,7 @@ func (o *Overlay) convertCellsToC(cellsGo []*domainGrid.Cell, currentInput strin
 				},
 			},
 			isMatched:           C.int(isMatched),
-			isSubgrid:           C.int(0), // Mark as regular grid cell
+			isSubgrid:           C.int(0),
 			matchedPrefixLength: C.int(matchedPrefixLength),
 		}
 	}
@@ -775,14 +755,12 @@ func (o *Overlay) filterCellsByViewport(cells []*domainGrid.Cell) []*domainGrid.
 
 	var visibleCells []*domainGrid.Cell
 
-	// First pass: collect cells that intersect with viewport
 	for _, cell := range cells {
 		if cell.Bounds().Overlaps(viewport) {
 			visibleCells = append(visibleCells, cell)
 		}
 	}
 
-	// Second pass: limit to maxCells if specified
 	if maxCells > 0 && len(visibleCells) > maxCells {
 		visibleCells = visibleCells[:maxCells]
 	}
@@ -790,8 +768,8 @@ func (o *Overlay) filterCellsByViewport(cells []*domainGrid.Cell) []*domainGrid.
 	return visibleCells
 }
 
-// freeAllCaches frees both the style cache and the label cache under drawMu
-// so that no in-flight draw can reference freed C pointers.
+// freeAllCaches frees the style and label caches under drawMu, so no
+// in-flight draw sees freed C pointers.
 func (o *Overlay) freeAllCaches() {
 	o.drawMu.Lock()
 	defer o.drawMu.Unlock()
@@ -807,8 +785,8 @@ func (o *Overlay) drawGridCells(
 	style Style,
 	labelSize float64,
 ) {
-	// Hold drawMu.RLock for the entire span from label lookup through the C
-	// draw call so that freeAllCaches cannot free labels mid-draw.
+	// Hold drawMu.RLock from label lookup through the C draw so freeAllCaches
+	// can't free labels mid-draw.
 	o.drawMu.RLock()
 
 	tmpCells := gridCellSlicePool.Get()
@@ -859,7 +837,7 @@ func (o *Overlay) drawGridCells(
 		cGridCell.bounds.size.width = C.double(cell.Bounds().Dx())
 		cGridCell.bounds.size.height = C.double(cell.Bounds().Dy())
 		cGridCell.isMatched = C.int(isMatched)
-		cGridCell.isSubgrid = C.int(0) // Mark as regular grid cell
+		cGridCell.isSubgrid = C.int(0)
 		cGridCell.matchedPrefixLength = C.int(matchedPrefixLength)
 
 		cGridCells[cellIndex] = cGridCell
@@ -869,7 +847,7 @@ func (o *Overlay) drawGridCells(
 		zap.Int("total_cells", len(cellsGo)),
 		zap.Int("matched_cells", matchedCount))
 
-	// Use cached style strings to avoid repeated allocations
+	// Reuse cached style strings.
 	cachedStyle := o.styleCache.Get(func(cached *overlayutil.CachedStyle) {
 		cached.FontFamily = unsafe.Pointer(C.CString(style.FontFamily()))
 		cached.BgColor = unsafe.Pointer(C.CString(style.BackgroundColor()))
@@ -897,9 +875,8 @@ func (o *Overlay) drawGridCells(
 
 	o.drawMu.RUnlock()
 
-	// Zero out cached-label pointers in the backing arrays before returning to pool.
-	// After RUnlock, freeAllCaches could free the C strings these point to;
-	// clearing them prevents any future pool consumer from seeing dangling pointers.
+	// Nil the cached label pointers before pooling. freeAllCaches may free
+	// them once drawMu is released.
 	for i := range *cGridCellsPtr {
 		(*cGridCellsPtr)[i].label = nil
 	}
@@ -911,5 +888,5 @@ func (o *Overlay) drawGridCells(
 	*cLabelsPtr = (*cLabelsPtr)[:0]
 	gridCellSlicePool.Put(cGridCellsPtr)
 	gridLabelSlicePool.Put(cLabelsPtr)
-	// Cached style strings are reused across draws, so they are not freed here.
+	// Cached style strings outlive the draw, so don't free them here.
 }

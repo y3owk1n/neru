@@ -13,12 +13,11 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// Implements the org.kde.StatusNotifierItem + com.canonical.dbusmenu D-Bus
-// interfaces so the Linux daemon exports a real tray icon and menu for SNI
-// hosts. Hand-rolled over godbus to avoid a GTK build dependency.
+// org.kde.StatusNotifierItem and com.canonical.dbusmenu over godbus, so the
+// tray needs no GTK.
 //
-// Sentinel errors for the D-Bus property interfaces. Static errors satisfy
-// err113, and godbus wraps them into D-Bus error replies on the wire.
+// Sentinel errors for the property interfaces. godbus turns them into D-Bus
+// error replies.
 var (
 	errUnknownInterface = errors.New("unknown interface")
 	errUnknownProperty  = errors.New("unknown property")
@@ -36,18 +35,16 @@ const (
 	propStatus = "Status"
 )
 
-// pixmap is one entry of the SNI IconPixmap signature a(iiay): width, height,
-// and a byte array holding one 32-bit pixel per cell in ARGB (network byte
-// order) as required by the org.kde.StatusNotifierItem spec.
+// pixmap is one SNI IconPixmap entry, a(iiay): width, height, and ARGB32
+// pixels in network byte order.
 type pixmap struct {
 	W    int
 	H    int
 	Data []byte
 }
 
-// toolTip matches the SNI ToolTip signature (sa(iiay)ss): an icon-name, an array
-// of icon pixmaps, a title, and a description. We ship pixmaps only (no named
-// icon), so IconName is empty and the host falls back to the pixmap array.
+// toolTip matches the SNI ToolTip signature (sa(iiay)ss): icon name, pixmaps,
+// title, description. IconName stays empty since we ship pixmaps only.
 type toolTip struct {
 	IconName string
 	Pixmaps  []pixmap
@@ -55,10 +52,9 @@ type toolTip struct {
 	Desc     string
 }
 
-// sniServer implements org.kde.StatusNotifierItem on the tray object path. The
-// host reads item state through the org.freedesktop.DBus.Properties Get/GetAll
-// methods. Activate/SecondaryActivate are no-ops because the menu is served via
-// the separate menu object (the host shows it on click).
+// sniServer implements org.kde.StatusNotifierItem on the tray object path.
+// Activate and SecondaryActivate do nothing since the host opens the menu
+// object on click.
 type sniServer struct {
 	mu sync.Mutex
 
@@ -145,19 +141,16 @@ func (s *sniServer) Activate(x, y int32) *dbus.Error                    { return
 func (s *sniServer) SecondaryActivate(x, y int32) *dbus.Error           { return nil }
 func (s *sniServer) Scroll(delta int32, orientation string) *dbus.Error { return nil }
 
-// menuNode is the com.canonical.dbusmenu layout tuple (ia{sv}av): an item id,
-// its property dict, and its children as an array of variants each wrapping the
-// same tuple. godbus derives the signature from the struct field order.
+// menuNode is the dbusmenu layout tuple (ia{sv}av): id, properties, and
+// children as variants of the same tuple. Field order sets the signature.
 type menuNode struct {
 	ID       int
 	Props    map[string]dbus.Variant
 	Children []dbus.Variant
 }
 
-// menuServer implements com.canonical.dbusmenu on the menu object path. The
-// tray host calls GetLayout to fetch the whole tree, Event to deliver clicks,
-// and AboutToShow before opening a submenu. We serve the tree from the shared
-// menuItems map maintained by the package API in systray.go.
+// menuServer implements com.canonical.dbusmenu on the menu object path,
+// serving the menuItems map from systray.go.
 type menuServer struct {
 	mu       sync.Mutex
 	revision uint32
@@ -294,8 +287,8 @@ func (m *menuServer) AboutToShowGroup(ids []int32) ([]struct {
 	return nil, nil
 }
 
-// getMenuProperty returns the menu's top-level Properties (Version, Status,
-// TextDirection) consumed by the host via org.freedesktop.DBus.Properties.
+// getMenuProperty returns the menu's top-level properties (Version, Status,
+// TextDirection).
 func getMenuProperty(iface, prop string) (dbus.Variant, error) {
 	if iface != "com.canonical.dbusmenu" {
 		return dbus.Variant{}, errUnknownInterface
@@ -323,8 +316,8 @@ func menuItemByID(id int) (*MenuItem, bool) {
 	return item, ok
 }
 
-// sendClicked delivers a non-blocking click signal to the item's channel and
-// reports whether it was dropped because the channel was full.
+// sendClicked sends a click to the item's channel without blocking and
+// reports whether it was dropped.
 func sendClicked(item *MenuItem) bool {
 	if item.ClickedCh == nil {
 		return false
@@ -338,10 +331,9 @@ func sendClicked(item *MenuItem) bool {
 	}
 }
 
-// buildMenuNodeLocked constructs a menuNode for the given parent id, recursing
-// up to recursionDepth (-1 means unlimited). propertyNames filters which
-// properties are returned, and an empty list means all. The caller must hold
-// menuItemsLock (read) so the recursion does not re-lock.
+// buildMenuNodeLocked builds the menuNode for parent id, recursing up to
+// recursionDepth (-1 is unlimited). An empty propertyNames returns all.
+// Caller holds menuItemsLock for read.
 func buildMenuNodeLocked(parentID, recursionDepth int, propertyNames []string) menuNode {
 	node := menuNode{
 		ID:    parentID,
@@ -379,9 +371,8 @@ func buildMenuNodeLocked(parentID, recursionDepth int, propertyNames []string) m
 	return node
 }
 
-// pngToPixmaps decodes a PNG byte slice into an SNI IconPixmap (a(iiay)) with
-// ARGB32 network-byte-order pixels. Returns nil if the PNG is invalid so the
-// caller can fall back to an iconless tray instead of failing to register.
+// pngToPixmaps decodes a PNG into an SNI IconPixmap. It returns nil for an
+// invalid PNG so the tray registers without an icon.
 func pngToPixmaps(png []byte) []pixmap {
 	img, err := decodePNG(png)
 	if err != nil {
@@ -404,9 +395,8 @@ func pngToPixmaps(png []byte) []pixmap {
 	return []pixmap{{W: width, H: height, Data: data}}
 }
 
-// decodePNG wraps image.Decode so the PNG driver (registered by the blank
-// image/png import) handles the format without leaking the dependency into the
-// caller's import graph.
+// decodePNG wraps image.Decode with the PNG driver registered by the blank
+// image/png import.
 func decodePNG(b []byte) (image.Image, error) {
 	img, _, err := image.Decode(bytes.NewReader(b))
 

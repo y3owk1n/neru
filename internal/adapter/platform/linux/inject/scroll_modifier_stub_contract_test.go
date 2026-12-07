@@ -13,21 +13,15 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/motion"
 )
 
-// TestScrollAtCursor_RefusesModifiersWithoutABackend pins the loudness half of
-// the scroll modifier contract. With no display server to inject through there
-// is no way to present a held key, and answering nil would scroll unmodified
-// while reporting success. A user who asked for ctrl + scroll_up would see a
-// pan instead of a zoom and blame their binding.
-//
-// An unmodified scroll keeps its long-standing silent no-op. Nothing about
-// this change gave it somewhere to go.
-func TestScrollAtCursor_RefusesModifiersWithoutABackend(t *testing.T) {
+// TestScrollAtCursor_ModifiersNoBackend applies to modified scrolls
+// only. An unmodified scroll stays a silent no-op.
+func TestScrollAtCursor_ModifiersNoBackend(t *testing.T) {
 	t.Setenv("XDG_CURRENT_DESKTOP", "")
 	t.Setenv("WAYLAND_DISPLAY", "")
 	t.Setenv("DISPLAY", "")
 
-	// The backend is detected once per process and cached, so a session that
-	// has a display server makes this branch unreachable rather than wrong.
+	// The backend is detected once per process and cached, so this branch can't
+	// run on a session with a display server.
 	if platform.DetectLinuxBackend() != platform.BackendUnknown {
 		t.Skip("a display server backend was detected; the no-backend branch is unreachable here")
 	}
@@ -47,8 +41,7 @@ func TestScrollAtCursor_RefusesModifiersWithoutABackend(t *testing.T) {
 	}
 }
 
-// smoothScrollOn serves smooth scroll enabled at the default tuning, which is
-// all the scroll path reads.
+// smoothScrollOn returns smooth scroll enabled at the default tuning.
 func smoothScrollOn() (motion.Animation, bool) {
 	return motion.Animation{Scroll: motion.SmoothScroll{
 		Enabled:          true,
@@ -58,13 +51,7 @@ func smoothScrollOn() (motion.Animation, bool) {
 	}}, true
 }
 
-// TestScrollAtCursor_RefusesWithSmoothScrollAndNoBackend is the same contract
-// for the animated path, which is the one that could quietly lose it. The
-// animation runs on a worker goroutine, so a refusal discovered there has
-// nobody to go back to. The refusal therefore has to be made before the
-// handoff, and turning an option on must never turn a `CodeNotSupported` into
-// a nil.
-func TestScrollAtCursor_RefusesWithSmoothScrollAndNoBackend(t *testing.T) {
+func TestScrollAtCursor_SmoothNoBackend(t *testing.T) {
 	t.Setenv("XDG_CURRENT_DESKTOP", "")
 	t.Setenv("WAYLAND_DISPLAY", "")
 	t.Setenv("DISPLAY", "")

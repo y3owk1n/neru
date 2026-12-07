@@ -10,10 +10,7 @@ import (
 // vimExitChord is a chord vim does not use, bound to leave the mode.
 const vimExitChord = "Ctrl+c"
 
-// TestConfig_ValidateVim_RejectsBadAppConfigs pins what [[vim.app_configs]]
-// takes: a capture scope from the vocabulary and hotkeys, and no field that
-// belongs to hints or scroll.
-func TestConfig_ValidateVim_RejectsBadAppConfigs(t *testing.T) {
+func TestConfig_ValidateVimAppConfigs(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -63,10 +60,7 @@ func TestConfig_ValidateVim_RejectsBadAppConfigs(t *testing.T) {
 	}
 }
 
-// TestConfig_HotkeysForModeAndApp_ReadsVim pins the table a vim keystroke
-// settles against. It ships empty, so every key is vim's, and the per-app
-// table merges over the section's under the rules every mode follows.
-func TestConfig_HotkeysForModeAndApp_ReadsVim(t *testing.T) {
+func TestConfig_HotkeysForVim(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.DefaultConfig()

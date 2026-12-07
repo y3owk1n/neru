@@ -15,22 +15,15 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// defaultSubscriberCapacity sizes the subscriber map for the handful of
-// long-lived subscribers a session realistically has.
+// defaultSubscriberCapacity sizes the subscriber map. A session has a handful.
 const defaultSubscriberCapacity = 4
 
-// Base carries the state every overlay backend shares: the current mode, the
-// mode-change subscriber registry, and the render-component registry. Backends
-// embed it and initialize it with NewBase, keeping only genuinely
-// platform-specific behavior in their own methods.
+// Base is the state every overlay backend shares: the current mode, the
+// mode change subscribers, and the render components. Backends embed it via
+// NewBase. An override (darwin's UseVirtualPointerOverlay) should still call
+// the Base method.
 //
-// A backend may override an individual method to add platform behavior (the
-// darwin backend does this for UseVirtualPointerOverlay). The override should
-// still delegate to the Base method for the shared bookkeeping.
-//
-// The registry accessors below are not on Interface. Components are built by
-// BuildComponents and read by the backend drawing through them, so nothing
-// outside this package has a reason to reach one. They stay exported because
+// The registry accessors aren't on Interface. They're exported only because
 // the backends are separate packages.
 type Base struct {
 	logger *zap.Logger
@@ -133,8 +126,8 @@ func (b *Base) UseStickyModifiersOverlay(
 // UseRecursiveGridOverlay sets the recursive-grid overlay renderer.
 func (b *Base) UseRecursiveGridOverlay(o *recursivegrid.Overlay) { b.recursiveGridOverlay = o }
 
-// UseBisectOverlay sets the bisect overlay renderer, a region-grid component of
-// its own.
+// UseBisectOverlay sets the bisect overlay renderer, a separate region grid
+// component.
 func (b *Base) UseBisectOverlay(o *recursivegrid.Overlay) { b.bisectOverlay = o }
 
 // UseVirtualPointerOverlay sets the cursor-following virtual pointer overlay renderer.
@@ -168,10 +161,8 @@ func (b *Base) ShowIndicator(indicator ports.Indicator) {
 	}
 }
 
-// HideIndicator clears an indicator's content and hides it. Owning both halves
-// of that pair is the point. The order is fixed here once instead of at every
-// call site, and content cleared after the window is hidden is content that
-// reappears on the next show.
+// HideIndicator clears an indicator's content and hides it. Content cleared
+// after the hide reappears on the next show, so the order lives here.
 func (b *Base) HideIndicator(indicator ports.Indicator) {
 	if surface := b.indicatorSurfaceFor(indicator); surface != nil {
 		surface.Clear()
@@ -186,14 +177,10 @@ func (b *Base) ResizeIndicatorToActiveScreen(indicator ports.Indicator) {
 	}
 }
 
-// DrawGridPointer puts the pointer stand-in on the surface a grid mode draws
-// on. The caller names the mode. Which render component that is, and whether it
-// was ever built, is this package's business.
-//
-// A render component takes the size and the fill only. The char and the family
-// it draws with are the ones ConfigureComponents already handed it. A backend
-// that paints the pointer onto its own surface instead reads the rest of the
-// appearance out of the argument, which is why it travels whole.
+// DrawGridPointer draws the pointer stand-in on a grid mode's surface. A
+// render component uses only the size and fill, and takes char and family from
+// ConfigureComponents. Backends that paint the pointer themselves read the
+// whole appearance.
 func (b *Base) DrawGridPointer(mode Mode, point image.Point, appearance PointerAppearance) {
 	if surface := b.gridPointerSurfaceFor(mode); surface != nil {
 		surface.ShowVirtualPointer(point, appearance.FontSize, appearance.FillColor)
@@ -207,17 +194,11 @@ func (b *Base) HideGridPointer(mode Mode) {
 	}
 }
 
-// ApplyGridPointer puts a pointer state onto a grid mode's surface, or takes
-// the pointer off when the state is not visible. It is the state-shaped form of
-// the two calls above, for the draws that carry the pointer with them rather
-// than being followed by a call of their own (#1492), which today is a subgrid
-// open.
+// ApplyGridPointer draws or hides the pointer from a state, for draws that
+// carry the pointer with them, today a subgrid open (#1492).
 //
-// A backend that overrides DrawGridPointer must not reach this, because Go
-// dispatches the two calls below to Base, not to the override. The Linux
-// backends paint the pointer themselves and implement the carrying draw
-// themselves too, so the only callers here are the ones whose pointer is a layer of its
-// own and costs nothing to apply after the draw.
+// A backend that overrides DrawGridPointer must not call this. Go dispatches
+// the calls below to Base, so the override never runs.
 func (b *Base) ApplyGridPointer(mode Mode, pointer recursivegrid.VirtualPointerState) {
 	if !pointer.Visible {
 		b.HideGridPointer(mode)
@@ -233,17 +214,15 @@ func (b *Base) ApplyGridPointer(mode Mode, pointer recursivegrid.VirtualPointerS
 	})
 }
 
-// gridPointerSurface is the pointer half the grid and recursive-grid render
-// components share, for the same reason indicatorSurface exists. The manager
-// answers in modes, not in render types.
+// gridPointerSurface is the pointer half the grid and recursive grid render
+// components share, so callers can name a mode.
 type gridPointerSurface interface {
 	ShowVirtualPointer(point image.Point, size int, fillColor string)
 	HideVirtualPointer()
 }
 
-// gridPointerSurfaceFor returns the render component drawing a mode's pointer,
-// or nil when that component was never constructed. The nil check is on the
-// pointer for the same reason it is in indicatorSurfaceFor.
+// gridPointerSurfaceFor returns the component drawing a mode's pointer, or nil
+// if it was never built. See indicatorSurfaceFor for the nil check.
 func (b *Base) gridPointerSurfaceFor(mode Mode) gridPointerSurface {
 	switch mode {
 	case ModeGrid:
@@ -265,7 +244,7 @@ func (b *Base) gridPointerSurfaceFor(mode Mode) gridPointerSurface {
 
 		return b.bisectOverlay
 	case ModeIdle, ModeHints, ModeScroll, ModeMonitorSelect, ModeVim:
-		// No other mode draws a pointer of its own.
+		// Other modes draw no grid pointer.
 		return nil
 	default:
 		return nil
@@ -273,8 +252,7 @@ func (b *Base) gridPointerSurfaceFor(mode Mode) gridPointerSurface {
 }
 
 // indicatorSurface is the visibility half every indicator's render component
-// implements. It exists so the manager can answer the port in terms of an
-// indicator rather than making its callers pick a render type.
+// implements, so callers can name an indicator.
 type indicatorSurface interface {
 	Show()
 	Hide()
@@ -282,13 +260,9 @@ type indicatorSurface interface {
 	ResizeToActiveScreen()
 }
 
-// indicatorSurfaceFor returns the render component behind an indicator, or nil
-// when that component was never constructed, as for a disabled indicator or a
-// headless backend with nothing to draw on.
-//
-// The nil check is on the pointer, not on the returned interface, because a nil
-// *Overlay stored in an interface is a live interface value that passes every
-// `!= nil` guard a caller could write.
+// indicatorSurfaceFor returns the component behind an indicator, or nil if it
+// was never built (disabled, or a headless backend). Check the pointer before
+// wrapping it. A nil *Overlay in an interface passes `!= nil`.
 func (b *Base) indicatorSurfaceFor(indicator ports.Indicator) indicatorSurface {
 	switch indicator {
 	case ports.ModeIndicator:

@@ -19,18 +19,15 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// healthNotInitialized is the status string for components that were not initialized.
+// healthNotInitialized is the status for components that weren't initialized.
 const healthNotInitialized = "not initialized"
 
-// detailSuffix marks informational sibling keys in capabilitiesMap (e.g.
-// "dark_mode_detection_detail"). Any key ending in this suffix carries
-// free-form prose for the `neru doctor` metadata header and is deliberately
-// excluded from the component health-row loop, which only understands the
-// supported/stub/headless/ok vocabulary.
+// detailSuffix marks prose keys in capabilitiesMap (such as
+// "dark_mode_detection_detail") for the `neru doctor` header. The health row
+// loop skips them.
 const detailSuffix = "_detail"
 
-// minConfigSetArgs is the minimum number of arguments required by the
-// config-set IPC handler (key and value).
+// minConfigSetArgs is the config-set argument count (key and value).
 const minConfigSetArgs = 2
 
 // InfoHandler handles info and config-related IPC commands.
@@ -55,18 +52,13 @@ type InfoHandler struct {
 	// configMu protects config from concurrent read/write.
 	configMu sync.RWMutex
 
-	// setConfigField is a callback invoked by handleConfigSet to apply a
-	// config field change at the app level (reconfigure components, re-register
-	// hotkeys, etc.). If nil only the in-memory config is updated.
+	// setConfigField applies a config field change across the app. If nil only
+	// the in-memory config changes.
 	setConfigField func(ctx context.Context, key, value string) error
 }
 
-// InfoHandlerDeps collects everything NewInfoHandler needs.
-//
-// The reasoning matches Deps. The positional list had reached fourteen
-// arguments, several nil at any given call site. Zero values are valid. A nil
-// service means the commands that need it report it as unavailable, and
-// EventTap and IPCServer are nil until initialization phase 8.
+// InfoHandlerDeps collects everything NewInfoHandler needs. Zero values are
+// valid, as in Deps.
 type InfoHandlerDeps struct {
 	ConfigService *loader.Service
 	AppState      *state.AppState
@@ -84,7 +76,7 @@ type InfoHandlerDeps struct {
 	IPCServer ports.IPCPort
 	Hotkeys   ports.HotkeyPort
 
-	// ReloadConfig performs a full app-level config reload.
+	// ReloadConfig does a full app level config reload.
 	ReloadConfig func(ctx context.Context, configPath string) error
 	// SetConfigField applies a runtime config field change.
 	SetConfigField func(ctx context.Context, key, value string) error
@@ -147,7 +139,6 @@ func (h *InfoHandler) ResolveConfigPath() string {
 		return "using default config"
 	}
 
-	// Convert to absolute path for display
 	absPath, err := filepath.Abs(configPath)
 	if err == nil {
 		return absPath
@@ -188,9 +179,8 @@ func (h *InfoHandler) handleStatus(_ context.Context, _ ipc.Command) ipc.Respons
 	}
 }
 
-// statusData is the object `neru status --json` prints, and false while no
-// configuration is loaded. The watch stream opens with it too, so the two read
-// the same fields.
+// statusData is what `neru status --json` prints and what the watch stream
+// opens with. False while no config is loaded.
 func (h *InfoHandler) statusData() (ipc.StatusData, bool) {
 	cfg := h.configSnapshot()
 	if cfg == nil {
@@ -208,9 +198,7 @@ func (h *InfoHandler) statusData() (ipc.StatusData, bool) {
 		Capabilities:         capabilitiesMap(h.systemCapabilities()),
 		Profile:              profileMap(platform.CurrentProfile()),
 
-		// The runtime toggles. They are reported under the names the
-		// corresponding toggle-* command reports, so a caller can set one with
-		// --state and read back the field it just named.
+		// Runtime toggles, named as their toggle-* commands name them.
 		ScrollInverted:        h.appState.IsScrollInverted(),
 		HiddenForScreenShare:  h.appState.IsHiddenForScreenShare(),
 		CursorFollowSelection: h.cursorFollowSelection(),
@@ -229,14 +217,8 @@ func (h *InfoHandler) stickyModifiers() string {
 	return h.modes.StickyModifiers().Canonical()
 }
 
-// cursorFollowSelection reports the active mode's cursor-follow-selection
-// preference, or nil when no mode carries one.
-//
-// It is null rather than false in that case because the two are different
-// answers. False means a running mode is not following the selection, and null
-// means there is nothing to follow it with. A caller that treated the absence
-// as false would think it had read a state it can in fact only set once a mode
-// is running.
+// cursorFollowSelection reports the active mode's cursor follow selection
+// setting, or nil when no mode has one. Nil means no mode, false means off.
 func (h *InfoHandler) cursorFollowSelection() *bool {
 	if h.modes == nil {
 		return nil
@@ -250,13 +232,8 @@ func (h *InfoHandler) cursorFollowSelection() *bool {
 	return &enabled
 }
 
-// savedCursorSlots reports the occupied cursor slots and the position each
-// holds, as an object keyed by slot name.
-//
-// The points are re-keyed to lowercase x and y rather than encoded straight
-// from image.Point, whose fields marshal as X and Y. The rest of this payload
-// is snake_case, and the shape a script reads should not depend on how the
-// position happens to be stored.
+// savedCursorSlots reports the occupied cursor slots by name. Points use
+// lowercase x and y to match the snake_case payload.
 func (h *InfoHandler) savedCursorSlots() map[string]ipc.CursorSlotData {
 	slots := map[string]ipc.CursorSlotData{}
 
@@ -272,7 +249,7 @@ func (h *InfoHandler) savedCursorSlots() map[string]ipc.CursorSlotData {
 }
 
 func (h *InfoHandler) handleConfig(ctx context.Context, cmd ipc.Command) ipc.Response {
-	// Support sub-commands like "config set ..." from hotkey bindings.
+	// Subcommands such as "config set ..." come from hotkey bindings.
 	if len(cmd.Args) > 0 {
 		switch cmd.Args[0] {
 		case "set":
@@ -326,8 +303,7 @@ func (h *InfoHandler) handleReloadConfig(ctx context.Context, _ ipc.Command) ipc
 
 	err := h.reloadConfig(ctx, configPath)
 	if err != nil {
-		// The error can quote config values, so its text goes only to the
-		// client. The daemon keeps running on the previous configuration.
+		// The error can quote config values, so only the client gets it.
 		h.logger.Warn("Failed to reload config, keeping the previous one")
 
 		return ipc.Response{

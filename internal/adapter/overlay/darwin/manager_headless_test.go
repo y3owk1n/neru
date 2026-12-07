@@ -10,15 +10,9 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-// TestManager_WithoutAWindowDeclaresItselfHeadless pins what a macOS manager
-// reports when it has no overlay window, which leaves nothing for the render
-// overlays to draw on. Its own component build reads that declaration before it builds
-// them, and building them against a window that was never created crashes on
-// the first CGo call.
-//
-// A zero-value Manager is exactly that state. Init is deliberately avoided,
-// being a process-global singleton that creates a real NSWindow.
-func TestManager_WithoutAWindowDeclaresItselfHeadless(t *testing.T) {
+// Uses a zero Manager because Init is a process-wide singleton that creates a
+// real NSWindow.
+func TestManager_NoWindowHeadless(t *testing.T) {
 	tests := map[string]*darwin.Manager{
 		"no window created": {},
 		"nil manager":       nil,
@@ -37,10 +31,7 @@ func TestManager_WithoutAWindowDeclaresItselfHeadless(t *testing.T) {
 				t.Error("Headless() = false; there is no window for an overlay to draw on")
 			}
 
-			// The declaration has to be what building reads. A backend that
-			// re-derived it, from a window handle it can see, say, would
-			// still pass the assertion above and then build overlays on a
-			// window that was never created.
+			// A build against the missing window would crash on the first cgo call.
 			built, err := overlayManager.BuildComponents(config.DefaultConfig(), nil)
 			if err != nil {
 				t.Fatalf("BuildComponents() error = %v, want nil", err)
@@ -53,8 +44,8 @@ func TestManager_WithoutAWindowDeclaresItselfHeadless(t *testing.T) {
 				)
 			}
 
-			// neru doctor reads this, and a window that never came up must not
-			// read as an overlay that draws.
+			// neru doctor reads this. A window that never came up must not report a
+			// working overlay.
 			if capability := mgr.OverlayCapabilities(); capability.Supported() {
 				t.Errorf(
 					"OverlayCapabilities() = %+v, want it unsupported without a window",

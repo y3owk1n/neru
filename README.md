@@ -27,12 +27,16 @@ Neru does what Vimium does in the browser, for every app, window, menu bar and d
 
 ## Why Neru
 
-- **Works where accessibility trees don't.** Grid modes split pixels, not widgets, so they work in canvases, games and remote desktops. Hints use the accessibility tree, on-device OCR, or a pure-Go scan of the screen image.
-- **Fast.** The event tap sits on every keystroke, and Neru treats any added latency as a bug.
-- **No per-app hacks.** Good defaults, plus per-app overrides you write yourself, applied when focus changes.
-- **Scriptable.** Hotkeys, the `neru` CLI and the IPC socket run the same commands, so a binding works unchanged from skhd, Hammerspoon, Raycast or a shell script. Hooks run your own steps when a mode opens or closes, the focused app changes, or Neru pauses. `neru watch` streams the same events live, filtered with `--event`. `neru query` reports displays, the cursor and hint targets, and `--json` on the status and query commands gives a program something to parse. The IPC protocol is versioned, with JSON schemas and a Go client package.
+- **Works where accessibility trees don't.** Grid modes split the screen itself, so they work in canvases, games and remote desktops. Hints use the accessibility tree, on-device OCR, or a pure-Go scan of the screen image.
+- **Fast.** The event tap sees every keystroke, so Neru treats any added latency as a bug.
+- **No per-app hacks.** Neru ships good defaults. You can add per-app overrides, and Neru applies them when focus changes.
+- **Scriptable.** Hotkeys, the `neru` CLI and the IPC socket run the same commands. A binding works unchanged from skhd, Hammerspoon, Raycast or a shell script.
+  - Hooks run your commands when a mode opens or closes, the focused app changes, or Neru pauses.
+  - `neru watch` streams the same events live, filtered with `--event`.
+  - `neru query` reports displays, the cursor and hint targets. The status and query commands take `--json` for scripts.
+  - The IPC protocol is versioned, with JSON schemas and a Go client package.
 - **Private.** OCR and element detection run on-device. No telemetry, no accounts, and typed text never reaches the log.
-- **Fails loudly.** A mistyped flag in a binding fails config validation instead of doing nothing when you press the key.
+- **Fails loudly.** A mistyped flag in a binding fails config validation, so you find out before you press the key.
 
 ## Install
 
@@ -96,9 +100,9 @@ Run `neru launch`, grant the permissions `neru doctor` asks for, then press
 | **Monitor Select**    | disabled, unbound     | Labels each display, type one to jump                           | Multi-monitor setups                        |
 | **Your own**          | unbound               | A name, an indicator and a key table you declare in config      | Window management layers, app-specific keys |
 
-`Primary` is `Cmd` on macOS and `Ctrl` on Linux and Windows. Linux ships without these defaults so they never collide with terminal shortcuts. Every binding is remappable.
+`Primary` is `Cmd` on macOS and `Ctrl` on Linux and Windows. Linux ships without these defaults, so they don't collide with terminal shortcuts. You can remap any binding.
 
-Every mode except monitor select gives you left, right and middle click, double and triple click, drag with any button, and sticky modifiers. `[held_repeat]` adds held-key glide, with acceleration if you want it.
+All modes except monitor select have left, right and middle click, double and triple click, drag with any button, and sticky modifiers. `[held_repeat]` adds held-key glide, with optional acceleration.
 
 ## Configuration
 
@@ -124,7 +128,7 @@ indicator = "Window"
 "l" = "exec yabai -m window --focus east"
 ```
 
-Every hotkey command is also a shell command:
+Each hotkey command is also a shell command:
 
 ```bash
 neru hints --role button --text save   # only buttons whose text matches
@@ -173,7 +177,7 @@ Bug reports, especially on Linux and Windows, and pull requests are welcome. Sta
 
 ## Support the project
 
-If Neru has earned a place in your workflow, [sponsor it](https://github.com/sponsors/y3owk1n). Need only window management? [mimi](https://github.com/y3owk1n/mimi) is Neru's window and space features as a standalone tool.
+If Neru is part of your workflow, [sponsor it](https://github.com/sponsors/y3owk1n). Need only window management? [mimi](https://github.com/y3owk1n/mimi) is Neru's window and space features as a standalone tool.
 
 ## License
 

@@ -12,9 +12,7 @@ import (
 	"go.uber.org/zap"
 )
 
-// A command is bounded. The daemon refuses one that would make it buffer
-// without limit, and says so rather than reporting truncated JSON.
-func TestServer_HandleConnection_RefusesAnOversizedCommand(t *testing.T) {
+func TestServer_OversizedCommand(t *testing.T) {
 	t.Parallel()
 
 	accepted, dialed := connectedUnixPair(t)
@@ -40,9 +38,8 @@ func TestServer_HandleConnection_RefusesAnOversizedCommand(t *testing.T) {
 		t.Fatalf("Marshal() error = %v", marshalErr)
 	}
 
-	// The daemon stops reading at the limit, so the tail of this write has
-	// nowhere to go and its error says nothing about whether the refusal
-	// worked. The deadline is only here so it cannot wait forever to find out.
+	// The daemon stops reading at the limit and this write may fail. Its error
+	// is ignored and the deadline keeps it from hanging.
 	writeDeadlineErr := dialed.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	if writeDeadlineErr != nil {
 		t.Fatalf("SetWriteDeadline() error = %v", writeDeadlineErr)
@@ -77,10 +74,7 @@ func TestServer_HandleConnection_RefusesAnOversizedCommand(t *testing.T) {
 	server.wg.Wait()
 }
 
-// Every reply names the protocol the daemon speaks. The daemon refuses a command
-// that asks for a newer one or carries a field outside the contract, and never
-// runs it. A command it accepts gets the handler's own answer.
-func TestServer_HandleConnection_ChecksTheProtocol(t *testing.T) {
+func TestServer_ProtocolCheck(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {

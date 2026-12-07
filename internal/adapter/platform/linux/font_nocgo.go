@@ -4,17 +4,14 @@ package linux
 
 import "github.com/y3owk1n/neru/internal/ports"
 
-// NewFontResolver returns a fontconfig-less ports.FontResolver. It maps generic
-// aliases to the Linux baseline families and returns every other family as
-// written. It cannot see that a family is missing, so Cairo substitutes at draw
-// time, as NSFont does on macOS. CGO builds get the fontconfig adapter in
-// font_cgo.go.
+// NewFontResolver returns a ports.FontResolver without fontconfig. It maps
+// generic aliases to the Linux baselines and passes other names through.
+// Cairo substitutes missing families at draw time. Cgo builds use font_cgo.go.
 func NewFontResolver() ports.FontResolver {
 	return &passthroughResolver{}
 }
 
-// passthroughResolver maps generic aliases to known-good installed
-// families and otherwise returns the input unchanged.
+// passthroughResolver maps generic aliases and passes other names through.
 type passthroughResolver struct{}
 
 // Resolve implements ports.FontResolver.

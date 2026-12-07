@@ -12,8 +12,8 @@ struct NeruEiClient {
 	struct oeffis *oeffis;
 	struct ei *ei;
 
-	struct ei_seat *seat;  // Saved seat for two-stage capability bind
-	int seat_caps_bound;   // Keyboard bound, pointer caps still pending
+	struct ei_seat *seat;  // seat kept for the two stage bind
+	int seat_caps_bound;   // keyboard bound, pointer still pending
 
 	struct ei_device *pointer;
 	int pointer_resumed;
@@ -25,8 +25,8 @@ struct NeruEiClient {
 
 	uint32_t seq;
 
-	// The depressed modifiers as the compositor last reported them, and a
-	// running count of the bits its reports have turned on.
+	// Depressed modifiers from the compositor's last report, and a running
+	// count of bits its reports turned on.
 	uint32_t mods_depressed;
 	uint32_t mods_risen;
 };
@@ -37,8 +37,8 @@ static int64_t now_ms(void) {
 	return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
-// wait_readable blocks until fd is readable or the deadline passes. Returns 1
-// when readable, 0 on timeout, -1 on error.
+// Blocks until fd is readable or the deadline passes. Returns 1 when readable,
+// 0 on timeout, -1 on error.
 static int wait_readable(int fd, int64_t deadline_ms) {
 	int64_t remaining = deadline_ms - now_ms();
 	if (remaining < 0) {
@@ -56,8 +56,8 @@ static int wait_readable(int fd, int64_t deadline_ms) {
 	return -1;
 }
 
-// drain processes all currently queued libei events, wiring up the seat, the
-// pointer/keyboard devices, and their paused/resumed lifecycle.
+// Processes queued libei events: seat, pointer and keyboard devices, and their
+// pause and resume.
 static void drain(NeruEiClient *c) {
 	struct ei_event *e;
 	while ((e = ei_get_event(c->ei)) != NULL) {
@@ -66,8 +66,8 @@ static void drain(NeruEiClient *c) {
 			struct ei_seat *s = ei_event_get_seat(e);
 			if (!c->seat) {
 				c->seat = ei_seat_ref(s);
-				// Stage 1 of the two-stage capability bind, keyboard alone.
-				// See the stage 2 bind in attach_eis for why.
+				// Stage 1 of the two stage bind, keyboard alone. See
+				// attach_eis.
 				ei_seat_bind_capabilities(s, EI_DEVICE_CAP_KEYBOARD, NULL);
 			}
 			break;
@@ -135,8 +135,8 @@ static void drain(NeruEiClient *c) {
 	}
 }
 
-// pump dispatches any pending socket data and drains the resulting events.
-// Non-blocking, and safe to call before every emit.
+// Dispatches pending socket data and drains the events. Non-blocking, safe
+// before every emit.
 static void pump(NeruEiClient *c) {
 	int fd = ei_get_fd(c->ei);
 	struct pollfd pfd = {.fd = fd, .events = POLLIN};
@@ -146,8 +146,8 @@ static void pump(NeruEiClient *c) {
 	drain(c);
 }
 
-// ensure_emulating starts a new emulation transaction on a resumed device.
-// Returns 1 when the device is ready to receive events.
+// Starts an emulation transaction on a resumed device. Returns 1 when the
+// device is ready for events.
 static int ensure_emulating(NeruEiClient *c, struct ei_device *device, int resumed, int *emulating) {
 	if (!device || !resumed) {
 		return 0;
@@ -159,16 +159,14 @@ static int ensure_emulating(NeruEiClient *c, struct ei_device *device, int resum
 	return 1;
 }
 
-// attach_eis wires a libei sender context onto an already-open EIS socket and
-// pumps the event loop until the devices are usable. Returns 1 when the client
-// is ready to emit, 0 otherwise.
+// Attaches a libei sender to an open EIS socket and pumps until the devices
+// are usable. Returns 1 when ready to emit.
 //
-// owns_fd says whether this call must close eis_fd when libei never takes it.
-// It is 0 on the liboeffis path, where struct oeffis owns it and oeffis_unref
-// would close it again, and 1 on the ConnectToEIS path, where nothing else
-// will. Once ei_setup_backend_fd runs, libei owns it and closes it at ei_unref.
+// owns_fd says whether to close eis_fd if libei never takes it. 0 for
+// liboeffis, where oeffis_unref closes it, 1 for ConnectToEIS. Once
+// ei_setup_backend_fd runs, libei closes it at ei_unref.
 static int attach_eis(NeruEiClient *c, int eis_fd, int owns_fd, int64_t deadline) {
-	// 1) libei sender context attached to the EIS fd.
+	// 1) Sender context on the EIS fd.
 	c->ei = ei_new_sender(NULL);
 	if (!c->ei) {
 		if (owns_fd) {
@@ -181,7 +179,7 @@ static int attach_eis(NeruEiClient *c, int eis_fd, int owns_fd, int64_t deadline
 		return 0;
 	}
 
-	// 2) Pump the event loop until the absolute pointer is resumed.
+	// 2) Pump until the absolute pointer resumes.
 	int efd = ei_get_fd(c->ei);
 	while (!c->pointer_resumed) {
 		if (wait_readable(efd, deadline) != 1) {
@@ -190,15 +188,13 @@ static int attach_eis(NeruEiClient *c, int eis_fd, int owns_fd, int64_t deadline
 		ei_dispatch(c->ei);
 		drain(c);
 
-		// Two-stage capability bind. KDE bug
-		// https://bugs.kde.org/show_bug.cgi?id=520464 makes KWin silently drop
-		// the keyboard when keyboard and pointer are bound in one
-		// ei_seat_bind_capabilities() call. Stage 1 (drain's
-		// EI_EVENT_SEAT_ADDED) binds the keyboard alone. Stage 2 (here) flushes
-		// it, then binds the pointer capabilities, and KWin keeps the keyboard.
+		// Two stage bind. KWin drops the keyboard when keyboard and pointer
+		// are bound in one ei_seat_bind_capabilities() call
+		// (https://bugs.kde.org/show_bug.cgi?id=520464). Stage 1 in drain
+		// binds the keyboard alone, stage 2 here binds the pointer after it.
 		if (c->seat && !c->seat_caps_bound) {
 			ei_dispatch(c->ei);
-			// Drain the stage 1 keyboard events first, so c->keyboard and
+			// Drain stage 1 events first so c->keyboard and
 			// c->keyboard_resumed are current.
 			drain(c);
 			ei_seat_bind_capabilities(
@@ -208,9 +204,9 @@ static int attach_eis(NeruEiClient *c, int eis_fd, int owns_fd, int64_t deadline
 		}
 	}
 
-	// 3) Give the keyboard a brief extra window, since its add and resume events
-	// can trail the pointer's. Without a keyboard grant this times out in ~1 s
-	// and the pointer still works. The caller can check neru_ei_has_keyboard.
+	// 3) Give the keyboard a short extra window, since its events can trail
+	// the pointer's. Without a keyboard grant this times out in ~1 s and the
+	// pointer still works. See neru_ei_has_keyboard.
 	{
 		int64_t kbd_deadline = now_ms() + 1000;
 		while (!c->keyboard_resumed && now_ms() < kbd_deadline) {
@@ -233,8 +229,7 @@ NeruEiClient *neru_ei_connect(int timeout_ms) {
 
 	int64_t deadline = now_ms() + (timeout_ms > 0 ? timeout_ms : 30000);
 
-	// Portal session via liboeffis, which prompts on every start (see the
-	// header).
+	// liboeffis portal session. Prompts on every start (see the header).
 	c->oeffis = oeffis_new(NULL);
 	if (!c->oeffis) {
 		neru_ei_disconnect(c);
@@ -259,7 +254,7 @@ NeruEiClient *neru_ei_connect(int timeout_ms) {
 		}
 	}
 
-	// owns_fd = 0: the descriptor belongs to struct oeffis until libei takes it.
+	// owns_fd = 0: struct oeffis owns the descriptor until libei takes it.
 	if (!attach_eis(c, eis_fd, 0, deadline)) {
 		neru_ei_disconnect(c);
 		return NULL;
@@ -281,7 +276,7 @@ NeruEiClient *neru_ei_connect_fd(int eis_fd, int timeout_ms) {
 
 	int64_t deadline = now_ms() + (timeout_ms > 0 ? timeout_ms : 30000);
 
-	// owns_fd = 1: the caller handed the descriptor over and keeps no copy.
+	// owns_fd = 1: the caller handed the descriptor over.
 	if (!attach_eis(c, eis_fd, 1, deadline)) {
 		neru_ei_disconnect(c);
 		return NULL;
@@ -329,9 +324,9 @@ int neru_ei_move_abs(NeruEiClient *c, int x, int y) {
 	ei_device_pointer_motion_absolute(c->pointer, (double)x, (double)y);
 	ei_device_frame(c->pointer, ei_now(c->ei));
 
-	// Nudge with a zero-delta relative motion so KWin repaints the cursor sprite
-	// at the warped position. The absolute motion alone updates the logical
-	// pointer (clicks land) but the visible cursor can lag behind on KWin.
+	// Zero delta relative motion so KWin repaints the cursor at the warped
+	// spot. Absolute motion alone moves the logical pointer but the visible
+	// cursor can lag on KWin.
 	if (ei_device_has_capability(c->pointer, EI_DEVICE_CAP_POINTER)) {
 		ei_device_pointer_motion(c->pointer, 0.0, 0.0);
 		ei_device_frame(c->pointer, ei_now(c->ei));
@@ -417,11 +412,10 @@ int neru_ei_has_keyboard(NeruEiClient *c) {
 	if (!c) {
 		return 0;
 	}
-	// The keyboard may appear after connect stopped waiting (it waits only for
-	// the pointer), so pump pending events first.
+	// The keyboard can show up after connect stops waiting (it waits only for
+	// the pointer), so pump first.
 	pump(c);
-	// Only check device existence, not resume state. A transient pause by the
-	// compositor would otherwise make the Go layer report a permanent "not
-	// granted" error even though the device exists and will be resumed shortly.
+	// Check existence only. A brief compositor pause would otherwise read as a
+	// permanent "not granted".
 	return c->keyboard != NULL;
 }

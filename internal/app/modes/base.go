@@ -1,13 +1,12 @@
 package modes
 
-// baseMode carries what every mode implementation shares: the inner handler
-// state a mode runs against. Activate, key handling and exit belong to the
-// mode's own type, so that reading that type answers what the mode does.
+// baseMode holds the handler state every mode runs against. Each mode type
+// writes its own Activate, HandleKey and Exit.
 type baseMode struct {
 	handler *handlerState
 }
 
-// newBaseMode creates a new base mode with the given handler.
+// newBaseMode returns a baseMode for handler. It panics on nil.
 func newBaseMode(handler *handlerState, modeName string) baseMode {
 	if handler == nil {
 		panic(modeName + ": handler cannot be nil")

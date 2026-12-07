@@ -9,17 +9,14 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/parity"
 )
 
-// Semantic role names injected into the clickable role list when the
-// corresponding hints flags are enabled. They are resolved to native role
-// names alongside the user's own entries. On platforms with no menu bar or
-// dock they resolve to nothing.
+// Semantic roles added to the clickable roles when their hints flags are on.
+// They resolve to nothing on platforms without a menu bar or dock.
 const (
 	RoleMenuBarItem = string(element.SemanticMenubarItem)
 	RoleDockItem    = string(element.SemanticDockItem)
 )
 
-// Mode name constants used in config lookups (HotkeysForMode, validation).
-// These mirror domain.ModeName* but are defined here to avoid a circular import.
+// Mode names for config lookups. Same values as domain.ModeName*.
 const (
 	ModeNameHints         = "hints"
 	ModeNameGrid          = "grid"
@@ -30,8 +27,7 @@ const (
 	ModeNameMonitorSelect = "monitor_select"
 )
 
-// Display-form key name constants used in config files and maps. The spellings
-// come from internal/domain/keyvocab, which declares the named-key vocabulary.
+// Display-form key names, from internal/domain/keyvocab.
 const (
 	KeyDisplaySpace     = keyvocab.KeySpace
 	KeyDisplayEscape    = keyvocab.KeyEscape
@@ -48,8 +44,7 @@ const (
 	CmdRun = "run"
 	// CmdMacro runs a named sequence from the [macros] table.
 	CmdMacro = MacroCommand
-	// OnExitFlag carries a step a mode runs once its action is fulfilled. It is
-	// repeatable, and its values are steps in their own right.
+	// OnExitFlag gives a step a mode runs after its action. Repeatable.
 	OnExitFlag                     = "--" + string(modecmd.FlagOnExit)
 	CmdToggleCursorFollowSelection = "toggle-cursor-follow-selection"
 	CmdMoveMouseUp                 = "action move_mouse_relative --dx=0 --dy=-10"
@@ -75,8 +70,7 @@ const (
 	CmdGoTop         = "action go_top"
 	CmdBackspace     = "action backspace"
 	CmdReset         = "action reset"
-	// CmdBisectLeft and the seven beside it are the bisect cuts, spelled as
-	// the bindings a user reads.
+	// CmdBisectLeft and the seven below are the bisect cuts.
 	CmdBisectLeft      = "action bisect --direction=left"
 	CmdBisectRight     = "action bisect --direction=right"
 	CmdBisectUp        = "action bisect --direction=up"
@@ -90,16 +84,15 @@ const (
 	CmdMoveMouseRight  = "action move_mouse_relative --dx=10 --dy=0"
 )
 
-// DisabledSentinel is a special action value that removes a default hotkey binding.
-// Use it in [hotkeys] or [<mode>.hotkeys] to disable a specific default:
+// DisabledSentinel removes a default hotkey binding in [hotkeys] or
+// [<mode>.hotkeys]:
 //
 //	[scroll.hotkeys]
 //	"j" = "__disabled__"   # removes the default "j" = "action scroll_down"
 const DisabledSentinel = "__disabled__"
 
-// OverrideSuffix is the suffix appended to a config file's base name to
-// derive the override file path. For example, "config.toml" produces
-// "config.override.toml", and "my-neru.toml" produces "my-neru.override.toml".
+// OverrideSuffix turns a config file name into its override file name
+// ("config.toml" becomes "config.override.toml").
 const OverrideSuffix = ".override.toml"
 
 // Config is the complete application configuration structure.
@@ -127,15 +120,14 @@ type Config struct {
 	HeldRepeat      HeldRepeatConfig               `json:"heldRepeat"      toml:"held_repeat"`
 	Systray         SystrayConfig                  `json:"systray"         toml:"systray"`
 
-	// AppConfigs holds per-application overrides for global hotkeys, similar to
-	// per-mode [[<mode>.app_configs]]. Each entry can override or disable
-	// specific global bindings (via __disabled__) when the identified app
-	// is focused. Populated by the TOML struct decoder from [[app_configs]].
+	// AppConfigs holds per-app overrides for global hotkeys, from
+	// [[app_configs]]. An entry can replace or disable (__disabled__) a global
+	// binding while its app is focused.
 	AppConfigs []AppConfig `json:"appConfigs" toml:"app_configs"`
 }
 
-// ThemePalette defines a semantic base palette for one appearance mode.
-// Component defaults are derived from these solid colors by applying alpha.
+// ThemePalette is the base palette for one appearance. Component defaults
+// apply alpha to these solid colors.
 type ThemePalette struct {
 	Surface     string `json:"surface"     toml:"surface"`
 	Accent      string `json:"accent"      toml:"accent"`
@@ -159,18 +151,16 @@ type GeneralConfig struct {
 	HideOverlayInScreenShare          bool                  `json:"hideOverlayInScreenShare"          toml:"hide_overlay_in_screen_share"`
 	KBLayoutToUse                     PerPlatform[string]   `json:"kbLayoutToUse"                     toml:"kb_layout_to_use"`
 	Shell                             PerPlatform[[]string] `json:"shell"                             toml:"shell"`
-	// ExecShell and ExecShellArgs are deprecated and are removed in v2. Until
-	// then each one that is set and not empty replaces its part of the shell
-	// command on every platform (ShellCommand). Nil is unset, so a dump leaves
-	// them out.
+	// ExecShell and ExecShellArgs are deprecated, removed in v2. When set and
+	// non-empty each replaces its part of the shell command on every platform
+	// (ShellCommand). Nil means unset.
 	ExecShell       *string               `json:"execShell"       toml:"exec_shell,omitempty"`
 	ExecShellArgs   *[]string             `json:"execShellArgs"   toml:"exec_shell_args,omitempty"`
 	PrimaryModifier PrimaryModifierConfig `json:"primaryModifier" toml:"primary_modifier"`
 }
 
-// PrimaryModifierConfig names the modifier a hotkey written with Primary means
-// on each platform, so one shared config file can bind Cmd on macOS and Ctrl
-// or Super elsewhere.
+// PrimaryModifierConfig names what Primary means on each platform, so one
+// config can bind Cmd on macOS and Ctrl or Super elsewhere.
 type PrimaryModifierConfig PerPlatform[string] //nolint:recvcheck // UnmarshalTOML needs a pointer, readers take the table by value
 
 // ModeIndicatorUI defines the visual/appearance settings for the mode indicator.
@@ -188,10 +178,8 @@ type ModeIndicatorUI struct {
 	IndicatorYOffset int    `json:"indicatorYOffset" toml:"indicator_y_offset"`
 }
 
-// ModeIndicatorModeConfig defines per-mode settings for the mode indicator.
-// Text is the label shown in the indicator, and an empty string hides it.
-// Color overrides are optional, and an empty string inherits from
-// [mode_indicator.ui].
+// ModeIndicatorModeConfig defines per-mode indicator settings. Empty Text
+// hides it. Empty colors inherit from [mode_indicator.ui].
 type ModeIndicatorModeConfig struct {
 	Enabled         bool   `json:"enabled"         toml:"enabled"`
 	Text            string `json:"text"            toml:"text"`
@@ -247,24 +235,16 @@ type AppConfig struct {
 	ScrollStepHalf       *int                           `json:"scrollStepHalf"       toml:"scroll_step_half,omitempty"`
 	ScrollStepFull       *int                           `json:"scrollStepFull"       toml:"scroll_step_full,omitempty"`
 	Hotkeys              map[string]StringOrStringArray `json:"hotkeys"              toml:"hotkeys"`
-	// SelectWith replaces hints' select_with entries for this app, one
-	// modifier set at a time. Only hints reads it.
+	// SelectWith replaces hints' select_with entries for this app, per
+	// modifier set. Only hints reads it.
 	SelectWith map[string]StringOrStringArray `json:"selectWith" toml:"select_with,omitempty"`
 }
 
 // HotkeysConfig defines hotkey mappings and their associated actions.
 type HotkeysConfig struct {
-	// Bindings holds the hotkey to action mappings parsed from the [hotkeys] table.
-	// Supported TOML format (preferred):
-	// [hotkeys]
-	// "Cmd+Shift+Space" = "hints"
-	// Values can be a single string or an array of strings:
-	// "PageUp" = ["action go_top", "action scroll_down"]
-	// The special exec prefix is supported: "exec /usr/bin/say hi"
-	// Bindings is never populated by the TOML struct decoder. The loader
-	// always fills it from the raw [hotkeys] table (load.go). Both this field
-	// and the parent Config.Hotkeys are tagged toml:"-" so the encoder skips
-	// them entirely.
+	// Bindings maps hotkeys to actions from [hotkeys]. A value is a string or
+	// an array of strings. The loader fills it from the raw table (load.go),
+	// never the struct decoder, so this and Config.Hotkeys are toml:"-".
 	Bindings map[string][]string `json:"bindings" toml:"-"`
 }
 
@@ -281,22 +261,18 @@ type ScrollConfig struct {
 	Hotkeys map[string]StringOrStringArray `json:"hotkeys" toml:"-"`
 }
 
-// BisectConfig defines bisect mode: a region that starts as the screen, and
-// keys that keep half of it or a quadrant. It is drawn on the recursive-grid
-// surface, so its appearance and its transition are [recursive_grid.ui] and
-// [recursive_grid.animation].
+// BisectConfig defines bisect mode: a region starting as the screen, with
+// keys that keep a half or quadrant. It draws on the recursive grid surface.
 type BisectConfig struct {
 	Enabled bool `json:"enabled" toml:"enabled"`
-	// CaptureScope is the region the session starts from: the whole active
-	// screen, or the focused window.
+	// CaptureScope is the starting region: the active screen or focused
+	// window.
 	CaptureScope string `json:"captureScope" toml:"capture_scope"`
-	// Animation configures the native transition between cuts on supported
-	// platforms. It is the recursive grid's shape because the two modes draw
-	// the same picture. The values are bisect's own.
+	// Animation configures the transition between cuts, in the recursive
+	// grid's shape with bisect's values.
 	Animation RecursiveGridAnimationConfig `json:"animation" toml:"animation"`
-	// UI is the region's appearance, the recursive grid's shape for the same
-	// reason. The sub-key preview options are accepted and inert, since a
-	// bisect level has no next level to preview.
+	// UI is the region's appearance, also in the recursive grid's shape. The
+	// sub-key preview options are accepted but do nothing.
 	UI RecursiveGridUI `json:"ui" toml:"ui"`
 
 	AppConfigs []AppConfig `json:"appConfigs" toml:"app_configs"`
@@ -304,8 +280,8 @@ type BisectConfig struct {
 	Hotkeys map[string]StringOrStringArray `json:"hotkeys" toml:"-"`
 }
 
-// RenderConfig is the bisect section in the shape the region-grid render
-// component is built from: the recursive grid's, since it draws both modes.
+// RenderConfig returns bisect as a RecursiveGridConfig for the shared render
+// component.
 func (c *BisectConfig) RenderConfig() RecursiveGridConfig {
 	return RecursiveGridConfig{
 		Enabled:   c.Enabled,
@@ -314,12 +290,12 @@ func (c *BisectConfig) RenderConfig() RecursiveGridConfig {
 	}
 }
 
-// VimConfig defines vim mode: the text read off the screen, with a cursor
-// moved over it by vim's motions, search and operators.
+// VimConfig defines vim mode: on-screen text navigated with vim motions,
+// search and operators.
 type VimConfig struct {
 	Enabled bool `json:"enabled" toml:"enabled"`
-	// CaptureScope is what the mode reads: the focused window or the whole
-	// active screen.
+	// CaptureScope is what the mode reads: the focused window or the active
+	// screen.
 	CaptureScope string `json:"captureScope" toml:"capture_scope"`
 	UI           VimUI  `json:"ui"           toml:"ui"`
 
@@ -328,24 +304,22 @@ type VimConfig struct {
 	// Keymaps maps keys to other keys inside vim, as vim's noremap does.
 	Keymaps VimKeymaps `json:"keymaps" toml:"keymaps"`
 
-	// Hotkeys binds keys to actions ahead of vim, so a bound key runs its
-	// action and vim never sees it. It ships empty, since vim answers every
-	// key it is given.
+	// Hotkeys binds keys to actions ahead of vim, which never sees them.
+	// Empty by default.
 	Hotkeys map[string]StringOrStringArray `json:"hotkeys" toml:"-"`
 }
 
-// VimKeymaps maps keys in normal and visual mode, from the keys typed to the
-// keys they run, both in vim's notation, such as "<Space>j". The keys run are
-// vim's own and never mapped again, so vim mode's own commands are written
-// as <Plug>(name). A mapping replaces vim mode's own mapping of the same
-// keys, and "<Nop>" makes the keys do nothing.
+// VimKeymaps maps typed keys to the keys they run in normal and visual mode,
+// in vim notation ("<Space>j"). Targets are never remapped, and built-in
+// commands are written <Plug>(name). A mapping replaces a built-in one, and
+// "<Nop>" disables the keys.
 type VimKeymaps struct {
 	Normal map[string]string `json:"normal" toml:"normal"`
 	Visual map[string]string `json:"visual" toml:"visual"`
 }
 
-// VimUI is how vim mode draws: the cursor, the selection, the search matches,
-// the outline of the container the cursor is in, and the status bar.
+// VimUI is how vim mode draws its cursor, selection, search matches,
+// container outline and status bar.
 type VimUI struct {
 	FontSize              int    `json:"fontSize"              toml:"font_size"`
 	FontFamily            string `json:"fontFamily"            toml:"font_family"`
@@ -357,18 +331,15 @@ type VimUI struct {
 	StatusTextColor       Color  `json:"statusTextColor"       toml:"status_text_color"`
 }
 
-// CustomModeConfig is one mode the user declared under [modes.<name>]: a mode
-// with no logic of its own, entered by "mode <name>", that captures the
-// keyboard and answers every key from its own hotkey table.
+// CustomModeConfig is a mode declared under [modes.<name>], entered by
+// "mode <name>". It captures the keyboard and handles keys only from its
+// hotkey table.
 //
-// The hotkey table is tagged toml:"-" like every mode's, and read from the raw
-// decode by the loader for the same reason. [DefaultCustomModeHotkeys] is what
-// a declared table merges over. Per-app overrides reuse AppConfig so the
-// same walk and the same __disabled__ sentinel apply, and the fields on it
-// that belong to hints or scroll are refused here as they are for grid.
+// Hotkeys is read from the raw decode like every mode's, merged over
+// [DefaultCustomModeHotkeys]. Per-app overrides reuse AppConfig, and its
+// hints and scroll fields are refused, like for grid.
 type CustomModeConfig struct {
-	// Indicator is the mode indicator's text while the mode is open. Empty
-	// hides the indicator.
+	// Indicator is the mode indicator text. Empty hides it.
 	Indicator string `json:"indicator" toml:"indicator"`
 
 	AppConfigs []AppConfig `json:"appConfigs" toml:"app_configs"`
@@ -376,9 +347,8 @@ type CustomModeConfig struct {
 	Hotkeys map[string]StringOrStringArray `json:"hotkeys" toml:"-"`
 }
 
-// HooksConfig is the steps run when a lifecycle event fires, one field per
-// event. Each key is the event's name with "on_" in front, so the spelling is
-// derived from the vocabulary rather than written twice (ADR 0008).
+// HooksConfig holds the steps run per lifecycle event. Each key is "on_"
+// plus the event name (ADR 0008).
 type HooksConfig struct {
 	OnModeEnter                 StringOrStringArray `json:"onModeEnter"                 toml:"on_mode_enter"`
 	OnModeExit                  StringOrStringArray `json:"onModeExit"                  toml:"on_mode_exit"`
@@ -535,9 +505,9 @@ type HintsVisionConfig struct {
 	GenericClickableMinConfidence float64 `json:"genericClickableMinConfidence" toml:"generic_clickable_min_confidence"`
 }
 
-// HintsContourConfig defines tunable settings for the contour strategy. The
-// shipped values are wl-kbptr's. Sizes are logical pixels and the edge
-// thresholds are Sobel gradient magnitudes on a 0..255 luma frame.
+// HintsContourConfig tunes the contour strategy. Defaults come from wl-kbptr.
+// Sizes are logical pixels. Edge thresholds are Sobel magnitudes on 0..255
+// luma.
 type HintsContourConfig struct {
 	RequestTimeoutMS  int     `json:"requestTimeoutMs"  toml:"request_timeout_ms"`
 	EdgeLowThreshold  int     `json:"edgeLowThreshold"  toml:"edge_low_threshold"`
@@ -592,17 +562,16 @@ type HintsConfig struct {
 
 	AppConfigs []AppConfig `json:"appConfigs" toml:"app_configs"`
 
-	// SelectWith maps a set of held modifiers, such as "shift" or
-	// "cmd+shift", to the steps that run in place of the session's --action
-	// when the key completing a label is typed with exactly those modifiers.
+	// SelectWith maps a held modifier set ("shift", "cmd+shift") to steps
+	// that replace --action when a label is completed with exactly those
+	// modifiers.
 	SelectWith map[string]StringOrStringArray `json:"selectWith" toml:"select_with"`
 
 	Hotkeys map[string]StringOrStringArray `json:"hotkeys" toml:"-"`
 }
 
-// HintsAutoRefresh defines settings for hints auto-refresh. While hints are
-// open and Enabled is set, Neru watches the focused application's
-// accessibility events and scans again after the UI changes.
+// HintsAutoRefresh makes open hints rescan when the focused app's
+// accessibility events report a UI change.
 type HintsAutoRefresh struct {
 	Enabled bool `json:"enabled" toml:"enabled"`
 }
@@ -624,14 +593,13 @@ type GridUI struct {
 // GridConfig defines the visual and behavioral settings for grid mode.
 type GridConfig struct {
 	Enabled bool `json:"enabled" toml:"enabled"`
-	// CaptureScope is the region the grid covers: the whole active screen,
-	// or the focused window.
+	// CaptureScope is the region the grid covers: the active screen or the
+	// focused window.
 	CaptureScope   string `json:"captureScope"   toml:"capture_scope"`
 	Characters     string `json:"characters"     toml:"characters"`
 	SublayerKeys   string `json:"sublayerKeys"   toml:"sublayer_keys"`
 	MaxLabelLength int    `json:"maxLabelLength" toml:"max_label_length"`
-	// Optional custom labels for rows and columns
-	// If not provided, labels will be inferred from characters
+	// Optional row and column labels. Empty infers them from characters.
 	RowLabels       string `json:"rowLabels"       toml:"row_labels"`
 	ColLabels       string `json:"colLabels"       toml:"col_labels"`
 	UI              GridUI `json:"ui"              toml:"ui"`
@@ -669,8 +637,8 @@ type RecursiveGridUI struct {
 	SubKeyPreviewLabelChar          string  `json:"subKeyPreviewLabelChar"          toml:"sub_key_preview_label_char"`
 }
 
-// RecursiveGridLayerConfig defines per-depth overrides for the recursive grid.
-// Depths not listed in the Layers slice use the top-level GridCols/GridRows/Keys defaults.
+// RecursiveGridLayerConfig overrides the recursive grid at one depth.
+// Unlisted depths use the top-level GridCols, GridRows and Keys.
 type RecursiveGridLayerConfig struct {
 	Depth    int    `json:"depth"    toml:"depth"`
 	GridCols int    `json:"gridCols" toml:"grid_cols"`
@@ -687,24 +655,22 @@ type RecursiveGridAnimationConfig struct {
 // RecursiveGridConfig defines the visual and behavioral settings for recursive-grid mode.
 type RecursiveGridConfig struct {
 	Enabled bool `json:"enabled" toml:"enabled"`
-	// CaptureScope is the region the first level covers: the whole active
-	// screen, or the focused window.
+	// CaptureScope is the region the first level covers: the active screen or
+	// the focused window.
 	CaptureScope string `json:"captureScope" toml:"capture_scope"`
-	// Animation configures native depth transition animations for recursive-grid on supported platforms.
+	// Animation configures the native depth transition, where supported.
 	Animation RecursiveGridAnimationConfig `json:"animation" toml:"animation"`
-	// Grid dimensions: columns and rows (default: 3x3)
+	// Columns and rows, 3x3 by default.
 	GridCols int `json:"gridCols" toml:"grid_cols"`
 	GridRows int `json:"gridRows" toml:"grid_rows"`
-	// Key bindings, one per cell, left to right then top to bottom
-	// (default: rtyfghvbn for the 3x3 grid above)
+	// One key per cell, row by row (rtyfghvbn by default).
 	Keys string          `json:"keys" toml:"keys"`
 	UI   RecursiveGridUI `json:"ui"   toml:"ui"`
 	// Behavior
 	MinSizeWidth  int `json:"minSizeWidth"  toml:"min_size_width"`  // Default: 1
 	MinSizeHeight int `json:"minSizeHeight" toml:"min_size_height"` // Default: 1
 	MaxDepth      int `json:"maxDepth"      toml:"max_depth"`       // Default: 10
-	// Per-depth overrides for grid dimensions and keys.
-	// Depths not listed here use the top-level GridCols/GridRows/Keys.
+	// Per-depth overrides. Unlisted depths use the top-level values.
 	Layers []RecursiveGridLayerConfig `json:"layers" toml:"layers"`
 
 	AppConfigs []AppConfig `json:"appConfigs" toml:"app_configs"`
@@ -753,8 +719,8 @@ type MouseActionConfig struct {
 	Animation MouseActionAnimation `json:"animation" toml:"animation"`
 }
 
-// AllKeysIncludingLayers returns a combined string of all unique keys from the
-// top-level config and all layers. Used for conflict validation.
+// AllKeysIncludingLayers returns every unique key from the top level and all
+// layers, for conflict validation.
 func (c *RecursiveGridConfig) AllKeysIncludingLayers() string {
 	seen := make(map[rune]bool)
 
@@ -790,13 +756,11 @@ type LoggingConfig struct {
 	MaxAge             int  `json:"maxAge"             toml:"max_age"`       // Maximum number of days to retain old log files
 }
 
-// SmoothCursorConfig defines the smooth cursor movement settings.
+// SmoothCursorConfig defines smooth cursor movement.
 //
-// RelativeMovementDuration applies to relative (keyboard-driven) movements
-// such as move_mouse_relative. Unlike jumps, these arrive as rapid small
-// deltas under key repeat, so their animation uses a fixed duration per move,
-// and speed scales with the delta. The distance-proportional duration used
-// for jumps would clamp every delta to the same constant velocity.
+// RelativeMovementDuration is a fixed duration for relative moves like
+// move_mouse_relative, which arrive as small rapid deltas under key repeat.
+// Distance-based timing would give them all the same speed.
 type SmoothCursorConfig struct {
 	MoveMouseEnabled         bool    `json:"moveMouseEnabled"         toml:"move_mouse_enabled"`
 	Steps                    int     `json:"steps"                    toml:"steps"`
@@ -835,35 +799,24 @@ type LoadResult struct {
 	ValidationError error
 	ConfigPath      string
 
-	// Written is Config before any derived value was settled: the
-	// configuration the user wrote, every layer of it, and nothing the daemon
-	// worked out for them. Settling is one-way. A resolved grid label reads
-	// exactly like one somebody typed, so a change to a *source* option can
-	// only be re-derived from a configuration that never had the derivation
-	// applied. It is what `neru config set` starts from, and keeping it is the
-	// price of that command not re-reading the file.
+	// Written is Config with all layers merged but no derived values. A
+	// resolved value looks user-written, so re-deriving after a source option
+	// changes must start here. `neru config set` uses it.
 	Written *Config
 
-	// Warnings are the parts of the loaded configuration that will not do what
-	// they say. The configuration loaded regardless, so they are reported
-	// rather than acted on. That is what separates one of these from
-	// ValidationError, which leaves the defaults running instead. They are
-	// empty whenever ValidationError is set, because the configuration they
-	// described is not the one that ended up loaded.
+	// Warnings are parts of the loaded config that won't do what they say.
+	// The config still loads. A ValidationError falls back to defaults, so
+	// Warnings is empty when it's set.
 	Warnings []string
 
-	// Inert are the words the user's files write that do nothing on this
-	// platform, as [InertWords] found them, or on the display backend it is
-	// running, as [X11InertWords] found them. The warnings above say the same
-	// thing in a sentence. This is the same finding with its platform column
-	// and its reason still attached, which is what `neru doctor` prints
-	// (docs/adr/0013-parity-is-measured-in-words-not-subsystems.md).
+	// Inert are the words the user wrote that do nothing on this platform
+	// ([InertWords]) or display backend ([X11InertWords]), with their column
+	// and reason, for `neru doctor` (ADR 0013).
 	Inert parity.Declaration
 }
 
-// ModeEnabled reports whether the configuration lets the named mode be
-// entered. Scroll, idle and declared modes have no enabled switch, so they are
-// always enabled.
+// ModeEnabled reports whether modeName can be entered. Scroll, idle and
+// declared modes have no switch and are always enabled.
 func (c *Config) ModeEnabled(modeName string) bool {
 	section, builtIn := c.modeSection(modeName)
 	if !builtIn || section.Enabled == nil {
@@ -878,14 +831,12 @@ func (c *Config) baseHotkeysForMode(modeName string) map[string]StringOrStringAr
 		return *section.Hotkeys
 	}
 
-	// A name no built-in mode answers to is a declared one, or nothing. An
-	// undeclared name reads the zero value, whose table is nil.
+	// Not built in, so declared or unknown. Unknown gives a nil table.
 	return c.Modes[modeName].Hotkeys
 }
 
-// LabelDirectionForApp returns the label direction for the given bundle ID.
-// Delegates to MergedForApp to handle the root to app-config override chain.
-// An empty result is normalized to the default "normal".
+// LabelDirectionForApp returns the label direction for bundleID after app
+// overrides, defaulting to "normal".
 func (c *HintsConfig) LabelDirectionForApp(bundleID string) string {
 	dir := c.MergedForApp(bundleID).LabelDirection
 	if dir == "" {

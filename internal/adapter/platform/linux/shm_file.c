@@ -6,9 +6,8 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-// ftruncate is interruptible, and a signal mid-call leaves the old length,
-// which surfaces later as a short mapping rather than an error, so retry on
-// EINTR. A size above OFF_T_MAX wraps negative and fails loudly with EINVAL.
+// Retries on EINTR. An interrupted ftruncate keeps the old length, which shows
+// up later as a short mapping. A size above OFF_T_MAX fails with EINVAL.
 static int neru_shm_file_truncate(int fd, size_t size) {
 	int rc;
 
@@ -33,8 +32,8 @@ int neru_shm_file_create(const char *name, size_t size) {
 	(void)name;
 #endif
 
-	// The file is unlinked the moment it exists, so only mkstemp's collision
-	// check ever sees this path.
+	// Unlinked right after creation, so only mkstemp's collision check sees
+	// this path.
 	char path[] = "/tmp/neru-shm-XXXXXX";
 
 	int fd = mkstemp(path);
@@ -42,9 +41,8 @@ int neru_shm_file_create(const char *name, size_t size) {
 		return -1;
 	}
 
-	// Refusing on a failed unlink keeps a named file of screen pixels out of
-	// /tmp. Callers degrade on -1, and a /tmp that can be written but not
-	// unlinked is broken enough to fail on.
+	// Fail if unlink fails, so a named file of screen pixels never stays in
+	// /tmp. Callers degrade on -1.
 	if (unlink(path) < 0) {
 		close(fd);
 

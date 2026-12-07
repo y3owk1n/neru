@@ -12,12 +12,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/state"
 )
 
-// TestAdvanceCycles_StepsFromTheStrategyInUse pins the hints half of a cycle
-// list, which no journey reaches because the harness has no capture strategy.
-// The step starts from the strategy the open session scanned with, including
-// one the configuration chose, and entering from another mode keeps the first
-// entry.
-func TestAdvanceCycles_StepsFromTheStrategyInUse(t *testing.T) {
+func TestAdvanceCycles_CurrentStrategy(t *testing.T) {
 	tests := []struct {
 		name     string
 		current  domain.Mode
@@ -73,12 +68,7 @@ func TestAdvanceCycles_StepsFromTheStrategyInUse(t *testing.T) {
 	}
 }
 
-// TestCycleOnLastEntry_TogglesFromTheLastStrategy pins the hints half of
-// --toggle with a cycle list, which no journey reaches because the harness has
-// no capture strategy. A press exits only when the session is on the last
-// entry. Every other press advances, and a command without a list exits like a
-// plain --toggle.
-func TestCycleOnLastEntry_TogglesFromTheLastStrategy(t *testing.T) {
+func TestCycleOnLastEntry_LastStrategy(t *testing.T) {
 	const cycle = domain.StrategyAXTree + "," + domain.StrategyContour
 
 	tests := []struct {

@@ -11,7 +11,7 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/accessibility/ax"
 )
 
-// visibleCheckSettings answers the visible check with one value for every app.
+// visibleCheckSettings returns one visible check value for every app.
 type visibleCheckSettings struct{ visible bool }
 
 func (s *visibleCheckSettings) HintsMaxDepth() int { return 0 }
@@ -20,11 +20,7 @@ func (s *visibleCheckSettings) ShouldIgnoreClickableCheckForApp(string) bool { r
 
 func (s *visibleCheckSettings) ShouldEnableVisibleCheckForApp(string) bool { return s.visible }
 
-// TestResolveVisibleCheckEnabled_FollowsANewConfiguration pins that the
-// per-process cache clears when the settings source returns a new value, so a
-// reload that flips a per-app visible check reaches the next walk instead of
-// the answer cached under the old configuration.
-func TestResolveVisibleCheckEnabled_FollowsANewConfiguration(t *testing.T) {
+func TestResolveVisibleCheckEnabled(t *testing.T) {
 	out, err := exec.CommandContext(t.Context(), "pgrep", "-x", "Dock").Output()
 	if err != nil {
 		t.Skip("no Dock process to read a bundle identifier from")

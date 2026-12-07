@@ -11,7 +11,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-func TestDarkModeCapabilitySupportedStates(t *testing.T) {
+func TestDarkModeCapabilitySupported(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
@@ -67,7 +67,7 @@ func TestDarkModeCapabilitySupportedStates(t *testing.T) {
 	}
 }
 
-func TestDarkModeCapabilityDowngradesToStubWhenUnreachable(t *testing.T) {
+func TestDarkModeCapabilityUnreachable(t *testing.T) {
 	t.Parallel()
 
 	got := darkModeCapability(-1, "", false)
@@ -75,8 +75,7 @@ func TestDarkModeCapabilityDowngradesToStubWhenUnreachable(t *testing.T) {
 	if got.Status != ports.FeatureStatusStub {
 		t.Fatalf("Status = %q, want %q", got.Status, ports.FeatureStatusStub)
 	}
-	// The detail must point the user at a real fix. An empty string would
-	// leave them with no hint at all.
+	// The detail must point at a real fix.
 	if !strings.Contains(got.Detail, "xdg-desktop-portal") {
 		t.Fatalf(
 			"Detail = %q, want a fix-it hint mentioning xdg-desktop-portal",
@@ -85,10 +84,8 @@ func TestDarkModeCapabilityDowngradesToStubWhenUnreachable(t *testing.T) {
 	}
 }
 
-// writeKDEGlobals writes a minimal kdeglobals fixture with the given
-// ColorScheme into dir, creating parent directories as needed. An empty
-// scheme writes a file without the key, to exercise the "present but no key"
-// fall-through.
+// writeKDEGlobals writes a minimal kdeglobals with the given ColorScheme,
+// creating parent dirs. An empty scheme writes the file without the key.
 func writeKDEGlobals(t *testing.T, path, scheme string) {
 	t.Helper()
 
@@ -114,12 +111,6 @@ func writeKDEGlobalsBody(t *testing.T, path, body string) {
 	}
 }
 
-// TestReadKDEColorScheme exercises readKDEColorScheme directly through a
-// fake HOME, covering the case-insensitive "dark" inference, candidate
-// ordering (~/.config/kdeglobals wins over ~/.config/kdedefaults/kdeglobals),
-// the no-file and no-HOME fall-throughs, and first-hit-wins semantics.
-//
-// Not parallel, because t.Setenv (HOME) is incompatible with t.Parallel.
 func TestReadKDEColorScheme(t *testing.T) {
 	primary := func(home string) string {
 		return filepath.Join(home, ".config", "kdeglobals")
@@ -200,8 +191,8 @@ func TestReadKDEColorScheme(t *testing.T) {
 			wantOK: true,
 		},
 		{
-			// Only [General] counts. A ColorScheme under another section, or
-			// under one whose name starts with General, is not the scheme.
+			// Only [General] counts. Another section, or one whose name starts with
+			// General, is ignored.
 			name: "reads ColorScheme only from the General section",
 			setup: func(t *testing.T, home string) {
 				t.Helper()

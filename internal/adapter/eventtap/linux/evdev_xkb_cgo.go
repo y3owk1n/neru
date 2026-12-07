@@ -1,11 +1,6 @@
-// XKB translation for evdev key codes: captured codes to key names in the
-// reference layout, and to modifier names in the active one.
-//
-// These are methods on the capture, not a reader, because both readers of
-// `/dev/input`, the in-mode tap (evdev_session_cgo.go) and the global-hotkey
-// listener (global_hotkey_cgo.go), must name a physical key the same way, or a
-// `[hotkeys]` chord answers a different key inside a mode than outside it on
-// any non-us layout.
+// XKB translation for evdev key codes. On the capture so the mode tap
+// (evdev_session_cgo.go) and hotkey listener (global_hotkey_cgo.go) name keys
+// the same way on any layout.
 
 //go:build linux && cgo
 
@@ -26,14 +21,13 @@ import (
 )
 
 // waylandKeyboardLayouts is the last layout list a Wayland capture published,
-// for neru doctor, which asks from a goroutine the capture does not run on.
+// for neru doctor, which reads it from another goroutine.
 var waylandKeyboardLayouts atomic.Pointer[KeyboardLayouts]
 
-// keyName resolves a scan code to the name Neru's bindings match against,
-// applying the live modifiers in the reference layout, the first ASCII-capable
-// layout of the keymap. On us,ru with Russian active, the key left of W still
-// matches q. Without a keymap it falls back to the built-in scan-code table,
-// which holds the us names and is a real answer, not a failure.
+// keyName resolves a scan code to the name bindings match, using live
+// modifiers in the reference layout (the first ASCII capable one). On us,ru
+// with Russian active, the key left of W still matches q. Without a keymap it
+// uses the built-in us scan code table.
 func (capture *waylandEvdevCapture) keyName(code uint16) string {
 	if capture == nil || capture.xkbState == nil {
 		return evdevKeyName(code)
@@ -54,9 +48,8 @@ func (capture *waylandEvdevCapture) keyName(code uint16) string {
 	return evdevKeyName(code)
 }
 
-// applyRequestedLayout hands the layout general.kb_layout_to_use forces to the
-// xkb state when it changed. It runs on the capture's goroutine before every
-// key it names, at the cost of one atomic load.
+// applyRequestedLayout applies general.kb_layout_to_use to the xkb state when
+// it changed. Runs before every key, at the cost of one atomic load.
 func (capture *waylandEvdevCapture) applyRequestedLayout() {
 	requested := requestedKeyboardLayout.Load()
 	if requested == capture.appliedLayout {
@@ -85,7 +78,7 @@ func (capture *waylandEvdevCapture) applyRequestedLayout() {
 	waylandKeyboardLayouts.Store(capture.keyboardLayouts())
 }
 
-// keyboardLayouts lists the keymap's layouts by XKB name and names the
+// keyboardLayouts lists the keymap's layouts by XKB name and marks the
 // reference one.
 func (capture *waylandEvdevCapture) keyboardLayouts() *KeyboardLayouts {
 	state := (*C.neru_xkb_state)(capture.xkbState)
@@ -106,9 +99,9 @@ func (capture *waylandEvdevCapture) keyboardLayouts() *KeyboardLayouts {
 	return layouts
 }
 
-// liveKeyName resolves a scan code in the layout the keyboard state is in.
-// modifierName uses it because an XKB remap such as ctrl:swapcaps belongs to
-// the layout that carries it.
+// liveKeyName resolves a scan code in the keyboard's current layout.
+// modifierName uses it because a remap like ctrl:swapcaps belongs to that
+// layout.
 func (capture *waylandEvdevCapture) liveKeyName(code uint16) string {
 	var buf [64]C.char
 	if C.neru_xkb_state_key_get_name(
@@ -123,9 +116,9 @@ func (capture *waylandEvdevCapture) liveKeyName(code uint16) string {
 	return C.GoString(&buf[0])
 }
 
-// xkbKeysymName names a state-resolved keysym by keyName's rule, without a
-// keymap: the character it types, else the folded keysym name. It exists so a
-// test can pin that rule.
+// xkbKeysymName returns the name keyName gives a resolved keysym. It needs no
+// keymap. The name is the typed character, or else the folded keysym name. It
+// is a separate function so a test can call it.
 func xkbKeysymName(keysym uint32) string {
 	var buf [64]C.char
 	if C.neru_xkb_keysym_name(C.uint32_t(keysym), &buf[0], C.size_t(len(buf))) != 0 {
@@ -135,10 +128,8 @@ func xkbKeysymName(keysym uint32) string {
 	return C.GoString(&buf[0])
 }
 
-// modifierName returns the canonical modifier name for a scan code as the XKB
-// keymap resolves it, or "" when the key is not a modifier. An XKB remap such
-// as ctrl:swapcaps yields the remapped name, so the reader tracks the right
-// modifier.
+// modifierName returns the modifier name XKB resolves for a scan code, or ""
+// for other keys. Remaps like ctrl:swapcaps give the remapped name.
 func (capture *waylandEvdevCapture) modifierName(code uint16) string {
 	if capture == nil || capture.xkbState == nil {
 		return evdevModifierName(code)
@@ -163,9 +154,8 @@ func (capture *waylandEvdevCapture) modifierName(code uint16) string {
 	return ""
 }
 
-// feedKey tells xkb_state a key went down or up, so its lock modifiers and
-// layout group keep up. Without it, names stay as they were when the state was
-// built.
+// feedKey tells xkb_state a key went down or up, so lock modifiers and the
+// layout group stay current.
 func (capture *waylandEvdevCapture) feedKey(code uint16, isDown bool) {
 	if capture == nil || capture.xkbState == nil {
 		return
@@ -179,20 +169,17 @@ func (capture *waylandEvdevCapture) feedKey(code uint16, isDown bool) {
 	C.neru_xkb_state_key((*C.neru_xkb_state)(capture.xkbState), C.uint16_t(code), down)
 }
 
-// pollKeymap reads anything the compositor sent since the last call, without
-// blocking, and rebuilds the state when the keymap was replaced or the
-// connection is gone, so resolved names follow a layout changed mid-session.
-//
-// It reports whether the state is fresh. A fresh state has no key history, so
-// the caller feeds back what is held.
+// pollKeymap reads the compositor's updates without blocking and rebuilds the
+// state when the keymap changed or the connection dropped. Returns true for a
+// fresh state, which has no key history.
 func (capture *waylandEvdevCapture) pollKeymap() bool {
-	// A state that never came up already said so once. Do not repeat it every
-	// two seconds.
+	// Already logged once for a state that never came up. Don't repeat it
+	// every two seconds.
 	if capture == nil || capture.xkbState == nil {
 		return false
 	}
 
-	// Applied here too, so a forced layout reaches neru doctor without a key
+	// Applied here too, so a forced layout shows in neru doctor without a key
 	// press.
 	capture.applyRequestedLayout()
 
@@ -214,8 +201,8 @@ func (capture *waylandEvdevCapture) pollKeymap() bool {
 }
 
 // refreshXkbState rebuilds xkb_state from the compositor's keymap, then syncs
-// lock modifiers from the devices' LEDs. It runs when the proxy starts and
-// whenever pollKeymap finds the connection gone.
+// lock modifiers from the LEDs. Runs at proxy start and when pollKeymap finds
+// the connection gone.
 func (capture *waylandEvdevCapture) refreshXkbState() {
 	if capture == nil {
 		return
@@ -229,8 +216,8 @@ func (capture *waylandEvdevCapture) refreshXkbState() {
 	capture.xkbState = unsafe.Pointer(xkb)
 	capture.appliedLayout = nil
 
-	// A failed rebuild leaves no layouts, so neru doctor must not keep showing
-	// the last keymap's.
+	// A failed rebuild leaves no layouts, so neru doctor must not show the old
+	// ones.
 	waylandKeyboardLayouts.Store(nil)
 
 	if xkb == nil {
@@ -255,8 +242,8 @@ func (capture *waylandEvdevCapture) refreshXkbState() {
 	capture.syncLeds()
 }
 
-// syncLeds sets the xkb state's lock modifiers from the devices' LEDs, the
-// kernel's word on NumLock and CapsLock when the state has no key history.
+// syncLeds sets the xkb lock modifiers from the device LEDs, the kernel's
+// NumLock and CapsLock state when the state has no key history.
 func (capture *waylandEvdevCapture) syncLeds() {
 	if capture == nil || capture.xkbState == nil {
 		return

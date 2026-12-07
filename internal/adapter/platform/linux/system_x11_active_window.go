@@ -8,45 +8,37 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// x11ActiveWindowResult names the answers reading _NET_ACTIVE_WINDOW can give.
-// It mirrors NeruX11ActiveWindowResult in x11_system.h, mapped by name in
-// x11ActiveWindowQuery (system_x11_cgo.go), so the numberings may differ.
-//
-// The first two answered the question and callers degrade through them. The
-// last three are failures they surface. Collapsing them made clicking the
-// desktop report a broken X server (#1495).
+// x11ActiveWindowResult is the outcome of reading _NET_ACTIVE_WINDOW. It
+// mirrors NeruX11ActiveWindowResult in x11_system.h, mapped by name in
+// x11ActiveWindowQuery (system_x11_cgo.go). The first two are results and the
+// last three are failures (#1495).
 type x11ActiveWindowResult int
 
 const (
-	// x11ActiveWindowFound means the property held a real window id.
+	// x11ActiveWindowFound means the property held a window id.
 	x11ActiveWindowFound x11ActiveWindowResult = iota
 	// x11ActiveWindowNone means a live EWMH window manager has nothing
-	// focused. The property reads None or is absent, since some (openbox)
-	// write it only on first focus, so the _NET_SUPPORTING_WM_CHECK handshake
-	// decides this.
+	// focused. Some (openbox) only write the property on first focus, so
+	// _NET_SUPPORTING_WM_CHECK decides this.
 	x11ActiveWindowNone
-	// x11ActiveWindowNoWindowManager means no live EWMH window manager owns
-	// this display. An exited one leaves its properties behind, so the
-	// _NET_SUPPORTING_WM_CHECK handshake decides this.
+	// x11ActiveWindowNoWindowManager means no live EWMH window manager runs on
+	// the display. An exited one leaves properties behind, so
+	// _NET_SUPPORTING_WM_CHECK decides this.
 	x11ActiveWindowNoWindowManager
 	// x11ActiveWindowQueryFailed means XGetWindowProperty itself failed.
 	x11ActiveWindowQueryFailed
-	// x11ActiveWindowMalformed means the property exists but is not the
-	// 32-bit WINDOW value EWMH specifies.
+	// x11ActiveWindowMalformed means the property isn't a 32 bit WINDOW.
 	x11ActiveWindowMalformed
 )
 
-// errNoFocusedWindow is the cause every "nothing has focus" answer wraps, so
-// callers recognize it without string-matching and doctor can say focusing a
-// window fixes it. Both the X11 arm and the wlroots arm
-// (waylandNoFocusedAppError) wrap it. A focused window with no pid is
-// errNoWindowPID instead.
+// errNoFocusedWindow is wrapped by every "nothing has focus" answer, X11 and
+// wlroots (waylandNoFocusedAppError), so doctor can say to focus a window. A
+// focused window with no pid uses errNoWindowPID.
 var errNoFocusedWindow = errors.New("no window has focus")
 
-// x11ActiveWindowQueryError returns the error a caller owes for result, or nil
-// when a window was found. An unfocused desktop is CodeNotSupported, which
-// callers degrade through, matching the Wayland arm. The failures are
-// CodeActionFailed, each named because the fix differs.
+// x11ActiveWindowQueryError returns the error for result, or nil when a window
+// was found. An unfocused desktop is CodeNotSupported. Failures are
+// CodeActionFailed, each with its own message.
 func x11ActiveWindowQueryError(result x11ActiveWindowResult) error {
 	switch result {
 	case x11ActiveWindowFound:
@@ -62,8 +54,8 @@ func x11ActiveWindowQueryError(result x11ActiveWindowResult) error {
 	case x11ActiveWindowNoWindowManager:
 		return derrors.New(
 			derrors.CodeActionFailed,
-			"the X11 root window's _NET_SUPPORTING_WM_CHECK handshake does not complete; "+
-				"no live EWMH-compliant window manager owns this display, so "+
+			"the X11 root window's _NET_SUPPORTING_WM_CHECK handshake does not complete. "+
+				"No live EWMH-compliant window manager owns this display, so "+
 				"_NET_ACTIVE_WINDOW is unanswerable",
 		)
 
@@ -76,8 +68,8 @@ func x11ActiveWindowQueryError(result x11ActiveWindowResult) error {
 	case x11ActiveWindowMalformed:
 		return derrors.New(
 			derrors.CodeActionFailed,
-			"_NET_ACTIVE_WINDOW on the X11 root window is malformed; "+
-				"EWMH specifies a single 32-bit WINDOW value",
+			"_NET_ACTIVE_WINDOW on the X11 root window is malformed ("+
+				"EWMH specifies a single 32-bit WINDOW value)",
 		)
 
 	default:

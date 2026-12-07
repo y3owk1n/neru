@@ -29,7 +29,7 @@ const (
 	cliTestConfig    = "config"
 )
 
-// Helper to get command by name from RootCmd.
+// getCmd returns the RootCmd command with the given name, or nil.
 func getCmd(name string) *cobra.Command {
 	for _, cmd := range cli.RootCmd.Commands() {
 		if cmd.Use == name {
@@ -40,7 +40,7 @@ func getCmd(name string) *cobra.Command {
 	return nil
 }
 
-// Helper to get action subcommand from ActionCmd.
+// getActionCmd returns the ActionCmd subcommand with the given name, or nil.
 func getActionCmd(name string) *cobra.Command {
 	for _, cmd := range cli.ActionCmd.Commands() {
 		if cmd.Use == name {
@@ -51,7 +51,7 @@ func getActionCmd(name string) *cobra.Command {
 	return nil
 }
 
-// Helper to get a subcommand of a named root command.
+// getSubCmd returns childName under the root command parentName, or nil.
 func getSubCmd(parentName, childName string) *cobra.Command {
 	parent := getCmd(parentName)
 	if parent == nil {
@@ -179,15 +179,14 @@ func TestCommandInitialization(t *testing.T) {
 	}
 }
 
-// isolateEndpoint points the IPC endpoint at a directory no daemon listens in,
-// so a test that runs a command never reaches the user's own daemon. Windows
-// names its pipe after the user instead, so there the test skips when a
-// daemon is up.
+// isolateEndpoint points the IPC endpoint at an empty directory, away from the
+// user's daemon. The Windows pipe name comes from the user, so there the test
+// skips when a daemon is up.
 func isolateEndpoint(t *testing.T) {
 	t.Helper()
 
 	//nolint:usetesting // t.TempDir names are too long for a Unix socket path,
-	// and a dial on one fails with EINVAL rather than with the missing endpoint.
+	// and dialing one fails with EINVAL, which hides the missing endpoint.
 	dir, err := os.MkdirTemp("", "neru")
 	if err != nil {
 		t.Fatalf("MkdirTemp: %v", err)
@@ -203,18 +202,14 @@ func isolateEndpoint(t *testing.T) {
 	}
 }
 
-// TestCommandExecutionWithoutDaemon pins what each RunE path says when no
-// daemon is listening. Most send and have to fail on the missing endpoint, not
-// on a flag parse error or a refusal. Mode commands check for the daemon
-// first, and a bare action refuses before it would send anything.
 func TestCommandExecutionWithoutDaemon(t *testing.T) {
 	isolateEndpoint(t)
 
 	tests := []struct {
 		name string
 		cmd  *cobra.Command
-		// wantCode is the refusal a path answers before it dials. Empty means
-		// the path dials and must fail on the missing endpoint.
+		// wantCode is the refusal returned before dialing. Empty means the path
+		// dials and must fail on the missing endpoint.
 		wantCode derrors.Code
 	}{
 		{"simple command", getCmd(cliTestStart), ""},
@@ -273,17 +268,10 @@ func TestCommandExecutionWithoutDaemon(t *testing.T) {
 		}
 	})
 
-	// NOTE: services subcommands (install, uninstall, start, stop,
-	// restart, status) are intentionally excluded from this test.
-	// On macOS they invoke launchctl and may succeed, fail, or cause
-	// real side-effects (e.g. install writes a plist and loads a
-	// launchd service). On other platforms they return
-	// CodeNotSupported. Their registration is already verified by
-	// TestCommandInitialization.
+	// Services subcommands are left out because on macOS they run launchctl.
+	// TestCommandInitialization tests their registration.
 }
 
-// TestLaunchCommandExecution pins that launch with no daemon running hands
-// the --config path to the launch function, once.
 func TestLaunchCommandExecution(t *testing.T) {
 	isolateEndpoint(t)
 
@@ -318,10 +306,7 @@ func TestLaunchCommandExecution(t *testing.T) {
 	}
 }
 
-// TestLaunchCommand_FailsWithoutALaunchFunction pins a launch that cannot start
-// a daemon. It says so once on stderr and fails, instead of reporting success
-// with nothing running.
-func TestLaunchCommand_FailsWithoutALaunchFunction(t *testing.T) {
+func TestLaunchCommand_NoLaunchFunc(t *testing.T) {
 	isolateEndpoint(t)
 
 	originalLaunchFunc := cli.LaunchFunc
@@ -346,12 +331,10 @@ func TestLaunchCommand_FailsWithoutALaunchFunction(t *testing.T) {
 	}
 }
 
-// TestBuildScrollActionCommand_HasModifierFlag pins the CLI half of issue
-// #1448. The scroll subcommands are built here rather than by
-// BuildActionCommand, so registering --modifier on the latter left every
-// documented `neru action scroll_up --modifier ctrl` failing with "unknown
-// flag" while the same string worked from a config binding.
-func TestBuildScrollActionCommand_HasModifierFlag(t *testing.T) {
+// TestBuildScrollActionCommand is the CLI half of #1448.
+// Scroll subcommands don't go through BuildActionCommand and register
+// --modifier themselves.
+func TestBuildScrollActionCommand(t *testing.T) {
 	for _, supportSteps := range []bool{true, false} {
 		cmd := cli.BuildScrollActionCommand("scroll_up", "short desc", "long desc", supportSteps)
 
@@ -367,7 +350,7 @@ func TestBuildScrollActionCommand_HasModifierFlag(t *testing.T) {
 	}
 }
 
-func TestClickActionCommands_HaveButtonPhaseFlags(t *testing.T) {
+func TestClickActionCommands(t *testing.T) {
 	clickCommands := map[string]bool{
 		"left_click":   false,
 		"right_click":  false,
@@ -406,10 +389,7 @@ func TestClickActionCommands_HaveButtonPhaseFlags(t *testing.T) {
 	}
 }
 
-// TestButtonPhaseAliasCommands_AreHiddenAndComplete pins that every press,
-// release, and toggle action name is reachable from the CLI (so a string that
-// works in a config also works in a terminal) without cluttering help output.
-func TestButtonPhaseAliasCommands_AreHiddenAndComplete(t *testing.T) {
+func TestButtonPhaseAliasCommands(t *testing.T) {
 	wantHidden := map[string]bool{
 		"left_mouse_down":     false,
 		"left_mouse_up":       false,

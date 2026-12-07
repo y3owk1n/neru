@@ -10,12 +10,10 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Params are the detector's tunable numbers. wl-kbptr's values are the
-// defaults the config package ships as hints.contour. The detector takes
-// whatever it is handed. Validation happens at config load.
+// Params are the detector's tunables. Defaults are wl-kbptr's values, shipped
+// as hints.contour and validated at config load.
 //
-// Thresholds are Sobel gradient magnitudes on a 0..255 luma frame. Sizes are
-// logical pixels, after dividing by the frame scale.
+// Thresholds are Sobel magnitudes on 0..255 luma. Sizes are logical pixels.
 type Params struct {
 	// EdgeLowThreshold and EdgeHighThreshold are the Canny hysteresis pair:
 	// pixels above high start an edge, pixels above low extend one.
@@ -36,14 +34,14 @@ type Params struct {
 	// SameCenterSlack is how close to its parent's center a nested blob
 	// must be to count as a duplicate of it.
 	SameCenterSlack float64
-	// SquareIconSize and SquareIconSlack describe a roughly square parent
-	// small enough that its inner detail is the icon's own artwork.
+	// SquareIconSize and SquareIconSlack describe a small, roughly square
+	// parent whose inner detail is icon artwork.
 	SquareIconSize  float64
 	SquareIconSlack float64
 }
 
-// component is one 8-connected blob of dilated edge pixels with its place in
-// the enclosure hierarchy. Indices are into the components slice, and -1 is none.
+// component is one 8-connected blob of dilated edge pixels and its place in
+// the enclosure tree. Indices are into the components slice. -1 is none.
 type component struct {
 	minX, minY, maxX, maxY int
 	parent                 int
@@ -55,14 +53,10 @@ func (c component) area() int64 {
 	return int64(c.maxX-c.minX+1) * int64(c.maxY-c.minY+1)
 }
 
-// Detect detects interactive UI target bounding boxes from an RGBA image
-// buffer using the contour detection algorithm ported from wl-kbptr: grayscale,
-// 5x5 Gaussian blur, Sobel, non-maximum suppression, Canny hysteresis,
-// scale-dependent dilation, connected components and hierarchical filtering.
-// Rectangles are returned in logical coordinates (divided by scale). An empty
-// frame is refused. A frame with nothing in it returns no rectangles and no
-// error. The context is checked between stages, so a deadline set by the
-// caller ends a slow frame early instead of after the fact.
+// Detect returns target boxes in img, in logical coordinates (divided by
+// scale). An empty frame is an error. A frame with no targets returns nothing
+// and no error. ctx is checked between stages, so a deadline cuts a slow
+// frame short.
 func Detect(
 	ctx context.Context,
 	img *image.RGBA,
@@ -114,7 +108,7 @@ func Detect(
 
 	rects := filterTargets(comps, scale, params)
 
-	// Nothing leaves after the deadline, however far the pass got.
+	// Return nothing once the deadline has passed.
 	err = checkDeadline(ctx)
 	if err != nil {
 		return nil, err
@@ -208,7 +202,7 @@ func cannyEdges(blurred []uint8, width, height int, params Params) []uint8 {
 	mag := make([]int16, total)
 	dir := make([]uint8, total)
 
-	// This pass skips the one-pixel border, which keeps a zero magnitude.
+	// Skips the one-pixel border, which stays at zero magnitude.
 	pixels.Rows(height-2, func(r0, r1 int) {
 		for y := r0 + 1; y < r1+1; y++ {
 			yw := y * width
@@ -232,8 +226,7 @@ func cannyEdges(blurred []uint8, width, height int, params Params) []uint8 {
 				m := int16(absGx + absGy)
 				mag[yw+x] = m
 
-				// Suppression skips anything below the low threshold, so its
-				// direction is never read.
+				// Below the low threshold the direction is never read.
 				if m < cannyLow {
 					continue
 				}
@@ -350,8 +343,7 @@ func dilate(edges []uint8, width, height int, scale float64) []uint8 {
 		}
 	})
 
-	// A pixel is set when any row the kernel covers is set at its column, so
-	// OR whole rows rather than walking each column.
+	// OR whole rows. Same result as walking each column, faster.
 	radiusY := kh / 2
 	pixels.Rows(height, func(y0, y1 int) {
 		for y := y0; y < y1; y++ {
@@ -370,10 +362,9 @@ func dilate(edges []uint8, width, height int, scale float64) []uint8 {
 	return out
 }
 
-// connectedComponents labels 8-connected blobs and records each blob's
-// bounding box, in raster order of each blob's first pixel. It scans runs of
-// set pixels row by row. A union-find over run labels joins each run to every
-// run it touches in the row above, diagonals included.
+// connectedComponents labels 8-connected blobs and returns their boxes in
+// raster order of each blob's first pixel. Runs of set pixels are joined to
+// touching runs in the row above with a union-find.
 //
 //nolint:varnamelen,mnd // pixel kernel: coordinates and buffer sizes read as the algorithm writes them
 func connectedComponents(dilated []uint8, width, height int) []component {
@@ -482,12 +473,9 @@ func connectedComponents(dilated []uint8, width, height int) []component {
 	return comps
 }
 
-// buildHierarchy links each component to the smallest other component whose
-// box encloses it, with one pixel of slack on every side. A parent must be
-// strictly larger than its child, which keeps the parent links acyclic so the
-// child walk in filterTargets always ends. Dilated blobs are thick and
-// 4-connected, so two disjoint ones cannot share a box within the slack. The
-// rule is a guard on that argument, not a case a frame is known to reach.
+// buildHierarchy links each component to the smallest larger component whose
+// box encloses it, with one pixel of slack. Strictly larger keeps the links
+// acyclic, so the walk in filterTargets ends.
 //
 //nolint:varnamelen // i and j index two components being compared
 func buildHierarchy(comps []component) {
@@ -520,9 +508,8 @@ func buildHierarchy(comps []component) {
 	}
 }
 
-// filterTargets projects component boxes into logical pixels and applies
-// wl-kbptr's filter_rects heuristics, returning the surviving rectangles in
-// component order.
+// filterTargets converts boxes to logical pixels and applies wl-kbptr's
+// filter_rects heuristics. Survivors keep component order.
 //
 //nolint:varnamelen,mnd // pixel kernel: coordinates and kernel coefficients read as the algorithm writes them
 func filterTargets(comps []component, scale float64, params Params) []image.Rectangle {
@@ -539,17 +526,15 @@ func filterTargets(comps []component, scale float64, params Params) []image.Rect
 		rw[i] = float64(c.maxX-c.minX+1) / scale
 		rh[i] = float64(c.maxY-c.minY+1) / scale
 
-		// Buttons and small inputs are typically under 50px high, but
-		// notification cards, toasts and floating dialogs can reach 160px high
-		// and 650px wide with the shipped bounds. Below the minimums is noise.
+		// Below the minimums is noise. The shipped maximums (160 by 650) still
+		// let toasts and floating dialogs through.
 		if rh[i] >= params.MaxTargetHeight || rw[i] >= params.MaxTargetWidth ||
 			rh[i] <= params.MinTargetHeight || rw[i] <= params.MinTargetWidth {
 			filtered[i] = true
 		}
 	}
 
-	// Walk every nested component depth-first from the ones with a parent,
-	// deduplicating against the enclosing box.
+	// Walk nested components depth first and drop duplicates of the parent.
 	toExplore := make([]int, 0, n)
 	for i, c := range comps {
 		if c.parent >= 0 {
@@ -566,8 +551,7 @@ func filterTargets(comps []component, scale float64, params Params) []image.Rect
 
 			switch {
 			case p >= 0 && filtered[p]:
-				// The parent is a layout container (dialog, card), not a
-				// button, so children inside it are kept as they are.
+				// Parent is a layout container (dialog, card). Keep children.
 			case rh[i] <= params.FlatLineHeight:
 				// Flat inner lines, such as hamburger menu strokes.
 				filtered[i] = true
@@ -592,9 +576,8 @@ func filterTargets(comps []component, scale float64, params Params) []image.Rect
 		}
 	}
 
-	// A container (at least ContainerHeight tall, under the max) holding
-	// button-sized children is a dialog whose buttons are the targets. One
-	// holding none is a toast and stays clickable itself.
+	// A container with button-sized children is a dialog, so its children are
+	// the targets. One with none is a toast and stays a target.
 	for i := range comps {
 		if filtered[i] || rh[i] < params.ContainerHeight {
 			continue

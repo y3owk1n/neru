@@ -1,6 +1,5 @@
 // Command factories shared by the CLI commands. Each Build*Command returns a
-// cobra command that forwards its action to the running daemon over IPC.
-// root.go owns process bootstrap, and the factories live here.
+// cobra command that forwards its action to the daemon over IPC.
 
 package cli
 
@@ -17,7 +16,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/bisect"
 )
 
-// BuildSimpleCommand creates a simple cobra command with the given parameters.
+// BuildSimpleCommand creates a cobra command that sends action.
 func BuildSimpleCommand(use, short, long string, action string) *cobra.Command {
 	return &cobra.Command{
 		Use:   use,
@@ -32,13 +31,9 @@ func BuildSimpleCommand(use, short, long string, action string) *cobra.Command {
 	}
 }
 
-// BuildToggleCommand creates a cobra command for a runtime toggle, adding the
-// --state flag that asks for a state instead of flipping whatever is there.
-//
-// Flipping is right for a key binding, where the user sees the result and
-// presses again if it went the wrong way. A script has no such feedback loop,
-// so it needs to be able to name the state it wants, and to read it back from
-// "neru status --json", which reports every toggle these commands change.
+// BuildToggleCommand creates a cobra command for a runtime toggle. Without
+// --state it flips. With --state it sets that state, for scripts, which can
+// read it back from "neru status --json".
 func BuildToggleCommand(use, short, long string, action string) *cobra.Command {
 	var state string
 
@@ -73,7 +68,7 @@ func BuildToggleCommand(use, short, long string, action string) *cobra.Command {
 	return cmd
 }
 
-// BuildActionCommand creates an action cobra command with the given parameters.
+// BuildActionCommand creates an action cobra command.
 func BuildActionCommand(
 	use, short, long string,
 	params []string,
@@ -83,8 +78,7 @@ func BuildActionCommand(
 }
 
 // BuildClickActionCommand creates an action cobra command for a mouse button,
-// adding the --state and --toggle flags that select which half of the click to
-// perform.
+// with --state and --toggle to press, release or toggle the button.
 func BuildClickActionCommand(use, short, long string, params []string) *cobra.Command {
 	return buildActionCommand(use, short, long, params, true, true)
 }
@@ -299,7 +293,7 @@ Use --bare to force current-cursor targeting.`,
 }
 
 // BuildScrollActionCommand creates a scroll action cobra command.
-// If supportSteps is true, a --steps flag is added to override the scroll step amount.
+// supportSteps adds a --steps flag that overrides the scroll step.
 func BuildScrollActionCommand(use, short, long string, supportSteps bool) *cobra.Command {
 	var (
 		modifier  string
@@ -369,8 +363,7 @@ func BuildScrollActionCommand(use, short, long string, supportSteps bool) *cobra
 }
 
 // BuildMoveMonitorCommand creates a move_monitor cobra command that moves the
-// cursor (and any active overlay) to a specific monitor by name, or cycles
-// through monitors.
+// cursor and any overlay to a named monitor, or cycles monitors.
 func BuildMoveMonitorCommand() *cobra.Command {
 	var (
 		monitorName string
@@ -432,7 +425,8 @@ does not exist fails with the list of available names.`,
 	return cmd
 }
 
-// BuildMoveMouseRelativeCommand creates a move_mouse_relative cobra command with deltaX and deltaY flags.
+// BuildMoveMouseRelativeCommand creates a move_mouse_relative cobra command
+// with delta flags.
 func BuildMoveMouseRelativeCommand() *cobra.Command {
 	var deltaX, deltaY int
 
@@ -535,7 +529,7 @@ func BuildBisectCommand() *cobra.Command {
 		Short: "Keep half, or a quadrant, of the bisect region",
 		Long: `Cut the bisect region down to the half or the quadrant named, in bisect mode.
 
-left, right, up and down keep that half of the region; up_left, up_right,
+left, right, up and down keep that half of the region. up_left, up_right,
 down_left and down_right keep that quadrant. --count repeats the cut that
 many times as one press, so left with --count 2 keeps the left quarter, and one
 backspace takes the whole press back. The cursor moves to the center of what
@@ -581,7 +575,7 @@ Examples:
 	return cmd
 }
 
-// BuildCycleHintCommand creates a cycle_hint cobra command that cycles through visible hints.
+// BuildCycleHintCommand creates a cycle_hint cobra command.
 func BuildCycleHintCommand() *cobra.Command {
 	var backward bool
 

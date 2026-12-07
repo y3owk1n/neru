@@ -19,11 +19,7 @@ import (
 // labelDirectionFlag picks the label direction for one hints activation.
 const labelDirectionFlag = "--label-direction"
 
-// TestSimulation_QueryHintsListsWhatHintsWouldLabel covers `neru query hints`.
-// It answers with the elements hints mode would label, each with the text
-// --text matches, what found it, its identifier and state, and its bounds, and
-// draws nothing and enters no mode.
-func TestSimulation_QueryHintsListsWhatHintsWouldLabel(t *testing.T) {
+func TestSimulation_QueryHints(t *testing.T) {
 	save, err := element.NewElement("save", image.Rect(100, 100, 220, 140), "button",
 		element.WithClickable(true),
 		element.WithTitle("Save"),
@@ -77,12 +73,9 @@ func TestSimulation_QueryHintsListsWhatHintsWouldLabel(t *testing.T) {
 	}
 }
 
-// TestSimulation_QueryHintsReportsTheLabelsHintsModeDraws pins the label each
-// entry carries to the one `neru hints` then draws on the same element, with
-// and without --label-direction.
-func TestSimulation_QueryHintsReportsTheLabelsHintsModeDraws(t *testing.T) {
-	// More elements than hint characters, so the labels run to two
-	// characters, which is where the two directions part.
+func TestSimulation_QueryHintsLabels(t *testing.T) {
+	// More elements than hint characters, so labels run to two characters and
+	// the directions differ.
 	elements := make([]*element.Element, 12)
 	for idx := range elements {
 		left := 100 + idx*60
@@ -144,11 +137,7 @@ func TestSimulation_QueryHintsReportsTheLabelsHintsModeDraws(t *testing.T) {
 	}
 }
 
-// TestSimulation_LabelAlternationHalvesReachesBothDirections checks that hints
-// mode draws alternating labels with hints.label_alternation = "halves". It
-// covers the configured direction and the opposite one --label-direction
-// selects, since a separate generator builds each.
-func TestSimulation_LabelAlternationHalvesReachesBothDirections(t *testing.T) {
+func TestSimulation_LabelAlternationHalves(t *testing.T) {
 	elements := make([]*element.Element, 14)
 	for idx := range elements {
 		left := 100 + idx*60
@@ -209,11 +198,7 @@ func TestSimulation_LabelAlternationHalvesReachesBothDirections(t *testing.T) {
 	}
 }
 
-// TestSimulation_ModeRepliesMatchThePublishedSchema pins the replies only a
-// running mode handler can give against schemas/ipc.schema.json: the hints
-// query, with elements and without, and the follow-selection toggle, which
-// answers only while a mode runs.
-func TestSimulation_ModeRepliesMatchThePublishedSchema(t *testing.T) {
+func TestSimulation_ModeRepliesSchema(t *testing.T) {
 	save := simElement(t, "save", image.Rect(100, 100, 220, 140), "Save")
 
 	for _, elements := range [][]*element.Element{{save}, nil} {
@@ -242,8 +227,8 @@ func TestSimulation_ModeRepliesMatchThePublishedSchema(t *testing.T) {
 	assertMatchesIPCSchema(t, "toggle_cursor_follow_selection", follow.Data)
 }
 
-// assertMatchesIPCSchema checks value, as a client decodes it off the wire,
-// against one definition of the published IPC schema.
+// assertMatchesIPCSchema checks value, as a client decodes it, against one
+// definition of the published IPC schema.
 func assertMatchesIPCSchema(t *testing.T, definition string, value any) {
 	t.Helper()
 

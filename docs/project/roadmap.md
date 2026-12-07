@@ -9,14 +9,14 @@ what is missing under [Known Gaps](../reference/platform-support.md#known-gaps).
 Each platform's label is in
 [Platform status](../reference/platform-support.md#platform-status). Linux and
 Windows have nothing left to build for theirs. A platform reaches Stable
-through use, not features, per
-[What the labels mean](../reference/platform-support.md#what-the-labels-mean),
-so the roadmap has no platform feature list.
+through use, not features, as described in
+[What the labels mean](../reference/platform-support.md#what-the-labels-mean).
+So the roadmap has no platform feature list.
 
 ## Near term
 
 1. **Prove Linux and Windows in use.** A bug filed against either platform
-   outranks any new capability. Windows has had little real-world use, so
+   comes before any new capability. Windows has had little real-world use, so
    expect bugs and report them.
 2. **Reliability over features.** Startup, config reload and mode transitions
    fail loudly and recover cleanly. Regressions here are fixed before anything
@@ -26,8 +26,8 @@ so the roadmap has no platform feature list.
 
 ## Open direction
 
-Ideas with maintainer interest and no schedule. Each is an issue rather than a
-promise, and a Discussion is where a new one starts
+Ideas with maintainer interest and no schedule. Each has an issue, and none is a
+promise. A new idea starts as a Discussion
 ([Contributing](../../CONTRIBUTING.md#feature-requests)).
 
 - **React to a real mouse click inside a mode**

@@ -21,7 +21,7 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// eventSnapshot is the event a snapshot line carries.
+// eventSnapshot is the event name of a snapshot line.
 const eventSnapshot = "snapshot"
 
 // watchController is a controller whose watch streams bus.
@@ -37,10 +37,9 @@ func watchController(bus *event.Bus) *ipcctrl.Controller {
 	})
 }
 
-// watchLines runs a watch with args until ctx ends, handing each line to the
-// returned channel as the JSON object a client would read. gate, when not nil,
-// holds the first line. The watch sends on it once that line is ready, then
-// waits to receive from it.
+// watchLines runs a watch with args until ctx ends and sends each line to the
+// returned channel as a decoded JSON object. With a non-nil gate, the watch
+// sends on gate when the first line is ready and then waits to receive.
 func watchLines(
 	ctx context.Context,
 	t *testing.T,
@@ -101,7 +100,7 @@ func nextLine(t *testing.T, lines <-chan map[string]any) map[string]any {
 	}
 }
 
-func TestController_HandleWatch_OpensWithTheStatusThenStreamsEvents(t *testing.T) {
+func TestController_WatchStatusFirst(t *testing.T) {
 	bus := event.NewBus(nil)
 	ctx, cancel := context.WithCancel(t.Context())
 	lines, done := watchLines(ctx, t, watchController(bus), nil)
@@ -145,13 +144,13 @@ func TestController_HandleWatch_OpensWithTheStatusThenStreamsEvents(t *testing.T
 	}
 }
 
-func TestController_HandleWatch_ResyncsAReaderThatFellBehind(t *testing.T) {
+func TestController_WatchResync(t *testing.T) {
 	bus := event.NewBus(nil)
 	gate := make(chan struct{})
 	lines, _ := watchLines(t.Context(), t, watchController(bus), gate)
 
-	// Held at its first line, the watch has subscribed, so these queue
-	// behind the snapshot and overflow its buffer.
+	// Held at its first line, the watch has subscribed, so these queue behind
+	// the snapshot and overflow its buffer.
 	<-gate
 
 	const published = 80
@@ -164,8 +163,8 @@ func TestController_HandleWatch_ResyncsAReaderThatFellBehind(t *testing.T) {
 
 	nextLine(t, lines)
 
-	// Nothing is published after the overflow, so the watch has to notice
-	// the loss on its own once it drains what it queued.
+	// Nothing is published after the overflow, so the watch must notice the loss
+	// once it drains its queue.
 	delivered := 0
 
 	for {
@@ -186,10 +185,7 @@ func TestController_HandleWatch_ResyncsAReaderThatFellBehind(t *testing.T) {
 	}
 }
 
-// TestController_HandleWatch_SendsOnlyTheNamedEvents pins --event. The
-// snapshot still opens the stream, only the events named follow it, and their
-// seq skips the events left out.
-func TestController_HandleWatch_SendsOnlyTheNamedEvents(t *testing.T) {
+func TestController_WatchFilter(t *testing.T) {
 	bus := event.NewBus(nil)
 	lines, _ := watchLines(t.Context(), t, watchController(bus), nil, "--event=mode_enter")
 
@@ -210,11 +206,7 @@ func TestController_HandleWatch_SendsOnlyTheNamedEvents(t *testing.T) {
 	}
 }
 
-// TestController_HandleWatch_CountsOnlyNamedEventsAsDropped pins dropped
-// under --event. The events left out never reach the watcher, so they can
-// neither fill its buffer nor count as missed, and a snapshot after an
-// overflow counts only the named events it replaces.
-func TestController_HandleWatch_CountsOnlyNamedEventsAsDropped(t *testing.T) {
+func TestController_WatchFilteredDrops(t *testing.T) {
 	bus := event.NewBus(nil)
 	gate := make(chan struct{})
 	lines, _ := watchLines(t.Context(), t, watchController(bus), gate, "--event=enable")
@@ -253,10 +245,7 @@ func TestController_HandleWatch_CountsOnlyNamedEventsAsDropped(t *testing.T) {
 	}
 }
 
-// TestController_HandleWatch_LeftOutEventsNeverFillTheBuffer pins the reason
-// the bus filters. A burst of events a watch left out, larger than its
-// buffer, costs it nothing, and the next named event arrives as itself.
-func TestController_HandleWatch_LeftOutEventsNeverFillTheBuffer(t *testing.T) {
+func TestController_WatchFilteredBuffer(t *testing.T) {
 	bus := event.NewBus(nil)
 	gate := make(chan struct{})
 	lines, _ := watchLines(t.Context(), t, watchController(bus), gate, "--event=enable")
@@ -278,10 +267,7 @@ func TestController_HandleWatch_LeftOutEventsNeverFillTheBuffer(t *testing.T) {
 	}
 }
 
-// TestController_HandleWatch_RefusesAFilterItCannotApply pins the refusals
-// --event gives before the first line, so a client learns what this daemon
-// cannot filter on.
-func TestController_HandleWatch_RefusesAFilterItCannotApply(t *testing.T) {
+func TestController_WatchBadFilter(t *testing.T) {
 	for _, args := range [][]string{
 		{"--event=focus_stolen"},
 		{"--event=snapshot"},
@@ -307,7 +293,7 @@ func TestController_HandleWatch_RefusesAFilterItCannotApply(t *testing.T) {
 	}
 }
 
-func TestController_HandleWatch_RefusesWithoutABus(t *testing.T) {
+func TestController_WatchNoBus(t *testing.T) {
 	err := watchController(nil).HandleWatch(
 		t.Context(),
 		ipc.Command{Action: domain.CommandWatch},
@@ -322,17 +308,13 @@ func TestController_HandleWatch_RefusesWithoutABus(t *testing.T) {
 	}
 }
 
-// The watch keys more than one event carries.
+// Watch keys several events carry.
 const (
 	keyMode   = "mode"
 	keyAction = "action"
 )
 
-// TestController_HandleWatch_SendsTheFieldsEachEventCarries pins the line for
-// every event that carries a field, including the ones whose zero value is
-// the answer: inversion off, a cursor saved at the origin, and no sticky
-// modifiers held.
-func TestController_HandleWatch_SendsTheFieldsEachEventCarries(t *testing.T) {
+func TestController_WatchEventFields(t *testing.T) {
 	tests := []struct {
 		name string
 		evt  event.Event

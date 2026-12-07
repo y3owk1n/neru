@@ -9,10 +9,7 @@ import (
 	"testing"
 )
 
-// TestReadImageLines_StopsOnceCanceled pins that a read whose cancel flag is
-// set returns nothing, as a scroll that moved the screen on cancels the read
-// of the screen it left, and that the next read still reads.
-func TestReadImageLines_StopsOnceCanceled(t *testing.T) {
+func TestReadImageLines_Canceled(t *testing.T) {
 	frame := loadFixtureFrame(
 		t,
 		filepath.Join("..", "platform", "testdata", "scripts", "cjk-16pt-2x.png"),
@@ -27,15 +24,10 @@ func TestReadImageLines_StopsOnceCanceled(t *testing.T) {
 	}
 }
 
-// TestReadLines_PutsEachWideCharacterOverItsInk pins ReadLines on Chinese
-// and Japanese. With no language set the recognizer reads English
-// alone. The gaps inside a character such as 测 split it in two, and
-// punctuation such as 」 is set narrower than a character, so an even split
-// drifts. Each character has to come back as a piece of its own whose box
-// holds the character's ink, and the boxes have to be centered on the ink
-// within maxMeanInkOffset points on average. The even split this replaced
-// was 2.4 points off.
-func TestReadLines_PutsEachWideCharacterOverItsInk(t *testing.T) {
+// TestReadLines_WideCharInk uses Chinese and Japanese. Gaps inside a character
+// like 测 and narrow punctuation like 」 made the old even split 2.4 points off
+// on average.
+func TestReadLines_WideCharInk(t *testing.T) {
 	frame := loadFixtureFrame(
 		t,
 		filepath.Join("..", "platform", "testdata", "scripts", "cjk-16pt-2x.png"),

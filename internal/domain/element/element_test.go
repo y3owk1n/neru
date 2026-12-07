@@ -89,7 +89,7 @@ func TestNewElement(t *testing.T) {
 	}
 }
 
-func TestElement_Text_PrefersValueThenTitleThenDescription(t *testing.T) {
+func TestElement_Text(t *testing.T) {
 	tests := []struct {
 		name string
 		opts []element.Option

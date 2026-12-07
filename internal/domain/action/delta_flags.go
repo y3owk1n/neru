@@ -2,10 +2,9 @@ package action
 
 import "strconv"
 
-// ParseDeltaFlags reads the --dx/--dy values from the tokens of a
-// move_mouse_relative action, split by the same quote-aware grammar the
-// executor uses. The bool is false when either flag is missing or not an
-// integer.
+// ParseDeltaFlags reads --dx and --dy from a move_mouse_relative action's
+// tokens, split the way the executor splits them. The bool is false when
+// either flag is missing or not an integer.
 func ParseDeltaFlags(tokens []string) (int, int, bool) {
 	found := map[string]int{}
 

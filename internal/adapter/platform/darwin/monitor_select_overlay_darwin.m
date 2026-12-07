@@ -78,10 +78,9 @@ static NSFont *monitorSelectResolveFont(NSString *name, CGFloat size, BOOL bold)
 
 #pragma mark - C Interface Implementation
 
-// runOnMain runs work on the main thread without waiting for it. The mode
-// handler calls in with its lock held, so waiting would deadlock against any
-// main-queue callback that takes that lock. On the main thread work runs
-// inline, which is where shutdown removes the panels.
+// Runs work on the main thread without waiting. Callers hold the mode
+// handler lock, so waiting would deadlock against a main-queue callback that
+// takes it. Runs inline when already on main (shutdown path).
 static void runOnMain(dispatch_block_t work) {
 	if ([NSThread isMainThread]) {
 		work();
@@ -90,7 +89,7 @@ static void runOnMain(dispatch_block_t work) {
 	}
 }
 
-// removeMonitorSelectPanels takes every panel down. Main thread only.
+// Removes every panel. Main thread only.
 static void removeMonitorSelectPanels(void) {
 	for (NSPanel *panel in _NeruMonitorSelectPanels) {
 		panel.contentView = nil;
@@ -103,8 +102,8 @@ static void removeMonitorSelectPanels(void) {
 static NSString *stringOrNil(const char *str) { return str ? @(str) : nil; }
 
 void NeruShowMonitorSelectPanels(MonitorSelectTargetData *targets, int count, MonitorSelectStyle style) {
-	// The caller frees its strings on return and the block runs later, so the
-	// block gets copies. The pool is for the caller's Go thread, which has none.
+	// The caller frees its strings on return, so the block gets copies. Go
+	// threads have no autorelease pool.
 	@autoreleasepool {
 		NSData *targetData =
 		    targets && count > 0 ? [NSData dataWithBytes:targets length:sizeof(MonitorSelectTargetData) * count] : nil;
@@ -181,10 +180,10 @@ void NeruShowMonitorSelectPanels(MonitorSelectTargetData *targets, int count, Mo
 					NSColor *textColor = monitorSelectColorFromHex(textHex, [NSColor blackColor]);
 					NSColor *borderColor = monitorSelectColorFromHex(borderHex, [NSColor colorWithWhite:0.5 alpha:0.5]);
 
-					// Fonts. Each target carries the sizes that fit its own monitor's
-					// panel (manager.MonitorSelectStyle.FittedTo). The panel below is
-					// clamped to a fraction of the screen, and the text drawn in it is
-					// not, so a size that was never fitted runs out past its edge.
+					// Fonts. Each target has sizes fitted to its monitor's panel
+					// (manager.MonitorSelectStyle.FittedTo). The panel is clamped to a
+					// fraction of the screen but the text isn't, so unfitted sizes
+					// overflow.
 					CGFloat fontSize =
 					    target.fontSize > 0 ? target.fontSize : (style.fontSize > 0 ? style.fontSize : 96);
 					NSFont *labelFont =

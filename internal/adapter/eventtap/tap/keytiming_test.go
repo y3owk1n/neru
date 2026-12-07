@@ -13,12 +13,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/keyvocab"
 )
 
-// TestKeyTimer_End_LogsOnlyTimedKeysAndNeverTheKey pins what the Linux and
-// Windows taps log per key. Only a key pressed while debug logging is on is
-// timed. A release and a modifier transition are not. The entry carries
-// durations and nothing that names the key, because Neru never logs a
-// keystream.
-func TestKeyTimer_End_LogsOnlyTimedKeysAndNeverTheKey(t *testing.T) {
+func TestKeyTimer_End(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {

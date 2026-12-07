@@ -6,10 +6,6 @@ import (
 
 const testKeyCmdShiftS = "Cmd+Shift+S"
 
-// TestFindNormalizedMapKey_Bindings pins the case-insensitive match that keeps
-// one key from being bound twice under two spellings, returning the spelling
-// the table holds, and the raw key on a miss. The function is generic with no
-// code per value type, so one instantiation covers the hotkey tables too.
 func TestFindNormalizedMapKey_Bindings(t *testing.T) {
 	bindings := map[string][]string{
 		testKeyCmdShiftS:    {ModeNameScroll},

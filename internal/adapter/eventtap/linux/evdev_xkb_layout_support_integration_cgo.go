@@ -1,7 +1,5 @@
-// Test support for the reference-layout integration test, built only under the
-// integration tag. It builds a capture whose xkb state comes from real layouts
-// in the system's XKB data, with no compositor. Nothing here reaches a shipped
-// binary.
+// Integration test support. Builds a capture with xkb state from the system's
+// XKB layouts, with no compositor.
 
 //go:build integration && linux && cgo
 
@@ -40,7 +38,7 @@ import (
 
 var errKeymapRefused = errors.New("xkbcommon could not compile the layouts")
 
-// newTestXkbCapture returns a capture holding the xkb state a compositor would
+// newTestXkbCapture returns a capture with the xkb state a compositor would
 // send for these layouts, variants and options.
 func newTestXkbCapture(layout, variant, options string) (*waylandEvdevCapture, error) {
 	cLayout := C.CString(layout)

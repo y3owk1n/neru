@@ -15,29 +15,28 @@
 typedef struct {
 	uint32_t registry_name;  // wl_registry global id, for matching on output removal
 	int x, y, width, height;
-	int scale;  // legacy integer wl_output.scale (fallback when no fractional-scale)
-	// fractional_scale_120 is the compositor's preferred scale as a numerator over
-	// 120 (e.g. 180 == 1.5x), from wp_fractional_scale_v1. 0 means not received, and the
-	// integer `scale` path is used until it arrives.
+	int scale;  // integer wl_output.scale, used without fractional scale
+	// Preferred scale over 120 (180 is 1.5x) from wp_fractional_scale_v1. 0
+	// until received, and `scale` applies meanwhile.
 	int fractional_scale_120;
 	struct wl_output *wl_output;
 	struct zxdg_output_v1 *xdg_output;
 	struct wp_viewport *viewport;                     // scales the over-rendered buffer to logical size
-	struct wp_fractional_scale_v1 *fractional_scale;  // per-surface preferred-scale source
+	struct wp_fractional_scale_v1 *fractional_scale;  // per surface preferred scale
 
 	struct wl_surface *wl_surface;
 	struct zwlr_layer_surface_v1 *layer_surface;
 
-	// The active buffer. These alias one slot of the pool below, and
-	// neru_wayland_overlay_select_buffer repoints them, so draw and commit
-	// code read one set of fields whichever buffer is current.
+	// The active buffer. Aliases one pool slot below.
+	// neru_wayland_overlay_select_buffer repoints it, so draw and commit code
+	// read one set of fields.
 	struct wl_buffer *buffer;
 	cairo_surface_t *cairo_surface;
 	cairo_t *cr;
 	void *shm_data;
 	size_t shm_size;
 
-	// Double-buffered buffer pool
+	// Double buffered pool
 	struct wl_buffer *buffers[NERU_NUM_BUFFERS];
 	cairo_surface_t *cairo_surfaces[NERU_NUM_BUFFERS];
 	cairo_t *crs[NERU_NUM_BUFFERS];
@@ -48,9 +47,8 @@ typedef struct {
 	int current_buffer;
 } NeruWaylandOverlayScreen;
 
-// NeruWaylandBadgeBuffer is one shared-memory buffer of a badge. Each badge
-// keeps two, so it can paint a changed badge while the compositor still
-// holds the one on screen.
+// One shared memory buffer of a badge. Each badge has two, so it can paint a
+// change while the compositor holds the one on screen.
 typedef struct {
 	struct wl_buffer *buffer;
 	void *data;
@@ -59,11 +57,10 @@ typedef struct {
 	int busy;
 } NeruWaylandBadgeBuffer;
 
-// NeruWaylandBadge is an indicator badge on a wl_subsurface of one output's
-// overlay surface. A surface of its own means moving or hiding it leaves
-// whatever the overlay drew under it alone, and being a sub-surface keeps it
-// above that overlay on every compositor, which a second layer surface does
-// not. It goes when its parent does, and is built again on the next draw.
+// Indicator badge on a wl_subsurface of one output's overlay surface. Its own
+// surface means moving or hiding it leaves the overlay's drawing alone, and a
+// subsurface stays above the overlay on every compositor, which a second layer
+// surface doesn't. Destroyed with its parent, rebuilt on the next draw.
 typedef struct {
 	struct wl_surface *surface;
 	struct wl_subsurface *subsurface;
@@ -75,10 +72,10 @@ typedef struct {
 	int current;  // buffer the badge shows, -1 for none
 
 	NeruBadgeLook look;   // what the current buffer holds, family resolved
-	NeruBadgeLook asked;  // the look the caller asked for it with
-	int x, y;             // global logical position of the surface's corner
+	NeruBadgeLook asked;  // what the caller asked for
+	int x, y;             // global logical position of the surface corner
 	int visible;
-	int blanked;  // taken off for a capture, to be put back
+	int blanked;  // taken off for a capture, to restore after
 } NeruWaylandBadge;
 
 typedef struct {
@@ -92,12 +89,12 @@ typedef struct {
 	struct wl_display *display;
 	struct wl_registry *registry;
 	struct wl_compositor *compositor;
-	struct wl_subcompositor *subcompositor;  // NULL when the compositor has none, and badges are not drawn
+	struct wl_subcompositor *subcompositor;  // NULL when the compositor lacks it, then no badges
 	struct wl_shm *shm;
 	struct zxdg_output_manager_v1 *xdg_output_mgr;
 	struct zwlr_layer_shell_v1 *layer_shell;
 	struct wp_viewporter *viewporter;                       // NULL when compositor lacks wp_viewporter
-	struct wp_fractional_scale_manager_v1 *fractional_mgr;  // NULL when compositor lacks fractional-scale
+	struct wp_fractional_scale_manager_v1 *fractional_mgr;  // NULL when compositor lacks fractional scale
 	struct wl_seat *wl_seat;
 	struct wl_keyboard *wl_keyboard;
 
@@ -107,9 +104,9 @@ typedef struct {
 	NeruWaylandOverlayScreen screens[NERU_MAX_OUTPUTS];
 	int nr_screens;
 
-	// Set once neru_wayland_overlay_new has wired xdg_output for the initial
-	// outputs. Afterwards a hotplug-added wl_output wires its own xdg_output
-	// inline in the registry handler rather than the bulk setup loop.
+	// Set once neru_wayland_overlay_new wires xdg_output for the initial
+	// outputs. After that a hotplugged wl_output wires its xdg_output in the
+	// registry handler.
 	int outputs_configured;
 
 	int configured;
@@ -137,18 +134,15 @@ void neru_wayland_overlay_select_buffer(NeruWaylandOverlay *overlay, int index);
 int neru_wayland_overlay_available_buffer(NeruWaylandOverlay *overlay);
 void neru_wayland_overlay_dispatch_pending(NeruWaylandOverlay *overlay);
 
-// NERU_BLANK_NOTHING_SHOWN means the overlay had nothing on screen to clear,
-// and NERU_BLANK_NO_BUFFER that the compositor held every spare buffer.
+// Nothing on screen to clear, and every spare buffer held by the compositor.
 #define NERU_BLANK_NOTHING_SHOWN (-1)
 #define NERU_BLANK_NO_BUFFER (-2)
 
-// neru_wayland_overlay_blank commits a cleared spare buffer in place of the one
-// on screen and waits up to timeout_ms for the compositor to draw a frame
-// without it. The surface stays mapped, so the overlay keeps the keyboard. It
-// returns the index of the buffer that was on screen, whose pixels nothing
-// touched, for neru_wayland_overlay_unblank to put back, or a NERU_BLANK_ code.
-// With a width and height above zero it clears only that rectangle, in global
-// coordinates, and the rest of the overlay stays on screen.
+// Commits a cleared spare buffer over the one on screen and waits up to
+// timeout_ms for a frame without it. The surface stays mapped, so the overlay
+// keeps the keyboard. Returns the untouched on screen buffer's index for
+// neru_wayland_overlay_unblank, or a NERU_BLANK_ code. A positive width and
+// height clear only that rectangle, in global coordinates.
 int neru_wayland_overlay_blank(
     NeruWaylandOverlay *overlay, int timeout_ms, double x, double y, double width, double height);
 void neru_wayland_overlay_unblank(NeruWaylandOverlay *overlay, int saved);
@@ -165,20 +159,17 @@ void neru_wayland_overlay_hint_badge(
 void neru_wayland_overlay_text(
     NeruWaylandOverlay *overlay, const char *text, const char *font_family, double x, double y, double font_size,
     unsigned int color, int bold);
-// NERU_BADGE_DRAWN, NERU_BADGE_SKIPPED and NERU_BADGE_UNSUPPORTED are what a
-// badge draw answers. A skipped draw found no overlay surface to attach the
-// badge to, or no buffer the compositor had released. It leaves the badge
-// hidden, and the next draw tries again.
+// Badge draw results. Skipped means no overlay surface to attach to or no
+// released buffer. The badge stays hidden and the next draw retries.
 #define NERU_BADGE_DRAWN 1
 #define NERU_BADGE_SKIPPED 0
 #define NERU_BADGE_UNSUPPORTED (-1)
 
-// neru_wayland_overlay_badge shows look in badge slot at (x, y), the global
-// logical position of its surface's top-left corner, on the output that holds
-// the badge's center. It paints only when look changed and commits nothing
-// when neither look nor position did.
+// Shows look in badge slot with its top left at global logical (x, y), on the
+// output holding the badge center. Paints only when look changed, commits
+// nothing when neither look nor position did.
 int neru_wayland_overlay_badge(NeruWaylandOverlay *overlay, int slot, int x, int y, const NeruBadgeLook *look);
-// neru_wayland_overlay_hide_badge takes badge slot off the screen.
+// Takes badge slot off the screen.
 void neru_wayland_overlay_hide_badge(NeruWaylandOverlay *overlay, int slot);
 int neru_wayland_overlay_poll(NeruWaylandOverlay *overlay);
 const char *neru_wayland_overlay_get_key(NeruWaylandOverlay *overlay);

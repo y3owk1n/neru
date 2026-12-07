@@ -16,8 +16,8 @@ const (
 	superLeft    = 133
 )
 
-// keycodeModifiers is what each of those keys presents, so a test can name a
-// plan half by its keys and still get the edits a real keymap would produce.
+// keycodeModifiers maps each key to the modifiers it presents, so tests can
+// build plan edits from keys.
 var keycodeModifiers = map[uint32]action.Modifiers{
 	shiftLeft:    action.ModShift,
 	controlLeft:  action.ModCtrl,
@@ -43,12 +43,7 @@ func edits(keycodes ...uint32) []modifierstate.Edit {
 	return built
 }
 
-// TestPlanFor_SuppressesAHeldModifierNobodyAskedFor is the bug this package
-// exists for. On a backend with no per-event modifier field, an injected event
-// carries whatever the display server records as held. A plain scroll fired
-// from a Ctrl+J binding therefore arrives as ctrl+scroll, which most
-// applications read as zoom.
-func TestPlanFor_SuppressesAHeldModifierNobodyAskedFor(t *testing.T) {
+func TestPlanFor_UnaskedHeldModifier(t *testing.T) {
 	keys := []modifierstate.Key{
 		{Keycode: controlLeft, Modifier: action.ModCtrl, Held: true, Canonical: true},
 		{Keycode: shiftLeft, Modifier: action.ModShift, Canonical: true},
@@ -65,12 +60,7 @@ func TestPlanFor_SuppressesAHeldModifierNobodyAskedFor(t *testing.T) {
 	}
 }
 
-// TestPlanFor_PresentsAClicksOwnModifiersOverAHeldHotkeyChord is the click
-// shape of the same bug. A hotkey chord still held while a hint is chosen
-// rides along on the injected click, so a shift+click asked for from a
-// Ctrl+Alt chord has to release both chord keys and press shift, and the
-// mouse-up that ends a drag undoes exactly that.
-func TestPlanFor_PresentsAClicksOwnModifiersOverAHeldHotkeyChord(t *testing.T) {
+func TestPlanFor_OverHeldChord(t *testing.T) {
 	keys := []modifierstate.Key{
 		{Keycode: controlLeft, Modifier: action.ModCtrl, Held: true, Canonical: true},
 		{Keycode: altLeft, Modifier: action.ModAlt, Held: true, Canonical: true},
@@ -101,11 +91,7 @@ func TestPlanFor_PresentsAClicksOwnModifiersOverAHeldHotkeyChord(t *testing.T) {
 	}
 }
 
-// TestPlanFor_PressesOnlyWhatNothingIsAlreadyHolding pins the other half. A key
-// is one bit of keyboard state rather than a count, so pressing a modifier the
-// user is already holding means our release afterwards tells every application
-// they let go while they are still holding it.
-func TestPlanFor_PressesOnlyWhatNothingIsAlreadyHolding(t *testing.T) {
+func TestPlanFor_AlreadyHeld(t *testing.T) {
 	keys := []modifierstate.Key{
 		{Keycode: controlLeft, Modifier: action.ModCtrl, Held: true, Canonical: true},
 		{Keycode: controlRight, Modifier: action.ModCtrl},
@@ -126,10 +112,7 @@ func TestPlanFor_PressesOnlyWhatNothingIsAlreadyHolding(t *testing.T) {
 	}
 }
 
-// TestPlanFor_SuppressesEveryKeyCarryingAnUnwantedModifier covers the keymap's
-// left and right key for the same modifier, because leaving either one down
-// leaves the modifier presented.
-func TestPlanFor_SuppressesEveryKeyCarryingAnUnwantedModifier(t *testing.T) {
+func TestPlanFor_EveryUnwantedKey(t *testing.T) {
 	keys := []modifierstate.Key{
 		{Keycode: controlLeft, Modifier: action.ModCtrl, Held: true, Canonical: true},
 		{Keycode: controlRight, Modifier: action.ModCtrl, Held: true},
@@ -144,10 +127,7 @@ func TestPlanFor_SuppressesEveryKeyCarryingAnUnwantedModifier(t *testing.T) {
 	}
 }
 
-// TestPlanFor_IgnoresAKeyTheKeymapHasNoKeycodeFor keeps an unresolvable keysym
-// out of the plan, because injecting keycode 0 is not a key press, and
-// re-pressing it on the way out would be a second one.
-func TestPlanFor_IgnoresAKeyTheKeymapHasNoKeycodeFor(t *testing.T) {
+func TestPlanFor_NoKeycode(t *testing.T) {
 	keys := []modifierstate.Key{
 		{Keycode: 0, Modifier: action.ModCtrl, Held: true, Canonical: true},
 		{Keycode: 0, Modifier: action.ModCmd, Canonical: true},
@@ -160,12 +140,9 @@ func TestPlanFor_IgnoresAKeyTheKeymapHasNoKeycodeFor(t *testing.T) {
 	}
 }
 
-// TestPlanFor_ReadsAKeycodeOnceWhenTwoNamesShareIt covers a keymap that answers
-// two modifier names with the same key. X11 layouts routinely resolve Meta
-// onto the Alt or Super key. Reading it twice would release it twice and press
-// it back twice, and the two readings can disagree about whether it was even
-// requested.
-func TestPlanFor_ReadsAKeycodeOnceWhenTwoNamesShareIt(t *testing.T) {
+// TestPlanFor_SharedKeycode matches X11 layouts that put
+// Meta on Alt or Super.
+func TestPlanFor_SharedKeycode(t *testing.T) {
 	keys := []modifierstate.Key{
 		{Keycode: altLeft, Modifier: action.ModAlt, Held: true, Canonical: true},
 		{Keycode: altLeft, Modifier: action.ModCmd, Held: true},
@@ -179,11 +156,7 @@ func TestPlanFor_ReadsAKeycodeOnceWhenTwoNamesShareIt(t *testing.T) {
 	}
 }
 
-// TestPlanFor_PressesAModifierWhoseOnlyHeldKeyIsBeingSuppressed catches the
-// interaction between the two halves. A key read as holding cmd is no use for
-// presenting cmd if it is also the alt key we are about to release. Something
-// still has to present what was asked for.
-func TestPlanFor_PressesAModifierWhoseOnlyHeldKeyIsBeingSuppressed(t *testing.T) {
+func TestPlanFor_OnlyHeldKeySuppressed(t *testing.T) {
 	keys := []modifierstate.Key{
 		{Keycode: altLeft, Modifier: action.ModAlt, Held: true, Canonical: true},
 		{Keycode: altLeft, Modifier: action.ModCmd, Held: true},
@@ -202,10 +175,7 @@ func TestPlanFor_PressesAModifierWhoseOnlyHeldKeyIsBeingSuppressed(t *testing.T)
 	}
 }
 
-// TestPlan_Restore_SkipsAKeyThatIsDownAgain covers the state changing mid
-// injection. A key that reads down was pressed by someone else after we let go
-// of it, and pressing it again would leave a press our release never answers.
-func TestPlan_Restore_SkipsAKeyThatIsDownAgain(t *testing.T) {
+func TestPlan_RestoreKeyDownAgain(t *testing.T) {
 	plan := modifierstate.Plan{Suppress: edits(controlLeft, altLeft)}
 
 	got := plan.Restore([]uint32{altLeft, shiftLeft})
@@ -216,8 +186,7 @@ func TestPlan_Restore_SkipsAKeyThatIsDownAgain(t *testing.T) {
 	}
 }
 
-// equalEdits reports whether got names exactly want, key for key and modifier
-// for modifier, in order.
+// equalEdits reports whether got matches want exactly, in order.
 func equalEdits(got, want []modifierstate.Edit) bool {
 	if len(got) != len(want) {
 		return false

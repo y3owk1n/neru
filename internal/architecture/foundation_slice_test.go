@@ -11,72 +11,41 @@ import (
 	"testing"
 )
 
-// These tests pin the cross-platform foundation slice: the package list that
-// `just test-foundation` runs, documented in docs/contributing/development.md as the fast
-// check to run before or during Linux/Windows work.
-//
-// The slice only earns that description if it holds every package whose
-// behavior really is identical on every target. Kept by hand it drifted both
-// ways, with nine eligible packages missing and one platform-dependent package
-// listed, and nothing noticed, because nothing checked. This is the check.
-//
-// The rule lives here and nowhere else. `just list-foundation-packages` prints
-// what this file computes rather than deciding for itself, so there is no
-// second definition of "platform-free" to disagree with the first.
-//
-// The justfile itself is read through the shared parser in
-// justfile_parse_test.go, which owns justfileName, and foundationRecipe below is
-// the only recipe name this file needs.
+// foundationRecipe is the just recipe running the cross platform foundation
+// slice (docs/contributing/development.md). The slice is computed here, and
+// `just list-foundation-packages` prints it.
 const foundationRecipe = "test-foundation"
 
-// ciWorkflow is what CI actually runs. It invokes the individual just recipes
-// rather than the justfile's own `ci` recipe, so a recipe reachable only from
-// `ci` is still ungated, which is why this file checks both.
+// ciWorkflow is what CI runs. It calls individual recipes, not `ci`, so both
+// are checked.
 const ciWorkflow = ".github/workflows/ci.yml"
 
-// localCIRecipe is the recipe CONTRIBUTING.md and AGENTS.md name as the
-// pre-push gate: the recipes CI gates on, run on one host. That description
-// is only true while it reaches everything ciWorkflow reaches.
-//
-// Described rather than quoted, on purpose, because the two documents word it
-// differently, and a comment quoting either goes stale the next time it is
-// edited, silently.
+// localCIRecipe is the gate to run before pushing, per CONTRIBUTING.md and
+// AGENTS.md. It must run everything ciWorkflow runs.
 const localCIRecipe = "ci"
 
-// listFoundationEnv makes the test print the slice it computes, one package per
-// line, so `just list-foundation-packages` can show it without a second
-// implementation. Unset, as on every other run including CI, it prints nothing.
+// listFoundationEnv makes the test print the computed slice, one package per
+// line, for `just list-foundation-packages`.
 const listFoundationEnv = "NERU_LIST_FOUNDATION"
 
-// foundationGOARCH holds the architecture constant while GOOS varies. The rule
-// is about operating systems. Letting the arch move too would report a package
-// split by *_arm64.go as platform-dependent, which is a different concern with
-// a different answer.
+// foundationGOARCH stays fixed while GOOS varies, so a package split by
+// *_arm64.go doesn't read as platform dependent.
 const foundationGOARCH = "amd64"
 
-// minFoundationPackages guards against a vacuous pass. The walk finds a few
-// dozen packages today. A bug that matched none, such as a renamed directory or
-// a walk that never descended, would satisfy every assertion below while checking
-// nothing at all.
+// minFoundationPackages is the fewest packages the slice may hold before the
+// walk counts as broken.
 const minFoundationPackages = 25
 
-// foundationExemptions are packages the slice runs even though they carry
-// platform-tagged source, mapped to why running them anyway is honest.
-//
-// An exemption is a claim that the package's platform files are narrow enough
-// that a failure in it is still a real cross-platform regression rather than a
-// host-specific one. TestFoundationExemptionsStayHonest holds each entry to
-// that. The package must still compile, with tests, on every target, and must
-// still be genuinely ineligible. So this list can only shrink.
+// foundationExemptions are packages the slice runs despite platform tagged
+// source, mapped to why. TestFoundationExemptions checks each one,
+// so the list can only shrink.
 var foundationExemptions = map[string]string{
 	"./internal/config": "its four platform files hold applyPlatformDefaults and " +
 		"nothing else; the schema, the validators and the loader they gate are " +
 		"shared, and they are what Linux and Windows work breaks",
 }
 
-// TestFoundationSliceMatchesTheRecipe fails when the hand-kept package list in
-// the test-foundation recipe stops matching the packages that qualify.
-func TestFoundationSliceMatchesTheRecipe(t *testing.T) {
+func TestFoundationSliceRecipe(t *testing.T) {
 	want := foundationSlice(t)
 
 	if os.Getenv(listFoundationEnv) != "" {
@@ -136,21 +105,10 @@ func TestFoundationSliceMatchesTheRecipe(t *testing.T) {
 	}
 }
 
-// TestFoundationSliceRunsInCI fails when nothing CI runs reaches the
-// test-foundation recipe.
-//
-// TestFoundationSliceMatchesTheRecipe above pins the package *list*. This pins
-// that the recipe is executed. Both are needed. The list check would not have
-// caught a mistyped flag, a `go test` that stopped being reached at all, or a
-// package whose tests only fail in the slice's own invocation. And for weeks
-// nothing caught anything, because CI ran every recipe except this one while
-// AGENTS.md told agents to trust it.
-func TestFoundationSliceRunsInCI(t *testing.T) {
+func TestFoundationSliceInCI(t *testing.T) {
 	recipes := parseJustfile(t)
 
-	// Establish the recipe exists before asking what reaches it. "Nothing runs
-	// test-foundation" is a true but useless thing to say about a recipe that
-	// has been renamed or deleted.
+	// Fail clearly if the recipe was renamed or deleted.
 	recipes.mustFind(t, foundationRecipe)
 
 	roots := workflowRecipes(t, recipes)
@@ -183,11 +141,7 @@ func TestFoundationSliceRunsInCI(t *testing.T) {
 	}
 }
 
-// TestFoundationExemptionsStayHonest keeps foundationExemptions from outliving
-// its reasons. An entry whose package became platform-free belongs in the
-// derived set, not the allowlist. An entry that stopped compiling everywhere
-// was never safe to run everywhere.
-func TestFoundationExemptionsStayHonest(t *testing.T) {
+func TestFoundationExemptions(t *testing.T) {
 	byPath := map[string]packageDir{}
 	for _, dir := range goPackageDirs(t) {
 		byPath[dir.rel] = dir
@@ -230,9 +184,8 @@ func TestFoundationExemptionsStayHonest(t *testing.T) {
 	}
 }
 
-// foundationSlice returns the packages the recipe should run, sorted: every
-// package that compiles to the same files on every target and has tests, plus
-// the exemptions.
+// foundationSlice returns, sorted, the exemptions plus each package with tests
+// that compiles to the same files on every target.
 func foundationSlice(t *testing.T) []string {
 	t.Helper()
 
@@ -253,13 +206,9 @@ func foundationSlice(t *testing.T) []string {
 	return slices.Compact(slice)
 }
 
-// isFoundationPackage reports whether a package compiles to the identical set
-// of files on every target and has tests to run there.
-//
-// Comparing the matched files, rather than looking for platform-tagged ones,
-// is what makes this see everything the old filename check could not: a package
-// that is one platform's code by directory has no files at all on the others,
-// and a file gated by //go:build !darwin says nothing in its name.
+// isFoundationPackage reports whether a package has tests and compiles to the
+// same files on every target. Comparing files catches //go:build lines that
+// file names don't show.
 func isFoundationPackage(t *testing.T, dir packageDir) bool {
 	t.Helper()
 
@@ -286,14 +235,8 @@ type buildSet struct {
 	tests  []string
 }
 
-// buildableFiles asks go/build which files in dir compile for goos, using the
-// same matcher the toolchain uses, so it reads filename suffixes and //go:build
-// lines alike, which is the whole point.
-//
-// Cgo is enabled so that a package's cgo files count as present on the target
-// that has them. With it off they would be excluded everywhere, and a native
-// package would look identical on all three by virtue of being empty on all
-// three.
+// buildableFiles asks go/build which files in dir compile for goos. Cgo is on
+// so cgo files count on the target that has them.
 func buildableFiles(t *testing.T, dir packageDir, goos string) buildSet {
 	t.Helper()
 
@@ -336,8 +279,7 @@ type packageDir struct {
 }
 
 // goPackageDirs returns every directory in the repo holding Go source, test
-// files included, because a package whose only tests are platform-tagged is not one
-// the slice can run everywhere, and that is invisible without them.
+// files included.
 func goPackageDirs(t *testing.T) []packageDir {
 	t.Helper()
 
@@ -403,19 +345,13 @@ func workflowRecipes(t *testing.T, recipes justRecipes) []string {
 	return slices.Compact(invoked)
 }
 
-// runKeyPattern matches a step's `run:` key and captures both its indentation
-// and whatever follows on the same line, which is empty for a block scalar and
-// the whole command for an inline one.
+// runKeyPattern matches a step's `run:` key, capturing its indentation and the
+// rest of the line (empty for a block scalar).
 var runKeyPattern = regexp.MustCompile(`^(\s*)(?:-\s+)?run:\s*(.*)$`)
 
-// workflowRunCommands returns only the shell the CI workflow's steps run: every
-// `run:` value, inline or block scalar, and nothing else in the file.
-//
-// Reading the whole file instead would blur the difference between "CI runs
-// this recipe" and "the recipe's name appears somewhere". Every step here is
-// named for what it runs, as in `- name: Run just test-ci`, so a match on the file
-// reports each recipe CI merely claims to run, and would go on reporting it
-// after the run: line underneath was deleted.
+// workflowRunCommands returns every `run:` value in the CI workflow, inline or
+// block scalar. Step names like `- name: Run just test-ci` are skipped, since
+// they'd outlive a deleted run line.
 func workflowRunCommands(t *testing.T) string {
 	t.Helper()
 
@@ -463,11 +399,8 @@ func workflowRunCommands(t *testing.T) string {
 	return strings.Join(commands, "\n")
 }
 
-// withoutComments drops whole-line # comments, shared by the justfile and the
-// workflow's shell because both use them. A comment naming a recipe would
-// otherwise be read as running it, and the false edge points the wrong way.
-// "# `just ci` covers this locally" would satisfy the very assertion it was
-// written to excuse.
+// withoutComments drops whole line # comments from the justfile or workflow
+// shell, so a comment naming a recipe doesn't count as running it.
 func withoutComments(text string) string {
 	var kept []string
 

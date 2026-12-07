@@ -9,10 +9,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-// TestPhysicalLift_Release_WaitsForTheDragThatEndedUnderAScroll pins the two
-// orderings a scroll and a drag can overlap in. Whichever ends first must
-// leave the chord up for the other, and the last one out puts it back.
-func TestPhysicalLift_Release_WaitsForTheDragThatEndedUnderAScroll(t *testing.T) {
+func TestPhysicalLift_DragEndedUnderScroll(t *testing.T) {
 	tests := []struct {
 		name string
 		run  func(lift *physicalLift)
@@ -53,7 +50,7 @@ func TestPhysicalLift_Release_WaitsForTheDragThatEndedUnderAScroll(t *testing.T)
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Cleanup(func() { globalWlrootsPointerState.Clear(action.ButtonLeft) })
 
-			// The proxy is stubbed, since what is under test is who restores.
+			// The proxy is stubbed. Only who restores is under test.
 			restores := 0
 			lift := &physicalLift{
 				liftHeld:    func() (bool, error) { return true, nil },

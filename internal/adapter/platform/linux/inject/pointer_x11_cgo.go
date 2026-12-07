@@ -47,9 +47,8 @@ func x11MoveMouseToPoint(point image.Point) error {
 	return nil
 }
 
-// x11PointerPosition reads the pointer position on a display the caller
-// already holds. It reports false when the server did not answer. A click
-// reads the position only when it will move the pointer back.
+// x11PointerPosition reads the pointer position on the caller's display. It
+// reports false when the server didn't answer.
 func x11PointerPosition(display *C.Display) (image.Point, bool) {
 	var x, y C.int
 	if C.neru_ax_query_pointer(display, &x, &y) == 0 {
@@ -105,9 +104,8 @@ func x11MouseUpAtPoint(
 	return x11MouseButtonAtPoint(point, modifiers, x11Button(button), false, false)
 }
 
-// x11MouseUp releases button at the cursor and undoes the modifier hold its
-// press took, which nothing else will. modifiers is used only when this
-// connection finds no press to pick up from.
+// x11MouseUp releases button at the cursor and undoes its press's modifier
+// hold. modifiers is used only when there's no recorded press.
 func x11MouseUp(button action.MouseButton, modifiers action.Modifiers) error {
 	display, err := x11ActionDisplay()
 	if err != nil {
@@ -115,8 +113,7 @@ func x11MouseUp(button action.MouseButton, modifiers action.Modifiers) error {
 	}
 	defer C.neru_ax_close_display(display)
 
-	// Taken before the button event and undone after it, before the display
-	// closes (defers run last-in first-out).
+	// Released before the display closes (defers run LIFO).
 	hold := x11ResumeModifierHold(display, x11Button(button), modifiers)
 	defer hold.release()
 
@@ -138,15 +135,12 @@ func x11ScrollAtCursor(deltaX, deltaY int, modifiers action.Modifiers) error {
 	}
 	defer C.neru_ax_close_display(display)
 
-	// Held across every click, as ctrl plus a wheel turn zooms, and present only
-	// when asked, since a plain scroll_down bound to Ctrl+J would otherwise zoom.
-	// Undone before the display closes (defers run last-in first-out).
+	// Held across every click. Released before the display closes.
 	hold := x11HoldModifiers(display, modifiers)
 	defer hold.release()
 
-	// X11 scrolls with button clicks (4 to 7). Pixel deltas from the scroll
-	// config (ScrollStepFull=1000000) are scaled to a capped click count so a
-	// large scroll does not flood X11.
+	// X11 scrolls with buttons 4 to 7. The click count is capped so a huge
+	// delta (ScrollStepFull=1000000) doesn't flood X11.
 	const maxClicks = maxScrollUnitsPerRequest
 
 	if deltaY != 0 {
@@ -199,24 +193,21 @@ const (
 	x11ScrollRight = C.uint(7)
 )
 
-// x11ScrollSession injects an animated scroll on X11 as wheel-button clicks,
-// holding the display connection and any modifiers for the animation. X11 has
-// no sub-notch scroll to synthesize. A core scroll button event is one notch,
-// and the XTEST pointer has only Rel X and Rel Y axes, so the XI2 smooth path
-// is unreachable. The animation spreads whole notches over the eased curve,
-// hence a granularity of one notch.
+// x11ScrollSession injects an animated X11 scroll as wheel button clicks,
+// holding the display and modifiers for the animation. XTEST has no smooth
+// scroll axis, so granularity is one notch.
 type x11ScrollSession struct {
 	display *C.Display
 	hold    x11ModifierHold
 }
 
-// x11ScrollBackendAvailable answers whether an animated scroll could inject
-// here, without opening a connection to find out.
+// x11ScrollBackendAvailable reports whether an animated scroll could inject
+// here, without opening a connection.
 func x11ScrollBackendAvailable() error {
 	if os.Getenv("DISPLAY") == "" {
 		return derrors.New(
 			derrors.CodeNotSupported,
-			"DISPLAY is not set; X11 action backend is unavailable",
+			"DISPLAY is not set, so the X11 action backend is unavailable",
 		)
 	}
 
@@ -229,8 +220,7 @@ func newX11ScrollSession(modifiers action.Modifiers) (scrollanim.Session, error)
 		return nil, err
 	}
 
-	// Taken once for the whole animation so every chunk presents the requested
-	// set, with anything the user holds suppressed throughout.
+	// One hold for the whole animation.
 	return &x11ScrollSession{display: display, hold: x11HoldModifiers(display, modifiers)}, nil
 }
 
@@ -250,8 +240,8 @@ func (s *x11ScrollSession) Close() {
 	C.neru_ax_close_display(s.display)
 }
 
-// clickAxis emits one chunk as whole wheel clicks. The animator hands it exact
-// notch multiples, so rounding only settles floating-point error.
+// clickAxis emits one chunk as wheel clicks. Chunks are whole notches, so
+// rounding only absorbs float error.
 func (s *x11ScrollSession) clickAxis(delta float64, positive, negative C.uint) error {
 	if delta == 0 {
 		return nil
@@ -294,9 +284,7 @@ func x11ClickButtonAtPoint(
 		original, restore = x11PointerPosition(display)
 	}
 
-	// The click presents exactly this set, suppressing a held modifier only for
-	// the click (see x11HoldModifiers). Undone before the display closes, since
-	// defers run last-in first-out.
+	// Released before the display closes (defers run LIFO).
 	hold := x11HoldModifiers(display, modifiers)
 	defer hold.release()
 
@@ -344,10 +332,8 @@ func x11MouseButtonAtPoint(
 		original, restore = x11PointerPosition(display)
 	}
 
-	// A press takes the hold and its release picks it up, so both events and the
-	// drag between present the same modifiers. Only a release undoes it, since
-	// undoing at the press would unmodify the drag. That defer runs before the
-	// display closes (defers run last-in first-out).
+	// A press takes the hold and its release picks it up, so the whole drag
+	// has the same modifiers. Only a release undoes it.
 	var hold x11ModifierHold
 
 	if isDown {
@@ -359,8 +345,7 @@ func x11MouseButtonAtPoint(
 	}
 
 	if C.neru_ax_move_pointer(display, C.int(point.X), C.int(point.Y)) == 0 {
-		// Nothing will come to release a press that never happened, so a
-		// failure has to undo its own hold rather than leave keys stuck.
+		// No release will follow a failed press, so undo the hold here.
 		if isDown {
 			hold.release()
 		}
@@ -379,7 +364,7 @@ func x11MouseButtonAtPoint(
 	}
 
 	if C.neru_ax_button(display, button, C.int(pressed)) == 0 {
-		// Same as above. No release is coming, so undo the hold here.
+		// Same as above.
 		if isDown {
 			hold.release()
 		}
@@ -390,8 +375,7 @@ func x11MouseButtonAtPoint(
 		)
 	}
 
-	// The press succeeded, so its hold outlives this call and this connection.
-	// The release picks it up from here.
+	// The release picks up the hold.
 	if isDown {
 		hold.keepForRelease(button)
 	}
@@ -407,7 +391,7 @@ func x11ActionDisplay() (*C.Display, error) {
 	if os.Getenv("DISPLAY") == "" {
 		return nil, derrors.New(
 			derrors.CodeNotSupported,
-			"DISPLAY is not set; X11 action backend is unavailable",
+			"DISPLAY is not set, so the X11 action backend is unavailable",
 		)
 	}
 

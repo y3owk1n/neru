@@ -9,9 +9,9 @@ import (
 
 var globalWlrootsModifierDispatcher = newWlrootsModifierDispatcher(waylandModifierEvent)
 
-// WaylandMoveCursorToPoint moves the pointer to an absolute position. The entry
-// points here route to zwlr_virtual_pointer on wlroots or libei on KWin, with
-// the dispatch in system_wayland_input.go.
+// WaylandMoveCursorToPoint moves the pointer to an absolute position. These
+// entry points dispatch to zwlr_virtual_pointer or libei in
+// system_wayland_input.go.
 func WaylandMoveCursorToPoint(point image.Point) error {
 	return waylandMoveCursorToPoint(point)
 }
@@ -21,7 +21,7 @@ func WaylandCursorPosition() (image.Point, error) {
 	return waylandCursorPosition()
 }
 
-// WaylandClick performs a full click (press + release) at the given position.
+// WaylandClick presses and releases button at point.
 func WaylandClick(point image.Point, button int) error {
 	return waylandClick(point, button)
 }
@@ -36,17 +36,16 @@ func WaylandButtonRelease(button int) error {
 	return waylandButtonRelease(button)
 }
 
-// WaylandScrollContinuous sends one scroll step of an arbitrary distance, in
-// the units of WlrootsScrollBatch's deltas. Unlike a discrete step, which a
-// compositor may hold back until whole notches accumulate, it is delivered as
-// written, which smooth scroll needs.
+// WaylandScrollContinuous sends one scroll step of any distance, in
+// WlrootsScrollBatch's delta units. The compositor delivers it at once, which
+// smooth scroll needs.
 func WaylandScrollContinuous(axis int, delta float64) error {
 	return waylandScrollContinuous(axis, delta)
 }
 
-// WlrootsScrollBatch sends multiple scroll events in a single flush. deltas and
-// discretes must have the same length. Without a virtual pointer (KDE, GNOME,
-// COSMIC) it emits one libei wheel click per entry of discretes.
+// WlrootsScrollBatch sends several scroll events in one flush. deltas and
+// discretes must be the same length. Without a virtual pointer (KDE, GNOME,
+// COSMIC) it emits one libei wheel click per discretes entry.
 func WlrootsScrollBatch(axis int, deltas, discretes []int) error {
 	return waylandScrollBatch(axis, deltas, discretes)
 }
@@ -56,26 +55,24 @@ func WaylandModifierEvent(modifier string, isDown bool) error {
 	return globalWlrootsModifierDispatcher.event(modifier, isDown)
 }
 
-// WaylandSyncModifiers waits until the compositor has processed the modifier
-// events issued so far, and reports whether it answered within timeout. It is
-// the barrier between a virtual-keyboard modifier and a uinput scroll, which
-// nothing else orders. On false the caller waits a fixed period. KDE is not a
-// caller, because libei has no request to sync against.
+// WaylandSyncModifiers waits until the compositor has handled the modifier
+// events sent so far and reports whether it answered within timeout. It orders
+// a virtual keyboard modifier before a uinput scroll. On false the caller
+// waits a fixed period. Not used on KDE, since libei has no sync request.
 func WaylandSyncModifiers(timeout time.Duration) bool {
 	return wlrootsSync(timeout)
 }
 
-// ModifierReportMark holds how many modifier bits the compositor had reported
-// on before a pointer action pressed its modifiers.
+// ModifierReportMark is the compositor's count of modifier bits turned on
+// before a pointer action pressed its modifiers.
 type ModifierReportMark struct {
 	risen uint32
 	ok    bool
 }
 
-// WaylandMarkModifierReports records how many modifier bits the compositor has
-// reported on so far, for WaylandAwaitModifierReports. Only libei needs it. On
-// wlroots the modifiers and the pointer event share a connection and arrive in
-// order.
+// WaylandMarkModifierReports records the count for WaylandAwaitModifierReports.
+// Only libei needs it. On wlroots modifiers and pointer events share one
+// connection and stay in order.
 func WaylandMarkModifierReports() ModifierReportMark {
 	hasVirtualPointer, err := wlrootsHasVirtualPointer()
 	if err == nil && hasVirtualPointer {
@@ -87,10 +84,9 @@ func WaylandMarkModifierReports() ModifierReportMark {
 	return ModifierReportMark{risen: risen, ok: ok}
 }
 
-// WaylandAwaitModifierReports waits, up to a short timeout, until the
-// compositor reports count modifiers down that were pressed after mark. Over
-// libei nothing orders a modifier on the keyboard device with the pointer event
-// after it, and Mutter delivers the click first (#1912).
+// WaylandAwaitModifierReports waits briefly until the compositor reports count
+// modifiers pressed after mark. libei doesn't order keyboard and pointer
+// devices, and Mutter delivers the click first (#1912).
 func WaylandAwaitModifierReports(mark ModifierReportMark, count int) {
 	if !mark.ok || count <= 0 {
 		return
@@ -99,25 +95,23 @@ func WaylandAwaitModifierReports(mark ModifierReportMark, count int) {
 	libeiAwaitModifiersRisen(mark.risen, uint32(count))
 }
 
-// WaylandFocusedAppID returns the app_id of the focused toplevel, which keys
-// per-app config on Wayland. It comes from wlr-foreign-toplevel-management on
-// wlroots and KWin, and ext-foreign-toplevel-list plus
-// zcosmic_toplevel_info_v1 on cosmic-comp. The bool is false on GNOME, with
-// nothing focused, or without CGO.
+// WaylandFocusedAppID returns the focused toplevel's app_id, which keys per-app
+// config. wlroots and KWin use wlr-foreign-toplevel-management, cosmic-comp
+// uses ext-foreign-toplevel-list and zcosmic_toplevel_info_v1. false on GNOME,
+// with nothing focused, or without CGO.
 func WaylandFocusedAppID() (string, bool) {
 	return wlrootsFocusedAppID()
 }
 
 // WaylandFocusedAppIdentity returns the focused toplevel's app_id and title,
-// read under one lock so they describe the same window. The title tells apart
-// windows sharing an app_id. The bool is false when nothing is focused.
+// read under one lock. false when nothing is focused.
 func WaylandFocusedAppIdentity() (string, string, bool) {
 	return wlrootsFocusedAppIdentity()
 }
 
 // WaylandFocusedWindowGeometry returns the focused toplevel's global bounds in
-// logical pixels on cosmic-comp, and CodeNotSupported elsewhere. found=false
-// with a nil error means nothing is focused or the window has no position yet.
+// logical pixels on cosmic-comp, CodeNotSupported elsewhere. found=false with
+// nil error means nothing focused or no position yet.
 func WaylandFocusedWindowGeometry() (image.Rectangle, bool, error) {
 	return wlrootsFocusedWindowGeometry()
 }

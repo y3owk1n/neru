@@ -3,8 +3,7 @@
 package config
 
 func applyPlatformDefaults(cfg *Config) {
-	// No default global hotkeys, to avoid colliding with terminal shortcuts
-	// (e.g. Ctrl+Shift+C). Users enable them in config or bind `neru <mode>` in
-	// their desktop environment or window manager.
+	// No default hotkeys, so terminal shortcuts like Ctrl+Shift+C keep working.
+	// Users bind them in config or bind `neru <mode>` in their WM.
 	cfg.Hotkeys.Bindings = make(map[string][]string)
 }

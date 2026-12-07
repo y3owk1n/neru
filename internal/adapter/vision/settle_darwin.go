@@ -16,8 +16,7 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// readFrame is a CGImage capture, which Neru holds a reference to, with the
-// rect in points it shows.
+// readFrame is a retained CGImage capture and its rect in points.
 type readFrame = *cgFrame
 
 type cgFrame struct {
@@ -46,8 +45,7 @@ func sameFrame(a, b readFrame) bool {
 	return C.NeruImagesEqual(a.image, b.image) != 0
 }
 
-// captureReadFrame captures region at readLinesScale, as a line read reads it,
-// within what is left of ctx.
+// captureReadFrame captures region at readLinesScale within ctx's deadline.
 func captureReadFrame(ctx context.Context, region image.Rectangle) (readFrame, error) {
 	timeout, err := captureTimeoutMS(ctx)
 	if err != nil {

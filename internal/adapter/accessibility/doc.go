@@ -1,13 +1,8 @@
-// Package accessibility implements ports.AccessibilityPort: finding clickable
-// elements, identifying the focused application, and walking element trees.
+// Package accessibility implements ports.AccessibilityPort: clickable
+// elements, the focused app, and element tree walks.
 //
-// It holds the adapter and the filtering that shape a backend's raw results
-// into what the hint services expect. The backends themselves are subpackages:
-//
-//   - ax      the contract they implement
-//   - atspi   the Linux backend, walking the AT-SPI tree over D-Bus
-//   - native  the client built on each OS's own API
-//
-// factory_linux.go and factory_other.go are the only files that know which
-// backend exists.
+// It holds the adapter and the filtering that shapes backend results for the
+// hint services. Subpackage ax is the backend contract, atspi the Linux
+// backend over D-Bus, and native the macOS and Windows backend.
+// factory_linux.go and factory_other.go pick the backend.
 package accessibility

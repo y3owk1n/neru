@@ -6,9 +6,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-// ModifierState manages the state of sticky modifiers in navigation modes.
-// It tracks which modifier keys (Shift, Cmd, Alt, Ctrl) are currently toggled
-// as sticky, allowing them to be applied to the next action.
+// ModifierState tracks which sticky modifiers (Shift, Cmd, Alt, Ctrl) are
+// toggled on in navigation modes, to apply to the next action.
 type ModifierState struct {
 	mu        sync.RWMutex
 	modifiers action.Modifiers

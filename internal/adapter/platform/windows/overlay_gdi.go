@@ -12,13 +12,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// The GDI surface: a layered window updated from one persistent DIB section.
-//
-// It is the fallback for a desktop DirectComposition cannot serve, such as a
-// session with no D3D device, or a build for an architecture the pure-Go Direct2D
-// binding cannot call (overlay_dcomp_other.go). The DIB is created once and
-// painted in place, so a frame costs its own commands plus one
-// UpdateLayeredWindowIndirect of the rectangle it changed, and nothing is
+// GDI surface: a layered window updated from one persistent DIB section. It's
+// the fallback when DirectComposition can't run (no D3D device, or an arch the
+// pure-Go Direct2D binding can't call, see overlay_dcomp_other.go). Nothing is
 // allocated per frame.
 
 var (
@@ -179,9 +175,8 @@ type gdiSurface struct {
 	hwnd    windows.HWND
 	dib     *dibSection
 	painted image.Rectangle
-	// resized says resize replaced the DIB since the last present. The layered
-	// window still shows the frame presented before that, so the next render
-	// presents the whole DIB, not only what that frame painted.
+	// resized means resize replaced the DIB since the last present, so the
+	// next render presents the whole DIB.
 	resized bool
 }
 
@@ -215,9 +210,8 @@ func (s *gdiSurface) destroy() {
 	s.dib = nil
 }
 
-// render paints the frame into the DIB and hands the changed rectangle to the
-// window. A clear erases only what earlier frames painted, and the rectangle
-// presented is the union of that and what this frame painted.
+// render paints the frame into the DIB and presents the changed rectangle.
+// A clear erases only what earlier frames painted.
 func (s *gdiSurface) render(pending *frame) (FrameStats, error) {
 	if s.dib == nil {
 		return FrameStats{}, errGDISurfaceUnavailable
@@ -268,8 +262,8 @@ func (s *gdiSurface) render(pending *frame) (FrameStats, error) {
 	}, nil
 }
 
-// present pushes the DIB to the layered window, telling it which rectangle
-// changed so the compositor copies that and not the screen.
+// present pushes the DIB to the layered window with the dirty rectangle so
+// the compositor copies only that.
 func (s *gdiSurface) present(dirty image.Rectangle) {
 	blend := blendFunction{
 		BlendOp:             acSrcOver,
@@ -301,13 +295,9 @@ func (s *gdiSurface) present(dirty image.Rectangle) {
 	))
 }
 
-// gdiTextRenderer rasterizes labels with GDI into a scratch DIB it keeps, with
-// the fonts it has realized. It exists once per process and is used only on
-// the overlay UI thread, so it needs no lock.
-//
-// Before this cache a label cost a DC, a DIB and a font created and destroyed
-// around one DrawText, and realizing the font is the slow part of that. A
-// grid of several hundred cells paid it several hundred times per keystroke.
+// gdiTextRenderer rasterizes labels with GDI into a kept scratch DIB and
+// caches realized fonts, since realizing a font is slow. One per process, used
+// only on the overlay UI thread, so no lock.
 type gdiTextRenderer struct {
 	scratch *dibSection
 	fonts   map[fontKey]uintptr
@@ -322,9 +312,7 @@ type fontKey struct {
 
 var gdiTextCache *gdiTextRenderer
 
-// gdiText returns the process's text renderer, creating it on first use. Its
-// scratch DC is created on the first label. A label it cannot create one for
-// is skipped.
+// gdiText returns the process's text renderer, creating it on first use.
 func gdiText() *gdiTextRenderer {
 	if gdiTextCache == nil {
 		gdiTextCache = &gdiTextRenderer{fonts: make(map[fontKey]uintptr)}
@@ -333,9 +321,8 @@ func gdiText() *gdiTextRenderer {
 	return gdiTextCache
 }
 
-// ensureScratch makes the scratch DIB at least width x height, growing it to
-// the largest label seen so far so it is reallocated a handful of times and
-// never per label.
+// ensureScratch grows the scratch DIB to at least width x height. It keeps
+// the largest size seen so it rarely reallocates.
 func (r *gdiTextRenderer) ensureScratch(width, height int) error {
 	if r.scratch != nil && r.scratch.width >= width && r.scratch.height >= height {
 		return nil
@@ -384,9 +371,8 @@ func (r *gdiTextRenderer) font(family string, fontSize float64, bold bool) (uint
 	return hFont, nil
 }
 
-// createGDIFont realizes an HFONT for a family at a pixel size. The caller
-// owns it. Drawing and measuring (text_measure.go) both come here, so the font
-// measured is the font drawn.
+// createGDIFont creates an HFONT at a pixel size. The caller must delete it.
+// Drawing and text_measure.go share it so measured and drawn fonts match.
 func createGDIFont(family string, pixelSize int, bold bool) (uintptr, error) {
 	weight := uintptr(fwNormal)
 	if bold {
@@ -398,8 +384,7 @@ func createGDIFont(family string, pixelSize int, bold bool) (uintptr, error) {
 		return 0, err
 	}
 
-	// A negative height is the character height, which is what the
-	// configured size means. A positive one would include internal leading.
+	// Negative height means character height, excluding internal leading.
 	hFont, _, _ := procCreateFontW.Call(
 		uintptr(-pixelSize), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 0, 0,
 		uintptr(unsafe.Pointer(fontName)),
@@ -419,8 +404,7 @@ func (r *gdiTextRenderer) paint(pixels []byte, bufW, bufH int, cmd drawCmd) {
 		return
 	}
 
-	// One pixel of padding around the rectangle for anti-aliasing at the
-	// edges, clamped back onto the buffer.
+	// One pixel of padding for edge anti-aliasing, clamped to the buffer.
 	const pad = 1
 
 	texW := textRect.Dx() + pad*2 //nolint:mnd

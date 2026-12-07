@@ -9,7 +9,7 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
 )
 
-func TestMonitorSelectPanelLayout_OddPanelWidthKeepsItsSize(t *testing.T) {
+func TestMonitorSelectPanelLayout_OddWidth(t *testing.T) {
 	t.Parallel()
 
 	monitor := image.Rect(0, 0, 100, 100)

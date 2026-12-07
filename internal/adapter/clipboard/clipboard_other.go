@@ -8,8 +8,7 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// writeText reports that this platform has no clipboard path. No shipped
-// target lands here.
+// writeText is not supported here. No shipped target builds this file.
 func writeText(_ context.Context, _ string) error {
 	return derrors.New(
 		derrors.CodeNotSupported,

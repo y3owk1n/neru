@@ -1,23 +1,18 @@
 package fontgeneric
 
-// Families are the concrete families one platform uses for the generic
-// aliases. Which family a generic resolves to is a platform decision. macOS
-// answers "sans" with Helvetica Neue and Linux with DejaVu Sans, so each
-// backend declares the values. Only the reading of the written name is
-// shared.
+// Families are one platform's concrete families for the generic aliases, for
+// example Helvetica Neue for sans on macOS and DejaVu Sans on Linux.
 type Families struct {
-	// Sans is the family a name asking for sans-serif resolves to. The empty
-	// name asks for this one.
+	// Sans is used for sans-serif aliases and the empty name.
 	Sans string
-	// Serif is the family a name asking for serif resolves to.
+	// Serif is used for serif aliases.
 	Serif string
-	// Mono is the family a name asking for monospace resolves to.
+	// Mono is used for monospace aliases.
 	Mono string
 }
 
-// Resolve returns the family to ask the platform's font system for: this
-// platform's family when the written name is a generic alias, and the name
-// itself, trimmed, when it is a family somebody named.
+// Resolve returns this platform's family for a generic alias, or the trimmed
+// name for anything else.
 func (f Families) Resolve(family string) string {
 	asked, trimmed := parse(family)
 

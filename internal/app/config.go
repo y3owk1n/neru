@@ -13,13 +13,10 @@ import (
 	domainHint "github.com/y3owk1n/neru/internal/domain/hint"
 )
 
-// newConfigService builds the config service from both halves of the load the
-// app was constructed with: the configuration to run on, and the one it was
-// derived from. Passing only the first leaves the service deriving from its own
-// output, which cannot re-infer. So the two travel together from here on.
-//
-// The backend limit is wired the same way main.go wires it for the first load,
-// so a hot reload warns about the same words the launch did.
+// newConfigService builds the config service from both the running config and
+// the written one it was derived from. Without the written one, later derives
+// can't re-infer. The X11 inert words match main.go, so reload warns like
+// launch.
 func (a *App) newConfigService(logger *zap.Logger) *loader.Service {
 	svc := loader.NewService(a.config, a.ConfigPath, logger, a.systemPort).
 		WithWritten(a.writtenConfig)
@@ -31,16 +28,10 @@ func (a *App) newConfigService(logger *zap.Logger) *loader.Service {
 	return svc
 }
 
-// SetConfigField applies a single runtime config field change with full
-// app-level reconfiguration (component updates, hotkey re-registration, etc.).
-// This mirrors the reload path but operates on the in-memory config rather
-// than re-reading from disk.
-//
-// Derived values come along, because the change is applied to the
-// configuration the user wrote and the derivation runs again over the result.
-// So `neru config set grid.characters` relabels the grid at once, and
-// `neru config set theme.*` recolours at once. Both halves are read from the
-// service, which is the source of truth for prior --no-reload changes.
+// SetConfigField applies one config field change in memory and reconfigures
+// the app like a reload. The change goes on the written config and derived
+// values are recomputed, so `neru config set grid.characters` relabels the
+// grid at once. The service holds the truth for prior --no-reload changes.
 func (a *App) SetConfigField(ctx context.Context, key, value string) error {
 	a.prepareForConfigUpdate()
 
@@ -77,16 +68,14 @@ func (a *App) SetConfigField(ctx context.Context, key, value string) error {
 	a.applyClickableRoles(loadResult.Config)
 	a.reconfigureAfterUpdate(loadResult)
 
-	// Persist the change to the override file so it survives restarts.
+	// Persist to the override file so it survives restarts.
 	persistErr := a.configService.SaveOverrideField(key, value)
 	if persistErr != nil {
 		return derrors.Wrap(persistErr, derrors.CodeConfigIOFailed,
 			"config set at runtime but failed to persist (the change will not survive a restart)")
 	}
 
-	// Only the key is logged, since it names a schema field. The value is what
-	// the user typed, and the log is not a place config content goes. The IPC
-	// controller states the same rule in handleConfigSetInMemory.
+	// Log the key only. The value is user config content.
 	a.logger.Info("Config field updated at runtime",
 		zap.String("key", key),
 		zap.Int("value_length", len(value)),
@@ -95,9 +84,8 @@ func (a *App) SetConfigField(ctx context.Context, key, value string) error {
 	return nil
 }
 
-// ReloadConfig reloads the configuration from the specified path.
-// If validation fails, shows an alert and keeps the current config.
-// Preserves the current app state (enabled/disabled, current mode).
+// ReloadConfig reloads the config from configPath. On validation failure it
+// shows an alert and keeps the current config. App state is preserved.
 func (a *App) ReloadConfig(ctx context.Context, configPath string) error {
 	a.prepareForConfigUpdate()
 
@@ -124,7 +112,7 @@ func (a *App) ReloadConfig(ctx context.Context, configPath string) error {
 	return nil
 }
 
-// prepareForConfigUpdate prepares the app for config update by exiting mode and unregistering hotkeys.
+// prepareForConfigUpdate exits the mode and unregisters hotkeys.
 func (a *App) prepareForConfigUpdate() {
 	if a.appState.CurrentMode() != ModeIdle {
 		a.ExitMode()
@@ -134,7 +122,7 @@ func (a *App) prepareForConfigUpdate() {
 }
 
 // applyClickableRoles pushes cfg's clickable roles to the accessibility
-// adapter when hints are enabled. Startup and every reload call it.
+// adapter when hints are enabled.
 func (a *App) applyClickableRoles(cfg *config.Config) {
 	if cfg.Hints.Enabled && a.accessibility != nil {
 		roles := cfg.Hints.ResolvedClickableRoles()
@@ -146,19 +134,18 @@ func (a *App) applyClickableRoles(cfg *config.Config) {
 	}
 }
 
-// reconfigureAfterUpdate reconfigures components and services after config update.
+// reconfigureAfterUpdate reconfigures components and services after a config
+// update.
 func (a *App) reconfigureAfterUpdate(loadResult *config.LoadResult) {
 	a.updateConfigSnapshot(loadResult)
 	a.reconfigureRuntimeFromConfig(loadResult.Config)
 
-	// An activation refresh between prepareForConfigUpdate and here may
-	// have re-registered with the old config for the current bundle,
-	// causing refreshHotkeysForAppOrCurrent to skip because the bundle
-	// hasn't changed. Force clean registration with the new config.
+	// An activation refresh since prepareForConfigUpdate may have registered
+	// the old config for the same bundle, and a plain refresh would skip it.
 	a.hotkeys.ForceRefresh()
 
-	// This runs after the hotkeys, as it does at startup (Run), because what
-	// it arms can run an action sequence.
+	// After hotkeys, as in Run, since what it arms can run an action
+	// sequence.
 	a.applyMissionControlDetection(loadResult.Config)
 
 	a.prepareVimRead(loadResult.Config)
@@ -168,11 +155,10 @@ func (a *App) reconfigureAfterUpdate(loadResult *config.LoadResult) {
 	}
 }
 
-// prepareVimRead has the vision port prepare accurate reads when cfg can open
-// vim mode, so on macOS the compile after an install or an update happens at
-// launch rather than in the first session. With a configuration that never
-// opens it, the first `neru vim` or copy_text starts the preparation, and
-// copy_text reads fast until it is done.
+// prepareVimRead starts accurate read preparation when cfg can open vim mode,
+// so the macOS compile after an install or update happens at launch.
+// Otherwise the first `neru vim` or copy_text starts it, and copy_text reads
+// fast until it's done.
 func (a *App) prepareVimRead(cfg *config.Config) {
 	if a.vision == nil || !cfg.Vim.Enabled || !cfg.BindsMode(config.ModeNameVim) {
 		return
@@ -181,9 +167,8 @@ func (a *App) prepareVimRead(cfg *config.Config) {
 	a.vision.PrepareAccurateRead()
 }
 
-// applyMissionControlDetection arms or disarms Mission Control detection for
-// both of its readers: the app watcher, which reports Mission Control opening
-// and closing, and the accessibility adapter, which aims hints at it.
+// applyMissionControlDetection arms or disarms Mission Control detection in
+// the app watcher and the accessibility adapter.
 func (a *App) applyMissionControlDetection(cfg *config.Config) {
 	a.appWatcher.SetMCDetection(cfg.Hints.DetectMissionControl)
 
@@ -197,8 +182,7 @@ func (a *App) restoreHotkeysAfterFailedReload() {
 }
 
 func (a *App) updateConfigSnapshot(loadResult *config.LoadResult) {
-	// Publish before the swap, so nothing reads the new configuration's keys
-	// under the old meaning of Primary.
+	// Before the swap, so the new keys never read with the old Primary.
 	config.UsePrimaryModifier(loadResult.Config.General.PrimaryModifier)
 
 	a.configMu.Lock()
@@ -210,8 +194,7 @@ func (a *App) updateConfigSnapshot(loadResult *config.LoadResult) {
 func (a *App) reconfigureRuntimeFromConfig(cfg *config.Config) {
 	a.configureEventTapHotkeys(cfg, a.logger)
 
-	// One notification reaches every overlay. The overlay re-resolves each
-	// Style and hands the new configuration to the components it draws through.
+	// One call updates every overlay.
 	if a.overlayPort != nil {
 		a.overlayPort.ApplyConfig(cfg)
 	}
@@ -237,8 +220,8 @@ func (a *App) updateServiceConfigs(cfg *config.Config) {
 			a.hintService.UpdateGenerator(a.ctx, newGen)
 		}
 
-		// Re-register the opposite-direction generator so the per-activation
-		// override path keeps working after a config reload.
+		// Re-register the opposite direction generator for per-activation
+		// overrides.
 		registerOppositeLabelDirectionGenerator(a, a.hintService, cfg)
 	}
 
@@ -275,8 +258,8 @@ func (a *App) syncScrollInvertConfig(cfg *config.Config) {
 	}
 }
 
-// syncInitialConfigToAppState syncs configuration values to AppState during startup.
-// AppState then reflects the config file before any runtime toggle is applied.
+// syncInitialConfigToAppState copies config values to AppState at startup,
+// before any runtime toggle.
 func syncInitialConfigToAppState(app *App) {
 	cfg := app.configSnapshot()
 

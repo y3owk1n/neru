@@ -109,9 +109,8 @@ const (
 	evdevKeyDelete     uint16 = 111
 	evdevKeyLeftMeta   uint16 = 125
 	evdevKeyRightMeta  uint16 = 126
-	// evdevKeyUnknown is KEY_UNKNOWN, a code with no symbol in any keymap,
-	// which the proxy taps to cancel a modifier-only shortcut
-	// (cancelModifierShortcut).
+	// evdevKeyUnknown is KEY_UNKNOWN, with no symbol in any keymap.
+	// cancelModifierShortcut taps it.
 	evdevKeyUnknown uint16 = 240
 	evdevKeyF13     uint16 = 183
 	evdevKeyF14     uint16 = 184
@@ -131,7 +130,7 @@ const (
 	evdevModifierAlt   = "alt"
 	evdevModifierCmd   = "cmd"
 
-	// Alias spellings accepted in configs for the canonical modifier tokens.
+	// Config aliases for the modifier names.
 	evdevModifierAliasControl = "control"
 	evdevModifierAliasOption  = "option"
 	evdevModifierAliasSuper   = "super"
@@ -193,9 +192,8 @@ var evdevModifierNames = map[uint16]string{
 	evdevKeyRightMeta:  evdevModifierCmd,
 }
 
-// evdevKeyNames names a raw evdev key code without a keyboard layout. It is
-// the evdev tap's fallback when xkb state creation fails. A code with no
-// entry reaches nothing.
+// evdevKeyNames names evdev key codes with no layout, the fallback when xkb
+// state creation fails. Unlisted codes are dropped.
 var evdevKeyNames = map[uint16]string{
 	evdevKeyA:          "a",
 	evdevKeyB:          "b",
@@ -284,16 +282,9 @@ var evdevKeyNames = map[uint16]string{
 	evdevKeyPageDown:   evdevKeyNamePageDown,
 	evdevKeyInsert:     evdevKeyNameInsert,
 
-	// The keypad. Each name is what neru_normalize_xkb_name gives the keysym
-	// the key reports with NumLock off
-	// (internal/adapter/platform/linux/wayland_keymap.c), so one physical key
-	// reaches one binding on every Linux tap.
-	//
-	// Without a keymap this table can only answer for NumLock off. The
-	// operators, keypad Enter and the center key are right either way. The ten
-	// dual-function keys are right only with NumLock off, a degraded answer on
-	// an already degraded path, but naming them differently from Wayland would
-	// leave a keypad no Linux backend agrees about.
+	// Keypad names match what neru_normalize_xkb_name gives with NumLock off
+	// (internal/adapter/platform/linux/wayland_keymap.c), so every Linux tap
+	// agrees. The ten dual function keys are wrong with NumLock on.
 	evdevKeyKPAsterisk: "*",
 	evdevKeyKPMinus:    "-",
 	evdevKeyKPPlus:     "+",
@@ -316,10 +307,8 @@ type evdevModifierState struct {
 	linuxModifierState
 }
 
-// prefix is the modifier part of a chord name, in the fixed shift+ctrl+alt+cmd
-// order every reader and blacklist entry is canonicalized to. It lives on the
-// shared state because the evdev and X11 taps both spell chords with it, so a
-// binding written once matches on either
+// prefix is the modifier part of a chord name, in shift+ctrl+alt+cmd order.
+// The evdev and X11 taps share it so a binding matches on both
 // (docs/contributing/platform-internals.md, "One key, one name").
 func (s *linuxModifierState) prefix() string {
 	if s == nil {

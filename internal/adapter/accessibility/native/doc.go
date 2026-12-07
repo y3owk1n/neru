@@ -1,7 +1,4 @@
-// Package native is the accessibility client built on each OS's own API. One
-// shell (client.go, query.go) is written against Element, ElementInfo,
-// TreeNode and TreeOptions. A build-tagged backend_<os>.go binds those names
-// to the platform package supplying them, AXUIElement on darwin, UI
-// Automation on windows, input/geometry on linux. Only the dispatch files
-// name a platform.
+// Package native is the accessibility client built on each OS's API. The shell
+// (client.go, query.go) uses Element, ElementInfo, TreeNode and TreeOptions,
+// which a build-tagged backend_<os>.go binds to the platform package.
 package native

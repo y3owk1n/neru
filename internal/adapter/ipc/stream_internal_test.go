@@ -27,7 +27,7 @@ func (c closeFailingConn) Close() error {
 
 // A failed close must reach the caller once the stream ends. It must not
 // replace the error that already ended it.
-func TestClient_Stream_ReportsACloseError(t *testing.T) {
+func TestClient_StreamCloseError(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {

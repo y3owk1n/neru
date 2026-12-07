@@ -33,13 +33,13 @@ func TestNormalizeKeyForComparison_FullwidthChars(t *testing.T) {
 			input:    "\uFF0C",
 			expected: ",",
 		},
-		// Fullwidth space (should normalize to canonical "space")
+		// Fullwidth space normalizes to "space"
 		{
 			name:     "fullwidth space U+3000",
 			input:    "\u3000",
 			expected: keyvocab.KeyNameSpace,
 		},
-		// Regular space (should also normalize to "space")
+		// So does a regular space
 		{
 			name:     "regular space",
 			input:    " ",
@@ -83,7 +83,7 @@ func TestNormalizeKeyForComparison_FullwidthChars(t *testing.T) {
 			input:    "\uFF19",
 			expected: "9",
 		},
-		// ASCII characters (should pass through unchanged)
+		// ASCII passes through unchanged
 		{
 			name:     "regular comma",
 			input:    ",",
@@ -99,7 +99,7 @@ func TestNormalizeKeyForComparison_FullwidthChars(t *testing.T) {
 			input:    "A",
 			expected: "a",
 		},
-		// Special keys (should use canonical forms)
+		// Special keys use canonical forms
 		{
 			name:     keyvocab.KeyNameEscape,
 			input:    keyvocab.KeyNameEscape,
@@ -134,7 +134,7 @@ func TestNormalizeKeyForComparison_FullwidthChars(t *testing.T) {
 	}
 }
 
-func TestNormalizeKeyForComparison_ModifierComboAliases(t *testing.T) {
+func TestNormalizeKeyForComparison_ComboAliases(t *testing.T) {
 	tests := []struct {
 		name     string
 		input    string
@@ -189,7 +189,7 @@ func TestNormalizeKeyForComparison_ModifierComboAliases(t *testing.T) {
 			input:    "Ctrl+Esc",
 			expected: "ctrl+escape",
 		},
-		// Non-aliased keys should pass through
+		// Non-aliased keys pass through
 		{
 			name:     "Shift+Space unchanged",
 			input:    "Shift+Space",
@@ -200,7 +200,7 @@ func TestNormalizeKeyForComparison_ModifierComboAliases(t *testing.T) {
 			input:    "Cmd+L",
 			expected: "cmd+l",
 		},
-		// Canonical forms must pass through unchanged (regression: +esc prefix of +escape)
+		// Canonical forms pass through unchanged, +esc is a prefix of +escape
 		{
 			name:     "Ctrl+Escape stays ctrl+escape",
 			input:    "Ctrl+Escape",
@@ -221,7 +221,7 @@ func TestNormalizeKeyForComparison_ModifierComboAliases(t *testing.T) {
 			input:    "Primary+Space",
 			expected: map[bool]string{true: "cmd+space", false: "ctrl+space"}[isDarwin],
 		},
-		// Modifier order: a tap spells modifiers in its own order (#1733)
+		// Modifier order a tap reports, which may differ from the binding (#1733)
 		{
 			name:     "Shift+Ctrl+c matches Ctrl+Shift+C",
 			input:    "Shift+Ctrl+c",

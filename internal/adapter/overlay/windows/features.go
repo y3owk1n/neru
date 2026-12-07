@@ -16,8 +16,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/recursivegrid"
 )
 
-// Hint and recursive-grid drawing for the Windows overlay window.
-// Does not own window lifecycle or grid rendering (see overlay.go).
+// Hint and recursive grid drawing. Window lifecycle and grid rendering are in
+// overlay.go.
 const (
 	winPaddingMultiplier            = 2
 	winAutoRadiusBadgeCap           = 6.0
@@ -26,16 +26,9 @@ const (
 	winMouseActionMinSquareRadius   = 2.0
 )
 
-// DrawHints renders the hint overlay, mirroring the cross-platform software
-// renderer: a label badge per hint, placed against the element the hint
-// labels. Each hint is queued as a unit (fill + arrow + stroke + text) and the
-// window paints in queue order, so overlapping hints have correct Z-ordering.
-// Later hints are fully on top of earlier ones, matching macOS behavior.
-//
-// offset is the resolved `hints.ui.placement`. The caller resolves it through
-// badge.ResolveHintOffset and refuses a placement that has no offset before
-// anything is painted (Manager.DrawHintsWithStyle), so there is no configured
-// string here and no unrecognized case to answer.
+// DrawHints draws a label badge per hint at its element. Each hint is queued
+// as one unit and painted in order, so later hints sit on top, as on macOS.
+// offset is the resolved `hints.ui.placement` (Manager.DrawHintsWithStyle).
 func (o *winOverlay) DrawHints(
 	hintsSlice []*hintscomponent.Hint,
 	style hintscomponent.StyleMode,
@@ -75,10 +68,8 @@ func (o *winOverlay) DrawHints(
 		}
 
 		if style.BoundaryHighlightEnabled() {
-			// The element's own box is rebuilt from what the hint carries.
 			// hint.Position() is the element center and hint.Size() its
-			// bounds. Only the boundary highlight draws it. The badge is
-			// placed against the same center point below.
+			// bounds.
 			element := badge.CenteredOn(hint.Position(), hint.Size().X, hint.Size().Y)
 
 			bdr := badge.BorderRadius(
@@ -97,9 +88,7 @@ func (o *winOverlay) DrawHints(
 			}
 		}
 
-		// Size the badge to the label text, not the element. hint.Size() is the
-		// element's bounding box (hint.Bounds().Size()), so using it makes the
-		// badge as large as the element (e.g. oversized boxes over big buttons).
+		// Size the badge to the label. hint.Size() is the element's box.
 		fontSize := float64(max(style.FontSize(), 1)) * scale
 		paddingX := badge.AutoPadding(fontSize, scaledConfig(style.PaddingX(), scale), true)
 		paddingY := badge.AutoPadding(fontSize, scaledConfig(style.PaddingY(), scale), false)
@@ -108,9 +97,8 @@ func (o *winOverlay) DrawHints(
 		) + paddingX*winPaddingMultiplier
 		badgeHeight := badge.EstimateTextHeight(fontSize) + paddingY*winPaddingMultiplier
 
-		// The corner radius is resolved from the badge's size alone, since where
-		// the badge lands does not change how round it is, and then capped so an
-		// offset badge keeps a flat edge for the connector arrow to attach to.
+		// Radius comes from the badge size, capped so an offset badge keeps a
+		// flat edge for the arrow.
 		radius := badge.HintRadius(
 			int(badge.BorderRadius(
 				scaledConfig(style.BorderRadius(), scale),
@@ -121,11 +109,8 @@ func (o *winOverlay) DrawHints(
 			offset,
 		)
 
-		// hint.Position() is the element center, the same point the boundary
-		// highlight is drawn around. The badge is centered horizontally on it
-		// and placed above / on / below it exactly as the macOS and Linux
-		// overlays place theirs. An offset badge also gets a connector arrow
-		// pointing back at the target.
+		// Center the badge on the element and place it above, on or below,
+		// as macOS and Linux do. An offset badge gets an arrow.
 		bounds, arrow, hasArrow := badge.PlaceHint(
 			hint.Position(), badgeWidth, badgeHeight, radius, offset,
 		)
@@ -152,11 +137,7 @@ func (o *winOverlay) DrawHints(
 			)
 		}
 
-		// The family arrives resolved here for the same reason
-		// drawTextCentered documents, and this is the surface that redraws on
-		// every keystroke. The window paints commands in the order they were
-		// queued, so this hint's fill, arrow, stroke and label land as one
-		// unit over every hint queued before it.
+		// The family is already resolved, see drawTextCentered.
 		o.drawTextCentered(
 			hint.Label(),
 			bounds,
@@ -170,10 +151,9 @@ func (o *winOverlay) DrawHints(
 	o.flushOverlay("hints")
 }
 
-// DrawVim paints vim mode's surface from manager.LayoutVim, replacing what
-// the window showed. The scene arrives in the window's own pixels. Font sizes
-// and stroke widths are points, scaled by the monitor's DPI factor as the
-// hints are.
+// DrawVim paints vim mode from manager.LayoutVim, replacing the window's
+// content. The scene is in window pixels. Font sizes and stroke widths are
+// points, scaled by the monitor DPI.
 func (o *winOverlay) DrawVim(scene manager.VimScene, style manager.VimStyle) {
 	if o == nil {
 		return
@@ -185,7 +165,7 @@ func (o *winOverlay) DrawVim(scene manager.VimScene, style manager.VimStyle) {
 		return
 	}
 
-	// Vim owns the surface. Drop what Show() would otherwise redraw.
+	// Vim is using the surface. Drop what Show() would otherwise redraw.
 	o.forgetTransition()
 	o.cachedGrid = nil
 	o.currentSubgrid = nil
@@ -228,14 +208,9 @@ func (o *winOverlay) DrawVim(scene manager.VimScene, style manager.VimStyle) {
 	o.flushOverlay("vim")
 }
 
-// drawHintArrow draws the connector arrow that ties an offset hint badge back
-// to the element it labels.
-//
-// The Cairo and Quartz backends build the badge and the arrow as one outline,
-// so their border runs around both. This surface has no path primitive to do
-// that with, so the arrow is a triangle drawn over a slightly larger triangle
-// in the border color. That gives its two slanted edges the same border,
-// leaving only the badge's own edge running across the arrow's base.
+// drawHintArrow draws the arrow from an offset badge to its element. With no
+// path primitive here, the border is a slightly larger triangle drawn
+// underneath in the border color.
 func (o *winOverlay) drawHintArrow(
 	arrow badge.HintArrow,
 	style hintscomponent.StyleMode,
@@ -255,14 +230,11 @@ func (o *winOverlay) drawHintArrow(
 	)
 }
 
-// outsetHintArrow grows an arrow by width pixels along the two edges that show:
-// outwards at the base corners and forwards at the tip, so the original
-// triangle drawn on top of it leaves a border of that width on both slanted
-// edges. The base moves back into the badge, where the badge's own fill and
-// border already cover it.
+// outsetHintArrow grows an arrow by width pixels at the base corners and tip,
+// so the original drawn on top leaves a border on both slanted edges. The base
+// moves back under the badge.
 func outsetHintArrow(arrow badge.HintArrow, width int) badge.HintArrow {
-	// Which way the arrow points: down for a badge above its target, up for a
-	// badge below it.
+	// 1 points down, -1 up.
 	toward := 1
 	if arrow.Tip.Y < arrow.BaseLeft.Y {
 		toward = -1
@@ -275,20 +247,13 @@ func outsetHintArrow(arrow badge.HintArrow, width int) badge.HintArrow {
 	}
 }
 
-// DrawRecursiveGrid renders the recursive-grid overlay, mirroring the
-// cross-platform software renderer (cell subdivision, labels, sub-key preview,
-// and the virtual pointer indicator).
+// DrawRecursiveGrid draws the recursive grid cells, labels, sub-key preview
+// and virtual pointer. nextKeys and nextDims describe the next depth, and are
+// zero at the deepest level.
 //
-// nextKeys/nextDims describe the *next* depth's layout, which each cell previews
-// as a mini-grid of the keys that would select its sub-cells. They are zero when
-// the region can no longer be divided, and then nothing is previewed.
-//
-// A depth other than the one last drawn zooms the cells there over
-// animDuration when animEnabled says so (transition.go). A zero duration, a
-// first draw and a redraw at the same depth paint in place. The dimensions
-// arrive as domain.GridDimensions rather than as a column count beside a row
-// count so that this backend has no pair to transpose on its way to
-// ComputeGridCells (#1313).
+// A depth change zooms over animDuration when animEnabled (transition.go).
+// Otherwise it paints in place. Dims is a GridDimensions so cols and rows can't
+// be swapped (#1313).
 func (o *winOverlay) DrawRecursiveGrid(
 	bounds image.Rectangle,
 	depth int,
@@ -331,8 +296,7 @@ func (o *winOverlay) DrawRecursiveGrid(
 	shouldAnimate := animEnabled && animDuration > 0 && o.hasLast &&
 		depth != o.lastDepth && !o.lastBounds.Empty()
 
-	// Fitted once per draw, so every label matches and no cell or frame fits a
-	// font of its own.
+	// Fitted once per draw, so every cell and frame shares one font.
 	settled := style.FitDraw(o.scale(), cellRects, nextDims)
 
 	if shouldAnimate {
@@ -371,9 +335,8 @@ func (o *winOverlay) DrawRecursiveGrid(
 	o.lastPointer = virtualPointer
 }
 
-// paintRecursiveGrid paints one whole recursive-grid frame, the cells at the
-// rectangles given: the settled layout of a depth, or an interpolated step of
-// the zoom between two.
+// paintRecursiveGrid paints one recursive grid frame at cellRects, settled or
+// mid zoom.
 func (o *winOverlay) paintRecursiveGrid(
 	cellRects []image.Rectangle,
 	keyRunes, nextKeyRunes []rune,
@@ -429,13 +392,8 @@ func (o *winOverlay) paintRecursiveGrid(
 	o.flushOverlay("recursive-grid")
 }
 
-// drawGridPointer paints a grid mode's pointer stand-in into the pass the
-// caller has begun, or nothing when the state is not visible. Grid and
-// recursive grid both draw theirs here, on the one primitive the window owns.
-//
-// FontName arrives resolved. It comes from the Style, which settles every
-// family it hands out. Resolving again here would be a lock and a cache lookup
-// per drawn frame for the same answer.
+// drawGridPointer paints a grid mode's virtual pointer into the caller's pass,
+// if visible. FontName is already resolved by the Style.
 func (o *winOverlay) drawGridPointer(pointer recursivegridcomponent.VirtualPointerState) {
 	if !pointer.Visible || o.window == nil {
 		return
@@ -450,9 +408,7 @@ func (o *winOverlay) drawGridPointer(pointer recursivegridcomponent.VirtualPoint
 	)
 }
 
-// drawFilledRect fills bounds then strokes its border, optionally with rounded
-// corners. When radius > 0 the anti-aliased SDF rounded-rect primitives are
-// used. Otherwise the faster axis-aligned FillRect/StrokeRect path is taken.
+// drawFilledRect fills bounds, then strokes its border with corner radius.
 func (o *winOverlay) drawFilledRect(
 	bounds image.Rectangle,
 	fill uint32,
@@ -503,12 +459,8 @@ func (o *winOverlay) drawRecursiveLabelBackground(
 	)
 }
 
-// drawSubKeyMiniGrid paints the next depth's keys inside one cell, each on the
-// sub-cell it would select.
-//
-// Where they go is not this backend's arithmetic. Style.SubKeyPreviewCells
-// divides the cell and decides which sub-cell is left blank, and the Cairo
-// backend draws the same list (ADR 0007). What is left here is the painting.
+// drawSubKeyMiniGrid paints the next depth's keys inside cell. Layout comes
+// from Style.SubKeyPreviewCells, shared with Cairo (ADR 0007).
 func (o *winOverlay) drawSubKeyMiniGrid(
 	cell image.Rectangle,
 	nextKeyRunes []rune,

@@ -12,13 +12,9 @@ import (
 	"unsafe"
 )
 
-// Low-level keyboard hook (WH_KEYBOARD_LL) for global key capture.
-// Does not dispatch Neru mode logic. Callers receive normalized key events.
-//
 // keyboardHookStopJoinTimeout bounds how long Stop waits for the hook goroutine
-// to exit before reaping it in the background. The normal teardown completes in
-// well under a millisecond (WM_QUIT wakes GetMessage), so this only ever trips
-// when the hook thread is stuck inside a Windows call, as described in Stop.
+// before reaping it in the background. Normal teardown takes well under 1 ms, so
+// this only trips when the hook thread is stuck in a Windows call.
 const keyboardHookStopJoinTimeout = 250 * time.Millisecond
 
 const (
@@ -75,21 +71,15 @@ var (
 	procPostThreadMessageW  = user32.NewProc("PostThreadMessageW")
 	procGetCurrentThreadID  = kernel32.NewProc("GetCurrentThreadId")
 
-	// activeKeyboardHook is the hook keyboardHookProc dispatches to. It is
-	// atomic because the two sides never share a lock. run stores it under h.mu
-	// on the hook goroutine, and the hook procedure loads it on whichever
-	// thread Windows delivers the key event on.
+	// activeKeyboardHook is the hook keyboardHookProc dispatches to. Atomic
+	// because run stores it under h.mu and the hook procedure loads it with no
+	// lock.
 	activeKeyboardHook atomic.Pointer[KeyboardHook]
 
-	// keyboardHookProcPtr is the WH_KEYBOARD_LL procedure pointer
-	// SetWindowsHookExW is handed, allocated on first use and never again,
-	// for the reason monitorEnumProcPtr in win32.go gives in full. A callback
-	// slot is never freed and the process gets a fixed 2000 of them.
-	//
-	// StartKeyboardHook runs on every EventTap.Enable cycle, so a callback
-	// allocated there was spent on every mode activation. One procedure serves
-	// every hook because it carries no per-hook state. It reads
-	// activeKeyboardHook, which is whichever hook is currently installed.
+	// keyboardHookProcPtr is allocated once per process (see monitorEnumProcPtr
+	// in win32.go). Callback slots are never freed and capped at 2000, and
+	// StartKeyboardHook runs on every mode activation. The procedure holds no
+	// per hook state and reads activeKeyboardHook.
 	keyboardHookProcPtr = sync.OnceValue(func() uintptr {
 		return syscall.NewCallback(keyboardHookProc)
 	})
@@ -117,10 +107,8 @@ func StartKeyboardHook(callback func(key string, isUp bool) bool) (*KeyboardHook
 
 	go hook.run()
 
-	// Wait for the hook goroutine to report whether SetWindowsHookExW
-	// succeeded. Without this, Enable stores a hook handle and flips
-	// enabled=true even when no hook was actually installed, leaving grid and
-	// hints mode with no keyboard input.
+	// Wait for SetWindowsHookExW to report, so Enable can't mark a hook that
+	// never installed as enabled.
 	select {
 	case err := <-hook.startErr:
 		if err != nil {
@@ -150,16 +138,10 @@ func (h *KeyboardHook) Stop() {
 	h.stopOnce.Do(func() {
 		close(h.stopCh)
 
-		// Wake the hook thread's GetMessage pump. GetMessage blocks until a
-		// message arrives, so once the run goroutine is parked inside it,
-		// closing stopCh alone never returns control to the loop. Posting
-		// WM_QUIT to the hook thread makes GetMessage return 0 and end the
-		// loop. Without this, Stop deadlocks on doneCh (the loop's own
-		// stopCh check only runs between GetMessage calls, which it never
-		// reaches while blocked). The in-loop stopCh check still covers a Stop
-		// that fires before the first GetMessage. The queue exists by then (run
-		// creates it before signaling readiness), and the WM_QUIT this leaves
-		// queued dies with the locked thread.
+		// WM_QUIT wakes a blocked GetMessage. Closing stopCh alone would
+		// deadlock Stop on doneCh. The stopCh check in the loop handles a Stop
+		// before the first GetMessage, and a leftover WM_QUIT dies with the
+		// locked thread.
 		h.mu.Lock()
 		threadID := h.threadID
 		h.mu.Unlock()
@@ -174,15 +156,9 @@ func (h *KeyboardHook) Stop() {
 		}
 	})
 
-	// Wait for the hook goroutine to exit, but never block the caller forever.
-	// Mode exit calls Stop while holding the handler mutex, and the key
-	// callback no longer takes it. The event tap classifies the key on the
-	// hook thread and hands it to its own dispatcher, so a key in flight
-	// cannot park this thread on the lock. The bound is a backstop for a hook
-	// thread wedged inside a Windows call. Past it the join moves to the
-	// background. The goroutine observes stopCh/WM_QUIT and exits, and
-	// human-scale latency before the next mode re-enable makes a double-hook
-	// overlap during that window effectively impossible.
+	// Bounded join. Mode exit calls Stop holding the handler mutex. The key
+	// callback doesn't take it. The bound is only for a hook thread stuck in a
+	// Windows call. Past it the join moves to the background.
 	select {
 	case <-h.doneCh:
 	case <-time.After(keyboardHookStopJoinTimeout):
@@ -190,12 +166,10 @@ func (h *KeyboardHook) Stop() {
 	}
 }
 
-// keyboardHookProc is the WH_KEYBOARD_LL procedure Windows calls for every key
-// event, for whichever hook is currently installed.
+// keyboardHookProc is the WH_KEYBOARD_LL procedure for the installed hook.
 //
-// lParam is typed unsafe.Pointer (not uintptr) so the KBDLLHOOKSTRUCT
-// dereference is a Pointer->*T conversion, which keeps go vet's unsafeptr
-// check happy. syscall.NewCallback accepts pointer-kind parameters.
+// lParam is an unsafe.Pointer so the KBDLLHOOKSTRUCT cast passes go vet's
+// unsafeptr check.
 func keyboardHookProc(code int, wParam uintptr, lParam unsafe.Pointer) uintptr {
 	if code < 0 {
 		ret, _, _ := procCallNextHookEx.Call(0, uintptr(code), wParam, uintptr(lParam))
@@ -212,12 +186,9 @@ func keyboardHookProc(code int, wParam uintptr, lParam unsafe.Pointer) uintptr {
 
 	kbd := (*kbdLLHookStruct)(lParam)
 
-	// Keys this process injected come back through this hook. Handing one
-	// to the callback would feed the mode handler its own output, and the
-	// down/up pair a modified scroll holds reads as the user tapping that
-	// modifier, which latches a sticky modifier nobody pressed. Only Neru's
-	// own injection is skipped (neruInjectedTag). Another tool's synthetic
-	// input is still seen.
+	// Skip keys Neru injected (neruInjectedTag). The modifier down and up a
+	// modified scroll sends would otherwise latch a sticky modifier. Other
+	// tools' synthetic input still passes.
 	if kbd.dwExtraInfo == neruInjectedTag {
 		ret, _, _ := procCallNextHookEx.Call(0, uintptr(code), wParam, uintptr(lParam))
 
@@ -226,9 +197,8 @@ func keyboardHookProc(code int, wParam uintptr, lParam unsafe.Pointer) uintptr {
 
 	isUp := wParam == wmKeyUp || wParam == wmSysKeyUp || kbd.flags&llkhfUp != 0
 
-	// A physical modifier release is what a modifier hold cannot read from
-	// the keyboard, so it is recorded here before the callback can consume
-	// the event.
+	// Record physical modifier releases before the callback can swallow them.
+	// A modifier hold can't read them from the keyboard.
 	if isUp && isModifierVirtualKey(kbd.vkCode) {
 		noteModifierReleased(kbd.vkCode)
 	}
@@ -244,14 +214,9 @@ func keyboardHookProc(code int, wParam uintptr, lParam unsafe.Pointer) uintptr {
 }
 
 func (h *KeyboardHook) run() {
-	// The hook and its message queue are thread-affine (doc.go), and the
-	// thread is deliberately never unlocked. A goroutine that exits while
-	// locked takes its OS thread down with it, queue included. Stop's WM_QUIT
-	// is consumed by the GetMessage it wakes, but a Stop that lands before the
-	// first GetMessage leaves it queued, and a thread handed back to the
-	// scheduler with a WM_QUIT in its queue ends the next message pump that
-	// runs on it. The display and foreground watchers lock whatever thread
-	// they start on and would exit before their first real message.
+	// Never unlocked, so the OS thread dies with the goroutine. A leftover
+	// WM_QUIT from an early Stop would otherwise end the next message pump on
+	// this thread, such as a display or foreground watcher.
 	runtime.LockOSThread()
 
 	defer close(h.doneCh)
@@ -268,11 +233,9 @@ func (h *KeyboardHook) run() {
 		return
 	}
 
-	// A thread gets a message queue on its first call that needs one, and
-	// PostThreadMessage to a thread without one fails. Stop posts WM_QUIT as
-	// soon as StartKeyboardHook returns, which can be before the loop's first
-	// GetMessage, so the queue is forced into existence here, ahead of the
-	// readiness signal. PeekMessage with PM_NOREMOVE is the documented way.
+	// Create the message queue before signaling ready, since Stop can post
+	// WM_QUIT before the first GetMessage and posting to a thread with no
+	// queue fails. PeekMessage with PM_NOREMOVE is the documented way.
 	var probe msg
 
 	discardCall(procPeekMessageW.Call(uintptr(unsafe.Pointer(&probe)), 0, 0, 0, pmNoRemove))
@@ -293,9 +256,8 @@ func (h *KeyboardHook) run() {
 			h.hook = 0
 		}
 
-		// Only this hook's own registration is cleared. A later hook may
-		// already have installed itself, and clearing unconditionally would
-		// leave that one receiving key events with nowhere to deliver them.
+		// Clear only our own registration. A later hook may already be
+		// installed.
 		activeKeyboardHook.CompareAndSwap(h, nil)
 		h.mu.Unlock()
 	}()

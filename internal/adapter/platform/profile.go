@@ -37,10 +37,8 @@ const (
 const (
 	defaultPrimaryModifier                 = "ctrl"
 	backendPlanNameX11OrCompositorSpecific = "x11 or compositor-specific backend"
-	// notificationDaemonCaveat is the freedesktop backend's only precondition,
-	// in one phrasing. Every Linux profile states it, and the backend is the
-	// same one on all of them, so they say it in the same words rather than
-	// each inventing its own.
+	// notificationDaemonCaveat is the freedesktop backend's one precondition,
+	// shared so every Linux profile words it the same.
 	notificationDaemonCaveat = "needs a notification daemon running"
 )
 
@@ -130,7 +128,7 @@ func ProfileFor(target OS) Profile {
 				Name:      "tray balloon tips",
 				BuildMode: BuildModePureGo,
 				Notes: "Shell_NotifyIcon NIF_INFO on the tray icon, shown as toasts on " +
-					"Windows 10 and 11; needs the tray icon, no AppUserModelID",
+					"Windows 10 and 11, needs the tray icon but no AppUserModelID",
 			},
 		}
 	case Unknown:
@@ -166,7 +164,7 @@ func linuxProfile(ds DisplayServer) Profile {
 		Hotkeys: BackendPlan{
 			Name:      backendPlanNameX11OrCompositorSpecific,
 			BuildMode: BuildModeBackendDependent,
-			Notes:     "X11 may stay pure Go; Wayland/compositor paths may need CGO or native helpers",
+			Notes:     "X11 may stay pure Go, while Wayland/compositor paths may need CGO or native helpers",
 		},
 		KeyboardCapture: BackendPlan{
 			Name:      backendPlanNameX11OrCompositorSpecific,
@@ -176,13 +174,13 @@ func linuxProfile(ds DisplayServer) Profile {
 		Overlay: BackendPlan{
 			Name:      "x11 window or wayland layer-shell",
 			BuildMode: BuildModeBackendDependent,
-			Notes:     "Simple X11 overlays may stay pure Go; Wayland paths may require native linkage",
+			Notes:     "Simple X11 overlays may stay pure Go, while Wayland paths may require native linkage",
 		},
 		Notifications: BackendPlan{
 			Name:      "freedesktop notifications",
 			BuildMode: BuildModePureGo,
 			Notes: "org.freedesktop.Notifications over the session bus, on every backend " +
-				"and with no CGO; " + notificationDaemonCaveat,
+				"and with no CGO, but " + notificationDaemonCaveat,
 		},
 	}
 }

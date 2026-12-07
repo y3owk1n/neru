@@ -2,18 +2,13 @@
 
 package windows
 
-// The hook hands a chord the backend registered back to RegisterHotKey instead of
-// dispatching it, so that exactly one of the two runs the binding. Which chords
-// those are is compared in the normalized form both sides are matched in, and
-// deleting the comparison is silent everywhere except on a Windows desktop,
-// which is what this is for (ADR 0011).
+// The hook hands a chord the backend registered back to RegisterHotKey undispatched,
+// so only one side runs the binding. Both sides compare the normalized form. A
+// regression shows only on a Windows desktop (ADR 0011).
 
 import "testing"
 
-// A sticky modifier is held by the tap itself, so the hook reads it into every
-// chord. A chord that only spells a registered hotkey because of that modifier
-// is the user's Ctrl+J, not their Ctrl+Shift+J, and stays with the mode.
-func TestEventTap_HandleKey_StickyModifierDoesNotFireGlobalHotkey(t *testing.T) {
+func TestEventTap_StickyNoHotkey(t *testing.T) {
 	t.Parallel()
 
 	tap := newTestTap(t)
@@ -30,15 +25,15 @@ func TestEventTap_HandleKey_StickyModifierDoesNotFireGlobalHotkey(t *testing.T) 
 		t.Fatalf("dispatched = %v, want the chord handed to the mode handler", dispatched)
 	}
 
-	// The user pressing Shift as well makes it their chord again, even while
-	// the sticky one is still posted.
+	// Pressing Shift as well makes it the user's chord again, even with the sticky
+	// one still posted.
 	tap.handleKey("Shift", false)
 
 	if tap.handleKey("Ctrl+Shift+J", false) {
 		t.Fatal("physical Shift+Ctrl+J under sticky Shift was not handed to RegisterHotKey")
 	}
 
-	// A held modifier autorepeats its key-down, but one release still ends it.
+	// A held modifier autorepeats its key down, but one release ends it.
 	tap.handleKey("Shift", false)
 	tap.handleKey("Shift", true)
 

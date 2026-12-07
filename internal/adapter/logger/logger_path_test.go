@@ -67,10 +67,8 @@ func TestDefaultLogFilePathWindowsFallback(t *testing.T) {
 	}
 }
 
-// TestDefaultLogFilePathHonorsXDGStateHome pins that on platforms using the
-// XDG fallback branch, an absolute XDG_STATE_HOME redirects the default log
-// path, matching the Linux system adapter's LogDir.
-func TestDefaultLogFilePathHonorsXDGStateHome(t *testing.T) {
+// Matches LogDir in the Linux system adapter.
+func TestDefaultLogFilePathXDGStateHome(t *testing.T) {
 	if runtime.GOOS == goosDarwin || runtime.GOOS == goosWindows {
 		t.Skip("XDG branch applies to the non-darwin, non-windows default only")
 	}

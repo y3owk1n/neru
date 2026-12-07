@@ -52,7 +52,7 @@ func TestGridManager_RouterIntegration(t *testing.T) {
 			t.Fatal("Expected complete on fourth character")
 		}
 
-		// "f" is the fourth subgrid key, so it names the fourth subgrid cell.
+		// "f" is the fourth subgrid key and selects the fourth cell.
 		cell := grid.SubgridCells(opened, domain.GridDimensions{Rows: 3, Cols: 3})[3]
 		if target := result4.TargetPoint(); !target.In(cell) {
 			t.Errorf("target %v is outside the subgrid cell %v that f names", target, cell)
@@ -66,11 +66,8 @@ func TestGridManager_RouterIntegration(t *testing.T) {
 			t.Error("Expected not complete on escape")
 		}
 
-		// Tab is not one of the grid's coordinate characters and no subgrid is
-		// active here, so it must be rejected outright. It must not complete,
-		// and it must not touch the coordinate input the user has typed so far.
-		// An unmapped key that silently landed in the input buffer would
-		// desynchronise the overlay from the manager.
+		// Tab isn't a coordinate character and no subgrid is open. It must be
+		// rejected without changing the typed input.
 		beforeInput := gridManager.CurrentInput()
 
 		resultTab := gridRouter.RouteKey("\t")
@@ -107,8 +104,8 @@ func TestManager_IgnoresNonSingleCharKey(t *testing.T) {
 		t.Fatalf("expected input 'A' before reset, got %q", manager.CurrentInput())
 	}
 
-	// "AB" is made of valid characters and continues a real coordinate, so
-	// only the single-character guard refuses it.
+	// "AB" is valid and continues a real coordinate, so only the single character
+	// guard refuses it.
 	point, complete := manager.HandleInput("AB")
 	if complete {
 		t.Fatalf("multi-character key should not complete selection")
@@ -123,7 +120,7 @@ func TestManager_IgnoresNonSingleCharKey(t *testing.T) {
 	}
 }
 
-func TestManager_AcceptsNonLetterCharacters(t *testing.T) {
+func TestManager_NonLetterChars(t *testing.T) {
 	logger := logger.Get()
 	testGrid := grid.NewGrid("123!@", image.Rect(0, 0, 500, 500), logger)
 
@@ -228,7 +225,7 @@ func TestManager_CustomLabelsWithSymbols(t *testing.T) {
 	}
 }
 
-func TestGridManager_ResetSilentClearsInputWithoutCallback(t *testing.T) {
+func TestGridManager_ResetSilent(t *testing.T) {
 	logger := logger.Get()
 
 	testGrid := grid.NewGrid("abcdefghijklmnopqrstuvwxyz", image.Rect(0, 0, 1000, 1000), logger)
@@ -256,7 +253,7 @@ func TestGridManager_ResetSilentClearsInputWithoutCallback(t *testing.T) {
 	}
 }
 
-func TestGridManager_ResetClearsInputAndFiresCallback(t *testing.T) {
+func TestGridManager_Reset(t *testing.T) {
 	logger := logger.Get()
 
 	testGrid := grid.NewGrid("abcdefghijklmnopqrstuvwxyz", image.Rect(0, 0, 1000, 1000), logger)
@@ -284,11 +281,11 @@ func TestGridManager_ResetClearsInputAndFiresCallback(t *testing.T) {
 	}
 }
 
-func TestManager_PrefixValidationRegression(t *testing.T) {
-	// Typing an invalid sequence used to leave the grid empty.
+func TestManager_PrefixValidation(t *testing.T) {
+	// An invalid sequence must not leave the grid empty.
 	logger := logger.Get()
 
-	// A grid labeled from the two characters A and B.
+	// Grid labeled from A and B.
 	testGrid := grid.NewGrid("AB", image.Rect(0, 0, 100, 100), logger)
 	manager := grid.NewManager(
 		testGrid,
@@ -321,7 +318,7 @@ func TestManager_PrefixValidationRegression(t *testing.T) {
 		}
 
 		if position < len(testCoord)-1 {
-			// Before the last character, input accumulates
+			// Input accumulates before the last character.
 			expectedInput := testCoord[:position+1]
 			if input := manager.CurrentInput(); input != expectedInput {
 				t.Errorf(
@@ -333,7 +330,7 @@ func TestManager_PrefixValidationRegression(t *testing.T) {
 				)
 			}
 		} else {
-			// After the last character, enters subgrid and resets input
+			// The last character opens the subgrid and resets input.
 			if input := manager.CurrentInput(); input != "" {
 				t.Errorf(
 					"For coordinate %q at position %d: CurrentInput() = %q, want '' (reset for subgrid)",
@@ -345,7 +342,6 @@ func TestManager_PrefixValidationRegression(t *testing.T) {
 		}
 	}
 
-	// Invalid characters are rejected.
 	manager.Reset()
 
 	_, complete := manager.HandleInput("Z") // Z is not in valid character set "AB"
@@ -383,7 +379,7 @@ func TestManager_PrefixValidationRegression(t *testing.T) {
 	}
 }
 
-func TestManager_HandleInput_SubgridDisabled(t *testing.T) {
+func TestManager_SubgridDisabled(t *testing.T) {
 	log := logger.Get()
 	testGrid := grid.NewGrid("abcdefghijklmnopqrstuvwxyz", image.Rect(0, 0, 1000, 1000), log)
 	cell := testGrid.Cells()[len(testGrid.Cells())/2]

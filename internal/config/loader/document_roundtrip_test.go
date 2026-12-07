@@ -10,11 +10,7 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-// TestLoadWithValidation_ReadsBackADumpedConfig pins that `neru config dump`
-// is a config file in full. Written out as TOML and loaded the way the daemon
-// loads one, it gives back the hotkey tables it came from. The typed decode
-// skips those tables, so only the loader can show they survive.
-func TestLoadWithValidation_ReadsBackADumpedConfig(t *testing.T) {
+func TestLoadWithValidation_DumpedConfig(t *testing.T) {
 	original, _ := loadWithObservedLogger(t, `
 [hotkeys]
 "Primary+Shift+P" = ["hints", "idle"]

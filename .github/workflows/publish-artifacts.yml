@@ -34,32 +34,25 @@ on:
 
 name: publish-artifacts
 
-# Three things below are repeated six times, once per target, so the reasoning
-# lives here instead of six times over:
+# Notes for things repeated in each of the six target jobs:
 #
-#  - Every job attests its zip with actions/attest-build-provenance, so a
-#    download can be traced back to this workflow, this commit and this runner
-#    with `gh attestation verify <file> --repo y3owk1n/neru`. That is the
-#    property the .sha256 files never had. They are produced by the same job and
-#    uploaded with the same token as the binary they describe, so they prove the
-#    download was not corrupted, not that the build was ours. Attestation needs
-#    `id-token: write` (to sign) and `attestations: write` (to store), granted
-#    per job rather than workflow-wide. A reusable workflow can only narrow the
-#    permissions its caller granted, never widen them, so nightly.yml and
-#    release-please.yml must grant the same three on the job that says
-#    `uses: ./.github/workflows/publish-artifacts.yml`. Drop them there and
-#    signing here stops silently.
+#  - Each job attests its zip with actions/attest-build-provenance, so a
+#    download can be traced to this workflow, commit and runner with
+#    `gh attestation verify <file> --repo y3owk1n/neru`. The .sha256 files only
+#    show the download isn't corrupted, since the same job and token produce
+#    them. Attestation needs `id-token: write` and `attestations: write`, set
+#    per job. A reusable workflow can only narrow its caller's permissions, so
+#    nightly.yml and release-please.yml must grant the same on the job that
+#    calls this file, or signing stops without an error.
 #
-#  - setup-just is pinned by commit, not by tag, because a tag is a movable pointer and
-#    these jobs later hand the release token to the upload script.
-#    Dependabot's github-actions ecosystem updates a SHA pin that carries a
-#    version comment, so the trailing `# vX.Y.Z` is load-bearing. actions/*,
-#    googleapis/* and golangci/* are deliberately left tag-pinned across this
-#    repo. That is an accepted residual risk, weighed against the update churn.
+#  - setup-just is pinned by commit, not tag, because these jobs later hand the
+#    release token to the upload script. Dependabot only updates a SHA pin
+#    that has a version comment, so keep the trailing `# vX.Y.Z`. actions/*,
+#    googleapis/* and golangci/* stay tag-pinned across the repo on purpose
+#    (less update churn, accepted risk).
 #
-#  - The Go toolchain comes from go.mod, as it already does in ci.yml. The
-#    literal that used to sit here drifted. Six jobs still said 1.26.4 after the
-#    module had moved on, and nothing failed to say so.
+#  - The Go version comes from go.mod, as in ci.yml. A hardcoded version here
+#    once went stale unnoticed.
 jobs:
     build-darwin-arm64-artifacts:
         runs-on: macos-15
@@ -90,17 +83,13 @@ jobs:
                   zip -r ../../neru-darwin-arm64.zip bin Neru.app share
                   cd ../..
 
-            # `hash  filename` is the format `shasum -c` and `sha256sum -c` read.
-            # The bare digest this used to emit could be fed to neither, so the
-            # checksum a user downloaded had to be eyeballed. The -c line is the
-            # assertion that the file we just wrote really is consumable.
+            # `hash  filename` is the format `shasum -c` and `sha256sum -c` read. The -c
+            # line checks the file we just wrote.
             #
-            # One file per artifact rather than one SHA256SUMS per release. The
-            # six jobs run on six runners in parallel and upload independently,
-            # so an aggregate would need a seventh job re-downloading all six.
-            # And for the `nightly` tag, which is clobbered on every push to
-            # main, an aggregate left half-updated by one failed leg is worse
-            # than none. Authenticity comes from the attestation either way.
+            # One file per artifact, not one SHA256SUMS per release. The six jobs run in
+            # parallel on separate runners, so an aggregate would need a seventh job, and
+            # on the `nightly` tag (rewritten on every push to main) one failed leg would
+            # leave it half-updated. The attestation covers authenticity either way.
             - name: Generate darwin arm64 checksum
               run: |
                   shasum -a 256 neru-darwin-arm64.zip > neru-darwin-arm64.zip.sha256
@@ -327,10 +316,9 @@ jobs:
               shell: pwsh
               run: Compress-Archive -Path build/windows-amd64/* -DestinationPath neru-windows-amd64.zip
 
-            # Set-Content would end the line with CRLF, and `sha256sum -c` folds
-            # that CR into the filename and then reports the file as missing,
-            # so the bytes are written explicitly, and the CR check below is the
-            # assertion rather than a hope.
+            # Set-Content would end the line with CRLF, and `sha256sum -c` then reads the
+            # CR as part of the filename and reports the file missing. So write the bytes
+            # directly, and the CR check below verifies it.
             - name: Generate windows amd64 checksum
               shell: pwsh
               run: |

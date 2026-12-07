@@ -8,7 +8,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/event"
 )
 
-func TestEvent_Env_SetsWhatTheHooksReferencePromises(t *testing.T) {
+func TestEvent_Env(t *testing.T) {
 	tests := []struct {
 		name string
 		evt  event.Event

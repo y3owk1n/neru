@@ -13,10 +13,6 @@ import (
 	"github.com/y3owk1n/neru/internal/config/loader"
 )
 
-// TestExampleConfigs_Validate loads each shipped config the way the daemon
-// would. These files are copied by users verbatim, so a stale role vocabulary
-// in one of them is shipped breakage that no other test sees, since only
-// default-config.toml is embedded and reachable through configs.DefaultConfig.
 func TestExampleConfigs_Validate(t *testing.T) {
 	for _, name := range configs.ShippedExamples {
 		path := filepath.Join("..", "..", "configs", name)
@@ -29,8 +25,7 @@ func TestExampleConfigs_Validate(t *testing.T) {
 				t.Fatalf("%s failed validation: %v", path, result.ValidationError)
 			}
 
-			// A config that enables hints must select something here, or the
-			// user copies it and gets a blank overlay.
+			// A config that enables hints must select something here.
 			if !result.Config.Hints.Enabled {
 				return
 			}
@@ -45,11 +40,7 @@ func TestExampleConfigs_Validate(t *testing.T) {
 	}
 }
 
-// TestCrossPlatformConfig_LoadsButSelectsNothing pins the two halves of the
-// cross-platform promise together. A config carrying only another platform's
-// native roles must still load, because that is what lets one dotfile serve
-// several machines. It must not then behave as though no filter was set.
-func TestCrossPlatformConfig_LoadsButSelectsNothing(t *testing.T) {
+func TestCrossPlatformConfig(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.toml")
 

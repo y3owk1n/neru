@@ -9,11 +9,6 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// TestX11BoundsForActiveWindow is the bounds half of the _NET_ACTIVE_WINDOW
-// split. Every non-answer used to arrive as "no focused window, no error", so a
-// display server that never answered and a user looking at their wallpaper both
-// silently widened hint detection to the whole screen. Only one of those is an
-// answer.
 func TestX11BoundsForActiveWindow(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -28,9 +23,8 @@ func TestX11BoundsForActiveWindow(t *testing.T) {
 			wantGeometry: true,
 		},
 		{
-			// The one case that keeps the nil error. The display answered, and
-			// widening to the active screen is obeying the answer rather than
-			// guessing past a failure.
+			// The only nil error case. The display replied, so widening to
+			// the active screen is correct.
 			name:   "an unfocused desktop reports no bounds and no failure",
 			result: x11ActiveWindowNone,
 		},
@@ -85,10 +79,6 @@ func TestX11BoundsForActiveWindow(t *testing.T) {
 	}
 }
 
-// TestX11WindowGeometryError names the failure a bounds caller gets when the
-// window was found and the X server would not describe it. It has to be a
-// failure and it has to say what was asked, because the caller's own answer,
-// the whole screen, looks identical to a window that filled it.
 func TestX11WindowGeometryError(t *testing.T) {
 	err := x11WindowGeometryError()
 	if err == nil {

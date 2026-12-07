@@ -14,17 +14,15 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// ocrFixturePhrases are lines every fixture frame in ../testdata/ocr holds,
-// rendered in the macOS system font at UI sizes on a white frame the size of
-// a 1080p or 4K screen. Each must come back word for word from the pass hints
-// mode runs. A third line, a path with a tilde, is left unchecked, since every
-// engine reads its punctuation a little differently.
+// ocrFixturePhrases are lines in every frame in ../testdata/ocr, drawn in the
+// macOS system font at UI sizes on a white 1080p or 4K frame. Each must come back
+// word for word from the hints pass. A third line, a path with a tilde, is
+// skipped because engines read its punctuation differently.
 var ocrFixturePhrases = []string{"denotes breaking CLI changes.", "Settings Downloads Help"}
 
-// TestRecognizeText_ReadsSmallUIText pins that tesseract reads small UI text
-// word for word from a whole screen-sized frame. copy_text relies on it here,
-// since Linux has no second, more careful read.
-func TestRecognizeText_ReadsSmallUIText(t *testing.T) {
+// TestRecognizeText_SmallUIText matters for copy_text. Linux has no second,
+// more careful read.
+func TestRecognizeText_SmallUIText(t *testing.T) {
 	requireEngine(t)
 
 	paths, err := filepath.Glob(filepath.Join("..", "testdata", "ocr", "*.png"))
@@ -55,13 +53,9 @@ func TestRecognizeText_ReadsSmallUIText(t *testing.T) {
 	}
 }
 
-// TestRecognizeLines_ReadsEachCharacterInItsLineAndWord pins the read vim
-// mode lays the screen out from. Each fixture phrase comes back a character at
-// a time, numbered with one line, a word's characters sharing a word number
-// and the next word having the next one. The boxes are not pinned, since the
-// LSTM engine places a character only roughly, a "t" sometimes covering the
-// "e" before it.
-func TestRecognizeLines_ReadsEachCharacterInItsLineAndWord(t *testing.T) {
+// TestRecognizeLines_LinesAndWords skips boxes. The LSTM
+// engine places characters only roughly.
+func TestRecognizeLines_LinesAndWords(t *testing.T) {
 	requireEngine(t)
 
 	paths, err := filepath.Glob(filepath.Join("..", "testdata", "ocr", "*.png"))
@@ -134,11 +128,7 @@ func loadOCRFixture(t *testing.T, path string) *image.RGBA {
 	return frame
 }
 
-// TestRecognizeLines_StopsWhenDoneCloses pins what canceling a line read
-// means. A read whose Done closes stops and returns no lines and
-// CodeContextCanceled, never the part read before it stopped, so vim mode can
-// drop a read for a screen a scroll has since moved away.
-func TestRecognizeLines_StopsWhenDoneCloses(t *testing.T) {
+func TestRecognizeLines_DoneCloses(t *testing.T) {
 	requireEngine(t)
 
 	paths, err := filepath.Glob(filepath.Join("..", "testdata", "ocr", "*.png"))

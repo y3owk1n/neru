@@ -6,7 +6,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-func TestResolveFont_DefaultNoopReturnsInput(t *testing.T) {
+func TestResolveFont_DefaultNoop(t *testing.T) {
 	ports.SetFontResolver(nil)
 	t.Cleanup(func() { ports.SetFontResolver(nil) })
 

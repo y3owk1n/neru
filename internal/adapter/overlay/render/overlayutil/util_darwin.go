@@ -14,9 +14,8 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
 )
 
-// WarnLatch is logonce.Latch, reached through the package the darwin render
-// components already import. goimports and gci disagree on their import block
-// when another overlay package sits above its commented darwin import.
+// WarnLatch re-exports logonce.Latch for the darwin render components.
+// Importing logonce directly there makes goimports and gci disagree.
 type WarnLatch = logonce.Latch
 
 const (
@@ -26,10 +25,8 @@ const (
 	DefaultCallbackTimeout = 2 * time.Second
 	// DefaultCallbackIDStoreCapacity is the default initial capacity for the callback ID pool.
 	DefaultCallbackIDStoreCapacity = 1024
-	// StaleCallbackGracePeriod is how long we keep a timed-out/canceled callback
-	// ID allocated before forcibly releasing it. This gives late C callbacks time
-	// to arrive and be validated via generation mismatch, while preventing
-	// permanent ID leaks if the C side never invokes the callback.
+	// StaleCallbackGracePeriod is how long a timed out or canceled callback ID
+	// stays allocated, so a late C callback still hits a generation mismatch.
 	StaleCallbackGracePeriod = 30 * time.Second
 )
 
@@ -40,10 +37,8 @@ type registryEntry struct {
 }
 
 var (
-	// globalGeneration is a process-wide monotonic counter so that no two
-	// operations (even across different CallbackManager instances) ever share
-	// the same generation value. This prevents a reused callback ID from
-	// matching a stale C callback that originated from a different manager.
+	// globalGeneration is process wide, so a reused callback ID never matches
+	// a stale C callback from another manager.
 	globalGeneration atomic.Uint64
 
 	// Global registry mapping callback IDs to registryEntry (manager + generation).
@@ -54,8 +49,7 @@ var (
 	freeCallbackIDs   []uint64
 	freeCallbackIDsMu sync.Mutex
 
-	// allocatedCallbackIDs tracks which IDs are currently allocated to prevent double-release.
-	// This is a safety net. IDs should only be released once, but this guards against bugs.
+	// allocatedCallbackIDs prevents releasing an ID twice.
 	allocatedCallbackIDs   = make(map[uint64]bool)
 	allocatedCallbackIDsMu sync.Mutex
 )
@@ -67,18 +61,15 @@ type CallbackContext struct {
 }
 
 func init() {
-	// Initialize the free ID pool with all available IDs.
 	freeCallbackIDs = make([]uint64, 0, DefaultCallbackIDStoreCapacity)
 	for i := range uint64(DefaultCallbackIDStoreCapacity) {
 		freeCallbackIDs = append(freeCallbackIDs, i)
 	}
 }
 
-// releaseCallbackID releases a callback ID back to the free pool and removes it from the global registry.
-// This is safe to call even if the callback ID is not currently registered.
-// It includes a guard against double-release by tracking allocated IDs.
+// releaseCallbackID returns callbackID to the free pool and drops it from the
+// registry. Releasing an unallocated ID does nothing.
 func releaseCallbackID(callbackID uint64) {
-	// Check if ID is actually allocated before releasing (guards against double-release)
 	allocatedCallbackIDsMu.Lock()
 
 	if !allocatedCallbackIDs[callbackID] {
@@ -100,20 +91,17 @@ func releaseCallbackID(callbackID uint64) {
 	freeCallbackIDsMu.Unlock()
 }
 
-// deferredReleaseCallbackID schedules a callback ID to be released after StaleCallbackGracePeriod.
-// This is used on timeout/cancel paths. The ID stays allocated long enough for a late C callback
-// to arrive and be rejected via generation mismatch, but is eventually reclaimed to prevent leaks.
-// If the C callback arrives before the grace period expires and calls CompleteGlobalCallback,
-// the double-release guard in releaseCallbackID ensures the deferred release is a no-op.
+// deferredReleaseCallbackID releases callbackID after StaleCallbackGracePeriod.
+// Used on timeout and cancel. If the C callback completes first, the release
+// does nothing.
 func deferredReleaseCallbackID(callbackID uint64) {
 	time.AfterFunc(StaleCallbackGracePeriod, func() {
 		releaseCallbackID(callbackID)
 	})
 }
 
-// CompleteGlobalCallback completes a callback by ID using the global registry.
-// This function is called by C callbacks that can't access instance methods.
-// It validates the generation to ensure the callback is still valid (not stale).
+// CompleteGlobalCallback completes a callback from C by ID. A stale
+// generation is ignored.
 func CompleteGlobalCallback(callbackID uint64, expectedGeneration uint64) {
 	callbackManagerRegistryMu.Lock()
 
@@ -125,7 +113,7 @@ func CompleteGlobalCallback(callbackID uint64, expectedGeneration uint64) {
 		return
 	}
 
-	// Validate generation to detect stale callbacks (ID was reused)
+	// ID was reused.
 	if entry.generation != expectedGeneration {
 		callbackManagerRegistryMu.Unlock()
 
@@ -140,12 +128,9 @@ func CompleteGlobalCallback(callbackID uint64, expectedGeneration uint64) {
 	releaseCallbackID(callbackID)
 }
 
-// CallbackIDToPointer allocates a CallbackContext on the C heap via darwin.Malloc
-// and returns an unsafe.Pointer to it. Because the memory lives on the C heap (not the Go heap),
-// it is safe for C code to retain across async dispatch boundaries and is not subject to Go's GC.
-// Native code never reads the fields and only passes the pointer back, so this Go struct is the
-// only declaration of the layout.
-// The caller's C callback must call FreeCallbackContext after reading the values to avoid leaks.
+// CallbackIDToPointer allocates a CallbackContext on the C heap, so C can keep
+// it across async dispatch. Native code only passes it back, so this struct is
+// the only layout declaration. The C callback must call FreeCallbackContext.
 func CallbackIDToPointer(callbackID uint64, generation uint64) unsafe.Pointer {
 	ptr := darwin.Malloc(unsafe.Sizeof(CallbackContext{}))
 	if ptr == nil {
@@ -157,9 +142,8 @@ func CallbackIDToPointer(callbackID uint64, generation uint64) unsafe.Pointer {
 	return ptr
 }
 
-// FreeCallbackContext frees a C-heap-allocated CallbackContext previously created by CallbackIDToPointer.
-// Must be called exactly once per CallbackIDToPointer call, typically in the C callback after reading
-// the CallbackID and Generation fields. Safe to call with nil.
+// FreeCallbackContext frees a context from CallbackIDToPointer. Call it once
+// per allocation. Nil is fine.
 func FreeCallbackContext(ptr unsafe.Pointer) {
 	darwin.Free(ptr)
 }
@@ -183,16 +167,14 @@ func NewCallbackManager(logger *zap.Logger) *CallbackManager {
 	}
 }
 
-// SetComponent sets the component name for this manager, used in log output
-// to distinguish between multiple manager instances during cleanup.
+// SetComponent sets the component name used in cleanup logs.
 func (c *CallbackManager) SetComponent(name string) {
 	c.component = name
 }
 
-// StartResizeOperation begins a resize operation with callback tracking.
-// Returns true if the operation was started, false if the callback ID pool
-// was exhausted. Callers should fall back to a non-callback resize when false
-// is returned so the overlay is still resized correctly.
+// StartResizeOperation starts a resize with callback tracking. It returns
+// false when the ID pool is empty, and the caller should resize without a
+// callback.
 func (c *CallbackManager) StartResizeOperation(callbackFunc func(uint64, uint64)) bool {
 	done := make(chan struct{})
 
@@ -213,17 +195,12 @@ func (c *CallbackManager) StartResizeOperation(callbackFunc func(uint64, uint64)
 
 	freeCallbackIDsMu.Unlock()
 
-	// Mark ID as allocated to guard against double-release
 	allocatedCallbackIDsMu.Lock()
 
 	allocatedCallbackIDs[callbackID] = true
 
 	allocatedCallbackIDsMu.Unlock()
 
-	// Mint a globally unique generation for this operation.
-	// Using a global counter (not per-manager) ensures that even if two
-	// different managers reuse the same callback ID, their generations
-	// will never collide.
 	currentGeneration := globalGeneration.Add(1)
 
 	c.callbackMu.Lock()
@@ -266,17 +243,13 @@ func (c *CallbackManager) CompleteCallback(callbackID uint64) {
 	c.callbackMu.Unlock()
 }
 
-// Cleanup cancels all pending callbacks and stops background goroutines.
-// This should be called when the overlay is being destroyed.
-// It is safe to call multiple times and runs the cleanup once.
+// Cleanup cancels pending callbacks and stops background goroutines. Call it
+// when the overlay is destroyed. Safe to call more than once.
 func (c *CallbackManager) Cleanup() {
 	c.cleanupOnce.Do(func() {
 		close(c.cancelCh)
 
-		// Snapshot and clear callbackMap under callbackMu first, then remove
-		// from the global registry under callbackManagerRegistryMu. This
-		// keeps a consistent lock-acquisition order (callbackMu before
-		// registryMu) and avoids holding both locks simultaneously.
+		// Take callbackMu, then the registry lock, never both at once.
 		var callbackIDs []uint64
 
 		c.callbackMu.Lock()
@@ -310,22 +283,18 @@ func (c *CallbackManager) handleResizeCallback(
 	generation uint64,
 	done chan struct{},
 ) {
-	// Use timer instead of time.After to prevent memory leaks
 	timer := time.NewTimer(DefaultCallbackTimeout)
 	defer timer.Stop()
 
 	select {
 	case <-done:
-		// Callback received, normal cleanup already handled in callback
+		// Completed. The callback already cleaned up.
 	case <-timer.C:
-		// The callback likely failed. This timeout exists for cleanup only.
+		// The callback likely failed.
 		c.callbackMu.Lock()
 		delete(c.callbackMap, callbackID)
 		c.callbackMu.Unlock()
 
-		// Keep the ID allocated for StaleCallbackGracePeriod so late C callbacks
-		// can still be validated and rejected via generation mismatch, then
-		// reclaim the ID to prevent permanent leaks.
 		deferredReleaseCallbackID(callbackID)
 
 		if c.logger != nil {
@@ -336,12 +305,10 @@ func (c *CallbackManager) handleResizeCallback(
 			)
 		}
 	case <-c.cancelCh:
-		// Manager is being cleaned up, clean up this callback
 		c.callbackMu.Lock()
 		delete(c.callbackMap, callbackID)
 		c.callbackMu.Unlock()
 
-		// Defer the ID release for the same reason as the timeout case.
 		deferredReleaseCallbackID(callbackID)
 
 		if c.logger != nil {

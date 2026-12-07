@@ -22,54 +22,49 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// overlaySurface is the primitive contract a Linux overlay backend provides
-// to the shared drawing code. Layout, animation, offsets and label logic live
-// once on sharedOverlay. Buffer management, HiDPI scale and window lifecycle
-// live behind this interface. The shared code never touches cgo, so
-// primitives take Go types and do their own C marshaling.
+// overlaySurface is what a Linux backend gives the shared drawing code:
+// buffers, HiDPI scale and window lifecycle. Primitives take Go types and do
+// their own C marshaling, so sharedOverlay never touches cgo.
 type overlaySurface interface {
-	// alive reports whether the backend still holds an open native handle. A
-	// draw that reaches C through a closed one is a nil dereference inside
-	// cgo, and the shared delegates cannot see the handle for themselves.
+	// alive reports whether the native handle is still open. Drawing through
+	// a closed one is a nil dereference inside cgo.
 	alive() bool
 
-	// surfaceScale is the HiDPI factor applied to fonts, stroke widths and
-	// text-fitted geometry. X11 probes Xft.dpi and Wayland reports 1.
+	// surfaceScale is the HiDPI factor for fonts, strokes and text sized
+	// geometry. X11 probes Xft.dpi, Wayland reports 1.
 	surfaceScale() float64
 
-	// ensureBuffers prepares the backend's drawing target without selecting
-	// it (Wayland's setup_buffers, a no-op on X11). Some paths call it
-	// without a subsequent frame selection, so preserve that.
+	// ensureBuffers prepares the drawing target without selecting it
+	// (Wayland's setup_buffers, a no-op on X11). Some paths call it without
+	// selecting a frame after.
 	ensureBuffers()
 
-	// beginFrame makes a drawable target current, reporting false when none
-	// is available and the frame must be skipped (Wayland's buffer
-	// acquisition with one sync-retry, X11 always succeeds).
+	// beginFrame makes a target current. False means skip the frame. Wayland
+	// retries once with a sync, X11 always succeeds.
 	beginFrame() bool
 
-	// surfaceClear clears the current target without any buffer selection.
+	// surfaceClear clears the current target without selecting a buffer.
 	surfaceClear()
 
-	// clearFrame clears inside an animation frame (X11's double-buffered
-	// clear, plain clear on Wayland, which selected a buffer in beginFrame).
+	// clearFrame clears inside an animation frame. Double buffered on X11,
+	// plain on Wayland.
 	clearFrame()
 
 	surfaceClearRect(rect image.Rectangle)
 	surfaceFlush()
 	surfaceHide()
 
-	// showIndicator maps the dedicated click-indicator surface before its
-	// animation starts. Wayland must do this under the render lock and keep
-	// the surface keyboard-passive. X11 just maps the window.
+	// showIndicator maps the click indicator surface before its animation.
+	// Wayland does it under the render lock with keyboard capture off.
 	showIndicator()
 
-	// finishIndicator unmaps the indicator when its animation completes. The
-	// caller holds the render lock. X11 also clears so no stale pixmap shows
-	// on the next map. Wayland must not clear an unselected buffer.
+	// finishIndicator unmaps the indicator after its animation. Caller holds
+	// the render lock. X11 also clears. Wayland must not clear an unselected
+	// buffer.
 	finishIndicator()
 
-	// syncBeforeAnimation flushes pending display work before a grid
-	// animation begins (Wayland sync, a no-op on X11).
+	// syncBeforeAnimation flushes display work before a grid animation
+	// (Wayland sync, a no-op on X11).
 	syncBeforeAnimation()
 
 	rectPrim(bounds image.Rectangle, fill, border uint32, lineWidth float64)
@@ -80,20 +75,18 @@ type overlaySurface interface {
 	)
 	textPrim(text, fontFamily string, centerX, centerY, fontSize float64, color uint32, bold bool)
 
-	// badgePrim shows an indicator badge in slot on a surface of its own,
-	// with that surface's top-left corner at corner, and hideBadgePrim takes
-	// it off. A badge is not drawn on the overlay, so neither touches what the
-	// overlay shows and the change tracking below leaves them out.
+	// badgePrim shows an indicator badge in slot on a separate surface with
+	// its top left at corner. hideBadgePrim removes it. Neither touches the
+	// overlay, so change tracking skips them.
 	badgePrim(slot int, corner image.Point, look badgeLook) badgeOutcome
 	hideBadgePrim(slot int)
 }
 
-// badgeLook is everything an indicator badge's pixels depend on, in the
-// backend's own units: logical pixels on Wayland, device pixels on X11.
+// badgeLook is everything an indicator badge's pixels depend on. Units are
+// logical pixels on Wayland and device pixels on X11.
 type badgeLook struct {
 	width, height int
-	// pad is the transparent margin round the badge rectangle, so its stroke
-	// fits on the badge's surface.
+	// pad is the transparent margin that fits the badge's stroke.
 	pad         int
 	fill        uint32
 	stroke      uint32
@@ -105,29 +98,22 @@ type badgeLook struct {
 	family      string
 }
 
-// changeTrackedSurface commits only what changed. A mode's indicator tick
-// flushes the overlay sixty times a second, and every flush recommitted the
-// whole surface, so the compositor repainted a full-screen overlay at that
-// rate with nothing new on it. Every primitive that can change a pixel, or
-// select another buffer, marks the surface changed, and a flush with no change
-// since the last one commits nothing. The caller holds the render lock, as for
-// every primitive. It also knows when the surface holds nothing, which is
-// when it was cleared and nothing was drawn on it since, and where it was drawn
-// on since then.
+// changeTrackedSurface commits only on change, since the indicator tick
+// flushes 60 times a second. Primitives that change a pixel or switch buffers
+// mark it changed. It also tracks whether the surface is empty and where it
+// was drawn on since the last clear. Caller holds the render lock.
 type changeTrackedSurface struct {
 	overlaySurface
 
 	changed bool
 	drawn   bool
-	// marks covers every pixel drawn since the last clear, in global pixels,
-	// or more. A clear of one rectangle leaves them, since covering too much
-	// only hides more of a capture from a comparison.
+	// marks includes at least every pixel drawn since the last clear, in global
+	// pixels. A partial clear keeps them. Overcovering is harmless.
 	marks []image.Rectangle
 }
 
 const (
-	// maxMarks bounds the rectangles a surface keeps. Past it they fold into
-	// their union, which still covers every one.
+	// maxMarks caps the kept rectangles. Past it they fold into their union.
 	maxMarks = 64
 	// textHalves splits a text mark's width either side of its center.
 	textHalves = 2
@@ -151,10 +137,8 @@ func (s *changeTrackedSurface) mark(bounds image.Rectangle) {
 	s.marks = append(s.marks[:0], union)
 }
 
-// markShape records a filled shape as its bounds, and an outline, such as
-// vim's border round a block of text, as its four edges, each as thick as the
-// stroke or the corner's curve, whichever is more. An outline marked whole
-// would cover everything inside it.
+// markShape records a filled shape as its bounds and an outline as its four
+// edges, each as thick as the larger of the stroke and the corner curve.
 func (s *changeTrackedSurface) markShape(
 	bounds image.Rectangle,
 	fill uint32,
@@ -222,7 +206,7 @@ func (s *changeTrackedSurface) hintBadgePrim(
 	badgeRect image.Rectangle, radius float64, edge int, arrow badge.HintArrow,
 	fill, border uint32, lineWidth float64,
 ) {
-	// The arrow reaches past the badge, by less than the badge is tall.
+	// The arrow extends past the badge, by less than the badge is tall.
 	s.mark(badgeRect.Inset(-badgeRect.Dy() - int(math.Ceil(lineWidth))))
 	s.overlaySurface.hintBadgePrim(badgeRect, radius, edge, arrow, fill, border, lineWidth)
 }
@@ -230,8 +214,8 @@ func (s *changeTrackedSurface) hintBadgePrim(
 func (s *changeTrackedSurface) textPrim(
 	text, fontFamily string, centerX, centerY, fontSize float64, color uint32, bold bool,
 ) {
-	// Glyphs reach past the measured width and the font size a little, so
-	// the mark is half a font size wider and twice as tall.
+	// Glyphs overshoot their measured box, so pad by half a font size wide
+	// and double the height.
 	halfWidth := float64(
 		badge.TextWidth(text, fontFamily, fontSize, bold),
 	)/textHalves + fontSize/textHalves
@@ -251,17 +235,14 @@ func (s *changeTrackedSurface) surfaceFlush() {
 	s.overlaySurface.surfaceFlush()
 }
 
-// showsNothing reports a surface whose last committed frame is empty, so a
-// capture has nothing of Neru's to leave out.
+// showsNothing reports whether the last committed frame is empty.
 func (s *changeTrackedSurface) showsNothing() bool {
 	return !s.drawn && !s.changed
 }
 
-// sharedOverlay is the backend-independent half of a Linux overlay: all
-// drawing, layout and animation state, the logic that drives the
-// overlaySurface primitives, and the exported methods the manager calls. X11
-// and Wayland embed it, so those methods are promoted into both, which is what
-// makes the manager's nil-checked dispatch load-bearing (../AGENTS.md).
+// sharedOverlay is the backend independent half of a Linux overlay: drawing,
+// layout, animation and the methods the manager calls. X11 and Wayland embed
+// it, so the manager must nil check before dispatch (../AGENTS.md).
 type sharedOverlay struct {
 	srf overlaySurface
 
@@ -272,35 +253,26 @@ type sharedOverlay struct {
 	cachedGrid     *domainGrid.Grid
 	cachedStyle    gridcomponent.Style
 
-	// gridPointer is the pointer stand-in grid mode asked for. It is painted
-	// in the same pass as the cells, like recursive grid's pointer, so every
-	// repaint reads it. The zero value is off screen, which is what the mode
-	// asks for on activation and exit.
+	// gridPointer is grid mode's pointer stand-in, painted with the cells on
+	// every repaint. The zero value is off screen.
 	gridPointer recursivegridcomponent.VirtualPointerState
 
-	// originOffset is the active screen's top-left origin in global device
-	// pixels. Grid, recursive-grid and hint content arrives screen-local and
-	// gets it added to land on the right monitor of the desktop-spanning
-	// window. Absolute draws (indicator badges, monitor_select, the click
-	// indicator) do not. The hints search badge does, because its frame is
-	// placed against the screen the caller named.
+	// originOffset is the active screen's top left in global device pixels.
+	// Screen local content (grid, recursive grid, hints, the search badge)
+	// gets it added. Absolute draws (indicator badges, monitor_select, click
+	// indicator) don't.
 	originOffset image.Point
 
-	// lastHints is the hint set this surface was last painted with, so the
-	// search badge can be taken off without erasing the labels. Badge and
-	// hints share one Cairo target, so hiding the badge means repainting the
-	// hints, since clearing a rectangle would take a bite out of them.
-	//
-	// clear() and hide() drop it, which is where every mode transition goes
-	// (`Adapter.ClearFrame`). Only a badge draw sets the manager's
-	// searchBadgeRect, which decides whether this is read at all.
+	// lastHints is the last painted hint set. Badge and hints share one Cairo
+	// target, so hiding the badge repaints the hints. Clearing a rectangle
+	// would cut into them. clear() and hide() drop it (`Adapter.ClearFrame`).
 	lastHints      []*hintscomponent.Hint
 	lastHintStyle  hintscomponent.StyleMode
 	lastHintOffset badge.HintOffset
 
-	// renderMu serializes rendering with the manager (and, on Wayland, with
-	// the keyboard poller's wl_display access). The manager owns it and holds
-	// it across synchronous draws. Only the animation goroutines lock it here.
+	// renderMu serializes rendering with the manager, and on Wayland with the
+	// keyboard poller. It belongs to the manager, which holds it across
+	// synchronous draws. Only animation goroutines lock it here.
 	renderMu *sync.Mutex
 
 	cancelMu         sync.Mutex
@@ -312,21 +284,18 @@ type sharedOverlay struct {
 	lastRects        []image.Rectangle
 	currentAnimRects []image.Rectangle
 	// animSettled says the transition that painted currentAnimRects reached
-	// its last frame. One that has not is continued rather than restarted.
+	// its last frame. An unsettled one is continued.
 	animSettled bool
-	// animPointer is where the last transition frame painted the virtual
-	// pointer, and lastPointer where the last settled frame did. The pointer
-	// rides the zoom from one of them to where the new frame puts it.
+	// animPointer is where the last transition frame drew the virtual pointer,
+	// and lastPointer where the last settled frame did. The zoom moves it from
+	// one of them to its new spot.
 	animPointer image.Point
 	lastPointer recursivegridcomponent.VirtualPointerState
 }
 
-// The exported methods below are what the manager calls on a backend. All but
-// Flush make no C call. Show, Resize and Destroy stay per-backend, because
-// Wayland re-runs buffer setup before showing, layer shells auto-resize, and
-// Wayland's Destroy waits on the keyboard poller. Each guards itself with
-// drawable, but a nil backend pointer is the manager's nil check to catch
-// (../AGENTS.md).
+// The exported methods below are what the manager calls. Only Flush calls C.
+// Show, Resize and Destroy are per backend. Each checks drawable, but the
+// manager must catch a nil backend (../AGENTS.md).
 
 func (o *sharedOverlay) Hide() {
 	if !o.drawable() {
@@ -352,14 +321,9 @@ func (o *sharedOverlay) UpdateGridMatches(prefix string) {
 	o.updateGridMatches(prefix)
 }
 
-// ShowSubgrid opens the finer grid inside one cell, with the pointer stand-in
-// the same keystroke moved (#1492).
-//
-// The pointer is recorded after the nil-cell check and before the surface
-// check, as in SetGridPointer. A call with no cell said nothing about this
-// surface, and recording its pointer would let SetGridPointer's equality guard
-// swallow the call that meant it. There is no equality guard here, because an
-// open repaints the surface anyway.
+// ShowSubgrid opens the finer grid inside one cell, with the pointer the same
+// keystroke moved (#1492). The pointer is recorded after the nil cell check,
+// so a cell-less call can't trip SetGridPointer's equality guard.
 func (o *sharedOverlay) ShowSubgrid(
 	cell *domainGrid.Cell,
 	_ gridcomponent.Style,
@@ -378,8 +342,7 @@ func (o *sharedOverlay) ShowSubgrid(
 	o.showSubgrid(cell)
 }
 
-// SetHideUnmatched sets a Go field and reaches no surface, so it deliberately
-// does not ask drawable.
+// SetHideUnmatched only sets a field, so it skips drawable.
 func (o *sharedOverlay) SetHideUnmatched(hide bool) {
 	o.hideUnmatched = hide
 }
@@ -392,12 +355,10 @@ func (o *sharedOverlay) DrawGrid(g *domainGrid.Grid, input string, style gridcom
 	o.drawGrid(g, input, style)
 }
 
-// SetGridPointer records where grid mode's pointer stand-in belongs and
-// repaints the grid surface so it appears there, or takes it off when the
-// state is not visible. The record is kept even without a surface, since the
-// next repaint reads it. An unchanged state paints nothing, because grid mode
-// refreshes the pointer on every keystroke. It repaints the whole surface
-// rather than erasing the old glyph, for the reason given at lastHints.
+// SetGridPointer records grid mode's pointer and repaints the grid surface to
+// show or hide it. The record is kept without a surface for the next repaint.
+// An unchanged state paints nothing, since grid mode sets it every keystroke.
+// It repaints the whole surface (see lastHints).
 func (o *sharedOverlay) SetGridPointer(pointer recursivegridcomponent.VirtualPointerState) {
 	if pointer == o.gridPointer {
 		return
@@ -459,7 +420,7 @@ func (o *sharedOverlay) HideBadge(slot int) {
 	o.srf.hideBadgePrim(slot)
 }
 
-// Flush is the only delegate that reaches C.
+// Flush is the only delegate that calls C.
 func (o *sharedOverlay) Flush() {
 	if !o.drawable() {
 		return
@@ -479,8 +440,8 @@ func (o *sharedOverlay) DrawMonitorSelect(
 	o.drawMonitorSelect(targets, style)
 }
 
-// DrawVim paints vim mode's surface, replacing what was on the surface. The
-// scene arrives screen-local and gets the origin offset, as hints do.
+// DrawVim replaces the surface with vim mode's scene. The scene is screen
+// local and gets the origin offset.
 func (o *sharedOverlay) DrawVim(scene manager.VimScene, style manager.VimStyle) {
 	if !o.drawable() {
 		return
@@ -546,9 +507,8 @@ func (o *sharedOverlay) DrawMouseActionIndicator(
 	o.drawMouseActionIndicator(point, style)
 }
 
-// DrawHintSearchInput paints the hint-search badge and answers the rectangle it
-// covered, so the manager knows what to put back when it is hidden. The empty
-// rectangle means nothing was painted.
+// DrawHintSearchInput paints the hint search badge and returns the rectangle
+// it covered, for the hide. Empty means nothing was painted.
 func (o *sharedOverlay) DrawHintSearchInput(
 	label string,
 	frame hintscomponent.SearchInputFrame,
@@ -571,10 +531,8 @@ func (o *sharedOverlay) HideHintSearchInput(painted image.Rectangle) {
 	o.hideHintSearchInput(painted)
 }
 
-// showsNothing reports that nothing of this overlay is on screen. A screen
-// capture then needs no blanking around it, which on Wayland costs a buffer
-// swap and a compositor frame each time. A surface that does not track this
-// answers false.
+// showsNothing reports that nothing of this overlay is on screen, so a
+// capture can skip blanking. Untracked surfaces return false.
 func (o *sharedOverlay) showsNothing() bool {
 	tracked, ok := o.srf.(*changeTrackedSurface)
 
@@ -592,27 +550,22 @@ func (o *sharedOverlay) drawnOn() []image.Rectangle {
 	return tracked.drawnOn()
 }
 
-// setRenderMu wires the mutex that serializes rendering on this surface. On
-// Wayland it also serializes wl_display access with the keyboard poller,
-// because the Wayland client API is not thread-safe, so the manager wires it
-// before starting that poller. The mode overlay gets the manager's renderMu
-// and the click indicator its own indicatorRenderMu. They must never be the
-// same lock (../AGENTS.md).
+// setRenderMu wires the render mutex. On Wayland it also protects wl_display
+// against the keyboard poller, so wire it before the poller starts. The mode
+// overlay gets renderMu and the click indicator gets indicatorRenderMu. They
+// must never be the same lock (../AGENTS.md).
 func (o *sharedOverlay) setRenderMu(mu *sync.Mutex) {
 	o.renderMu = mu
 }
 
-// forgetGridPointer drops grid mode's pointer stand-in without repainting.
-// It follows a Clear or Hide. A record kept past one would put the pointer
-// back on the first repaint of whatever comes next.
+// forgetGridPointer drops grid mode's pointer without repainting. Call after
+// Clear or Hide so the next repaint doesn't bring it back.
 func (o *sharedOverlay) forgetGridPointer() {
 	o.gridPointer = recursivegridcomponent.VirtualPointerState{}
 }
 
-// drawable reports whether there is a native surface to draw on: a wired
-// overlaySurface whose handle is still open. Only the constructors wire srf,
-// so a backend built any other way (as in tests without a display server)
-// has none, and calling through the nil interface would panic.
+// drawable reports whether srf is wired and its handle is open. Only the
+// constructors wire srf, so test backends without a display have none.
 func (o *sharedOverlay) drawable() bool {
 	return o.srf != nil && o.srf.alive()
 }
@@ -639,9 +592,8 @@ func (o *sharedOverlay) updateGridMatches(prefix string) {
 	o.redrawGrid()
 }
 
-// showSubgrid replaces what is on the grid surface with the finer grid inside
-// one cell. It records the cell first, because currentSubgrid is what the
-// surface shows until a Frame replaces it, and every repaint reads it.
+// showSubgrid replaces the grid surface with the finer grid inside one cell.
+// It records currentSubgrid first, since every repaint reads it.
 func (o *sharedOverlay) showSubgrid(cell *domainGrid.Cell) {
 	o.currentSubgrid = cell
 
@@ -649,27 +601,21 @@ func (o *sharedOverlay) showSubgrid(cell *domainGrid.Cell) {
 		return
 	}
 
-	// Dropped only once painted, so a skipped frame leaves both describing
-	// the screen. currentSubgrid is set outside the guard because it records
-	// what the mode has open.
+	// Dropped only once painted, so a skipped frame leaves both matching the
+	// screen. currentSubgrid records what the mode has open, so it's set
+	// regardless.
 	o.hasLast = false
 	o.lastHints = nil
 }
 
 // paintSubgridSurface paints the finer grid inside one cell, alone on the
-// surface, and reports whether the frame was painted. It is the single copy
-// of what an open subgrid looks like (#1491). Parent cells are not drawn
-// behind it, matching macOS. There ShowSubgrid (render/grid/overlay_darwin.go)
-// clears the window, and NeruDrawGridCells (platform/darwin/overlay_darwin.m)
-// replaces the cell array rather than adding to it, so narrowing only
-// re-marks cells.
+// surface, and reports whether it painted (#1491). No parent cells behind it,
+// matching macOS (render/grid/overlay_darwin.go, platform/darwin/overlay_darwin.m).
 //
-// beginFrame must come before the clear. It selects the writable buffer on
-// Wayland, so clearing first wipes the buffer on screen instead.
-//
-// It clears the surface directly, not through clear(), whose animation
-// cancel deadlocks under renderMu, which every caller holds (see
-// cancelAnimation). Manager.ShowSubgrid cancels before taking the lock.
+// Call beginFrame before the clear. On Wayland it selects the writable buffer,
+// so clearing first wipes the one on screen. Don't use clear(). Its cancel
+// deadlocks under renderMu, which callers hold. Manager.ShowSubgrid cancels
+// before locking.
 func (o *sharedOverlay) paintSubgridSurface(cell *domainGrid.Cell) bool {
 	o.srf.ensureBuffers()
 
@@ -691,9 +637,8 @@ func (o *sharedOverlay) paintSubgridContent(cell *domainGrid.Cell) {
 	o.paintGridPointer()
 }
 
-// paintGridPointer puts grid mode's pointer stand-in on the surface, in the
-// pass the caller has already begun. Its position is screen-local like the
-// cells, so it is translated onto the active monitor here.
+// paintGridPointer draws grid mode's pointer in the caller's pass, translated
+// onto the active monitor.
 func (o *sharedOverlay) paintGridPointer() {
 	if !o.gridPointer.Visible {
 		return
@@ -727,8 +672,7 @@ func (o *sharedOverlay) drawRecursiveGridWithSubKeyPreview(
 	animEnabled bool,
 	animDurationMS int,
 ) {
-	// Translate the screen-local bounds and pointer onto the active monitor.
-	// Everything downstream derives from these.
+	// Translate bounds and pointer onto the active monitor.
 	bounds = o.offset(bounds)
 	virtualPointer.Position = virtualPointer.Position.Add(o.originOffset)
 
@@ -789,16 +733,15 @@ func (o *sharedOverlay) drawBadge(
 	colors overlayColors,
 	style overlayBadgeStyle,
 ) badgeOutcome {
-	// A badge must not build the overlay's surfaces. One drawn while the
-	// overlay is hidden would wait on them and come up stale on the next show.
+	// Don't build the overlay's surfaces here. A badge drawn while hidden
+	// would come up stale on the next show.
 	scale := o.srf.surfaceScale()
 
 	fontSize := style.fontSize
 	if fontSize <= 0 {
 		fontSize = 14
 	}
-	// Size the badge from the scaled font so it fits the text the backend
-	// renders. The manager sizes its record of it with the same factor (Scale()).
+	// Size from the scaled font. The manager uses the same factor (Scale()).
 	scaledStyle := style
 	scaledStyle.fontSize = fontSize * scale
 	rect := badgeBounds(posX, posY, text, scaledStyle)
@@ -821,9 +764,8 @@ func (o *sharedOverlay) drawBadge(
 	})
 }
 
-// drawMonitorSelect renders one centered, labeled panel per monitor for the
-// monitor picker. Panels are sized from the scaled font (see
-// monitorSelectPanelLayout) so they stay legible on HiDPI.
+// drawMonitorSelect draws one labeled panel per monitor, sized from the scaled
+// font (see monitorSelectPanelLayout).
 func (o *sharedOverlay) drawMonitorSelect(
 	targets []manager.MonitorSelectTarget,
 	style manager.MonitorSelectStyle,
@@ -848,8 +790,7 @@ func (o *sharedOverlay) drawMonitorSelect(
 			o.drawRect(target.Bounds, spec.backdrop, 0, 0)
 		}
 
-		// Each monitor fits its own text, and the panel is laid out from the
-		// fitted style.
+		// Fit text per monitor, then lay out from the fitted style.
 		fitted := style.FittedTo(target, o.srf.surfaceScale())
 
 		panel, labelRect, subtitleRect, radius := monitorSelectPanelLayout(
@@ -867,8 +808,7 @@ func (o *sharedOverlay) drawMonitorSelect(
 		)
 
 		if target.Subtitle != "" {
-			// The subtitle family is never empty. An unset one is settled to
-			// the label's family with the rest of the Style.
+			// Never empty. Unset falls back to the label's family.
 			o.drawTextCentered(
 				target.Subtitle, subtitleRect,
 				style.SubtitleFontFamily, float64(fitted.SubtitleFontSize), spec.subtitleText,
@@ -880,10 +820,9 @@ func (o *sharedOverlay) drawMonitorSelect(
 	o.srf.surfaceFlush()
 }
 
-// drawHints paints a hint set over the whole surface, stopping any animation
-// that would paint over it. It must not run with renderMu held (see
-// cancelAnimation). Callers already cancel through
-// Manager.cancelBackendAnimation, so this is a backstop.
+// drawHints paints a hint set over the whole surface and stops any animation.
+// Must not run with renderMu held (see cancelAnimation). A backstop, since
+// callers already cancel via Manager.cancelBackendAnimation.
 func (o *sharedOverlay) drawHints(
 	hintsSlice []*hintscomponent.Hint,
 	style hintscomponent.StyleMode,
@@ -893,8 +832,8 @@ func (o *sharedOverlay) drawHints(
 	o.repaintHints(hintsSlice, style, offset)
 }
 
-// repaintHints is drawHints without the cancel, for the one caller already
-// inside the render lock: hiding the search badge.
+// repaintHints is drawHints without the cancel, for hiding the search badge
+// under the render lock.
 func (o *sharedOverlay) repaintHints(
 	hintsSlice []*hintscomponent.Hint,
 	style hintscomponent.StyleMode,
@@ -909,16 +848,14 @@ func (o *sharedOverlay) repaintHints(
 
 	o.srf.surfaceClear()
 
-	// Remembered only once the frame is committed, so a skipped frame cannot
-	// leave the cache describing a screen that was never painted.
+	// Set only after commit, so a skipped frame can't leave it stale.
 	o.lastHints = hintsSlice
 	o.lastHintStyle = style
 	o.lastHintOffset = offset
 
 	fontSize := float64(max(style.FontSize(), 1))
 	for _, hint := range hintsSlice {
-		// hint.Position() is the element center in screen-local coordinates;
-		// translate it onto the active monitor.
+		// Translate the screen local element center onto the active monitor.
 		pos := hint.Position().Add(o.originOffset)
 		if style.BoundaryHighlightEnabled() {
 			boundary := badge.CenteredOn(pos, hint.Size().X, hint.Size().Y)
@@ -939,8 +876,7 @@ func (o *sharedOverlay) repaintHints(
 		}
 
 		label := hint.Label()
-		// Size the badge from the scaled font so it fits the text
-		// drawTextCentered renders. Position stays in device pixels.
+		// Size from the scaled font. Position stays in device pixels.
 		sfont := fontSize * o.srf.surfaceScale()
 		paddingX := badge.AutoPadding(sfont, style.PaddingX(), true)
 		paddingY := badge.AutoPadding(sfont, style.PaddingY(), false)
@@ -955,9 +891,8 @@ func (o *sharedOverlay) repaintHints(
 		// Cap the radius so an offset badge keeps a flat edge for the tail.
 		radius = badge.HintRadius(radius, badgeWidth, offset)
 
-		// pos is the element center. The badge is centered on it horizontally
-		// and placed above, on or below it to match macOS. An offset badge
-		// also draws a connector arrow back at the target.
+		// Center horizontally on pos and place above, on or below to match
+		// macOS. An offset badge gets an arrow back to the target.
 		badgeRect, arrow, hasArrow := badge.PlaceHint(
 			pos, badgeWidth, badgeHeight, radius, offset,
 		)
@@ -966,8 +901,8 @@ func (o *sharedOverlay) repaintHints(
 		border := badge.ParseHexARGB(style.BorderColor())
 		borderWidth := float64(max(style.BorderWidth(), 0))
 
-		// Badge and connector tail are drawn as one filled+stroked outline so
-		// translucent colors don't double-composite at the junction.
+		// Badge and tail draw as one outline so translucent colors don't
+		// double up at the joint.
 		o.drawHintBadge(
 			badgeRect, float64(radius), hintTailEdge(badgeRect, arrow, hasArrow), arrow,
 			fill, border, borderWidth,
@@ -984,14 +919,9 @@ func (o *sharedOverlay) repaintHints(
 	o.srf.surfaceFlush()
 }
 
-// drawHintSearchInput paints the search badge over the hints already on the
-// surface, with no buffer selection and no clear. It flushes for itself
-// rather than waiting for the indicator tick, since a lagging query is the
-// latency this badge exists to remove.
-//
-// Painting without clearing relies on every badge draw following a hints draw
-// that cleared the surface (`applyHintSearchFilter`). Without that, a
-// backspace would leave the tail of the longer label behind.
+// drawHintSearchInput paints the search badge over the hints with no buffer
+// selection or clear, and flushes immediately to avoid lag. It relies on a
+// clearing hints draw before each badge draw (`applyHintSearchFilter`).
 func (o *sharedOverlay) drawHintSearchInput(
 	label string,
 	frame hintscomponent.SearchInputFrame,
@@ -1001,8 +931,7 @@ func (o *sharedOverlay) drawHintSearchInput(
 
 	fontSize := float64(max(style.FontSize(), 1))
 
-	// Size the badge from the scaled font like every other badge here. The
-	// configured width is a pixel measurement and stays unscaled.
+	// Size from the scaled font. The configured width is pixels, unscaled.
 	bounds := o.offset(badge.SearchBounds(
 		frame.Position(),
 		frame.Width(),
@@ -1032,10 +961,8 @@ func (o *sharedOverlay) drawHintSearchInput(
 	return bounds
 }
 
-// hideHintSearchInput puts back what the badge covered. With hints on the
-// surface that means repainting them (see lastHints), since the confirm path
-// hides the badge with the narrowed labels still showing. Otherwise the
-// rectangle is erased.
+// hideHintSearchInput restores what the badge covered. With hints showing it
+// repaints them (see lastHints). Otherwise it erases the rectangle.
 func (o *sharedOverlay) hideHintSearchInput(painted image.Rectangle) {
 	if len(o.lastHints) > 0 {
 		o.repaintHints(o.lastHints, o.lastHintStyle, o.lastHintOffset)
@@ -1047,9 +974,8 @@ func (o *sharedOverlay) hideHintSearchInput(painted image.Rectangle) {
 	o.srf.surfaceFlush()
 }
 
-// drawMouseActionIndicator animates a transient click indicator centered on
-// point, on its own indicator window, so it survives the mode exit that
-// follows a click.
+// drawMouseActionIndicator animates a click indicator centered on point. It
+// uses the indicator window so it survives the mode exit after a click.
 func (o *sharedOverlay) drawMouseActionIndicator(
 	point image.Point,
 	style ports.MouseActionIndicatorStyle,
@@ -1158,7 +1084,7 @@ func (o *sharedOverlay) startMouseActionAnimation(
 			}
 
 			if rawProgress >= 1.0 {
-				// Finished: unmap so the faded indicator does not linger.
+				// Done, so unmap the faded indicator.
 				if renderMu != nil {
 					renderMu.Lock()
 				}
@@ -1184,15 +1110,12 @@ func (o *sharedOverlay) startMouseActionAnimation(
 	}()
 }
 
-// cancelAnimation stops a running animation and waits for its goroutine to
-// exit. The caller must not hold renderMu, which the goroutine takes every
-// frame.
+// cancelAnimation stops a running animation and waits for its goroutine.
+// Caller must not hold renderMu, which the goroutine takes every frame.
 //
-// The nil-receiver guard is for consistency, not safety. This method is
-// promoted from the embedded sharedOverlay, so a nil *x11Overlay or
-// *wlrootsOverlay panics on the promotion first (../AGENTS.md).
-// Manager.cancelBackendAnimation keeps a nil backend out of here by capturing
-// the pointer under renderMu.
+// The nil guard doesn't protect promoted calls. A nil *x11Overlay or
+// *wlrootsOverlay panics first (../AGENTS.md). Manager.cancelBackendAnimation
+// keeps nil backends out.
 func (o *sharedOverlay) cancelAnimation() {
 	if o == nil {
 		return
@@ -1218,7 +1141,7 @@ func (o *sharedOverlay) cancelAnimation() {
 	}
 }
 
-// buildFromRects answers where each cell of the new depth starts its zoom
+// buildFromRects returns where each cell of the new depth starts its zoom
 // (motion.TransitionOrigins), from the cells a running transition was
 // interrupted on or the ones the last depth drew.
 func (o *sharedOverlay) buildFromRects(
@@ -1245,14 +1168,14 @@ func (o *sharedOverlay) startGridAnimation(
 	startTime := time.Now()
 	o.animSettled = false
 
-	// Both are fitted once before the first frame. held is what the
-	// transition draws at, and settled is what its final frame draws at.
+	// Fitted once up front. held is for the transition, settled for its last
+	// frame.
 	scale := o.srf.surfaceScale()
 	held := style.FitTransition(scale, fromRects, toRects, nextDims)
 	settled := style.FitDraw(scale, toRects, nextDims)
 
-	// Called under renderMu. Progress is read here, after the lock, so a frame
-	// that waited paints where the cells are now.
+	// Called under renderMu. Progress is read after the lock so a frame that
+	// waited paints the current position.
 	renderFrame := func() float64 {
 		rawProgress := min(float64(time.Since(startTime))/float64(duration), 1)
 		progress := motion.Eased(rawProgress, continuing)
@@ -1385,8 +1308,7 @@ func (o *sharedOverlay) drawFrame(
 	sizes recursivegridcomponent.FittedSizes,
 	virtualPointer recursivegridcomponent.VirtualPointerState,
 ) {
-	// sizes is one answer for the whole frame (Style.FitDraw), so every label
-	// matches and nothing is fitted per cell.
+	// One size for the whole frame (Style.FitDraw).
 	drawSubPreview := sizes.ShowPreview &&
 		style.PreviewsNextDepth(len(nextKeyRunes), nextDims)
 
@@ -1440,12 +1362,11 @@ func (o *sharedOverlay) drawVirtualPointer(vp recursivegridcomponent.VirtualPoin
 		vpChar = "\u25CF"
 	}
 
-	// FontName arrives resolved from the Style. Resolving again would cost a
-	// lock and a cache lookup per frame.
+	// Already resolved from the Style. Don't resolve per frame.
 	fontName := vp.FontName
 	fontSize := float64(vp.Size)
-	// Not badge.CenteredOn, because the half is floored at 1 so a size 0 or 1
-	// pointer still has a box for its glyph.
+	// Not badge.CenteredOn. The half is floored at 1 so a size 0 or 1 pointer
+	// still gets a box.
 	halfSize := max(vp.Size/2, 1)
 	vpBounds := image.Rect(
 		vp.Position.X-halfSize,
@@ -1457,13 +1378,9 @@ func (o *sharedOverlay) drawVirtualPointer(vp recursivegridcomponent.VirtualPoin
 		badge.ParseHexARGB(vp.FillColor), false)
 }
 
-// redrawGrid paints the grid surface as it stands, either the open subgrid or
-// the cells, so a narrowing keystroke, a pointer move and fresh cells all
-// arrive at the same screen.
-//
-// The subgrid is the whole surface while open (#1491). The guard lives here
-// because updateGridMatches reaches this on a keystroke, and putting the
-// parent cells back under the subgrid would change the screen unasked.
+// redrawGrid repaints the grid surface as it stands, the open subgrid or the
+// cells. An open subgrid fills the whole surface (#1491), so a keystroke via
+// updateGridMatches must not bring the parent cells back.
 func (o *sharedOverlay) redrawGrid() {
 	if o.currentSubgrid != nil {
 		o.paintSubgridSurface(o.currentSubgrid)
@@ -1485,8 +1402,8 @@ func (o *sharedOverlay) redrawGrid() {
 	style := o.cachedStyle
 	prefix := o.currentPrefix
 
-	// One size for the whole grid, fitted once per draw rather than per cell.
-	// The cells are device pixels, and drawTextCentered applies the surface scale.
+	// One size for the whole grid, fitted once per draw. Cells are device
+	// pixels and drawTextCentered applies the surface scale.
 	labelSize := style.LabelFontSizeFor(o.srf.surfaceScale(), o.cachedGrid)
 
 	for _, cell := range o.cachedGrid.AllCells() {
@@ -1530,8 +1447,8 @@ func (o *sharedOverlay) drawSubgrid(bounds image.Rectangle, style gridcomponent.
 	cells := domainGrid.SubgridCells(bounds, domain.SubgridDimensions())
 	labelSize := style.SubgridLabelFontSizeIn(o.srf.surfaceScale(), subgridFontScale, cells)
 
-	// One cell per key. Fewer keys than cells leaves the last cells
-	// unlabelled. MaxKeyIndex caps the keys at the cell count.
+	// One cell per key. Extra cells stay unlabelled. MaxKeyIndex caps keys at
+	// the cell count.
 	for index, key := range keyRunes {
 		cell := cells[index]
 
@@ -1547,9 +1464,8 @@ func (o *sharedOverlay) drawSubgrid(bounds image.Rectangle, style gridcomponent.
 	}
 }
 
-// setOriginOffset stores the active screen origin used to translate
-// screen-local grid, recursive-grid and hint coordinates onto the right
-// monitor. It touches no surface, so a closed handle does not stop it.
+// setOriginOffset stores the active screen origin for screen local content.
+// It touches no surface, so it works with a closed handle.
 func (o *sharedOverlay) setOriginOffset(origin image.Point) {
 	o.originOffset = origin
 }
@@ -1559,9 +1475,8 @@ func (o *sharedOverlay) offset(rect image.Rectangle) image.Rectangle {
 	return rect.Add(o.originOffset)
 }
 
-// Stroke widths scale with the HiDPI factor here so every draw path (grid,
-// hints, badges, indicator) gets consistent line weight without per-call-site
-// scaling. Element geometry that must fit scaled text is sized by the callers.
+// drawRect scales stroke widths by the HiDPI factor. Callers size geometry
+// that must fit scaled text.
 func (o *sharedOverlay) drawRect(
 	bounds image.Rectangle,
 	fill uint32, border uint32, lineWidth float64,
@@ -1592,9 +1507,8 @@ func (o *sharedOverlay) drawHintBadge(
 	)
 }
 
-// drawTextCentered applies the HiDPI scale to the font size, so callers pass
-// the logical size. Callers that size geometry around the text must use the
-// same scaled font (fontSize * surfaceScale()).
+// drawTextCentered scales the font size, so pass the logical size. Geometry
+// around the text must use fontSize * surfaceScale().
 func (o *sharedOverlay) drawTextCentered(
 	text string, bounds image.Rectangle,
 	fontFamily string, fontSize float64, color uint32,
@@ -1624,20 +1538,17 @@ func (o *sharedOverlay) drawLabelBackground(
 	height := badge.EstimateTextHeight(fontSize) +
 		paddingY*paddingMultiplier
 	rect := badge.CenteredIn(cell, width, height)
-	// A zero auto cap means a full pill. Left at -1, the plate rounds to half
-	// its height, as the shared resolver documents and Windows draws. macOS
-	// caps it at 6 px (drawGridLabel: in overlay_darwin.m), a divergence not
-	// settled here.
+	// A zero auto cap means a full pill. At -1 the plate rounds to half its
+	// height, like Windows. macOS caps it at 6 px (drawGridLabel: in
+	// overlay_darwin.m), an open divergence.
 	o.drawRoundedRect(rect,
 		badge.BorderRadius(style.LabelBackgroundBorderRadius(), rect, 0),
 		style.LabelBackgroundColorARGB(),
 		style.LineColorARGB(), max(style.LabelBackgroundBorderWidthF(), 0))
 }
 
-// drawSubKeyMiniGrid paints the next depth's keys inside one cell, each on
-// the sub-cell it would select. Style.SubKeyPreviewCells decides placement,
-// and the GDI backend draws the same list (ADR 0007). Only the painting, and
-// the HiDPI scale, happen here.
+// drawSubKeyMiniGrid paints the next depth's keys inside one cell, each on the
+// sub cell it selects. Placement comes from Style.SubKeyPreviewCells (ADR 0007).
 func (o *sharedOverlay) drawSubKeyMiniGrid(
 	cell image.Rectangle,
 	nextKeyRunes []rune,

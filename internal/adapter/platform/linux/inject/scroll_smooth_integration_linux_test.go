@@ -13,19 +13,16 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/motion"
 )
 
-// probeNotchPixels is what this test calls one wheel notch. It is stated here
-// rather than taken from the package so the measurement does not inherit the
-// conversion it is checking. TestScrollNotches_RoundsToTheNearestNotch fails
-// if the package constant moves off this value.
+// probeNotchPixels is one wheel notch, hardcoded so the test doesn't inherit
+// the conversion it checks. TestScrollNotches_Rounding fails if
+// the package constant drifts.
 const probeNotchPixels = 30
 
-// axisSourceContinuous is wl_pointer.axis_source's `continuous` member, spelled
-// out here rather than imported for the same reason. This is the independent
-// statement of what has to arrive on the wire.
+// axisSourceContinuous is wl_pointer.axis_source's `continuous` member,
+// hardcoded for the same reason.
 const axisSourceContinuous = 2
 
-// useSmoothScroll serves scroll as the smooth scroll settings for the rest
-// of the test, which is all the scroll path reads.
+// useSmoothScroll sets the smooth scroll settings for the rest of the test.
 func useSmoothScroll(t *testing.T, scroll motion.SmoothScroll) {
 	t.Helper()
 
@@ -35,9 +32,9 @@ func useSmoothScroll(t *testing.T, scroll motion.SmoothScroll) {
 	t.Cleanup(func() { linuxplatform.SetAnimationSource(nil) })
 }
 
-// requireDesktop skips unless this run opted into tests that drive the real
-// desktop. `just test-desktop` sets the variable, and the headless-sway CI leg
-// is what runs it. Plain `just test` stays hands-off the machine.
+// requireDesktop skips unless the run opted into driving the real desktop.
+// `just test-desktop` and the headless sway CI leg set it. Plain `just test`
+// doesn't.
 func requireDesktop(t *testing.T) {
 	t.Helper()
 
@@ -64,8 +61,8 @@ func startProbe(t *testing.T) *scrollProbe {
 	return probe
 }
 
-// pump dispatches for a while, so events the compositor sends while the
-// animation runs are read as they arrive rather than all at the end.
+// pump dispatches for d, reading compositor events as they arrive during the
+// animation.
 func pump(probe *scrollProbe, d time.Duration) {
 	deadline := time.Now().Add(d)
 	for time.Now().Before(deadline) {
@@ -73,9 +70,8 @@ func pump(probe *scrollProbe, d time.Duration) {
 	}
 }
 
-// aimAtTheProbe parks the pointer over the probe window and waits for the
-// compositor to say so, because a client with no pointer focus receives no
-// scroll however it is injected.
+// aimAtTheProbe moves the pointer over the probe window and waits for pointer
+// focus. A client without it receives no scroll.
 func aimAtTheProbe(t *testing.T, probe *scrollProbe) {
 	t.Helper()
 
@@ -94,17 +90,9 @@ func aimAtTheProbe(t *testing.T, probe *scrollProbe) {
 	t.Fatal("the pointer never entered the probe window; nothing could be measured")
 }
 
-// TestScrollAtCursor_DeliversSubNotchStepsWithSmoothScroll is the measurement
-// the smooth-scroll work rests on. With smooth_scroll.enabled, one scroll
-// reaches a real application as a sequence of continuous deltas, at least one
-// of which is shorter than a wheel notch and none of which carries a notch
-// count.
-//
-// That is the question X11 answers no to and Wayland answers yes to. If the
-// compositor quantised the animation back to notches, every delivered event
-// would be a whole notch and the animation would be no finer than the scroll it
-// replaced.
-func TestScrollAtCursor_DeliversSubNotchStepsWithSmoothScroll(t *testing.T) {
+// TestScrollAtCursor_SmoothSubNotch needs Wayland. X11
+// scrolls in whole notches only.
+func TestScrollAtCursor_SmoothSubNotch(t *testing.T) {
 	requireDesktop(t)
 
 	probe := startProbe(t)
@@ -117,9 +105,8 @@ func TestScrollAtCursor_DeliversSubNotchStepsWithSmoothScroll(t *testing.T) {
 		DurationPerPixel: 1.0,
 	})
 
-	// One notch's worth of scroll over sixteen steps. Every step is a
-	// sixteenth of a notch, so a backend that could only move in notches would
-	// deliver one event, or none.
+	// One notch over sixteen steps. A backend limited to notches would deliver one
+	// event or none.
 	err := ScrollAtCursor(0, -probeNotchPixels, 0)
 	if err != nil {
 		t.Fatalf("ScrollAtCursor with smooth scroll on failed: %v", err)
@@ -146,9 +133,8 @@ func TestScrollAtCursor_DeliversSubNotchStepsWithSmoothScroll(t *testing.T) {
 				"an animated step is a distance, not a notch", event.value)
 		}
 
-		// A wheel source would tell the application the value came off a
-		// detented device, which invites it to round the fraction back to a
-		// detent whatever the protocol carried.
+		// A wheel source invites the app to round the fraction back to a
+		// detent.
 		if event.source != axisSourceContinuous {
 			t.Errorf("a delivered event declared axis source %d, want %d (continuous)",
 				event.source, axisSourceContinuous)
@@ -165,11 +151,9 @@ func TestScrollAtCursor_DeliversSubNotchStepsWithSmoothScroll(t *testing.T) {
 	}
 }
 
-// TestScrollAtCursor_DeliversWholeNotchesWithoutSmoothScroll is the control.
-// The same scroll with the animation off arrives as the notch it always was,
-// which is what makes the test above a measurement of smooth scroll rather than
-// of the session it runs in.
-func TestScrollAtCursor_DeliversWholeNotchesWithoutSmoothScroll(t *testing.T) {
+// TestScrollAtCursor_WholeNotches is the control for
+// the test above.
+func TestScrollAtCursor_WholeNotches(t *testing.T) {
 	requireDesktop(t)
 
 	probe := startProbe(t)
@@ -196,11 +180,9 @@ func TestScrollAtCursor_DeliversWholeNotchesWithoutSmoothScroll(t *testing.T) {
 	}
 }
 
-// TestScrollAtCursor_ScrollsLeftOnPositiveDeltaX pins the horizontal sign
-// where an application reads it. A positive deltaX is a scroll to the left
-// everywhere in Neru. Wayland reads a positive horizontal axis as right, so the
-// value the application receives has the opposite sign of the deltaX passed in.
-func TestScrollAtCursor_ScrollsLeftOnPositiveDeltaX(t *testing.T) {
+// TestScrollAtCursor_PositiveDeltaX expects the opposite sign at
+// the app. Wayland reads a positive axis as right.
+func TestScrollAtCursor_PositiveDeltaX(t *testing.T) {
 	requireDesktop(t)
 
 	tests := []struct {

@@ -9,8 +9,8 @@ package linux
 
 // Reports whether fontconfig has a font of the given family (ignoring case and
 // blanks). Returns 1 when installed, 0 when not, -1 when fontconfig is unusable.
-// Lists fonts rather than matching one, because FcFontMatch always answers with
-// something and cannot say whether the asked-for family is what would render.
+// Lists fonts because FcFontMatch always returns something and cannot say
+// whether the asked-for family is what would render.
 static int fc_family_installed(const char *family) {
 	if (!family || !*family) {
 		return 0;
@@ -101,8 +101,8 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// NewFontResolver returns a fontconfig-backed ports.FontResolver that caches
-// each family for the lifetime of the process.
+// NewFontResolver returns a fontconfig ports.FontResolver that caches each
+// family for the process lifetime.
 func NewFontResolver() ports.FontResolver {
 	resolver := &fontconfigResolver{}
 	resolver.cache = fontcache.New(resolver.resolve)
@@ -111,7 +111,7 @@ func NewFontResolver() ports.FontResolver {
 }
 
 // fontconfigResolver implements ports.FontResolver with libfontconfig, falling
-// back to this platform's generic family when a family is not installed.
+// back to a generic family when one isn't installed.
 type fontconfigResolver struct {
 	cache *fontcache.Resolver
 }
@@ -121,13 +121,11 @@ func (r *fontconfigResolver) Resolve(family string) string {
 	return r.cache.Resolve(family)
 }
 
-// resolve maps the input to a concrete family and asks fontconfig whether it is
-// installed. If so it returns the name as written, which is what
-// ports.FontResolver promises and what macOS and Windows return. If not it
-// returns this platform's generic, handed to fontconfig so a machine without
-// DejaVu still gets a family it has. It never asks what fontconfig would
-// render, because fontconfig always matches something and a missing family
-// would look present. Pango and Cairo substitute when the text is drawn.
+// resolve maps family to a concrete one and checks fontconfig has it. If so
+// it returns the name as written, per ports.FontResolver. If not it returns
+// fontconfig's substitute for the generic, so machines without DejaVu still
+// get an installed family. Don't ask fontconfig what it would render, since
+// it always matches something.
 func (r *fontconfigResolver) resolve(family string) string {
 	mapped := linuxFamilies.Resolve(family)
 
@@ -137,17 +135,15 @@ func (r *fontconfigResolver) resolve(family string) string {
 		return substituteFamily(defaultForMapped(mapped))
 	}
 
-	// familyPresent, or familyUnknown, which behaves like the non-CGO build
-	// because nothing can be verified.
+	// familyPresent, or familyUnknown, which acts like the non-cgo build.
 	return mapped
 }
 
-// familyPresence is what fontconfig can say about a family. An unusable
-// fontconfig is a different answer from a missing family.
+// familyPresence is what fontconfig knows about a family.
 type familyPresence int
 
 const (
-	// familyUnknown means fontconfig could not be consulted at all.
+	// familyUnknown means fontconfig was unusable.
 	familyUnknown familyPresence = iota
 	// familyMissing means fontconfig has no font of that family.
 	familyMissing
@@ -170,10 +166,9 @@ func lookUpFamily(family string) familyPresence {
 	}
 }
 
-// substituteFamily returns the family fontconfig would render for the given
-// one, and the family itself when fontconfig has nothing to say. It is asked
-// only about the hardcoded baselines, so what it substitutes for a machine
-// without DejaVu is that machine's own generic.
+// substituteFamily returns the family fontconfig would render for family, or
+// family itself if fontconfig has no answer. Only called with the DejaVu
+// baselines, so it yields the machine's own generic.
 func substituteFamily(family string) string {
 	cFamily := C.CString(family)
 	defer C.free(unsafe.Pointer(cFamily))

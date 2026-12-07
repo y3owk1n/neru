@@ -8,12 +8,8 @@ import (
 	"time"
 )
 
-// Real Win32 test for the display watcher. Changing the display mode on a CI
-// runner is not an option, so the test posts the message Windows would
-// broadcast to the watcher's own hidden window and checks that it comes out
-// the callback. WM_DPICHANGED is not exercised, because Windows validates it (it must
-// carry a RECT and only be sent, never posted) and a synthetic one does not
-// reach the window procedure.
+// Real Win32 test for the display watcher. WM_DPICHANGED isn't tested because
+// Windows drops a posted synthetic one.
 
 var procPostMessageW = user32.NewProc("PostMessageW")
 
@@ -31,7 +27,7 @@ func waitForCount(t *testing.T, counter *atomic.Int32, want int32) {
 	}
 }
 
-func TestDisplayWatcher_ObservesDisplayChangePostedToHiddenWindow(t *testing.T) {
+func TestDisplayWatcher_DisplayChange(t *testing.T) {
 	var fired atomic.Int32
 
 	watcher, err := StartDisplayWatcher(func() { fired.Add(1) })
@@ -54,8 +50,8 @@ func TestDisplayWatcher_ObservesDisplayChangePostedToHiddenWindow(t *testing.T) 
 
 	before := fired.Load()
 
-	// The window is destroyed with the pump, so the post fails rather than
-	// reaching a callback. Either way nothing may fire after Stop.
+	// The window dies with the pump, so the post fails. Nothing may fire
+	// after Stop.
 	discardCall(procPostMessageW.Call(hwnd, wmDisplayChange, 32, 0))
 
 	time.Sleep(50 * time.Millisecond)

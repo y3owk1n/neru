@@ -7,29 +7,23 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-// The fields these cases assert about. A warning is only as useful as the name
-// it puts in front of the user, so which field a case expects to be named is
-// the assertion, and it is spelled once.
+// Fields the warnings must name.
 const (
 	fieldCharacters = "grid.characters"
 	fieldRowLabels  = "grid.row_labels"
 	fieldColLabels  = "grid.col_labels"
 )
 
-// validateGridWithWarnings runs the whole ladder with nothing to compare
-// against, the shape every caller that never loaded a file is in, and returns
-// what it collected, failing the test if the configuration was refused. Every
-// case here describes a file that loads. The point of the tier is that a label
-// set the grid cannot use costs the user the label set, not the rest of their
-// configuration (ADR 0002).
+// validateGridWithWarnings runs the ladder with no written config and returns
+// the warnings. Fails the test if the config is refused. See ADR 0002.
 func validateGridWithWarnings(t *testing.T, cfg *config.Config) []string {
 	t.Helper()
 
 	return validateGridAgainstWritten(t, cfg, config.WrittenConfig{})
 }
 
-// validateGridAgainstWritten is the same ladder for a caller that kept what the
-// user wrote, which is what a load hands validation ([config.LoadResult.Written]).
+// validateGridAgainstWritten runs the ladder against the written config, as a
+// load does ([config.LoadResult.Written]).
 func validateGridAgainstWritten(
 	t *testing.T,
 	cfg *config.Config,
@@ -47,13 +41,9 @@ func validateGridAgainstWritten(
 	return warnings.Messages()
 }
 
-// gridLabelsAsLoaded builds the pair a load produces from one set of written
-// values: the configuration the daemon runs on, derived, and the one the user
-// wrote, which is the only copy where an empty label still means "infer".
-//
-// The column labels are left empty in every case, which is what makes them the
-// control. Whatever the row labels are told, a field nobody wrote must stay its
-// source's business.
+// gridLabelsAsLoaded returns the derived config and the written one for these
+// values. Only the written copy keeps an empty label meaning "infer". Column
+// labels stay empty as the control.
 func gridLabelsAsLoaded(characters, rowLabels string) (*config.Config, *config.Config) {
 	written := config.DefaultConfigForDecoding()
 	written.Grid.Characters = characters
@@ -67,8 +57,7 @@ func gridLabelsAsLoaded(characters, rowLabels string) (*config.Config, *config.C
 	return running, written
 }
 
-// warningsMentioning returns the collected warnings that name a field, so a case
-// asserts about the field it changed rather than about the whole list.
+// warningsMentioning returns the warnings that name field.
 func warningsMentioning(warnings []string, field string) []string {
 	var found []string
 
@@ -81,11 +70,7 @@ func warningsMentioning(warnings []string, field string) []string {
 	return found
 }
 
-// TestConfigValidateGrid_ResolvedLabelsAreSilent is the half that must not fire.
-// The default labels are the ones inferred from grid.characters, and a user who
-// wrote nothing must hear nothing. A warning naming a field that is not in
-// their file sends them looking for a line they never wrote.
-func TestConfigValidateGrid_ResolvedLabelsAreSilent(t *testing.T) {
+func TestConfigValidateGrid_ResolvedLabels(t *testing.T) {
 	cfg := config.DefaultConfig()
 
 	if cfg.Grid.RowLabels == "" || cfg.Grid.ColLabels == "" {
@@ -99,12 +84,7 @@ func TestConfigValidateGrid_ResolvedLabelsAreSilent(t *testing.T) {
 	}
 }
 
-// TestConfigValidateGrid_RawEmptyLabelsAreSilent covers the other shape a
-// configuration can be in: the value the user wrote, before the derivation
-// settles it. An empty label set means "infer from characters", so it is
-// nothing to warn about. Checking the raw value rather than the resolved one
-// would warn on every configuration that leaves the option alone.
-func TestConfigValidateGrid_RawEmptyLabelsAreSilent(t *testing.T) {
+func TestConfigValidateGrid_EmptyLabels(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Grid.RowLabels = ""
 	cfg.Grid.ColLabels = ""
@@ -115,16 +95,7 @@ func TestConfigValidateGrid_RawEmptyLabelsAreSilent(t *testing.T) {
 	}
 }
 
-// TestConfigValidateGrid_ShortLabelsWarn pins the too-short case. One label
-// cannot name more than one row, so a grid taller than a single cell has rows
-// the user cannot reach.
-//
-// It also keeps the two too-short warnings from wearing each other's
-// consequence. A short grid.characters is not used at all, because the grid is
-// relabelled a-z, while short labels are used as written and cap the grid
-// instead, and a warning that swapped the two would send the user to fix the
-// wrong thing.
-func TestConfigValidateGrid_ShortLabelsWarn(t *testing.T) {
+func TestConfigValidateGrid_ShortLabels(t *testing.T) {
 	tests := []struct {
 		name       string
 		set        func(*config.Config)
@@ -171,12 +142,9 @@ func TestConfigValidateGrid_ShortLabelsWarn(t *testing.T) {
 	}
 }
 
-// TestConfigValidateGrid_SublayerKeysAreNotCheckedHere pins the decision issue
-// #1271 left open. The runtime trims, uppercases and caps sublayer_keys at the
-// number of subgrid cells, so a fault past that cap is in a character that is
-// never drawn, and this package cannot see the subgrid size to tell the two
-// apart. Silence here is the choice, not an oversight.
-func TestConfigValidateGrid_SublayerKeysAreNotCheckedHere(t *testing.T) {
+// TestConfigValidateGrid_SublayerKeys is for #1271. The runtime caps
+// sublayer_keys at the subgrid cell count, which this package can't see.
+func TestConfigValidateGrid_SublayerKeys(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Grid.SublayerKeys = "a a"
 
@@ -186,10 +154,7 @@ func TestConfigValidateGrid_SublayerKeysAreNotCheckedHere(t *testing.T) {
 	}
 }
 
-// TestConfigValidateGrid_DuplicateLabelsWarn pins the duplicate case. Matching
-// folds case, so a repeat makes two rows answer to the same keystroke and only
-// one of them can win.
-func TestConfigValidateGrid_DuplicateLabelsWarn(t *testing.T) {
+func TestConfigValidateGrid_DuplicateLabels(t *testing.T) {
 	tests := []struct {
 		name  string
 		set   func(*config.Config)
@@ -225,10 +190,7 @@ func TestConfigValidateGrid_DuplicateLabelsWarn(t *testing.T) {
 	}
 }
 
-// TestConfigValidateGrid_RepeatedCharacterIsReportedOnce keeps the report
-// proportional to the fault. A label set that repeats one character three times
-// is one thing wrong, not two.
-func TestConfigValidateGrid_RepeatedCharacterIsReportedOnce(t *testing.T) {
+func TestConfigValidateGrid_RepeatedChar(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Grid.RowLabels = "aaab"
 
@@ -238,13 +200,7 @@ func TestConfigValidateGrid_RepeatedCharacterIsReportedOnce(t *testing.T) {
 	}
 }
 
-// TestConfigValidateGrid_RepeatsThatLeaveTooFewCharactersWarn covers the two
-// faults that arrive as one. Repeats come out before the grid applies its floor
-// (domain/grid.newGridAlphabet), so "aa" is a set of two characters that can
-// label with one, and the grid replaces it with a-z. The repeat and the set being
-// too short are both true, and counting the written length would have reported
-// neither.
-func TestConfigValidateGrid_RepeatsThatLeaveTooFewCharactersWarn(t *testing.T) {
+func TestConfigValidateGrid_TooFewUnique(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Grid.Characters = "aa"
 
@@ -262,10 +218,7 @@ func TestConfigValidateGrid_RepeatsThatLeaveTooFewCharactersWarn(t *testing.T) {
 	}
 }
 
-// TestConfigValidateGrid_UntypeableLabelsWarn covers the characters that load
-// and cannot be pressed: whitespace, control characters and anything outside
-// ASCII, none of which a user can type at a label prompt.
-func TestConfigValidateGrid_UntypeableLabelsWarn(t *testing.T) {
+func TestConfigValidateGrid_UntypeableLabels(t *testing.T) {
 	tests := []struct {
 		name   string
 		labels string
@@ -288,12 +241,7 @@ func TestConfigValidateGrid_UntypeableLabelsWarn(t *testing.T) {
 	}
 }
 
-// TestConfigValidateGrid_InferredLabelsReportTheirSource is what keeps one
-// mistake from reading as four. Labels left empty are the characters, so a fault
-// in grid.characters reaches row_labels, col_labels and sublayer_keys as well,
-// and reporting it against all four would name three fields the user never
-// wrote and cannot fix.
-func TestConfigValidateGrid_InferredLabelsReportTheirSource(t *testing.T) {
+func TestConfigValidateGrid_InferredSource(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Grid.Characters = "abb"
 	cfg.Grid.RowLabels = ""
@@ -312,10 +260,7 @@ func TestConfigValidateGrid_InferredLabelsReportTheirSource(t *testing.T) {
 	}
 }
 
-// TestConfigValidateGrid_WrittenLabelsAreReportedThemselves is the other side of
-// that rule. A label set the user did write is judged on its own, whatever
-// grid.characters says.
-func TestConfigValidateGrid_WrittenLabelsAreReportedThemselves(t *testing.T) {
+func TestConfigValidateGrid_WrittenOwnKey(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Grid.RowLabels = "xyx"
 	cfg.ResolveDerived()
@@ -332,19 +277,12 @@ func TestConfigValidateGrid_WrittenLabelsAreReportedThemselves(t *testing.T) {
 	}
 }
 
-// spacedCharacters is the fault this file's #1281 cases are built on: a space
-// between two groups of keys, which loads and cannot be typed at a grid. It is
-// the fault a hand-written label can carry while still being character-for-
-// character what an empty one would settle to. The inference drops repeats and
-// applies a floor (domain/grid.DistinctKeys), so a label equal to it has
-// neither a repeat nor too few characters left to be told off for.
+// spacedCharacters loads but has an untypeable space (#1281). It has no
+// repeats and is above the floor (domain/grid.DistinctKeys). The space is its
+// only fault.
 const spacedCharacters = "ab c"
 
-// TestConfigValidateGrid_WrittenLabelsAreJudgedOnTheirOwn pins the third shape.
-// A hand-written label set that differs from the characters is reported under
-// its own name, which is the case the value comparison already got right and
-// must keep getting right now that it is not the one deciding.
-func TestConfigValidateGrid_WrittenLabelsAreJudgedOnTheirOwn(t *testing.T) {
+func TestConfigValidateGrid_WrittenAlone(t *testing.T) {
 	cfg, written := gridLabelsAsLoaded("abcdef", "xyx")
 
 	got := validateGridAgainstWritten(t, cfg, config.AsWritten(written))
@@ -358,13 +296,7 @@ func TestConfigValidateGrid_WrittenLabelsAreJudgedOnTheirOwn(t *testing.T) {
 	}
 }
 
-// TestConfigValidateGrid_TheComparisonIsTheFloorWithoutAWrittenConfig pins what
-// a caller that never loaded a file still gets, which is what it got before.
-// The same file judged by value alone reports the source and suppresses the
-// label. It is the case above with the answer taken away, and writing it down
-// is what keeps the fallback from being mistaken for the rule. Every caller
-// that can do better hands over the written configuration.
-func TestConfigValidateGrid_TheComparisonIsTheFloorWithoutAWrittenConfig(t *testing.T) {
+func TestConfigValidateGrid_NoWrittenConfig(t *testing.T) {
 	cfg, _ := gridLabelsAsLoaded(spacedCharacters, "AB C")
 
 	got := validateGridWithWarnings(t, cfg)
@@ -378,11 +310,7 @@ func TestConfigValidateGrid_TheComparisonIsTheFloorWithoutAWrittenConfig(t *test
 	}
 }
 
-// TestConfigValidateGrid_DisabledGridIsSilent keeps the warnings consistent with
-// the refusals around them. ValidateGrid returns early for a disabled grid so a
-// user can leave a section they do not use alone, and a warning that fired
-// anyway would be advice about a mode that never runs.
-func TestConfigValidateGrid_DisabledGridIsSilent(t *testing.T) {
+func TestConfigValidateGrid_Disabled(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Grid.Enabled = false
 	cfg.Grid.RowLabels = "A"

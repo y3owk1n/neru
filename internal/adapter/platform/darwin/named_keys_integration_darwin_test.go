@@ -11,8 +11,8 @@ import (
 )
 
 // carbonKeyCodes maps each named key macOS can reach to its Carbon virtual key
-// code (kVK_* in HIToolbox/Events.h, a frozen ABI). Each key is the spelling the
-// event tap must emit.
+// code (kVK_* in HIToolbox/Events.h, a frozen ABI). Keys are the spellings the
+// event tap emits.
 var carbonKeyCodes = map[string]uint16{
 	keyvocab.KeySpace:    49,
 	keyvocab.KeyReturn:   36,
@@ -49,14 +49,11 @@ var carbonKeyCodes = map[string]uint16{
 	"F20":                90,
 }
 
-// darwinNamedKeyGaps are the named keys Carbon declares no virtual key code
-// for, so a binding on one reaches a keystroke only on Linux and Windows.
+// darwinNamedKeyGaps are named keys with no Carbon key code. Bindings on them
+// fire only on Linux and Windows.
 var darwinNamedKeyGaps = []string{"F21", "F22", "F23", "F24", keyvocab.KeyInsert}
 
-// TestParseKeyString_NamedKeysParseToTheirCarbonKeyCode checks that every
-// named key a config can bind parses to the key it means on macOS. A name the
-// keymap does not carry parses to nothing, and the binding never fires.
-func TestParseKeyString_NamedKeysParseToTheirCarbonKeyCode(t *testing.T) {
+func TestParseKeyString_NamedKeys(t *testing.T) {
 	for _, name := range keyvocab.NamedKeys() {
 		keyCode, _, parsed := darwin.ParseKeyString(name)
 
@@ -93,11 +90,7 @@ func TestParseKeyString_NamedKeysParseToTheirCarbonKeyCode(t *testing.T) {
 	}
 }
 
-// TestSpecialKeyName_AnswersTheVocabularySpelling checks the other direction.
-// The event tap must name each keystroke with the vocabulary's spelling, never
-// with an alias. Otherwise the keystroke does not equal the binding written for
-// it. No other key code may get a name.
-func TestSpecialKeyName_AnswersTheVocabularySpelling(t *testing.T) {
+func TestSpecialKeyName_VocabularySpelling(t *testing.T) {
 	for name, keyCode := range carbonKeyCodes {
 		if got := darwin.SpecialKeyName(keyCode); got != name {
 			t.Errorf("SpecialKeyName(%d) = %q, want %q", keyCode, got, name)

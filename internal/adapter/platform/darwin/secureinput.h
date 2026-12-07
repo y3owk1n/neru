@@ -12,11 +12,11 @@
 
 #pragma mark - Secure Input Detection
 
-/// Check if macOS secure input mode is currently enabled
+/// Whether macOS secure input is on.
 /// @return 1 if secure input is enabled, 0 otherwise
 int NeruIsSecureInputEnabled(void);
 
-/// Show a notification informing the user that secure input is active
+/// Tell the user secure input is active.
 void NeruShowSecureInputNotification(void);
 
 #endif /* SECUREINPUT_H */

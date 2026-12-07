@@ -8,10 +8,10 @@ import (
 	"testing"
 )
 
-// A sysfs of the test's own: one keyboard on a USB bus, one uinput keyboard,
-// and one Bluetooth keyboard, which the kernel also files under virtual but as
-// a uhid child, laid out the way the kernel lays them out.
-func TestIsVirtualInputNode_OnlyAUinputDeviceIsVirtual(t *testing.T) {
+// A fake sysfs laid out as the kernel does: a USB keyboard, a uinput keyboard,
+// and a Bluetooth keyboard, which the kernel also files under virtual but as a
+// uhid child.
+func TestIsVirtualInputNode(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()

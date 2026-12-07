@@ -1,101 +1,93 @@
-// Package architecture holds the guardrail tests that keep the codebase's
-// shape honest. Prose rules alone don't hold. Each rule here fails `just test`
-// when broken. Exemption lists are self-checking. A companion test fails when
-// an entry stops being real, so a list can only shrink.
+// Package architecture holds the guardrail tests for the codebase's shape.
+// Each rule fails `just test` when broken. Exemption lists are self-checking,
+// so a stale entry fails and a list can only shrink.
 //
-// Every guardrail has a file named for it, and this is all of them.
-// doc_inventory_test.go fails when the two disagree:
+// Every guardrail has a file named for it, listed below.
+// doc_inventory_test.go fails when the list and the directory disagree:
 //
-//   - agent_contract_test.go: the agent guide layout: an AGENTS.md beside
-//     every CLAUDE.md symlink, .agents/skills canonical, worktrees ignored.
-//   - client_package_test.go: the public client package builds only on the
-//     standard library, the endpoint lookup, the error vocabulary
-//     (internal/derrors) and the pipe libraries Windows needs, never on the
-//     daemon's own packages.
+//   - agent_contract_test.go: an AGENTS.md beside every CLAUDE.md symlink,
+//     .agents/skills canonical, worktrees ignored.
+//   - client_package_test.go: the public client package imports only the
+//     standard library, the endpoint lookup, internal/derrors and the Windows
+//     pipe libraries. No daemon packages.
 //   - cgo_includes_test.go: relative #include paths resolve, and native
 //     headers are reached through internal/adapter/platform/<os>/.
 //   - comment_paths_test.go: a path header, or a comment pointing at a
 //     sibling source file, names a file that exists.
-//   - compositor_detector_test.go: the compositor family is decided in one
-//     place. The environment variables naming the desktop are read only by the
-//     detector that owns them.
+//   - compositor_detector_test.go: only the compositor detector reads the
+//     desktop environment variables.
 //   - compositor_socket_test.go: a compositor's IPC socket variable is read
-//     only downstream of the detected backend, never as a way to decide which
-//     compositor the session runs.
-//   - config_chain_test.go: the links no projection can show: every config
-//     validator reaching the ladder, every schema field reaching a default.
-//   - config_schema_test.go: schemas/config.schema.json is what the config
-//     structs render today.
-//   - config_derivation_test.go: every derived config value is derived in the
-//     chain rather than recomputed at its reader.
-//   - config_example_test.go: the pairing between the config schema and the
-//     example TOML shipped with it.
-//   - daemon_log_test.go: the daemon's log carries facts rather than content,
-//     and every service definition sends its output to a per-user path.
-//   - darwin_entry_point_headers_test.go: every non-static Neru* entry point
-//     the darwin bridge defines is declared in its own subsystem's header.
-//   - dependency_boundary_test.go: the darwin One Rule: only darwin-tagged
-//     code reaches internal/adapter/platform/darwin.
-//   - doc_anchors_test.go: every link between docs, every doc URL to main in
-//     the example configs, install scripts, issue forms and skills, and every
-//     doc path the binary opens reaches a file and a heading that exist.
+//     only after the backend is detected, never to detect it.
+//   - config_chain_test.go: every config validator reaches the ladder and
+//     every schema field reaches a default.
+//   - config_schema_test.go: schemas/config.schema.json matches the config
+//     structs.
+//   - config_derivation_test.go: derived config values are computed in the
+//     chain. Readers don't recompute them.
+//   - config_example_test.go: the config schema and the shipped example TOML
+//     agree.
+//   - daemon_log_test.go: the daemon log carries facts and no content, and
+//     every service definition logs to a per-user path.
+//   - darwin_entry_point_headers_test.go: every non-static Neru* darwin entry
+//     point is declared in its subsystem's header.
+//   - dependency_boundary_test.go: the One Rule. Only darwin-tagged code
+//     imports internal/adapter/platform/darwin.
+//   - doc_anchors_test.go: doc links, doc URLs to main in example configs,
+//     install scripts, issue forms and skills, and doc paths the binary opens
+//     all reach an existing file and heading.
 //   - doc_inventory_test.go: this list, against the directory.
-//   - doc_links_test.go: no contributor doc names a path that does not exist.
+//   - doc_links_test.go: contributor docs name only paths that exist.
 //   - foundation_slice_test.go: the test-foundation recipe holds every
-//     package that runs everywhere, and CI runs the recipe.
-//   - guide_test_citations_test.go: a guide file may claim a test exists only
-//     by naming it, and every test name or test file it names resolves.
-//   - hint_placement_vocabulary_test.go: each configured hint placement
-//     becomes its own HINT_PLACEMENT_* macro on macOS.
+//     cross-platform package, and CI runs it.
+//   - guide_test_citations_test.go: every test name or test file a guide
+//     names resolves.
+//   - hint_placement_vocabulary_test.go: each hint placement has its own
+//     HINT_PLACEMENT_* macro on macOS.
 //   - hook_reference_test.go: the hooks tables in
-//     docs/reference/configuration.md are generated from the event catalog.
-//   - hotkey_delete_key_test.go: every platform's [hotkeys] table resolves
-//     "Delete" and "Backspace" to one physical key, the backspace key, so a
-//     config file binds the same key on all three.
-//   - ipc_schema_test.go: schemas/ipc.schema.json is what the IPC wire types
-//     render today.
-//   - ipc_reference_test.go: docs/reference/ipc.md states the protocol
-//     version the daemon speaks, and its Commands table names every command
-//     the daemon answers, and nothing else.
-//   - justfile_doc_test.go: every recipe just --list shows declares its own
-//     one-line summary, rather than inheriting whichever line of the comment
-//     block above it just happens to read.
-//   - justfile_parse_test.go: the one justfile reader the suite shares: what
-//     a recipe is, what it runs, and the attributes above it, so no second
-//     parser learns those cases over again.
-//   - keyvocab_wire_test.go: the native key event emitters and keyvocab agree
-//     on what they put on the wire.
-//   - layering_test.go: domain stays pure, infra does not import app, and app
+//     docs/reference/configuration.md come from the event catalog.
+//   - hotkey_delete_key_test.go: "Delete" and "Backspace" in [hotkeys] both
+//     mean the backspace key on every platform.
+//   - ipc_schema_test.go: schemas/ipc.schema.json matches the IPC wire types.
+//   - ipc_reference_test.go: docs/reference/ipc.md states the daemon's
+//     protocol version, and its Commands table lists exactly the commands the
+//     daemon answers.
+//   - justfile_doc_test.go: every recipe in just --list has its own one-line
+//     summary.
+//   - justfile_parse_test.go: the shared justfile reader (recipes, what they
+//     run, their attributes).
+//   - keyvocab_wire_test.go: native key event emitters and keyvocab agree on
+//     the wire format.
+//   - layering_test.go: domain stays pure, infra doesn't import app, and app
 //     reaches infra only through ports.
-//   - mode_extension_switch_test.go: behavior only some modes have is an
-//     optional extension, never an arm of a switch over domain.Mode.
+//   - mode_extension_switch_test.go: mode-specific behavior is an optional
+//     extension, never a case in a switch over domain.Mode.
 //   - mode_flag_contract_test.go: mode commands register exactly what the
-//     grammar declares, and docs/reference/cli.md is generated from the descriptor table.
-//   - mode_lock_registry_test.go: every mutex the mode handler declares has a
-//     stated position in the lock order that package's guide gives.
+//     grammar declares, and docs/reference/cli.md is generated from the
+//     descriptor table.
+//   - mode_lock_registry_test.go: every mode handler mutex has a place in the
+//     lock order its guide gives.
 //   - mode_lock_release_test.go: the mode handler releases every lock via
 //     defer, in the scope that took it.
 //   - mode_transition_release_test.go: an activation that exits another mode
-//     keeps the keyboard and gives it back at return, written as one deferred
-//     double call, so no call site can hand it over and forget to release it.
-//   - native_constants_test.go: the shared reader every language-boundary pin
-//     goes through, rather than a second way to read a .h or a .m.
+//     keeps the keyboard and releases it at return in one deferred call.
+//   - native_constants_test.go: the shared reader for .h and .m constants
+//     that the language-boundary checks use.
 //   - overlay_frame_test.go: an overlay Frame carries domain values only.
 //   - platform_slots_test.go: platform files use the documented file slots,
 //     tagged packages tag every file, package comments reach every target.
 //   - platform_support_test.go: every option, mode flag and action declares
-//     the platforms it does something on, and docs/reference/platform-support.md publishes
-//     that declaration rather than a copy of it.
+//     its platforms, and docs/reference/platform-support.md is generated from
+//     those declarations.
 //   - ports_test.go: every port has a mock, and every mock asserts that it
 //     satisfies the interface.
-//   - repo_walk_test.go: the one walk the suite shares: what it prunes, what
-//     it hands over, and the vacuity floor every caller asserts on it.
+//   - repo_walk_test.go: the shared repo walk, what it prunes and returns,
+//     and the vacuity floor callers assert.
 //   - role_vocabulary_docs_test.go: the config docs cover the current
 //     semantic role vocabulary and nothing retired.
-//   - subgrid_cells_test.go: a subgrid's rectangles are computed once, so the
-//     cell drawn and the cell clicked are the same one.
-//   - subgrid_keys_test.go: the subgrid key set is decided once, and handed
-//     over by every draw that can put one on screen.
+//   - subgrid_cells_test.go: subgrid rectangles are computed once, so the cell
+//     drawn is the cell clicked.
+//   - subgrid_keys_test.go: the subgrid key set is decided once and passed to
+//     every draw that can show it.
 //   - test_quality_test.go: no test swallows an error, and every test body
 //     can fail.
 package architecture

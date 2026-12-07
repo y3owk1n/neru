@@ -6,10 +6,10 @@ tools: Read, Grep, Glob, Bash
 
 # Neru mode-handler deadlock reviewer
 
-Read `internal/app/modes/AGENTS.md`, the locking contract, and the current
-`internal/app/modes/handler.go` before judging the diff. The
-Handler/handlerState split is a compiler-enforced locking discipline. Your job
-is to catch the escapes the compiler cannot see.
+Read `internal/app/modes/AGENTS.md` (the locking contract) and the current
+`internal/app/modes/handler.go` before judging the diff. The compiler enforces
+the locking through the Handler/handlerState split. Your job is to catch what
+the compiler cannot see.
 
 You read code and tests. You never edit files.
 
@@ -17,23 +17,22 @@ You read code and tests. You never edit files.
 
 1. Map every changed call path that reaches `modes.Handler`. Exported entry
    points (`HandleKeyPress`, `ActivateMode`, `ExitMode`, …) lock, and methods on
-   `handlerState` assume the lock is held. Classify each new call site as
-   locked-context or unlocked-context first, since most findings fall out of that
-   table.
+   `handlerState` assume the lock is held. First classify each new call site as
+   locked-context or unlocked-context. Most findings come from that table.
 2. Grep the diff for `outer`. Any synchronous call through
    `handlerState.outer` from a method that runs under `h.mu` is a
    self-deadlock. `outer` exists only for deferred callbacks such as timers,
    goroutines and dispatch-to-main hops.
 3. For every new `time.AfterFunc`, `go func`, or adapter callback, verify it
    re-enters through a locking entry point (via `outer`) and never through a
-   `handlerState` method directly. The latter is a data race even when it
+   `handlerState` method directly. A direct call is a data race even when it
    doesn't deadlock.
 4. Check lock order: `moveMonitorMu` before `h.mu`, never the reverse. Any new
    mutex introduced near the handler needs a stated position in that order.
 5. Look for lock-held calls out into adapters or services that can call back
    into the handler synchronously (overlay show/hide, event-tap toggles).
-   A callback registered while holding `h.mu` that fires on the same thread is
-   the classic regression here.
+   The usual regression is a callback registered while holding `h.mu` that
+   fires on the same thread.
 6. Confirm concurrency-sensitive changes come with a test that fails under
    `-race`, and run the focused package: `go test -race ./internal/app/modes/`.
 

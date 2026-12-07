@@ -16,20 +16,17 @@ const (
 	// round a zero-width stroke away.
 	minLineWidth = 1
 
-	// minLabelFontSize is the smallest a grid label shrinks to. A grid label is
-	// never hidden, because typing it is the mode. Below this it is drawn at
-	// this size and left to overhang, as every size used to be.
+	// minLabelFontSize is the smallest a grid label shrinks to. Grid labels
+	// never hide. Below this they draw at this size and overhang.
 	minLabelFontSize = 4
 
-	// capitalHeightPerSize is how tall a grid label is per unit of font size.
-	// Labels are drawn upper-cased, so what has to fit a cell is a capital, not
-	// the font's whole line. A line is half as tall again, and fitting to it
-	// would shrink the default subgrid label on macOS, which sits a 10 point
-	// font in a 10 point sub-cell and reads fine. 0.8 is a capital of any
-	// ordinary face with a little room over it.
+	// capitalHeightPerSize is a grid label's height per unit of font size.
+	// Labels are upper case, so fit a capital with a little headroom. Fitting
+	// the full line height would shrink macOS's default 10 pt subgrid label in
+	// its 10 pt sub-cell.
 	capitalHeightPerSize = 0.8
 
-	// typicalCharacters stands in for the label characters when the style can
+	// typicalCharacters is used for the label characters when the style can
 	// see none, since grid.characters may fall back to another section's.
 	typicalCharacters = "ASDFGHJKL"
 )
@@ -47,9 +44,8 @@ type Style struct {
 	borderColor            string
 	showLabels             bool
 
-	// Packed ARGB forms of the colors above, resolved once by BuildStyle.
-	// The overlay backends read these inside per-cell draw loops, so parsing
-	// the hex on every read would put the conversion on the keypress path.
+	// Packed ARGB forms of the colors above, parsed once by BuildStyle to keep
+	// hex parsing out of per-cell draw loops.
 	backgroundColorARGB        uint32
 	textColorARGB              uint32
 	matchedTextColorARGB       uint32
@@ -57,9 +53,8 @@ type Style struct {
 	matchedBorderColorARGB     uint32
 	borderColorARGB            uint32
 
-	// characterMetrics is what a label character takes per unit of font size,
-	// averaged over the alphabet and measured once when the style is built, so
-	// that fitting a label is arithmetic on the keypress path.
+	// characterMetrics is a label character's room per unit of font size,
+	// averaged over the alphabet and measured once in BuildStyle.
 	characterMetrics badge.LabelMetrics
 }
 
@@ -101,21 +96,17 @@ func (s Style) LineWidth() float64 { return float64(max(s.borderWidth, minLineWi
 // uses LabelFontSizeFor, which fits it to the cells.
 func (s Style) LabelFontSize() float64 { return float64(s.fontSize) }
 
-// LabelFontSizeFor returns the size every label of a grid is drawn at:
-// font_size, shrunk until a label fits the smallest cell (badge.FontFit), which
-// only a large font_size ever needs, since cells keep a 30 to 50 pixel floor.
-// scale is device pixels per font unit, 1 where the two are the same.
+// LabelFontSizeFor returns the size every label in grid is drawn at:
+// font_size, shrunk until a label fits the smallest cell (badge.FontFit).
+// scale is device pixels per font unit.
 //
-// A label is fitted at the alphabet's average character width rather than its
-// widest. Grid labels are several characters of a whole alphabet, so the
-// widest case is a label of nothing but W, and fitting to it would shrink the
-// default 10 point label in a 30 pixel cell that every ordinary label already
-// fits. The few all-wide labels may touch their border, as they always could.
+// Fits the average character width. Fitting the widest (all W) would shrink
+// the default 10 pt label in a 30 px cell. All-wide labels may touch their
+// border.
 //
-// It reads one cell. Every coordinate of a grid has one length, and the
-// remainder pixels go to the leading rows and columns, so the last cell is as
-// small as any. Asking it alone is what keeps a narrowing redraw, which draws
-// a subset, at the size the full draw chose.
+// Reads only the last cell, which is the smallest since remainder pixels go
+// to the leading rows and columns. That keeps a narrowing redraw at the size
+// the full draw chose.
 func (s Style) LabelFontSizeFor(scale float64, grid *domainGrid.Grid) float64 {
 	cells := grid.AllCells()
 	if len(cells) == 0 {
@@ -131,9 +122,8 @@ func (s Style) LabelFontSizeFor(scale float64, grid *domainGrid.Grid) float64 {
 	)
 }
 
-// SubgridLabelFontSizeIn returns the size a subgrid's one-character labels are
-// drawn at. That is the grid's font size times the backend's subgrid factor,
-// shrunk to fit the smallest of cells.
+// SubgridLabelFontSizeIn returns the subgrid label size: the grid font size
+// times subgridFactor, shrunk to fit the smallest of cells.
 func (s Style) SubgridLabelFontSizeIn(
 	scale, subgridFactor float64,
 	cells []image.Rectangle,
@@ -220,7 +210,7 @@ func BuildStyle(cfg config.GridConfig, theme config.ThemeProvider) Style {
 	return style
 }
 
-// fitLabel fits a label of runes characters to one cell, and never hides it.
+// fitLabel fits a label of runes characters to one cell. Never hides it.
 func (s Style) fitLabel(scale, requested float64, runes int, cell image.Rectangle) float64 {
 	fit := badge.FontFit{
 		Requested: requested,
@@ -235,14 +225,10 @@ func (s Style) fitLabel(scale, requested float64, runes int, cell image.Rectangl
 	return size
 }
 
-// measureCharacters answers what one label character takes per unit of font
-// size. That is the average width over the characters labels are written with,
-// and a capital's height. Labels are drawn upper-cased. It asks the platform's
-// text layer, which is why it runs where a style is built and never in a draw.
-//
-// It decides nothing about which characters a grid uses. written is only what
-// the style can see of them, and when that is nothing a typical alphabet is
-// measured in its place, because a width is needed either way.
+// measureCharacters returns one label character's room per unit of font
+// size: the average width over written, upper-cased, and a capital's height.
+// It calls the platform, so run it in BuildStyle, never in a draw. Empty
+// written falls back to typicalCharacters.
 func measureCharacters(written, family string, size float64) badge.LabelMetrics {
 	written = strings.ToUpper(written)
 	if written == "" {

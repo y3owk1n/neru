@@ -16,10 +16,7 @@ type focusedApp string
 
 func (f focusedApp) FocusedAppBundleID(context.Context) (string, error) { return string(f), nil }
 
-// Restore runs after a config reload fails to apply, when hotkeys are down. An
-// excluded app in front also keeps them down, so Restore must leave them down
-// while that app is in front.
-func TestBinder_Restore_RespectsTheExclusionList(t *testing.T) {
+func TestBinder_RestoreExclusions(t *testing.T) {
 	t.Parallel()
 
 	const excludedApp = "com.example.excluded"

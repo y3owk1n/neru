@@ -7,27 +7,23 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// fitFill is how much of a box a fitted label may fill. The rest is margin for
-// what one measurement cannot promise at every size: hinting at small sizes,
-// and a second renderer whose advances differ a little from the one that
-// measured (DirectWrite against GDI on Windows).
+// fitFill is the share of a box a fitted label may fill. The margin allows for
+// hinting at small sizes and a renderer whose advances differ a little from
+// the one that measured (DirectWrite against GDI on Windows).
 const fitFill = 0.9
 
 // LabelMetrics is the room a label takes per unit of font size. Text scales
-// close to linearly with its font size, so the metrics measured once at the
-// configured size answer for every smaller one.
+// about linearly, so metrics measured at the configured size hold for smaller
+// sizes too.
 type LabelMetrics struct {
 	WidthPerSize  float64
 	HeightPerSize float64
 }
 
-// MeasureLabels returns the metrics of the widest of texts, measured with the
-// platform's text layer (ports.MeasureText) and estimated the way
-// EstimateTextWidth does where that cannot measure. One set of metrics for a
-// whole alphabet is what lets every label in a draw share one size.
-//
-// It asks the platform, so it belongs where a Style is built and never on a
-// draw path.
+// MeasureLabels returns the metrics of the widest of texts, measured with
+// ports.MeasureText or estimated like EstimateTextWidth when that fails. One
+// set of metrics lets every label in a draw share one size. It calls the
+// platform, so call it when building a Style, never on a draw path.
 func MeasureLabels(texts []string, family string, size float64, bold bool) LabelMetrics {
 	if size <= 0 {
 		size = fallbackFontSize
@@ -46,8 +42,7 @@ func MeasureLabels(texts []string, family string, size float64, bold bool) Label
 }
 
 // measureLabel measures one label, falling back to the estimate on any
-// failure. A label that is fitted roughly is still better than one that is
-// not fitted.
+// failure.
 func measureLabel(text, family string, size float64, bold bool) LabelMetrics {
 	if text == "" {
 		return LabelMetrics{}
@@ -67,10 +62,9 @@ func measureLabel(text, family string, size float64, bold bool) LabelMetrics {
 	}
 }
 
-// Repeated returns the metrics of count labels' worth of m side by side. Grid
-// labels are built from one alphabet at a length only a draw knows, so the
-// alphabet's widest character is measured once and repeated here. It ignores
-// kerning, which can only make the answer slightly wider.
+// Repeated returns the metrics of count copies of m side by side, for grid
+// labels whose length is only known at draw time. Ignores kerning, which can
+// only make the result slightly wider.
 func (m LabelMetrics) Repeated(count int) LabelMetrics {
 	return LabelMetrics{
 		WidthPerSize:  m.WidthPerSize * float64(max(count, 1)),
@@ -78,34 +72,30 @@ func (m LabelMetrics) Repeated(count int) LabelMetrics {
 	}
 }
 
-// FontFit is the one rule for a label whose box is fixed by geometry. The
-// configured size is a ceiling, the label shrinks until it fits, and it hides
-// only when even the floor does not fit.
+// FontFit sizes a label whose box is fixed by geometry. The configured size is
+// a ceiling, the label shrinks to fit, and it hides only when the floor
+// doesn't fit.
 type FontFit struct {
 	// Requested is the configured font size. A label is never scaled up.
 	Requested float64
-	// Floor is the smallest size worth drawing. Equal to Requested it means
-	// "never shrink". The label is drawn at the configured size or not at all.
-	// Zero or less means no floor beyond one whole device pixel.
+	// Floor is the smallest size worth drawing. Equal to Requested means never
+	// shrink. Zero or less means one device pixel.
 	Floor float64
 	// Multiplier requires the box's short side to be at least Multiplier
 	// times the font size. Zero or less disables the requirement.
 	Multiplier float64
-	// Metrics is the label's measured room per unit of font size. The zero
-	// value fits on Multiplier alone.
+	// Metrics is the label's room per unit of font size. Zero fits on
+	// Multiplier alone.
 	Metrics LabelMetrics
-	// PadX and PadY are what surrounds the text inside the box on each side,
-	// a label plate's padding, in the units Requested is in.
+	// PadX and PadY are the plate padding on each side, in Requested's units.
 	PadX float64
 	PadY float64
 }
 
-// SizeIn returns the font size to draw at inside box, and whether to draw at
-// all. box is in device pixels and scale is device pixels per font unit, so
-// the answer is in the units Requested is in, whatever the display's density.
-//
-// The size is rounded down to a whole device pixel. Every backend realizes
-// whole sizes, and whole sizes keep their font caches small.
+// SizeIn returns the font size to draw at inside box and whether to draw. box
+// is in device pixels and scale is device pixels per font unit, so the result
+// is in Requested's units. It rounds down to a whole device pixel, which every
+// backend realizes and which keeps font caches small.
 func (f FontFit) SizeIn(box image.Rectangle, scale float64) (float64, bool) {
 	if f.Requested <= 0 || box.Empty() {
 		return 0, false
@@ -146,9 +136,9 @@ func (f FontFit) SizeIn(box image.Rectangle, scale float64) (float64, bool) {
 	return size, true
 }
 
-// SizeAcross fits one size to several boxes, the smallest deciding. A
-// transition holds the size that fits both its first frame and its last, so a
-// label neither overflows on the way nor changes font on every frame.
+// SizeAcross fits one size to several boxes, the smallest deciding.
+// Transitions use it so a label fits both end frames and keeps one font size
+// throughout.
 func (f FontFit) SizeAcross(scale float64, boxes ...image.Rectangle) (float64, bool) {
 	size, show := 0.0, false
 

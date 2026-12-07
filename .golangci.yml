@@ -44,11 +44,10 @@ linters:
     settings:
         depguard:
             rules:
-                # Enforce the cross-platform architecture rule:
-                # Only files inside internal/adapter/platform/darwin (which are
-                # all build-tagged //go:build darwin) may import that package.
-                # All other code must go through ports.SystemPort or a
-                # platform-dispatch file (e.g. platform_darwin.go / platform_stub.go).
+                # Cross-platform rule: only files in internal/adapter/platform/darwin (all
+                # //go:build darwin) may import that package. Other code goes through
+                # ports.SystemPort or a platform dispatch file (platform_darwin.go,
+                # platform_stub.go).
                 darwin-platform-import:
                     deny:
                         - pkg: "github.com/y3owk1n/neru/internal/adapter/platform/darwin"
@@ -57,12 +56,9 @@ linters:
                               or create a build-tagged platform_darwin.go / platform_stub.go
                               pair in your package. See docs/contributing/architecture.md.
                     files:
-                        # Allow every file in a directory named darwin. Such a
-                        # package is darwin-only by construction, and
-                        # TestPlatformPackagesTagEveryFile fails if any file in
-                        # it lacks the build tag that makes that true. Matching
-                        # the directory rather than listing packages means a new
-                        # darwin backend needs no edit here.
+                        # Allow any file in a directory named darwin. TestPlatformPackageTags
+                        # fails if one lacks the darwin build tag, and matching the directory
+                        # means a new darwin backend needs no edit here.
                         - "!**/darwin/**"
                         # Allow build-tagged dispatch files in any package
                         - "!**/*_darwin.go"
@@ -123,7 +119,7 @@ linters:
                   disabled: false
 
 issues:
-    # Bounded so a first lint run on a nonconforming branch is a readable
-    # report, not an unbounded wall. CI re-runs until clean either way.
+    # Capped so a first run on a messy branch stays readable. CI re-runs until
+    # clean anyway.
     max-issues-per-linter: 50
     max-same-issues: 10

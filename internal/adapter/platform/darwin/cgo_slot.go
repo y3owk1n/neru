@@ -8,10 +8,9 @@ import (
 	"sync/atomic"
 )
 
-// cgoSlot holds a process-global target for C-exported callbacks. macOS bridges
-// register a single Go handler, so tests and multiple App lifetimes share this
-// slot. Each Set bumps a generation counter so sync and async dispatches can
-// ignore events after clear (nil) or replacement.
+// cgoSlot holds the process-global target for a C-exported callback, shared by
+// tests and every App lifetime. Each Set bumps a generation so dispatches drop
+// events after a clear or replace.
 type cgoSlot[T any] struct {
 	mu     sync.RWMutex
 	target T
@@ -28,9 +27,8 @@ func (s *cgoSlot[T]) isZero(v T) bool {
 	return isEmptyValue(v)
 }
 
-// isEmptyValue reports whether v is unset. Typed nil interfaces are handled
-// before reflect (ValueOf(nil) is invalid). Function types use IsNil, other
-// scalars use IsZero.
+// isEmptyValue reports whether v is unset. Nil interfaces return before
+// reflect, since ValueOf(nil) is invalid.
 func isEmptyValue[T any](v T) bool {
 	valueAsAny := any(v)
 	if valueAsAny == nil {
@@ -85,11 +83,9 @@ func (s *cgoSlot[T]) withValid(callback func(T)) {
 	callback(target)
 }
 
-// dispatchIfValid invokes callback with target when gen is still the live
-// generation. It is the body the async dispatch goroutine runs, named rather
-// than inline so a test can drive it at the moment a concurrent clear lands.
-// The window between scheduling the dispatch and running it is the one this
-// re-check exists to close, and a test cannot force it from outside.
+// dispatchIfValid invokes callback when gen is still live. It re-checks after
+// the goroutine starts, in case a clear landed in between. Named so a test can
+// drive that window.
 func (s *cgoSlot[T]) dispatchIfValid(target T, gen uint64, callback func(T)) {
 	if !s.stillValid(gen) {
 		return

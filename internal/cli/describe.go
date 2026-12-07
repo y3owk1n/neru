@@ -47,8 +47,7 @@ func init() {
 	RootCmd.AddCommand(describeCmd)
 }
 
-// printDescription prints the counts, then each word that does nothing here
-// with the reason.
+// printDescription prints the counts, then each inert word and why.
 func printDescription(cmd *cobra.Command, manifest ipc.DescribeData) error {
 	platform := manifest.Platform
 	if platform == "" {
@@ -86,8 +85,8 @@ func printDescription(cmd *cobra.Command, manifest ipc.DescribeData) error {
 	return err
 }
 
-// unavailable lists each word that does nothing here, with its kind and the
-// reason, in the manifest's order.
+// unavailable lists each inert word with its kind and reason, in manifest
+// order.
 func unavailable(manifest ipc.DescribeData) []string {
 	var lines []string
 

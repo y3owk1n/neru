@@ -10,8 +10,8 @@ import (
 
 const goosWindows = "windows"
 
-// hostShell is an absolute path to a shell on the machine running the test,
-// which is what the deprecated general.exec_shell is checked against.
+// hostShell returns an absolute shell path on the host, for checking the
+// deprecated general.exec_shell.
 func hostShell() string {
 	if runtime.GOOS == goosWindows {
 		return TestWindowsCmd
@@ -20,8 +20,7 @@ func hostShell() string {
 	return TestShellZsh
 }
 
-// runningShellEntry is the general.shell entry the machine running the test
-// reads.
+// runningShellEntry returns the host's general.shell entry.
 func runningShellEntry(general *config.GeneralConfig) *[]string {
 	switch runtime.GOOS {
 	case "darwin":
@@ -146,10 +145,7 @@ func TestConfig_ValidateGeneral(t *testing.T) {
 	}
 }
 
-// TestGeneralConfig_ShellCommand_DeprecatedKeysReplaceTheirPart pins what the
-// deprecated keys mean until v2. Each one, when set, replaces its part of the
-// shell command on every platform.
-func TestGeneralConfig_ShellCommand_DeprecatedKeysReplaceTheirPart(t *testing.T) {
+func TestGeneralConfig_ShellCommand(t *testing.T) {
 	tests := []struct {
 		name  string
 		shell string
@@ -185,10 +181,7 @@ func TestGeneralConfig_ShellCommand_DeprecatedKeysReplaceTheirPart(t *testing.T)
 	}
 }
 
-// TestConfig_ValidateGeneral_PrimaryModifier pins what Primary may stand for.
-// Every entry is checked on every platform, so a shared file that is wrong for
-// another machine is refused on this one too.
-func TestConfig_ValidateGeneral_PrimaryModifier(t *testing.T) {
+func TestConfig_ValidatePrimaryModifier(t *testing.T) {
 	tests := []struct {
 		name    string
 		linux   string

@@ -9,10 +9,6 @@ import (
 
 const saveAs = "Save As"
 
-// TestWordStarts covers where a word starts in a spelling: after a space or
-// symbol, on a camelCase hump or a syllable Fold spells with a capital, on the
-// last capital of a run a small letter follows, and where letters and digits
-// meet.
 func TestWordStarts(t *testing.T) {
 	tests := []struct {
 		folded string
@@ -43,10 +39,6 @@ func TestWordStarts(t *testing.T) {
 	}
 }
 
-// TestInitials covers letters that land on word starts in order, each right
-// after the letter before it or on the next word start on its line, and every
-// byte the last can land on. The first letter starts a word, no letter skips a
-// word, and none crosses a line.
 func TestInitials(t *testing.T) {
 	tests := []struct {
 		folded string

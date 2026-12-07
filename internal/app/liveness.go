@@ -8,43 +8,42 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// livenessInterval is how often the liveness watcher checks. It bounds how
-// long a tap macOS turned off, or a lost permission, goes unnoticed.
+// livenessInterval is how often the liveness watcher checks, and so how long
+// a disabled tap or lost permission goes unnoticed.
 const livenessInterval = 5 * time.Second
 
-// listenerRetryMax caps the wait between attempts to restart a hotkey listener
-// that stays stopped, such as one whose last keyboard was unplugged. Each
-// failed attempt multiplies the wait by listenerBackoffFactor, up to this cap.
+// listenerRetryMax caps the backoff between restarts of a stopped hotkey
+// listener (say, its last keyboard was unplugged). Each failure multiplies the
+// wait by listenerBackoffFactor.
 const (
 	listenerRetryMax      = 5 * time.Minute
 	listenerBackoffFactor = 2
 )
 
-// livenessState is what the previous liveness check found.
+// livenessState is the previous liveness check's result.
 type livenessState struct {
-	// permissionLost is a failed permission check.
+	// permissionLost means the permission check failed.
 	permissionLost bool
-	// tapStuck is a tap that stayed off after being turned back on.
+	// tapStuck means a tap stayed off after being re-enabled.
 	tapStuck bool
 	// permissionReturns is the tap's count of permission returns.
 	permissionReturns int
-	// listenerSkips is how many checks to skip before the next attempt to
-	// restart a stopped hotkey listener. listenerBackoff is the value the next
-	// attempt sets listenerSkips to, and zero means the listener runs.
+	// listenerSkips is how many checks to skip before the next listener
+	// restart. listenerBackoff is what the next attempt sets it to. Zero means
+	// the listener runs.
 	listenerSkips   int
 	listenerBackoff int
 }
 
-// startLivenessWatcher checks every livenessInterval, until the app context
-// ends, that the taps are on, the permission is still granted and the hotkey
-// listener runs. It runs off the key path and never waits on the main thread,
-// because Cleanup waits for it there after the main queue has stopped.
+// startLivenessWatcher checks every livenessInterval that the taps are on,
+// the permission is granted and the hotkey listener runs. It must never wait
+// on the main thread, since Cleanup waits for it there after the main queue
+// stops.
 func (a *App) startLivenessWatcher() {
 	done := make(chan struct{})
 	a.livenessDone = done
 
-	// Startup can go on without the permission, so the first check compares
-	// against what launch had rather than against granted.
+	// Startup can run without the permission, so seed from the launch state.
 	a.livenessMu.Lock()
 	a.liveness.permissionLost = a.systemPort.CheckPermissions(a.ctx) != nil
 	a.livenessMu.Unlock()
@@ -66,15 +65,15 @@ func (a *App) startLivenessWatcher() {
 	}()
 }
 
-// waitForLivenessWatcher returns once the watcher has stopped. The app context
-// has to be canceled first.
+// waitForLivenessWatcher waits for the watcher to stop. Cancel the app
+// context first.
 func (a *App) waitForLivenessWatcher() {
 	if a.livenessDone != nil {
 		<-a.livenessDone
 	}
 }
 
-// checkLiveness runs one check and acts on what changed since the previous one.
+// checkLiveness runs one check and acts on changes since the last one.
 func (a *App) checkLiveness() {
 	a.livenessMu.Lock()
 	defer a.livenessMu.Unlock()
@@ -97,7 +96,7 @@ func (a *App) checkLiveness() {
 
 	lost := a.systemPort.CheckPermissions(a.ctx) != nil
 	if lost == a.liveness.permissionLost {
-		// A loss and return between two checks shows only in the tap's count.
+		// A loss and return between checks shows only in the tap's count.
 		if returned && !lost {
 			a.refreshHotkeysAfterPermissionReturned()
 		}
@@ -110,9 +109,9 @@ func (a *App) checkLiveness() {
 	if lost {
 		a.logger.Warn("Accessibility permission lost")
 
-		// macOS stops sending keys to the mode tap without the permission, so an
-		// open mode could never be closed from the keyboard. Exiting may wait on
-		// the main queue, so it runs on its own goroutine.
+		// Without the permission macOS stops sending keys to the mode tap, so
+		// exit the open mode. Exiting may wait on the main queue, so use a
+		// goroutine.
 		if a.ctx.Err() == nil {
 			go a.ExitMode()
 		}
@@ -133,12 +132,10 @@ func (a *App) checkLiveness() {
 	a.refreshHotkeysAfterPermissionReturned()
 }
 
-// checkHotkeyListener registers the hotkeys again when the backend reports that
-// its listener stopped while hotkeys are up. The Wayland evdev listener reports
-// this, and losing its devices or a reload can stop it. Recovery waits while a
-// mode is open and retries until the listener runs, waiting longer after each
-// attempt that fails. It leaves the libei session alone, since resetting that
-// asks for RemoteDesktop consent.
+// checkHotkeyListener re-registers hotkeys when the backend reports its
+// listener stopped (the Wayland evdev listener, after losing devices or a
+// reload). Waits while a mode is open and backs off between retries. Leaves
+// the libei session alone, since resetting it asks for RemoteDesktop consent.
 func (a *App) checkHotkeyListener() {
 	reporter, ok := a.hotkeyManager.(ports.HotkeyHealthReporter)
 	if !ok || !a.appState.HotkeysRegistered() || reporter.HealthCheck() {
@@ -173,10 +170,9 @@ func (a *App) checkHotkeyListener() {
 	}
 }
 
-// refreshHotkeysAfterPermissionReturned registers the hotkeys again. macOS
-// refuses to create the hotkey tap without the permission, so the hotkeys
-// registered while it was gone are missing. Registering waits on the main
-// queue, so it runs on its own goroutine, as a focus change's refresh does.
+// refreshHotkeysAfterPermissionReturned re-registers hotkeys. macOS won't
+// create the hotkey tap without the permission, so ones registered meanwhile
+// are missing. Registering waits on the main queue, so use a goroutine.
 func (a *App) refreshHotkeysAfterPermissionReturned() {
 	if a.ctx.Err() == nil {
 		go a.hotkeys.ForceRefresh()

@@ -10,8 +10,7 @@ import (
 	"unicode"
 )
 
-// Virtual-key parsing and key-name normalization for Windows input hooks.
-// Does not install hooks or register hotkeys.
+// Virtual key parsing and key name normalization.
 const (
 	modAlt     = 0x0001
 	modControl = 0x0002
@@ -43,9 +42,9 @@ const (
 	vkRWin     = 0x5C
 	vkControl  = 0x11
 
-	// The VK_OEM_* punctuation codes. On a US layout VK_OEM_1 through
-	// VK_OEM_3 type ; = , - . / and `, and VK_OEM_4 through VK_OEM_8 type
-	// [ \ ] and '. VK_OEM_102 is the ISO key beside the left Shift.
+	// VK_OEM_* punctuation codes. On US, VK_OEM_1 to VK_OEM_3 type `;=,-./`
+	// and the grave accent, VK_OEM_4 to VK_OEM_8 type `[\]'`. VK_OEM_102 is
+	// the ISO key beside left Shift.
 	vkOEM1   = 0xBA
 	vkOEM3   = 0xC0
 	vkOEM4   = 0xDB
@@ -54,24 +53,21 @@ const (
 	vkMenu   = 0x12
 	vkShift  = 0x10
 
-	// Function keys occupy a contiguous VK range: VK_F1 (0x70) through
-	// VK_F24 (0x87). They are handled arithmetically rather than as 24
-	// separate constants.
+	// Function keys are the contiguous range VK_F1 (0x70) to VK_F24 (0x87).
 	vkF1              = 0x70
 	vkF24             = 0x87
 	functionKeyCount  = vkF24 - vkF1 + 1
 	functionKeyPrefix = "f"
 
-	// mapvkVkToChar is MapVirtualKey's MAPVK_VK_TO_CHAR mode: translate a
-	// virtual-key code to its unshifted character in a keyboard layout. The
-	// high bit of the result flags a dead key.
+	// mapvkVkToChar is MAPVK_VK_TO_CHAR, virtual key to unshifted character.
+	// The high bit of the result flags a dead key.
 	mapvkVkToChar = 2
 
 	// loWordMask isolates the low 16 bits, and byteMask the low 8 bits.
 	loWordMask = 0xFFFF
 	byteMask   = 0xFF
 
-	// Neru modifier names, shared across parsing and name lookup.
+	// Neru modifier names.
 	modNameCtrl  = "ctrl"
 	modNameAlt   = "alt"
 	modNameShift = "shift"
@@ -148,8 +144,7 @@ func KeyNameFromVirtualKey(virtualKey uint32) string {
 		return "Up"
 	case vkDown:
 		return "Down"
-	// MapVirtualKey yields no character for the navigation keys, so this table
-	// is the only path that names them. The names match the Linux backends.
+	// MapVirtualKey gives navigation keys no character. Names match Linux.
 	case vkPrior:
 		return "PageUp"
 	case vkNext:
@@ -182,11 +177,9 @@ func KeyNameFromVirtualKey(virtualKey uint32) string {
 		if name := functionKeyName(virtualKey); name != "" {
 			return name
 		}
-		// OEM/punctuation keys (e.g. "`", "/", "-") are layout-dependent. The
-		// same character lives on different VK codes across keyboard layouts.
-		// Translate via the reference layout (layout.go) so hotkeys like "`"
-		// match on a US, UK, or other layout, and keep matching while a
-		// non-Latin layout such as Russian is active.
+		// Punctuation VK codes vary by layout. Translate through the
+		// reference layout (layout.go) so "`" matches on US, UK, and while a
+		// non Latin layout like Russian is active.
 		if name := charNameFromVirtualKey(virtualKey); name != "" {
 			return name
 		}
@@ -195,8 +188,7 @@ func KeyNameFromVirtualKey(virtualKey uint32) string {
 	return ""
 }
 
-// functionKeyName returns the Neru display name ("F1" - "F24") for a function
-// key virtual-key code, or "" when the code is not in the function key range.
+// functionKeyName returns "F1" to "F24" for a function key code, else "".
 func functionKeyName(vk uint32) string {
 	if vk < vkF1 || vk > vkF24 {
 		return ""
@@ -205,8 +197,8 @@ func functionKeyName(vk uint32) string {
 	return "F" + strconv.Itoa(int(vk-vkF1)+1)
 }
 
-// functionKeyVirtualKey resolves a lowercase function key name ("f1" - "f24")
-// to its virtual-key code. The second result is false for any other name.
+// functionKeyVirtualKey resolves "f1" to "f24" to a virtual key code. False
+// for any other name.
 func functionKeyVirtualKey(name string) (uint32, bool) {
 	digits, ok := strings.CutPrefix(name, functionKeyPrefix)
 	if !ok || digits == "" {
@@ -221,9 +213,8 @@ func functionKeyVirtualKey(name string) (uint32, bool) {
 	return uint32(vkF1 + index - 1), true
 }
 
-// charNameFromVirtualKey maps a virtual-key code to its unshifted printable
-// character in the reference layout, or "" if it has none (or is a dead key).
-// Letters are lowercased for consistency with the explicit letter path.
+// charNameFromVirtualKey returns the unshifted character for vk in the
+// reference layout, lowercased, or "" for none or a dead key.
 func charNameFromVirtualKey(vk uint32) string {
 	ret, _, _ := procMapVirtualKeyExW.Call(uintptr(vk), mapvkVkToChar, referenceLayout())
 	if ret == 0 && isOEMVirtualKey(vk) && forgetFallbackLayout() {
@@ -246,17 +237,15 @@ func charNameFromVirtualKey(vk uint32) string {
 	return string(keyChar)
 }
 
-// isOEMVirtualKey reports whether vk is one of the VK_OEM_* punctuation codes,
-// which every Latin layout gives a character. A zero answer for one of them in
-// the reference layout means the layout is gone. For Caps Lock or a media key,
-// zero only means the key types nothing.
+// isOEMVirtualKey reports whether vk is a VK_OEM_* punctuation code. Every
+// Latin layout maps these, so no character for one means the reference layout
+// is gone.
 func isOEMVirtualKey(vk uint32) bool {
 	return (vk >= vkOEM1 && vk <= vkOEM3) || (vk >= vkOEM4 && vk <= vkOEM8) || vk == vkOEM102
 }
 
-// virtualKeyFromChar resolves a single character to its virtual-key code in the
-// reference layout, ignoring the required shift state. Returns false when the
-// character is not reachable there.
+// virtualKeyFromChar resolves a character to its virtual key in the reference
+// layout, ignoring shift state. False when the layout can't type it.
 func virtualKeyFromChar(r rune) (uint32, bool) {
 	ret, _, _ := procVkKeyScanExW.Call(uintptr(r), referenceLayout())
 	if int16(ret) == -1 && forgetFallbackLayout() {
@@ -276,8 +265,8 @@ func virtualKeyFromChar(r rune) (uint32, bool) {
 	return vk, true
 }
 
-// KeyComboFromVirtualKey maps a virtual-key code to a Neru combo string (e.g. shift+l).
-// Modifier-only keys return the modifier name alone.
+// KeyComboFromVirtualKey maps a virtual key code to a Neru combo string such as
+// shift+l. A modifier key returns its name alone.
 func KeyComboFromVirtualKey(virtualKey uint32) string {
 	base := KeyNameFromVirtualKey(virtualKey)
 	if base == "" {

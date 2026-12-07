@@ -15,11 +15,9 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/ipc"
 )
 
-// TestClient_SendWithTimeout_AnswersCommandsOnePastAPowerOfTwo sends commands
-// whose encoded length sits on and next to a power of two. On a named pipe
-// with no buffer quota, a command one byte past a power of two never reached
-// the server, and the exchange ended at the read deadline instead.
-func TestClient_SendWithTimeout_AnswersCommandsOnePastAPowerOfTwo(t *testing.T) {
+// On a named pipe with no buffer quota, a command one byte past a power of two
+// used to time out.
+func TestClient_SendPowerOfTwoPlusOne(t *testing.T) {
 	if ipc.IsServerRunning() {
 		t.Skip("a neru daemon already owns the IPC endpoint; skipping")
 	}
@@ -51,8 +49,7 @@ func TestClient_SendWithTimeout_AnswersCommandsOnePastAPowerOfTwo(t *testing.T) 
 		t.Run(fmt.Sprintf("%d bytes", size), func(t *testing.T) {
 			cmd := commandOfSize(t, size)
 
-			// Shorter than the server's read deadline, so a hang fails here
-			// rather than waiting it out.
+			// Shorter than the server's read deadline, so a hang fails fast.
 			response, sendErr := client.SendWithTimeout(cmd, 2*time.Second)
 			if sendErr != nil {
 				t.Fatalf("SendWithTimeout() with a %d byte command error = %v, want nil",
@@ -67,8 +64,8 @@ func TestClient_SendWithTimeout_AnswersCommandsOnePastAPowerOfTwo(t *testing.T) 
 	}
 }
 
-// commandOfSize returns a command whose encoding on the wire, the JSON plus
-// the newline the client's encoder adds, is exactly size bytes.
+// commandOfSize returns a command whose wire encoding (the JSON plus the
+// encoder's newline) is exactly size bytes.
 func commandOfSize(t *testing.T, size int) ipc.Command {
 	t.Helper()
 

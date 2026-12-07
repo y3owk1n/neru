@@ -5,8 +5,7 @@ package linux
 import "github.com/y3owk1n/neru/internal/derrors"
 
 // errUinputScrollNoCGO reports that uinput scroll injection is compiled out.
-// It carries CodeNotSupported so callers can degrade with
-// derrors.IsNotSupported instead of matching message text.
+// Callers check it with derrors.IsNotSupported.
 func errUinputScrollNoCGO(what string) error {
 	return derrors.Newf(
 		derrors.CodeNotSupported,

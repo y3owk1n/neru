@@ -35,7 +35,7 @@ func TestCursorSlots_SaveAndTake(t *testing.T) {
 	}
 }
 
-func TestCursorSlots_SlotsAreIndependent(t *testing.T) {
+func TestCursorSlots_Independent(t *testing.T) {
 	t.Parallel()
 
 	slots := state.NewCursorSlots()
@@ -56,9 +56,7 @@ func TestCursorSlots_SlotsAreIndependent(t *testing.T) {
 	}
 }
 
-// Exactly one caller may win a slot. Reading and clearing separately would let
-// two concurrent restores both see it occupied and both move the cursor.
-func TestCursorSlots_TakeIsExclusive(t *testing.T) {
+func TestCursorSlots_TakeExclusive(t *testing.T) {
 	t.Parallel()
 
 	const racers = 16
@@ -115,7 +113,7 @@ func TestCursorSlots_Snapshot(t *testing.T) {
 		t.Fatalf("Snapshot() = %v, want one entry for a", snapshot)
 	}
 
-	// The snapshot is a copy, so mutating it must not reach the store.
+	// The snapshot is a copy, so mutating it leaves the store alone.
 	delete(snapshot, "a")
 
 	if _, ok := slots.Take("a"); !ok {

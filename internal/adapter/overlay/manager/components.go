@@ -15,13 +15,10 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Components are the render components a manager draws through. A nil entry is
-// an overlay this manager will not draw, because it is disabled in
-// configuration or the backend has no surface to build it on.
-//
-// The manager owns them. It hands the set back so the few app-layer call sites
-// that still talk to a render component directly have something to hold. Those
-// go away as the frame port lands (#1210, #1211), and this type with them.
+// Components are the render components a manager draws through. A nil entry
+// is disabled or has no surface. The manager keeps them and hands the set back
+// for the few app layer callers that still use one directly. Goes away with
+// the frame port (#1210, #1211).
 type Components struct {
 	Hints           *hints.Overlay
 	Grid            *grid.Overlay
@@ -32,10 +29,8 @@ type Components struct {
 	VirtualPointer  *virtualpointer.Overlay
 }
 
-// ComponentSpec is everything building the render components needs that the
-// shared Base cannot know: the surface they attach to, and whether there is
-// one at all. Backends fill it in from their own window and their own headless
-// verdict, which is why construction is delegated here rather than inferred.
+// ComponentSpec is what building the components needs from the backend: the
+// surface they attach to, and whether there is one.
 type ComponentSpec struct {
 	// Config is the configuration the components are built from.
 	Config *config.Config
@@ -43,25 +38,19 @@ type ComponentSpec struct {
 	Theme config.ThemeProvider
 	// Logger may be nil.
 	Logger *zap.Logger
-	// Window is the native surface the mode overlays draw into. The
-	// indicators own their own windows and ignore it.
+	// Window is the native surface the mode overlays draw into. Indicators
+	// have their own windows and ignore it.
 	Window unsafe.Pointer
-	// Headless states that this manager has no surface to render on, so
-	// nothing should be built against it.
+	// Headless means there is no surface, so nothing gets built.
 	Headless bool
 }
 
 // BuildComponents constructs the render components from spec and keeps them.
-//
-// A component whose constructor fails is logged and left nil rather than
-// failing the build. The mode it belongs to loses its overlay, and the rest of
-// the session still starts. The virtual pointer is the exception. It is the
-// one component whose absence the app treated as a startup failure, and the
-// numbered startup phases still unwind on that.
+// A failed constructor is logged and left nil, so only that mode loses its
+// overlay. The virtual pointer is the exception. Its failure fails startup.
 func (b *Base) BuildComponents(spec ComponentSpec) (Components, error) {
-	// Nil-guarded for the same reason the backend delegates are. A backend
-	// with no display server is handed out as a typed nil, and Base sits at
-	// its offset zero, so this receiver is the nil that arrives.
+	// A backend with no display server is a typed nil, and Base sits at
+	// offset zero, so the receiver can be nil.
 	if b == nil {
 		return Components{}, nil
 	}
@@ -83,18 +72,16 @@ func (b *Base) BuildComponents(spec ComponentSpec) (Components, error) {
 	}
 
 	built := Components{
-		// The grid and recursive-grid overlays are built even when their mode
-		// is disabled. Enabling one through a config reload must not need a
-		// restart to get an overlay.
+		// Built even when the mode is disabled, so enabling it on reload
+		// works without a restart.
 		Grid:          grid.NewOverlayWithWindow(cfg.Grid, logger, spec.Window),
 		RecursiveGrid: recursivegrid.NewOverlayWithWindow(cfg.RecursiveGrid, logger, spec.Window),
-		// Bisect is the same drawing with its own configuration and its own
-		// transition state, so it is a second instance rather than a share.
+		// Bisect has separate config and transition state, so it gets a
+		// second instance.
 		Bisect: recursivegrid.NewOverlayWithWindow(cfg.Bisect.RenderConfig(), logger, spec.Window),
 	}
 
-	// Hints are the one mode whose overlay follows the enabled flag, because
-	// the app has always skipped building it when hints are off.
+	// Only hints skip building their overlay when disabled.
 	if cfg.Hints.Enabled {
 		hintOverlay, err := hints.NewOverlayWithWindow(cfg.Hints, logger, spec.Window)
 		if err != nil {
@@ -125,11 +112,8 @@ func (b *Base) BuildComponents(spec ComponentSpec) (Components, error) {
 
 	pointer, err := virtualpointer.NewOverlay(cfg.VirtualPointer, spec.Theme, logger)
 	if err != nil {
-		// Keep what was built before handing back the failure. The indicators
-		// own native windows, and Destroy only reaches the components the
-		// manager was given, so a caller that tears the manager down after
-		// this releases them. The caller still gets nothing back, because a
-		// partial set is not one it can draw with.
+		// Keep the partial set so Destroy releases the indicators' native
+		// windows. The caller gets nothing, since it can't draw with it.
 		b.useComponents(built)
 
 		return Components{}, derrors.Wrap(
@@ -146,11 +130,9 @@ func (b *Base) BuildComponents(spec ComponentSpec) (Components, error) {
 	return built, nil
 }
 
-// useComponents stores the built set, keeping the registry writes in one
-// place. A backend that adds behavior to a registration, as darwin does by
-// handing the virtual pointer the current screen-share visibility, applies it
-// in its own BuildComponents. An embedded Base cannot call back into the type
-// embedding it, so overriding a setter would not be seen from here.
+// useComponents stores the built set. Base can't call into the type embedding
+// it, so a backend that adds behavior to a setter (darwin's screen share
+// visibility) applies it in its own BuildComponents.
 func (b *Base) useComponents(built Components) {
 	b.UseHintOverlay(built.Hints)
 	b.UseGridOverlay(built.Grid)
@@ -161,28 +143,17 @@ func (b *Base) useComponents(built Components) {
 	b.UseVirtualPointerOverlay(built.VirtualPointer)
 }
 
-// ConfigureComponents hands a new configuration to the render components, so
-// the native caches they keep are rebuilt against it on the next draw. pointer
-// is the resolved appearance of the virtual pointer. It arrives already themed
-// and with its font family, char and font size already settled, because the
-// overlay resolves Style in one place and this is not it.
-//
-// A disabled overlay is left alone. Nothing draws it, so reconfiguring it would
-// only invalidate caches nobody reads. The grid overlays are built even when
-// their mode is disabled, so they are the ones that actually sit in that state.
+// ConfigureComponents hands a new config to the render components, which
+// rebuild their native caches on the next draw. pointer arrives resolved:
+// themed, with family, char and size settled. Disabled overlays are skipped.
 func (b *Base) ConfigureComponents(cfg *config.Config, pointer PointerAppearance) {
-	// This one is reached straight through the contract rather than through a
-	// backend delegate, so it carries the nil-receiver guard itself.
+	// Called directly through the contract, so guard the nil receiver here.
 	if b == nil || cfg == nil {
 		return
 	}
 
-	// The pointer's configuration reaches its components with the settled
-	// values in place of the written ones. A component draws what it is handed,
-	// and only this notification knows what an alias, an empty char or a zero
-	// font size settled to. Substituting here rather than in each component
-	// keeps the defaulting in one place, the style resolver, instead of three
-	// copies on the Objective-C boundary (#1305, #1337).
+	// Swap in the settled pointer values so defaulting stays in the style
+	// resolver (#1305, #1337).
 	pointerCfg := cfg.VirtualPointer
 	pointerCfg.UI.FontFamily = pointer.FontFamily
 	pointerCfg.UI.Char = pointer.Char

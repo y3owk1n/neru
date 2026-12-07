@@ -11,13 +11,10 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// errCursorUnavailable stands in for a backend failure.
+// errCursorUnavailable is a fake backend failure.
 var errCursorUnavailable = errors.New("cursor unavailable")
 
-// TestBase_GetCursorPositionReturnsPortCoordinates pins the cursor read every
-// position update begins with. A nil port (the service can outlive a failed
-// system-port init) and a failing port both answer an error, never a panic.
-func TestBase_GetCursorPositionReturnsPortCoordinates(t *testing.T) {
+func TestBase_GetCursorPosition(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -65,10 +62,7 @@ func TestBase_GetCursorPositionReturnsPortCoordinates(t *testing.T) {
 	}
 }
 
-// TestBase_VisibilityTargetsItsOwnIndicator pins that each of the three
-// visibility calls names the indicator the Base was built for and no other.
-// That is the whole point of one module owning one indicator.
-func TestBase_VisibilityTargetsItsOwnIndicator(t *testing.T) {
+func TestBase_VisibilityTarget(t *testing.T) {
 	t.Parallel()
 
 	for _, kind := range []ports.Indicator{

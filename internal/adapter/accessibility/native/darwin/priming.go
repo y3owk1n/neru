@@ -10,40 +10,28 @@ import (
 )
 
 // macOS slot for AccessibilityPort.PrimeApplication. Electron, Chromium and
-// Gecko apps build their accessibility tree asynchronously, so the first hints
-// activation after focusing such an app would otherwise find nothing. Some,
-// such as Thunderbird, build it only after a client walks the tree from the
-// application element while their window has content. A hint scan does not
-// make that walk. This file repeats the walk until the tree is ready. It does
-// not enable accessibility.
+// Gecko build their AX tree lazily, and some (Thunderbird) only once a client
+// walks it from the app element. This file repeats that walk until the tree is
+// ready, so the first hint scan finds something.
 const (
 	primingRetryCount = 10
 	primingRetryDelay = 100 * time.Millisecond
 	maxPrimingDepth   = 10
-	// maxPrimingNodes caps how many elements one walk takes from the
-	// application. A tree with this many elements has been built, whatever
-	// roles it holds, so reaching the cap counts as ready.
+	// maxPrimingNodes caps one walk. Reaching it counts as ready.
 	maxPrimingNodes = 2000
 )
 
-// readyRoles are the AX roles whose presence means the Chromium/Gecko
-// accessibility tree has been built. They are native macOS role names, since
-// this file is the only place that inspects the tree, and it only runs on darwin.
+// readyRoles are the AX roles whose presence means a Chromium or Gecko tree is
+// built.
 var readyRoles = map[string]struct{}{
 	"AXWebArea":    {},
 	"AXScrollArea": {},
 }
 
-// menuRoles are the AX roles this walk must not descend into. Reading
-// kAXChildrenAttribute on a menu bar item is what makes AppKit build and
-// display the menu behind it, so walking them does not observe the
-// application but operates it. For a status-bar app such as a clipboard
-// manager, priming pops the menu open on the user's screen.
-//
-// The walk roots at the application element, which is what puts AXMenuBar in
-// reach in the first place. AXMenu and AXMenuItem are here because an already
-// open menu can also hang off a window. Nothing is lost by stopping, since a
-// readyRole is web content, and web content never lives inside a menu.
+// menuRoles are the AX roles the walk must not descend into. Reading a menu bar
+// item's children makes AppKit open its menu, so priming a status bar app would
+// pop its menu on screen. AXMenu and AXMenuItem cover menus already open off a
+// window. Web content never lives in a menu, so nothing is lost.
 var menuRoles = map[string]struct{}{
 	"AXMenuBar":     {},
 	"AXMenuBarItem": {},
@@ -51,15 +39,12 @@ var menuRoles = map[string]struct{}{
 	"AXMenuItem":    {},
 }
 
-// PrimeApplication warms an application's accessibility tree so the first hint
-// scan does not pay for a cold one. It reports whether the tree became ready,
-// and gives up as soon as ctx is done.
+// PrimeApplication warms an app's AX tree and reports whether it became ready.
+// It gives up when ctx is done.
 //
-// For a recognized web engine, ready means a readyRole appeared. For any other
-// bundle, a walk that reads a window's children is enough. Such a bundle may
-// be an engine that DetectBundleType misses, and that engine needs the walk.
-// An AppKit app with no scroll areas never shows a readyRole, so waiting for
-// one would run every retry on each focus change.
+// For a known web engine, ready means a readyRole appeared. For other bundles,
+// reading a window's children is enough, since an AppKit app with no scroll
+// area never shows a readyRole and would burn every retry.
 func PrimeApplication(ctx context.Context, bundleID string, logger *zap.Logger) bool {
 	app := ApplicationByBundleID(bundleID)
 	if app == nil {
@@ -96,8 +81,8 @@ func waitForAccessibility(
 }
 
 // hasUsableAccessibilityTree walks the tree once and reports whether it found a
-// readyRole or reached the node budget. With windowIsReady, a walk that finishes after
-// reading a window's children also counts as ready.
+// readyRole or hit budget. With windowIsReady, reading a window's children also
+// counts.
 func hasUsableAccessibilityTree(
 	ctx context.Context,
 	root *Element,
@@ -115,15 +100,13 @@ func hasUsableAccessibilityTree(
 	}
 
 	queue := []entry{{root, 0}}
-	// The children graph is not always a tree. An application can list an
-	// element under more than one parent, or under its own descendant. A hash
-	// collision only skips an element, and the next poll walks again.
+	// Apps can list an element under several parents or its own descendant. A
+	// hash collision only skips one element.
 	visited := make(map[uint64]struct{})
 	taken := 0
 	sawWindow := false
 
-	// Children() hands over retained AXUIElementRefs. Release everything this
-	// walk enqueues, but not the caller-owned root.
+	// Children() returns retained refs. Release all but the caller's root.
 	releaseVisited := func(el *Element) {
 		if el != root {
 			el.Release()
@@ -164,8 +147,7 @@ func hasUsableAccessibilityTree(
 			visited[hash] = struct{}{}
 		}
 
-		// The walk inspects only the role. Info() reads twelve more attributes
-		// for every element.
+		// Read only the role. Info() reads twelve more attributes.
 		role, err := cur.el.Attribute("AXRole")
 		if err != nil {
 			releaseVisited(cur.el)
@@ -173,8 +155,7 @@ func hasUsableAccessibilityTree(
 			continue
 		}
 
-		// Stop before the menu subtree rather than after, because asking for its
-		// children is itself the side effect.
+		// Stop before reading a menu's children. That read opens the menu.
 		if _, isMenu := menuRoles[role]; isMenu {
 			releaseVisited(cur.el)
 

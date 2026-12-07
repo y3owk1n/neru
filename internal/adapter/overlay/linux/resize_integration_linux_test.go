@@ -20,8 +20,7 @@ import (
 var xrandrCurrentSize = regexp.MustCompile(`current \d+ x \d+`)
 
 // setScreenSize asks the X server for a root window of size through xrandr.
-// Xvfb offers one size only; Xephyr -resizeable offers several, 800x600 among
-// them.
+// Xvfb has one size. Xephyr -resizeable has several, including 800x600.
 func setScreenSize(ctx context.Context, size image.Point) error {
 	sizeArg := fmt.Sprintf("%dx%d", size.X, size.Y)
 
@@ -33,8 +32,8 @@ func setScreenSize(ctx context.Context, size image.Point) error {
 	return nil
 }
 
-// currentScreenSize reads the root window's size from xrandr. It skips the
-// test when xrandr cannot report one.
+// currentScreenSize reads the root window size from xrandr, skipping the test
+// when it can't.
 func currentScreenSize(t *testing.T) image.Point {
 	t.Helper()
 
@@ -58,17 +57,9 @@ func currentScreenSize(t *testing.T) image.Point {
 	return size
 }
 
-// TestManagerResizeToActiveScreen_CoversARootThatGrewAfterStartup pins the
-// overlay following the root window when the desktop grows after the daemon
-// started, such as a monitor attached later. The overlay used to keep the size
-// it was created with, so anything drawn past it, hints on the new monitor
-// included, never showed.
-//
-// It resizes the X server's screen, so it runs only in the desktop tier, and
-// only on a single-monitor display: xrandr -s cannot restore a size spanning
-// several monitors. Run it in a nested Xephyr -resizeable that no window
-// manager resizes, such as one inside Xvfb.
-func TestManagerResizeToActiveScreen_CoversARootThatGrewAfterStartup(t *testing.T) {
+// Desktop tier and single monitor only, since xrandr -s can't restore a
+// multi-monitor size. Run it in a nested Xephyr -resizeable.
+func TestManagerResizeToActiveScreen(t *testing.T) {
 	if os.Getenv("NERU_DESKTOP_TESTS") == "" {
 		t.Skip("skipping desktop-driving test; run `just test-desktop` to include it")
 	}
@@ -106,9 +97,8 @@ func TestManagerResizeToActiveScreen_CoversARootThatGrewAfterStartup(t *testing.
 		}
 	})
 
-	// xrandr reports success even when a window manager keeps the nested
-	// server at its old size. The overlay would then start at full size, and
-	// the test would pass without the fix.
+	// xrandr reports success even when a window manager keeps the nested server at
+	// its old size. The test would then pass without the fix.
 	if shrunk := currentScreenSize(t); shrunk != small {
 		t.Skipf("skipping: the screen stayed %v after asking for %v", shrunk, small)
 	}

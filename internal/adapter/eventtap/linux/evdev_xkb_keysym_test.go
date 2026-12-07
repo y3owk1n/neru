@@ -4,9 +4,8 @@ package linux
 
 import "testing"
 
-// XKB keysyms from xkbcommon-keysyms.h, the same frozen numbers as X11's. A
-// test file cannot use cgo, so they are pinned as literals. Untyped constants
-// convert at the call site.
+// XKB keysyms from xkbcommon-keysyms.h, the same frozen numbers as X11's. Written
+// as literals because a test file can't use cgo.
 const (
 	xkbKeysymSpace      = 0x0020 // XKB_KEY_space
 	xkbKeysymBraceLeft  = 0x007B // XKB_KEY_braceleft
@@ -34,11 +33,8 @@ const (
 	xkbKeysymNoSymbol   = 0x0000 // XKB_KEY_NoSymbol
 )
 
-// TestXkbKeysymName pins the rule the evdev and Wayland readers name a key by,
-// which has to be the rule the X11 tap applies (x11BaseKeyName) or a binding
-// written once matches on one Linux backend and not the other. The names here
-// are the raw answer, before keyvocab.NormalizeKey folds case and named-key
-// spelling on the chord.
+// TestXkbKeysymName must agree with the X11 tap (x11BaseKeyName). These are raw
+// names, before keyvocab.NormalizeKey folds the chord.
 func TestXkbKeysymName(t *testing.T) {
 	t.Parallel()
 
@@ -48,27 +44,27 @@ func TestXkbKeysymName(t *testing.T) {
 		want   string
 	}{
 		{name: "punctuation is its character", keysym: xkbKeysymSemicolon, want: ";"},
-		// The shifted level is a keysym of its own, and its *name* is not the
-		// character, which is why "braceleft" matched nothing when it was the answer.
+		// The shifted level has its own keysym, whose name ("braceleft") isn't the
+		// character a binding writes.
 		{name: "the shifted level is its character", keysym: xkbKeysymBraceLeft, want: "{"},
 		{name: "a letter keeps the case the level chose", keysym: xkbKeysymUpperM, want: "M"},
-		// Latin-1 and beyond: the character, as X11 answers, not "sterling".
+		// Latin-1 and beyond give the character, as X11 does.
 		{name: "a Latin-1 symbol is its character", keysym: xkbKeysymSterling, want: "£"},
 		{name: "an accented letter is its character", keysym: xkbKeysymADiaeresis, want: "ä"},
 		{name: "a non-Latin letter is its character", keysym: xkbKeysymCyrillicA, want: "а"},
-		// Shift+Tab: XKB calls the shifted Tab ISO_Left_Tab, and it is Tab.
+		// XKB calls shifted Tab ISO_Left_Tab. It's Tab.
 		{name: "shifted tab is tab", keysym: xkbKeysymISOLeftTab, want: evdevKeyNameTab},
 		{name: "tab", keysym: xkbKeysymTab, want: evdevKeyNameTab},
-		// Space types a character, and is still the named key.
+		// Space types a character but is still the named key.
 		{name: "space is named, not a blank", keysym: xkbKeysymSpace, want: "space"},
 		{name: "return", keysym: xkbKeysymReturn, want: evdevKeyNameReturn},
 		{name: "backspace", keysym: xkbKeysymBackSpace, want: "BackSpace"},
 		{name: "delete", keysym: xkbKeysymDelete, want: "Delete"},
-		// xkbcommon names this keysym Prior, not Page_Up, and the fold has to
-		// be keyed by the name it answers or PageUp never reaches a binding.
+		// xkbcommon names this keysym Prior, so the fold must key on Prior or PageUp
+		// never matches a binding.
 		{name: "page up", keysym: xkbKeysymPageUp, want: evdevKeyNamePageUp},
-		// The keypad: with NumLock off it reports navigation keysyms that fold
-		// onto the main-keyboard names, and with NumLock on it reports characters.
+		// The keypad reports navigation keysyms with NumLock off, which fold onto the
+		// main keyboard names, and characters with NumLock on.
 		{name: "keypad enter is return", keysym: xkbKeysymKPEnter, want: evdevKeyNameReturn},
 		{name: "keypad home folds to home", keysym: xkbKeysymKPHome, want: evdevKeyNameHome},
 		{
@@ -79,8 +75,8 @@ func TestXkbKeysymName(t *testing.T) {
 		{name: "keypad begin is its digit", keysym: xkbKeysymKPBegin, want: "5"},
 		{name: "keypad add is its character", keysym: xkbKeysymKPAdd, want: "+"},
 		{name: "keypad digit is its character", keysym: xkbKeysymKP7, want: "7"},
-		// Nothing typed and nothing Neru names: the keysym name, which no
-		// binding spells, rather than a blank that would be dropped silently.
+		// No character and no Neru name gives the keysym name, which no binding spells.
+		// A blank would be dropped silently.
 		{name: "a dead key keeps its name", keysym: xkbKeysymDeadAcute, want: "dead_acute"},
 		{name: "no symbol is no name", keysym: xkbKeysymNoSymbol, want: ""},
 	}

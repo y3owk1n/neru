@@ -10,36 +10,27 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// activeWindowProperty is the EWMH property every one of these answers comes
-// from, and the word each failure message has to carry so a reader knows which
-// query is being talked about.
+// activeWindowProperty is the EWMH property these results come from. Each
+// failure message must mention it.
 const activeWindowProperty = "_NET_ACTIVE_WINDOW"
 
-// supportingWMCheckProperty is the property that separates a live window
-// manager from one that exited leaving its advertisements on the root window.
+// supportingWMCheckProperty tells a live window manager from one that exited
+// and left its properties on the root window.
 const supportingWMCheckProperty = "_NET_SUPPORTING_WM_CHECK"
 
-// focusedAppFeature is the capability label `neru doctor` prints these details
-// under, shared by every test that reads one back.
+// focusedAppFeature is the capability label `neru doctor` prints these under.
 const focusedAppFeature = "focused-app inspection"
 
-// TestX11ActiveWindowQueryError is the whole point of splitting the
-// _NET_ACTIVE_WINDOW answers apart. A desktop with nothing focused is a state
-// callers degrade through, and the three ways the query can fail are failures
-// they surface. Collapsing them, which the C returning a bare 0 used to force,
-// made clicking the desktop background look like a broken X server.
-//
-// Only the unfocused desktop wraps errNoFocusedWindow. `neru doctor` tells the
-// two apart by that sentinel, and a failure wearing it would put the
-// reassuring wording on a broken session.
+// TestX11ActiveWindowQueryError expects errNoFocusedWindow only for the
+// unfocused desktop. `neru doctor` uses that sentinel to pick its wording.
 func TestX11ActiveWindowQueryError(t *testing.T) {
 	tests := []struct {
 		name     string
 		result   x11ActiveWindowResult
 		wantErr  bool
 		wantCode derrors.Code
-		// wantWords are substrings the message must carry so a reader can tell
-		// which of the failures happened without reading this file.
+		// wantWords are substrings the message must contain to identify the
+		// failure.
 		wantWords []string
 	}{
 		{
@@ -55,11 +46,9 @@ func TestX11ActiveWindowQueryError(t *testing.T) {
 			wantWords: []string{"no window", "focus"},
 		},
 		{
-			// The property named here is the one that answers the question a
-			// window manager's own presence cannot. Root-window properties
-			// outlive the client that wrote them, so a window manager that was
-			// killed leaves _NET_SUPPORTED behind and only the
-			// _NET_SUPPORTING_WM_CHECK handshake still fails.
+			// Root window properties outlive their client, so a killed window
+			// manager leaves _NET_SUPPORTED behind. Only the
+			// _NET_SUPPORTING_WM_CHECK handshake fails.
 			name:      "no live EWMH window manager names itself",
 			result:    x11ActiveWindowNoWindowManager,
 			wantErr:   true,
@@ -81,9 +70,8 @@ func TestX11ActiveWindowQueryError(t *testing.T) {
 			wantWords: []string{activeWindowProperty, "malformed"},
 		},
 		{
-			// The header can grow a sixth answer before this switch does. It
-			// must land on the side callers surface, not the side they
-			// silently degrade through.
+			// The header may gain a sixth result before this switch does. It
+			// must surface as a failure.
 			name:      "an answer nobody has classified is a failure",
 			result:    x11ActiveWindowMalformed + 1,
 			wantErr:   true,
@@ -133,15 +121,7 @@ func TestX11ActiveWindowQueryError(t *testing.T) {
 	}
 }
 
-// TestSystemAdapter_UnavailableDetail_SeparatesAnUnfocusedDesktopFromAFailure
-// covers what a user actually reads. `neru doctor` downgrades a capability its
-// live probe refused, and the probe refuses on an unfocused desktop as much as
-// on a broken one, but telling someone "focused-app inspection is unavailable"
-// because they clicked their wallpaper sends them looking for a fix that does
-// not exist. The status stays a stub, since that is what FocusedApplicationPID
-// answers right now and the matrix has to agree with behavior. The wording is
-// what has to stop claiming the subsystem is gone.
-func TestSystemAdapter_UnavailableDetail_SeparatesAnUnfocusedDesktopFromAFailure(t *testing.T) {
+func TestSystemAdapter_UnavailableUnfocused(t *testing.T) {
 	adapter := NewSystemAdapter(backendX11)
 	feature := focusedAppFeature
 
@@ -158,8 +138,7 @@ func TestSystemAdapter_UnavailableDetail_SeparatesAnUnfocusedDesktopFromAFailure
 		}
 	}
 
-	// A real failure keeps the wording it had. Something is wrong and the user
-	// has something to do about it.
+	// A real failure keeps the original wording.
 	broken := adapter.unavailableDetail(
 		feature,
 		x11ActiveWindowQueryError(x11ActiveWindowNoWindowManager),

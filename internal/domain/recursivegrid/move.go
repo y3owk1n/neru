@@ -7,8 +7,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain"
 )
 
-// gridState captures everything MoveDirection mutates, so a step that cannot
-// be completed can be rolled back and leave the grid exactly as it was.
+// gridState holds everything MoveDirection mutates, so a failed step can be
+// rolled back.
 type gridState struct {
 	currentBounds image.Rectangle
 	history       []image.Rectangle
@@ -38,14 +38,10 @@ func (qg *RecursiveGrid) restore(state gridState) {
 	qg.hasFinalCell = state.hasFinalCell
 }
 
-// MoveDirection slides the current selection one cell in dir, repeated count
-// times, without changing the active depth. Movement is spatial rather than
-// confined to the parent's cells. The selection crosses into a neighboring
-// parent when it reaches the edge of its own, and the ancestor chain is
-// rebuilt to match, so backtracking afterwards stays correct.
-//
-// A step that would leave the initial bounds is refused, so movement stops at
-// the screen edge instead of wrapping. Counts below one are treated as one.
+// MoveDirection slides the selection count cells in dir at the current depth.
+// It can cross into a neighboring parent cell, and the ancestor chain is
+// rebuilt so backtracking still works. Movement stops at the screen edge, no
+// wrapping. Counts below one count as one.
 //
 // Returns the resulting selection center and whether anything moved.
 func (qg *RecursiveGrid) MoveDirection(dir domain.Direction, count int) (image.Point, bool) {
@@ -64,8 +60,8 @@ func (qg *RecursiveGrid) MoveDirection(dir domain.Direction, count int) (image.P
 	return qg.SelectionCenter(), moved
 }
 
-// moveOnce slides the selection by exactly one cell. It reports whether the
-// move happened. When it does not, the grid is left untouched.
+// moveOnce slides the selection one cell and reports whether it moved. On
+// failure the grid is left untouched.
 func (qg *RecursiveGrid) moveOnce(dir domain.Direction) bool {
 	rect := qg.EffectiveBounds()
 	if rect.Empty() {
@@ -75,29 +71,26 @@ func (qg *RecursiveGrid) moveOnce(dir domain.Direction) bool {
 	deltaX, deltaY := dir.Delta()
 	next := rect.Add(image.Point{X: deltaX * rect.Dx(), Y: deltaY * rect.Dy()})
 
-	// rectCenter keeps the probe inside next, which matters for one-pixel
-	// cells. An unclamped center would resolve to the cell beyond the one we
-	// mean, skipping a cell and drifting diagonally.
+	// rectCenter keeps the probe inside next. With one pixel cells an
+	// unclamped center falls in the cell beyond and the walk drifts diagonally.
 	target := rectCenter(next)
 
 	// Stop at the screen edge. At depth 0 with no final cell the selection is
-	// the whole screen, so every direction lands outside and this is a no-op.
+	// the whole screen, so this is always a no-op.
 	if !target.In(qg.initialBounds) {
 		return false
 	}
 
 	previous := qg.snapshot()
 
-	// Re-walk from the root towards the target instead of patching bounds in
-	// place. ZoomToPoint resolves the containing cell at every depth using
-	// that depth's own layout, so per-depth overrides and remainder-sized
-	// cells come out right and the rebuilt history matches the new position.
+	// Walk down from the root to the target. ZoomToPoint uses each depth's
+	// layout, so per-depth overrides and remainder cells come out right and
+	// history matches the new position.
 	qg.Reset()
 	qg.ZoomToPoint(target, previous.depth)
 
-	// Cells within a level can differ by a pixel, so a path that reached this
-	// depth before may bottom out one level early. Rather than silently
-	// landing at the wrong depth, refuse the move.
+	// Cells in a level can differ by a pixel, so the new path may bottom out
+	// one level early. Refuse the move if the depth changed.
 	if qg.depth != previous.depth {
 		qg.restore(previous)
 

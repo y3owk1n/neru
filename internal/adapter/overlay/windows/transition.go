@@ -12,38 +12,31 @@ import (
 	"github.com/y3owk1n/neru/internal/domain"
 )
 
-// The recursive-grid depth transition on the Windows overlay window.
-//
-// A depth change zooms the cells from where the last depth left them to where
-// the new depth puts them, on the curve the Linux Cairo path and CoreAnimation
-// use (render/motion). A goroutine paces the frames. Each one takes the
-// manager's renderMu the way the mouse-action indicator's does, queues the
-// interpolated cells and hands them to the overlay UI thread through Flush, so
-// the painting and presenting stay on that thread and a frame the thread has
-// not reached yet coalesces with the next.
+// Recursive grid depth transition, using the render/motion curve. A goroutine
+// paces frames. Each takes renderMu, queues the interpolated cells, and hands
+// them to the UI thread through Flush, where unpainted frames coalesce.
 
-// transitionPlan is what one frame of a depth transition paints, resolved once
-// when the transition starts so a frame reads nothing that a later draw could
-// have replaced.
+// transitionPlan is everything a transition frame paints, resolved at start so
+// a later draw can't change it.
 type transitionPlan struct {
 	fromRects, toRects []image.Rectangle
 	keyRunes           []rune
 	nextKeyRunes       []rune
 	nextDims           domain.GridDimensions
 	style              recursivegridcomponent.Style
-	// held is what the labels are drawn at until the transition settles, the
-	// size that fits both its ends, and settled is the last frame's alone.
+	// held fits both ends and is used until the last frame, which uses
+	// settled.
 	held, settled recursivegridcomponent.FittedSizes
 	pointer       recursivegridcomponent.VirtualPointerState
 	fromPointer   image.Point
-	// continuing says the transition picks up one still running, which
-	// keeps the curve linear (motion.Eased).
+	// continuing means it picks up a running transition, so the curve is
+	// linear (motion.Eased).
 	continuing bool
 	duration   time.Duration
 }
 
-// startTransition begins painting plan over its duration. The caller holds
-// renderMu, and has canceled the transition before it.
+// startTransition paints plan over its duration. Caller holds renderMu and has
+// canceled any previous transition.
 func (o *winOverlay) startTransition(plan transitionPlan) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -65,12 +58,11 @@ func (o *winOverlay) runTransition(ctx context.Context, plan transitionPlan, don
 
 		o.renderMu.Lock()
 
-		// Read after the lock, so a frame that waited on it paints where the
-		// cells are now rather than where they were when it was scheduled.
+		// Read after locking, so a frame that waited paints the current
+		// position.
 		rawProgress := min(float64(time.Since(startTime))/float64(plan.duration), 1)
 
-		// The draw that canceled this transition may have been waiting for
-		// the lock this frame now holds, and its cancel wins.
+		// A draw that canceled us may have been waiting on this lock.
 		select {
 		case <-ctx.Done():
 			o.renderMu.Unlock()
@@ -87,8 +79,7 @@ func (o *winOverlay) runTransition(ctx context.Context, plan transitionPlan, don
 			o.animRects = motion.LerpRects(plan.fromRects, plan.toRects, progress)
 			o.animPointer = pointer.Position
 			o.animSettled = rawProgress >= 1
-			// The frame a transition settles on is drawn at the size that fits
-			// it. Every frame before it holds the one that fits both ends.
+			// The last frame uses the settled sizes.
 			sizes := plan.held
 			if o.animSettled {
 				sizes = plan.settled
@@ -124,10 +115,9 @@ func (o *winOverlay) runTransition(ctx context.Context, plan transitionPlan, don
 	}
 }
 
-// cancelTransition stops a running transition without waiting for its
-// goroutine. The goroutine re-checks the cancel under renderMu before it
-// paints, so a caller holding the lock has the last frame it will see on
-// screen. Every draw that repaints this surface calls it first.
+// cancelTransition stops a running transition without waiting. The goroutine
+// rechecks the cancel under renderMu, so a caller holding the lock sees no
+// more frames. Every draw on this surface calls it first.
 func (o *winOverlay) cancelTransition() {
 	if o == nil || o.transitionCancel == nil {
 		return
@@ -138,10 +128,9 @@ func (o *winOverlay) cancelTransition() {
 	o.transitionDone = nil
 }
 
-// forgetTransition cancels a running transition and forgets the depth the
-// surface last drew, so the next recursive-grid frame draws in place rather
-// than zooming out of bounds that are gone. A cleared surface, a resized
-// window and every other mode's draw all end here.
+// forgetTransition cancels a running transition and forgets the last depth,
+// so the next recursive grid frame draws in place. Called on clear, resize, and
+// every other mode's draw.
 func (o *winOverlay) forgetTransition() {
 	if o == nil {
 		return

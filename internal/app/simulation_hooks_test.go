@@ -24,10 +24,7 @@ const hookScrollStep = "action scroll_down"
 // goosWindows is runtime.GOOS on Windows, whose shell the record steps change.
 const goosWindows = "windows"
 
-// TestSimulation_HookDoesNotStartItselfAgain pins the loop guard. A hook that
-// enters a mode raises its own event, and that event does not run it again,
-// so the journey settles in grid instead of re-entering it forever.
-func TestSimulation_HookDoesNotStartItselfAgain(t *testing.T) {
+func TestSimulation_HookNoRetrigger(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hooks.OnModeEnter = config.StringOrStringArray{"grid"}
 
@@ -46,10 +43,9 @@ func TestSimulation_HookDoesNotStartItselfAgain(t *testing.T) {
 	sim.waitMode(domain.ModeGrid)
 }
 
-// TestSimulation_ResumeHookRunsOnceNeruIsRunning pins that the resume hook
-// sees Neru running. Its event is published just before the resume applies,
-// and a mode it opens would otherwise be refused.
-func TestSimulation_ResumeHookRunsOnceNeruIsRunning(t *testing.T) {
+// TestSimulation_ResumeHook needs the hook to run after the resume applies.
+// The event is published before it, and a mode opened then would be refused.
+func TestSimulation_ResumeHook(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hooks.OnEnable = config.StringOrStringArray{domain.ModeString(domain.ModeScroll)}
 
@@ -61,10 +57,7 @@ func TestSimulation_ResumeHookRunsOnceNeruIsRunning(t *testing.T) {
 	sim.waitMode(domain.ModeScroll)
 }
 
-// TestSimulation_HooksWaitWhileNeruIsStopped pins that `neru stop` pauses
-// hooks too. A focus change while stopped runs nothing, and the next one after
-// `neru start` runs its hook.
-func TestSimulation_HooksWaitWhileNeruIsStopped(t *testing.T) {
+func TestSimulation_HooksWaitWhileStopped(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hooks.OnAppFocus = config.StringOrStringArray{hookScrollStep}
 
@@ -89,8 +82,8 @@ func TestSimulation_HooksWaitWhileNeruIsStopped(t *testing.T) {
 }
 
 // recordEnvStep is an exec step that writes the variable name to the file the
-// variable outVar names, for the reason writeEnvStep in internal/app/sequence
-// gives. On Windows it needs the shell useRecordShell sets.
+// variable outVar names (see writeEnvStep in internal/app/sequence). On
+// Windows it needs the shell useRecordShell sets.
 func recordEnvStep(name, outVar string) string {
 	if runtime.GOOS == goosWindows {
 		return fmt.Sprintf(
@@ -115,10 +108,7 @@ func useRecordShell(cfg *config.Config) {
 	}
 }
 
-// TestSimulation_PauseReportsTheModeItClosed pins that `neru stop` with a mode
-// open runs that mode's exit hook, so a status bar fed by it does not keep
-// showing a mode that has closed.
-func TestSimulation_PauseReportsTheModeItClosed(t *testing.T) {
+func TestSimulation_PauseClosedMode(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "with space")
 
 	mkdirErr := os.Mkdir(dir, 0o700)
@@ -148,14 +138,7 @@ func TestSimulation_PauseReportsTheModeItClosed(t *testing.T) {
 	})
 }
 
-// TestSimulation_ShutdownDoesNotWaitOnARunningHook pins that a hook still
-// running when the daemon quits does not hold the quit up. Its steps run on
-// the root context shutdown cancels.
-//
-// The timing is read around the harness's own shutdown, from a t.Cleanup
-// registered after the harness's (so LIFO runs it first) to one registered
-// before it (run last), the way the shutdown journey reads its order.
-func TestSimulation_ShutdownDoesNotWaitOnARunningHook(t *testing.T) {
+func TestSimulation_ShutdownRunningHook(t *testing.T) {
 	var started time.Time
 
 	t.Cleanup(func() {
@@ -179,10 +162,9 @@ func TestSimulation_ShutdownDoesNotWaitOnARunningHook(t *testing.T) {
 	sim.waitMode(domain.ModeScroll)
 }
 
-// TestSimulation_MissionControlRunsBothHookTables pins the deprecation's
-// promise. Until v2 a Mission Control transition runs the [hooks] steps and
-// the deprecated [hints] ones, each once.
-func TestSimulation_MissionControlRunsBothHookTables(t *testing.T) {
+// TestSimulation_MissionControlHooks runs the deprecated [hints]
+// steps beside [hooks]. Both run until v2.
+func TestSimulation_MissionControlHooks(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hints.DetectMissionControl = true
 	cfg.Hints.IncludeDockHints = true
@@ -203,9 +185,7 @@ func TestSimulation_MissionControlRunsBothHookTables(t *testing.T) {
 	}
 }
 
-// TestSimulation_ReadyHookRunsOnceTheDaemonIsUp pins that on_ready runs at
-// start with nothing else to set it off.
-func TestSimulation_ReadyHookRunsOnceTheDaemonIsUp(t *testing.T) {
+func TestSimulation_ReadyHook(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hooks.OnReady = config.StringOrStringArray{hookScrollStep}
 
@@ -214,13 +194,7 @@ func TestSimulation_ReadyHookRunsOnceTheDaemonIsUp(t *testing.T) {
 	sim.waitFor("ready hook scrolled", func() bool { return len(sim.ax.recordedScrolls()) > 0 })
 }
 
-// TestSimulation_QuitHookFinishesBeforeShutdown pins that on_quit runs to the
-// end while the daemon shuts down, rather than being cut off by the shutdown
-// it reports.
-//
-// The check is registered before the harness, so it runs after the harness
-// has shut the app down.
-func TestSimulation_QuitHookFinishesBeforeShutdown(t *testing.T) {
+func TestSimulation_QuitHook(t *testing.T) {
 	recorded := filepath.Join(t.TempDir(), "event")
 	t.Setenv("NERU_TEST_OUT", recorded)
 
@@ -240,8 +214,8 @@ func TestSimulation_QuitHookFinishesBeforeShutdown(t *testing.T) {
 
 	sim := newSimHarness(t, cfg, nil)
 
-	// Registered after the harness, so it runs first, before the app is shut
-	// down. The scroll step was skipped, because only exec steps run on quit.
+	// Registered after the harness, it runs first and shuts the app down. The
+	// scroll step doesn't run because only exec steps run on quit.
 	t.Cleanup(func() {
 		sim.app.Cleanup()
 
@@ -251,10 +225,10 @@ func TestSimulation_QuitHookFinishesBeforeShutdown(t *testing.T) {
 	})
 }
 
-// TestSimulation_QuitHookCannotHoldShutdownUp pins the bound on the quit
-// hook. A step whose shell leaves a child holding its output runs until the
-// child exits, and shutdown goes on without it after one second.
-func TestSimulation_QuitHookCannotHoldShutdownUp(t *testing.T) {
+// TestSimulation_QuitHookTimeout leaves a child holding the
+// shell's output, which keeps the step running. Shutdown waits about one second
+// for it.
+func TestSimulation_QuitHookTimeout(t *testing.T) {
 	if runtime.GOOS == goosWindows {
 		t.Skip("backgrounds a child with POSIX shell syntax")
 	}
@@ -275,9 +249,7 @@ func TestSimulation_QuitHookCannotHoldShutdownUp(t *testing.T) {
 	})
 }
 
-// TestSimulation_StickyModifiersHookSeesTheSetHeld pins the variable a sticky
-// modifier hook reads, in the spelling a --modifier flag takes.
-func TestSimulation_StickyModifiersHookSeesTheSetHeld(t *testing.T) {
+func TestSimulation_StickyModifiersHook(t *testing.T) {
 	recorded := filepath.Join(t.TempDir(), "modifiers")
 	t.Setenv("NERU_TEST_OUT", recorded)
 
@@ -300,9 +272,7 @@ func TestSimulation_StickyModifiersHookSeesTheSetHeld(t *testing.T) {
 	})
 }
 
-// TestSimulation_SelectHookSeesWhereTheSelectionActed pins the variable a
-// select hook reads to act at the point the selection clicked.
-func TestSimulation_SelectHookSeesWhereTheSelectionActed(t *testing.T) {
+func TestSimulation_SelectHookPoint(t *testing.T) {
 	recorded := filepath.Join(t.TempDir(), "x")
 	t.Setenv("NERU_SELECT_OUT", recorded)
 
@@ -327,10 +297,7 @@ func TestSimulation_SelectHookSeesWhereTheSelectionActed(t *testing.T) {
 	})
 }
 
-// TestSimulation_OnExitSeesWhereTheSelectionActed pins that a binding's
-// --on-exit steps get the selection on_select gets, through a macro too, so a
-// script can act on one binding's pick without a hook firing for every binding.
-func TestSimulation_OnExitSeesWhereTheSelectionActed(t *testing.T) {
+func TestSimulation_OnExitPoint(t *testing.T) {
 	recorded := filepath.Join(t.TempDir(), "x")
 	t.Setenv("NERU_ON_EXIT_OUT", recorded)
 
@@ -359,10 +326,7 @@ func TestSimulation_OnExitSeesWhereTheSelectionActed(t *testing.T) {
 	})
 }
 
-// TestSimulation_SelectHookCanOpenAMode pins that a select hook whose step
-// opens a mode does so once the selecting mode has re-armed, rather than
-// waiting on the hold that published the selection.
-func TestSimulation_SelectHookCanOpenAMode(t *testing.T) {
+func TestSimulation_SelectHookOpensMode(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[hintsHotkey] = []string{stepHintsRepeatClicks}
 	cfg.Hooks.OnSelect = config.StringOrStringArray{stepScroll}

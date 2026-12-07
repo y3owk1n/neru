@@ -11,12 +11,9 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// Quit closes the binder before the platform event loop stops, because a
-// registration on macOS waits on that loop. Close has to wait for the
-// registration in progress, so none is left waiting when the loop stops. It
-// also has to unregister while the loop runs and refuse later registrations, so
-// nothing reaches the platform after.
-func TestBinder_Close_WaitsForTheRegistrationInProgressAndRefusesLaterOnes(t *testing.T) {
+// Quit closes the binder before the platform event loop stops because a macOS
+// registration waits on that loop.
+func TestBinder_CloseDuringRegister(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.DefaultConfig()

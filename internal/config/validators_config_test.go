@@ -29,9 +29,6 @@ func TestConfigValidateHotkeys_Valid(t *testing.T) {
 	}
 }
 
-// "run" carries its own steps as quoted arguments, so a binding that uses it
-// has to validate like any other command rather than being rejected as
-// unknown.
 func TestConfigValidateHotkeys_RunSequence(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Hints.Hotkeys["Enter"] = config.StringOrStringArray{
@@ -44,7 +41,7 @@ func TestConfigValidateHotkeys_RunSequence(t *testing.T) {
 	}
 }
 
-func TestConfigValidateHotkeys_AppOverridePrefixConflict(t *testing.T) {
+func TestConfigValidateHotkeys_AppPrefix(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Hints.Hotkeys["gg"] = config.StringOrStringArray{config.CmdLeftClick}
 	cfg.Hints.AppConfigs = []config.AppConfig{
@@ -62,7 +59,7 @@ func TestConfigValidateHotkeys_AppOverridePrefixConflict(t *testing.T) {
 	}
 }
 
-func TestConfigValidateHotkeys_BisectAppOverridePrefixConflict(t *testing.T) {
+func TestConfigValidateHotkeys_BisectPrefix(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Bisect.AppConfigs = []config.AppConfig{
 		{
@@ -80,7 +77,7 @@ func TestConfigValidateHotkeys_BisectAppOverridePrefixConflict(t *testing.T) {
 	}
 }
 
-func TestConfigValidateHotkeys_PrefixConflictInEveryTable(t *testing.T) {
+func TestConfigValidateHotkeys_AllTables(t *testing.T) {
 	conflict := func() map[string]config.StringOrStringArray {
 		return map[string]config.StringOrStringArray{
 			"g":  {config.CmdIdle},
@@ -174,7 +171,7 @@ func TestConfigValidateHotkeys_PrefixConflictInEveryTable(t *testing.T) {
 	}
 }
 
-func TestConfigValidateScroll_OnlyStepValidation(t *testing.T) {
+func TestConfigValidateScroll_Step(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Scroll.ScrollStep = 0
 
@@ -251,9 +248,8 @@ func TestConfigValidateScroll_AppConfigs(t *testing.T) {
 	}
 }
 
-// TestConfigValidateVirtualPointer pins the refusals. The default char is a
-// multi-byte rune, so validBase already proves the validator counts one rune
-// as one character, not by its bytes.
+// TestConfigValidateVirtualPointer skips the multibyte case. The default char
+// is multibyte, so validBase already tests rune counting.
 func TestConfigValidateVirtualPointer(t *testing.T) {
 	for _, char := range []string{"", "ab"} {
 		cfg := validBase(t)
@@ -271,9 +267,6 @@ func TestConfigValidateVirtualPointer(t *testing.T) {
 	}})
 }
 
-// TestConfigValidateHotkeys_InvalidAction pins that a mode table refuses an
-// action name it does not know, so a typo in [hints.hotkeys] fails the load
-// rather than binding nothing.
 func TestConfigValidateHotkeys_InvalidAction(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Hints.Hotkeys["x"] = config.StringOrStringArray{"action nope"}

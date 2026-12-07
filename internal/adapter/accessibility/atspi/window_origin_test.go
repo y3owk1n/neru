@@ -19,15 +19,8 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// TestNewWindowOriginSourceStartsNoBridgeOffWayland pins the user-visible half
-// of #1430. On a session the backend detector called X11, starting the
-// window-origin source must touch nothing outside the process.
-//
-// Before the fix the source was picked from the compositor sockets alone, and a
-// plain X11 session set none of them, so it fell through to the KWin bridge and
-// started it: session bus, exported object, bus name, and a KWin script written
-// into $XDG_RUNTIME_DIR on a desktop that runs no KWin.
-func TestNewWindowOriginSourceStartsNoBridgeOffWayland(t *testing.T) {
+// TestNewWindowOriginSourceOffWayland is #1430.
+func TestNewWindowOriginSourceOffWayland(t *testing.T) {
 	runtimeDir := t.TempDir()
 	t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
 
@@ -47,28 +40,21 @@ func TestNewWindowOriginSourceStartsNoBridgeOffWayland(t *testing.T) {
 	}
 }
 
-// noOriginType is the type name newWindowOriginSource returns for a backend
-// with no compositor to ask, spelled as %T prints it.
+// noOriginType is the %T of the source for a backend with no compositor to
+// ask.
 const noOriginType = "atspi.noWindowOrigin"
 
-// swaySocket is a plausible SWAYSOCK value. Nothing ever connects to it,
-// because the selection under test reads only whether it is set.
+// swaySocket is a fake SWAYSOCK. Only its presence is read.
 const swaySocket = "/run/sway.sock"
 
-// The compositor sockets the selection reads, named once so a case sets the
-// same variable the reset loop clears.
+// Compositor socket variables, shared by the cases and the reset loop.
 const (
 	niriSocketEnv        = "NIRI_SOCKET"
 	swaySocketEnv        = "SWAYSOCK"
 	hyprlandSignatureEnv = "HYPRLAND_INSTANCE_SIGNATURE"
 )
 
-// TestNewWindowOriginSourceFollowsTheBackend pins which source each backend
-// gets, including the two orderings that used to go wrong: a compositor socket
-// left in the environment of a session running something else never picks a
-// source, and a backend with no source of its own reports no origin instead of
-// falling through to the KWin bridge.
-func TestNewWindowOriginSourceFollowsTheBackend(t *testing.T) {
+func TestNewWindowOriginSourceBackend(t *testing.T) {
 	cases := []struct {
 		name    string
 		backend platform.LinuxBackend
@@ -146,20 +132,14 @@ func TestNewWindowOriginSourceFollowsTheBackend(t *testing.T) {
 	}
 }
 
-// fakeCLIMode is what a fake compositor CLI is written with: executable by its
-// owner and nobody else.
+// fakeCLIMode makes a fake compositor CLI executable by its owner only.
 const fakeCLIMode = 0o700
 
-// fakeCompositorCLIs points PATH at a directory holding only the compositor
-// CLIs a case names, each a shell script printing what that case wants the
-// compositor to say. A CLI the map omits is one this session does not have
-// installed, which is a case in its own right.
+// fakeCompositorCLIs puts only the named CLIs on PATH, each a script printing
+// the case's output.
 //
-// The same scaffolding stands in
-// internal/adapter/platform/linux/system_focused_window_test.go, and stays
-// duplicated on purpose. Sharing it between two test packages in different
-// trees would mean a test-only package in the production tree, which costs
-// more to maintain than sixty duplicated lines the compiler checks.
+// Duplicated in internal/adapter/platform/linux/system_focused_window_test.go
+// on purpose. Sharing would need a test only package in the production tree.
 func fakeCompositorCLIs(t *testing.T, scripts map[string]string) {
 	t.Helper()
 
@@ -177,15 +157,15 @@ func fakeCompositorCLIs(t *testing.T, scripts map[string]string) {
 	t.Setenv("PATH", dir)
 }
 
-// frameW and frameH are the AT-SPI frame extents every origin case is checked
-// against, matching the window size the fake compositors report.
+// frameW and frameH are the AT-SPI frame size, matching what the fake
+// compositors report.
 const (
 	frameW = 946
 	frameH = 942
 )
 
-// The compositor CLIs a case installs a fake of, and the body of one that
-// cannot reach its compositor.
+// Fake compositor CLI names, and the body of one that can't reach its
+// compositor.
 const (
 	cliHyprctl = "hyprctl"
 	cliSwaymsg = "swaymsg"
@@ -194,23 +174,14 @@ const (
 	cliExitsWithAnError = "exit 1"
 )
 
-// TestWindowOriginSource_ReportsAFailedQueryInsteadOfDroppingTheOffset is the
+// TestWindowOriginSource_FailedQuery is the
 // AT-SPI half of #1493.
-//
-// A compositor CLI that is missing, refusing or wedged used to be
-// indistinguishable from a compositor that answered with no origin, and both
-// silently dropped the offset. On Wayland that means every hint is drawn at
-// its window-relative coordinates, so a screenful of them lands in the wrong
-// place with nothing said. Only the failure is a failure. A compositor that
-// answered and has no origin to give is the ordinary degradation this path was
-// built for.
-func TestWindowOriginSource_ReportsAFailedQueryInsteadOfDroppingTheOffset(t *testing.T) {
+func TestWindowOriginSource_FailedQuery(t *testing.T) {
 	const niriFloating = `{"layout":{"window_size":[946,942],` +
 		`"tile_pos_in_workspace_view":[958,52]}}`
 
-	// wantNamed is what a case expects the refusal to name, either the CLI
-	// that failed or the backend that has nothing to ask. An empty value means
-	// the case expects no refusal at all.
+	// wantNamed is the CLI or backend the refusal should name. Empty means no
+	// refusal.
 	cases := []struct {
 		name      string
 		source    func(*zap.Logger) windowOriginSource
@@ -263,18 +234,16 @@ func TestWindowOriginSource_ReportsAFailedQueryInsteadOfDroppingTheOffset(t *tes
 			wantNamed: cliNiri,
 		},
 		{
-			// X11 is the one session where having no origin is the complete
-			// answer. AT-SPI already reports screen coordinates there, so
-			// nothing is missing and nothing failed.
+			// On X11 AT-SPI already reports screen coordinates, so no origin
+			// is complete.
 			name: "x11 needs no origin and reports no failure",
 			source: func(l *zap.Logger) windowOriginSource {
 				return newNoWindowOrigin(l, platform.BackendX11)
 			},
 		},
 		{
-			// A Wayland session with no source is the opposite. Hints are about
-			// to be placed window-relative because there is nobody to ask, and
-			// that has to be distinguishable from a compositor that answered.
+			// Wayland with no source must report it, since hints will be
+			// window relative.
 			name: "a wayland backend with no source refuses and names itself",
 			source: func(l *zap.Logger) windowOriginSource {
 				return newNoWindowOrigin(l, platform.BackendWaylandGNOME)
@@ -317,16 +286,7 @@ func TestWindowOriginSource_ReportsAFailedQueryInsteadOfDroppingTheOffset(t *tes
 	}
 }
 
-// TestClient_ReportOriginFailure_SaysOneSteadyReasonOnce keeps an honest
-// contract from becoming a nuisance.
-//
-// A window-origin failure is almost always a property of the session, not of
-// this activation. A compositor CLI that is not installed stays not installed.
-// Warning on every hint activation would repeat one fact hundreds of times a
-// day, and a log that does that stops being read. So the reason is said out
-// loud once, again when it changes, and again after the source has worked in
-// between.
-func TestClient_ReportOriginFailure_SaysOneSteadyReasonOnce(t *testing.T) {
+func TestClient_ReportOriginFailure(t *testing.T) {
 	core, logs := observer.New(zap.DebugLevel)
 	client := &Client{logger: zap.New(core)}
 
@@ -362,17 +322,9 @@ func TestClient_ReportOriginFailure_SaysOneSteadyReasonOnce(t *testing.T) {
 	}
 }
 
-// TestNiriOriginSource_KeepsATiledWindowAnAnswer pins niri's exception on the
-// hint-placement path too.
-//
-// Before niri#4711, tile_pos_in_workspace_view is populated for floating
-// windows only (niri#2381), so a tiled window has no on-screen position and
-// hints fall back to window-relative coordinates. That is the compositor answering, and warning
-// about it would fire on every activation on the compositor's ordinary layout.
-// The output query is not even made. Nothing is left to add an origin to, so a
-// broken output query, which the fake below is wired to have, must change
-// nothing.
-func TestNiriOriginSource_KeepsATiledWindowAnAnswer(t *testing.T) {
+// TestNiriOriginSource_TiledWindow is for niri before #4711,
+// which sets tile_pos_in_workspace_view only for floating windows (niri#2381).
+func TestNiriOriginSource_TiledWindow(t *testing.T) {
 	fakeCompositorCLIs(t, niriCLI(`{"layout":{"window_size":[946,942]}}`, ""))
 
 	origin, ok, err := newNiriOriginSource(zap.NewNop()).
@@ -384,16 +336,14 @@ func TestNiriOriginSource_KeepsATiledWindowAnAnswer(t *testing.T) {
 	}
 }
 
-// echoJSON makes a fake CLI print the given JSON. It goes through the shell's
-// own echo rather than anything on disk, because PATH holds nothing but the
-// fake CLIs themselves.
+// echoJSON makes a fake CLI print the given JSON with the shell builtin echo,
+// since PATH holds only the fakes.
 func echoJSON(body string) string {
 	return "echo '" + body + "'"
 }
 
-// niriCLI is a fake `niri msg -j <what>` answering the two subcommands the
-// origin query asks. An empty answer makes that subcommand exit non-zero, which
-// is how a case proves a query was made or never made.
+// niriCLI is a fake `niri msg -j <what>` for the two origin subcommands. With
+// an empty body the CLI exits nonzero, so a case can tell whether a query ran.
 func niriCLI(focusedWindow, focusedOutput string) map[string]string {
 	answer := func(body string) string {
 		if body == "" {
@@ -412,17 +362,14 @@ func niriCLI(focusedWindow, focusedOutput string) map[string]string {
 	}, "\n")}
 }
 
-// swayOriginTreeJSON is a trimmed `swaymsg -t get_tree` whose focused node's
-// content origin, rect plus window_rect, is (958,52) with a 946x942 content
-// area, matching the frame extents the cases check against.
+// swayOriginTreeJSON is a trimmed `swaymsg -t get_tree`. The focused content
+// origin (rect plus window_rect) is (958,52), size 946x942, matching the
+// frame.
 const swayOriginTreeJSON = `{"focused":false,"rect":{"x":0,"y":0,"width":1920,"height":1080},
  "nodes":[{"focused":true,"rect":{"x":956,"y":28,"width":960,"height":1000},
  "window_rect":{"x":2,"y":24,"width":946,"height":942},
  "nodes":[],"floating_nodes":[]}],"floating_nodes":[]}`
 
-// TestNiriOriginTile covers the gate every niri case turns on, which is
-// whether niri gave this window a position at all, and the arithmetic that
-// places the position it did give.
 func TestNiriOriginTile(t *testing.T) {
 	out := niriOutput{}
 	out.Logical.X = 100
@@ -561,9 +508,8 @@ func TestHyprlandComputeOrigin(t *testing.T) {
 	}
 }
 
-// swayTreeJSON is a trimmed `swaymsg -t get_tree` with a focused window nested
-// under an output, a workspace and a container, plus a decoration offset in
-// window_rect.
+// swayTreeJSON is a trimmed `swaymsg -t get_tree` with the focused window under
+// an output, workspace and container, and a decoration offset in window_rect.
 const swayTreeJSON = `{
   "focused": false, "rect": {"x":0,"y":0,"width":1920,"height":1080},
   "window_rect": {"x":0,"y":0,"width":0,"height":0},
@@ -597,8 +543,7 @@ func TestSwayComputeOrigin(t *testing.T) {
 		t.Fatal("expected size mismatch to be rejected")
 	}
 
-	// A tree with no focused node has no origin, even for a zero-sized frame
-	// that any zero-valued node would match.
+	// No focused node, no origin, even for a zero size frame.
 	unfocused := swayNode{Nodes: []swayNode{{}}}
 	if _, known := swayComputeOrigin(&unfocused, 0, 0, zap.NewNop()); known {
 		t.Fatal("expected a tree with no focused node to have no origin")

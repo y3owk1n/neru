@@ -9,8 +9,8 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Every capture backend is native (XGetImage, wl_shm screencopy, PipeWire), so
-// a pure-Go build refuses rather than handing back an empty image.
+// Every capture backend needs cgo (XGetImage, wl_shm screencopy, PipeWire), so
+// these return CodeNotSupported.
 
 func x11CaptureRegion(region image.Rectangle) (*image.RGBA, error) {
 	_ = region
@@ -30,8 +30,8 @@ func wlrootsCaptureRegion(region image.Rectangle, budgetMS int) (*image.RGBA, er
 	)
 }
 
-// pipewireCaptureNode is unreachable here, because kdeCaptureRegion refuses
-// before negotiating a session. It exists so the KDE path compiles.
+// pipewireCaptureNode is unreachable since kdeCaptureRegion refuses first.
+// Exists so the KDE path compiles.
 func pipewireCaptureNode(
 	ctx context.Context,
 	remoteFD int,

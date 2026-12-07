@@ -35,8 +35,7 @@ func newTestModesHandler(
 	actionService *services.ActionService,
 	system ports.SystemPort,
 ) *modes.Handler {
-	// Only the fields this test needs. Every other dependency is legitimately
-	// the zero value, which the deps struct expresses by omission.
+	// Only the fields this test needs. The rest stay zero.
 	return modes.NewHandler(modes.HandlerDeps{
 		Ctx:                   context.Background(),
 		Config:                cfg,
@@ -52,8 +51,8 @@ func newTestModesHandler(
 	})
 }
 
-// newToggleTestController builds a controller over the real registration path,
-// so these tests exercise the wiring rather than a handler called directly.
+// newToggleTestController builds a controller through the real registration
+// path, so these tests cover the wiring.
 func newToggleTestController(
 	appState *state.AppState,
 	executeMacro func(context.Context, string, []string) error,
@@ -79,7 +78,7 @@ func newToggleTestController(
 	})
 }
 
-func TestHandleCommand_MacroReachesTheRunner(t *testing.T) {
+func TestHandleCommand_Macro(t *testing.T) {
 	var (
 		gotName string
 		gotArgs []string
@@ -112,7 +111,7 @@ func TestHandleCommand_MacroReachesTheRunner(t *testing.T) {
 	}
 }
 
-func TestHandleCommand_StatusReportsTheToggles(t *testing.T) {
+func TestHandleCommand_StatusToggles(t *testing.T) {
 	appState := state.NewAppState()
 	appState.SetScrollInverted(true)
 	appState.SetHiddenForScreenShare(true)
@@ -140,15 +139,14 @@ func TestHandleCommand_StatusReportsTheToggles(t *testing.T) {
 		}
 	}
 
-	// No sticky modifier is held, which is an empty set rather than a missing
-	// key, so a watch client resyncing from a snapshot reads it as released.
+	// No sticky modifier held is an empty string with the key present, so a
+	// watch client resyncing from a snapshot reads it as released.
 	if mods, present := status["sticky_modifiers"]; !present || mods != "" {
 		t.Fatalf("status[sticky_modifiers] = %v (present %t), want \"\"", mods, present)
 	}
 
-	// No mode is running, so the session-scoped toggle has no state to report.
-	// Null and false are different answers and the payload must not conflate
-	// them.
+	// No mode is running, so the session toggle has no state. The payload must
+	// keep null and false distinct.
 	value, present := status["cursor_follow_selection"]
 	if !present {
 		t.Fatal("status is missing cursor_follow_selection")
@@ -158,9 +156,8 @@ func TestHandleCommand_StatusReportsTheToggles(t *testing.T) {
 		t.Fatalf("status[cursor_follow_selection] = %v, want nil while no mode runs", value)
 	}
 
-	// What a script actually reads is the encoded form, so pin that rather than
-	// the Go value. "neru status --json | jq .cursor_follow_selection" has to
-	// print null, not false and not a missing key.
+	// Check the encoded form scripts read.
+	// "neru status --json | jq .cursor_follow_selection" must print null.
 	encoded, encodeErr := json.Marshal(status)
 	if encodeErr != nil {
 		t.Fatalf("json.Marshal(status) error = %v", encodeErr)
@@ -175,11 +172,10 @@ func TestHandleCommand_StatusReportsTheToggles(t *testing.T) {
 	}
 }
 
-func TestHandleCommand_StatusReportsSavedCursorSlots(t *testing.T) {
+func TestHandleCommand_StatusCursorSlots(t *testing.T) {
 	controller := newToggleTestController(state.NewAppState(), nil)
 
-	// Empty is an empty object, not a null. A script indexing into it should
-	// not have to guard the container as well as the key.
+	// Empty encodes as {} so scripts only guard the key.
 	before := statusField(t, controller, "saved_cursor_slots")
 	if slots, ok := before.(map[string]any); !ok || len(slots) != 0 {
 		t.Fatalf("saved_cursor_slots = %v (%T), want an empty object", before, before)
@@ -205,7 +201,7 @@ func TestHandleCommand_StatusReportsSavedCursorSlots(t *testing.T) {
 		t.Fatalf("saved_cursor_slots = %v, want an entry for home", slots)
 	}
 
-	// Lowercase x and y, not the X and Y that image.Point would encode.
+	// Lowercase x and y. image.Point would encode X and Y.
 	if _, hasX := home["x"]; !hasX {
 		t.Fatalf("slot home = %v, want lowercase x and y keys", home)
 	}
@@ -215,8 +211,8 @@ func TestHandleCommand_StatusReportsSavedCursorSlots(t *testing.T) {
 	}
 }
 
-// wireObject returns a reply's data as a client decodes it from the wire, so
-// a test reads the keys a client reads rather than the Go type behind them.
+// wireObject returns a reply's data decoded as a client would, so tests read
+// the client's keys.
 func wireObject(t *testing.T, data any) map[string]any {
 	t.Helper()
 

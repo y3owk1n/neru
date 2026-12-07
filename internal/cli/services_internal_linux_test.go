@@ -12,13 +12,13 @@ import (
 )
 
 const (
-	// testHome and testDefaultUnitPath stand in for a machine that never set
+	// testHome and testDefaultUnitPath describe a machine that never set
 	// $XDG_CONFIG_HOME.
 	testHome            = "/home/tester"
 	testDefaultUnitPath = testHome + "/.config/systemd/user/neru.service"
 )
 
-func TestSystemdIsInit_ReadsTheRuntimeMarker(t *testing.T) {
+func TestSystemdIsInit(t *testing.T) {
 	runtimeDir := t.TempDir()
 
 	regularFile := filepath.Join(runtimeDir, "file")
@@ -47,7 +47,7 @@ func TestSystemdIsInit_ReadsTheRuntimeMarker(t *testing.T) {
 	}
 }
 
-func TestErrNotSystemd_NamesSystemdAndTheDocs(t *testing.T) {
+func TestErrNotSystemd(t *testing.T) {
 	err := errNotSystemd("install")
 
 	if !derrors.IsNotSupported(err) {
@@ -62,7 +62,7 @@ func TestErrNotSystemd_NamesSystemdAndTheDocs(t *testing.T) {
 	}
 }
 
-func TestServiceUnitPath_HonorsXDGConfigHome(t *testing.T) {
+func TestServiceUnitPath_XDGConfigHome(t *testing.T) {
 	testCases := []struct {
 		name          string
 		xdgConfigHome string
@@ -106,7 +106,7 @@ func TestServiceUnitPath_HonorsXDGConfigHome(t *testing.T) {
 	}
 }
 
-func TestRequireOwnUnit_RefusesAUnitNeruDidNotWrite(t *testing.T) {
+func TestRequireOwnUnit_ForeignUnit(t *testing.T) {
 	dir := t.TempDir()
 
 	ownUnit := filepath.Join(dir, "own.service")
@@ -116,9 +116,8 @@ func TestRequireOwnUnit_RefusesAUnitNeruDidNotWrite(t *testing.T) {
 		t.Fatalf("WriteFile() error = %v", err)
 	}
 
-	// A unit somebody wrote by hand at Neru's own path, from the snippet the
-	// setup guide told users to write before `neru services` could do it for them.
-	// Nothing but its contents tells it apart from one Neru installed.
+	// A hand written unit at Neru's path, from the old setup guide snippet.
+	// Only its contents tell it apart from one Neru installed.
 	handWrittenUnit := filepath.Join(dir, "hand-written.service")
 
 	err = os.WriteFile(
@@ -185,8 +184,8 @@ func TestRequireOwnUnit_RefusesAUnitNeruDidNotWrite(t *testing.T) {
 	}
 }
 
-func TestUnitDirIsScanned_MatchesWholeDirectories(t *testing.T) {
-	// One real `systemctl --user show -p UnitPath --value` answer, trimmed.
+func TestUnitDirIsScanned(t *testing.T) {
+	// Real output of `systemctl --user show -p UnitPath --value`, trimmed.
 	const searchPath = "/home/tester/.config/systemd/user.control " +
 		"/home/tester/.config/systemd/user /etc/systemd/user " +
 		"/usr/local/share/systemd/user /usr/lib/systemd/user"
@@ -213,8 +212,8 @@ func TestUnitDirIsScanned_MatchesWholeDirectories(t *testing.T) {
 			want:    false,
 		},
 		{
-			// A space in the name makes the search path ambiguous, and an
-			// ambiguous answer must not refuse an install that would work.
+			// A space makes the search path ambiguous. That must not refuse an
+			// install that would work.
 			name:    "directory with a space gets the benefit of the doubt",
 			unitDir: "/srv/my configs/systemd/user",
 			want:    false,
@@ -236,7 +235,7 @@ func TestUnitDirIsScanned_MatchesWholeDirectories(t *testing.T) {
 	}
 }
 
-func TestDescribeServiceStatus_NamesEveryState(t *testing.T) {
+func TestDescribeServiceStatus_Linux(t *testing.T) {
 	const docsURL = "https://example.invalid/LINUX_SETUP.md"
 
 	unitPath := testDefaultUnitPath
@@ -249,15 +248,15 @@ func TestDescribeServiceStatus_NamesEveryState(t *testing.T) {
 		{
 			name:  "no systemd on the machine",
 			state: serviceUnitState{unitPath: unitPath},
-			want: "Service management requires systemd; this machine was not " +
-				"booted by systemd, so there is no user unit to report on — see " +
+			want: "Service management requires systemd. This machine was not " +
+				"booted by systemd, so there is no user unit to report on. See " +
 				docsURL,
 		},
 		{
 			name:  "systemd, but the unit was never installed",
 			state: serviceUnitState{systemdBooted: true, unitPath: unitPath},
 			want: "Service not installed: no unit at " + unitPath +
-				" — run `neru services install` to create it",
+				". Run `neru services install` to create it",
 		},
 		{
 			name: "installed, running and enabled",
@@ -293,9 +292,7 @@ func TestDescribeServiceStatus_NamesEveryState(t *testing.T) {
 	}
 }
 
-// TestReportServiceStatus_SetsTheFlagsAScriptReads pins the booleans
-// `neru services status --json` prints for each gathered state.
-func TestReportServiceStatus_SetsTheFlagsAScriptReads(t *testing.T) {
+func TestReportServiceStatus_Flags(t *testing.T) {
 	testCases := []struct {
 		name  string
 		state serviceUnitState
@@ -364,7 +361,7 @@ func TestReportServiceStatus_SetsTheFlagsAScriptReads(t *testing.T) {
 	}
 }
 
-func TestRenderServiceUnit_AnchorsOnTheGraphicalSession(t *testing.T) {
+func TestRenderServiceUnit_GraphicalSession(t *testing.T) {
 	unit := renderServiceUnit("/usr/local/bin/neru")
 
 	for _, want := range []string{
@@ -379,14 +376,7 @@ func TestRenderServiceUnit_AnchorsOnTheGraphicalSession(t *testing.T) {
 	}
 }
 
-// TestRenderServiceUnit_EscapesTheExecutablePath pins that the path systemd
-// executes is the path Neru was run from, byte for byte, whatever is in it.
-//
-// The two characters that matter are not exotic: a space makes systemd read one
-// path as a command plus an argument, and a percent makes it resolve a
-// specifier. %h expands, and a specifier systemd does not know fails the whole
-// unit load.
-func TestRenderServiceUnit_EscapesTheExecutablePath(t *testing.T) {
+func TestRenderServiceUnit_EscapesExecPath(t *testing.T) {
 	testCases := []struct {
 		name       string
 		binaryPath string

@@ -9,10 +9,7 @@ import (
 	"time"
 )
 
-// TestRunHelper_PipesTheRequestAndTheAnswer covers the helper's process: it
-// reads the request from stdin and its stdout comes back, a helper that fails
-// the read, and one still running when the read is canceled is killed.
-func TestRunHelper_PipesTheRequestAndTheAnswer(t *testing.T) {
+func TestRunHelper_RoundTrip(t *testing.T) {
 	tests := []struct {
 		name       string
 		executable string

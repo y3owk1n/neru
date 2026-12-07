@@ -7,7 +7,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
-func TestTargetElements_ClipsToRegionAndDropsOutside(t *testing.T) {
+func TestTargetElements_ClipsToRegion(t *testing.T) {
 	t.Parallel()
 
 	frame := detectionFrame{

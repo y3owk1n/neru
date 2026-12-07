@@ -4,12 +4,10 @@ package systray
 
 import "github.com/y3owk1n/neru/internal/adapter/systray/darwin"
 
-// menuItem aliases the backend's menu item so the shared adapter in adapter.go
-// can name it without knowing which platform it came from.
+// menuItem aliases the backend's menu item for the shared adapter.go.
 type menuItem = darwin.MenuItem
 
-// The rest forwards the backend's process-wide tray API. Each backend wraps a
-// single native tray, so these are functions rather than methods.
+// Forwards to the backend's process-wide tray API.
 var (
 	setTitle        = darwin.SetTitle
 	setTemplateIcon = darwin.SetTemplateIcon

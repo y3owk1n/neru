@@ -16,8 +16,8 @@ neru hints    # does a mode open from the CLI?
 ```
 
 If the CLI cannot reach the daemon, start it with `neru launch`. For a bug
-report, paste the output of `neru doctor --json`, which holds every check in
-one object. For more detail, see [Collecting diagnostics](#collecting-diagnostics).
+report, paste the output of `neru doctor --json`. It holds all checks in one
+object. For more detail, see [Collecting diagnostics](#collecting-diagnostics).
 
 ## Installing
 
@@ -62,14 +62,14 @@ See [Linux setup](linux.md#error-while-loading-shared-libraries-libtesseractso5)
 ### Neru does nothing on macOS
 
 Neru needs Accessibility permission. See
-[Grant permissions](getting-started.md#macos). If `neru doctor` still reports
-an error, which often happens after an upgrade, remove Neru from the
-Accessibility list, add it again, and [restart the daemon](#restart-the-daemon).
+[Grant permissions](getting-started.md#macos). `neru doctor` may still report
+an error, often after an upgrade. If so, remove Neru from the Accessibility
+list, add it again, and [restart the daemon](#restart-the-daemon).
 
 ### Modes do not open while a password field is focused
 
-macOS secure input is on, and it blocks every app from reading keys,
-including Neru. Click out of the password field and try again.
+macOS secure input is on. It blocks all apps from reading keys, including
+Neru. Click out of the password field and try again.
 
 ## Hints and grids
 
@@ -100,7 +100,7 @@ Or use a window manager that makes the cursor follow focus.
   [debug logging](#enable-debug-logging) on, show hints in the browser, then
   run `grep bundle_type ~/Library/Logs/neru/app.log`. An empty `bundle_type`
   on the browser's `Built accessibility tree` line means Neru did not detect
-  it, so open an issue with its
+  it. Open an issue with its
   [bundle ID](../reference/configuration.md#app-identity-across-platforms-bundle_id).
 - **Linux:** start Chromium and Electron apps with
   `--force-renderer-accessibility`.
@@ -164,7 +164,8 @@ additional_menubar_hints_targets = [
    [hotkey syntax](../reference/configuration.md#global-hotkeys).
 5. Run `neru doctor`. Its `hotkeys` row counts the bindings the system
    refused, and the log names each one. On Linux X11 and Windows a binding is
-   refused when another app owns the chord, so try another chord. On macOS
+   refused when another app has already registered the chord, so try another
+   chord. On macOS
    a binding is refused only when Neru lacks the Accessibility permission.
 
 On Linux, see [Bind your first hotkey](getting-started.md#bind-your-first-hotkey)
@@ -192,7 +193,7 @@ To drive Neru from another hotkey tool such as skhd, see
 ### Keys type the wrong characters
 
 Neru reads keys through your OS keyboard layout. Check the layout is selected
-in your OS. Neru cannot resolve some custom layouts on its own, so set
+in your OS. Neru cannot resolve some custom layouts by itself, so set
 [`kb_layout_to_use`](../reference/configuration.md#general) to the one you want,
 copied from the `keyboard_layouts` row of `neru doctor`.
 
@@ -231,11 +232,12 @@ issue with the log.
 ### The CLI cannot reach the daemon
 
 Run `neru doctor`, then `neru launch`, then `neru status`. Neru removes a stale
-socket file itself, so there is nothing to delete. If `neru launch` says Neru
-is already running but other commands still cannot reach it, look for a Neru
-dialog first. The daemon only starts answering once its config and
-Accessibility prompts are closed. With no dialog open, the daemon has stopped
-answering. See
+socket file itself, so there is nothing to delete.
+
+If `neru launch` says Neru is already running but other commands still cannot
+reach it, look for a Neru dialog first. The daemon starts responding only once
+its config and Accessibility prompts are closed. With no dialog open, the
+daemon has stopped responding. See
 [The daemon stops responding](#the-daemon-stops-responding-or-will-not-quit).
 
 A daemon started with a different `XDG_RUNTIME_DIR` or `TMPDIR`, such as a
@@ -245,12 +247,15 @@ login service, listens at another path. Compare the
 
 ### The daemon exits on startup
 
-It is usually a config error, and `neru config validate` names the key. To rule the
-config out, move `config.toml` aside and run `neru launch` in a terminal. On
-macOS it asks whether to create a config, with **Create Config**,
-**Use Defaults (No Config)** and **Quit**, and Windows asks the same with Yes,
-No and Cancel. Choose **Use Defaults**. Linux shows a notice and continues.
-Neru then runs on built-in defaults and prints why it exits.
+It is usually a config error, and `neru config validate` names the key.
+
+To rule the config out, move `config.toml` aside and run `neru launch` in a
+terminal.
+
+On macOS it asks whether to create a config, with **Create Config**,
+**Use Defaults (No Config)** and **Quit**. Windows asks the same with Yes, No
+and Cancel. Choose **Use Defaults**. Linux shows a notice and continues. Neru
+then runs on built-in defaults and prints why it exits.
 
 ### "version mismatch" after an upgrade
 
@@ -286,13 +291,13 @@ Windows, and end it.
 Neru does not watch the file. See
 [Apply your changes](configuring.md#apply-your-changes). Run
 `neru config validate`, then `neru config reload`. If the file has one error,
-Neru rejects the whole reload and keeps the previous config. To check which
+Neru rejects the reload and keeps the previous config. To check which
 file the daemon read, see
 [Where Neru looks for the file](configuring.md#where-neru-looks-for-the-file).
 
 A misspelled key is not an error. Neru skips it, and `neru config validate`
 names it in a warning, so check its output for `not a Neru option`. The daemon
-also logs each one as a `Configuration warning` at launch and on every reload.
+also logs each one as a `Configuration warning` at launch and on each reload.
 An editor that reads the [schema](../reference/configuration.md#editor-support)
 flags it as you type.
 
@@ -382,9 +387,9 @@ crash or a failure before the log file opens is not in `app.log`:
 - **Linux:** run `journalctl --user -u neru`. The journal holds everything the
   daemon printed, with or without file logging.
 
-`[logging].log_file` overrides the path. Each line is JSON, so
+`[logging].log_file` overrides the path. Each line is JSON.
 `grep ERROR ~/Library/Logs/neru/app.log` finds failures Neru could not recover
-from, and `grep WARN` finds ones it worked around. Rotation is in the
+from. `grep WARN` finds ones it worked around. Rotation is in the
 [logging reference](../reference/configuration.md#logging). To start a fresh
 log, delete the file and restart the daemon.
 

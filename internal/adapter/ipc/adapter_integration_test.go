@@ -11,7 +11,6 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/ipc"
 )
 
-// TestIPCAdapterIntegration tests the IPC adapter with real server.
 func TestIPCAdapterIntegration(t *testing.T) {
 	log := zap.NewNop()
 
@@ -66,17 +65,15 @@ func TestIPCAdapterIntegration(t *testing.T) {
 			t.Fatalf("First Start() error = %v, want nil", serverErr)
 		}
 
-		// Start is documented as idempotent. It returns nil when the server is
-		// already running rather than erroring or starting a second listener.
-		// The daemon relies on that during config reload, which re-runs the
-		// startup phase without tearing the socket down.
+		// Start is idempotent and returns nil when already running. Config reload
+		// re-runs the startup phase and relies on that.
 		serverErr = adapter.Start(ctx)
 		if serverErr != nil {
 			t.Errorf("second Start() error = %v, want nil (Start must be idempotent)", serverErr)
 		}
 
-		// A single Stop must still fully stop it. The second Start must not
-		// have incremented a reference count that leaves the socket open.
+		// One Stop must still stop it. The second Start must not bump a ref count
+		// that keeps the socket open.
 		serverErr = adapter.Stop(ctx)
 		if serverErr != nil {
 			t.Fatalf("Stop() error = %v, want nil", serverErr)
@@ -88,7 +85,7 @@ func TestIPCAdapterIntegration(t *testing.T) {
 			t.Errorf("second Stop() error = %v, want nil (Stop must be idempotent)", serverErr)
 		}
 
-		// And the adapter must be restartable after a clean stop.
+		// Restartable after a clean stop.
 		serverErr = adapter.Start(ctx)
 		if serverErr != nil {
 			t.Errorf("Start() after Stop() error = %v, want nil", serverErr)

@@ -3,68 +3,61 @@
 
 #include <stdint.h>
 
-// libei input-injection client for Wayland compositors that do not implement
-// zwlr_virtual_pointer_v1 (notably KWin/KDE Plasma). Input is delivered through
-// the org.freedesktop.portal.RemoteDesktop portal, where liboeffis runs the
-// portal session and hands back an EIS socket, then libei emits
-// pointer/button/scroll/keyboard events on it. Screen enumeration and overlays
-// still go through the wlroots client. This wrapper only covers input.
+// libei input injection for compositors without zwlr_virtual_pointer_v1 (KWin).
+// liboeffis or the Go portal code opens an org.freedesktop.portal.RemoteDesktop
+// session and yields an EIS socket, and libei emits pointer, button, scroll and
+// key events on it. Input only. Screens and overlays stay on the wlroots client.
 
 typedef struct NeruEiClient NeruEiClient;
 
-// Establish a RemoteDesktop portal session and a libei sender context, blocking
-// until the absolute-pointer device is ready or timeout_ms elapses. The portal
-// shows a consent dialog the user must approve. Returns NULL on denial,
-// timeout, or any setup failure.
+// Opens a RemoteDesktop portal session and a libei sender, blocking until the
+// absolute pointer is ready or timeout_ms elapses. The user must approve a
+// consent dialog. NULL on denial, timeout, or setup failure.
 //
-// liboeffis exposes no restore token, so the session this opens cannot be
-// reused after a restart and the dialog appears on every start. It is the
-// fallback for a session the Go-side portal handshake could not open, and the
-// reusable path is neru_ei_connect_fd.
+// liboeffis has no restore token, so the dialog shows on every start. Fallback
+// for when the Go portal handshake fails. neru_ei_connect_fd is the reusable
+// path.
 NeruEiClient *neru_ei_connect(int timeout_ms);
 
-// Attach a libei sender context to an EIS socket the caller already obtained
-// from org.freedesktop.portal.RemoteDesktop.ConnectToEIS, blocking until the
-// absolute-pointer device is ready or timeout_ms elapses. This is the path that
-// can reuse a stored grant, because the Go caller runs the portal handshake and
-// can present a restore token there.
+// Attaches a libei sender to an EIS socket from
+// org.freedesktop.portal.RemoteDesktop.ConnectToEIS, blocking until the
+// absolute pointer is ready or timeout_ms elapses. Can reuse a stored grant,
+// since the Go caller presents the restore token.
 //
-// Takes ownership of eis_fd unconditionally. On success libei closes it at
-// teardown, and on failure it is closed before returning NULL. Returns NULL on
-// timeout or any setup failure.
+// Always takes ownership of eis_fd. libei closes it at teardown, or it's
+// closed before returning NULL. NULL on timeout or setup failure.
 NeruEiClient *neru_ei_connect_fd(int eis_fd, int timeout_ms);
 
-// Tear down the libei context and portal session.
+// Tears down the libei context and portal session.
 void neru_ei_disconnect(NeruEiClient *c);
 
-// Move the absolute pointer to global compositor coordinates (logical pixels).
-// Returns 1 on success, 0 otherwise.
+// Moves the absolute pointer to global compositor coordinates (logical
+// pixels). Returns 1 on success.
 int neru_ei_move_abs(NeruEiClient *c, int x, int y);
 
-// Press (pressed != 0) or release a pointer button. The button code is an
-// evdev code (e.g. 0x110 for BTN_LEFT). Returns 1 on success, 0 otherwise.
+// Presses (pressed != 0) or releases a pointer button, as an evdev code (0x110
+// for BTN_LEFT). Returns 1 on success.
 int neru_ei_button(NeruEiClient *c, int button, int pressed);
 
-// Emit a scroll event. axis: 0 = vertical, 1 = horizontal. delta is in logical
-// pixels (positive = down/right). A fraction of a notch is legal, which an
-// animated scroll sends. Returns 1 on success.
+// Emits a scroll. axis 0 is vertical, 1 horizontal. delta is logical pixels,
+// positive down or right. Fractions of a notch are fine (animated scroll).
+// Returns 1 on success.
 int neru_ei_scroll(NeruEiClient *c, int axis, double delta);
 
-// Emit a wheel-click scroll. axis: 0 = vertical, 1 = horizontal. value120 is
-// in 120ths of a click (positive = down/right). Returns 1 on success.
+// Emits a wheel click scroll. axis 0 is vertical, 1 horizontal. value120 is in
+// 120ths of a click, positive down or right. Returns 1 on success.
 int neru_ei_scroll_discrete(NeruEiClient *c, int axis, int value120);
 
-// Press or release a keyboard key (evdev keycode). Returns 1 on success, 0 when
-// no keyboard device is available on the granted session.
+// Presses or releases an evdev keycode. Returns 1 on success, 0 when the
+// session has no keyboard.
 int neru_ei_key(NeruEiClient *c, int keycode, int pressed);
 
-// How many modifier bits the compositor's reports have turned on so far, read
-// without blocking. Mutter can deliver a pointer event sent right after a
-// modifier press before the modifier itself, and its report is the only sign
-// the modifier has taken effect.
+// Count of modifier bits the compositor's reports have turned on, read without
+// blocking. Mutter can deliver a pointer event sent right after a modifier
+// press before the modifier, and its report is the only sign it took effect.
 uint32_t neru_ei_modifiers_risen(NeruEiClient *c);
 
-// Whether the granted session exposes a keyboard device.
+// Whether the granted session has a keyboard.
 int neru_ei_has_keyboard(NeruEiClient *c);
 
 #endif /* LIBEI_CLIENT_H */

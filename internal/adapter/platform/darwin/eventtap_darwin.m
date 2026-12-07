@@ -43,11 +43,10 @@ typedef struct {
 	BOOL stickyModifierToggleEnabled;   ///< Whether to emit __modifier_ events
 	os_unfair_lock stickyModifierLock;  ///< Lock for sticky modifier toggle config
 	dispatch_block_t __strong pendingAddSourceBlock;  ///< Pending add source block
-	BOOL wantEnabled;  ///< Whether Neru last enabled the tap rather than disabled it. Read and written on the main
-	                   ///< thread
+	BOOL wantEnabled;                                 ///< Whether Neru last enabled the tap. Main thread only
 } EventTapContext;
 
-/// Global event tap context for layout-change rebuild (single instance expected)
+/// The single event tap context, for layout change rebuilds
 static EventTapContext *gEventTapContext = nil;
 
 static const CGEventFlags kStickyModifierMask =
@@ -71,8 +70,7 @@ static inline NSUInteger hotkeyLookupKey(CGKeyCode keyCode, CGEventFlags flags) 
 // Forward declaration for use in buildKeyLookupFromStrings
 static BOOL parseHotkeyString(NSString *hotkeyString, CGKeyCode *outKeyCode, uint8_t *outModifiers);
 
-/// Build a lookup dictionary from an array of key strings.
-/// Each valid key is parsed and its packed (keyCode, modifiers) key is mapped to @YES.
+/// Build a lookup mapping each valid key's packed (keyCode, modifiers) to @YES.
 static NSDictionary *buildKeyLookupFromStrings(NSArray<NSString *> *strings) {
 	NSMutableDictionary *lookup = [[NSMutableDictionary alloc] initWithCapacity:strings.count];
 
@@ -92,9 +90,8 @@ static NSDictionary *buildKeyLookupFromStrings(NSArray<NSString *> *strings) {
 	return [lookup copy];  // return truly immutable NSDictionary
 }
 
-/// Rebuild the lookup tables that depend on keyboard layout translation.
-/// Called after keyboard layout changes to re-resolve key names to keycodes.
-/// Must be called on the main thread (same as handleKeyboardLayoutChanged).
+/// Rebuild the layout dependent lookups after a keyboard layout change.
+/// Main thread only (same as handleKeyboardLayoutChanged).
 static void rebuildEventTapLookups(void) {
 	EventTapContext *context = gEventTapContext;
 	if (!context)
@@ -112,9 +109,8 @@ static void rebuildEventTapLookups(void) {
 		// Build the new lookup outside the lock (expensive work)
 		NSDictionary *newLookup = buildKeyLookupFromStrings(strings);
 
-		// Swap under the lock only if generation hasn't changed
-		// (i.e., setEventTapHotkeys hasn't been called in the meantime).
-		// Save old pointer so ARC releases it outside the lock.
+		// Swap only if the generation is unchanged (no setEventTapHotkeys in
+		// between). ARC releases the old pointer outside the lock.
 		NSDictionary *oldLookup = nil;
 		os_unfair_lock_lock(&context->hotkeyLock);
 		if (context->hotkeyGeneration == snapshotGeneration) {
@@ -185,7 +181,7 @@ static BOOL parseHotkeyString(NSString *hotkeyString, CGKeyCode *outKeyCode, uin
 		for (NSString *part in parts) {
 			NSString *trimmed = [part stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
 
-			// Support left/right-prefixed modifiers (e.g., RightCmd) commonly produced by Karabiner hyper mappings.
+			// Left and right prefixed modifiers (RightCmd), common in Karabiner hyper mappings.
 			if ([trimmed isEqualToString:@"Cmd"] || [trimmed isEqualToString:@"RightCmd"] ||
 			    [trimmed isEqualToString:@"LeftCmd"]) {
 				needsCmd = YES;
@@ -317,11 +313,11 @@ static atomic_int gTapReenableCount = 0;
 static atomic_int gTapStuck = 0;
 static atomic_int gAccessibilityReturns = 0;
 
-// Set while Neru keeps the taps off for want of the Accessibility permission.
-// Main thread only.
+// Set while the taps are off for missing Accessibility permission. Main
+// thread only.
 static BOOL gTapsOffForAccessibility = NO;
 
-/// Counts and logs a tap Neru turned back on after macOS turned it off.
+/// Counts and logs a tap re-enabled after macOS disabled it.
 static void noteTapReenabled(NSString *message, NSString *reason) {
 	atomic_fetch_add(&gTapReenableCount, 1);
 	NeruLog(NeruLogLevelWarn, message, reason);
@@ -332,10 +328,9 @@ static void logTapReenabled(NSString *message, CGEventType type) {
 	noteTapReenabled(message, type == kCGEventTapDisabledByTimeout ? @"reason=timeout" : @"reason=user_input");
 }
 
-/// Reports whether a tap macOS turned off may go back on. Without the
-/// Accessibility permission a tap still sees keystrokes but cannot answer them,
-/// so every keystroke waits for the timeout and the keyboard freezes. Asked only
-/// when a tap was turned off, never per key.
+/// Whether a tap macOS disabled may be re-enabled. Without Accessibility a tap
+/// sees keys but can't answer them, so each waits for the timeout and the
+/// keyboard freezes. Only asked on a disable, never per key.
 static BOOL tapMayReenable(NSString *message) {
 	if (AXIsProcessTrusted())
 		return YES;
@@ -360,13 +355,12 @@ CGEventRef eventTapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef 
 	NeruKeyTimingNoteEvent(type, event);
 
 	@autoreleasepool {
-		// macOS disables the event tap when a callback takes too long, and on
-		// some user input. Re-enable it so Neru keeps receiving keys. Check this
-		// first, because both are pseudo-events rather than input. Reading a
-		// field such as kCGEventSourceUserData from one is fragile.
+		// macOS disables the tap on a slow callback and on some user input.
+		// Re-enable it. Check first, since these are pseudo events and reading
+		// fields like kCGEventSourceUserData from them is fragile.
 		if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
-			// The notice can arrive after Neru disabled the tap on purpose. Turning
-			// the tap back on then would consume keys while no mode is open.
+			// The notice can arrive after Neru disabled the tap on purpose.
+			// Re-enabling then would eat keys with no mode open.
 			if (context->wantEnabled && tapMayReenable(@"Event tap left off")) {
 				CGEventTapEnable(context->eventTap, true);
 				logTapReenabled(@"Event tap re-enabled after macOS disabled it", type);
@@ -374,8 +368,7 @@ CGEventRef eventTapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef 
 			return event;
 		}
 
-		// Ignore any events generated by Neru itself (e.g., sticky modifiers)
-		// to prevent infinite loops where our synthetic events trigger our own hooks.
+		// Skip Neru's own synthetic events (sticky modifiers) to avoid loops.
 		if (CGEventGetIntegerValueField(event, kCGEventSourceUserData) == 0x1337) {
 			return event;
 		}
@@ -398,11 +391,11 @@ CGEventRef eventTapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef 
 			changed = flags ^ context->previousFlags;
 			context->previousFlags = flags;
 			detectionArmed = context->stickyModifierDetectionArmed;
-			// All modifiers released — clear chord tracking state
+			// All modifiers released. Clear chord tracking state
 			// unconditionally so a stale nonChordModifierFlags value from a
 			// previous cycle doesn't leak into the next one.
 			if (stickyFlags == 0) {
-				// Don't clear modifierChordFlags here — the loop below still
+				// Don't clear modifierChordFlags here. The loop below still
 				// needs it to suppress modifier UP events from the same event.
 				// If multiple modifiers are released in the same or consecutive
 				// events, clearing here causes the second modifier's UP to miss
@@ -460,20 +453,20 @@ CGEventRef eventTapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef 
 						if (inChord) {
 							if (context->nonChordModifierFlags & modifiers[i].mask) {
 								// This modifier was pressed as a non-chord modifier
-								// while chord modifiers were held — let its UP
+								// while chord modifiers were held. Let its UP
 								// reach Go so it can be a sticky toggle.
 								context->nonChordModifierFlags &= ~modifiers[i].mask;
 								context->modifierChordFlags &= ~modifiers[i].mask;
 							} else {
 								suppressChordRelease = YES;
-								// Don't clear modifierChordFlags — the bit
+								// Don't clear modifierChordFlags. The bit
 								// persists for inter-cycle re-press
 								// suppression.
 							}
 						}
 					} else {
 						// Modifier DOWN event: check if a non-chord modifier
-						// is pressed while chord modifiers are held - this
+						// is pressed while chord modifiers are held. This
 						// signals a non-chord modifier press.
 						if (context->modifierChordFlags && !(context->modifierChordFlags & modifiers[i].mask)) {
 							context->nonChordModifierFlags |= modifiers[i].mask;
@@ -493,7 +486,7 @@ CGEventRef eventTapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef 
 				}
 			}
 
-			// Deferred clearing: all modifiers released — clear chord tracking
+			// Deferred clearing. Once all modifiers are released, clear chord tracking
 			// state AFTER the loop so modifier UP events from the same event
 			// are processed with modifierChordFlags still intact.
 			os_unfair_lock_lock(&context->stickyModifierLock);
@@ -512,11 +505,8 @@ CGEventRef eventTapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef 
 			CGEventFlags stickyRelevantFlags = flags & (kCGEventFlagMaskCommand | kCGEventFlagMaskShift |
 			                                            kCGEventFlagMaskAlternate | kCGEventFlagMaskControl);
 
-			// Thread-safe hotkey check (O(1) lookup).
-			// Uses os_unfair_lock for minimal latency on the event tap thread.
-			// The lock only protects snapshotting the immutable hotkeyLookup
-			// pointer; the dictionary lookup runs outside the critical section
-			// since the dictionary is never mutated — writers swap in a new instance.
+			// O(1) hotkey check. The lock only guards the pointer snapshot.
+			// Writers swap in a new dictionary, so the lookup runs unlocked.
 			NSUInteger lookupKey = hotkeyLookupKey(keyCode, flags);
 			NSDictionary *lookup;
 			os_unfair_lock_lock(&context->hotkeyLock);
@@ -566,9 +556,8 @@ CGEventRef eventTapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef 
 				BOOL isBlacklisted = blacklistLookup != nil && [blacklistLookup[@(lookupKey)] boolValue];
 
 				if (passthroughEnabled && !isIntercepted && !isBlacklisted) {
-					// Notify Go that a modifier shortcut was passed through so
-					// the active mode can decide whether to refresh (e.g., hints
-					// mode re-collects AX elements after Cmd+Tab).
+					// Tell Go so the mode can refresh (hints recollects after
+					// Cmd+Tab).
 					if (ptCallback) {
 						ptCallback(context->userData);
 					}
@@ -625,8 +614,8 @@ CGEventRef eventTapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef 
 				return NULL;
 			}
 
-			// Map key code to character using current keyboard layout (with US QWERTY fallback).
-			// Uses UCKeyTranslate to respect the active keyboard layout while bypassing input methods.
+			// Translate via the current layout (UCKeyTranslate, bypassing input
+			// methods), with a US QWERTY fallback.
 			NSString *keyChar = NeruKeyCodeToCharacter(keyCode, flags);
 			if (keyChar && context->callback) {
 				const char *keyCString = [keyChar UTF8String];
@@ -669,12 +658,10 @@ typedef struct {
 	int down;  ///< 1 while key is held (repeat suppression)
 } HotkeyTap;
 
-// One session tap serves every registered hotkey, so a keystroke anywhere costs
-// one round trip into Neru however many hotkeys are bound. The tap exists while
-// at least one hotkey is registered. Every refresh unregisters all hotkeys and
-// registers them again, which recreates the tap. That keeps it newer than the
-// per-mode tap, so it runs first. Only the main thread touches the entries and
-// the tap, and the callback runs there too.
+// One session tap serves every hotkey, so a keystroke costs one round trip
+// however many are bound. It exists while any hotkey is registered. Each
+// refresh re-registers all hotkeys and recreates the tap, keeping it newer
+// than the per-mode tap so it runs first. Main thread only, callback included.
 static CFMachPortRef gHotkeyEventTap = NULL;
 static CFRunLoopSourceRef gHotkeyRunLoopSource = NULL;
 static HotkeyTap **gHotkeys = NULL;
@@ -695,8 +682,7 @@ static uint64_t cgFlagsForModifiers(uint8_t modifiers) {
 	return flags;
 }
 
-/// CGEventTap callback shared by every registered hotkey. It checks entries
-/// newest first.
+/// Shared callback for every hotkey. Checks entries newest first.
 static CGEventRef hotkeyTapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *userInfo) {
 	if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
 		if (tapMayReenable(@"Hotkey tap left off")) {
@@ -738,7 +724,7 @@ static CGEventRef hotkeyTapCallback(CGEventTapProxy proxy, CGEventType type, CGE
 				if (gEventTapContext && tap->cgFlags) {
 					os_unfair_lock_lock(&gEventTapContext->stickyModifierLock);
 					// REPLACE modifierChordFlags with the hotkey's modifiers
-					// (instead of OR) to clear any stale bits from a previous
+					// (not OR) to clear any stale bits from a previous
 					// cycle that weren't cleaned up by the deferred clearing
 					// (e.g., when modifiers were released while the event tap
 					// was disabled during idle).
@@ -779,11 +765,8 @@ static void destroyHotkeyEventTap(void) {
 	CFRelease(gHotkeyRunLoopSource);
 	gHotkeyRunLoopSource = NULL;
 
-	// CFRelease alone does not guarantee the underlying Mach port is
-	// torn down on the WindowServer/kernel side; CFMachPortInvalidate
-	// must be called first or the port can leak. This path runs on
-	// every app switch when per-app hotkey overrides are configured,
-	// so an un-invalidated port here leaks quickly.
+	// Invalidate before CFRelease or the kernel Mach port leaks. This runs on
+	// every app switch when per-app hotkey overrides are set.
 	CFMachPortInvalidate(gHotkeyEventTap);
 	CFRelease(gHotkeyEventTap);
 	gHotkeyEventTap = NULL;
@@ -940,7 +923,7 @@ EventTap NeruCreateEventTap(EventTapCallback callback, void *userData) {
 	context->callback = callback;
 	context->userData = userData;
 
-	// Initialize hotkey state with lightweight locks (no dispatch queue overhead)
+	// Hotkey state behind os_unfair_locks (no dispatch queue overhead)
 	context->hotkeyLookup = [[NSDictionary alloc] init];
 	context->hotkeyStrings = nil;
 	context->hotkeyLock = OS_UNFAIR_LOCK_INIT;
@@ -957,13 +940,12 @@ EventTap NeruCreateEventTap(EventTapCallback callback, void *userData) {
 	context->stickyModifierToggleEnabled = NO;
 	context->stickyModifierLock = OS_UNFAIR_LOCK_INIT;
 
-	// Store global reference for layout-change rebuild
+	// For layout change rebuilds
 	gEventTapContext = context;
 
 	observeAccessibilityChanges();
 
-	// Register for keyboard layout change notifications so all key lookups are
-	// rebuilt when key names map to different keycodes.
+	// Rebuild key lookups when key names map to different keycodes.
 	NeruSetKeymapLayoutChangeCallback(rebuildEventTapLookups);
 
 	context->pendingAddSourceBlock = nil;
@@ -974,7 +956,7 @@ EventTap NeruCreateEventTap(EventTapCallback callback, void *userData) {
 	    kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, eventMask, eventTapCallback, context);
 
 	if (!context->eventTap) {
-		// Creation failed, so clean up all allocated resources
+		// Creation failed, free everything
 		gEventTapContext = nil;
 		NeruSetKeymapLayoutChangeCallback(NULL);
 		context->hotkeyLookup = nil;
@@ -991,14 +973,13 @@ EventTap NeruCreateEventTap(EventTapCallback callback, void *userData) {
 	context->wantEnabled = YES;
 	context->runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, context->eventTap, 0);
 
-	// Add to main run loop once during creation to avoid re-entry on enable
+	// Add to the main run loop once here, so enable doesn't re-enter
 	if ([NSThread isMainThread]) {
 		CFRunLoopAddSource(CFRunLoopGetMain(), context->runLoopSource, kCFRunLoopCommonModes);
 	} else {
 		__block dispatch_block_t block;
 		block = dispatch_block_create(0, ^{
-			// Guard against execution after cancellation (e.g., if NeruDestroyEventTap
-			// cancelled this block but it was already dequeued for execution).
+			// NeruDestroyEventTap may cancel this after it was dequeued.
 			if (dispatch_block_testcancel(block)) {
 				block = nil;  // Break retain cycle
 				return;
@@ -1040,9 +1021,8 @@ void NeruSetEventTapHotkeys(EventTap tap, const char **hotkeys, int count) {
 		NSDictionary *newLookup = buildKeyLookupFromStrings(newStrings);
 		NSArray<NSString *> *copiedStrings = [newStrings copy];
 
-		// Thread-safe replacement using os_unfair_lock.
-		// Save old pointers so ARC releases them outside the lock.
-		// Deallocation of a large dictionary must not block the event tap callback.
+		// Swap under the lock. ARC releases the old objects outside it, so
+		// freeing a large dictionary can't block the tap callback.
 		NSDictionary *oldLookup;
 		NSArray *oldStrings;
 		os_unfair_lock_lock(&context->hotkeyLock);
@@ -1172,8 +1152,8 @@ void NeruSetEventTapStickyModifierToggle(EventTap tap, int enabled) {
 	if (enabled) {
 		context->previousFlags = CGEventSourceFlagsState(kCGEventSourceStateHIDSystemState);
 
-		// Do NOT seed modifierChordFlags from CGEventSourceFlagsState —
-		// that function returns unreliable results when called from the
+		// Do NOT seed modifierChordFlags from CGEventSourceFlagsState.
+		// That function returns unreliable results when called from the
 		// Go callback goroutine (non-main thread). Instead, rely on the
 		// hotkey tap callback which REPLACES modifierChordFlags with
 		// the exact hotkey chord modifiers during F key DOWN processing.
@@ -1189,7 +1169,7 @@ void NeruSetEventTapStickyModifierToggle(EventTap tap, int enabled) {
 		// chord's modifier UP events, even when modifiers are held.
 		context->stickyModifierDetectionArmed = YES;
 	} else {
-		// Do NOT clear modifierChordFlags here — the hotkey tap
+		// Do NOT clear modifierChordFlags here. The hotkey tap
 		// REPLACES it with the current hotkey's modifiers on every
 		// F key DOWN event. The mode exit path calls
 		// StickyModifierToggle(disable) which would undo the hotkey
@@ -1202,9 +1182,8 @@ void NeruSetEventTapStickyModifierToggle(EventTap tap, int enabled) {
 	os_unfair_lock_unlock(&context->stickyModifierLock);
 }
 
-/// Post a physical modifier event to macOS.
-/// This sends a kCGEventFlagsChanged event to the system and stamps it with
-/// a custom userdata field so Neru recognizes and ignores its own generated events.
+/// Post a kCGEventFlagsChanged modifier event to macOS, stamped so Neru's own
+/// tap ignores it.
 void NeruPostEventTapModifierEvent(const char *modifier, int isDown) {
 	CGKeyCode keyCode = 0;
 	CGEventFlags modMask = 0;
@@ -1230,10 +1209,9 @@ void NeruPostEventTapModifierEvent(const char *modifier, int isDown) {
 
 	CGEventRef event = CGEventCreateKeyboardEvent(source, keyCode, isDown);
 	if (event) {
-		// For modifier keys, setting the event type explicitly ensures it's processed correctly
+		// Modifier keys need the type set explicitly
 		CGEventSetType(event, kCGEventFlagsChanged);
-		// Set the flags to reflect the desired modifier state so consumers
-		// (including third-party apps) see the correct active modifiers.
+		// Flags match the new modifier state so other apps see it.
 		CGEventFlags flags = CGEventGetFlags(event);
 		if (isDown) {
 			flags |= modMask;
@@ -1241,7 +1219,7 @@ void NeruPostEventTapModifierEvent(const char *modifier, int isDown) {
 			flags &= ~modMask;
 		}
 		CGEventSetFlags(event, flags);
-		// Stamp the event with a distinct value so our event tap can ignore it
+		// Stamp so our tap ignores it
 		CGEventSetIntegerValueField(event, kCGEventSourceUserData, 0x1337);
 
 		// Go threads have no autorelease pool, and posting autoreleases a CFData.
@@ -1262,13 +1240,11 @@ void NeruEnableEventTap(EventTap tap) {
 	EventTapContext *context = (EventTapContext *)tap;
 
 	dispatch_async(dispatch_get_main_queue(), ^{
-		// Enable immediately. The event tap callback already lets registered
-		// hotkeys pass through (isHotkey check), so there is no need to delay.
-		// Removing the previous 150ms dispatch_after eliminates a dead window
-		// where key events are silently dropped right after mode activation.
+		// No delay. The callback already passes registered hotkeys through
+		// (isHotkey), and a delay drops keys right after mode activation.
 		context->wantEnabled = YES;
-		// Without the permission the tap would freeze the keyboard. It goes on
-		// when the permission returns, see syncTapsWithAccessibility.
+		// Without permission the tap freezes the keyboard. It's enabled when
+		// permission returns, see syncTapsWithAccessibility.
 		if (gTapsOffForAccessibility)
 			return;
 
@@ -1299,7 +1275,7 @@ void NeruDestroyEventTap(EventTap tap) {
 
 	EventTapContext *context = (EventTapContext *)tap;
 
-	// Helper block for cleanup tasks that must run on main thread
+	// Cleanup that must run on the main thread
 	void (^cleanupBlock)(void) = ^{
 		// Disable and remove from run loop
 		if (context->eventTap) {
@@ -1317,9 +1293,7 @@ void NeruDestroyEventTap(EventTap tap) {
 
 		// Release Core Foundation resources
 		if (context->eventTap) {
-			// See NeruDestroyHotkeyTap. Invalidate the Mach port before
-			// releasing it, otherwise the underlying port can leak even
-			// though the CF wrapper's refcount reaches zero.
+			// Invalidate before CFRelease or the kernel Mach port leaks.
 			CFMachPortInvalidate(context->eventTap);
 			CFRelease(context->eventTap);
 			context->eventTap = NULL;
@@ -1335,12 +1309,9 @@ void NeruDestroyEventTap(EventTap tap) {
 			NeruSetKeymapLayoutChangeCallback(NULL);
 		}
 
-		// Synchronize with any in-flight event tap callback that may be
-		// holding hotkeyLock on the Mach port thread. Acquiring the lock
-		// here acts as a barrier. Once we hold it, we know the callback
-		// has left its critical section. We then nil out the ARC fields
-		// under the lock so the callback cannot retain a dangling pointer,
-		// and release the lock before freeing the struct.
+		// Taking hotkeyLock waits out any in-flight callback. Nil the ARC
+		// fields under the lock so the callback can't retain a dangling
+		// pointer, then unlock before freeing the struct.
 		NSDictionary *oldLookup;
 		NSArray *oldStrings;
 		os_unfair_lock_lock(&context->hotkeyLock);
@@ -1381,18 +1352,16 @@ void NeruDestroyEventTap(EventTap tap) {
 		free(context);
 	};
 
-	// Always dispatch cleanup asynchronously on the main queue so that any
-	// previously-enqueued enable/disable blocks (which also capture `context`)
-	// execute before we free the context. GCD guarantees FIFO ordering on a
-	// serial queue, so this prevents use-after-free when NeruDestroyEventTap is
-	// called from the main thread.
+	// Always async, even on main, so queued enable and disable blocks that
+	// capture `context` run first. The main queue is FIFO, so no use after
+	// free.
 	dispatch_async(dispatch_get_main_queue(), cleanupBlock);
 }
 
 #pragma mark - Liveness
 
-/// Turns a tap back on when it is off. It reports whether the tap is on
-/// afterwards, and counts only a tap that came back. Main thread only.
+/// Re-enables a tap that is off. Reports whether it's on afterwards, and
+/// counts only a tap that came back. Main thread only.
 static BOOL reenableIfOff(CFMachPortRef tap, NSString *message) {
 	if (CGEventTapIsEnabled(tap))
 		return YES;
@@ -1415,12 +1384,10 @@ static void turnOffTap(CFMachPortRef tap, NSString *message) {
 	NeruLog(NeruLogLevelWarn, message, @"reason=no_accessibility");
 }
 
-/// Brings the taps in line with the Accessibility permission, and reports
-/// whether it is missing. A tap without the permission still holds every
-/// keystroke until macOS times it out. That takes 10 to 20 seconds, and the
-/// keyboard is frozen meanwhile, so both taps go off at once. When the permission
-/// returns, the taps Neru turned off go back on if still wanted. That is not a
-/// recovery from macOS, so it is not counted. Main thread only.
+/// Syncs the taps with the Accessibility permission and reports whether it's
+/// missing. Without it a tap holds every key until macOS times it out (10 to
+/// 20 s, keyboard frozen), so both taps go off at once. When permission
+/// returns, wanted taps go back on, uncounted. Main thread only.
 static BOOL syncTapsWithAccessibility(void) {
 	EventTapContext *context = gEventTapContext;
 
@@ -1453,10 +1420,8 @@ static BOOL syncTapsWithAccessibility(void) {
 	return NO;
 }
 
-/// macOS announces a change to the Accessibility list at once. Watching for it
-/// lets the taps follow the permission without waiting for the next recheck.
-/// AXIsProcessTrusted reports the change only shortly after the announcement,
-/// so the check runs 250 ms later.
+/// Follows Accessibility list changes without waiting for the next recheck.
+/// AXIsProcessTrusted lags the announcement, so the check runs 250 ms later.
 static void observeAccessibilityChanges(void) {
 	static dispatch_once_t once;
 	dispatch_once(&once, ^{
@@ -1482,14 +1447,12 @@ void NeruRecheckEventTaps(void) {
 
 		BOOL on = YES;
 
-		// Destroy clears the context on the main thread before freeing it, so it
-		// is either live here or nil.
+		// Destroy clears this on main before freeing, so it's live or nil.
 		EventTapContext *context = gEventTapContext;
 		if (context && context->eventTap && context->wantEnabled)
 			on = reenableIfOff(context->eventTap, @"Event tap found off and re-enabled") && on;
 
-		// The hotkey tap exists only while hotkeys are registered, and it is
-		// meant to be on whenever it exists.
+		// The hotkey tap should be on whenever it exists.
 		if (gHotkeyEventTap)
 			on = reenableIfOff(gHotkeyEventTap, @"Hotkey tap found off and re-enabled") && on;
 

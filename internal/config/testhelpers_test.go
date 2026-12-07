@@ -1,8 +1,7 @@
 package config_test
 
-// Role entries below are written in the semantic vocabulary, the same way user
-// configuration is. Tests that assert on resolved output run both the input and
-// the expectation through the resolver so they hold on every platform.
+// Semantic role names, as users write them. Tests on resolved output resolve
+// the expectation too, so they hold on every platform.
 const (
 	TestRoleButton     = "button"
 	TestRoleTextField  = "text_field"

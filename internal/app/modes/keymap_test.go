@@ -1,16 +1,7 @@
 package modes
 
-// The published focused app is the one piece of handler state written by a
-// goroutine that holds no lock (on macOS the main queue, which may not take
-// h.mu) and read by whichever thread is settling a keymap under it. That makes
-// it the state a wrong answer costs a data race rather than a wrong binding,
-// which is what this exercises.
-//
-// It publishes directly, which no journey may do. A journey drives a focus
-// change through a watcher activation event so it fails if the watcher is never
-// wired up (TestSimulation_FocusChangeMidModeRebindsTheKey covers that). What
-// is under test here is the memory model, not the wiring, and the publisher is
-// the seam that carries it.
+// The focused app is written without a lock and read under h.mu, so run these
+// with -race. TestSimulation_FocusChangeRebinds tests the wiring.
 
 import (
 	"sync"
@@ -23,14 +14,14 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/state"
 )
 
-func TestPublishFocusedApp_IsSafeWhileKeysAreHandled(t *testing.T) {
+func TestPublishFocusedApp_Race(t *testing.T) {
 	t.Parallel()
 
 	const (
 		key      = "j"
 		switches = 200
-		// The two applications bind the same key differently, so which steps
-		// the keymap holds says which published app it was settled for.
+		// Both apps bind the same key differently, so the keymap's steps show
+		// which app it was settled for.
 		baseStep     = "action left_click"
 		overrideStep = "action right_click"
 	)
@@ -38,8 +29,8 @@ func TestPublishFocusedApp_IsSafeWhileKeysAreHandled(t *testing.T) {
 	appState := state.NewAppState()
 	appState.SetMode(domain.ModeGrid)
 
-	// Per-app overrides are what make the published app reach the keymap. With
-	// none declared the handler has no reason to read the cell at all.
+	// Per-app overrides make the published app reach the keymap. Without any,
+	// the handler never reads it.
 	cfg := &configpkg.Config{
 		Grid: configpkg.GridConfig{
 			Hotkeys: map[string]configpkg.StringOrStringArray{
@@ -56,8 +47,8 @@ func TestPublishFocusedApp_IsSafeWhileKeysAreHandled(t *testing.T) {
 		},
 	}
 
-	// The real modes, because whether the active one declares per-app overrides
-	// is what decides that the published app is read at all.
+	// Real modes, since the active mode's per-app overrides decide whether the
+	// published app is read.
 	handler := newHandlerWithState(handlerState{
 		config:                cfg,
 		logger:                zap.NewNop(),
@@ -81,8 +72,7 @@ func TestPublishFocusedApp_IsSafeWhileKeysAreHandled(t *testing.T) {
 
 	publishing.Wait()
 
-	// Whichever app was published last is the one the next keystroke is bound
-	// under, and the handler is still answering keys at all.
+	// The last published app binds the next keystroke.
 	handler.PublishFocusedApp("com.example.one")
 
 	handler.mu.Lock()

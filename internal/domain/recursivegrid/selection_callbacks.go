@@ -2,24 +2,15 @@ package recursivegrid
 
 import "image"
 
-// SelectionCallbacks is what a recursive-grid selection tells its owner: the
-// selection moved, and the selection resolved. Both carry the point the
-// selection now names, and either may be nil when the owner has nothing to do
-// with that event.
+// SelectionCallbacks reports a recursive-grid selection moving and resolving.
+// Both get the current selection point. Either may be nil.
 //
-// They travel together as one value rather than as two adjacent func(image.Point)
-// parameters because they are identically typed and semantically opposite, so a
-// transposed pair compiled and failed nothing (#1346). The row and column counts
-// in the same constructor had the same hazard before GridDimensions closed it
-// (#1313). Carrying them together means there is no longer a pair to put in the
-// wrong order, and each callback is named at the point it is written down.
+// One struct so callers can't swap two identically typed funcs (#1346).
 type SelectionCallbacks struct {
-	// OnUpdate fires every time the selection is refined without resolving:
-	// a cell chosen at a depth that can still divide, or a directional move
-	// within the current depth. It is the overlay's cue to redraw.
+	// OnUpdate fires when the selection narrows or moves without resolving.
+	// The overlay redraws on it.
 	OnUpdate func(image.Point)
-	// OnComplete fires once, when the selection resolves on the keystroke at
-	// the final depth or on a zoom that runs out of divisions. Nothing is
-	// redrawn afterwards, and the point it carries is the answer.
+	// OnComplete fires once when the selection resolves, at the final depth or
+	// on a zoom that runs out of divisions. Its point is the result.
 	OnComplete func(image.Point)
 }

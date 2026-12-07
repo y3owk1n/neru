@@ -106,10 +106,9 @@ func TestDefaultConfigPath_NoXDG(t *testing.T) {
 	assert.Equal(t, expected, path)
 }
 
-// TestWriteDefaultConfig_NamesTheSchemaFirst pins the line editors read to
-// find the schema. Taplo and Even Better TOML take #:schema from the top of the
-// file, and a file written without a URL carries none.
-func TestWriteDefaultConfig_NamesTheSchemaFirst(t *testing.T) {
+// TestWriteDefaultConfig_SchemaFirst exists because Taplo and Even
+// Better TOML read #:schema only from the first line.
+func TestWriteDefaultConfig_SchemaFirst(t *testing.T) {
 	const schemaURL = "https://example.com/config.schema.json"
 
 	tests := []struct {

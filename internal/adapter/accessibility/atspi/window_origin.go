@@ -12,25 +12,18 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Window-origin sources for Wayland. A Wayland client cannot know its own
-// position, so AT-SPI reports window-relative coordinates and a
-// compositor-specific source supplies the focused window's screen origin. KWin
-// pushes it over D-Bus. niri, Sway and Hyprland answer through their CLI via
-// [github.com/y3owk1n/neru/internal/adapter/platform/compositorcli], the same
-// query SystemPort.FocusedWindowBounds uses.
-//
-// Every source degrades to window-relative coordinates rather than refusing,
-// but keeps a compositor with no origin to give (routine) apart from a query
-// that never happened (a fault a person can fix).
+// Origin sources for Wayland. A Wayland client can't know its position, so
+// AT-SPI reports window coordinates and a per-compositor source gives the
+// screen origin. KWin pushes it over D-Bus. niri, Sway and Hyprland answer via
+// [github.com/y3owk1n/neru/internal/adapter/platform/compositorcli]. Every
+// source falls back to window coordinates, but keeps "no origin" (routine)
+// apart from a failed query (fixable).
 
-// coordPairLen is the length of a [x,y] / [w,h] pair in compositor JSON.
+// coordPairLen is the length of an [x,y] or [w,h] pair in compositor JSON.
 const coordPairLen = 2
 
-// reportOriginFailure warns that the focused window's position could not be
-// read, and warns again only when the reason changes. Hints are about to land
-// window-relative, a screenful in the wrong place, so it must be visible. But
-// the cause is almost always a session fact and this runs every activation,
-// so repeats go to debug.
+// reportOriginFailure warns that the window position is unknown and hints will
+// be misplaced. It runs every activation, so a repeated reason goes to debug.
 func (c *Client) reportOriginFailure(err error) {
 	reason := derrors.Message(err)
 
@@ -48,18 +41,16 @@ func (c *Client) reportOriginFailure(err error) {
 	)
 }
 
-// clearOriginFailure forgets the last reported reason, so a source that
-// recovers and breaks again is heard again. Any answer clears it, even one
-// with no origin.
+// clearOriginFailure forgets the last reason, so a later failure warns again.
+// Any answer clears it, even one with no origin.
 func (c *Client) clearOriginFailure() { c.originFailure.Store(nil) }
 
-// windowOriginSizeTolerance is the max per-dimension difference (px) between
-// the compositor's window size and the AT-SPI frame before the origin is taken
-// for a different window, since focus can change in between. Qt matches
-// exactly, and GTK/CSD can differ by a title bar.
+// windowOriginSizeTolerance is the max difference in px, per side, between the
+// compositor's window size and the AT-SPI frame. Past it the origin belongs to
+// another window. Qt matches exactly, GTK with CSD can be off by a title bar.
 const windowOriginSizeTolerance = 32
 
-// absInt is the magnitude every source compares against that tolerance with.
+// absInt returns the absolute value of v.
 func absInt(v int) int {
 	if v < 0 {
 		return -v
@@ -68,39 +59,34 @@ func absInt(v int) int {
 	return v
 }
 
-// windowFrame describes the AT-SPI frame an origin is asked for, so a source
-// can check that its "focused window" is the one being walked.
+// windowFrame is the AT-SPI frame an origin is asked for, so a source can
+// check its focused window is the one being walked.
 type windowFrame struct {
-	// Width and Height are the frame's AT-SPI extents, compared against the
-	// compositor's size within windowOriginSizeTolerance.
+	// Width and Height are the frame's AT-SPI extents.
 	Width, Height int
 
-	// FocusedAppID and FocusedTitle are the focused-toplevel identity read when
-	// this frame was selected. Both are empty on X11 and GNOME, which lack the
-	// protocol. A missing identity is not a mismatch, so a source falls through
-	// to the size check rather than refuse.
+	// FocusedAppID and FocusedTitle are the focused identity at selection.
+	// Empty on X11 and GNOME. Empty is not a mismatch, so sources go on to the
+	// size check.
 	FocusedAppID string
 	FocusedTitle string
 }
 
-// windowOriginSource supplies the focused window's on-screen origin so AT-SPI
-// window-relative element coordinates can be offset into screen coordinates.
+// windowOriginSource gives the focused window's screen origin, to offset
+// AT-SPI window coordinates.
 type windowOriginSource interface {
-	// start performs any one-time setup. It is best-effort and logs failures.
+	// start does one time setup. Best effort, logs failures.
 	start()
-	// originFor returns the focused window's screen origin, only when that
-	// window is the one frame describes. ok=false with no error is the
-	// compositor having no origin to give (nothing focused, another window's
-	// rectangle, a tiled niri window). A non-nil error is the source failing to
-	// answer, which callers must not read as the second. Both fall back to
-	// unoffset coordinates, and only the error is something a person can fix.
+	// originFor returns the focused window's screen origin if that window is
+	// frame's. ok false with nil error means no origin (nothing focused,
+	// another window, tiled niri). An error means the source failed, which
+	// the user can fix. Both fall back to unoffset coordinates.
 	originFor(frame windowFrame) (origin image.Point, ok bool, err error)
 }
 
 // noWindowOrigin is the source for X11, where AT-SPI already reports screen
 // coordinates, and for Wayland compositors with no geometry source. It never
-// reports an origin and starts nothing. It logs on start so the session says
-// hints stay window-relative.
+// reports an origin.
 type noWindowOrigin struct {
 	logger  *zap.Logger
 	backend platform.LinuxBackend
@@ -121,12 +107,9 @@ func (s noWindowOrigin) start() {
 	)
 }
 
-// originFor answers differently for the two sessions that share this type. On
-// X11 no origin is the correct, complete answer. On a Wayland compositor with
-// no source, such as River or Wayfire, there is nobody to ask, which the
-// platform contract says to report (internal/adapter/platform/AGENTS.md,
-// "Stubs are loud"), as SystemPort.FocusedWindowBounds does. Hints land
-// window-relative either way.
+// originFor returns no origin on X11, which is correct. On Wayland without a
+// source (River, Wayfire) it returns CodeNotSupported, per "Stubs are loud" in
+// internal/adapter/platform/AGENTS.md.
 func (s noWindowOrigin) originFor(_ windowFrame) (image.Point, bool, error) {
 	if s.backend == platform.BackendX11 {
 		return image.Point{}, false, nil
@@ -139,12 +122,9 @@ func (s noWindowOrigin) originFor(_ windowFrame) (image.Point, bool, error) {
 	)
 }
 
-// newWindowOriginSource selects the geometry source for the detected backend.
-// The backend decides first because starting a source is not free. The KWin
-// bridge opens the session bus, owns a name and writes a script, which it once
-// did on plain X11 sessions (#1430). Compositor sockets are read only for
-// "wlroots", to pick among niri, Sway and Hyprland. A wlroots compositor with
-// no source of its own reports no origin rather than borrowing KDE's.
+// newWindowOriginSource picks the geometry source for backend. The backend
+// decides first because the KWin bridge is costly and must not start on X11
+// (#1430). Compositor sockets are read only for wlroots.
 func newWindowOriginSource(backend platform.LinuxBackend, logger *zap.Logger) windowOriginSource {
 	switch backend {
 	case platform.BackendWaylandKDE:
@@ -164,8 +144,8 @@ func newWindowOriginSource(backend platform.LinuxBackend, logger *zap.Logger) wi
 	return newNoWindowOrigin(logger, backend)
 }
 
-// newWlrootsOriginSource picks the wlroots-family source by the IPC socket its
-// compositor exports, each of which is set only under that compositor.
+// newWlrootsOriginSource picks the wlroots source by the compositor's IPC
+// socket variable.
 func newWlrootsOriginSource(logger *zap.Logger) windowOriginSource {
 	switch {
 	case os.Getenv("NIRI_SOCKET") != "":

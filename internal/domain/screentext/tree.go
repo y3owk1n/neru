@@ -6,18 +6,16 @@ import (
 )
 
 const (
-	// sameLevelGapPercent is how wide a gap has to be, as a share of the
-	// widest gap across a block, to split it at the same level. Narrower
-	// gaps split the parts in turn, so a footer far below a column is a
-	// branch of its own, and the column's sections are branches of the
-	// column.
+	// sameLevelGapPercent is the minimum gap, as a percent of the widest gap
+	// across a block, to split at the same level. Narrower gaps split the
+	// parts later, so a distant footer is a sibling of a column and the
+	// column's sections are its children.
 	sameLevelGapPercent = 60
 	// percent is the scale sameLevelGapPercent is on.
 	percent = 100
 )
 
-// treeNode is a container in the tree: a group of words, or a block of the
-// containers inside it.
+// treeNode is a leaf holding a word group, or a block of child nodes.
 type treeNode struct {
 	parent   int
 	group    int // the group a leaf holds, or -1 for a block
@@ -25,11 +23,10 @@ type treeNode struct {
 	bounds   image.Rectangle
 }
 
-// buildTree arranges groups into a tree, root first. It cuts the screen
-// apart at the widest gaps that run all the way across it, side to side or
-// top to bottom, and cuts each part the same way, until a part is one group
-// or no gap runs across it. A part no gap crosses, such as one whose groups'
-// bounds overlap, keeps its groups as children in reading order.
+// buildTree arranges groups into a tree, root first. It recursively cuts at
+// the widest gaps running fully across, horizontally or vertically, until a
+// part is one group or has no such gap. Then its groups become children in
+// reading order.
 func buildTree(groups [][]Word) []treeNode {
 	bounds := make([]image.Rectangle, len(groups))
 	all := make([]int, len(groups))
@@ -85,9 +82,8 @@ func buildTree(groups [][]Word) []treeNode {
 	return nodes
 }
 
-// cutAcross splits members at the gaps that run all the way across them, on
-// whichever axis has the widest one, keeping the parts in reading order. It
-// returns nil when no gap runs across.
+// cutAcross splits members at full width gaps on the axis with the widest
+// gap, keeping parts in reading order. Returns nil when there's no such gap.
 func cutAcross(members []int, bounds []image.Rectangle) [][]int {
 	rows, rowGap := cutAlong(members, bounds, func(r image.Rectangle) (int, int) {
 		return r.Min.Y, r.Max.Y
@@ -106,9 +102,8 @@ func cutAcross(members []int, bounds []image.Rectangle) [][]int {
 	}
 }
 
-// cutAlong splits members at the gaps between their spans along one axis
-// that are within sameLevelGapPercent of the widest, and returns the parts in
-// order and the widest gap, zero when none.
+// cutAlong splits members along one axis at gaps within sameLevelGapPercent
+// of the widest. Returns the parts in order and the widest gap, or zero.
 func cutAlong(
 	members []int,
 	bounds []image.Rectangle,
@@ -168,8 +163,7 @@ func readingOrder(members []int, bounds []image.Rectangle) []int {
 	return sorted
 }
 
-// leavesInOrder lists the tree's leaves, by index into nodes, depth first,
-// which is the order they are laid out in.
+// leavesInOrder lists leaf indices depth first, the layout order.
 func leavesInOrder(nodes []treeNode) []int {
 	var order []int
 

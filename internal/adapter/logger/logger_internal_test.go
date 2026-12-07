@@ -7,23 +7,22 @@ import (
 	"testing"
 )
 
-// errSyncSinkFailed stands in for a sink whose flush really failed, the one
-// case Close() must report without abandoning the rest of the teardown.
+// errSyncSinkFailed is a flush failure that Close() must report.
 var errSyncSinkFailed = errors.New("sink failed to flush")
 
-// errLogFileCloseFailed stands in for a log file that failed to close.
+// errLogFileCloseFailed is the error from a log file that failed to close.
 var errLogFileCloseFailed = errors.New("log file failed to close")
 
-// failingSyncWriter is a console sink whose Sync always fails. Init installs a
-// zapcore.WriteSyncer verbatim, so the failure surfaces through Close().
+// failingSyncWriter is a console sink whose Sync always fails. Init uses a
+// zapcore.WriteSyncer as is, and the failure shows up in Close().
 type failingSyncWriter struct{}
 
 func (failingSyncWriter) Write(p []byte) (int, error) { return len(p), nil }
 
 func (failingSyncWriter) Sync() error { return errSyncSinkFailed }
 
-// spyLogFile stands in for the rotating log file, counting the closes it gets
-// and optionally failing them.
+// spyLogFile is a fake rotating log file. It counts Close calls and can fail
+// them.
 type spyLogFile struct {
 	closes   int
 	closeErr error
@@ -56,7 +55,7 @@ func initWithLogFile(t *testing.T, consoleWriter io.Writer, file *spyLogFile) {
 	logFile = file
 }
 
-// resetAll clears every piece of package state a test may have installed.
+// resetAll clears the package state a test may have installed.
 func resetAll() {
 	logFileMu.Lock()
 	defer logFileMu.Unlock()
@@ -81,9 +80,7 @@ func assertTornDown(t *testing.T) {
 	}
 }
 
-// A sync failure must not cost the teardown below it. The log file is still
-// closed and the global logger still cleared, and the failure is still reported.
-func TestClose_SyncFailureStillTearsDown(t *testing.T) {
+func TestClose_SyncFailureTearsDown(t *testing.T) {
 	file := &spyLogFile{}
 
 	initWithLogFile(t, failingSyncWriter{}, file)
@@ -100,8 +97,7 @@ func TestClose_SyncFailureStillTearsDown(t *testing.T) {
 	assertTornDown(t)
 }
 
-// Both teardown steps can fail, and Close() reports both, not just the first.
-func TestClose_ReportsEveryTeardownFailure(t *testing.T) {
+func TestClose_TeardownFailures(t *testing.T) {
 	file := &spyLogFile{closeErr: errLogFileCloseFailed}
 
 	initWithLogFile(t, failingSyncWriter{}, file)
@@ -126,9 +122,7 @@ func TestClose_ReportsEveryTeardownFailure(t *testing.T) {
 	assertTornDown(t)
 }
 
-// Close() runs on the shutdown path, where a second call after a failed one is
-// ordinary. It must report nothing and must not close the log file twice.
-func TestClose_SecondCloseAfterFailureIsQuiet(t *testing.T) {
+func TestClose_SecondAfterFailure(t *testing.T) {
 	file := &spyLogFile{closeErr: errLogFileCloseFailed}
 
 	initWithLogFile(t, failingSyncWriter{}, file)
@@ -148,8 +142,7 @@ func TestClose_SecondCloseAfterFailureIsQuiet(t *testing.T) {
 	}
 }
 
-// A teardown with nothing to report stays silent.
-func TestClose_QuietWhenEveryStepSucceeds(t *testing.T) {
+func TestClose_AllStepsSucceed(t *testing.T) {
 	file := &spyLogFile{}
 
 	initWithLogFile(t, &nopSyncWriter{}, file)

@@ -12,9 +12,8 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/accessibility/ax"
 )
 
-// atspiMaxHitSteps bounds the descent to the element at a point and the walk
-// back up through its parents. Real trees are far shallower. The bound only
-// stops a toolkit whose tree loops.
+// atspiMaxHitSteps bounds the hit test descent and the walk back up. It only
+// stops a looping tree.
 const atspiMaxHitSteps = 64
 
 // atspiNullPath is the object path AT-SPI returns for "no accessible".
@@ -32,11 +31,10 @@ func (c *Client) visibleCheckFor(appID string) bool {
 	return cfg != nil && cfg.ShouldEnableVisibleCheckForApp(appID)
 }
 
-// visibleNodes keeps the nodes whose center hit-tests to the node or to an
-// element inside it, for hints.visible_check_enabled. A node that something
-// else in the window covers is dropped. The app answers the hit-test from its
-// own widgets, so other windows never count, on X11 or Wayland. The hit-tests
-// run in parallel, bounded like the Collection reads.
+// visibleNodes drops nodes covered by something else in the window, for
+// hints.visible_check_enabled. A node stays if its center hits it or a child.
+// The app hit tests only its widgets, so other windows never count. Hit tests
+// run in parallel, capped like Collection reads.
 func (c *Client) visibleNodes(
 	ctx context.Context,
 	conn *dbus.Conn,
@@ -65,7 +63,7 @@ func (c *Client) visibleNodes(
 			defer waitGroup.Done()
 			defer func() { <-sem }()
 
-			// The scan may have been canceled while this waited for a slot.
+			// The scan may have been canceled while waiting for a slot.
 			if ctx.Err() != nil {
 				keep[slot] = true
 
@@ -92,11 +90,10 @@ func (c *Client) visibleNodes(
 	return kept
 }
 
-// hitReaches reports whether the deepest element at point inside frame is
-// target or inside it. Firefox, Qt and GTK 3 descend one level at a time, so
-// the descent passes target. Chromium jumps to the deepest leaf, so the walk
-// up its parents finds target. GTK 4 answers nothing, and an app or read that
-// fails keeps the element rather than losing hints.
+// hitReaches reports whether the deepest element at point is target or inside
+// it. Firefox, Qt and GTK 3 descend one level at a time. Chromium jumps to the
+// leaf, so the walk up finds target. GTK 4 returns nothing. A failed read keeps
+// the element.
 func (c *Client) hitReaches(
 	ctx context.Context,
 	conn *dbus.Conn,
@@ -147,8 +144,8 @@ func (c *Client) hitReaches(
 	return false
 }
 
-// accessibleAtPoint returns the child of ref at point, false when there is
-// none, and an error when the app does not answer.
+// accessibleAtPoint returns ref's child at point, false if none, or an error
+// if the app doesn't reply.
 func (c *Client) accessibleAtPoint(
 	ctx context.Context,
 	conn *dbus.Conn,
@@ -173,8 +170,8 @@ func (c *Client) accessibleAtPoint(
 	return hit, hit.Name != "" && hit.Path != atspiNullPath, nil
 }
 
-// parent returns the parent of ref, false when it has none, and an error when
-// the app does not answer.
+// parent returns ref's parent, false if none, or an error if the app doesn't
+// reply.
 func (c *Client) parent(ctx context.Context, conn *dbus.Conn, ref accRef) (accRef, bool, error) {
 	callCtx, cancel := context.WithTimeout(ctx, atspiCallTimeout)
 	defer cancel()

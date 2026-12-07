@@ -16,7 +16,7 @@
 // State tracking for Mission Control detection
 static bool g_missionControlActive = false;
 static bool g_mcDetectionEnabled = NO;                // Disabled until opted in via config
-static CFAbsoluteTime g_lastDetectionTime = 0;        // Use CFAbsoluteTime (double) instead of NSDate
+static CFAbsoluteTime g_lastDetectionTime = 0;        // CFAbsoluteTime, safe to read under the lock
 static NSTimeInterval g_detectionCacheTimeout = 0.5;  // Cache for 500ms
 static id g_spaceChangeObserver = nil;
 static dispatch_queue_t g_detectionQueue = nil;
@@ -160,12 +160,9 @@ int NeruScrollAtPoint(CGPoint pos, int deltaX, int deltaY, CGEventFlags flags) {
 			return 0;
 
 		CGEventSetLocation(scrollEvent, pos);
-		// Stamp unconditionally, zero included. A NULL-source event is born
-		// carrying the combined session state's modifier flags, so skipping this
-		// for an empty set does not produce an unmodified scroll. It produces
-		// whatever the system currently believes is held, which is how a plain
-		// scroll_down ended up zooming after a Ctrl+J binding. Every other
-		// positioned event Neru posts clears its flags the same way.
+		// Always set flags, even zero. A NULL-source event starts with the
+		// session's current modifiers, so a plain scroll could turn into a
+		// Ctrl zoom.
 		CGEventSetFlags(scrollEvent, flags);
 		CGEventPost(kNeruMouseEventTapLocation, scrollEvent);
 		CFRelease(scrollEvent);
@@ -178,16 +175,10 @@ int NeruScrollAtPoint(CGPoint pos, int deltaX, int deltaY, CGEventFlags flags) {
 /// How long one Dock query may take before detection gives up on it.
 static const float kNeruDockQueryTimeout = 0.25f;
 
-/// Whether Mission Control is up. While it is, the Dock's accessibility tree
-/// has a child group whose identifier is "mc", and at no other time. App
-/// Expose, Show Desktop and the Apps launcher leave it out.
-///
-/// The window list cannot answer this. The Dock keeps one full-display window
-/// at its own layer, and that window is on screen whenever the Dock is visible,
-/// with or without Mission Control.
-///
-/// A read that does not complete, such as a Dock too busy to answer within the
-/// timeout, returns the last known state, so it reports no transition.
+/// Whether Mission Control is up. Only then does the Dock's AX tree have a
+/// child with identifier "mc" (App Expose, Show Desktop and the Apps launcher
+/// don't). The window list can't tell, since the Dock's full-display window is
+/// always on screen. A timed-out read returns the last known state.
 /// @return true if Mission Control is active, false otherwise
 static bool detectMissionControlActive(void) {
 	@autoreleasepool {
@@ -222,9 +213,7 @@ static bool detectMissionControlActive(void) {
 			CFTypeRef identifier = NULL;
 			AXError identifierErr = AXUIElementCopyAttributeValue(child, kAXIdentifierAttribute, &identifier);
 
-			// A child without an identifier is not "mc", which still answers the
-			// question. A read that timed out answers nothing, so the last known
-			// state stands.
+			// No identifier means not "mc". A timeout keeps the last state.
 			if (identifierErr == kAXErrorCannotComplete) {
 				CFRelease(children);
 				return getCachedMissionControlState();
@@ -289,10 +278,8 @@ bool NeruIsElementWindowOnScreen(void *element, bool *hasWindow) {
 	return onScreen;
 }
 
-/// Enable or disable Mission Control detection.
-/// When disabled, the timer and window scans are completely inactive.
-/// When enabled, kicks off lazy initialization of the detection system if
-/// it hasn't been started yet.
+/// Enable or disable Mission Control detection. Enabling starts detection
+/// lazily on first use. Disabled means no timer or Dock queries run.
 void NeruSetDetectMissionControlEnabled(bool enabled) {
 	setDetectionEnabled(enabled);
 	if (enabled && g_detectionQueue == NULL) {
@@ -355,9 +342,8 @@ static void initializeMissionControlDetection(void) {
 			                                        spaceDidChangeNotification(note);
 		                                        }];
 
-		// Set up a periodic detection timer to handle the case where no
-		// notification fires when MC opens (observed on macOS 26 Tahoe). This runs on
-		// the background detection queue and is a fast path when state hasn't changed.
+		// Poll too, since macOS 26 sends no notification when Mission Control
+		// opens.
 		g_detectionTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, g_detectionQueue);
 		if (g_detectionTimer) {
 			dispatch_source_set_timer(
@@ -399,13 +385,8 @@ static void initializeMissionControlDetection(void) {
 
 #pragma mark - Screen Functions
 
-/// Try to detect if Mission Control is currently active.
-/// Uses a hybrid approach:
-/// 1. NSWorkspaceActiveSpaceDidChangeNotification triggers detection when spaces change
-/// 2. Cached result is returned to avoid querying the Dock on every call
-/// 3. Cache expires after 500ms to ensure freshness
-///
-/// Works on macOS 26 (Tahoe) and should work on older versions.
+/// Whether Mission Control is active. Returns the cached state if under
+/// 500ms old, else queries the Dock. Space changes and a timer refresh it.
 /// Reference: https://stackoverflow.com/questions/12683225/osx-how-to-detect-if-mission-control-is-running
 ///
 /// @return true if Mission Control is active, false otherwise
@@ -464,8 +445,7 @@ CGRect NeruGetActiveScreenBounds(void) {
 			return CGRectZero;
 		}
 
-		// Convert NSScreen frame (bottom-left origin, Y up) to CG coordinates (top-left origin, Y down).
-		// This matches the coordinate system used by accessibility APIs.
+		// Flip the NSScreen frame (bottom-left, Y up) to CG coordinates (top-left, Y down).
 		NSRect nsFrame = activeScreen.frame;
 		NSScreen *primaryScreen = [[NSScreen screens] firstObject];
 		CGFloat primaryScreenHeight = primaryScreen.frame.size.height;
@@ -498,8 +478,7 @@ NeruScreenInfo *NeruGetScreens(int *outCount) {
 			return NULL;
 		}
 
-		// Convert NSScreen frames (bottom-left origin, Y up) to the CG
-		// coordinates the accessibility APIs use (top-left origin, Y down).
+		// Flip NSScreen frames (bottom-left, Y up) to CG coordinates (top-left, Y down).
 		NSScreen *primaryScreen = [screens firstObject];
 		CGFloat primaryScreenHeight = primaryScreen.frame.size.height;
 
@@ -553,8 +532,8 @@ void NeruFreeScreens(NeruScreenInfo *screens, int count) {
 
 /// Report whether the macOS Accessibility Zoom feature is currently zoomed in
 /// @return true when the screen is magnified by Accessibility Zoom
-/// @note Used for diagnostics. Cursor positioning is zoom-independent because
-///       synthetic mouse events are posted at kNeruMouseEventTapLocation.
+/// @note Diagnostics only. Cursor positioning ignores zoom since events post at
+///       kNeruMouseEventTapLocation.
 bool NeruIsScreenZoomed(void) {
 	@autoreleasepool {
 		return UAZoomEnabled();

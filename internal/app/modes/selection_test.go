@@ -17,7 +17,7 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-func TestCurrentSelectionPoint_UsesActiveModeContext(t *testing.T) {
+func TestCurrentSelectionPoint(t *testing.T) {
 	appState := state.NewAppState()
 	appState.SetMode(domain.ModeRecursiveGrid)
 
@@ -45,7 +45,7 @@ func TestCurrentSelectionPoint_UsesActiveModeContext(t *testing.T) {
 	}
 }
 
-func TestToggleCursorFollowSelection_UpdatesOnlySupportedModes(t *testing.T) {
+func TestToggleCursorFollowSelection_SupportedModes(t *testing.T) {
 	appState := state.NewAppState()
 	appState.SetMode(domain.ModeGrid)
 
@@ -98,7 +98,7 @@ func TestToggleCursorFollowSelection_UpdatesOnlySupportedModes(t *testing.T) {
 	}
 }
 
-func TestToggleCursorFollowSelection_MovesCursorToStoredGridSelectionWhenEnabling(t *testing.T) {
+func TestToggleCursorFollowSelection_Enable(t *testing.T) {
 	appState := state.NewAppState()
 	appState.SetMode(domain.ModeGrid)
 
@@ -141,7 +141,7 @@ func TestToggleCursorFollowSelection_MovesCursorToStoredGridSelectionWhenEnablin
 	}
 }
 
-func TestToggleCursorFollowSelection_DoesNotMoveCursorWhenDisabling(t *testing.T) {
+func TestToggleCursorFollowSelection_Disable(t *testing.T) {
 	appState := state.NewAppState()
 	appState.SetMode(domain.ModeGrid)
 
@@ -229,7 +229,7 @@ func TestToggleCursorFollowSelection_MovesCursorToStoredRecursiveGridSelectionWh
 	}
 }
 
-func TestClearCurrentSelectionPoint_ClearsOnlyActiveModeSelection(t *testing.T) {
+func TestClearCurrentSelectionPoint(t *testing.T) {
 	appState := state.NewAppState()
 	appState.SetMode(domain.ModeRecursiveGrid)
 
@@ -260,15 +260,14 @@ func TestClearCurrentSelectionPoint_ClearsOnlyActiveModeSelection(t *testing.T) 
 	}
 }
 
-func TestSetCursorFollowSelection_ConvergesRatherThanFlipping(t *testing.T) {
+func TestSetCursorFollowSelection_Converges(t *testing.T) {
 	tests := []struct {
 		name    string
 		initial bool
 		set     bool
 	}{
 		{name: "on from off", initial: false, set: true},
-		// Setting the state it already holds must not flip it. This is the
-		// whole difference between the setter and the toggle.
+		// Setting the current state must not flip it, unlike the toggle.
 		{name: "on from on", initial: true, set: true},
 		{name: "off from on", initial: true, set: false},
 		{name: "off from off", initial: false, set: false},
@@ -306,7 +305,7 @@ func TestSetCursorFollowSelection_ConvergesRatherThanFlipping(t *testing.T) {
 	}
 }
 
-func TestCursorFollowSelection_ReadsWithoutChanging(t *testing.T) {
+func TestCursorFollowSelection_ReadOnly(t *testing.T) {
 	appState := state.NewAppState()
 	appState.SetMode(domain.ModeGrid)
 
@@ -332,7 +331,7 @@ func TestCursorFollowSelection_ReadsWithoutChanging(t *testing.T) {
 	}
 }
 
-func TestCursorFollowSelection_ReportsUnsupportedWithoutAMode(t *testing.T) {
+func TestCursorFollowSelection_NoMode(t *testing.T) {
 	appState := state.NewAppState()
 	appState.SetMode(domain.ModeIdle)
 
@@ -348,7 +347,7 @@ func TestCursorFollowSelection_ReportsUnsupportedWithoutAMode(t *testing.T) {
 		t.Fatal("CursorFollowSelection() reported support in idle mode")
 	}
 
-	// Naming the state you want does not conjure a session to hold it.
+	// Setting a state doesn't create a session.
 	if _, supported := handler.SetCursorFollowSelection(true); supported {
 		t.Fatal("SetCursorFollowSelection() reported support in idle mode")
 	}
