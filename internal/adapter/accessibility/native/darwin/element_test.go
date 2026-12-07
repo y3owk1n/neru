@@ -3,6 +3,7 @@
 package darwin
 
 import (
+	"image"
 	"testing"
 
 	"github.com/y3owk1n/neru/internal/domain/element"
@@ -97,7 +98,7 @@ func TestElementInfo_SubroleFilter(t *testing.T) {
 				allowed[name] = struct{}{}
 			}
 
-			info := NewElementInfo(testCase.role, testCase.subrole, "")
+			info := NewElementInfo(testCase.role, testCase.subrole, "", image.Rectangle{})
 
 			if got := info.matchesRoleFilter(allowed); got != testCase.want {
 				t.Errorf(

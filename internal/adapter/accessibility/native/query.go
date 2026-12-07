@@ -2,6 +2,7 @@ package native
 
 import (
 	"context"
+	"image"
 	"slices"
 
 	"go.uber.org/zap"
@@ -146,11 +147,50 @@ func ClickableElementsFromBundleID(
 		settingsSource,
 		ignoreClickableCheck,
 	)
+	elements = firstOfEachPlacement(elements, (*TreeNode).Info)
 
 	// Release the nodes not returned, or their retained AXUIElementRefs leak.
 	ReleaseTreeExcept(tree, elements)
 
 	return elements, nil
+}
+
+// firstOfEachPlacement keeps the first item per role, frame and label. macOS 27
+// MenuBarAgent repeats every menu extra in one menu bar window per desktop.
+func firstOfEachPlacement[T any](items []T, infoOf func(T) *ElementInfo) []T {
+	type placement struct {
+		role, title, description string
+		position, size           image.Point
+	}
+
+	seen := make(map[placement]struct{}, len(items))
+	kept := items[:0]
+
+	for _, item := range items {
+		info := infoOf(item)
+		if info == nil {
+			kept = append(kept, item)
+
+			continue
+		}
+
+		key := placement{
+			role:        info.Role(),
+			title:       info.Title(),
+			description: info.Description(),
+			position:    info.Position(),
+			size:        info.Size(),
+		}
+		if _, repeated := seen[key]; repeated {
+			continue
+		}
+
+		seen[key] = struct{}{}
+
+		kept = append(kept, item)
+	}
+
+	return kept
 }
 
 // isAdditionalMenuBarElement filters the walk of an extra menu bar target. It
