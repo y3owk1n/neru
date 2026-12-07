@@ -51,38 +51,12 @@ static void postMouseMoveLocked(CGPoint position, CGEventType eventType, CGMouse
 	CFRelease(move);
 }
 
-/// Move mouse cursor to position with specified event type and drag button
-/// @param position Target position
-/// @param eventType CGEvent type (kCGEventMouseMoved or a *MouseDragged type)
-/// @param button Button the drag belongs to, ignored for kCGEventMouseMoved
-void NeruMoveMouseWithTypeAndButton(CGPoint position, CGEventType eventType, CGMouseButton button) {
-	postMouseMoveLocked(position, eventType, button);
-
-	// Outside the lock. It spins the run loop for milliseconds and would stall
-	// other cursor paths.
-	CFRunLoopRunInMode(kCFRunLoopDefaultMode, kNeruMouseMoveDelay, false);
-}
-
-/// Move mouse cursor to position with specified event type
-/// @param position Target position
-/// @param eventType CGEvent type (kCGEventMouseMoved or kCGEventLeftMouseDragged)
-void NeruMoveMouseWithType(CGPoint position, CGEventType eventType) {
-	NeruMoveMouseWithTypeAndButton(position, eventType, kCGMouseButtonLeft);
-}
-
-/// Post a single mouse move event (non-blocking, for async animation)
+/// Post a single mouse move event
 /// @param position Target position
 /// @param eventType CGEvent type (kCGEventMouseMoved or a *MouseDragged type)
 /// @param button Button the drag belongs to, ignored for kCGEventMouseMoved
 void NeruPostMouseMoveEventWithButton(CGPoint position, CGEventType eventType, CGMouseButton button) {
 	postMouseMoveLocked(position, eventType, button);
-}
-
-/// Post a single mouse move event (non-blocking, for async animation)
-/// @param position Target position
-/// @param eventType CGEvent type (kCGEventMouseMoved or kCGEventLeftMouseDragged)
-void NeruPostMouseMoveEvent(CGPoint position, CGEventType eventType) {
-	postMouseMoveLocked(position, eventType, kCGMouseButtonLeft);
 }
 
 #pragma mark - Mouse Action Functions
@@ -108,7 +82,6 @@ int NeruPerformMouseUpAtCursor(CGEventType upEvent, CGMouseButton button) {
 	postPositionedEventLocked(up, currentPos);
 	CFRelease(up);
 
-	CFRunLoopRunInMode(kCFRunLoopDefaultMode, kNeruMouseClickProcessingDelay, false);
 	return 1;
 }
 
@@ -133,7 +106,7 @@ static int performClickAtPosition(
 		}
 	}
 
-	NeruMoveMouseWithType(pos, kCGEventMouseMoved);
+	postMouseMoveLocked(pos, kCGEventMouseMoved, kCGMouseButtonLeft);
 
 	CGEventRef down = CGEventCreateMouseEvent(NULL, downEvent, pos, button);
 	CGEventRef up = CGEventCreateMouseEvent(NULL, upEvent, pos, button);
@@ -143,7 +116,7 @@ static int performClickAtPosition(
 		if (up)
 			CFRelease(up);
 		if (restoreCursor)
-			NeruMoveMouseWithType(originalPosition, kCGEventMouseMoved);
+			postMouseMoveLocked(originalPosition, kCGEventMouseMoved, kCGMouseButtonLeft);
 		return 0;
 	}
 
@@ -151,19 +124,14 @@ static int performClickAtPosition(
 	CGEventSetFlags(down, flags);
 	CGEventSetFlags(up, flags);
 
-	// Let the system register the down before posting the up.
 	postPositionedEventLocked(down, pos);
-	CFRunLoopRunInMode(kCFRunLoopDefaultMode, kNeruMouseClickDownUpDelay, false);
 
 	postPositionedEventLocked(up, pos);
 	CFRelease(down);
 	CFRelease(up);
 
-	// Let the click land before the cursor moves back.
-	CFRunLoopRunInMode(kCFRunLoopDefaultMode, kNeruMouseClickProcessingDelay, false);
-
 	if (restoreCursor)
-		NeruMoveMouseWithType(originalPosition, kCGEventMouseMoved);
+		postMouseMoveLocked(originalPosition, kCGEventMouseMoved, kCGMouseButtonLeft);
 	return 1;
 }
 
@@ -224,7 +192,7 @@ int NeruPerformLeftClickAtPosition(CGPoint position, bool restoreCursor, CGEvent
 	int clickCount = clickState.clickCount;
 	os_unfair_lock_unlock(&clickStateLock);
 
-	NeruMoveMouseWithType(position, kCGEventMouseMoved);
+	postMouseMoveLocked(position, kCGEventMouseMoved, kCGMouseButtonLeft);
 
 	CGEventRef down = CGEventCreateMouseEvent(NULL, kCGEventLeftMouseDown, position, kCGMouseButtonLeft);
 	CGEventRef up = CGEventCreateMouseEvent(NULL, kCGEventLeftMouseUp, position, kCGMouseButtonLeft);
@@ -234,7 +202,7 @@ int NeruPerformLeftClickAtPosition(CGPoint position, bool restoreCursor, CGEvent
 		if (up)
 			CFRelease(up);
 		if (restoreCursor)
-			NeruMoveMouseWithType(originalPosition, kCGEventMouseMoved);
+			postMouseMoveLocked(originalPosition, kCGEventMouseMoved, kCGMouseButtonLeft);
 		return 0;
 	}
 
@@ -245,19 +213,14 @@ int NeruPerformLeftClickAtPosition(CGPoint position, bool restoreCursor, CGEvent
 	CGEventSetIntegerValueField(down, kCGMouseEventClickState, clickCount);
 	CGEventSetIntegerValueField(up, kCGMouseEventClickState, clickCount);
 
-	// Pause between down and up so both land on the target.
 	postPositionedEventLocked(down, position);
-	CFRunLoopRunInMode(kCFRunLoopDefaultMode, kNeruMouseClickDownUpDelay, false);
 
 	postPositionedEventLocked(up, position);
 	CFRelease(down);
 	CFRelease(up);
 
-	// Let the click land before the cursor moves back.
-	CFRunLoopRunInMode(kCFRunLoopDefaultMode, kNeruMouseClickProcessingDelay, false);
-
 	if (restoreCursor)
-		NeruMoveMouseWithType(originalPosition, kCGEventMouseMoved);
+		postMouseMoveLocked(originalPosition, kCGEventMouseMoved, kCGMouseButtonLeft);
 	return 1;
 }
 
@@ -287,8 +250,7 @@ int NeruPerformMiddleClickAtPosition(CGPoint position, bool restoreCursor, CGEve
 /// @return 1 on success, 0 on failure
 static int performButtonEventAtPosition(
     CGPoint position, CGEventType buttonEvent, CGMouseButton button, CGEventFlags flags) {
-	NeruMoveMouseWithType(position, kCGEventMouseMoved);
-	CFRunLoopRunInMode(kCFRunLoopDefaultMode, kNeruMouseClickProcessingDelay, false);
+	postMouseMoveLocked(position, kCGEventMouseMoved, kCGMouseButtonLeft);
 
 	CGEventRef event = CGEventCreateMouseEvent(NULL, buttonEvent, position, button);
 	if (!event)
@@ -299,7 +261,6 @@ static int performButtonEventAtPosition(
 	postPositionedEventLocked(event, position);
 	CFRelease(event);
 
-	CFRunLoopRunInMode(kCFRunLoopDefaultMode, kNeruMouseClickProcessingDelay, false);
 	return 1;
 }
 

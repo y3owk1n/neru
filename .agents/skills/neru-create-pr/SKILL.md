@@ -95,7 +95,7 @@ Short: two or three short paragraphs at most.
 - **Never name functions, files, types, or symbols.** Describe behaviour and
   user-visible effect. A reader should understand what changed for them
   without opening the diff.
-  - Bad: `Changes NeruMoveMouseWithType in accessibility_mouse_darwin.m ...`
+  - Bad: `Changes NeruPerformLeftClickAtPosition in accessibility_mouse_darwin.m ...`
   - Good: `This PR fixes cursor positioning while macOS Zoom is zoomed in.`
 - Say what was wrong and what is true now. Add one sentence for any
   deliberate limitation. More detail, such as trade-offs, measurements and

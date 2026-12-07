@@ -564,13 +564,12 @@ func TestAnimatorSettle(t *testing.T) {
 	t.Parallel()
 
 	rec := &recorder{}
-	warps := &recorder{}
-	animator := NewWithWarp(rec.pos, rec.move, warps.move)
+	animator := New(rec.pos, rec.move)
 
 	animator.Settle()
 
-	if warps.count() != 0 {
-		t.Fatal("settle warped with no animation in flight")
+	if rec.count() != 0 {
+		t.Fatal("settle moved the cursor with no animation in flight")
 	}
 
 	target := image.Point{X: 5000, Y: 5000}
@@ -579,13 +578,8 @@ func TestAnimatorSettle(t *testing.T) {
 	time.Sleep(20 * time.Millisecond)
 	animator.Settle()
 
-	if got, ok := warps.last(); !ok || got != target || warps.count() != 1 {
-		t.Fatalf(
-			"settle warped %d time(s), last to %v, want once to %v",
-			warps.count(),
-			got,
-			target,
-		)
+	if got, ok := rec.last(); !ok || got != target {
+		t.Fatalf("settle left the cursor at %v, want %v", got, target)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)

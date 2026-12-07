@@ -111,22 +111,6 @@ int NeruGetElementCenter(void *element, CGPoint *outPoint);
 
 #pragma mark - Mouse Functions
 
-/// Move mouse cursor to position
-/// @param position Target position
-/// @param eventType CGEvent type (kCGEventMouseMoved or kCGEventLeftMouseDragged)
-void NeruMoveMouseWithType(CGPoint position, CGEventType eventType);
-
-/// Move mouse cursor to position, attributing drags to a specific button
-/// @param position Target position
-/// @param eventType CGEvent type (kCGEventMouseMoved or a *MouseDragged type)
-/// @param button Button the drag belongs to, ignored for kCGEventMouseMoved
-void NeruMoveMouseWithTypeAndButton(CGPoint position, CGEventType eventType, CGMouseButton button);
-
-/// Post a single mouse move event (for async animation)
-/// @param position Target position
-/// @param eventType CGEvent type (kCGEventMouseMoved or kCGEventLeftMouseDragged)
-void NeruPostMouseMoveEvent(CGPoint position, CGEventType eventType);
-
 /// Post a single mouse move event, attributing drags to a specific button
 /// @param position Target position
 /// @param eventType CGEvent type (kCGEventMouseMoved or a *MouseDragged type)
