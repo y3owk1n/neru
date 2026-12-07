@@ -228,15 +228,25 @@ func (w *ocrWorker) run(started chan<- struct{}) {
 	}
 }
 
-// do runs request on the worker thread and waits for it.
-func (w *ocrWorker) do(request func() error) error {
+// do runs request on the worker thread and waits for it. The wait for the
+// worker to take the request ends with ctx. The read ahead of it may hold the
+// worker for its whole budget, and a fast read is made under the mode handler's
+// lock. Once the worker takes the request it runs to its end. A request that
+// reads ctx stops early by itself, so the wait for its answer ignores ctx.
+func (w *ocrWorker) do(ctx context.Context, request func() error) error {
 	if w.initErr != nil {
 		return derrors.Wrap(w.initErr, derrors.CodeInternal,
 			"the Windows Runtime could not be initialized for text recognition")
 	}
 
 	done := make(chan error, 1)
-	w.requests <- func() { done <- request() }
+
+	select {
+	case w.requests <- func() { done <- request() }:
+	case <-ctx.Done():
+		return derrors.Wrap(ctx.Err(), derrors.CodeContextCanceled,
+			"text recognition canceled while it waited for the OCR engine")
+	}
 
 	return <-done
 }
@@ -515,7 +525,7 @@ func WideOCRReady() (bool, error) {
 	bridge := wideOCR.start()
 
 	if !bridge.made.Load() {
-		err := bridge.do(bridge.ensureEngine)
+		err := bridge.do(context.Background(), bridge.ensureEngine)
 		if err != nil {
 			return false, err
 		}
@@ -531,7 +541,7 @@ func WideOCRReady() (bool, error) {
 func OCRHealth() error {
 	bridge := profileOCR.start()
 
-	return bridge.do(bridge.ensureEngine)
+	return bridge.do(context.Background(), bridge.ensureEngine)
 }
 
 // RecognizeText reads the text in img and returns each run with its box, in
@@ -572,9 +582,9 @@ func RecognizeText(
 
 	bridge.start()
 
-	err := bridge.do(func() error {
-		// A read canceled while it waited behind another on the worker is
-		// dropped before it converts the frame or starts the engine.
+	err := bridge.do(ctx, func() error {
+		// A read canceled after the worker took it is dropped before it
+		// converts the frame or starts the engine.
 		ctxErr := ctx.Err()
 		if ctxErr != nil {
 			return derrors.Wrap(ctxErr, derrors.CodeContextCanceled, "text recognition canceled")
