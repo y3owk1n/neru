@@ -10,6 +10,7 @@ import "C"
 import (
 	"image"
 
+	"github.com/y3owk1n/neru/internal/adapter/platform/cursoranim"
 	"github.com/y3owk1n/neru/internal/adapter/platform/mousestate"
 	"github.com/y3owk1n/neru/internal/derrors"
 	"github.com/y3owk1n/neru/internal/domain/action"
@@ -18,6 +19,38 @@ import (
 
 // heldButtons records which mouse buttons Neru is currently holding down.
 var heldButtons mousestate.Tracker
+
+var (
+	postCursorStep = cursorStep(postCursorMoveEvent)
+	cursorAnimator = cursoranim.NewWithWarp(CursorPosition, postCursorStep, warpCursor)
+)
+
+// postCursorMoveEvent posts one cursor move or drag event through CoreGraphics.
+func postCursorMoveEvent(point image.Point, eventType, button uint32) {
+	pos := C.CGPoint{x: C.double(point.X), y: C.double(point.Y)}
+	C.NeruPostMouseMoveEventWithButton(pos, C.CGEventType(eventType), C.CGMouseButton(button))
+}
+
+// cursorStep returns a glide step that posts through post, as a drag while a
+// button is held.
+func cursorStep(post func(point image.Point, eventType, button uint32)) func(image.Point) error {
+	return func(point image.Point) error {
+		eventType, button := dragEventType()
+		post(point, uint32(eventType), uint32(button))
+
+		return nil
+	}
+}
+
+// warpCursor moves to point and spins the run loop until apps see the move, so
+// a click right after lands there.
+func warpCursor(point image.Point) error {
+	eventType, button := dragEventType()
+	pos := C.CGPoint{x: C.double(point.X), y: C.double(point.Y)}
+	C.NeruMoveMouseWithTypeAndButton(pos, eventType, button)
+
+	return nil
+}
 
 // cgButtonEvents holds the CGEvent types and button number for a mouse button.
 type cgButtonEvents struct {
@@ -86,15 +119,12 @@ func dragEventType() (C.CGEventType, C.CGMouseButton) {
 // MoveMouse moves the mouse cursor to the specified point.
 // If bypassSmooth is true, smooth cursor configuration is bypassed.
 func MoveMouse(point image.Point, bypassSmooth bool) {
-	eventType, button := dragEventType()
-
 	anim, ok := currentAnimation()
 	if ok && anim.Cursor.MoveMouseEnabled && !bypassSmooth {
-		MoveMouseSmooth(point, anim.Cursor.Steps, uint32(eventType), uint32(button))
+		MoveMouseSmooth(point, anim.Cursor.Steps)
 	} else {
-		cursorAnimator.stop()
-		pos := C.CGPoint{x: C.double(point.X), y: C.double(point.Y)}
-		C.NeruMoveMouseWithTypeAndButton(pos, eventType, button)
+		cursorAnimator.Stop()
+		_ = warpCursor(point)
 	}
 }
 
@@ -102,15 +132,19 @@ func MoveMouse(point image.Point, bypassSmooth bool) {
 // returns at once. No animation or run loop spin, so a motion loop can call it
 // every tick.
 func PostMouseMove(point image.Point) {
-	cursorAnimator.stop()
+	cursorAnimator.Stop()
 
-	eventType, button := dragEventType()
-	postCursorMoveEvent(point, uint32(eventType), uint32(button))
+	_ = postCursorStep(point)
 }
 
 // MoveMouseSmooth moves the mouse cursor smoothly to the specified point.
-func MoveMouseSmooth(end image.Point, steps int, eventType, button uint32) {
-	cursorAnimator.animateTo(end, steps, eventType, button)
+func MoveMouseSmooth(end image.Point, steps int) {
+	maxDuration, durationPerPixel := 200, 0.1
+	if anim, ok := currentAnimation(); ok {
+		maxDuration, durationPerPixel = anim.Cursor.MaxDuration, anim.Cursor.DurationPerPixel
+	}
+
+	cursorAnimator.AnimateTo(end, steps, maxDuration, durationPerPixel)
 }
 
 // MoveMouseRelativeSmooth animates a relative move over
@@ -127,8 +161,7 @@ func MoveMouseRelativeSmooth(delta image.Point) bool {
 	}
 
 	bounds := ActiveScreenBounds()
-	eventType, button := dragEventType()
-	cursorAnimator.animateRelativeBy(
+	cursorAnimator.AnimateRelativeBy(
 		delta,
 		func(p image.Point) image.Point {
 			return image.Point{
@@ -138,8 +171,6 @@ func MoveMouseRelativeSmooth(delta image.Point) bool {
 		},
 		anim.Cursor.Steps,
 		anim.Cursor.RelativeMovementDuration,
-		uint32(eventType),
-		uint32(button),
 	)
 
 	return true
@@ -154,7 +185,7 @@ func CursorPosition() image.Point {
 
 // LeftClickAtPoint performs a left mouse click at the specified point.
 func LeftClickAtPoint(point image.Point, restoreCursor bool, modifiers action.Modifiers) error {
-	cursorAnimator.stop()
+	cursorAnimator.Stop()
 
 	pos := C.CGPoint{x: C.double(point.X), y: C.double(point.Y)}
 	result := C.NeruPerformLeftClickAtPosition(
@@ -176,7 +207,7 @@ func LeftClickAtPoint(point image.Point, restoreCursor bool, modifiers action.Mo
 
 // RightClickAtPoint performs a right mouse click at the specified point.
 func RightClickAtPoint(point image.Point, restoreCursor bool, modifiers action.Modifiers) error {
-	cursorAnimator.stop()
+	cursorAnimator.Stop()
 
 	pos := C.CGPoint{x: C.double(point.X), y: C.double(point.Y)}
 	result := C.NeruPerformRightClickAtPosition(
@@ -198,7 +229,7 @@ func RightClickAtPoint(point image.Point, restoreCursor bool, modifiers action.M
 
 // MiddleClickAtPoint performs a middle mouse click at the specified point.
 func MiddleClickAtPoint(point image.Point, restoreCursor bool, modifiers action.Modifiers) error {
-	cursorAnimator.stop()
+	cursorAnimator.Stop()
 
 	pos := C.CGPoint{x: C.double(point.X), y: C.double(point.Y)}
 	result := C.NeruPerformMiddleClickAtPosition(
@@ -224,7 +255,7 @@ func MouseDownAtPoint(
 	button action.MouseButton,
 	modifiers action.Modifiers,
 ) error {
-	cursorAnimator.stop()
+	cursorAnimator.Stop()
 
 	// Record first so a racing move still posts as a drag. Rolled back on failure.
 	heldButtons.SetDown(button, point, modifiers)
@@ -259,7 +290,7 @@ func MouseUpAtPoint(
 	button action.MouseButton,
 	modifiers action.Modifiers,
 ) error {
-	cursorAnimator.stop()
+	cursorAnimator.Stop()
 
 	events := eventsForButton(button)
 	pos := C.CGPoint{x: C.double(point.X), y: C.double(point.Y)}
@@ -287,7 +318,7 @@ func MouseUpAtPoint(
 
 // MouseUp releases the given mouse button at the current cursor position.
 func MouseUp(button action.MouseButton) error {
-	cursorAnimator.stop()
+	cursorAnimator.Stop()
 
 	events := eventsForButton(button)
 

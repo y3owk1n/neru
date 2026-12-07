@@ -14,13 +14,6 @@ import (
 // These tests are for the darwin platform package but live here because they
 // share the global cursor with TestAccessibilityAdapterIntegration. Packages
 // run concurrently and would fight over it.
-//
-// eventMouseMoved is kCGEventMouseMoved for the CGEvent bridge.
-const (
-	eventMouseMoved = 5
-	// buttonLeft is kCGMouseButtonLeft. Plain moves ignore the button.
-	buttonLeft = 0
-)
 
 // TestSmoothCursorSettles matters most under Accessibility Zoom, where
 // each step also pans the viewport and drags the cursor.
@@ -60,7 +53,7 @@ func TestSmoothCursorSettles(t *testing.T) {
 	)
 
 	for _, target := range targets {
-		darwinplatform.MoveMouseSmooth(target, 20, eventMouseMoved, buttonLeft)
+		darwinplatform.MoveMouseSmooth(target, 20)
 
 		var landed image.Point
 
@@ -132,7 +125,7 @@ func TestDirectMoveMidAnimation(t *testing.T) {
 
 	for delayMs := range maxInterruptDelayMs + 1 {
 		for range repeats {
-			darwinplatform.MoveMouseSmooth(animationTarget, 20, eventMouseMoved, buttonLeft)
+			darwinplatform.MoveMouseSmooth(animationTarget, 20)
 			time.Sleep(time.Duration(delayMs) * time.Millisecond)
 			darwinplatform.MoveMouse(directTarget, true)
 

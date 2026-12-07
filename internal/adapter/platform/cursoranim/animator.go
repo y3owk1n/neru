@@ -11,7 +11,7 @@ import (
 )
 
 // Animations are floored at motion.MinCursorAnimationDuration, the same
-// constant ValidateSmoothCursor and darwin use.
+// constant ValidateSmoothCursor uses.
 const (
 	// MinStepDelay is the shortest gap between steps in ms. A timer floor,
 	// not a config value.
@@ -60,7 +60,7 @@ type cursorRequest struct {
 
 // Animator glides the cursor toward the latest target on one worker goroutine.
 // A direct move cancels the animation, and Stop fences on injectSem so no
-// canceled step is injected after the warp. Step errors are dropped to match darwin.
+// canceled step is injected after the warp. Step errors are dropped.
 // MoveCursorToPoint still returns them.
 //
 // Targets arriving mid-session share one completion. pos is sampled once per
@@ -68,6 +68,7 @@ type cursorRequest struct {
 type Animator struct {
 	pos  func() image.Point
 	move func(image.Point) error
+	warp func(image.Point) error
 
 	mu     sync.Mutex
 	reqCh  chan cursorRequest
@@ -87,14 +88,25 @@ type Animator struct {
 }
 
 // New returns an animator that reads the cursor with pos and injects each
-// step with move.
+// step, and the warp to a settled endpoint, with move.
 func New(
 	pos func() image.Point,
 	move func(image.Point) error,
 ) *Animator {
+	return NewWithWarp(pos, move, move)
+}
+
+// NewWithWarp is New with a separate move for Settle's warp, for a backend
+// whose warp must wait until apps see it.
+func NewWithWarp(
+	pos func() image.Point,
+	move func(image.Point) error,
+	warp func(image.Point) error,
+) *Animator {
 	return &Animator{
 		pos:       pos,
 		move:      move,
+		warp:      warp,
 		injectSem: make(chan struct{}, 1),
 	}
 }
@@ -153,7 +165,7 @@ func (a *Animator) Settle() {
 
 	a.injectSem <- struct{}{}
 
-	_ = a.move(end)
+	_ = a.warp(end)
 
 	<-a.injectSem
 }
