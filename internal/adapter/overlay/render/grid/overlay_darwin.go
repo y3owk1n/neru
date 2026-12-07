@@ -90,11 +90,6 @@ type Overlay struct {
 	previousGrid  *domainGrid.Grid
 	previousInput string
 	previousStyle Style
-
-	// Viewport for lazy rendering.
-	viewportMu sync.RWMutex
-	viewport   image.Rectangle // Current visible area
-	maxCells   int             // Maximum cells to render (0 = no limit)
 }
 
 // initGridPools initializes the grid object pools once.
@@ -347,8 +342,7 @@ func (o *Overlay) DrawGrid(grid *domainGrid.Grid, currentInput string, style Sty
 	}
 
 	o.Clear()
-	visibleCells := o.filterCellsByViewport(cells)
-	o.drawGridCells(visibleCells, currentInput, style, style.LabelFontSizeFor(1, grid))
+	o.drawGridCells(cells, currentInput, style, style.LabelFontSizeFor(1, grid))
 
 	o.gridStateMu.Lock()
 	o.previousGrid = grid
@@ -477,27 +471,6 @@ func (o *Overlay) ShowSubgrid(cell *domainGrid.Cell, style Style) {
 	subgridCellSlicePool.Put(cellsPtr)
 	subgridLabelSlicePool.Put(labelsPtr)
 	// Cached style strings outlive the draw, so don't free them here.
-}
-
-// SetViewport sets the current viewport for lazy rendering and forces a full redraw on next draw.
-func (o *Overlay) SetViewport(viewport image.Rectangle) {
-	o.viewportMu.Lock()
-	o.viewport = viewport
-	o.viewportMu.Unlock()
-
-	// Force a full redraw on the next DrawGrid.
-	o.gridStateMu.Lock()
-	o.previousGrid = nil
-	o.previousInput = ""
-	o.previousStyle = Style{}
-	o.gridStateMu.Unlock()
-}
-
-// SetMaxCells sets the maximum number of cells to render (0 = no limit).
-func (o *Overlay) SetMaxCells(maxCells int) {
-	o.viewportMu.Lock()
-	defer o.viewportMu.Unlock()
-	o.maxCells = maxCells
 }
 
 // SetSharingType sets the window sharing type for screen sharing visibility.
@@ -740,32 +713,6 @@ func (o *Overlay) convertCellsToC(cellsGo []*domainGrid.Cell, currentInput strin
 	}
 
 	return cGridCells
-}
-
-// filterCellsByViewport returns only cells that intersect with the viewport.
-func (o *Overlay) filterCellsByViewport(cells []*domainGrid.Cell) []*domainGrid.Cell {
-	o.viewportMu.RLock()
-	viewport := o.viewport
-	maxCells := o.maxCells
-	o.viewportMu.RUnlock()
-
-	if viewport.Empty() || maxCells == 0 {
-		return cells
-	}
-
-	var visibleCells []*domainGrid.Cell
-
-	for _, cell := range cells {
-		if cell.Bounds().Overlaps(viewport) {
-			visibleCells = append(visibleCells, cell)
-		}
-	}
-
-	if maxCells > 0 && len(visibleCells) > maxCells {
-		visibleCells = visibleCells[:maxCells]
-	}
-
-	return visibleCells
 }
 
 // freeAllCaches frees the style and label caches under drawMu, so no

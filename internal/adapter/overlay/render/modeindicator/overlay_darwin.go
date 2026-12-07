@@ -138,8 +138,8 @@ func (o *Overlay) DrawModeIndicator(mode string, xCoordinate, yCoordinate int) {
 	o.configMu.RLock()
 	defer o.configMu.RUnlock()
 
-	labelText := o.resolveLabelText(mode)
-	if labelText == "" {
+	modeConfig := o.resolveModeConfig(mode)
+	if modeConfig == nil || modeConfig.Text == "" {
 		return
 	}
 
@@ -165,14 +165,7 @@ func (o *Overlay) DrawModeIndicator(mode string, xCoordinate, yCoordinate int) {
 		o.lastDrawnMode = mode
 	}
 
-	label := (*C.char)(o.labels.Get(labelText))
-
-	// Per-mode color overrides, falling back to UI defaults.
-	modeConfig := o.resolveModeConfig(mode)
-
-	if modeConfig == nil {
-		return
-	}
+	label := (*C.char)(o.labels.Get(modeConfig.Text))
 
 	// Cached style strings, held across draws.
 	cachedStyle := o.styleCache.Get(func(cached *overlayutil.CachedStyle) {
@@ -300,17 +293,6 @@ func (o *Overlay) resolveModeConfig(mode string) *config.ModeIndicatorModeConfig
 	default:
 		return customModeConfig(o.customLabels, mode)
 	}
-}
-
-// resolveLabelText returns the configured label text for the given mode.
-// Caller must hold configMu.RLock.
-func (o *Overlay) resolveLabelText(mode string) string {
-	mc := o.resolveModeConfig(mode)
-	if mc == nil {
-		return ""
-	}
-
-	return mc.Text
 }
 
 // freeAllCaches frees the style and label caches under drawMu, so no
