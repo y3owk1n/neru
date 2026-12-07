@@ -271,13 +271,19 @@ as a UI change. Neru watches the focused app only while hints are open with
 See
 [App identity across platforms](../reference/configuration.md#app-identity-across-platforms-bundle_id).
 
-On macOS, Neru treats Mission Control as up while the Dock's accessibility tree
-has a child group with the identifier `mc`. It checks once a second and on
-every Space change while `hints.detect_mission_control` is on.
+On macOS, Neru checks for Mission Control once a second and on every Space
+change while `hints.detect_mission_control` is on. Each release has its own
+sign:
 
-Neru uses the Dock's tree because App Expose, Show Desktop and the Apps
-launcher do not add that group. The window list cannot tell, because the Dock
-keeps a full-display window on screen whenever the Dock itself is visible.
+- macOS 27: in the window list, WindowManager covers a display at layer 19 and
+  draws the Spaces bar along its top edge at layer 14. App Expose also covers
+  the display, but has no Spaces bar.
+- macOS 26: the Dock's accessibility tree has a child group with the
+  identifier `mc`. App Expose, Show Desktop and the Apps launcher do not add
+  that group. macOS 27 never adds it.
+
+The Dock's own full-display window cannot tell, because it stays on screen
+whenever the Dock is visible.
 
 WindowManager draws Mission Control's windows and Spaces bar, so hints read its
 tree while Mission Control is up. WindowManager lists the windows of all
