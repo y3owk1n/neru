@@ -144,7 +144,6 @@ func (capture *waylandEvdevCapture) Close() {
 	capture.closeOnce.Do(func() {
 		close(capture.stopCh)
 
-		// Closing the inotify fd ends hotplugLoop.
 		capture.stopHotplugWatcher()
 
 		capture.deviceMu.Lock()
