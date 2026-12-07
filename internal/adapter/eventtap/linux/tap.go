@@ -61,6 +61,9 @@ func (s *linuxModifierState) allZero() bool {
 // EventTap intercepts keyboard events on Linux.
 type EventTap struct {
 	logger *zap.Logger
+	// keyTimer logs each key's time from the tap to the end of its handling
+	// when debug logging is on.
+	keyTimer tap.KeyTimer
 
 	mu                   sync.RWMutex
 	callback             tap.Callback
@@ -91,7 +94,7 @@ type EventTap struct {
 	// dispatchCh decouples the event-tap goroutine from the callback, as on
 	// macOS, so a key whose dispatch exits the mode cannot deadlock waiting
 	// for the event-tap goroutine to stop.
-	dispatchCh chan string
+	dispatchCh chan dispatchedKey
 	dispatchWg sync.WaitGroup
 	destroyed  bool
 
@@ -117,13 +120,21 @@ type EventTap struct {
 	overlayCapture atomic.Bool
 }
 
+// dispatchedKey is a key queued for the callback. read is when the tap read
+// it, and zero when the key is not timed.
+type dispatchedKey struct {
+	key  string
+	read time.Duration
+}
+
 // NewEventTap creates a new EventTap.
 func NewEventTap(callback tap.Callback, logger *zap.Logger) *EventTap {
 	tap := &EventTap{
 		logger:   logger,
+		keyTimer: tap.NewKeyTimer(logger),
 		callback: callback,
 	}
-	tap.dispatchCh = make(chan string, dispatchChBufferSize)
+	tap.dispatchCh = make(chan dispatchedKey, dispatchChBufferSize)
 	tap.yieldCh = make(chan x11Yield)
 	tap.dispatchWg.Add(1)
 
@@ -510,7 +521,7 @@ func (et *EventTap) dispatchKey(key string) {
 	}
 
 	select {
-	case et.dispatchCh <- key:
+	case et.dispatchCh <- dispatchedKey{key: key, read: et.keyTimer.Stamp(key)}:
 	default:
 		if et.logger != nil && et.dropWarned.CompareAndSwap(false, true) {
 			et.logger.Warn("Dispatch channel full, dropping keys")
@@ -523,7 +534,7 @@ func (et *EventTap) dispatchKey(key string) {
 func (et *EventTap) dispatchLoop() {
 	defer et.dispatchWg.Done()
 
-	for key := range et.dispatchCh {
+	for dispatched := range et.dispatchCh {
 		epoch := et.dispatchEpoch.Load()
 
 		et.mu.RLock()
@@ -531,7 +542,9 @@ func (et *EventTap) dispatchLoop() {
 		et.mu.RUnlock()
 
 		if cb != nil && et.dispatchEpoch.Load() == epoch {
-			cb(key)
+			began := et.keyTimer.Begin(dispatched.read)
+			cb(dispatched.key)
+			et.keyTimer.End(dispatched.read, began)
 		}
 
 		// A drained channel re-arms the warning for the next overflow.

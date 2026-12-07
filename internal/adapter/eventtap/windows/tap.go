@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"go.uber.org/zap"
 
@@ -26,11 +27,16 @@ type dispatchEvent struct {
 	key         string
 	passthrough tap.PassthroughCallback
 	epoch       uint64
+	// read is when the hook read the key. It is zero when the key is not timed.
+	read time.Duration
 }
 
 // EventTap is a keyboard event interceptor on Windows.
 type EventTap struct {
 	logger *zap.Logger
+	// keyTimer logs each key's time from the hook to the end of its handling
+	// when debug logging is on.
+	keyTimer tap.KeyTimer
 
 	mu                   sync.RWMutex
 	callback             tap.Callback
@@ -88,8 +94,11 @@ func NewEventTap(callback tap.Callback, logger *zap.Logger) *EventTap {
 		logger = zap.NewNop()
 	}
 
+	logger = logger.Named("eventtap")
+
 	eventTap := &EventTap{
-		logger:       logger.Named("eventtap"),
+		logger:       logger,
+		keyTimer:     tap.NewKeyTimer(logger),
 		callback:     callback,
 		dispatchCh:   make(chan dispatchEvent, dispatchChBufferSize),
 		stopDispatch: make(chan struct{}),
@@ -490,7 +499,7 @@ func (et *EventTap) firePassthroughCallback() {
 // gives up on it.
 func (et *EventTap) dispatchKey(key string) {
 	if key != "" {
-		et.enqueue(dispatchEvent{key: key})
+		et.enqueue(dispatchEvent{key: key, read: et.keyTimer.Stamp(key)})
 	}
 }
 
@@ -538,7 +547,9 @@ func (et *EventTap) deliver(event dispatchEvent) {
 	case event.passthrough != nil:
 		event.passthrough()
 	case callback != nil:
+		began := et.keyTimer.Begin(event.read)
 		callback(event.key)
+		et.keyTimer.End(event.read, began)
 	}
 }
 

@@ -253,25 +253,38 @@ File logging is off by default. To turn it on, see
 [Log file locations](../guide/troubleshooting.md#log-file-locations). For a step
 debugger, run `dlv debug ./cmd/neru`.
 
-### Timing a key on macOS
+### Timing a key
 
-With `log_level = "debug"`, macOS logs how long each key took to reach the
-screen, split into segments. The clock is the key event's own timestamp, so the
-first segment is the time the key waited before Neru's tap saw it.
+With `log_level = "debug"`, Neru logs how long each key pressed in a mode took,
+split into segments. Releases and modifier presses are not timed. These are
+measurements, not budgets, and nothing fails on them.
 
-- `Key timed` is a key pressed in a mode. Releases are not timed. `tap_wait` is
-  the wait for the tap, `to_go` the call into Go, `handle` the dispatcher queue
-  plus the mode's handling, and `render` the time to the frame the key asked
-  for. `drew=false` means the key asked for no frame.
+On macOS the clock is the key event's own timestamp. The first segment is the
+time the key waited before Neru's tap saw it, and the last ends at the frame.
+
+- `Key timed` is a key pressed in a mode. `tap_wait` is the wait for the tap,
+  `to_go` the call into Go, `handle` the dispatcher queue plus the mode's
+  handling, and `render` the time to the frame the key asked for. `drew=false`
+  means the key asked for no frame.
 - `Hotkey timed` is an activation, from the hotkey press to the first frame
   with content after the overlay window came up. `to_overlay` covers the
   activation itself, including any accessibility walk.
 
-Both are measurements, not budgets, and nothing fails on them. A frame counts
-as done when its Core Animation transaction is committed. The display shows it
-a little after that. Two keys that share one frame report the later key. With
-timing off, the cost is a few atomic reads per key and per frame. Linux and
-Windows do not time keys yet.
+A frame counts as done when its Core Animation transaction is committed. The
+display shows it a little after that. Two keys that share one frame report the
+later key. With timing off, the cost is a few atomic reads per key and per
+frame.
+
+On Linux and Windows the clock starts when the tap reads the key, and
+activations are not timed. `Key timed` carries `queue`, the wait in the
+dispatcher queue, and `handle`, which spans the queue plus the mode's handling,
+as `handle` does on macOS. On Linux the overlay paints inside that handling, so
+`handle` includes the paint. On Windows the handling ends when the frame is
+handed to the overlay thread, so the paint is not counted.
+
+Windows reads the performance counter, because Go's clock there moves in steps
+of 0.34 ms or more. With timing off, a key costs a nil check
+and two zero checks.
 
 ## Adding code
 
