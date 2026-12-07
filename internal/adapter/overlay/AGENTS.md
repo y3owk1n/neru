@@ -52,7 +52,7 @@ These rules fail silently at runtime, not at compile time. Read them before edit
 ## Indicators
 
 - **An Indicator is driven through the port, never through its render object** (#1208). `ShowIndicator` / `HideIndicator` / `ResizeIndicatorToActiveScreen` take a `ports.Indicator`, and `manager.Base` resolves it and answers "never constructed" itself. The app side is one service per indicator in `app/services/{modeindicator,stickyindicator,virtualpointer}`, built on `app/services/indicator`.
-- **On macOS each indicator has its own window. On Windows the manager owns the indicator windows** and the render components are stubs.
+- **On macOS each indicator has its own window. On Windows the manager owns the indicator windows** and the render components are stubs, so `windows/manager.go` overrides `HideIndicator` to hide the window.
 - **On Linux an indicator is a badge in a surface of its own** (`badgePrim`), so it never erases what the mode drew under it. On Wayland it is a `wl_subsurface` of the overlay surface, because two layer surfaces on one layer stack in whatever order the compositor picks. On X11 it is a sibling override-redirect window, raised after the overlay's `XMapRaised` and hidden with it, because a child window's pixels replace the overlay's instead of blending over them. Without a compositing manager, a badge moving off the overlay exposes the overlay's background. `linux/manager.go` overrides `HideIndicator` to take the badge down.
 
 ## Hints
