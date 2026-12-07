@@ -77,17 +77,14 @@ func isBuiltInGlobalModeAction(actions []string) (string, bool) {
 		return "", false
 	}
 
-	switch parts[0] {
-	case config.ModeNameHints,
-		config.ModeNameGrid,
-		config.ModeNameRecursiveGrid,
-		config.ModeNameBisect,
-		config.ModeNameVim,
-		config.ModeNameScroll:
-		return parts[0], true
-	default:
-		return "", false
+	// Only the names are read, so an empty Config will do.
+	for _, section := range (&config.Config{}).ModeSections() {
+		if section.Name == parts[0] {
+			return parts[0], true
+		}
 	}
+
+	return "", false
 }
 
 // removeBindingsForSingleAction removes bindings for one built-in mode action.
@@ -103,21 +100,9 @@ func removeBindingsForSingleAction(bindings map[string][]string, action string) 
 // removeLauncherBindingsForDisabledModes removes launcher keybindings for modes
 // that are explicitly disabled in the config.
 func removeLauncherBindingsForDisabledModes(cfg *config.Config) {
-	modeActions := map[string]bool{
-		config.ModeNameHints:         cfg.Hints.Enabled,
-		config.ModeNameGrid:          cfg.Grid.Enabled,
-		config.ModeNameRecursiveGrid: cfg.RecursiveGrid.Enabled,
-		config.ModeNameBisect:        cfg.Bisect.Enabled,
-		config.ModeNameVim:           cfg.Vim.Enabled,
-	}
-
 	for key, actions := range cfg.Hotkeys.Bindings {
 		action, ok := isBuiltInGlobalModeAction(actions)
-		if !ok {
-			continue
-		}
-
-		if modeEnabled, found := modeActions[action]; found && !modeEnabled {
+		if ok && !cfg.ModeEnabled(action) {
 			delete(cfg.Hotkeys.Bindings, key)
 		}
 	}

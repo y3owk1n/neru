@@ -43,7 +43,7 @@ The one limit finer than a column, passthrough on X11, is declared beside it as 
 
 The exemptions are structural and recomputed from the live defaults on each run. The named allowlist beside each is empty, and adding to it needs a written reason (ADR 0006). If your option has one of those shapes, the reviewer is the only check.
 
-**A built-in mode's section is listed once**, in `ModeSections()` (`mode_sections.go`). The enabled check, the hotkey lookups, the validators and the loader's hotkey merge all read that list, so add a new mode section there. The loader's launcher pruning still names its modes by hand. `TestModeSectionsRegistered` fails when a section with a mode hotkey table is missing from it.
+**A built-in mode's section is listed once**, in `ModeSections()` (`mode_sections.go`). The enabled check, the hotkey lookups, the validators and the loader's hotkey merge all read that list, so add a new mode section there. `TestModeSectionsRegistered` fails when a section with a mode hotkey table is missing from it.
 
 The `neru-add-config-option` skill walks through all of this, plus tests. Fast check: `just test-foundation`.
 

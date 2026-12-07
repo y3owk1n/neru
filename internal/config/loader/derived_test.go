@@ -228,6 +228,27 @@ func TestApplyFieldChange_DisabledMode(t *testing.T) {
 	}
 }
 
+func TestLoad_DisabledModeLauncher(t *testing.T) {
+	for _, mode := range []string{
+		config.ModeNameHints,
+		config.ModeNameGrid,
+		config.ModeNameRecursiveGrid,
+		config.ModeNameBisect,
+		config.ModeNameMonitorSelect,
+		config.ModeNameVim,
+	} {
+		t.Run(mode, func(t *testing.T) {
+			contents := "[" + mode + "]\nenabled = false\n\n[hotkeys]\n\"Primary+Shift+X\" = \"" + mode + "\"\n"
+
+			result := loadWithOverride(t, contents, "")
+
+			if hasLauncherFor(result.Config, mode) {
+				t.Errorf("a disabled %s kept its launcher binding", mode)
+			}
+		})
+	}
+}
+
 // hasLauncherFor reports whether any global binding launches the named mode.
 func hasLauncherFor(cfg *config.Config, mode string) bool {
 	for _, actions := range cfg.Hotkeys.Bindings {
