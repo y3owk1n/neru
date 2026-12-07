@@ -34,25 +34,10 @@ func namedPredicates() []namedPredicate {
 	}
 }
 
-// TestActionPredicates_MatchExactlyTheirOwnName runs every predicate against
-// every known action name plus a few near-misses, and requires each to accept
-// its own name and reject all others.
-//
-// The Is<X>Action helpers are the routing table for CLI and IPC action
-// dispatch. Each one claims a single action name, and the caller runs whichever
-// branch says yes. They are one-liners, which is why they went untested and why
-// a slip in one goes unnoticed. An inverted comparison makes a predicate answer
-// "yes" for every action except its own, and every unrelated action then takes
-// that branch.
-//
-// Testing them as a cross-product (each predicate against every name) pins both
-// halves of the contract: it matches its own name, and it matches nothing else.
-func TestActionPredicates_MatchExactlyTheirOwnName(t *testing.T) {
+func TestActionPredicates(t *testing.T) {
 	predicates := namedPredicates()
 
-	// The candidate set is every known name, plus the names the predicates
-	// claim (in case one is not in knownNames), plus values that should never
-	// match anything.
+	// Known names, the names the predicates claim, and values that match nothing.
 	candidates := make(map[action.Name]bool)
 
 	for _, name := range action.KnownNames() {
@@ -89,11 +74,7 @@ func TestActionPredicates_MatchExactlyTheirOwnName(t *testing.T) {
 	}
 }
 
-// TestModeActionNamesString_ListsExactlyTheModeActions checks the help text
-// against what a mode activation accepts. If the two drift, `neru mode
-// --help` advertises actions that are then rejected, or lists ones a mode
-// refuses.
-func TestModeActionNamesString_ListsExactlyTheModeActions(t *testing.T) {
+func TestModeActionNamesString(t *testing.T) {
 	listed := strings.Split(action.ModeActionNamesString(), ", ")
 
 	inList := make(map[string]bool, len(listed))
@@ -121,8 +102,8 @@ func TestModeActionNamesString_ListsExactlyTheModeActions(t *testing.T) {
 		}
 	}
 
-	// Every known name a mode accepts must be in the help. Known names a mode
-	// refuses, such as scroll, fail the loop above if listed.
+	// Every known name a mode accepts is listed. Refused ones, like scroll, fail
+	// the loop above.
 	for _, name := range action.KnownNames() {
 		_, err := modecmd.Parse(domain.ModeHints, []string{"--action=" + string(name)})
 		if err == nil && !inList[string(name)] {
@@ -131,10 +112,7 @@ func TestModeActionNamesString_ListsExactlyTheModeActions(t *testing.T) {
 	}
 }
 
-// TestPrimaryModifier_MatchesThePlatformAccelerator pins the platform's default
-// accelerator. Getting it backwards would make every default binding fire on
-// the wrong modifier, Control on macOS and Command on Linux and Windows.
-func TestPrimaryModifier_MatchesThePlatformAccelerator(t *testing.T) {
+func TestPrimaryModifier(t *testing.T) {
 	want := action.ModCtrl
 	if runtime.GOOS == "darwin" {
 		want = action.ModCmd
@@ -144,8 +122,7 @@ func TestPrimaryModifier_MatchesThePlatformAccelerator(t *testing.T) {
 		t.Errorf("PrimaryModifier() on %s = %v, want %v", runtime.GOOS, got, want)
 	}
 
-	// The two candidates must be distinct, or the assertion above proves
-	// nothing on either platform.
+	// The two must differ or the check above proves nothing.
 	if action.ModCmd == action.ModCtrl {
 		t.Fatal("ModCmd and ModCtrl are equal; the platform assertion is vacuous")
 	}

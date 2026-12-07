@@ -1,10 +1,6 @@
-// Package darwin provides macOS-specific platform implementations.
+// Package darwin is the macOS cgo bridge over Accessibility, CoreGraphics and
+// the other native APIs.
 //
-// It holds the cgo bridge that wraps the macOS APIs (Accessibility,
-// CoreGraphics, and others) for the rest of Neru.
-//
-// All functional code in this package carries //go:build darwin. This file
-// is intentionally untagged so that `go vet ./...` and other analysis tools
-// can resolve the package on every OS without hitting
-// "build constraints exclude all Go files".
+// Everything else here is tagged darwin. This file is untagged so `go vet ./...`
+// can load the package on any OS.
 package darwin

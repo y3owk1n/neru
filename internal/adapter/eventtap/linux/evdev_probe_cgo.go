@@ -1,11 +1,8 @@
-// The proxy's own event nodes, opened so the proxy can ask whether another
-// process has grabbed one of them.
+// Opens the proxy's event nodes to check whether another process grabbed one.
 //
-// Remapper auto-detect takes any node with keyboard keys (kanata excludes only
-// "kanata", keyd only its own keyboard), so a remapper grabs
-// neru-keyboard-proxy. With the remapper's output grabbed here, every key
-// circles between the two processes. Neru cannot change the remapper's filter,
-// so it fails open when one of its nodes is taken (evdevProxy.probeOwnDevices).
+// Remappers grab any keyboard node (kanata skips only "kanata", keyd only its
+// own), including neru-keyboard-proxy. With their output grabbed here, keys
+// loop between the two, so the proxy fails open (evdevProxy.probeOwnDevices).
 
 //go:build linux && cgo
 
@@ -23,18 +20,17 @@ import (
 	"syscall"
 )
 
-// proxyNodeSysnameSize bounds the sysfs name UI_GET_SYSNAME answers, "inputN".
+// proxyNodeSysnameSize bounds the UI_GET_SYSNAME result, "inputN".
 const proxyNodeSysnameSize = 64
 
-// proxyNode is one of the proxy's event nodes, held open for probing. Nothing
-// reads it. The kernel keeps its client buffer bounded on its own.
+// proxyNode is a proxy event node held open for probing. Never read. The
+// kernel bounds its buffer.
 type proxyNode struct {
 	file *os.File
 }
 
-// openProxyNode finds the event node behind a uinput fd through the sysfs name
-// the fd answers. It returns nil until udev has created the node, and the
-// caller retries on its next tick.
+// openProxyNode opens the event node behind a uinput fd via its sysfs name.
+// Returns nil until udev creates the node. The caller retries next tick.
 func openProxyNode(uinputFd C.int) *proxyNode {
 	var sysname [proxyNodeSysnameSize]C.char
 	if C.neru_uinput_get_sysname(uinputFd, &sysname[0], proxyNodeSysnameSize) < 0 {
@@ -56,13 +52,10 @@ func openProxyNode(uinputFd C.int) *proxyNode {
 	return &proxyNode{file: file}
 }
 
-// heldByAnother reports whether another process has grabbed the node. Our own
-// grab answers EBUSY exactly then, and is released at once otherwise.
-//
-// Only the run goroutine calls it, and it is the device's one writer, so no
-// key can be emitted during the probe grab. An LED change written inside the
-// window is dropped by the kernel and repaired by the next one. A remapper's
-// grab-ungrab-grab can slip between two probes, and the next catches it.
+// heldByAnother reports whether another process grabbed the node, by trying
+// a grab and releasing it. Only the run goroutine calls it, and it is the only
+// writer, so no key is emitted during the probe. An LED change in that window
+// is lost until the next one.
 func (n *proxyNode) heldByAnother() bool {
 	descriptor := C.int(n.file.Fd())
 

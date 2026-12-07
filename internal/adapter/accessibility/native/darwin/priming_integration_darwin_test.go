@@ -33,10 +33,10 @@ func focusedAppForPriming(t *testing.T) *Element {
 	return app
 }
 
-// TestHasUsableAccessibilityTree_BudgetReleasesEveryElement forces the walk
+// TestHasUsableAccessibilityTree_BudgetLeak forces the walk
 // to its element budget on a real tree. Stopping there must count as ready and
 // release every element the walk took.
-func TestHasUsableAccessibilityTree_BudgetReleasesEveryElement(t *testing.T) {
+func TestHasUsableAccessibilityTree_BudgetLeak(t *testing.T) {
 	app := focusedAppForPriming(t)
 
 	core, logs := observer.New(zap.DebugLevel)
@@ -58,9 +58,8 @@ func TestHasUsableAccessibilityTree_BudgetReleasesEveryElement(t *testing.T) {
 	}
 }
 
-// TestHasUsableAccessibilityTree_CanceledReleasesEveryElement pins that a
-// canceled walk reports not ready and leaves nothing retained.
-func TestHasUsableAccessibilityTree_CanceledReleasesEveryElement(t *testing.T) {
+// A canceled walk reports not ready and leaves nothing retained.
+func TestHasUsableAccessibilityTree_CancelLeak(t *testing.T) {
 	app := focusedAppForPriming(t)
 
 	ctx, cancel := context.WithCancel(context.Background())

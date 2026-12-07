@@ -10,9 +10,9 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// writeText sets the clipboard through the Win32 clipboard API, as Unicode
-// text. The library retries for a second while another application holds the
-// clipboard open, which keeps the write within the adapter's deadline.
+// writeText sets the clipboard as Unicode text through Win32. The library
+// retries for a second while another app holds the clipboard, inside the
+// adapter's deadline.
 func writeText(_ context.Context, text string) error {
 	err := clipboard.WriteAll(text)
 	if err != nil {

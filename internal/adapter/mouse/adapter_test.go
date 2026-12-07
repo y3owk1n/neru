@@ -11,11 +11,10 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-// errInjection stands in for a backend's injection failure.
+// errInjection is a backend injection failure.
 var errInjection = errors.New("injection failed")
 
-// releaseHeld is what the recorder logs when the adapter releases every held
-// button.
+// releaseHeld is the recorder's log entry for releasing all held buttons.
 const releaseHeld = "release held buttons"
 
 // recorder is a backend that logs each call in order. held lists the buttons
@@ -59,7 +58,7 @@ func (r *recorder) backend() backend {
 	}
 }
 
-func TestAdapter_PerformActionAtPoint_LeftClickEndsAHeldLeftDrag(t *testing.T) {
+func TestAdapter_ActionLeftClickEndsDrag(t *testing.T) {
 	t.Parallel()
 
 	point := image.Pt(40, 60)
@@ -109,7 +108,7 @@ func TestAdapter_PerformActionAtPoint_LeftClickEndsAHeldLeftDrag(t *testing.T) {
 	}
 }
 
-func TestAdapter_PerformActionAtPoint_ToggleFollowsTheHeldButtons(t *testing.T) {
+func TestAdapter_ActionToggleHeld(t *testing.T) {
 	t.Parallel()
 
 	point := image.Pt(5, 7)
@@ -146,7 +145,7 @@ func TestAdapter_PerformActionAtPoint_ToggleFollowsTheHeldButtons(t *testing.T) 
 	}
 }
 
-func TestAdapter_PerformActionAtPoint_MoveMouseMoves(t *testing.T) {
+func TestAdapter_ActionMoveMouse(t *testing.T) {
 	t.Parallel()
 
 	rec := &recorder{}
@@ -162,7 +161,7 @@ func TestAdapter_PerformActionAtPoint_MoveMouseMoves(t *testing.T) {
 	}
 }
 
-func TestAdapter_PerformActionAtPoint_ReportsAFailedMove(t *testing.T) {
+func TestAdapter_ActionMoveFails(t *testing.T) {
 	t.Parallel()
 
 	rec := &recorder{moveErr: errInjection}
@@ -175,7 +174,7 @@ func TestAdapter_PerformActionAtPoint_ReportsAFailedMove(t *testing.T) {
 	}
 }
 
-func TestAdapter_PerformActionAtPoint_RefusesAScroll(t *testing.T) {
+func TestAdapter_ActionScrollRefused(t *testing.T) {
 	t.Parallel()
 
 	rec := &recorder{}
@@ -191,7 +190,7 @@ func TestAdapter_PerformActionAtPoint_RefusesAScroll(t *testing.T) {
 	}
 }
 
-func TestAdapter_Scroll_ReleasesHeldButtonsFirst(t *testing.T) {
+func TestAdapter_ScrollReleasesHeld(t *testing.T) {
 	t.Parallel()
 
 	rec := &recorder{held: []action.MouseButton{action.ButtonLeft}}
@@ -206,7 +205,7 @@ func TestAdapter_Scroll_ReleasesHeldButtonsFirst(t *testing.T) {
 	}
 }
 
-func TestAdapter_Scroll_ReportsFailures(t *testing.T) {
+func TestAdapter_ScrollFailure(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -245,10 +244,7 @@ func TestAdapter_Scroll_ReportsFailures(t *testing.T) {
 	}
 }
 
-// TestAdapter_ReleaseHeldButtons_IsIdempotent pins that the release runs on
-// every mode-exit path, so it must be safe when nothing is held, and each call
-// must still reach the backend.
-func TestAdapter_ReleaseHeldButtons_IsIdempotent(t *testing.T) {
+func TestAdapter_ReleaseHeldIdempotent(t *testing.T) {
 	t.Parallel()
 
 	rec := &recorder{}
@@ -266,9 +262,7 @@ func TestAdapter_ReleaseHeldButtons_IsIdempotent(t *testing.T) {
 	}
 }
 
-// TestAdapter_ReleaseHeldButtons_HonorsACanceledContext pins the context
-// check, so a canceled cleanup does not reach into the platform layer.
-func TestAdapter_ReleaseHeldButtons_HonorsACanceledContext(t *testing.T) {
+func TestAdapter_ReleaseHeldCanceled(t *testing.T) {
 	t.Parallel()
 
 	rec := &recorder{}

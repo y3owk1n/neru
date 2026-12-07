@@ -28,49 +28,39 @@ const (
 	// ConnectionReadTimeout is the timeout for reading from a connection.
 	ConnectionReadTimeout = 30 * time.Second
 
-	// ConnectionWriteTimeout bounds how long the server waits to hand a
-	// response to a client that has stopped reading. It is applied after the
-	// handler returns, so a long-running command does not spend the budget the
-	// reply needs.
+	// ConnectionWriteTimeout bounds writing a reply to a client that stopped
+	// reading. It starts after the handler returns.
 	ConnectionWriteTimeout = 5 * time.Second
 
 	// PingTimeout is the timeout for ping operations.
 	PingTimeout = 500 * time.Millisecond
 
-	// listenerCloseTimeout bounds how long Stop waits for the listener to
-	// close. See closeListener for why the close can fail to return at all.
+	// listenerCloseTimeout bounds Stop's wait for the listener to close. See
+	// closeListener.
 	listenerCloseTimeout = 2 * time.Second
 
-	// MaxCommandBytes bounds one command. A command is a verb, a small
-	// parameter map and its arguments. The largest realistic one, a config
-	// value or a sequence definition traveling in Args, is orders of
-	// magnitude below this. The cap exists so a peer cannot make the daemon
-	// buffer without limit, not to police command shape, which
-	// DisallowUnknownFields already does.
+	// MaxCommandBytes caps one command so a peer can't make the daemon
+	// buffer without limit. Real commands are far smaller.
 	MaxCommandBytes = 64 << 10
 
-	// defaultBuildVersion is the fallback version when SetBuildVersion is not called.
+	// defaultBuildVersion is the version used when SetBuildVersion is not called.
 	defaultBuildVersion = "dev"
 
-	// ProtocolVersion is the wire contract in docs/reference/ipc.md. It rises
-	// only when a change breaks a client written against it, never when one
-	// adds a command, flag, data key or event.
+	// ProtocolVersion is the wire contract in docs/reference/ipc.md. Bump it
+	// only for breaking changes, never for additions.
 	ProtocolVersion = 1
 )
 
-// buildVersion holds the application build version, set at startup via SetBuildVersion.
-// Both the client and server use this to detect CLI/daemon version mismatches.
-// Access is guarded by atomic.Value so concurrent reads from IPC goroutines are safe.
+// buildVersion is the build version client and server compare to catch a
+// CLI and daemon mismatch. Set by SetBuildVersion.
 var buildVersion atomic.Value //nolint:gochecknoglobals
 
 func init() {
 	buildVersion.Store(defaultBuildVersion)
 }
 
-// SetBuildVersion sets the build version used for IPC version validation.
-// Call this early in program startup (e.g. from cli.init) before any IPC
-// operations. Both the CLI client and the daemon must call this so the
-// version embedded in commands matches the version the server expects.
+// SetBuildVersion sets the build version used for IPC version checks. Both
+// CLI and daemon must call it at startup, before any IPC.
 func SetBuildVersion(v string) {
 	if v != "" {
 		buildVersion.Store(v)
@@ -87,7 +77,7 @@ func BuildVersion() string {
 	return v
 }
 
-// Standard response codes used to indicate the result of IPC operations.
+// IPC response codes.
 const (
 	CodeOK              = "OK"
 	CodeUnknownCommand  = "ERR_UNKNOWN_COMMAND"
@@ -98,8 +88,8 @@ const (
 	CodeActionFailed    = "ERR_ACTION_FAILED"
 	CodeVersionMismatch = "ERR_VERSION_MISMATCH"
 
-	// CodeChainBail indicates a chain action should abort (e.g. user canceled
-	// a mode without making a selection).
+	// CodeChainBail tells a chain to abort, for example when the user exits
+	// a mode without selecting.
 	CodeChainBail = "ERR_CHAIN_BAIL"
 
 	// CodeNotSupported indicates the operation is not supported on this platform.
@@ -135,8 +125,8 @@ type Server struct {
 	socketPath     string
 	wg             sync.WaitGroup
 
-	// streamsMu guards streams, the connections serving a stream now, and
-	// streamsClosed, set once Stop has closed them (stream.go).
+	// streamsMu is held for streams (open stream connections) and
+	// streamsClosed, set once Stop has closed them. See stream.go.
 	streamsMu     sync.Mutex
 	streams       map[net.Conn]struct{}
 	streamsClosed bool
@@ -145,26 +135,19 @@ type Server struct {
 // CommandHandler is the interface for processing IPC commands.
 type CommandHandler func(ctx context.Context, cmd Command) Response
 
-// SocketPath returns the platform IPC endpoint path (Unix socket or named pipe)
-// a client should use.
-//
-// It is the endpoint the daemon listens on in every ordinary case. Where the
-// transport can tell that a live daemon answers somewhere else, it returns that
-// instead. That covers an endpoint left by a daemon started before this
-// version, or one in a runtime directory this process's environment does not
-// name. A CLI then reaches the daemon that is actually running rather than
-// reporting none.
+// SocketPath returns the IPC endpoint (Unix socket or named pipe) a client
+// should use. Usually the daemon's default path, but if a live daemon responds
+// at another path (an older version, another runtime directory) it returns that.
 func SocketPath() string {
 	return ipcendpoint.ClientPath()
 }
 
-// errCommandTooLarge is returned by boundedReader once a command has spent its
-// budget. It is a sentinel so the decode failure can be reported as the size
-// refusal it is rather than as the truncated JSON it looks like.
+// errCommandTooLarge is returned by boundedReader past the limit, so the
+// decode failure reports as a size error.
 var errCommandTooLarge = errors.New("command exceeds the maximum size")
 
-// boundedReader is io.LimitReader with a distinguishable ending. Hitting the
-// limit is an error rather than a clean EOF.
+// boundedReader is io.LimitReader that returns errCommandTooLarge at the
+// limit.
 type boundedReader struct {
 	reader    io.Reader
 	remaining int64
@@ -192,8 +175,7 @@ func NewServer(handler CommandHandler, logger *zap.Logger) (*Server, error) {
 	}
 
 	logger = logger.Named("ipc")
-	// The daemon binds the transport's preferred endpoint, never the one
-	// SocketPath may have resolved to some other running daemon's.
+	// Always bind the default endpoint, never what SocketPath resolved.
 	socketPath := ipcendpoint.DaemonPath()
 
 	listener, listenerErr := ipcendpoint.Listen(context.Background(), socketPath)
@@ -246,8 +228,8 @@ func (s *Server) Stop() error {
 		return derrors.Wrap(closeListenerErr, derrors.CodeIPCFailed, "failed to close listener")
 	}
 
-	// A stream otherwise lasts as long as its client, so the wait below would
-	// run out its timer on every shutdown with one open.
+	// Streams last as long as their client, so close them or the wait below
+	// times out.
 	s.closeStreams()
 
 	done := make(chan struct{})
@@ -257,13 +239,11 @@ func (s *Server) Stop() error {
 		close(done)
 	}()
 
-	// Use timer instead of time.After to prevent memory leaks
 	timer := time.NewTimer(1 * time.Second)
 	defer timer.Stop()
 
 	select {
 	case <-done:
-		// All connections closed successfully
 	case <-timer.C:
 		s.logger.Warn("Timed out waiting for IPC connections to close")
 	}
@@ -276,13 +256,10 @@ func (s *Server) Stop() error {
 	return nil
 }
 
-// closeListener closes the listener, giving up if the close never returns.
-// The Windows named-pipe listener can hang. An aborting accept can consume the
-// single close signal, and if the client had already disconnected the listener
-// retries and waits for a second signal nobody sends. Every `neru status`
-// probe connects-and-drops, so a shutdown racing one reaches this. Abandoning
-// costs a goroutine the exiting process reclaims anyway, while waiting costs
-// the exit itself.
+// closeListener closes the listener and gives up after listenerCloseTimeout.
+// The Windows named pipe listener can hang when a dropped client's aborted
+// accept eats the close signal, as with a `neru status` probe at shutdown.
+// Leaking a goroutine at exit beats hanging the exit.
 func (s *Server) closeListener() error {
 	if s.listener == nil {
 		return nil
@@ -316,8 +293,7 @@ func (s *Server) handleConnection(connection net.Conn) {
 	ctx := WithTraceID(context.Background(), traceID)
 
 	defer func() {
-		// Stop closes a stream's connection to end it, so already closed is
-		// the expected state of one, not a fault.
+		// Stop closes stream connections, so ErrClosed is expected.
 		connectionCloseErr := connection.Close()
 		if connectionCloseErr != nil && !errors.Is(connectionCloseErr, net.ErrClosed) {
 			logger.Warn("Failed to close connection", zap.Error(connectionCloseErr))
@@ -326,10 +302,8 @@ func (s *Server) handleConnection(connection net.Conn) {
 		s.wg.Done()
 	}()
 
-	// Who is on the other end is settled before anything they sent is read.
-	// A connection that fails this gets no reply at all. There is nothing
-	// useful to tell a caller that should not have reached the daemon, and a
-	// reply would confirm the endpoint to whoever found it.
+	// Check the peer before reading anything. A refused peer gets no reply,
+	// so the endpoint isn't confirmed to them.
 	authErr := authorizePeer(connection)
 	if authErr != nil {
 		logger.Warn("Refused an IPC connection from another user", zap.Error(authErr))
@@ -337,9 +311,8 @@ func (s *Server) handleConnection(connection net.Conn) {
 		return
 	}
 
-	// Only the read side is bounded here. This guards a client that connects
-	// and never sends a command. The write side gets its own deadline once the
-	// handler has finished, in writeResponse.
+	// Bound the read for a client that never sends. writeResponse sets the
+	// write deadline.
 	deadlineErr := connection.SetReadDeadline(time.Now().Add(ConnectionReadTimeout))
 	if deadlineErr != nil {
 		logger.Error("Failed to set connection read deadline", zap.Error(deadlineErr))
@@ -352,9 +325,7 @@ func (s *Server) handleConnection(connection net.Conn) {
 
 	encoder := json.NewEncoder(connection)
 
-	// reply sends one response and reports the outcome. A client that has
-	// already gone away is the expected end of a command that outlived its
-	// caller's patience, so it is logged quietly. Anything else is a fault.
+	// reply sends one response. A client that already left logs at debug.
 	reply := func(response Response) {
 		writeErr := writeResponse(connection, encoder, response)
 		switch {
@@ -415,7 +386,7 @@ func (s *Server) handleConnection(connection net.Conn) {
 			Version: serverVersion,
 			Success: false,
 			Message: fmt.Sprintf(
-				"version mismatch: client=%s, server=%s — please restart the neru daemon",
+				"version mismatch: client=%s, server=%s, restart the neru daemon",
 				cmd.Version,
 				serverVersion,
 			),
@@ -437,9 +408,8 @@ func (s *Server) handleConnection(connection net.Conn) {
 	reply(response)
 }
 
-// protocolRefusal returns the reply that refuses a command asking for a
-// protocol this daemon does not speak, or nil when it may run. Zero means the
-// client asked for none.
+// protocolRefusal returns a refusal for a protocol this daemon doesn't speak,
+// or nil. Zero means the client didn't ask.
 func protocolRefusal(protocol int) *Response {
 	switch {
 	case protocol < 0:
@@ -464,14 +434,9 @@ func protocolRefusal(protocol int) *Response {
 	}
 }
 
-// writeResponse sends one response to the client.
-//
-// The deadline set when the connection was accepted budgets the whole exchange,
-// including however long the handler ran. Handlers are allowed to take longer
-// than that, because an action sequence can sleep or wait for the user to
-// finish a mode. The reply therefore gets its own window here. Without it, a
-// slow but successful command would have its reply refused before it was even
-// attempted, and the caller would see a timeout for work that did happen.
+// writeResponse sends one response with a fresh write deadline. Handlers can
+// run long (a sequence may wait on a mode), and a slow success still needs its
+// reply delivered.
 func writeResponse(connection net.Conn, encoder *json.Encoder, response Response) error {
 	response.Protocol = ProtocolVersion
 
@@ -483,9 +448,8 @@ func writeResponse(connection net.Conn, encoder *json.Encoder, response Response
 	return encoder.Encode(response)
 }
 
-// isPeerGoneErr reports whether err is the expected result of writing to a
-// connection whose peer has already gone away (broken pipe, connection reset,
-// or an already-closed pipe/connection). These are benign races, not faults.
+// isPeerGoneErr reports whether err means the peer already left (broken
+// pipe, reset, or closed). These are harmless races.
 func isPeerGoneErr(err error) bool {
 	return errors.Is(err, syscall.EPIPE) ||
 		errors.Is(err, syscall.ECONNRESET) ||
@@ -539,8 +503,7 @@ func (c *Client) SendWithTimeout(cmd Command, timeout time.Duration) (Response, 
 
 	response, exchangeErr := exchange(ctx, connection, cmd, timeout)
 
-	// A close that fails after a good reply still fails the call, since the
-	// caller has no other way to hear about it.
+	// A failed close still fails the call, or the caller never hears of it.
 	connectionCloseErr := connection.Close()
 
 	if exchangeErr != nil {
@@ -614,8 +577,8 @@ func exchange(
 	return response, nil
 }
 
-// connectFailureMessage explains a connection that never got off the ground,
-// adding whatever the transport can say about where else a daemon might be.
+// connectFailureMessage explains a failed connect, plus any hint the
+// transport has about where a daemon might be.
 func connectFailureMessage() string {
 	message := "failed to connect to neru (is it running?)"
 
@@ -627,14 +590,12 @@ func connectFailureMessage() string {
 	return message
 }
 
-// IsServerRunning determines if the IPC server is currently accepting connections.
-// It returns true even when the daemon has a different build version. The
-// version mismatch error surfaces when the actual command is sent.
+// IsServerRunning reports whether the daemon accepts connections, even with
+// a different build version.
 func IsServerRunning() bool {
 	client := NewClient()
 
-	// We get a response (possibly a version-mismatch error) if the server is up.
-	// A transport-level error (connection refused, timeout) means it's not running.
+	// Any response, even a version mismatch, means it's up.
 	_, err := client.SendWithTimeout(Command{Action: "ping"}, PingTimeout)
 
 	return err == nil

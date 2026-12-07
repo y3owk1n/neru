@@ -16,10 +16,8 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-// The weight each surface draws at is the one macOS draws it at, with hint
-// labels bold and everything else regular. Before this was pinned every Windows string
-// was bold in both renderers, so a grid at the default 10 points read heavier
-// than on macOS.
+// Each surface draws at the macOS weights. Hint labels are bold, everything
+// else regular.
 
 // boldOf reports how the last paint of text was weighted.
 func (w *recordingWindow) boldOf(text string) (bool, bool) {
@@ -31,7 +29,7 @@ func (w *recordingWindow) boldOf(text string) (bool, bool) {
 	return w.bolds[index], true
 }
 
-func TestWinOverlay_DrawHints_LabelsAreBold(t *testing.T) {
+func TestWinOverlay_HintsBold(t *testing.T) {
 	t.Parallel()
 
 	window := &recordingWindow{}
@@ -51,7 +49,7 @@ func TestWinOverlay_DrawHints_LabelsAreBold(t *testing.T) {
 	}
 }
 
-func TestWindowsOverlayManager_DrawHintSearchInput_IsRegularWeight(t *testing.T) {
+func TestWindowsOverlayManager_SearchRegular(t *testing.T) {
 	t.Parallel()
 
 	window := &recordingWindow{}
@@ -77,7 +75,7 @@ func TestWindowsOverlayManager_DrawHintSearchInput_IsRegularWeight(t *testing.T)
 	}
 }
 
-func TestWindowsOverlayManager_DrawGrid_LabelsAreRegularWeight(t *testing.T) {
+func TestWindowsOverlayManager_GridRegular(t *testing.T) {
 	t.Parallel()
 
 	window := &recordingWindow{}

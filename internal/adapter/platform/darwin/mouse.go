@@ -19,8 +19,7 @@ import (
 // heldButtons records which mouse buttons Neru is currently holding down.
 var heldButtons mousestate.Tracker
 
-// cgButtonEvents maps a domain mouse button onto the CGEvent types and button
-// number that address it.
+// cgButtonEvents holds the CGEvent types and button number for a mouse button.
 type cgButtonEvents struct {
 	down    C.CGEventType
 	up      C.CGEventType
@@ -62,23 +61,17 @@ func IsMouseButtonDown(button action.MouseButton) bool {
 	return heldButtons.IsDown(button)
 }
 
-// EnsureMouseUp releases every mouse button Neru is currently holding down.
-//
-// MouseUp owns the bookkeeping. It clears a button only once the release has
-// actually been posted. A button whose release fails therefore stays recorded as
-// held, so the next release retries it. Forgetting it while the window server
-// still holds it would leave a toggle pressing it again.
+// EnsureMouseUp releases every mouse button Neru is holding. MouseUp clears a
+// button only after its release posts, so a failed release is retried next time.
 func EnsureMouseUp() {
 	for _, button := range heldButtons.HeldButtons() {
 		_ = MouseUp(button)
 	}
 }
 
-// dragEventType returns the event type a cursor move should be posted with, and
-// the button it belongs to. Moving while a button is held has to be posted as a
-// drag of that button or the application never sees the drag. When several
-// buttons are held the left-most held button wins, because a single move event
-// cannot describe more than one.
+// dragEventType returns the event type and button for a cursor move. With a
+// button held it must be a drag or the app never sees one. With several held,
+// the first wins since an event has only one button.
 func dragEventType() (C.CGEventType, C.CGMouseButton) {
 	held := heldButtons.HeldButtons()
 	if len(held) == 0 {
@@ -105,9 +98,9 @@ func MoveMouse(point image.Point, bypassSmooth bool) {
 	}
 }
 
-// PostMouseMove posts one absolute cursor move (or drag, while a button is
-// held) and returns at once. Unlike MoveMouse it neither animates nor spins
-// the run loop, so a fixed-rate motion loop can call it every tick.
+// PostMouseMove posts one absolute move (a drag while a button is held) and
+// returns at once. No animation or run loop spin, so a motion loop can call it
+// every tick.
 func PostMouseMove(point image.Point) {
 	cursorAnimator.stop()
 
@@ -120,16 +113,13 @@ func MoveMouseSmooth(end image.Point, steps int, eventType, button uint32) {
 	cursorAnimator.animateTo(end, steps, eventType, button)
 }
 
-// MoveMouseRelativeSmooth animates a relative cursor move with the fixed
-// per-move duration smooth_cursor.relative_movement_duration. It reports handled == false
-// when smooth cursor is disabled or no animation source is wired, in which
-// case the caller falls back to its instant warp path.
+// MoveMouseRelativeSmooth animates a relative move over
+// smooth_cursor.relative_movement_duration. Returns false when smooth cursor
+// is off or unwired, and the caller warps.
 //
-// While an animation is in flight, the delta extends the pending endpoint
-// instead of restarting from the mid-animation cursor position, so no part of
-// a delta is lost under key repeat. The target is clamped to the active
-// screen, matching the warp fallback's clamping. That also keeps the pending
-// endpoint from drifting off-screen when a key is held at a screen edge.
+// Mid-animation, the delta adds to the pending endpoint so key repeat loses
+// nothing. The target is clamped to the active screen like the warp path, which
+// also stops the endpoint drifting off a screen edge.
 func MoveMouseRelativeSmooth(delta image.Point) bool {
 	anim, ok := currentAnimation()
 	if !ok || !anim.Cursor.MoveMouseEnabled {
@@ -236,8 +226,7 @@ func MouseDownAtPoint(
 ) error {
 	cursorAnimator.stop()
 
-	// Recorded before posting so that a move racing the press is still posted
-	// as a drag. The state is rolled back when the press fails.
+	// Record first so a racing move still posts as a drag. Rolled back on failure.
 	heldButtons.SetDown(button, point, modifiers)
 
 	events := eventsForButton(button)
@@ -316,11 +305,9 @@ func MouseUp(button action.MouseButton) error {
 	return nil
 }
 
-// ScrollAtCursor performs a scroll action at the current cursor position,
-// stamping modifiers onto the event so a ctrl-modified scroll zooms rather than
-// pans. Under smooth scroll the set travels on the animation request, because
-// every chunk the animator posts has to carry it. A zoom that applied only to
-// the first frame would read as a broken binding.
+// ScrollAtCursor scrolls at the cursor with modifiers set on the event, so
+// ctrl+scroll zooms. Under smooth scroll the modifiers go in the animation
+// request and are set on each chunk.
 func ScrollAtCursor(deltaX, deltaY int, modifiers action.Modifiers) error {
 	anim, ok := currentAnimation()
 	if ok && anim.Scroll.Enabled {

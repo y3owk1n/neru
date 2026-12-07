@@ -6,10 +6,8 @@ import (
 	"runtime"
 )
 
-// FindNormalizedMapKey returns the existing map key in m whose normalized form
-// matches the normalized form of rawKey, with Primary resolved by primary. If
-// no match is found it returns rawKey itself so callers can use the result
-// directly.
+// FindNormalizedMapKey returns the key in m that normalizes like rawKey, with
+// Primary resolved by primary. Returns rawKey when none matches.
 func FindNormalizedMapKey[V any](
 	m map[string]V,
 	rawKey string,
@@ -25,13 +23,10 @@ func FindNormalizedMapKey[V any](
 	return rawKey
 }
 
-// DefaultConfigDir returns the preferred directory for the Neru config file.
-// $XDG_CONFIG_HOME/neru wins on every platform when the variable is set, for
-// users of cross-platform shell environments. Otherwise Windows uses
-// %APPDATA%/neru, falling back to ~/AppData/Roaming/neru, and Unix uses
-// ~/.config/neru. FindConfigFile and config init both use it, and it is where
-// a config file is written. FindConfigFile also reads ~/.config/neru on
-// Windows, so a config carried over from a Unix dotfiles repo is still picked up.
+// DefaultConfigDir returns where the config file is written. $XDG_CONFIG_HOME/neru
+// wins on every platform when set. Otherwise Windows uses %APPDATA%/neru
+// (or ~/AppData/Roaming/neru) and Unix uses ~/.config/neru. FindConfigFile
+// also reads ~/.config/neru on Windows.
 func DefaultConfigDir() (string, error) {
 	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
 		return filepath.Join(xdg, "neru"), nil

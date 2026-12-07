@@ -17,7 +17,7 @@ func (m *mockThemeProvider) IsDarkMode() bool {
 	return m.darkMode
 }
 
-func TestBuildStyle_SubKeyPreviewUsesMainLabelColorByDefault(t *testing.T) {
+func TestBuildStyle_SubKeyPreviewColor(t *testing.T) {
 	cfg := config.DefaultConfig().RecursiveGrid
 
 	lightStyle := recursivegrid.BuildStyle(cfg, &mockThemeProvider{darkMode: false})

@@ -6,10 +6,8 @@ import (
 	"strings"
 )
 
-// vocabularySeparator separates a vocabulary prefix from a native role name in
-// a configuration entry, e.g. "atspi:page tab list". No accessibility role name
-// on any supported platform contains a colon, so splitting on the first one is
-// unambiguous.
+// vocabularySeparator splits a vocabulary prefix from a native role name, as
+// in "atspi:page tab list". No native role name contains a colon.
 const vocabularySeparator = ":"
 
 // RoleDiagnosticKind classifies a problem found while resolving configured
@@ -17,24 +15,22 @@ const vocabularySeparator = ":"
 type RoleDiagnosticKind int
 
 const (
-	// RoleDiagnosticUnknownName marks a bare entry that is not a semantic role.
-	// It is fatal. The semantic vocabulary is closed, so this is a typo or a
-	// native role name written without its vocabulary prefix.
+	// RoleDiagnosticUnknownName marks a bare entry that is not a semantic role,
+	// a typo or an unprefixed native name. Fatal.
 	RoleDiagnosticUnknownName RoleDiagnosticKind = iota
-	// RoleDiagnosticUnknownVocabulary marks an entry whose prefix is not one of
-	// the known native vocabularies. It is fatal.
+	// RoleDiagnosticUnknownVocabulary marks an entry with an unknown prefix.
+	// Fatal.
 	RoleDiagnosticUnknownVocabulary
-	// RoleDiagnosticForeignVocabulary marks a well-formed native entry that
-	// belongs to a different platform. It is informational, because a
-	// cross-platform configuration carries entries for every machine.
+	// RoleDiagnosticForeignVocabulary marks a valid native entry for another
+	// platform. Informational, since one config may be shared across machines.
 	RoleDiagnosticForeignVocabulary
-	// RoleDiagnosticNoNativeEquivalent marks a valid semantic role that has no
-	// counterpart on the running platform. It is informational.
+	// RoleDiagnosticNoNativeEquivalent marks a semantic role with no
+	// counterpart on the running platform. Informational.
 	RoleDiagnosticNoNativeEquivalent
 )
 
-// RoleDiagnostic describes one configuration entry that could not be resolved
-// into a usable native role, together with a human-readable explanation.
+// RoleDiagnostic describes one config entry that didn't resolve to a usable
+// native role.
 type RoleDiagnostic struct {
 	// Entry is the configuration entry verbatim.
 	Entry string
@@ -46,9 +42,8 @@ type RoleDiagnostic struct {
 	GOOS string
 }
 
-// IsFatal reports whether the diagnostic should reject the configuration
-// rather than only be reported. Only malformed or unrecognized entries are
-// fatal. Entries that do not apply to this platform are not.
+// IsFatal reports whether the diagnostic rejects the config. Only malformed or
+// unknown entries are fatal.
 func (d RoleDiagnostic) IsFatal() bool {
 	return d.Kind == RoleDiagnosticUnknownName || d.Kind == RoleDiagnosticUnknownVocabulary
 }
@@ -76,8 +71,8 @@ func (d RoleDiagnostic) Message() string {
 	}
 }
 
-// ResolvedRoleEntry records how a single configuration entry resolved. It backs
-// both role resolution and the `neru roles` explanation output.
+// ResolvedRoleEntry records how one config entry resolved. Also backs
+// `neru roles` output.
 type ResolvedRoleEntry struct {
 	// Entry is the configuration entry verbatim.
 	Entry string
@@ -85,8 +80,8 @@ type ResolvedRoleEntry struct {
 	Semantic SemanticRole
 	// Vocabulary is set when the entry carried a native vocabulary prefix.
 	Vocabulary NativeVocabulary
-	// Native lists the native role names the entry contributes on this
-	// platform. It is empty for entries that do not apply here.
+	// Native lists the native role names the entry adds on this platform.
+	// Empty when it doesn't apply here.
 	Native []string
 	// Diagnostic is set when the entry could not be fully resolved.
 	Diagnostic *RoleDiagnostic
@@ -128,8 +123,8 @@ func (r RoleResolution) FatalMessages() []string {
 	return messages
 }
 
-// IgnoredMessages returns the messages of every non-fatal diagnostic, i.e. the
-// entries that are valid but do not apply on this platform.
+// IgnoredMessages returns the messages of every non-fatal diagnostic, the
+// valid entries that don't apply on this platform.
 func (r RoleResolution) IgnoredMessages() []string {
 	var messages []string
 
@@ -142,14 +137,10 @@ func (r RoleResolution) IgnoredMessages() []string {
 	return messages
 }
 
-// ResolveRoles expands configured role entries into the native role names used
-// by the accessibility backend of the given platform.
-//
-// An entry is either a semantic role from the closed vocabulary ("button"), or
-// a native role name addressed through its vocabulary prefix ("atspi:page tab
-// list"). Prefixed entries for other platforms resolve to nothing and are
-// reported, not rejected, so one configuration can serve several machines.
-// Empty and whitespace-only entries are skipped silently.
+// ResolveRoles expands configured role entries into native role names for
+// goos. An entry is a semantic role ("button") or a prefixed native name
+// ("atspi:page tab list"). Entries for other platforms resolve to nothing with
+// an informational diagnostic. Blank entries are skipped.
 func ResolveRoles(entries []string, goos string) RoleResolution {
 	current, hasVocabulary := VocabularyForGOOS(goos)
 
@@ -203,10 +194,9 @@ func resolveRoleEntry(
 	return resolveSemanticEntry(entry, current, hasVocabulary, goos)
 }
 
-// splitVocabularyEntry splits a prefixed entry into its vocabulary and native
-// role name. The third result reports whether the entry carried a separator at
-// all. An unrecognized prefix still returns true so the caller can report it
-// rather than treating the whole string as a semantic name.
+// splitVocabularyEntry splits a prefixed entry into vocabulary and native
+// name. The bool reports whether there was a separator, even with an unknown
+// prefix, so the caller reports it.
 func splitVocabularyEntry(entry string) (NativeVocabulary, string, bool) {
 	prefix, native, found := strings.Cut(entry, vocabularySeparator)
 	if !found {
@@ -301,10 +291,8 @@ func knownVocabulary(vocab NativeVocabulary) bool {
 	}
 }
 
-// suggestionForBareEntry derives a replacement for a bare entry that is not a
-// semantic role. A native role name written without its prefix, as every
-// pre-vocabulary configuration writes it, resolves to the semantic role that
-// covers it, which is the migration users need.
+// suggestionForBareEntry suggests the semantic role covering a bare native
+// role name, as older configs wrote them.
 func suggestionForBareEntry(entry string) string {
 	for _, vocab := range []NativeVocabulary{VocabularyAX, VocabularyATSPI, VocabularyUIA} {
 		semantic, ok := SemanticForNative(vocab, entry)

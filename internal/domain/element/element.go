@@ -66,8 +66,8 @@ const (
 	SubroleMenuExtra Subrole = "AXMenuExtra"
 )
 
-// Source names what found an element, in the words --strategy takes, plus
-// targets for the ones a caller supplied with --targets.
+// Source names what found an element, in --strategy's words, plus targets for
+// elements supplied with --targets.
 type Source string
 
 // The sources an element can come from.
@@ -79,11 +79,9 @@ const (
 	SourceTargets Source = "targets"
 )
 
-// Element is a UI element in the accessibility tree (or detected
-// via vision). It is immutable after creation, so goroutines can share it.
-//
-// A new element is unfocused and has no identifier. One found on screen
-// rather than in the accessibility tree keeps those defaults.
+// Element is a UI element from the accessibility tree or found on screen.
+// Immutable, so goroutines can share it. Elements found on screen stay
+// unfocused with no identifier.
 type Element struct {
 	id          ID
 	bounds      image.Rectangle
@@ -217,11 +215,8 @@ func (e *Element) Value() string {
 	return e.value
 }
 
-// Text returns the element's text as copy_text copies it: its value, else its
-// title, else its description. A field's value is what it holds and static
-// text keeps its words there, so the value comes first, and a button or link
-// is named by its title. It is empty for an element with none, such as a hint
-// found by contour or segment.
+// Text returns what copy_text copies, the first non-empty of value, title and
+// description. Empty for contour and segment hints.
 func (e *Element) Text() string {
 	for _, text := range []string{e.value, e.title, e.description} {
 		if text != "" {
@@ -237,9 +232,9 @@ func (e *Element) SearchText() string {
 	return e.searchText
 }
 
-// IsVisionOnly returns true if the element was found anywhere but the
-// accessibility tree. Vision-only elements have no AX reference, so actions
-// must use coordinate-based clicks (PerformActionAtPoint).
+// IsVisionOnly reports whether the element came from anywhere but the
+// accessibility tree. These have no AX reference, so actions click by
+// coordinates (PerformActionAtPoint).
 func (e *Element) IsVisionOnly() bool {
 	return e.source != SourceAXTree
 }

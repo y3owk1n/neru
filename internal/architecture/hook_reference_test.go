@@ -8,11 +8,7 @@ import (
 	"github.com/y3owk1n/neru/internal/hookref"
 )
 
-// TestHooksReference_IsGeneratedFromTheEventCatalog fails while a page's hooks
-// tables differ from what the event catalog renders. The catalog is what sets
-// a hook's variables and what `neru describe` lists, so a hand edit here would
-// describe a hook nobody runs.
-func TestHooksReference_IsGeneratedFromTheEventCatalog(t *testing.T) {
+func TestHooksReference_Generated(t *testing.T) {
 	published := 0
 
 	for _, doc := range markdownFiles(t, findRepoRoot(t)) {

@@ -9,13 +9,9 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// authorizePeer refuses a connection whose peer is not this user.
-//
-// The endpoint's own permissions already keep other accounts out. This is a
-// second lock on the same door, asked of the kernel rather than of the
-// filesystem, so it still holds if a future change to the endpoint's path or
-// mode were to loosen the first one. It costs one getsockopt per connection,
-// which is once per CLI command and never on the key path.
+// authorizePeer refuses a connection from another user. The socket's file
+// permissions already do this. This kernel check backs them up for one
+// getsockopt per connection.
 func authorizePeer(connection net.Conn) error {
 	unixConn, ok := connection.(*net.UnixConn)
 	if !ok {
@@ -27,9 +23,8 @@ func authorizePeer(connection net.Conn) error {
 
 	uid, uidErr := peerUID(unixConn)
 	if uidErr != nil {
-		// Deliberately re-coded, including over the CodeNotSupported a platform
-		// without an implementation returns, because a peer that cannot be identified
-		// is refused, and that is not a capability a caller may degrade past.
+		// Re-coded on purpose, even over CodeNotSupported. An unidentified
+		// peer is refused, never degraded past.
 		return derrors.Wrap(
 			uidErr,
 			derrors.CodeIPCFailed,

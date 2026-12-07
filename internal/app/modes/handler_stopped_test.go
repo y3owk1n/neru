@@ -8,13 +8,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/state"
 )
 
-// TestHandler_ActivateMode_RefusesEveryModeWhenStopped pins that a stopped
-// daemon enters no mode from any caller that reaches the handler directly.
-// Scroll is the case that was missed before, because it never went through
-// the per-mode validation that hints and grid do. The handler here has no
-// scroll component wired, so an activation that gets past the guard panics
-// instead of passing.
-func TestHandler_ActivateMode_RefusesEveryModeWhenStopped(t *testing.T) {
+func TestHandler_ActivateWhenStopped(t *testing.T) {
 	appState := state.NewAppState()
 	appState.SetEnabled(false)
 

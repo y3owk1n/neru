@@ -9,19 +9,11 @@ import (
 	"github.com/y3owk1n/neru/internal/flagref"
 )
 
-// page is a document shaped like the one this writes into: prose, a region to
-// fill, and prose after it.
+// page is shaped like the real target. Prose, a region to fill, more prose.
 const page = "# CLI Reference\n\nBefore.\n\n" +
 	flagref.BeginMarker + "\n\nstale\n\n" + flagref.EndMarker + "\n\nAfter.\n"
 
-// TestRegion_ReadsBackWhatWasWritten pins the two halves against each other. A
-// reader asking what a page says has to be reading the same span the writer
-// wrote, or a guardrail built on the pair would report the wrong page as wrong.
-//
-// That every declared flag has a row is asserted against the published page in
-// internal/architecture, where a missing row is a fact about the repository
-// rather than about this function.
-func TestRegion_ReadsBackWhatWasWritten(t *testing.T) {
+func TestRegion_RoundTrip(t *testing.T) {
 	t.Parallel()
 
 	updated, err := flagref.Rewrite(page)
@@ -43,12 +35,7 @@ func TestRegion_ReadsBackWhatWasWritten(t *testing.T) {
 	}
 }
 
-// TestRewrite_ReplacesOnlyTheRegion pins what a generator may touch. The page
-// around the markers is somebody's prose, and rewriting it would make running
-// the generator a change nobody asked for. Applying to an up-to-date page has
-// to be a no-op too, or the guardrail that compares rather than regenerates
-// would read every page as out of date.
-func TestRewrite_ReplacesOnlyTheRegion(t *testing.T) {
+func TestRewrite_OnlyRegion(t *testing.T) {
 	t.Parallel()
 
 	updated, err := flagref.Rewrite(page)
@@ -80,11 +67,7 @@ func TestRewrite_ReplacesOnlyTheRegion(t *testing.T) {
 	}
 }
 
-// TestRewrite_RefusesAPageWithNoRegion covers the mistake a contributor makes
-// once: pointing the generator at a page that has no region to write into.
-// Silently appending a table, or silently doing nothing, both leave the page
-// wrong.
-func TestRewrite_RefusesAPageWithNoRegion(t *testing.T) {
+func TestRewrite_NoRegion(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]string{
@@ -114,9 +97,7 @@ func TestRewrite_RefusesAPageWithNoRegion(t *testing.T) {
 	}
 }
 
-// TestTable_GivesEveryFlagAHeading pins that each flag is an entry a page can
-// link to, so a guide can send a reader to one flag rather than to the list.
-func TestTable_GivesEveryFlagAHeading(t *testing.T) {
+func TestTable_FlagHeadings(t *testing.T) {
 	t.Parallel()
 
 	table := flagref.Table()

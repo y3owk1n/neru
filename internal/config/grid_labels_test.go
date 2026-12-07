@@ -8,19 +8,15 @@ import (
 	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
 )
 
-// What a grid is built from: gridLabelHintChars is the hint alphabet it falls
-// back to when grid.characters is blank, gridLabelGridChars the characters it
-// is built from when it is not, and gridLabelBlank a value that was written and
-// says nothing.
+// Grid inputs. gridLabelHintChars is used when grid.characters is blank.
 const (
 	gridLabelHintChars = "qwerty"
 	gridLabelGridChars = "asdfghjkl"
 	gridLabelBlank     = "   "
 )
 
-// What each of those settles to: the labels a grid built from it carries, and
-// the floor for a set too short to label with, read from the constant rather
-// than spelled out so a copy here cannot pass while the two disagree.
+// The labels each input resolves to. gridLabelsFloor is used for a set too
+// short to label with.
 const (
 	gridLabelsFromGridChars = "ASDFGHJKL"
 	gridLabelsFromHintChars = "QWERTY"
@@ -28,9 +24,6 @@ const (
 
 var gridLabelsFloor = strings.ToUpper(domainGrid.DefaultCharacters)
 
-// TestResolveGridLabels pins the answer to "what is grid.row_labels when
-// unset?". Before this resolution existed the answer lived in a consumer, so
-// every other reader had to reimplement it. These cases are the rule itself.
 func TestResolveGridLabels(t *testing.T) {
 	testCases := []struct {
 		name           string
@@ -108,21 +101,9 @@ func TestResolveGridLabels(t *testing.T) {
 	}
 }
 
-// TestConfigDefaults_LeaveTheDerivedGridLabelsBlank pins the invariant the
-// warning attribution stands on. What a load keeps on LoadResult.Written is
-// every layer under the derivation, which is the declared defaults, the
-// platform layer, the config file and the override file. So "the user wrote
-// this field" is read as "this field is not blank" (config.WrittenConfig). Give
-// either label a default and every user is told to go and fix a line that is
-// not in their file, which is the failure #1281 exists to end rather than
-// relocate.
-//
-// It is the derived-option rule of internal/config/AGENTS.md read from the
-// other end. The declared default of a derived option stays the value a user
-// would have typed, and for these two that value is the blank that means
-// "infer from characters". Read through DefaultConfigForDecoding so a platform
-// layer that filled one in fails here too.
-func TestConfigDefaults_LeaveTheDerivedGridLabelsBlank(t *testing.T) {
+// TestConfigDefaults_GridLabelsBlank is for #1281. A default
+// label would warn users about a line they never wrote.
+func TestConfigDefaults_GridLabelsBlank(t *testing.T) {
 	cfg := config.DefaultConfigForDecoding()
 
 	for _, label := range []struct {

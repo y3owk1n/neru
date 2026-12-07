@@ -10,11 +10,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/event"
 )
 
-// TestValidateHooks_ChecksTheHookOfEveryEvent pins the whole chain for every
-// event name: the key a user writes is the event's name with "on_" in front,
-// it decodes into the hook for that event, and its steps are checked at load
-// like any binding's.
-func TestValidateHooks_ChecksTheHookOfEveryEvent(t *testing.T) {
+func TestValidateHooks_EveryEvent(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range event.All() {
@@ -44,7 +40,7 @@ func TestValidateHooks_ChecksTheHookOfEveryEvent(t *testing.T) {
 	}
 }
 
-func TestValidateHooks_RejectsWhatABindingWould(t *testing.T) {
+func TestValidateHooks_InvalidSteps(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -84,7 +80,7 @@ func TestValidateHooks_RejectsWhatABindingWould(t *testing.T) {
 	}
 }
 
-func TestValidateHooks_AcceptsValidSteps(t *testing.T) {
+func TestValidateHooks_ValidSteps(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.DefaultConfig()
@@ -98,9 +94,7 @@ func TestValidateHooks_AcceptsValidSteps(t *testing.T) {
 	}
 }
 
-// TestValidateHooks_WarnsWhenMissionControlHooksCannotFire pins that a Mission
-// Control hook with the detection off loads, and says it will never run.
-func TestValidateHooks_WarnsWhenMissionControlHooksCannotFire(t *testing.T) {
+func TestValidateHooks_MissionControl(t *testing.T) {
 	t.Parallel()
 
 	for _, detect := range []bool{false, true} {
@@ -130,10 +124,7 @@ func TestValidateHooks_WarnsWhenMissionControlHooksCannotFire(t *testing.T) {
 	}
 }
 
-// TestValidateHooks_WarnsWhenTheStickyModifiersHookCannotFire pins that a
-// sticky modifier hook with sticky modifiers off loads, and says it will never
-// run.
-func TestValidateHooks_WarnsWhenTheStickyModifiersHookCannotFire(t *testing.T) {
+func TestValidateHooks_StickyModifiers(t *testing.T) {
 	t.Parallel()
 
 	for _, enabled := range []bool{false, true} {
@@ -162,9 +153,7 @@ func TestValidateHooks_WarnsWhenTheStickyModifiersHookCannotFire(t *testing.T) {
 	}
 }
 
-// TestValidateHooks_WarnsAboutAQuitStepThatIsNotExec pins that a quit hook
-// loads whatever it holds, and names each step that will not run.
-func TestValidateHooks_WarnsAboutAQuitStepThatIsNotExec(t *testing.T) {
+func TestValidateHooks_QuitNonExec(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.DefaultConfig()
@@ -184,9 +173,7 @@ func TestValidateHooks_WarnsAboutAQuitStepThatIsNotExec(t *testing.T) {
 	}
 }
 
-// TestValidateHooks_WarnsThatTheHintsMissionControlKeysAreDeprecated pins the
-// deprecation. The [hints] keys still load, and say where they moved.
-func TestValidateHooks_WarnsThatTheHintsMissionControlKeysAreDeprecated(t *testing.T) {
+func TestValidateHooks_DeprecatedKeys(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.DefaultConfig()

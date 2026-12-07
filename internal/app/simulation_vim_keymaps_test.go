@@ -45,10 +45,7 @@ var vimThreeWords = map[string]image.Rectangle{
 	vimWordExit: image.Rect(100, 200, 160, 230),
 }
 
-// TestSimulation_VimKeymapsMoveVimModesCommandsToOtherKeys covers a mapping
-// to one of vim mode's own commands. Space j starts the jump, and s, mapped
-// to nothing, no longer does, so the j and the text after it reach the jump.
-func TestSimulation_VimKeymapsMoveVimModesCommandsToOtherKeys(t *testing.T) {
+func TestSimulation_VimKeymapsRemap(t *testing.T) {
 	sim := vimKeymapHarness(t, map[string]string{
 		"<Space>j": "<Plug>(jump)",
 		"s":        "<Nop>",
@@ -63,10 +60,7 @@ func TestSimulation_VimKeymapsMoveVimModesCommandsToOtherKeys(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimKeymapsScrollAtTheEdgeForAKeyMappedToJ covers a layout
-// that moves j, as Colemak users do. A key mapped to j scrolls the app past
-// the last line read, as j itself does.
-func TestSimulation_VimKeymapsScrollAtTheEdgeForAKeyMappedToJ(t *testing.T) {
+func TestSimulation_VimKeymapsEdgeScroll(t *testing.T) {
 	sim := vimKeymapHarness(t, map[string]string{"n": "j"},
 		map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)})
 
@@ -81,10 +75,7 @@ func TestSimulation_VimKeymapsScrollAtTheEdgeForAKeyMappedToJ(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimKeymapsRunHeldKeysOnceTheMappingTimesOut covers a key that
-// starts a longer mapping. w waits for the rest of ww, and with nothing after
-// it, runs as typed a second later, moving to the next word.
-func TestSimulation_VimKeymapsRunHeldKeysOnceTheMappingTimesOut(t *testing.T) {
+func TestSimulation_VimKeymapsTimeout(t *testing.T) {
 	sim := vimKeymapHarness(t, map[string]string{"ww": "$"}, vimThreeWords)
 
 	sim.pressHotkey(vimHotkey)
@@ -95,8 +86,7 @@ func TestSimulation_VimKeymapsRunHeldKeysOnceTheMappingTimesOut(t *testing.T) {
 		return f.Cursor == image.Rect(245, 100, 260, 130)
 	})
 
-	// The second w ended the wait the first started, so nothing runs once
-	// it would have timed out.
+	// The second w ended the first one's wait, so nothing runs at the timeout.
 	time.Sleep(vimMapTimeoutForTest)
 
 	if frame, _ := sim.overlay.lastVimFrame(); frame.Cursor != image.Rect(245, 100, 260, 130) {
@@ -124,10 +114,7 @@ func TestSimulation_VimKeymapsRunHeldKeysOnceTheMappingTimesOut(t *testing.T) {
 // mapping.
 const vimMapTimeoutForTest = 1200 * time.Millisecond
 
-// TestSimulation_VimKeymapsEscapeDropsHeldKeys covers Escape while a key
-// waits for the rest of a mapping. It drops the key without running it, and
-// the mode stays open until the next Escape.
-func TestSimulation_VimKeymapsEscapeDropsHeldKeys(t *testing.T) {
+func TestSimulation_VimKeymapsEscape(t *testing.T) {
 	sim := vimKeymapHarness(t, map[string]string{"ww": "$"}, vimThreeWords)
 
 	sim.pressHotkey(vimHotkey)
@@ -150,10 +137,7 @@ func TestSimulation_VimKeymapsEscapeDropsHeldKeys(t *testing.T) {
 	sim.waitMode(domain.ModeIdle)
 }
 
-// TestSimulation_VimKeymapsScrollSidewaysAfterAnEdgeScroll covers zl typed
-// while the screen j scrolled at the edge is still being read. The z waits
-// for its l, and the read landing in between must not feed j into it.
-func TestSimulation_VimKeymapsScrollSidewaysAfterAnEdgeScroll(t *testing.T) {
+func TestSimulation_VimKeymapsSideways(t *testing.T) {
 	sim := vimKeymapHarness(t, nil,
 		map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)})
 	gate := gateVimReads(sim)
@@ -188,11 +172,7 @@ func TestSimulation_VimKeymapsScrollSidewaysAfterAnEdgeScroll(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimKeymapsStartAJumpWithTheKeysHeldAfterIt covers a jump that
-// opens while the key typed after it waits for a longer mapping. s waits for
-// sa, so the e after it runs the jump, and e itself waits for ex. That e was
-// typed into the jump, so it begins the jump's text.
-func TestSimulation_VimKeymapsStartAJumpWithTheKeysHeldAfterIt(t *testing.T) {
+func TestSimulation_VimKeymapsJump(t *testing.T) {
 	sim := vimKeymapHarness(t, map[string]string{"sa": "x", "ex": "$"}, vimThreeWords)
 
 	sim.pressHotkey(vimHotkey)
@@ -204,9 +184,7 @@ func TestSimulation_VimKeymapsStartAJumpWithTheKeysHeldAfterIt(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimKeymapsRunSeveralCommandsInOrder covers a mapping that
-// runs two of vim mode's commands: s reads the screen again, then jumps.
-func TestSimulation_VimKeymapsRunSeveralCommandsInOrder(t *testing.T) {
+func TestSimulation_VimKeymapsSequence(t *testing.T) {
 	sim := vimKeymapHarness(t, map[string]string{
 		"s": "<Plug>(read-screen)<Plug>(jump)",
 	}, vimThreeWords)
@@ -244,9 +222,7 @@ func TestSimulation_VimKeymapsRunSeveralCommandsInOrder(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimHotkeyOpensStraightIntoAJump covers a hotkey that opens
-// vim mode and feeds it s, so the jump is waiting as the mode opens.
-func TestSimulation_VimHotkeyOpensStraightIntoAJump(t *testing.T) {
+func TestSimulation_VimHotkeyJump(t *testing.T) {
 	sim := vimKeymapHarness(t, nil, vimThreeWords, func(cfg *config.Config) {
 		cfg.Hotkeys.Bindings[vimHotkey] = []string{domain.ModeNameVim, "action feed --mode s"}
 	})
@@ -264,10 +240,7 @@ func TestSimulation_VimHotkeyOpensStraightIntoAJump(t *testing.T) {
 	})
 }
 
-// TestSimulation_VimKeymapsHoldBackTheCtrlChordsTheyMap covers a mapping typed
-// with a Ctrl chord vim has no use for. The tap would pass it through to the
-// app, so an open session holds it back for the mapping.
-func TestSimulation_VimKeymapsHoldBackTheCtrlChordsTheyMap(t *testing.T) {
+func TestSimulation_VimKeymapsCtrlChords(t *testing.T) {
 	sim := vimKeymapHarness(t, map[string]string{"<C-j>": "<Plug>(jump)"}, vimThreeWords,
 		func(cfg *config.Config) { cfg.General.PassthroughUnboundedKeys = true })
 

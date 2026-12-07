@@ -12,18 +12,16 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Real Win32 test for the reference layout: with a non-Latin layout active in
+// Real Win32 test for the reference layout. With a non-Latin layout active in
 // the foreground window, punctuation must still name and parse as the ASCII it
-// types on the user's Latin layout. In-package because the foreground window
-// helpers are unexported.
+// types on the user's Latin layout.
 
 const (
 	// Keyboard layout identifiers, as LoadKeyboardLayout takes them.
 	klidUS      = "00000409"
 	klidRussian = "00000419"
 
-	// klfNoTellShell keeps the shell from being told a layout was loaded, so
-	// the test does not add an entry to the user's language bar.
+	// klfNoTellShell keeps the test layout out of the user's language bar.
 	klfNoTellShell = 0x80
 )
 
@@ -33,9 +31,9 @@ var (
 	procUnloadKeyboardLayout   = user32.NewProc("UnloadKeyboardLayout")
 )
 
-func TestKeyNameFromVirtualKey_NamesPunctuationWhileANonLatinLayoutIsActive(t *testing.T) {
+func TestKeyNameFromVirtualKey_NonLatinLayout(t *testing.T) {
 	// activeLayout asks the foreground window's thread, so the window and the
-	// layout switch have to share this one.
+	// layout switch share this one.
 	runtime.LockOSThread()
 
 	defer runtime.UnlockOSThread()
@@ -104,15 +102,11 @@ func installedKeyboardLayouts() []uintptr {
 	return layouts[:count]
 }
 
-// klidUSDvorak is a variant layout, whose handle carries a registry Layout Id
-// rather than the identifier itself.
+// klidUSDvorak is a variant layout. Its handle holds a registry Layout Id
+// in place of the identifier.
 const klidUSDvorak = "00010409"
 
-// TestSetReferenceKeyboardLayout_ForcesAnInstalledLayoutByIdentifier pins that
-// general.kb_layout_to_use names a Windows layout by its keyboard layout
-// identifier, a variant such as Dvorak included, that neru doctor lists it,
-// and that an identifier no installed layout has is refused.
-func TestSetReferenceKeyboardLayout_ForcesAnInstalledLayoutByIdentifier(t *testing.T) {
+func TestSetReferenceKeyboardLayout_ByID(t *testing.T) {
 	russian := loadTestKeyboardLayout(t, klidRussian)
 	dvorak := loadTestKeyboardLayout(t, klidUSDvorak)
 
@@ -158,10 +152,9 @@ func TestSetReferenceKeyboardLayout_ForcesAnInstalledLayoutByIdentifier(t *testi
 	}
 }
 
-// TestSetReferenceLayoutChangeHandler_CallsBackWhenTheReferenceChanges pins the
-// watcher that re-registers hotkeys after a layout switch (#1713). A change of
-// reference layout reaches the handler within a poll or two.
-func TestSetReferenceLayoutChangeHandler_CallsBackWhenTheReferenceChanges(t *testing.T) {
+// TestSetReferenceLayoutChangeHandler_OnChange is for
+// #1713.
+func TestSetReferenceLayoutChangeHandler_OnChange(t *testing.T) {
 	loadTestKeyboardLayout(t, klidRussian)
 
 	t.Cleanup(func() {

@@ -106,23 +106,19 @@ func TestBacktrack(t *testing.T) {
 		nil,
 	)
 
-	// Make a selection
 	grid.SelectCell(recursivegrid.TopLeft)
 
-	// Backtrack
 	result := grid.Backtrack()
 
 	assert.True(t, result, "Backtrack should return true")
 	assert.Equal(t, bounds, grid.CurrentBounds(), "Bounds should be restored to original")
 	assert.Equal(t, 0, grid.CurrentDepth(), "Depth should be 0")
 
-	// Backtrack again should fail (no history)
+	// No history left, so this fails.
 	result = grid.Backtrack()
 	assert.False(t, result, "Backtrack should return false when no history")
 }
 
-// TestDivide_NonSquare3x2 divides a grid whose two counts differ, both ways
-// round. Either shape alone fails if Divide transposes the counts.
 func TestDivide_NonSquare3x2(t *testing.T) {
 	testCases := []struct {
 		name   string
@@ -131,7 +127,7 @@ func TestDivide_NonSquare3x2(t *testing.T) {
 		want   []image.Rectangle
 	}{
 		{
-			// Cell widths 120/3 = 40, heights 100/2 = 50.
+			// Cells 120/3 = 40 wide, 100/2 = 50 tall.
 			name:   "3 cols x 2 rows",
 			bounds: image.Rect(0, 0, 120, 100),
 			dims:   domain.GridDimensions{Rows: 2, Cols: 3},
@@ -150,7 +146,7 @@ func TestDivide_NonSquare3x2(t *testing.T) {
 			},
 		},
 		{
-			// Cell widths 100/2 = 50, heights 120/3 = 40.
+			// Cells 100/2 = 50 wide, 120/3 = 40 tall.
 			name:   "2 cols x 3 rows",
 			bounds: image.Rect(0, 0, 100, 120),
 			dims:   domain.GridDimensions{Rows: 3, Cols: 2},
@@ -182,7 +178,7 @@ func TestSelectCell_NonSquare3x2(t *testing.T) {
 		domain.GridDimensions{Rows: 2, Cols: 3},
 		nil,
 	)
-	// Select cell 4 (row1, col1) -> bounds narrow to (40,50)-(80,100)
+	// Cell 4 (row 1, col 1) narrows bounds to (40,50)-(80,100).
 	center, completed := grid.SelectCell(4)
 	assert.Equal(t, image.Point{X: 60, Y: 75}, center, "Center of cell 4")
 	assert.False(t, completed, "Should not be completed")
@@ -190,8 +186,8 @@ func TestSelectCell_NonSquare3x2(t *testing.T) {
 	assert.Equal(t, image.Rect(40, 50, 80, 100), grid.CurrentBounds())
 }
 
-func TestRemapToNewBounds_PreservesDepthAndHistory(t *testing.T) {
-	// Start with a 100x100 grid, select top-left twice to build history.
+func TestRemapToNewBounds_History(t *testing.T) {
+	// 100x100, select top left twice to build history.
 	bounds := image.Rect(0, 0, 100, 100)
 	grid := recursivegrid.NewRecursiveGridWithLayers(
 		bounds,
@@ -201,38 +197,36 @@ func TestRemapToNewBounds_PreservesDepthAndHistory(t *testing.T) {
 		domain.GridDimensions{Rows: 2, Cols: 2},
 		nil,
 	)
-	// Depth 0 -> 1: currentBounds narrows to (0,0)-(50,50)
+	// Depth 1, bounds (0,0)-(50,50).
 	grid.SelectCell(recursivegrid.TopLeft)
-	// Depth 1 -> 2: currentBounds narrows to (0,0)-(25,25)
+	// Depth 2, bounds (0,0)-(25,25).
 	grid.SelectCell(recursivegrid.TopLeft)
 	assert.Equal(t, 2, grid.CurrentDepth(), "Depth should be 2 before remap")
-	// Remap to a 200x200 screen (2x scale).
+	// Remap to 200x200 (2x).
 	newBounds := image.Rect(0, 0, 200, 200)
 	grid.RemapToNewBounds(newBounds)
-	// Depth and history length must be preserved.
+	// Depth and history length survive.
 	assert.Equal(t, 2, grid.CurrentDepth(), "Depth should still be 2 after remap")
-	// currentBounds (0,0)-(25,25) on 100x100 -> (0,0)-(50,50) on 200x200
+	// (0,0)-(25,25) scales to (0,0)-(50,50).
 	assert.Equal(t, image.Rect(0, 0, 50, 50), grid.CurrentBounds(),
 		"Current bounds should be proportionally remapped")
-	// initialBounds should be updated.
 	assert.Equal(t, newBounds, grid.InitialBounds(),
 		"Initial bounds should be updated to new bounds")
-	// Backtrack should restore the remapped parent bounds.
+	// Backtrack restores the remapped parent bounds.
 	grid.Backtrack()
-	// History[1] was (0,0)-(50,50) on 100x100 -> (0,0)-(100,100) on 200x200
+	// History[1] (0,0)-(50,50) scales to (0,0)-(100,100).
 	assert.Equal(t, image.Rect(0, 0, 100, 100), grid.CurrentBounds(),
 		"Backtracked bounds should be proportionally remapped")
 	grid.Backtrack()
-	// History[0] was (0,0)-(100,100) on 100x100 -> (0,0)-(200,200) on 200x200
+	// History[0] (0,0)-(100,100) scales to (0,0)-(200,200).
 	assert.Equal(t, newBounds, grid.CurrentBounds(),
 		"Fully backtracked bounds should equal new initial bounds")
 }
 
-func TestRemapToNewBounds_RoundTripMinimizesDrift(t *testing.T) {
-	// Remap 1920x1080->1366x768->1920x1080 and verify the coordinates return
-	// close to the original. 1366/1920 does not divide these edges evenly, so
-	// each remap has a remainder to round. With rounding, drift stays <=1px per
-	// coordinate. Truncation would carry the left edge from 240 to 238.
+func TestRemapToNewBounds_Drift(t *testing.T) {
+	// Remap 1920x1080 to 1366x768 and back. The ratio leaves remainders, and
+	// rounding keeps drift within 1px per coordinate. Truncation would move the
+	// left edge from 240 to 238.
 	bounds := image.Rect(0, 0, 1920, 1080)
 	grid := recursivegrid.NewRecursiveGridWithLayers(
 		bounds,
@@ -242,16 +236,15 @@ func TestRemapToNewBounds_RoundTripMinimizesDrift(t *testing.T) {
 		domain.GridDimensions{Rows: 2, Cols: 2},
 		nil,
 	)
-	// Build some depth so history has non-trivial coordinates.
+	// Build depth so history has non-trivial coordinates.
 	grid.SelectCell(recursivegrid.TopLeft)  // (0,0)-(960,540)
 	grid.SelectCell(recursivegrid.TopLeft)  // (0,0)-(480,270)
 	grid.SelectCell(recursivegrid.TopRight) // (240,0)-(480,135)
 	originalBounds := grid.CurrentBounds()
-	// Remap to a smaller screen and back.
 	grid.RemapToNewBounds(image.Rect(0, 0, 1366, 768))
 	grid.RemapToNewBounds(image.Rect(0, 0, 1920, 1080))
 	result := grid.CurrentBounds()
-	// Allow <=1px drift per edge due to integer rounding.
+	// Allow 1px drift per edge from rounding.
 	for _, pair := range [][2]int{
 		{originalBounds.Min.X, result.Min.X},
 		{originalBounds.Min.Y, result.Min.Y},
@@ -269,7 +262,7 @@ func TestRemapToNewBounds_RoundTripMinimizesDrift(t *testing.T) {
 }
 
 func TestRemapToNewBounds_ZeroOldBounds(t *testing.T) {
-	// Edge case: zero-size old bounds should not panic (division by zero guard).
+	// Zero-size old bounds must not divide by zero.
 	oldBounds := image.Rect(0, 0, 0, 0)
 	grid := recursivegrid.NewRecursiveGridWithLayers(
 		oldBounds,
@@ -281,12 +274,12 @@ func TestRemapToNewBounds_ZeroOldBounds(t *testing.T) {
 	)
 	newBounds := image.Rect(0, 0, 200, 200)
 	grid.RemapToNewBounds(newBounds)
-	// With zero old bounds, currentBounds should fall back to newBounds.
+	// currentBounds falls back to newBounds.
 	assert.Equal(t, newBounds, grid.CurrentBounds())
 }
 
-// verifyContiguousCoverage checks that the cells from Divide() form a perfect
-// partition of the given bounds, with no gaps, no overlaps and no overflow.
+// verifyContiguousCoverage checks the cells from Divide() partition bounds
+// exactly, with no gaps, overlaps or overflow.
 func verifyContiguousCoverage(
 	t *testing.T,
 	cells []image.Rectangle,
@@ -301,7 +294,7 @@ func verifyContiguousCoverage(
 	}
 
 	for idx, cell := range cells {
-		// No overflow: every cell must be within bounds
+		// No overflow.
 		if cell.Min.X < bounds.Min.X {
 			t.Errorf("cell %d: Min.X %d < bounds.Min.X %d", idx, cell.Min.X, bounds.Min.X)
 		}
@@ -318,7 +311,7 @@ func verifyContiguousCoverage(
 			t.Errorf("cell %d: Max.Y %d > bounds.Max.Y %d", idx, cell.Max.Y, bounds.Max.Y)
 		}
 
-		// Every cell must have positive area
+		// Positive area.
 		if cell.Dx() <= 0 {
 			t.Errorf("cell %d: non-positive width %d", idx, cell.Dx())
 		}
@@ -333,7 +326,6 @@ func verifyContiguousCoverage(
 			idx := row*cols + col
 			cell := cells[idx]
 
-			// First cell in each row must start at bounds.Min.X
 			if col == 0 && cell.Min.X != bounds.Min.X {
 				t.Errorf(
 					"row %d, col 0: Min.X %d != bounds.Min.X %d",
@@ -341,7 +333,6 @@ func verifyContiguousCoverage(
 				)
 			}
 
-			// Last cell in each row must end at bounds.Max.X
 			if col == cols-1 && cell.Max.X != bounds.Max.X {
 				t.Errorf(
 					"row %d, last col: Max.X %d != bounds.Max.X %d",
@@ -349,7 +340,7 @@ func verifyContiguousCoverage(
 				)
 			}
 
-			// Horizontal contiguity: adjacent cells must touch exactly
+			// Adjacent cells touch exactly.
 			if col > 0 {
 				prev := cells[row*cols+(col-1)]
 				if cell.Min.X != prev.Max.X {
@@ -361,7 +352,6 @@ func verifyContiguousCoverage(
 				}
 			}
 
-			// First row cells must start at bounds.Min.Y
 			if row == 0 && cell.Min.Y != bounds.Min.Y {
 				t.Errorf(
 					"row 0, col %d: Min.Y %d != bounds.Min.Y %d",
@@ -369,7 +359,6 @@ func verifyContiguousCoverage(
 				)
 			}
 
-			// Last row cells must end at bounds.Max.Y
 			if row == rows-1 && cell.Max.Y != bounds.Max.Y {
 				t.Errorf(
 					"last row, col %d: Max.Y %d != bounds.Max.Y %d",
@@ -377,8 +366,7 @@ func verifyContiguousCoverage(
 				)
 			}
 
-			// Vertical contiguity: cells in the same column on adjacent rows
-			// must touch exactly.
+			// Cells in one column on adjacent rows touch exactly.
 			if row > 0 {
 				above := cells[(row-1)*cols+col]
 				if cell.Min.Y != above.Max.Y {
@@ -393,8 +381,8 @@ func verifyContiguousCoverage(
 	}
 }
 
-// verifyCellSizeConsistency checks that cell widths within each row differ by
-// at most 1 pixel, and cell heights within each column differ by at most 1 pixel.
+// verifyCellSizeConsistency checks widths in a row and heights in a column
+// differ by at most 1px.
 func verifyCellSizeConsistency(t *testing.T, cells []image.Rectangle, cols int, rows int) {
 	t.Helper()
 
@@ -493,7 +481,7 @@ func TestDivide_ContiguousCoverage(t *testing.T) {
 			gridRows: 5,
 		},
 
-		// Weird edge combos: non-square grids
+		// Non-square grids
 		{name: "3x2_uneven_101x101", bounds: image.Rect(0, 0, 101, 101), gridCols: 3, gridRows: 2},
 		{name: "2x3_uneven_102x103", bounds: image.Rect(0, 0, 102, 103), gridCols: 2, gridRows: 3},
 		{name: "4x3_even_400x300", bounds: image.Rect(0, 0, 400, 300), gridCols: 4, gridRows: 3},

@@ -60,9 +60,9 @@ func startOverlayUIThread() {
 				case callback := <-overlayUIOps:
 					callback()
 				default:
-					// A Go channel wait cannot service HWND messages. Wake for
-					// native input as well as the WM_NULL posted with callbacks.
-					// INPUTAVAILABLE also wakes for a bounded pump's leftovers.
+					// A Go channel wait can't service HWND messages. Wake for
+					// native input and the WM_NULL posted with callbacks.
+					// INPUTAVAILABLE also catches a bounded pump's leftovers.
 					discardCall(procMsgWaitForMultipleObjectsEx.Call(
 						0, 0, uintptr(^uint32(0)), qsAllInput, mwmoInputAvailable,
 					))
@@ -93,10 +93,9 @@ func runOnOverlayUI(callback func()) {
 	<-done
 }
 
-// postOnOverlayUI queues callback on the overlay UI thread and returns without
-// waiting for it. On the UI thread itself it runs inline, as runOnOverlayUI
-// does. It is how a Flush leaves the keyboard hook's thread before a pixel is
-// painted.
+// postOnOverlayUI queues callback on the overlay UI thread without waiting.
+// On the UI thread it runs inline. Flush uses it to get off the keyboard
+// hook's thread before painting.
 func postOnOverlayUI(callback func()) {
 	startOverlayUIThread()
 
@@ -134,10 +133,9 @@ func curGoroutineID() uint64 {
 	return id
 }
 
-// maxMessagesPerPump bounds a single drain so a pathological message source
-// (e.g. WM_PAINT regenerating because an update region never validated) can
-// never spin this loop forever and wedge the overlay UI thread. Any remaining
-// messages are drained on the next pump, so a real backlog is not lost.
+// maxMessagesPerPump bounds one drain so a runaway source (say WM_PAINT for a
+// region that never validates) can't hang the UI thread. Leftovers drain on
+// the next pump.
 const maxMessagesPerPump = 512
 
 func pumpOverlayMessages() {

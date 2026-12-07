@@ -9,8 +9,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/parity"
 )
 
-// The words the fixtures below are built around, named once so two fixtures
-// cannot disagree about how one of them is spelled.
+// Words the fixtures share.
 const (
 	screenShareHide     = "general.hide_overlay_in_screen_share"
 	hintsStrategy       = "hints.strategy"
@@ -21,10 +20,9 @@ const (
 	trueValue           = "true"
 )
 
-// TestPlatformSupport_DeclaresTheKnownNarrowColumns pins the members ADR 0013
-// named, so a well-meaning cleanup that widened one back to every platform has
-// to argue with a test rather than with nobody.
-func TestPlatformSupport_DeclaresTheKnownNarrowColumns(t *testing.T) {
+// TestPlatformSupport_NarrowColumns lists the narrow columns
+// from ADR 0013.
+func TestPlatformSupport_NarrowColumns(t *testing.T) {
 	t.Parallel()
 
 	declaration := config.PlatformSupport()
@@ -66,9 +64,8 @@ func TestPlatformSupport_DeclaresTheKnownNarrowColumns(t *testing.T) {
 		})
 	}
 
-	// HidesFromScreenShare is what decides where toggle-screen-share answers and
-	// where the hidden state, its event and the on_screen_share_hide hook can
-	// change. It must read the column pinned above, not a copy of it.
+	// HidesFromScreenShare gates toggle-screen-share, its state, event and the
+	// on_screen_share_hide hook. It must read the column above.
 	for _, platform := range parity.AllPlatforms {
 		want := slices.Contains(parity.Platforms{parity.Darwin, parity.Windows}, platform)
 		if got := config.HidesFromScreenShare(platform); got != want {
@@ -77,10 +74,7 @@ func TestPlatformSupport_DeclaresTheKnownNarrowColumns(t *testing.T) {
 	}
 }
 
-// TestPlatformSupport_DeclaresTheOptionBehindAValue is the reason the strategy
-// option resolves at all on a platform with no vision engine. The option is
-// recognized everywhere and only one value of it is not.
-func TestPlatformSupport_DeclaresTheOptionBehindAValue(t *testing.T) {
+func TestPlatformSupport_ValueOptions(t *testing.T) {
 	t.Parallel()
 
 	word, found := config.PlatformSupport().Lookup(parity.KindOption, hintsStrategy, "")
@@ -94,11 +88,9 @@ func TestPlatformSupport_DeclaresTheOptionBehindAValue(t *testing.T) {
 	}
 }
 
-// TestX11InertWords_ReportsWrittenPassthroughOnlyWhenItIsOn pins the one limit
-// finer than a platform column (#1613). The X11 backend cannot honor
-// passthrough, so the option and whichever dependents were written are
-// reported, and only while passthrough is actually on.
-func TestX11InertWords_ReportsWrittenPassthroughOnlyWhenItIsOn(t *testing.T) {
+// TestX11InertWords_Passthrough is for #1613
+// (X11 can't honor passthrough).
+func TestX11InertWords_Passthrough(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -294,18 +286,14 @@ func TestInertWords_Steps(t *testing.T) {
 	}
 }
 
-// TestInertWords_LeavesTheShippedBindingsSilentWhereTheyWork keeps the warning
-// about what somebody wrote. The shipped scroll bindings name scroll_left and
-// scroll_right, which inject nothing on Windows. That is a Known Gaps entry
-// rather than a line a user can go and fix, which is why the reading is of the user's files
-// and not of the merged configuration, and why Windows is not asserted here.
-func TestInertWords_LeavesTheShippedBindingsSilentWhereTheyWork(t *testing.T) {
+// TestInertWords_ShippedBindings skips Windows. scroll_left and scroll_right
+// inject nothing there (a Known Gaps entry).
+func TestInertWords_ShippedBindings(t *testing.T) {
 	t.Parallel()
 
 	defaults := config.DefaultConfig()
 
-	// The launcher table alone is empty on Linux, so every table a default
-	// binding lives in is read, or the check would assert nothing there.
+	// The launcher table is empty on Linux, so read every default table.
 	tables := []map[string]config.StringOrStringArray{
 		defaults.Hints.Hotkeys,
 		defaults.Grid.Hotkeys,

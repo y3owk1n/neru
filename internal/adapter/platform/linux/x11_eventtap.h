@@ -14,16 +14,15 @@ int neru_eventtap_pending(Display *display);
 int neru_eventtap_next(Display *display, XEvent *event);
 int neru_eventtap_post_modifier(const char *modifier, int is_down);
 
-// The ASCII-capable layouts of the server's keymap, as a mask with bit g set
-// for layout g. x11ReferenceGroup in the tap decides what to do with it.
+// Mask of the keymap's ASCII capable layouts, bit g for layout g.
+// x11ReferenceGroup in the tap uses it.
 unsigned neru_eventtap_ascii_groups(Display *display);
 
-// Copies the XKB name of each layout of the server's keymap into names, at
-// most max of them, and returns how many it wrote. The caller frees each name
-// with free. A layout the keymap leaves unnamed gets "".
+// Copies up to max layout XKB names into names and returns the count. Caller
+// frees each. Unnamed layouts get "".
 int neru_eventtap_layout_names(Display *display, char **names, int max);
 
-// The layout the keyboard is in now, or -1 when the server does not say.
+// Current layout, or -1 when the server doesn't say.
 int neru_eventtap_active_group(Display *display);
 
 #endif /* X11_EVENTTAP_H */

@@ -8,9 +8,8 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-// Run blocks, repeating actions until ctx is canceled. The dispatch on key-down
-// belongs to the caller, because the two call sites disagree about whether the press has
-// already fired.
+// Run blocks, repeating actions until ctx is canceled. The caller dispatches
+// the first press, since the two call sites differ on whether it already fired.
 func Run(
 	ctx context.Context,
 	cfg config.HeldRepeatConfig,

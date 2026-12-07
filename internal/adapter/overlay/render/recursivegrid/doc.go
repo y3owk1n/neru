@@ -1,6 +1,4 @@
-// Package recursivegrid renders the recursive-grid overlay: the nested cells
-// and their key labels that let a selection be refined one level at a time.
-//
-// It owns style and drawing only. The subdivision maths and selection state
-// live in internal/domain/recursivegrid.
+// Package recursivegrid renders the recursive grid overlay, its nested cells
+// and key labels. Subdivision and selection state live in
+// internal/domain/recursivegrid.
 package recursivegrid

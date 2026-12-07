@@ -19,8 +19,8 @@ const (
 	defaultWindowsMono  = "Consolas"
 	defaultWindowsSerif = "Cambria"
 
-	// lfFaceSize is LF_FACESIZE: the LOGFONTW face-name field, terminator
-	// included.
+	// lfFaceSize is LF_FACESIZE, the LOGFONTW face name length including the
+	// terminator.
 	lfFaceSize     = 32
 	defaultCharset = 1
 )
@@ -60,31 +60,28 @@ var (
 		return syscall.NewCallback(fontEnumProc)
 	})
 
-	// fontEnumMu serializes enumerations so fontEnumFound belongs to one query
-	// at a time. The flag lives here rather than behind the LPARAM because a
-	// Go pointer smuggled through a uintptr may not survive the callback
-	// growing the stack.
+	// fontEnumMu serializes enumerations so fontEnumFound belongs to one query.
+	// It's a global because a Go pointer passed as LPARAM may not survive the
+	// callback growing the stack.
 	fontEnumMu    sync.Mutex
 	fontEnumFound bool
 )
 
-// fontEnumProc is the FONTENUMPROCW EnumFontFamiliesExW calls once per
-// matching face. Being called at all is the answer, so it records that and
-// returns 0 to stop the enumeration.
+// fontEnumProc is the FONTENUMPROCW for EnumFontFamiliesExW. Any call means a
+// match, so it records that and returns 0 to stop.
 func fontEnumProc(_, _ uintptr, _ uint32, _ uintptr) uintptr {
 	fontEnumFound = true
 	return 0
 }
 
-// NewFontResolver returns a GDI-backed ports.FontResolver. Each family is
-// resolved on first use and cached for the lifetime of the process.
+// NewFontResolver returns a GDI backed ports.FontResolver. Each family is
+// resolved on first use and cached for the process lifetime.
 func NewFontResolver() ports.FontResolver {
 	return &winFontResolver{cache: fontcache.New(resolveWindowsFamily)}
 }
 
 // winFontResolver implements ports.FontResolver. It maps generic aliases to
-// the Windows baseline families and asks GDI whether a user-supplied family
-// is installed, falling back to the sans baseline when it is not.
+// Windows families and falls back to sans when GDI says a family is missing.
 type winFontResolver struct {
 	cache *fontcache.Resolver
 }
@@ -94,12 +91,9 @@ func (r *winFontResolver) Resolve(family string) string {
 	return r.cache.Resolve(family)
 }
 
-// resolveWindowsFamily maps the input to a concrete family and asks GDI
-// whether that family is installed. If it is, the answer is the name as
-// written, which is what ports.FontResolver promises. If it is not, the answer
-// is the sans baseline, the rule the fontconfig-backed Linux resolver follows.
-// When GDI cannot be consulted nothing can be verified, so the name passes
-// through as written and the text layer substitutes when it draws.
+// resolveWindowsFamily maps family to a concrete name and returns it as written
+// if installed, else the sans default (same rule as the Linux resolver). When
+// GDI can't be queried the name passes through and the text layer substitutes.
 func resolveWindowsFamily(family string) string {
 	mapped := windowsFamilies.Resolve(family)
 	if familyInstalled(mapped) == familyMissing {
@@ -109,8 +103,8 @@ func resolveWindowsFamily(family string) string {
 	return mapped
 }
 
-// familyPresence is what GDI can say about a family. An unusable device
-// context is not the same answer as a family that is missing.
+// familyPresence is what GDI reports about a family. Unknown means the device
+// context failed.
 type familyPresence int
 
 const (
@@ -119,11 +113,9 @@ const (
 	familyPresent
 )
 
-// familyInstalled asks GDI whether any installed face carries the given
-// family name. EnumFontFamiliesExW with a face name set enumerates only that
-// family, comparing names the way GDI does, ignoring case. A name GDI cannot
-// hold, longer than LOGFONTW allows, cannot be selected by GDI either and
-// counts as missing.
+// familyInstalled asks GDI whether an installed face has this family name,
+// compared case insensitively. A name longer than LOGFONTW allows counts as
+// missing.
 func familyInstalled(family string) familyPresence {
 	name, err := windows.UTF16FromString(family)
 	if err != nil || len(name) > lfFaceSize {

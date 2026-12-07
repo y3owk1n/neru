@@ -2,8 +2,7 @@ package ipc
 
 import "github.com/y3owk1n/neru/client"
 
-// The reply types live in the public client package, so a Go program reads
-// the daemon's replies with the types the daemon encodes them from.
+// Reply types live in the public client package, shared with Go clients.
 
 // StatusData is client.StatusData.
 type StatusData = client.StatusData

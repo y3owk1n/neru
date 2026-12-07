@@ -41,7 +41,7 @@ func useUISource(t *testing.T, watcher *Watcher, source ports.UIChangeSource) {
 	})
 }
 
-func TestWatcher_WatchFocusedAppUI_ForwardsTheSourcesChanges(t *testing.T) {
+func TestWatcher_WatchUIForwards(t *testing.T) {
 	watcher := NewWatcher(nil)
 	source := &fakeUISource{}
 	useUISource(t, watcher, source)
@@ -73,7 +73,7 @@ func TestWatcher_WatchFocusedAppUI_ForwardsTheSourcesChanges(t *testing.T) {
 	}
 }
 
-func TestWatcher_WatchFocusedAppUI_PassesOnTheSourcesRefusal(t *testing.T) {
+func TestWatcher_WatchUISourceRefusal(t *testing.T) {
 	watcher := NewWatcher(nil)
 	useUISource(t, watcher, &fakeUISource{
 		err: derrors.New(derrors.CodeNotSupported, "no AT-SPI bus"),
@@ -89,7 +89,7 @@ func TestWatcher_WatchFocusedAppUI_PassesOnTheSourcesRefusal(t *testing.T) {
 	}
 }
 
-func TestLinuxAppWatcher_Tick_ReportsFrontSwitchesOnlyWhileWatching(t *testing.T) {
+func TestLinuxAppWatcher_TickWatching(t *testing.T) {
 	watcher := NewWatcher(nil)
 
 	var switches []string

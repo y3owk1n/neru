@@ -3,12 +3,12 @@ package keyvocab
 import "strings"
 
 const (
-	// KeyUpPrefix marks a synthetic key-release event ("__keyup_<base key>"),
-	// used to stop held-key repeat.
+	// KeyUpPrefix marks a synthetic key release ("__keyup_<base key>"), used to
+	// stop held key repeat.
 	KeyUpPrefix = "__keyup_"
 
-	// ModifierTogglePrefix marks a synthetic modifier transition event
-	// ("__modifier_<name>_<down|up>"), used for sticky-modifier tracking.
+	// ModifierTogglePrefix marks a synthetic modifier transition
+	// ("__modifier_<name>_<down|up>"), used for sticky modifier tracking.
 	ModifierTogglePrefix = "__modifier_"
 )
 
@@ -26,12 +26,10 @@ const (
 	toggleSuffixUp   = "_up"
 )
 
-// NormalizeKey canonicalizes a key string of the form
-// "modifier+...+baseKey". An alias base key becomes the key it means
-// (enter -> Return, esc -> Escape, backspace -> Delete), every other named base
-// key gets its display spelling (pagedown -> PageDown), and single-rune base
-// keys are lowercased. Anything else passes through unchanged, as do modifier
-// segments. Empty input normalizes to "".
+// NormalizeKey canonicalizes a "modifier+...+baseKey" string. Aliases resolve
+// (enter is Return), named keys get their display spelling (pagedown is
+// PageDown) and single runes are lowercased. Modifiers and anything else pass
+// through. Empty input gives "".
 func NormalizeKey(key string) string {
 	key = strings.TrimSpace(key)
 	if key == "" {
@@ -44,8 +42,7 @@ func NormalizeKey(key string) string {
 	return strings.Join(parts, "+")
 }
 
-// normalizeBaseKey canonicalizes the key a combo ends in, reading the named-key
-// declaration rather than listing spellings a second time.
+// normalizeBaseKey canonicalizes the key a combo ends in.
 func normalizeBaseKey(baseKey string) string {
 	if means, isAlias := ResolveAlias(baseKey); isAlias {
 		return means
@@ -62,9 +59,9 @@ func normalizeBaseKey(baseKey string) string {
 	return baseKey
 }
 
-// CanonicalModifier maps a modifier spelling (including platform aliases:
-// command/super/meta/win -> cmd, option -> alt, control -> ctrl) to its
-// canonical name, or "" when the input is not a modifier.
+// CanonicalModifier maps a modifier spelling, platform aliases included, to its
+// canonical name. command, super, meta and win are cmd, option is alt, control
+// is ctrl. Returns "" for a non-modifier.
 func CanonicalModifier(modifier string) string {
 	switch strings.ToLower(strings.TrimSpace(modifier)) {
 	case ModifierCmd, "command", "super", "meta", "win":
@@ -80,9 +77,9 @@ func CanonicalModifier(modifier string) string {
 	}
 }
 
-// KeyUpEvent formats the synthetic key-release event for a pressed key.
-// The event carries only the normalized base key (no modifier prefix), to
-// match how the mode handler tracks held keys. Returns "" for empty input.
+// KeyUpEvent formats the synthetic key release for a pressed key. It has only
+// the normalized base key, matching how the mode handler tracks held keys.
+// Returns "" for empty input.
 func KeyUpEvent(key string) string {
 	key = NormalizeKey(key)
 	if key == "" {
@@ -95,9 +92,8 @@ func KeyUpEvent(key string) string {
 	return KeyUpPrefix + baseKey
 }
 
-// ModifierToggleEvent formats the synthetic modifier transition event for a
-// modifier press (isDown true) or release. The modifier is canonicalized
-// first, and a non-modifier input returns "".
+// ModifierToggleEvent formats the synthetic modifier press (isDown) or release.
+// Returns "" for a non-modifier.
 func ModifierToggleEvent(modifier string, isDown bool) string {
 	modifier = CanonicalModifier(modifier)
 	if modifier == "" {
@@ -111,9 +107,9 @@ func ModifierToggleEvent(modifier string, isDown bool) string {
 	return ModifierTogglePrefix + modifier + toggleSuffixUp
 }
 
-// ParseModifierToggle decodes a modifier transition event back into its
-// canonical modifier name and direction. ok is false when the input is not a
-// well-formed toggle event for a known modifier.
+// ParseModifierToggle decodes a modifier transition into its canonical name
+// and direction. ok is false for anything but a well formed toggle of a known
+// modifier.
 func ParseModifierToggle(event string) (string, bool, bool) {
 	if !strings.HasPrefix(event, ModifierTogglePrefix) {
 		return "", false, false

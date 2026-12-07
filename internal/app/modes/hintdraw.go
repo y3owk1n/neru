@@ -5,17 +5,10 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// drawHints puts a hint set on screen. It is the hint manager's update
-// callback, so it runs on activation, on every keystroke that narrows the
-// labels, and on reset.
-//
-// It hands over a Frame and nothing else. Which window calls realize it, and
-// in what order, is the overlay's business. The first draw of an activation is
-// the transition, which shows and switches the overlay, and every draw after
-// it is a redraw of a surface already up.
-//
-// The caller must hold h.mu. SetHints, Reset, HandleInput and HandleBackspace
-// already do, and the manager invokes this synchronously from inside them.
+// drawHints is the hint manager's update callback. It runs on activation, on
+// each narrowing keystroke and on reset. The first draw of an activation shows
+// the overlay, later ones redraw it. Caller must hold h.mu (the manager calls
+// it synchronously from SetHints, Reset, HandleInput and HandleBackspace).
 func (h *handlerState) drawHints(filteredHints []*domainHint.Interface) {
 	if h.overlayPort == nil {
 		return
@@ -34,7 +27,6 @@ func (h *handlerState) drawHints(filteredHints []*domainHint.Interface) {
 
 	h.showFrame(frame, "show hints overlay")
 
-	// The overlay was shown and switched whether or not the backend had a
-	// surface to draw the labels on, so the next keystroke is a redraw.
+	// Shown even if the backend had no surface, so the next draw is a redraw.
 	h.hintsFrameOnScreen = true
 }

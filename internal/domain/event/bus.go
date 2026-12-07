@@ -6,16 +6,15 @@ import (
 	"go.uber.org/zap"
 )
 
-// Bus hands each published event to every subscriber, in one order for all of
-// them.
+// Bus hands each published event to every subscriber, in the same order for
+// all of them.
 //
-// Publish never blocks, because events are raised from places that must not
-// block. The mode handler publishes under its lock, and the application watcher
-// on macOS publishes from the main queue. A subscriber whose buffer is full
-// misses the event, and the next one it does receive counts what it missed.
+// Publish never blocks. The mode handler publishes under its lock, and the
+// macOS app watcher publishes from the main queue. A subscriber with a full
+// buffer misses the event, and the next one it gets counts the misses.
 //
-// mu is a leaf. It is held only across non-blocking channel sends and
-// receives, and never across a call out of this package, logging included.
+// mu is a leaf. It's held only across non-blocking channel ops, never across a
+// call out of this package, logging included.
 type Bus struct {
 	logger *zap.Logger
 
@@ -27,7 +26,7 @@ type Bus struct {
 type subscription struct {
 	events  chan Event
 	dropped uint64
-	// names are the events offered, every one when nil.
+	// names are the events offered. Nil offers all of them.
 	names map[Name]bool
 }
 
@@ -69,8 +68,7 @@ func (b *Bus) Publish(evt Event) {
 }
 
 // Seq returns the number of the last event published, zero before the first.
-// Every event numbered at or below it has already been offered to the
-// subscribers.
+// Every event at or below it has been offered to subscribers.
 func (b *Bus) Seq() uint64 {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -78,27 +76,26 @@ func (b *Bus) Seq() uint64 {
 	return b.seq
 }
 
-// Subscribe returns a channel of every event published from now on, holding
-// up to buffer of them for a reader that falls behind, and the function that
-// ends the subscription and closes the channel. The channel is closed only
-// by that function. A nil bus returns a channel that is already closed.
+// Subscribe returns a channel of every event published from now on, buffering
+// up to buffer of them, and a func that ends the subscription and closes the
+// channel. A nil bus returns a closed channel.
 func (b *Bus) Subscribe(buffer int) (<-chan Event, func()) {
 	sub := b.SubscribeTo(buffer, nil)
 
 	return sub.Events(), sub.Stop
 }
 
-// Subscription receives the events it was opened for, and can ask how many
-// of them it has lost.
+// Subscription receives the events it was opened for and counts the ones it
+// lost.
 type Subscription struct {
 	bus  *Bus
 	sub  *subscription
 	stop func()
 }
 
-// SubscribeTo is Subscribe for only the events named, every event when names
-// is empty. An event left out is never offered, so it can neither fill the
-// buffer nor count as missed. Its number still advances the bus's Seq.
+// SubscribeTo is Subscribe for only the named events, all of them when names
+// is empty. Other events never fill the buffer or count as missed, but still
+// advance Seq.
 func (b *Bus) SubscribeTo(buffer int, names []Name) *Subscription {
 	if b == nil {
 		closed := make(chan Event)
@@ -144,8 +141,8 @@ func (s *Subscription) Stop() {
 	s.stop()
 }
 
-// Missed reports how many events the subscription has lost since the last
-// one it was handed, without clearing the count.
+// Missed reports how many events were lost since the last one delivered. It
+// doesn't clear the count.
 func (s *Subscription) Missed() uint64 {
 	if s.bus == nil {
 		return 0
@@ -157,11 +154,10 @@ func (s *Subscription) Missed() uint64 {
 	return s.sub.dropped
 }
 
-// Drain takes every event still queued for the subscription and every loss
-// it has not been told of. It returns how many events that is, counting each
-// queued event with the losses it reports, and the number of the newest event
-// published. It holds the lock publishers take, so no event arrives while it
-// runs, and every event it counts is numbered at or below that one.
+// Drain empties the queue and clears the unreported losses. The count it
+// returns is the queued events plus their Dropped values plus the unreported
+// losses. It also returns the bus's current Seq. Drain holds the bus lock, so
+// each counted event is at or below that Seq.
 func (s *Subscription) Drain() (uint64, uint64) {
 	if s.bus == nil {
 		return 0, 0

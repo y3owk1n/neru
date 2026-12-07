@@ -12,7 +12,6 @@ import (
 )
 
 // linuxApplicationNameByPID returns the process name from /proc/<pid>/comm.
-// procfs serves every backend without CGO.
 func linuxApplicationNameByPID(pid int) (string, error) {
 	data, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "comm"))
 	if err != nil {
@@ -27,9 +26,9 @@ func linuxApplicationNameByPID(pid int) (string, error) {
 	return strings.TrimSpace(string(data)), nil
 }
 
-// linuxApplicationBundleIDByPID derives a stable identifier for the process
-// from argv[0] in /proc/<pid>/cmdline, falling back to the process name when
-// cmdline is empty (e.g. kernel threads).
+// linuxApplicationBundleIDByPID derives an ID from argv[0] in
+// /proc/<pid>/cmdline, or the process name when cmdline is empty (kernel
+// threads).
 func linuxApplicationBundleIDByPID(pid int) (string, error) {
 	data, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "cmdline"))
 	if err != nil {

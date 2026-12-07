@@ -21,8 +21,8 @@ static int showOnboardingAlertOnMainThread(const char *configPath);
 static int showAccessibilityPermissionStartupAlertOnMainThread(void);
 static void showStartupFailureAlertOnMainThread(const char *errorMessage);
 
-/// The startup alerts run before the tray creates the application, and without
-/// one an alert returns at once without showing. Call on the main thread.
+/// Startup alerts run before the tray creates NSApp, and without it an alert
+/// returns without showing. Call on the main thread.
 static void ensureApplication(void) { [NSApplication sharedApplication]; }
 
 #pragma mark - Alert Functions
@@ -35,7 +35,7 @@ int NeruShowConfigValidationErrorAlert(const char *errorMessage, const char *con
 	@autoreleasepool {
 		__block int result = 0;
 
-		// Ensure we're on the main thread for UI operations
+		// UI work runs on the main thread
 		if ([NSThread isMainThread]) {
 			result = showAlertOnMainThread(errorMessage, configPath);
 		} else {
@@ -70,7 +70,7 @@ static int showAlertOnMainThread(const char *errorMessage, const char *configPat
 	[alert addButtonWithTitle:@"OK"];
 	[alert addButtonWithTitle:@"Copy Path"];
 
-	// Bring alert to front and ensure it receives focus
+	// Bring the alert to the front with focus
 	[[alert window] setLevel:NSFloatingWindowLevel];
 	[NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
 	[[alert window] center];
@@ -174,7 +174,7 @@ static int showOnboardingAlertOnMainThread(const char *configPath) {
 	[alert addButtonWithTitle:@"Use Defaults (No Config)"];
 	[alert addButtonWithTitle:@"Quit"];
 
-	// Bring alert to front and ensure it receives focus
+	// Bring the alert to the front with focus
 	[[alert window] setLevel:NSFloatingWindowLevel];
 	[NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
 	[[alert window] center];
@@ -251,8 +251,8 @@ static int showAccessibilityPermissionStartupAlertOnMainThread(void) {
 
 #pragma mark - Notification Delegate
 
-/// Delegate that allows notifications to be displayed even when the app is in the foreground.
-/// Without this, UNUserNotificationCenter silently suppresses foreground notifications.
+/// Shows notifications while the app is in the foreground, which
+/// UNUserNotificationCenter otherwise suppresses.
 @interface NeruNotificationDelegate : NSObject <UNUserNotificationCenterDelegate>
 @end
 
@@ -270,25 +270,21 @@ static int showAccessibilityPermissionStartupAlertOnMainThread(void) {
 
 static void showNotificationWithUNUserNotificationCenter(NSString *title, NSString *message);
 
-/// Guards all mutable notification state below. Every read/write of
-/// _pendingCompletions, _notificationAuthorized, and _notificationSetupDone
-/// MUST happen on this serial queue. Do NOT access them from any other context.
+/// Serial queue guarding the notification state below. Touch
+/// _pendingCompletions, _notificationAuthorized and _notificationSetupDone only
+/// on it.
 static dispatch_queue_t _notificationSetupQueue;
-/// Completions queued before the first authorization response is known.
-/// Protected by _notificationSetupQueue.
+/// Completions waiting for the first authorization response.
 static NSMutableArray<void (^)(BOOL)> *_pendingCompletions;
-/// Cached authorization result. Protected by _notificationSetupQueue.
+/// Cached authorization result.
 static BOOL _notificationAuthorized = NO;
-/// Set to YES once requestAuthorizationWithOptions has resolved.
-/// Protected by _notificationSetupQueue.
+/// YES once requestAuthorizationWithOptions has resolved.
 static BOOL _notificationSetupDone = NO;
 
-/// Lazily initializes the notification delegate and requests authorization once.
-/// Completions arriving before the first authorization response are queued and
-/// drained once the result is known. Subsequent calls dispatch immediately.
+/// Sets up the delegate and requests authorization once. Completions queue
+/// until the first answer arrives, later ones run right away.
 static void ensureNotificationSetup(void (^completion)(BOOL authorized)) {
-	// Static to ensure the delegate lives for the program's lifetime.
-	// UNUserNotificationCenter.delegate is weak and would silently nil out otherwise.
+	// Static because UNUserNotificationCenter.delegate is weak.
 	static NeruNotificationDelegate *delegate = nil;
 	static dispatch_once_t onceToken;
 
@@ -315,10 +311,8 @@ static void ensureNotificationSetup(void (^completion)(BOOL authorized)) {
 					                      NeruLog(NeruLogLevelWarn, @"Notification authorization denied", nil);
 				                      }
 
-				                      // Safe to dispatch_sync here. This completion handler runs on a
-				                      // system queue (not _notificationSetupQueue), so no deadlock.
-				                      // The pending blocks only call addNotificationRequest (async)
-				                      // and do not re-enter _notificationSetupQueue.
+				                      // dispatch_sync is safe. This runs on a system queue and the
+				                      // pending blocks don't re-enter _notificationSetupQueue.
 				                      dispatch_sync(_notificationSetupQueue, ^{
 					                      _notificationAuthorized = granted;
 					                      _notificationSetupDone = YES;
@@ -346,8 +340,7 @@ static void ensureNotificationSetup(void (^completion)(BOOL authorized)) {
 	});
 }
 
-/// Fire-and-forget: the UNUserNotificationCenter path is fully asynchronous.
-/// This function returns before the notification is actually delivered.
+/// Fire and forget. Returns before the notification is delivered.
 void NeruShowNotification(const char *title, const char *message) {
 	@autoreleasepool {
 		NSString *nsTitle = title ? [NSString stringWithUTF8String:title] : @"Neru";
@@ -358,19 +351,16 @@ void NeruShowNotification(const char *title, const char *message) {
 		if (bundleId != nil) {
 			showNotificationWithUNUserNotificationCenter(nsTitle, nsMessage);
 		} else {
-			// Without a bundle there is no notification center, so the
-			// notification goes to the terminal Neru was launched from.
+			// No bundle means no notification center, so write to the terminal.
 			NSString *line = [NSString stringWithFormat:@"Neru: [%@] %@\n", nsTitle, nsMessage];
 			[[NSFileHandle fileHandleWithStandardError] writeData:[line dataUsingEncoding:NSUTF8StringEncoding]];
 		}
 	}
 }
 
-/// Generates a deterministic identifier for notification coalescing.
-/// Notifications with the same title AND message will replace each other instead
-/// of stacking, while distinct messages (even under the same title) are shown separately.
-/// Uses a SHA-256 hash to avoid ambiguous separator collisions between different
-/// title/message pairs (e.g. title="a.b" + message="c" vs title="a" + message="b.c").
+/// Deterministic notification ID from title and message, so repeats replace
+/// each other and distinct messages stack. Hashed with SHA-256 so different
+/// pairs can't collide on the separator.
 static NSString *notificationIdentifierForContent(NSString *title, NSString *message) {
 	NSString *combined = [NSString stringWithFormat:@"%@\x1F%@", title, message];
 	NSData *data = [combined dataUsingEncoding:NSUTF8StringEncoding];
@@ -392,8 +382,7 @@ static void showNotificationWithUNUserNotificationCenter(NSString *title, NSStri
 		content.title = title;
 		content.body = message;
 		content.sound = [UNNotificationSound defaultSound];
-		// Use a deterministic identifier so repeated notifications with the same
-		// title and message (e.g. secure input warnings) replace each other instead of stacking.
+		// Same title and message (e.g. secure input warnings) replace each other.
 		NSString *identifier = notificationIdentifierForContent(title, message);
 		UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:identifier
 		                                                                      content:content

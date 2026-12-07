@@ -6,9 +6,8 @@ import (
 	"time"
 )
 
-// newCountingAutoRefresh builds an armed hintAutoRefresh whose timer fires are
-// counted instead of scanning. A fire counts when it is current and owes a
-// scan or a settle check, which is exactly when the handler would scan.
+// newCountingAutoRefresh builds an armed hintAutoRefresh that counts the fires
+// where the handler would scan.
 func newCountingAutoRefresh(debounce time.Duration) (*hintAutoRefresh, *atomic.Int32) {
 	var count atomic.Int32
 
@@ -38,7 +37,7 @@ func waitFirstFire(t *testing.T, count *atomic.Int32, budget time.Duration) {
 	}
 }
 
-func TestHintAutoRefresh_OnChange_CollapsesABurstIntoOneFire(t *testing.T) {
+func TestHintAutoRefresh_OnChangeBurst(t *testing.T) {
 	autoRefresh, count := newCountingAutoRefresh(30 * time.Millisecond)
 
 	for range 6 {
@@ -54,7 +53,7 @@ func TestHintAutoRefresh_OnChange_CollapsesABurstIntoOneFire(t *testing.T) {
 	}
 }
 
-func TestHintAutoRefresh_OnChange_WaitsForTheDebounceWindow(t *testing.T) {
+func TestHintAutoRefresh_OnChangeDebounce(t *testing.T) {
 	autoRefresh, count := newCountingAutoRefresh(80 * time.Millisecond)
 
 	autoRefresh.onChange()
@@ -67,10 +66,9 @@ func TestHintAutoRefresh_OnChange_WaitsForTheDebounceWindow(t *testing.T) {
 	waitFirstFire(t, count, 300*time.Millisecond)
 }
 
-func TestHintAutoRefresh_OnChange_MaxWaitFiresUnderContinuousChurn(t *testing.T) {
-	// A change every 10 ms keeps restarting a 250 ms debounce, so only the
-	// 2 s max-wait cap can fire. The wide gap keeps a coarse timer or a
-	// stalled runner from letting the debounce fire on its own.
+func TestHintAutoRefresh_OnChangeMaxWait(t *testing.T) {
+	// A change every 10 ms keeps restarting a 250 ms debounce, so only the 2 s
+	// max wait can fire.
 	autoRefresh, count := newCountingAutoRefresh(250 * time.Millisecond)
 
 	quit := make(chan struct{})
@@ -99,7 +97,7 @@ func TestHintAutoRefresh_OnChange_MaxWaitFiresUnderContinuousChurn(t *testing.T)
 	waitFirstFire(t, count, autoRefreshMaxWait+500*time.Millisecond)
 }
 
-func TestHintAutoRefresh_OnChange_DoesNothingWhileDisarmed(t *testing.T) {
+func TestHintAutoRefresh_OnChangeDisarmed(t *testing.T) {
 	autoRefresh, count := newCountingAutoRefresh(10 * time.Millisecond)
 	autoRefresh.disarm()
 
@@ -120,7 +118,7 @@ func TestHintAutoRefresh_OnChange_DoesNothingWhileDisarmed(t *testing.T) {
 	}
 }
 
-func TestHintAutoRefresh_Disarm_CancelsAPendingFire(t *testing.T) {
+func TestHintAutoRefresh_Disarm(t *testing.T) {
 	autoRefresh, count := newCountingAutoRefresh(30 * time.Millisecond)
 
 	autoRefresh.onChange()
@@ -132,7 +130,7 @@ func TestHintAutoRefresh_Disarm_CancelsAPendingFire(t *testing.T) {
 	}
 }
 
-func TestHintAutoRefresh_Admit_LeadsThenTrailsOnce(t *testing.T) {
+func TestHintAutoRefresh_AdmitLeadTrail(t *testing.T) {
 	autoRefresh, count := newCountingAutoRefresh(20 * time.Millisecond)
 
 	if !autoRefresh.admit() {
@@ -151,7 +149,7 @@ func TestHintAutoRefresh_Admit_LeadsThenTrailsOnce(t *testing.T) {
 	}
 }
 
-func TestHintAutoRefresh_Admit_LoneRefreshFiresNoTrailingScan(t *testing.T) {
+func TestHintAutoRefresh_AdmitLone(t *testing.T) {
 	autoRefresh, count := newCountingAutoRefresh(20 * time.Millisecond)
 
 	if !autoRefresh.admit() {
@@ -165,7 +163,7 @@ func TestHintAutoRefresh_Admit_LoneRefreshFiresNoTrailingScan(t *testing.T) {
 	}
 }
 
-func TestHintAutoRefresh_TakeFire_DropsAStaleGeneration(t *testing.T) {
+func TestHintAutoRefresh_TakeFireStale(t *testing.T) {
 	autoRefresh := &hintAutoRefresh{}
 	autoRefresh.arm(time.Hour)
 
@@ -196,7 +194,7 @@ func TestHintAutoRefresh_TakeFire_DropsAStaleGeneration(t *testing.T) {
 	autoRefresh.disarm()
 }
 
-func TestHintAutoRefresh_TakeFire_HoldsWhileTypingAndResumeRearms(t *testing.T) {
+func TestHintAutoRefresh_TakeFireTyping(t *testing.T) {
 	var count atomic.Int32
 
 	typing := atomic.Bool{}

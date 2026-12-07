@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// Unit tests for the pure easing/color helpers used by the Linux mouse-action
-// indicator. Native Cairo animation is covered by overlay integration tests.
 func TestApplyEasing(t *testing.T) {
 	t.Parallel()
 

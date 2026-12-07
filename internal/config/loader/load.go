@@ -13,22 +13,19 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/parity"
 )
 
-// appConfigsKey names the per-app override table, which appears inside
-// [hotkeys] as a nested table rather than a binding, so the merge skips it.
+// appConfigsKey is the per app table nested in [hotkeys]. The merge skips it.
 const appConfigsKey = "app_configs"
 
-// modesKey names the table of user-declared modes, [modes.<name>], each of
-// which carries a hotkey table read the way the built-in modes' are.
+// modesKey is the table of declared modes, [modes.<name>].
 const modesKey = "modes"
 
-// hotkeysKey names every hotkey table. The typed decode skips the ones the
-// loader reads from the raw map, so those are not unknown keys.
+// hotkeysKey is the key of each hotkey table. Keys in the tables read from the
+// raw map aren't unknown keys.
 const hotkeysKey = "hotkeys"
 
 // LoadWithValidation turns a config file into the Config the daemon runs on.
-// It reports a rejection in the result rather than returning an error, so the
-// caller can keep running on the defaults and still tell the user what was
-// wrong. Any phase below can end the load.
+// A rejection goes in the result, so the caller can run on the defaults and
+// still report the error.
 func (s *Service) LoadWithValidation(path string) *config.LoadResult {
 	result := &config.LoadResult{
 		Config:     s.baseConfig(),
@@ -39,8 +36,7 @@ func (s *Service) LoadWithValidation(path string) *config.LoadResult {
 		return result
 	}
 
-	// Created before the first phase, because the hotkey merges below can find
-	// a line that loads and does nothing long before validation runs.
+	// The hotkey merges below already add warnings.
 	warnings := &config.Warnings{}
 
 	raw, undecoded, decodeErr := s.decodeConfigFile(result.Config, result.ConfigPath)
@@ -50,8 +46,8 @@ func (s *Service) LoadWithValidation(path string) *config.LoadResult {
 
 	warnUnknownKeys(warnings, undecoded, result.Config)
 
-	// The hotkey merges compare keys under the Primary table the daemon will
-	// run on, so an override of that table has to be in place before them.
+	// The hotkey merges normalize Primary, so apply the override's Primary
+	// first.
 	overridePath := overrideFileToLayer(result.ConfigPath)
 	if overridePath != "" {
 		primaryErr := layerOverridePrimaryModifier(result.Config, overridePath)
@@ -84,10 +80,8 @@ func (s *Service) LoadWithValidation(path string) *config.LoadResult {
 		}
 	}
 
-	// After the last layer, because the values a derivation reads can come from
-	// either file, and exactly once, because a derived value is
-	// indistinguishable from one the user wrote. What the user wrote is kept so
-	// that `neru config set` can derive again rather than derive from this.
+	// Derive once, after the last layer. The written snapshot lets
+	// `neru config set` derive again from scratch.
 	written, deriveErr := derive(result.Config)
 	if deriveErr != nil {
 		return refuse(result, deriveErr)
@@ -95,34 +89,24 @@ func (s *Service) LoadWithValidation(path string) *config.LoadResult {
 
 	result.Written = written
 
-	// One reading, of the configuration the daemon will actually run. An
-	// override sets a scalar, and a scalar can make a setting elsewhere in the
-	// file inert. `neru config set held_repeat.enabled false` is enough to
-	// answer for an accel_enabled the user wrote months ago. A scalar can also
-	// answer a warning the file on its own would have raised. Judging the
-	// layers separately would leave both standing.
-	// Read alongside what the user wrote, because a warning about a value the
-	// derivation settled has to name a line in a file. Past the derivation the
-	// two are the same string, and only the snapshot above still tells them
-	// apart (config.WrittenConfig).
-	// Judged against the files rather than the configuration they produced. A
-	// word that is inert here is only worth reporting when somebody wrote it,
-	// and past the merge a default nobody chose reads the same as a line
-	// somebody typed. A build for a platform no declaration has a column for
-	// claims nothing, so it warns about nothing.
+	// Inert words are checked against the files, so only keys the user wrote
+	// warn. A platform with no column warns about nothing.
 	writtenWords := writtenConfiguration(raw, overridePath)
 
 	if platform, known := parity.Current(); known {
 		result.Inert = warnInertWords(warnings, writtenWords, platform)
 	}
 
-	// The backend's limit goes on the same list, with one warning of its own. A
-	// column says where an option does anything, and X11 is not a column.
+	// Backend limits (X11, say) aren't a column, so they get their own warning
+	// on the same list.
 	if s.backendInert != nil {
 		result.Inert = append(result.Inert,
 			warnBackendInert(warnings, s.backendInert(result.Config, writtenWords))...)
 	}
 
+	// Validate the merged config, since an override can make a file setting
+	// inert or fix it. The written snapshot lets a warning about a derived field
+	// point at a line (config.WrittenConfig).
 	validateErr := result.Config.ValidateWithWarnings(warnings, config.AsWritten(written))
 	if validateErr != nil {
 		wrapped := derrors.WrapConfigFailed(validateErr, "validate configuration")
@@ -132,9 +116,7 @@ func (s *Service) LoadWithValidation(path string) *config.LoadResult {
 
 	result.Warnings = warnings.Messages()
 
-	// Logged as well as reported, because a hot reload has no one to print to.
-	// The CLI shows these to whoever runs `neru config validate`, and the log
-	// is the only place a daemon that reloaded on its own can say them.
+	// Also logged, since a hot reload has no CLI to print to.
 	for _, warning := range result.Warnings {
 		s.logger.Warn("Configuration warning", zap.String("warning", warning))
 	}
@@ -144,19 +126,15 @@ func (s *Service) LoadWithValidation(path string) *config.LoadResult {
 	return result
 }
 
-// refuse hands back the defaults with the reason. A half-applied config would
-// leave the user on bindings they never wrote, so a bad file is dropped whole.
+// refuse returns the defaults and the error. A bad file is dropped whole.
 func refuse(result *config.LoadResult, err error) *config.LoadResult {
 	result.ValidationError = err
 	result.Config = config.DefaultConfig()
 
-	// DefaultConfigForDecoding is DefaultConfig with nothing derived, which is
-	// what the defaults now running were written as.
+	// DefaultConfigForDecoding is DefaultConfig before derivation.
 	result.Written = config.DefaultConfigForDecoding()
 
-	// The warnings were about the file that was refused, not about the defaults
-	// now running, so they go with it, and so do the inert words, which were
-	// found in that same file.
+	// Warnings and inert words were about the refused file.
 	result.Warnings = nil
 	result.Inert = nil
 
@@ -164,9 +142,8 @@ func refuse(result *config.LoadResult, err error) *config.LoadResult {
 }
 
 // baseConfig is the platform defaults with any WithDefaults hotkeys over them.
-//
-// Built fresh each load, because Hotkeys.Bindings is tagged toml:"-" so it survives the
-// decode, and a shared base would accumulate every previous load's bindings.
+// Built fresh each load. Hotkeys.Bindings is toml:"-" and survives the decode,
+// so a shared base would pile up bindings.
 func (s *Service) baseConfig() *config.Config {
 	base := config.PlatformDefaultConfig()
 
@@ -185,9 +162,9 @@ func (s *Service) baseConfig() *config.Config {
 	return base
 }
 
-// locateConfigFile settles which file to read and reports whether the load is
-// already over. A missing file the user named is an error, and a missing file
-// we only went looking for just means the defaults.
+// locateConfigFile picks the file to read and reports whether the load is
+// done. A missing file the user named is an error. A missing discovered file
+// means defaults.
 func (s *Service) locateConfigFile(result *config.LoadResult, path string) bool {
 	explicit := path != ""
 	if !explicit {
@@ -219,20 +196,15 @@ func (s *Service) locateConfigFile(result *config.LoadResult, path string) bool 
 
 	s.logger.Info("Config file not found, using default configuration")
 
-	// A discovered path that turned out not to exist is not the path the daemon
-	// is running on, so it is not reported as one.
+	// Don't report a discovered path that doesn't exist.
 	result.ConfigPath = ""
 
 	return true
 }
 
-// decodeConfigFile reads the file twice, into a raw map and into the Config,
-// and returns the keys the typed pass found no field for.
-//
-// The hotkey tables need the raw map. Their merge rules (the disable sentinel,
-// folding a user's casing onto a default key) are not expressible as struct
-// tags, and the fields carry toml:"-" so the typed pass skips them. The typed
-// pass validates everything else. The TOML library cannot do both at once.
+// decodeConfigFile decodes the file into a raw map and into cfg, and returns
+// the keys with no field. The hotkey tables are toml:"-" and merge from the raw
+// map, since struct tags can't express their rules.
 func (s *Service) decodeConfigFile(
 	cfg *config.Config,
 	path string,
@@ -252,11 +224,9 @@ func (s *Service) decodeConfigFile(
 	return raw, meta.Undecoded(), nil
 }
 
-// warnUnknownKeys reports each key in the file that no option reads, so a
-// misspelled key does not pass for a working line. It warns rather than
-// refuses, because the loader replaces a refused file whole with the defaults
-// (ADR 0002). It reports an unknown table once, not once per key inside it,
-// which relies on the decoder listing a table before its keys.
+// warnUnknownKeys warns about each key no option reads (ADR 0002). An unknown
+// table warns once. That relies on the decoder listing a table before its
+// keys.
 func warnUnknownKeys(warnings *config.Warnings, undecoded []toml.Key, cfg *config.Config) {
 	var reported []toml.Key
 
@@ -276,10 +246,9 @@ func warnUnknownKeys(warnings *config.Warnings, undecoded []toml.Key, cfg *confi
 	}
 }
 
-// readsHotkeyTable reports whether key is in a hotkey table the loader reads
-// from the raw map: [hotkeys], a built-in mode's [<mode>.hotkeys], or a
-// declared mode's [modes.<name>.hotkeys]. Nothing reads a hotkeys table
-// anywhere else, such as [general.hotkeys], so it is an unknown key.
+// readsHotkeyTable reports whether key is in a hotkey table read from the raw
+// map: [hotkeys], [<mode>.hotkeys] or [modes.<name>.hotkeys]. Any other hotkeys
+// table, such as [general.hotkeys], is unknown.
 func readsHotkeyTable(key toml.Key, cfg *config.Config) bool {
 	switch {
 	case key[0] == hotkeysKey:
@@ -295,11 +264,9 @@ func readsHotkeyTable(key toml.Key, cfg *config.Config) bool {
 	}
 }
 
-// applyGlobalHotkeys merges the [hotkeys] table over the default bindings.
-//
-// The disable sentinel removes the default an entry matches. An empty [hotkeys]
-// section removes every binding, which is how skhd and friends take over the
-// shortcuts. The modes stay reachable from the CLI.
+// applyGlobalHotkeys merges [hotkeys] over the default bindings. The disable
+// sentinel removes a default. An empty [hotkeys] removes all of them, for
+// users who bind keys in skhd and the like.
 func (s *Service) applyGlobalHotkeys(
 	cfg *config.Config,
 	raw map[string]any,
@@ -332,8 +299,8 @@ func (s *Service) applyGlobalHotkeys(
 
 	parsed := parseGlobalHotkeyTable(hotMap)
 
-	// Taken before a rebound launcher's default is dropped, so disabling that
-	// default's chord as well still counts as disabling a default.
+	// Copied before rebound launchers drop their defaults, so disabling one of
+	// those chords still finds a default.
 	defaults := maps.Clone(cfg.Hotkeys.Bindings)
 
 	replaceReboundLaunchers(cfg.Hotkeys.Bindings, parsed)
@@ -348,8 +315,8 @@ func (s *Service) applyGlobalHotkeys(
 	)
 }
 
-// parseGlobalHotkeyTable reads each entry's actions. An entry that does not
-// parse is left out, and the merge below reports it.
+// parseGlobalHotkeyTable reads each entry's actions. Entries that don't parse
+// are skipped and the merge reports them.
 func parseGlobalHotkeyTable(hotMap map[string]any) map[string][]string {
 	parsed := make(map[string][]string, len(hotMap))
 
@@ -369,9 +336,8 @@ func parseGlobalHotkeyTable(hotMap map[string]any) map[string][]string {
 	return parsed
 }
 
-// replaceReboundLaunchers drops the default binding of any built-in mode the
-// user rebound. Otherwise a new chord adds a second way in rather than moving
-// it, and the old default still works.
+// replaceReboundLaunchers drops the default binding of any built in mode the
+// user rebound, so the old chord stops working.
 func replaceReboundLaunchers(bindings map[string][]string, parsed map[string][]string) {
 	rebound := make(map[string]struct{})
 
@@ -404,8 +370,8 @@ func (s *Service) mergeGlobalHotkeys(
 			continue
 		}
 
-		// The default that normalizes to the same chord, so "Primary+Shift+g"
-		// replaces "Primary+Shift+G" rather than doubling up on it.
+		// The default with the same normalized chord, so "Primary+Shift+g"
+		// replaces "Primary+Shift+G".
 		canonicalKey := config.FindNormalizedMapKey(bindings, key, primary)
 
 		actions, parsedOk := parsed[key]
@@ -445,8 +411,7 @@ func (s *Service) mergeGlobalHotkeys(
 type modeHotkeyTarget struct {
 	modeKey string
 	dest    *map[string]config.StringOrStringArray
-	// primary is the table of the configuration being loaded, which is what
-	// Primary means in its keys.
+	// primary resolves Primary in this config's keys.
 	primary config.PrimaryModifierConfig
 }
 
@@ -465,11 +430,9 @@ func modeHotkeyTargets(cfg *config.Config) []modeHotkeyTarget {
 	return targets
 }
 
-// applyModeHotkeys merges each [<mode>.hotkeys] table over that mode's
-// defaults, by the same rules as the global table.
-//
-// These fields are tagged toml:"-" so the encoder does not turn a single-action
-// entry into an array, which means they must be read from the raw map here.
+// applyModeHotkeys merges each [<mode>.hotkeys] over that mode's defaults, by
+// the global table's rules. The fields are toml:"-" (the encoder keeps single
+// action entries as strings) and are read from the raw map.
 func (s *Service) applyModeHotkeys(
 	cfg *config.Config,
 	raw map[string]any,
@@ -490,16 +453,12 @@ func (s *Service) applyModeHotkeys(
 	return s.applyCustomModeHotkeys(cfg, raw, warnings)
 }
 
-// applyCustomModeHotkeys gives every declared mode its table: the default
-// Escape binding, with whatever [modes.<name>.hotkeys] the user wrote merged
-// over it by the rules the built-in tables follow.
+// applyCustomModeHotkeys gives each declared mode the default Escape binding
+// with its [modes.<name>.hotkeys] merged over it.
 //
-// The typed decode has already filled cfg.Modes with every declaration, so
-// the walk is over those rather than the raw table, and a mode declared with
-// no hotkeys of its own still gets the default. It runs once per file that can
-// declare a mode, first the configuration and then the override `neru config
-// set` writes. A mode already given a table keeps it and the later file merges
-// over it, and a mode the later file is the first to declare is seeded there.
+// It walks cfg.Modes, so a mode with no hotkeys table still gets the default.
+// It runs for the config file, then for the override file, which merges over
+// tables already set.
 func (s *Service) applyCustomModeHotkeys(
 	cfg *config.Config,
 	raw map[string]any,
@@ -534,8 +493,7 @@ func (s *Service) applyCustomModeHotkeys(
 }
 
 // applyModeHotkeyTable merges one mode's raw "hotkeys" table over its
-// defaults. A missing table leaves the defaults alone, and an empty one
-// clears them, which is how a mode's bindings are switched off wholesale.
+// defaults. A missing table keeps them. An empty one clears them.
 func (s *Service) applyModeHotkeyTable(
 	target modeHotkeyTarget,
 	modeRaw map[string]any,
@@ -606,9 +564,8 @@ func (s *Service) mergeModeHotkeys(
 	return nil
 }
 
-// validateNestedHotkeys checks the [[app_configs]] hotkey tables, top-level and
-// per-mode. The typed decode already loaded them. What is left to catch is two
-// entries normalizing to the same chord, where only one would ever fire.
+// validateNestedHotkeys refuses two entries that normalize to the same chord
+// in any [[app_configs]] hotkey table, top level or per mode.
 func (s *Service) validateNestedHotkeys(
 	raw map[string]any,
 	primary config.PrimaryModifierConfig,
@@ -617,8 +574,7 @@ func (s *Service) validateNestedHotkeys(
 		return result
 	}
 
-	// The section list is read off an empty configuration, since only the
-	// names and which sections take per-app entries matter here.
+	// An empty config is enough for section names.
 	for _, section := range new(config.Config).ModeSections() {
 		if section.AppConfigs == nil {
 			continue
@@ -655,9 +611,8 @@ func (s *Service) validateNestedHotkeys(
 	return nil
 }
 
-// overrideFileToLayer names the file `neru config set` writes, or "" when there
-// is none to layer, since it exists only once a runtime change has been
-// persisted.
+// overrideFileToLayer returns the file `neru config set` writes, or "" if it
+// doesn't exist yet.
 func overrideFileToLayer(configPath string) string {
 	overridePath := OverridePath(configPath)
 	if overridePath == "" {
@@ -675,8 +630,7 @@ func overrideFileToLayer(configPath string) string {
 }
 
 // layerOverridePrimaryModifier applies the override file's
-// general.primary_modifier entries to cfg, leaving every entry it does not
-// name as it was.
+// general.primary_modifier entries to cfg. Unnamed entries stay.
 func layerOverridePrimaryModifier(cfg *config.Config, overridePath string) error {
 	var layer struct {
 		General struct {
@@ -696,10 +650,9 @@ func layerOverridePrimaryModifier(cfg *config.Config, overridePath string) error
 	return nil
 }
 
-// applyOverrideFile layers the file `neru config set` writes over the config,
-// so a runtime change outlives a restart. It is the last layer, which is why it
-// only decodes. Deriving or validating here would be doing it to a
-// configuration that is finally complete, and the caller does both once, there.
+// applyOverrideFile layers the `neru config set` file over cfg so runtime
+// changes survive a restart. It only decodes. The caller derives and
+// validates.
 func (s *Service) applyOverrideFile(
 	cfg *config.Config,
 	overridePath string,
@@ -707,10 +660,8 @@ func (s *Service) applyOverrideFile(
 ) error {
 	s.logger.Debug("Loading config overrides", zap.String("path", overridePath))
 
-	// The typed decode below replaces the entry of every declared mode the
-	// override names, and the hotkey table on it is tagged toml:"-", so the
-	// table the configuration gave the mode would go with it. It is kept
-	// aside and put back before the override's own tables merge over it.
+	// The typed decode replaces each declared mode the override names, losing
+	// its toml:"-" hotkey table. Save the tables to restore after.
 	kept := make(map[string]map[string]config.StringOrStringArray, len(cfg.Modes))
 	for name, mode := range cfg.Modes {
 		kept[name] = mode.Hotkeys
@@ -721,10 +672,7 @@ func (s *Service) applyOverrideFile(
 		return derrors.WrapConfigFailed(decodeErr, "parse of override file "+overridePath)
 	}
 
-	// A declared mode's hotkey table is tagged toml:"-" like every mode's, so
-	// the typed decode above dropped any the override wrote. They are read
-	// from the raw decode the way the configuration's are, over whatever the
-	// configuration already gave the mode.
+	// Restore them, then merge the override's tables from the raw decode.
 	for name, hotkeys := range kept {
 		if mode, declared := cfg.Modes[name]; declared {
 			mode.Hotkeys = hotkeys

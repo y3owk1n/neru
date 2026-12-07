@@ -15,29 +15,24 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// The DirectComposition surface: the Windows counterpart of the CoreAnimation
-// layer macOS draws on.
+// The DirectComposition surface, the Windows counterpart of the macOS
+// CoreAnimation layer.
 //
-// The window is created with WS_EX_NOREDIRECTIONBITMAP, so it has no GDI
-// backing store at all. A DXGI swapchain with premultiplied alpha is bound to
-// a DirectComposition visual on it, Direct2D paints the frame's commands into
-// the swapchain's back buffer on the GPU, and DWM composites the result. No
-// pixel is copied through the CPU, and text comes from DirectWrite's glyph
-// cache rather than a font GDI realizes per label.
+// The window uses WS_EX_NOREDIRECTIONBITMAP, so it has no GDI backing store. A
+// premultiplied DXGI swapchain is bound to a DirectComposition visual, Direct2D
+// paints on the GPU, and DWM composites. Text comes from DirectWrite's glyph
+// cache.
 //
-// It is all COM, called through vtables the way the UIA adapter calls
-// IUIAutomation, because this build has no cgo. Direct2D takes floats, which Windows
-// passes in XMM registers. Go's stdcall shim on amd64 mirrors the first four
-// integer arguments into XMM0-XMM3 and the rest travel on the stack as their
-// bit patterns, so a float32's bits in a uintptr reach the callee intact.
-// windows/arm64 has no such mirror, which is why this file is amd64-only and
-// overlay_dcomp_other.go answers there (docs/reference/platform-support.md owns that
-// status).
+// All COM through vtables, no cgo. Direct2D takes floats in XMM registers. Go's
+// amd64 stdcall shim mirrors the first four integer arguments into XMM0-XMM3
+// and passes the rest as bit patterns on the stack, so float32 bits in a
+// uintptr arrive intact. windows/arm64 lacks the mirror, so this file is amd64
+// only and other targets use overlay_dcomp_other.go
+// (docs/reference/platform-support.md).
 //
-// The frame is painted into a persistent canvas bitmap first and the canvas
-// copied to the back buffer to present, because a flip-model swapchain does
-// not keep a back buffer's contents across presents, and the window's frames
-// are incremental. A search badge is drawn over the hints already on screen.
+// Frames are incremental and a flip model swapchain drops back buffer contents
+// on present, so each frame paints into a persistent canvas bitmap that is then
+// copied to the back buffer.
 
 const (
 	d3dDriverTypeHardware = 1
@@ -168,9 +163,8 @@ var (
 	}
 )
 
-// comObject is a COM interface pointer. Methods are reached through the
-// vtable by index. Every interface used here is called on the overlay UI
-// thread only.
+// comObject is a COM interface pointer, called through its vtable by index.
+// Overlay UI thread only.
 type comObject struct {
 	ptr unsafe.Pointer
 }
@@ -217,8 +211,7 @@ func guidArg(g *windows.GUID) uintptr { return uintptr(unsafe.Pointer(g)) }
 
 func floatArg(f float32) uintptr { return uintptr(math.Float32bits(f)) }
 
-// packedPoint is a D2D1_POINT_2F passed by value: eight bytes, which the x64
-// convention hands over in one register.
+// packedPoint is a D2D1_POINT_2F passed by value in one 8 byte register.
 func packedPoint(x, y float32) uintptr {
 	return uintptr(math.Float32bits(x)) | uintptr(math.Float32bits(y))<<float32Bits
 }
@@ -269,10 +262,9 @@ type d2dBitmapProperties1 struct {
 	ColorContext unsafe.Pointer
 }
 
-// dcompShared is the device-level state every DirectComposition window shares:
-// one D3D device, one composition device, one Direct2D device and one
-// DirectWrite factory with its text formats. Created on first use, on the
-// overlay UI thread, and kept for the life of the process.
+// dcompShared is the device state all DirectComposition windows share: D3D,
+// composition and Direct2D devices plus the DirectWrite factory and formats.
+// Created on first use on the overlay UI thread, kept for the process.
 type dcompShared struct {
 	d3dDevice     comObject
 	dxgiDevice    comObject
@@ -291,9 +283,9 @@ var (
 	dcompBroken bool
 )
 
-// dcompUnavailable is why DirectComposition cannot be used for new windows,
-// or nil when it can. UI thread only. The first call brings the devices up.
-// A failed init sticks, and so does a device lost later.
+// dcompUnavailable returns why new windows can't use DirectComposition, or
+// nil. UI thread only. The first call creates the devices. A failed init or a
+// lost device sticks.
 func dcompUnavailable() error {
 	dcompOnce.Do(func() {
 		dcompState, errDComp = newDCompShared()
@@ -338,8 +330,7 @@ func newDCompShared() (*dcompShared, error) {
 func (s *dcompShared) init() error {
 	err := s.createD3DDevice(d3dDriverTypeHardware)
 	if err != nil {
-		// No GPU for this session (a remote desktop, a VM). WARP still
-		// composes through DWM without touching GDI.
+		// No GPU (remote desktop, VM). WARP still composes through DWM.
 		err = s.createD3DDevice(d3dDriverTypeWARP)
 	}
 
@@ -474,8 +465,8 @@ func (s *dcompShared) release() {
 	}
 }
 
-// textFormat returns the DirectWrite format for a family and size, creating it
-// once. A format is device-independent, so every window shares it.
+// textFormat returns the cached DirectWrite format for a family and size.
+// Formats are device independent and shared by every window.
 func (s *dcompShared) textFormat(family string, fontSize float64, bold bool) (comObject, error) {
 	pixelSize := int(fontSize)
 	if pixelSize == 0 {
@@ -542,8 +533,8 @@ type dcompSurface struct {
 	backBuf   comObject
 	canvas    comObject
 	brush     comObject
-	// painted is whether anything has been drawn on the canvas since it was
-	// last cleared. A clear of an empty canvas is skipped.
+	// painted means the canvas has been drawn on since the last clear, so
+	// clearing an empty canvas can be skipped.
 	painted bool
 }
 
@@ -713,8 +704,7 @@ func (s *dcompSurface) create(width, height int) error {
 		return err
 	}
 
-	// Start from a transparent canvas, because a fresh bitmap's contents are
-	// undefined.
+	// A fresh bitmap's contents are undefined. Clear it.
 	s.context.call(vtblD2DDCSetTarget, objArg(s.canvas))
 	s.context.call(vtblD2DRTBeginDraw)
 	s.context.call(vtblD2DRTClear, 0)
@@ -737,8 +727,8 @@ func (s *dcompSurface) releaseObjects() {
 	}
 }
 
-// resize rebuilds the swapchain and its bitmaps at the new size. A monitor
-// change is the only caller, so rebuilding beats resizing the chain in place.
+// resize rebuilds the swapchain and bitmaps at the new size. Only monitor
+// changes call it.
 func (s *dcompSurface) resize(width, height int) error {
 	s.releaseObjects()
 	s.painted = false
@@ -757,8 +747,7 @@ func (s *dcompSurface) destroy() {
 	s.releaseObjects()
 }
 
-// render paints the frame into the canvas, copies the canvas to the back
-// buffer and presents it.
+// render paints the frame into the canvas and presents it.
 func (s *dcompSurface) render(pending *frame) (FrameStats, error) {
 	if s.context.ptr == nil {
 		return FrameStats{}, errDCompUnavailable
@@ -851,10 +840,8 @@ func rectF(rect image.Rectangle) d2dRectF {
 	}
 }
 
-// strokeRect is the rectangle a Direct2D stroke of the given width is drawn
-// on so that it lands inside rect. Direct2D centers a stroke on the path,
-// the software rasterizer keeps it inside the rectangle, and the two must
-// paint the same cell border.
+// strokeRect insets rect by half the stroke width. Direct2D centers strokes
+// on the path, and the software rasterizer draws the same border inside rect.
 func strokeRect(rect image.Rectangle, width int) d2dRectF {
 	half := float32(width) / 2 //nolint:mnd // centered stroke
 
@@ -918,9 +905,8 @@ func (s *dcompSurface) paint(cmd drawCmd) {
 	}
 }
 
-// paintTriangle fills a path geometry through the three vertices. The
-// geometry is built and released per arrow, because there are a handful per frame
-// and only when hints are placed off their targets.
+// paintTriangle fills a triangle through the three vertices. The geometry is
+// built per arrow since there are only a few, and only for offset hints.
 func (s *dcompSurface) paintTriangle(cmd drawCmd) {
 	var geometry comObject
 

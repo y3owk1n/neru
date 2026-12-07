@@ -5,21 +5,16 @@ import (
 	"time"
 )
 
-// IndicatorReassertInterval is how long a shown indicator goes without a
-// native show while nothing about it changes. A native show also runs the
-// macOS check that repairs a window the WindowServer pinned to one Space
-// (#1181). That check runs at most once a second, so this stays well under a
-// second.
+// IndicatorReassertInterval is how often an unchanged indicator gets a native
+// show anyway. The show fixes a window stuck on one Space on macOS (#1181).
 const IndicatorReassertInterval = 250 * time.Millisecond
 
-// IndicatorMemo remembers what an indicator window last showed, so the
-// indicator poll can skip a show, a draw or a hide that would change nothing.
-// On macOS each of those is a round trip to the main thread, and the poll asks
-// for them every tick even when the cursor is still.
+// IndicatorMemo remembers what an indicator window last showed, so the poll
+// can skip shows, draws and hides that change nothing. On macOS each is a main
+// thread round trip.
 //
-// A window starts hidden. Hide, Clear and Invalidate all forget the last draw,
-// and a draw that raced one of them is not remembered, so the next draw after
-// any of them always goes through.
+// A window starts hidden. Hide, Clear and Invalidate forget the last draw, so
+// the next draw always goes through.
 type IndicatorMemo[K comparable] struct {
 	mu    sync.Mutex
 	shown bool
@@ -62,8 +57,8 @@ func (m *IndicatorMemo[K]) Hide() bool {
 	return true
 }
 
-// Clear reports whether the window's content needs clearing. Nobody sees a
-// hidden window's content, and the next draw that sizes the window replaces it.
+// Clear reports whether the window's content needs clearing. A hidden
+// window's content is never seen.
 func (m *IndicatorMemo[K]) Clear() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -91,7 +86,7 @@ func (m *IndicatorMemo[K]) BeginDraw(key K) (bool, uint64) {
 	return m.shown && m.drawn && m.key == key, m.epoch
 }
 
-// EndDraw records key as drawn, unless a hide, clear or invalidation landed
+// EndDraw records key as drawn, unless a hide, clear or invalidation happened
 // since the BeginDraw that returned epoch.
 func (m *IndicatorMemo[K]) EndDraw(key K, epoch uint64) {
 	m.mu.Lock()

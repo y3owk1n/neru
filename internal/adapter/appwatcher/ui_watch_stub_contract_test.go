@@ -10,11 +10,7 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// TestWatcher_WatchFocusedAppUI_RefusesWithoutAUIChangeSource pins the loud
-// stub, and on Linux the refusal before an AT-SPI client is injected. A nil
-// here would read as a watch taken, and hints would wait on changes nothing
-// ever reports.
-func TestWatcher_WatchFocusedAppUI_RefusesWithoutAUIChangeSource(t *testing.T) {
+func TestWatcher_WatchUINoSource(t *testing.T) {
 	watcher := &Watcher{logger: zap.NewNop()}
 
 	err := watcher.WatchFocusedAppUI()

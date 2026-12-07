@@ -12,18 +12,16 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// waylandFocusedApplicationPID resolves the focused application's PID on a
-// Wayland session with wlr-foreign-toplevel-management. The protocol exposes
-// the app_id but not the PID, so the app_id is matched against /proc, and a
-// miss is CodeNotSupported rather than an invented number.
+// waylandFocusedApplicationPID finds the focused app's PID by matching the
+// wlr-foreign-toplevel app_id against /proc. A miss is CodeNotSupported.
 func waylandFocusedApplicationPID() (int, error) {
 	appID, ok := WaylandFocusedAppID()
 
 	return focusedApplicationPIDFromAppID(appID, ok)
 }
 
-// gnomeFocusedApplicationPID is the GNOME arm, matching what the extension
-// reports. An extension that is not running is not an unfocused desktop.
+// gnomeFocusedApplicationPID matches the app the GNOME extension reports. A
+// missing extension is an error, distinct from an unfocused desktop.
 func gnomeFocusedApplicationPID() (int, error) {
 	bridge := gnomeshell.Shared(nil)
 	bridge.EnsureStarted()
@@ -47,11 +45,10 @@ func focusedApplicationPIDFromAppID(appID string, ok bool) (int, error) {
 
 	pid, found := resolvePIDByAppID(appID, "/proc")
 	if !found {
-		// Not errNoFocusedWindow, because a window is focused and only the
-		// app_id match missed.
+		// A window is focused. Only the app_id match missed.
 		return 0, derrors.Newf(
 			derrors.CodeNotSupported,
-			"FocusedApplicationPID: Wayland exposes no PID for the focused app (app_id=%q); no /proc match found",
+			"FocusedApplicationPID: Wayland exposes no PID for the focused app (app_id=%q) and no /proc match was found",
 			appID,
 		)
 	}
@@ -59,13 +56,10 @@ func focusedApplicationPIDFromAppID(appID string, ok bool) (int, error) {
 	return pid, nil
 }
 
-// waylandNoFocusedAppError explains an empty answer from the foreign-toplevel
-// manager, the wlroots unfocused desktop. It wraps errNoFocusedWindow like the
-// X11 arm (#1495). The CGO-off build does not, since its manager is absent.
-//
-// It cannot yet separate a manager that never bound, which WaylandFocusedAppID
-// reports with the same bare false. That needs the wlroots client, in both its
-// cgo and nocgo halves, to say which happened.
+// waylandNoFocusedAppError explains an empty foreign-toplevel answer. It wraps
+// errNoFocusedWindow like the X11 path (#1495), except without CGO.
+// It can't yet tell an unbound manager apart, which WaylandFocusedAppID also
+// reports as false.
 func waylandNoFocusedAppError() error {
 	if !nativeBackendsCompiledIn {
 		return derrors.New(
@@ -83,7 +77,7 @@ func waylandNoFocusedAppError() error {
 }
 
 // resolvePIDByAppID scans procRoot (normally "/proc") for a process matching
-// appID and returns its PID. It is a heuristic, so a miss is expected.
+// appID. Heuristic, so misses happen.
 func resolvePIDByAppID(appID, procRoot string) (int, bool) {
 	entries, err := os.ReadDir(procRoot)
 	if err != nil {
@@ -113,8 +107,8 @@ func resolvePIDByAppID(appID, procRoot string) (int, bool) {
 	return 0, false
 }
 
-// readProcComm returns the trimmed contents of <procDir>/comm, or "". The
-// kernel truncates comm to 15 characters, so it is only a cheap first signal.
+// readProcComm returns the trimmed <procDir>/comm, or "". The kernel truncates
+// it to 15 characters.
 func readProcComm(procDir string) string {
 	data, err := os.ReadFile(filepath.Join(procDir, "comm"))
 	if err != nil {
@@ -124,8 +118,8 @@ func readProcComm(procDir string) string {
 	return strings.TrimSpace(string(data))
 }
 
-// readProcExeBase returns the basename of the <procDir>/exe symlink target, or
-// "" when it cannot be read (kernel threads, permission denied, race on exit).
+// readProcExeBase returns the basename of the <procDir>/exe target, or "" if
+// unreadable (kernel threads, permissions, exit races).
 func readProcExeBase(procDir string) string {
 	target, err := os.Readlink(filepath.Join(procDir, "exe"))
 	if err != nil {
@@ -156,11 +150,10 @@ func readProcCmdlineBase(procDir string) string {
 	return filepath.Base(argv0)
 }
 
-// appIDMatchesProcess reports whether a Wayland app_id plausibly identifies a
-// process with the given comm, exe basename, and argv[0] basename. It compares
-// the full app_id and its last dotted segment ("org.kde.konsole" to "konsole"),
-// case-insensitively. Matches are exact, never substring, so "code" does not
-// match "codeium".
+// appIDMatchesProcess reports whether app_id likely refers to a process with
+// this comm, exe or argv[0] basename. It compares the full app_id and its last
+// dotted segment ("org.kde.konsole" to "konsole"), ignoring case. Exact
+// matches only, so "code" doesn't match "codeium".
 func appIDMatchesProcess(appID, comm, exeBase, cmdlineBase string) bool {
 	full := strings.ToLower(strings.TrimSpace(appID))
 	if full == "" {

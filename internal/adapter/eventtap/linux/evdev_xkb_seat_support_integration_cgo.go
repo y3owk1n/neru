@@ -1,7 +1,5 @@
-// Test support for the late-keyboard integration test, built only under the
-// integration tag. It adds a virtual keyboard to the compositor's seat through
-// the wlroots client the daemon types with. Nothing here reaches a shipped
-// binary.
+// Integration test support. Adds a virtual keyboard to the compositor's seat
+// through the daemon's wlroots client.
 
 //go:build integration && linux && cgo
 
@@ -13,8 +11,8 @@ package linux
 */
 import "C"
 
-// testSeatKeyboard is a virtual keyboard on the compositor's seat, there for
-// as long as its client stays connected.
+// testSeatKeyboard is a virtual seat keyboard that lasts while its client is
+// connected.
 type testSeatKeyboard struct {
 	client *C.NeruWlrootsClient
 }

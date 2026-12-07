@@ -5,9 +5,7 @@ package main
 import "github.com/spf13/cobra"
 
 func init() {
-	// Disable cobra's Windows mousetrap, which shows "This is a command line
-	// tool..." when double-clicking from Explorer. We handle this ourselves
-	// via isRunningFromAppBundle / GetConsoleProcessList, which launches the
-	// daemon instead of printing a notice.
+	// Turn off cobra's Explorer double-click notice. isRunningFromAppBundle
+	// launches the daemon in that case.
 	cobra.MousetrapHelpText = ""
 }

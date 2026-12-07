@@ -10,12 +10,11 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-// errScrollDeviceGone is what the recorder answers when a test asks it to fail
-// a batch.
+// errScrollDeviceGone is the recorder's error for a failed batch.
 var errScrollDeviceGone = errors.New("uinput scroll device is gone")
 
-// uinputScrollRecorder stands in for the uinput scroll device, remembering the
-// batch each axis was handed.
+// uinputScrollRecorder fakes the uinput scroll device and records each axis
+// batch.
 type uinputScrollRecorder struct {
 	batches []uinputScrollBatchRecord
 	err     error
@@ -48,10 +47,9 @@ func withUinputScrollRecorder(t *testing.T, recorder *uinputScrollRecorder) {
 	t.Cleanup(func() { uinputScrollBatch = original })
 }
 
-// TestHyprlandScrollSession_HoldsTheModifierAcrossEveryChunk is the reason this
-// session exists rather than a press and release around each chunk. An
-// application reads twenty presses of ctrl as twenty zoom gestures, not as one.
-func TestHyprlandScrollSession_HoldsTheModifierAcrossEveryChunk(t *testing.T) {
+// TestHyprlandScrollSession_HoldsModifier wants one press per
+// session. Apps read each ctrl press as a new zoom gesture.
+func TestHyprlandScrollSession_HoldsModifier(t *testing.T) {
 	modifiers := &modifierRecorder{}
 	withModifierRecorder(t, modifiers)
 
@@ -87,11 +85,7 @@ func TestHyprlandScrollSession_HoldsTheModifierAcrossEveryChunk(t *testing.T) {
 	}
 }
 
-// TestHyprlandScrollSession_Close_RestoresHeldModifiersAfterRelease pins the
-// order that keeps a scroll unmodified end to end. The session's own press
-// comes off before the user's held chord goes back on, and the restore runs
-// even when the session pressed nothing.
-func TestHyprlandScrollSession_Close_RestoresHeldModifiersAfterRelease(t *testing.T) {
+func TestHyprlandScrollSession_Close(t *testing.T) {
 	tests := []struct {
 		name    string
 		pressed action.Modifiers
@@ -118,11 +112,8 @@ func TestHyprlandScrollSession_Close_RestoresHeldModifiersAfterRelease(t *testin
 	}
 }
 
-// TestHyprlandScrollSession_Inject pins the chunk-to-notch conversion, which is
-// what granularity promises the animator. It only ever hands whole notches, and
-// each one goes out as a single event of the right sign on the right axis.
-// uinput scrolling is whole REL_WHEEL clicks, so a session claiming to be
-// continuous would have every sub-notch chunk silently dropped.
+// TestHyprlandScrollSession_Inject uses whole notches only. uinput scrolls in
+// whole REL_WHEEL clicks.
 func TestHyprlandScrollSession_Inject(t *testing.T) {
 	granularity := (&hyprlandScrollSession{restore: func() {}}).Granularity()
 	if granularity != scrollPixelsPerNotch {
@@ -183,10 +174,7 @@ func TestHyprlandScrollSession_Inject(t *testing.T) {
 	}
 }
 
-// TestHyprlandScrollSession_InjectReportsAFailedBatch keeps a dead scroll
-// device from reading as a scroll. The animator stops on an injection error,
-// and a nil here would ease its way through the whole curve moving nothing.
-func TestHyprlandScrollSession_InjectReportsAFailedBatch(t *testing.T) {
+func TestHyprlandScrollSession_InjectFails(t *testing.T) {
 	withUinputScrollRecorder(t, &uinputScrollRecorder{err: errScrollDeviceGone})
 
 	session := &hyprlandScrollSession{restore: func() {}}

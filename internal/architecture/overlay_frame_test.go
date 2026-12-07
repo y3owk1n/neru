@@ -10,21 +10,13 @@ import (
 	"testing"
 )
 
-// frameSealMethod is the unexported method every ports.Frame carries. It seals
-// the interface to the ports package, and it is how this test recognizes a
-// frame type without needing to know the list.
+// frameSealMethod is the unexported method that seals ports.Frame. The test
+// finds frame types by it.
 const frameSealMethod = "frame"
 
-// TestFrameCarriesDomainValuesOnly enforces the constraint the overlay Frame
-// exists under. A Frame carries domain values, never a resolved Style, a
-// render model or a platform handle (#1210, ADR 0003).
-//
-// It is the reason the layering ban is expressible at all. An app package that
-// had to name a render model to describe what should be on screen would keep
-// the overlay package in the layering test's shared-infrastructure allowlist
-// forever, and #1213 could never remove it. A field typed from an adapter
-// package is that leak, caught here rather than three issues later.
-func TestFrameCarriesDomainValuesOnly(t *testing.T) {
+// See #1210 and ADR 0003. It keeps app packages free of overlay imports
+// (#1213).
+func TestFrameDomainValuesOnly(t *testing.T) {
 	repoRoot := findRepoRoot(t)
 	portsDir := filepath.Join(repoRoot, "internal", "ports")
 
@@ -129,7 +121,7 @@ func frameTypeNames(files []*ast.File) map[string]bool {
 	return names
 }
 
-// receiverTypeName names the type a method is declared on, pointer or not.
+// receiverTypeName returns the type a method is declared on, pointer or not.
 func receiverTypeName(expr ast.Expr) string {
 	switch typed := expr.(type) {
 	case *ast.StarExpr:

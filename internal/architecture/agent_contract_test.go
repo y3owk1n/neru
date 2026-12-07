@@ -8,11 +8,8 @@ import (
 	"testing"
 )
 
-// TestClaudeGuideIsSymlinkToAgentsGuide pins the cross-agent contract. Each
-// AGENTS.md, the root guide and every nested area guide alike, is the single
-// source of truth, and a sibling CLAUDE.md symlink must accompany it so every
-// agent runtime reads the same file (AGENTS.md "Agent Resources").
-func TestClaudeGuideIsSymlinkToAgentsGuide(t *testing.T) {
+// See AGENTS.md "Agent Resources".
+func TestClaudeGuideSymlink(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("windows checkouts may materialize symlinks as plain files")
 	}
@@ -30,19 +27,12 @@ func TestClaudeGuideIsSymlinkToAgentsGuide(t *testing.T) {
 		assertSymlinkTarget(t, filepath.Join(filepath.Dir(file.abs), "CLAUDE.md"), "AGENTS.md")
 	})
 
-	// Two, not one: the root guide sits at the top of the checkout and would
-	// still be reached by a walk that had lost everything below it, which is
-	// exactly the pruning mistake worth catching. The nested area guides are
-	// what prove the walk descended.
+	// At least two. A walk that pruned everything still finds the root guide,
+	// so a nested guide proves it descended.
 	assertWalkedAtLeast(t, "AGENTS.md agent guides", found, 2)
 }
 
-// TestAgentSkillsStayCanonical pins the skill layout: .agents/skills is the
-// canonical home read by every runtime, .claude/skills must remain a single
-// directory symlink to it, and every skill ships a SKILL.md. A skill body
-// added under .claude/skills directly would silently fork the two views,
-// which is exactly the drift this guards against.
-func TestAgentSkillsStayCanonical(t *testing.T) {
+func TestAgentSkillsCanonical(t *testing.T) {
 	repoRoot := findRepoRoot(t)
 
 	entries, err := os.ReadDir(filepath.Join(repoRoot, ".agents", "skills"))
@@ -83,20 +73,9 @@ func TestAgentSkillsStayCanonical(t *testing.T) {
 	)
 }
 
-// TestAgentWorktreesStayIgnored pins the other half of the agent-worktree
-// contract. Agent tooling parks whole checkouts of this repository under
-// .claude/worktrees, and git must ignore that path. Untracked, each one shows
-// in git status, so the tree is never clean while agent work is in progress,
-// and `git add -A` sweeps a second checkout into the index.
-//
-// The rule has two sides, and the ignore entry has to satisfy both. It names
-// worktrees beneath .claude rather than .claude itself, because settings.json,
-// the agent definitions and the skills symlink stay tracked.
-//
-// Pruning the path from the walks in this package (isSkippedWalkDir) is a
-// separate concern. A directory git ignores is still a directory a guardrail
-// walks.
-func TestAgentWorktreesStayIgnored(t *testing.T) {
+// .claude/worktrees holds agent checkouts that `git add -A` would stage. The
+// rest of .claude stays tracked.
+func TestAgentWorktreesIgnored(t *testing.T) {
 	repoRoot := findRepoRoot(t)
 
 	content, err := os.ReadFile(filepath.Join(repoRoot, ".gitignore"))
@@ -104,10 +83,8 @@ func TestAgentWorktreesStayIgnored(t *testing.T) {
 		t.Fatalf("reading .gitignore: %v", err)
 	}
 
-	// The path the entry has to name, taken from the walks' own constant so the
-	// two cannot drift, and the directory above it, the shortcut that would
-	// ignore the tracked agent files along with the worktrees, taking
-	// TestAgentSkillsStayCanonical's subject with it.
+	// The path the entry must name, from the walks' constant so they can't
+	// drift, and its parent, which would also ignore tracked agent files.
 	worktreesPattern := filepath.ToSlash(agentWorktreeDir)
 	claudePattern := filepath.ToSlash(filepath.Dir(agentWorktreeDir))
 
@@ -120,11 +97,9 @@ func TestAgentWorktreesStayIgnored(t *testing.T) {
 			continue
 		}
 
-		// Surrounding slashes are decoration for a pattern already anchored to
-		// the directory .gitignore sits in, so trimming them collapses
-		// ".claude/worktrees", "/.claude/worktrees/" and the two mixtures onto
-		// one spelling. A negation ("!") survives the trim and matches neither,
-		// which is what we want.
+		// Trimming slashes folds ".claude/worktrees", "/.claude/worktrees/" and
+		// the mixtures into one spelling. A negation ("!") survives the trim
+		// and matches neither.
 		switch strings.Trim(pattern, "/") {
 		case worktreesPattern:
 			found = true

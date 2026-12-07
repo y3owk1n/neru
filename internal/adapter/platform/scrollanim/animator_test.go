@@ -10,15 +10,13 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-// testNotch and testMaxUnits are the Linux X11 notch and per-request cap, so
-// the granular cases read the way that backend drives the animator.
+// testNotch and testMaxUnits are the Linux X11 notch and per request cap.
 const (
 	testNotch    = 30
 	testMaxUnits = 50
 )
 
-// fakeScrollSession stands in for a backend so the schedule can be checked
-// without a compositor.
+// fakeScrollSession fakes a backend so the schedule runs without a compositor.
 type fakeScrollSession struct {
 	mu        sync.Mutex
 	gran      float64
@@ -76,12 +74,7 @@ func sum(values []float64) float64 {
 	return total
 }
 
-// TestScrollChunks_TravelsTheRequestedDistance is the property the whole
-// animation rests on. Switching smooth scroll on changes when a scroll arrives,
-// never how far it goes. On Windows every chunk is a whole number of wheel
-// units, so the total is exact for any whole-pixel delta, a single pixel
-// included.
-func TestScrollChunks_TravelsTheRequestedDistance(t *testing.T) {
+func TestScrollChunks_Distance(t *testing.T) {
 	tests := []struct {
 		name        string
 		delta       float64
@@ -119,11 +112,6 @@ func TestScrollChunks_TravelsTheRequestedDistance(t *testing.T) {
 	}
 }
 
-// TestScrollChunks_EasesOut pins the shape rather than the endpoint. The early
-// chunks are the long ones, which is what makes the movement read as one
-// gesture settling rather than a constant-speed crawl. On Windows every chunk
-// is also a whole number of wheel units, which is what lets the steps go below
-// a notch without SendInput rounding them.
 func TestScrollChunks_EasesOut(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -148,9 +136,8 @@ func TestScrollChunks_EasesOut(t *testing.T) {
 					}
 				}
 
-				// On a granular backend the last chunk carries whatever
-				// truncation left over, which can be one unit after a run of
-				// zeros. The curve is read from the rest.
+				// On a granular backend the last chunk gets the truncation
+				// leftover, possibly one unit after zeros. Skip it.
 				if test.granularity > 0 && index == len(chunks)-1 {
 					continue
 				}
@@ -170,11 +157,7 @@ func TestScrollChunks_EasesOut(t *testing.T) {
 	}
 }
 
-// TestScrollChunks_KeepsAGranularBackendOnWholeUnits is the X11 half. A wheel
-// button is one notch and there is no fraction of one to send, so every chunk
-// has to be a whole notch and the remainder has to survive into a later chunk
-// instead of being rounded away step by step.
-func TestScrollChunks_KeepsAGranularBackendOnWholeUnits(t *testing.T) {
+func TestScrollChunks_GranularWholeUnits(t *testing.T) {
 	const notch = testNotch
 
 	chunks := scrollChunks(-500, 20, notch, testMaxUnits)
@@ -192,15 +175,10 @@ func TestScrollChunks_KeepsAGranularBackendOnWholeUnits(t *testing.T) {
 	}
 }
 
-// TestScrollChunks_SendsAOneUnitScrollImmediately covers the case that is not
-// an animation at all: a scroll that rounds to a single wheel notch on X11.
-// One event goes out either way, so scheduling it anywhere but the first step
-// would deliver the same scroll later, which adds latency and nothing else.
-func TestScrollChunks_SendsAOneUnitScrollImmediately(t *testing.T) {
+func TestScrollChunks_OneUnitImmediate(t *testing.T) {
 	const notch = testNotch
 
-	// Shorter than a notch, exactly a notch, and the last step that still
-	// rounds down to one.
+	// Under a notch, exactly a notch, and the largest that still rounds to one.
 	for _, delta := range []float64{10, -10, 1, -1, notch, -notch, 44, -44} {
 		chunks := scrollChunks(delta, 20, notch, testMaxUnits)
 
@@ -220,10 +198,7 @@ func TestScrollChunks_SendsAOneUnitScrollImmediately(t *testing.T) {
 	}
 }
 
-// TestScrollChunks_CapsAGranularBackend keeps the ceiling the unanimated X11
-// path already applies, since scroll_step_full is a million pixels and
-// thirty-three thousand button clicks is not an animation.
-func TestScrollChunks_CapsAGranularBackend(t *testing.T) {
+func TestScrollChunks_GranularCap(t *testing.T) {
 	const notch = testNotch
 
 	chunks := scrollChunks(1000000, 20, notch, testMaxUnits)
@@ -233,17 +208,14 @@ func TestScrollChunks_CapsAGranularBackend(t *testing.T) {
 			got, testMaxUnits, want)
 	}
 
-	// A continuous backend has no ceiling. Capping it would make a modified
-	// go_bottom travel a different distance from an unmodified one.
+	// A continuous backend has no cap. A modified go_bottom goes as far as an
+	// unmodified one.
 	if got := sum(scrollChunks(1000000, 20, 0, testMaxUnits)); got != 1000000 {
 		t.Errorf("continuous chunks total %v, want the full 1000000", got)
 	}
 }
 
-// TestAnimator_Animate_TravelsTheWholeDistance is the end-to-end of the
-// scheduler against a stand-in backend. Every chunk reaches it, and the session
-// is closed when the animation ends.
-func TestAnimator_Animate_TravelsTheWholeDistance(t *testing.T) {
+func TestAnimator_AnimateDistance(t *testing.T) {
 	session := &fakeScrollSession{}
 	animator := New(
 		func(_ action.Modifiers) (Session, error) { return session, nil },
@@ -252,8 +224,8 @@ func TestAnimator_Animate_TravelsTheWholeDistance(t *testing.T) {
 
 	t.Cleanup(animator.Stop)
 
-	// Both axes at once. A scroll_right bound alongside a scroll_down has to
-	// arrive as one diagonal animation, not as one axis lost to the other.
+	// Both axes at once. scroll_right with scroll_down must be one diagonal
+	// animation with neither axis lost.
 	animator.Animate(120, -500, 0, 8, 40, 0.1)
 
 	waitFor(t, func() bool { return session.isClosed() })
@@ -268,11 +240,7 @@ func TestAnimator_Animate_TravelsTheWholeDistance(t *testing.T) {
 	}
 }
 
-// TestAnimator_Animate_HoldsTheModifiersOfTheRequestThatIsRunning pins
-// the reason a session exists at all. The modifier is a real key, pressed once
-// before the animation and released once after it, not toggled around every
-// chunk.
-func TestAnimator_Animate_HoldsTheModifiersOfTheRequestThatIsRunning(t *testing.T) {
+func TestAnimator_AnimateRunningModifiers(t *testing.T) {
 	session := &fakeScrollSession{}
 
 	var (
@@ -308,15 +276,7 @@ func TestAnimator_Animate_HoldsTheModifiersOfTheRequestThatIsRunning(t *testing.
 	}
 }
 
-// TestAnimator_Animate_GivesUpWhenTheBackendCannotOpenASession covers the
-// backend that passed the caller's availability check and then broke, such
-// as a dropped KDE portal grant or a lost compositor connection. There is no caller
-// left to return the error to, so the animation ends after one failed open
-// rather than spending its whole duration retrying once per step. The loud
-// refusal belongs to the caller's backend check, which runs before any of this.
-// A backend that dies after the session opened is
-// TestAnimator_Animate_AbandonsAnAnimationOnTheFirstFailedChunk.
-func TestAnimator_Animate_GivesUpWhenTheBackendCannotOpenASession(t *testing.T) {
+func TestAnimator_AnimateNoSession(t *testing.T) {
 	var (
 		guard sync.Mutex
 		tries int
@@ -341,8 +301,7 @@ func TestAnimator_Animate_GivesUpWhenTheBackendCannotOpenASession(t *testing.T) 
 		return tries >= 1
 	})
 
-	// Well past the 30ms the animation would have run, so a retry per step
-	// would have tried again by now.
+	// Well past the 30ms animation. A per step retry would have happened by now.
 	time.Sleep(60 * time.Millisecond)
 
 	guard.Lock()
@@ -353,10 +312,7 @@ func TestAnimator_Animate_GivesUpWhenTheBackendCannotOpenASession(t *testing.T) 
 	}
 }
 
-// TestAnimator_Animate_IgnoresAnEmptyScroll keeps a zero delta from
-// opening a session, which on X11 is a display connection and a modifier press
-// for no movement at all.
-func TestAnimator_Animate_IgnoresAnEmptyScroll(t *testing.T) {
+func TestAnimator_AnimateEmpty(t *testing.T) {
 	var (
 		guard sync.Mutex
 		opens int
@@ -384,17 +340,14 @@ func TestAnimator_Animate_IgnoresAnEmptyScroll(t *testing.T) {
 	}
 }
 
-// TestAnimator_Stop_EndsTheAnimation covers the reload case. Smooth
-// scroll is switched off, and the scroll that arrives next must not be chased
-// by chunks scheduled before it.
-func TestAnimator_Stop_EndsTheAnimation(t *testing.T) {
+func TestAnimator_Stop(t *testing.T) {
 	session := &fakeScrollSession{}
 	animator := New(
 		func(_ action.Modifiers) (Session, error) { return session, nil },
 		testMaxUnits,
 	)
 
-	// Long enough that Stop lands mid-animation.
+	// Long enough that Stop is called mid-animation.
 	animator.Animate(0, -1000, 0, 40, 400, 1.0)
 
 	waitFor(t, func() bool {
@@ -417,11 +370,7 @@ func TestAnimator_Stop_EndsTheAnimation(t *testing.T) {
 	}
 }
 
-// TestAnimator_Animate_AbandonsAnAnimationOnTheFirstFailedChunk keeps a
-// dead backend from costing the whole animation duration. The session is closed
-// on the first refusal instead of the remaining steps being played out against
-// it.
-func TestAnimator_Animate_AbandonsAnAnimationOnTheFirstFailedChunk(t *testing.T) {
+func TestAnimator_AnimateFailedChunk(t *testing.T) {
 	session := &fakeScrollSession{injectErr: derrors.New(derrors.CodeActionFailed, "gone")}
 	animator := New(
 		func(_ action.Modifiers) (Session, error) { return session, nil },
@@ -443,16 +392,14 @@ func TestAnimator_Animate_AbandonsAnAnimationOnTheFirstFailedChunk(t *testing.T)
 	}
 }
 
-// loggedChunk is one injected chunk together with the modifier set the session
-// that carried it was opened with.
+// loggedChunk is one injected chunk and its session's modifier set.
 type loggedChunk struct {
 	deltaX, deltaY float64
 	modifiers      action.Modifiers
 }
 
-// scrollLog records every chunk across every session the animator opens. A
-// preempting request opens its own session, so the modifier set is what tells
-// the two runs apart.
+// scrollLog records every chunk across all sessions. A preempting request
+// opens a new session, and the modifier set tells the runs apart.
 type scrollLog struct {
 	mu     sync.Mutex
 	gran   float64
@@ -519,9 +466,8 @@ func (s *loggingScrollSession) Inject(deltaX, deltaY float64) error {
 
 func (s *loggingScrollSession) Close() {}
 
-// The shipped smooth_scroll defaults, which are what makes the truncation
-// visible. The animation runs for max_duration (180ms) while held_repeat fires
-// every 50ms, so most of each tick's travel is still unsent when the next tick
+// Shipped smooth_scroll defaults. The animation runs 180ms (max_duration) and
+// held_repeat fires every 50ms. Most of each tick is still unsent when the next
 // arrives.
 const (
 	scrollTestSteps            = 20
@@ -531,18 +477,10 @@ const (
 	scrollTestHalfPage         = -500
 )
 
-// TestAnimator_Animate_HeldRepeatTravelsAsFarAsDiscretePresses is the
-// property the whole animation rests on, restated for a key held down.
-// Switching smooth scroll on changes how a held scroll key looks, never how far
-// it goes. Each repeat tick preempts the animation still in flight, and before
-// the undelivered remainder was composed into it, most of every tick's travel
-// was thrown away. darwin's animator carries the same test.
-func TestAnimator_Animate_HeldRepeatTravelsAsFarAsDiscretePresses(t *testing.T) {
+func TestAnimator_AnimateHeldRepeat(t *testing.T) {
 	const ticks = 10
 
-	// A continuous backend (Wayland) has granularity 0, so the chunks carry the
-	// distance exactly and the total is the requested one rather than a whole
-	// number of wheel notches.
+	// A continuous backend (Wayland) has granularity 0. The total is exact.
 	log := &scrollLog{}
 	animator := New(log.begin, testMaxUnits)
 
@@ -562,8 +500,7 @@ func TestAnimator_Animate_HeldRepeatTravelsAsFarAsDiscretePresses(t *testing.T) 
 
 	want := float64(ticks * scrollTestHalfPage)
 
-	// The last tick's animation is still draining. The run is only equal to the
-	// same number of discrete presses once it finishes.
+	// The last tick is still draining. Wait for it to finish.
 	waitFor(t, func() bool { return math.Abs(log.traveled()-want) < 1e-6 })
 
 	if got := log.traveled(); math.Abs(got-want) > 1e-6 {
@@ -572,14 +509,7 @@ func TestAnimator_Animate_HeldRepeatTravelsAsFarAsDiscretePresses(t *testing.T) 
 	}
 }
 
-// TestAnimator_Animate_HeldRepeatOnAGranularBackend is the X11 half of
-// the same property, and the one where it cannot be exact. A wheel button is
-// one notch and there is no fraction of one to send, so each request's schedule
-// leaves a sub-notch residue behind. A discrete press drops that residue too,
-// which is what keeps the two comparable. The held run has to land within one
-// notch per tick of the same number of presses, not merely somewhere short of
-// them. Truncating each tick's remainder instead put it 40% short.
-func TestAnimator_Animate_HeldRepeatOnAGranularBackend(t *testing.T) {
+func TestAnimator_AnimateHeldRepeatGranular(t *testing.T) {
 	const (
 		ticks = 10
 		notch = testNotch
@@ -602,8 +532,7 @@ func TestAnimator_Animate_HeldRepeatOnAGranularBackend(t *testing.T) {
 		time.Sleep(scrollTestRepeatInterval)
 	}
 
-	// What ten discrete presses send. Each rounds to the nearest notch, and a
-	// half page of 500 px is 17 of them.
+	// A half page of 500 px rounds to 17 notches per press.
 	const halfPageNotches = 17
 
 	var (
@@ -611,9 +540,8 @@ func TestAnimator_Animate_HeldRepeatOnAGranularBackend(t *testing.T) {
 		tolerance = float64(ticks * notch)
 	)
 
-	// The last tick is still draining, so the floor is what has to be waited
-	// for. The ceiling holds at every instant, since no schedule can send more
-	// notches than the presses would.
+	// The last tick is still draining. Wait for the floor. The ceiling always
+	// holds.
 	waitFor(t, func() bool { return -log.traveled() >= asked-tolerance })
 
 	time.Sleep(60 * time.Millisecond)
@@ -624,19 +552,11 @@ func TestAnimator_Animate_HeldRepeatOnAGranularBackend(t *testing.T) {
 	}
 }
 
-// TestAnimator_Animate_KeepsTheBacklogBounded covers the risk composition
-// introduces. The animation (180ms) outlives the repeat interval (50ms), so
-// undelivered delta accumulates across ticks. It has to self-limit. Duration is
-// capped at max_duration, so a larger pending delta drains over the same window
-// and the delivery rate rises with the backlog. Without that a long hold would
-// keep scrolling long after the key came up.
-func TestAnimator_Animate_KeepsTheBacklogBounded(t *testing.T) {
+func TestAnimator_AnimateBoundedBacklog(t *testing.T) {
 	const (
 		ticks = 15
-		// Steady state is ~0.6 of one tick's delta at these settings, so four
-		// ticks' worth is loose enough to absorb scheduler jitter, and an
-		// uncomposed backlog, which grows by ~0.4 of a tick's delta every tick,
-		// still crosses it well inside the run.
+		// Steady state is ~0.6 of a tick's delta. Four ticks absorbs jitter,
+		// and an unbounded backlog (~0.4 per tick) still crosses it.
 		maxBacklog = 4 * -scrollTestHalfPage
 	)
 
@@ -664,13 +584,7 @@ func TestAnimator_Animate_KeepsTheBacklogBounded(t *testing.T) {
 	}
 }
 
-// TestAnimator_Animate_DropsTheRemainderOnADifferentModifierSet pins the
-// half of the rule that must not change. A plain scroll_down arriving mid-zoom
-// cancels the zoom and finishes unmodified, which is what the second binding
-// asked for. Carrying the zoom's undelivered distance into it would emit that
-// distance as a plain scroll nobody asked for. On Linux the modifier is a
-// real key, so the two runs are two sessions.
-func TestAnimator_Animate_DropsTheRemainderOnADifferentModifierSet(t *testing.T) {
+func TestAnimator_AnimateModifierChange(t *testing.T) {
 	const (
 		zoom  = -4000
 		plain = -100
@@ -681,7 +595,7 @@ func TestAnimator_Animate_DropsTheRemainderOnADifferentModifierSet(t *testing.T)
 
 	t.Cleanup(animator.Stop)
 
-	// Long enough that the preempting request certainly lands mid-animation.
+	// Long enough that the second request arrives mid animation.
 	animator.Animate(0, zoom, action.ModCtrl, 40, 2000, 1.0)
 
 	waitFor(t, func() bool { return log.count() > 0 })
@@ -690,7 +604,7 @@ func TestAnimator_Animate_DropsTheRemainderOnADifferentModifierSet(t *testing.T)
 
 	waitFor(t, func() bool { return math.Abs(log.traveledWith(0)-plain) < 1e-6 })
 
-	// Give the animator room to post more than it should before asserting.
+	// Give the animator time to overshoot before asserting.
 	time.Sleep(50 * time.Millisecond)
 
 	if got := log.traveledWith(0); math.Abs(got-plain) > 1e-6 {
@@ -703,18 +617,7 @@ func TestAnimator_Animate_DropsTheRemainderOnADifferentModifierSet(t *testing.T)
 	}
 }
 
-// TestAnimator_Animate_AReversalNetsTheTwoDeltas is the same rule read
-// backwards, and the case composition is most often suspected of breaking. A
-// scroll_up landing mid-scroll_down inherits a *negative* remainder, so the new
-// animation travels less than its own delta, or not at all.
-//
-// That is the point. The pair asked for -600 then +600, which is a net zero,
-// and the first animation has already sent part of its -600. Ignoring the
-// remainder would inject the whole +600 on top of what went out and leave the
-// page above where it started, which is the same truncation bug facing the
-// other way. Conserving the requested total is what makes a reversal land where
-// the two presses said. darwin's animator carries the same test.
-func TestAnimator_Animate_AReversalNetsTheTwoDeltas(t *testing.T) {
+func TestAnimator_AnimateReversal(t *testing.T) {
 	const stride = 600
 
 	log := &scrollLog{}
@@ -722,7 +625,7 @@ func TestAnimator_Animate_AReversalNetsTheTwoDeltas(t *testing.T) {
 
 	t.Cleanup(animator.Stop)
 
-	// Long enough that the reversal certainly lands mid-animation.
+	// Long enough that the reversal arrives mid animation.
 	animator.Animate(0, -stride, 0, 40, 2000, 1.0)
 
 	waitFor(t, func() bool { return log.count() > 0 })
@@ -736,7 +639,7 @@ func TestAnimator_Animate_AReversalNetsTheTwoDeltas(t *testing.T) {
 
 	waitFor(t, func() bool { return math.Abs(log.traveled()) < 1e-6 })
 
-	// Give the animator room to overshoot before believing the zero.
+	// Give the animator time to overshoot before trusting the zero.
 	time.Sleep(80 * time.Millisecond)
 
 	if got := log.traveled(); math.Abs(got) > 1e-6 {
@@ -744,11 +647,7 @@ func TestAnimator_Animate_AReversalNetsTheTwoDeltas(t *testing.T) {
 	}
 }
 
-// TestAnimator_EnqueueLocked_ComposesAQueuedRequest covers the other seam
-// a delta can be dropped at. A request the worker has not taken yet is replaced
-// wholesale by the next one. None of it has been injected, so all of it folds
-// into the replacement, under the same modifier rule the worker applies.
-func TestAnimator_EnqueueLocked_ComposesAQueuedRequest(t *testing.T) {
+func TestAnimator_EnqueueLocked(t *testing.T) {
 	tests := []struct {
 		name      string
 		queuedMod action.Modifiers
@@ -767,8 +666,7 @@ func TestAnimator_EnqueueLocked_ComposesAQueuedRequest(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			// With no worker, nothing consumes the channel, so the test owns both
-			// requests and this never runs.
+			// No worker consumes the channel, so this never runs.
 			animator := New(
 				func(_ action.Modifiers) (Session, error) {
 					return &fakeScrollSession{}, nil
@@ -803,7 +701,7 @@ func TestAnimator_EnqueueLocked_ComposesAQueuedRequest(t *testing.T) {
 	}
 }
 
-// waitFor polls until the condition holds, failing rather than hanging.
+// waitFor polls until condition holds, or fails after a timeout.
 func waitFor(t *testing.T, condition func() bool) {
 	t.Helper()
 
@@ -820,16 +718,11 @@ func waitFor(t *testing.T, condition func() bool) {
 	t.Fatal("the condition never held within 5s")
 }
 
-// testWheelUnit is the Windows granularity, a quarter pixel: WHEEL_DELTA is
-// 120 per notch and a notch is 30 pixels. Windows drives the animator with no
-// per-request cap.
+// testWheelUnit is the Windows granularity, a quarter pixel (WHEEL_DELTA 120
+// per 30 px notch). Windows has no per request cap.
 const testWheelUnit = 0.25
 
-// TestAnimator_Stop_OpensNoSessionForARequestAlreadyTaken pins the stop check
-// around opening a session. A request the worker took just before Stop must
-// not open one, because opening presses real modifier keys that the direct
-// scroll replacing it would then have to wait out.
-func TestAnimator_Stop_OpensNoSessionForARequestAlreadyTaken(t *testing.T) {
+func TestAnimator_StopTakenRequest(t *testing.T) {
 	var (
 		guard sync.Mutex
 		opens int
@@ -843,8 +736,8 @@ func TestAnimator_Stop_OpensNoSessionForARequestAlreadyTaken(t *testing.T) {
 		return &fakeScrollSession{}, nil
 	}, testMaxUnits)
 
-	// Hold the fence, so the worker takes the request and then waits on it
-	// before opening a session.
+	// Hold the fence so the worker takes the request and waits before opening a
+	// session.
 	animator.injectSem <- struct{}{}
 
 	animator.Animate(0, -300, action.ModCtrl, 6, 30, 0.1)

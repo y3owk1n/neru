@@ -14,29 +14,24 @@ import (
 	domainRecursiveGrid "github.com/y3owk1n/neru/internal/domain/recursivegrid"
 )
 
-// HintsComponent encapsulates all hints-related functionality.
-//
-// It names no overlay at all. What a hints session keeps is state, and the
-// surface it ends up on is reached through ports.OverlayPort.
+// HintsComponent holds the hints session state.
 type HintsComponent struct {
 	Context *hints.Context
 }
 
-// GridComponent encapsulates all grid-related functionality.
+// GridComponent holds the grid session state.
 type GridComponent struct {
 	Manager *domainGrid.Manager
 	Router  *domainGrid.Router
 	Context *grid.Context
 }
 
-// UpdateConfig rebuilds the grid's domain state, the grid itself and its
-// subgrid keys, when the configuration that defines them changes. Appearance
-// is not its business. The overlay resolves that.
+// UpdateConfig rebuilds the grid and its subgrid keys when their config
+// changes.
 //
-// It runs under the mode handler's `h.mu` (`modes.Handler.UpdateConfig`),
-// because the manager it writes is the one a keystroke reads under that same
-// lock and carries none of its own (#1277). So it must stay pure. No overlay,
-// service or port call belongs here.
+// Runs under the mode handler's `h.mu` (`modes.Handler.UpdateConfig`), since
+// the manager has no lock and keystrokes read it under h.mu (#1277). Keep it
+// pure. No overlay, service or port calls.
 func (g *GridComponent) UpdateConfig(cfg *config.Config, logger *zap.Logger) {
 	if !cfg.Grid.Enabled || g.Manager == nil {
 		return
@@ -45,17 +40,9 @@ func (g *GridComponent) UpdateConfig(cfg *config.Config, logger *zap.Logger) {
 	// Recreate grid if characters or labels changed
 	oldGrid := g.Manager.Grid()
 	if oldGrid != nil && cfg.Grid.Characters != "" {
-		// The config arrives with its labels already resolved to the
-		// ones in use (config.ResolveGridLabels), and the grid stores
-		// the same resolved form, so this is a plain comparison. It
-		// used to infer the labels here, which is the only place that
-		// rule existed, and getting it wrong rebuilt the grid on every
-		// reload, discarding the user's in-flight coordinate input.
-		// Each side asked of the grid rather than compared as written,
-		// which is the same rule one step further on. The grid drops a
-		// character a set repeats, so a set that gained only a repeat is
-		// the set already in use, and comparing the strings would rebuild
-		// on every reload for the rest of that config's life.
+		// Labels arrive resolved (config.ResolveGridLabels). Compare the
+		// grid's deduped form so a set that only gained a repeat doesn't
+		// rebuild the grid and drop in-flight input on every reload.
 		characters := cfg.GridCharacters()
 		newCharacters := domainGrid.ResolveCharacters(characters)
 		newRowLabels := string(domainGrid.DistinctKeys(cfg.Grid.RowLabels))
@@ -82,9 +69,7 @@ func (g *GridComponent) UpdateConfig(cfg *config.Config, logger *zap.Logger) {
 		}
 	}
 
-	// Update manager subgrid keys if they changed. They arrive resolved
-	// to the ones the overlay draws (config.ResolveSublayerKeys), so
-	// there is nothing to infer here.
+	// Keys arrive resolved (config.ResolveSublayerKeys).
 	g.Manager.UpdateSubKeys(cfg.Grid.SublayerKeys)
 }
 
@@ -93,16 +78,13 @@ type ScrollComponent struct {
 	Context *scroll.Context
 }
 
-// UpdateConfig updates the scroll component with new configuration. There is
-// nothing to derive today. It is called anyway so that whatever lands here
-// lands under the mode handler's `h.mu` (`modes.Handler.UpdateConfig`) by
-// construction rather than by someone noticing, the way the grid's did not
-// (#1277). The same rule applies. Stay pure, with no overlay, service or port
-// call.
+// UpdateConfig is empty for now. It runs under the mode handler's `h.mu`
+// (`modes.Handler.UpdateConfig`, #1277), so keep it pure. No overlay, service
+// or port calls.
 func (s *ScrollComponent) UpdateConfig(_ *config.Config, _ *zap.Logger) {
 }
 
-// RecursiveGridComponent encapsulates all recursive-grid-related functionality.
+// RecursiveGridComponent holds the recursive grid session state.
 type RecursiveGridComponent struct {
 	Manager *domainRecursiveGrid.Manager
 	Context *recursivegrid.Context

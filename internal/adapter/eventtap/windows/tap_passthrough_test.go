@@ -2,23 +2,20 @@
 
 package windows
 
-// The hook either hands a chord to the application or dispatches it to Neru,
-// never both. Which of the two happens is decided from the passthrough state
-// the mode layer pushes down, in the same way the macOS tap decides it. Deleting
-// that decision is silent everywhere except on a Windows desktop (ADR 0011).
+// The hook hands a chord to the app or dispatches it to Neru, never both. It
+// decides from the passthrough state the mode layer pushes down, like the macOS
+// tap. A regression shows only on a Windows desktop (ADR 0011).
 
 import (
 	"testing"
 	"time"
 )
 
-// The hook spells a chord the way pressedModifierNames assembles it: lowercase.
+// The hook spells chords as pressedModifierNames builds them, lowercase.
 const chordCtrlC = "ctrl+c"
 
-// routedKey drives handleKey for one key-down and reports where it went.
-// Delivery is asynchronous, so a sentinel is queued behind the key and the
-// keys that arrive ahead of it are the ones the chord dispatched. The
-// dispatcher delivers in order, which is what makes the sentinel a fence.
+// routedKey drives handleKey for one key down and reports where it went. A
+// sentinel queued behind the key marks the end of what the chord dispatched.
 func routedKey(t *testing.T, eventTap *EventTap, key string) ([]string, bool) {
 	t.Helper()
 
@@ -48,7 +45,7 @@ func routedKey(t *testing.T, eventTap *EventTap, key string) ([]string, bool) {
 	}
 }
 
-func TestEventTap_HandleKey_ConsumesAnUnboundChordWithPassthroughOff(t *testing.T) {
+func TestEventTap_UnboundPassthroughOff(t *testing.T) {
 	t.Parallel()
 
 	eventTap := newTestTap(t)
@@ -65,7 +62,7 @@ func TestEventTap_HandleKey_ConsumesAnUnboundChordWithPassthroughOff(t *testing.
 	}
 }
 
-func TestEventTap_HandleKey_PassesAnUnboundChordThrough(t *testing.T) {
+func TestEventTap_UnboundPassthroughOn(t *testing.T) {
 	t.Parallel()
 
 	eventTap := newTestTap(t)
@@ -91,7 +88,7 @@ func TestEventTap_HandleKey_PassesAnUnboundChordThrough(t *testing.T) {
 	}
 }
 
-func TestEventTap_HandleKey_KeepsAChordTheModeBinds(t *testing.T) {
+func TestEventTap_ModeBoundChord(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -133,9 +130,7 @@ func TestEventTap_HandleKey_KeepsAChordTheModeBinds(t *testing.T) {
 	}
 }
 
-// Shift-only chords and bare keys are the mode's input, whatever passthrough
-// says, because a hint label or a grid cell key is typed with them.
-func TestEventTap_HandleKey_ConsumesShiftOnlyChordsWithPassthroughOn(t *testing.T) {
+func TestEventTap_ShiftOnlyChord(t *testing.T) {
 	t.Parallel()
 
 	eventTap := newTestTap(t)
@@ -148,12 +143,7 @@ func TestEventTap_HandleKey_ConsumesShiftOnlyChordsWithPassthroughOn(t *testing.
 	}
 }
 
-// A chord RegisterHotKey owns is handed back undispatched whether or not
-// passthrough is on, so exactly one of the two runs the binding. The hook reads
-// a chord in its own spelling and casing, so the match is on the normalized
-// form. The list is replaced, not added to, so a chord that stopped being
-// registered goes back to the mode.
-func TestEventTap_HandleKey_HandsARegisteredHotkeyBack(t *testing.T) {
+func TestEventTap_RegisteredHotkey(t *testing.T) {
 	t.Parallel()
 
 	eventTap := newTestTap(t)
@@ -168,7 +158,7 @@ func TestEventTap_HandleKey_HandsARegisteredHotkeyBack(t *testing.T) {
 		{key: "Ctrl+G", handedBack: true},
 		{key: "ctrl+g", handedBack: true},
 		{key: "Ctrl+g", handedBack: true},
-		// Primary is the platform alias, which is Ctrl here.
+		// Primary is the platform alias, Ctrl here.
 		{key: "Primary+G", handedBack: true},
 		{key: "Ctrl+Alt+;", handedBack: true},
 		// Registered before the list was replaced.

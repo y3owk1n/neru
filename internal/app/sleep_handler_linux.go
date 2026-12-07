@@ -17,29 +17,25 @@ const (
 	login1Interface   = "org.freedesktop.login1.Manager"
 	login1Member      = "PrepareForSleep"
 	// hibernateReinitDelay is how long after PrepareForSleep(true) a reinit
-	// waits, canceled by a PrepareForSleep(false) in time (see
-	// setupSleepObserver).
+	// fires unless PrepareForSleep(false) cancels it.
 	hibernateReinitDelay = 10 * time.Second
-	// hotkeySleepRetries is the number of hotkey reinitialization retries after
-	// sleep/wake, allowing extra time for evdev devices to settle.
+	// hotkeySleepRetries is how many hotkey reinit retries follow a wake.
+	// evdev devices can take a few seconds to come back.
 	hotkeySleepRetries = 10
 )
 
-// setupSleepObserver subscribes to logind's PrepareForSleep D-Bus signal. On
-// wake (body=false) it reinitializes the evdev hotkey listener and the libei
-// input session, both of which go stale across suspend. PrepareForSleep(true)
-// arms a reinit after hibernateReinitDelay unless a PrepareForSleep(false)
-// cancels it, because systemd does not emit the resume signal after
-// hibernation (https://github.com/systemd/systemd/issues/30666).
+// setupSleepObserver listens for logind's PrepareForSleep. On wake it
+// reinitializes the evdev hotkey listener and libei session, which go stale
+// across suspend. PrepareForSleep(true) also arms a delayed reinit, since
+// systemd sends no resume signal after hibernation
+// (https://github.com/systemd/systemd/issues/30666).
 //
-// Teardown state lives in closures on the App, never in package state, which
-// a second App instance (tests) would share.
+// Teardown state lives on the App so test instances don't share it.
 func (a *App) setupSleepObserver() {
 	stopChan := make(chan struct{})
 	waitGroup := &sync.WaitGroup{}
 
-	// Assigned once the D-Bus signal path is established. The stop closure
-	// reads it at call time, so the degraded no-bus path leaves it nil.
+	// Set once the signal path is up. Stays nil without a bus.
 	var dbusClose func() error
 
 	a.observerMu.Lock()
@@ -84,7 +80,7 @@ func (a *App) setupSleepObserver() {
 	dbusClose = conn.Close
 
 	waitGroup.Go(func() {
-		// hibernateReinitTimer is touched only by this goroutine.
+		// Owned by this goroutine.
 		var (
 			hibernateReinitTimer *time.Timer
 			hibernateTimerCh     <-chan time.Time
@@ -145,8 +141,8 @@ func (a *App) setupSleepObserver() {
 	})
 }
 
-// reinitializeHotkeysAfterSleep uses a longer retry window (10 retries x 1s),
-// since evdev devices can take seconds to settle after resume.
+// reinitializeHotkeysAfterSleep retries for longer (10 x 1s), since evdev
+// devices can take seconds to come back after resume.
 func (a *App) reinitializeHotkeysAfterSleep() {
 	a.reinitializeHotkeysWithParams(hotkeySleepRetries, 1*time.Second)
 }
@@ -196,11 +192,9 @@ func (a *App) reinitializeHotkeysWithParams(maxRetries int, retryDelay time.Dura
 	a.logger.Debug("Hotkey listener reinitialized")
 }
 
-// handleWakeFromSleep reinitializes all input subsystems after resume, both the
-// evdev hotkey listener and the libei/RemoteDesktop session. It is called from
-// the PrepareForSleep(false) handler and the hibernation timer. Never call it
-// from the liveness watcher, because resetting the session prompts for
-// RemoteDesktop consent again.
+// handleWakeFromSleep reinitializes input after resume. Never call it from
+// the liveness watcher, since resetting the session asks for RemoteDesktop
+// consent again.
 func (a *App) handleWakeFromSleep() {
 	a.reinitializeHotkeysAfterSleep()
 

@@ -10,11 +10,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/keyvocab"
 )
 
-// TestSimulation_ConfigSetRefusesABadKeyOrValueAsInvalidInput pins that a
-// mistyped key or a value that cannot be read is the caller's to fix on both
-// paths of config set. It answers ERR_INVALID_INPUT whether or not the change
-// is applied at once.
-func TestSimulation_ConfigSetRefusesABadKeyOrValueAsInvalidInput(t *testing.T) {
+func TestSimulation_ConfigSetInvalidInput(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
 	for _, args := range [][]string{
@@ -39,9 +35,7 @@ func TestSimulation_ConfigSetRefusesABadKeyOrValueAsInvalidInput(t *testing.T) {
 	}
 }
 
-// TestSimulation_HealthNamesTheDeclaredMode pins that health reports the mode
-// under the name status gives it, the declared name in a declared mode.
-func TestSimulation_HealthNamesTheDeclaredMode(t *testing.T) {
+func TestSimulation_HealthDeclaredMode(t *testing.T) {
 	sim := newSimHarness(t, simConfigDeclaringAMode(), nil)
 
 	sim.pressHotkey(customModeHotkey)
@@ -55,11 +49,7 @@ func TestSimulation_HealthNamesTheDeclaredMode(t *testing.T) {
 	}
 }
 
-// TestSimulation_HealthReportsAHotkeyThePlatformRefused pins that health
-// counts what registration took, not what the config asked for, that a
-// backend with no listener running is a failure however many it took, and
-// that hotkeys off on purpose while Neru is stopped are not a failure.
-func TestSimulation_HealthReportsAHotkeyThePlatformRefused(t *testing.T) {
+func TestSimulation_HealthRefusedHotkey(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
 	if got := sim.hotkeysHealth(); got != "ok (5 registered)" {

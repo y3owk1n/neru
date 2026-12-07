@@ -11,19 +11,11 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import <Foundation/Foundation.h>
 
-// OWNERSHIP RULE. Read this before adding or calling element functions.
-//
-// Every AXUIElementRef handed to Go through this header (returned as void *,
-// written into an out-array, or produced by a traversal) is +1 retained and
-// the Go caller owns it. The caller must eventually balance it with
-// NeruReleaseElement (Element.Release()/ReleaseAll on the Go side), exactly
-// once. Functions that only *borrow* a ref the caller passed in must not
-// change its refcount. Per-function @note comments below call out the cases
-// that also return malloc'd memory the caller must free().
-//
-// ARC does not manage AX*/CF* refs, so a traversal that enqueues elements and
-// abandons them leaks kernel-backed objects. Account for every ref you were
-// handed (see docs/contributing/objective-c.md, "Memory Management").
+// OWNERSHIP RULE. Every AXUIElementRef handed to Go through this header is +1
+// retained and Go-owned. Balance it exactly once with NeruReleaseElement
+// (Element.Release()/ReleaseAll in Go). Functions that only borrow a passed-in
+// ref must not touch its refcount. ARC doesn't manage AX/CF refs, so a dropped
+// ref leaks. See docs/contributing/objective-c.md, "Memory Management".
 
 #pragma mark - Element Information
 
@@ -303,10 +295,10 @@ bool NeruIsMissionControlActive(void);
 /// Update the cached Mission Control state and trigger transition callbacks
 void NeruUpdateMissionControlState(void);
 
-/// Check whether the window a Mission Control thumbnail stands for is on screen
+/// Check whether the window behind a Mission Control thumbnail is on screen
 /// @param element Element reference, borrowed
-/// @param hasWindow Set to whether the element names a window at all
-/// @return true if the element names a window and that window is on screen
+/// @param hasWindow Set to whether the element has a window at all
+/// @return true if the element has a window and that window is on screen
 bool NeruIsElementWindowOnScreen(void *element, bool *hasWindow);
 
 /// Enable or disable Mission Control detection.
@@ -321,8 +313,8 @@ CGRect NeruGetMainScreenBounds(void);
 /// @return Active screen bounds rectangle
 CGRect NeruGetActiveScreenBounds(void);
 
-/// One connected screen: its localized display name and its bounds in CG
-/// coordinates (top-left origin, Y down).
+/// One connected screen. Localized name and bounds in CG coordinates
+/// (top-left origin, Y down).
 typedef struct {
 	char *name;
 	CGRect bounds;
@@ -332,8 +324,8 @@ typedef struct {
 /// @param outCount Output parameter for the number of screens returned
 /// @return Array of outCount screens, or NULL when there are none
 /// @note Caller must release the array with NeruFreeScreens()
-/// @note Names are not unique. Two identical monitors share one, so there is
-///       no lookup by name and callers keep the entry they picked.
+/// @note Names aren't unique (two identical monitors share one), so callers
+///       keep the entry they picked.
 NeruScreenInfo *NeruGetScreens(int *outCount);
 
 /// Release an array returned by NeruGetScreens
@@ -353,12 +345,12 @@ bool NeruIsScreenZoomed(void);
 /// @return 1 when that display is magnified and outViewport was written, 0 otherwise
 int NeruGetZoomViewportForPoint(CGPoint point, CGRect *outViewport);
 
-/// Pan the Accessibility Zoom viewport by the smallest amount that brings the
-/// given point on screen, mirroring what dragging a real mouse into the edge of
-/// the viewport does. No-op when not zoomed in.
+/// Pan the Accessibility Zoom viewport the least amount that brings target on
+/// screen, like dragging a real mouse into the viewport edge. No-op when not
+/// zoomed.
 /// @param target Point that must end up visible, in global CG coordinates
-/// @note Panning moves the cursor with the viewport, so call this *before*
-///       positioning the cursor, never after.
+/// @note Panning moves the cursor too, so call this before positioning the
+///       cursor.
 void NeruEnsureZoomViewportContainsPoint(CGPoint target);
 
 #endif  // ACCESSIBILITY_H

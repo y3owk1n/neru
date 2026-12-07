@@ -9,15 +9,12 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// The process is per-monitor-v2 DPI aware (the manifest go-winres embeds),
-// so Windows hands it physical pixels and scales nothing for it. A font size
-// or padding from config is then a physical size too. On a 150% display the
-// overlay drew it a third smaller than macOS or an Xft.dpi-scaled X11 desktop
-// draws the same value. The overlay reads the monitor's effective DPI here
-// and multiplies what it draws by that factor.
+// The process is per-monitor-v2 DPI aware (manifest embedded by go-winres), so
+// Windows passes physical pixels and config sizes are physical too. The overlay
+// scales by the monitor's effective DPI so sizes match macOS and X11.
 const (
-	// mdtEffectiveDPI is MDT_EFFECTIVE_DPI: the DPI the user's scaling
-	// percentage sets, which is the one text should follow.
+	// mdtEffectiveDPI is MDT_EFFECTIVE_DPI, the DPI set by the user's scaling
+	// percentage.
 	mdtEffectiveDPI = 0
 	// baseDPI is the 100% scale Windows measures fonts against.
 	baseDPI = 96.0
@@ -29,8 +26,7 @@ var (
 )
 
 // DPIScaleAt returns the scale factor of the monitor nearest point, 1 at
-// 100% and 1.5 at 150%. A monitor or DPI that cannot be read gives 1, so the
-// caller draws at 100% rather than not at all.
+// 100% and 1.5 at 150%. Returns 1 when the monitor or DPI can't be read.
 func DPIScaleAt(point image.Point) float64 {
 	hMonitor, _, _ := procMonitorFromPoint.Call(
 		packMonitorPoint(point),

@@ -56,10 +56,9 @@ $ghBase = "https://github.com/$repo"
 $apiBase = "https://api.github.com/repos/$repo"
 if ($env:NERU_YES -eq '1') { $Yes = $true }
 
-# Under `irm ... | iex` this script runs inside the user's session, where
-# `exit` would close their window. Early exits therefore throw a sentinel
-# that the driver at the bottom turns into a return, or into a real exit
-# code when the script was run as a file.
+# Under `irm ... | iex` this script runs in the user's session, where `exit`
+# would close their window. Early exits throw a sentinel that the driver at
+# the bottom turns into a return, or into a real exit code when run as a file.
 function Stop-Installer([int]$Code) { throw "NERU_EXIT:$Code" }
 
 # ------------------------------------------------------------ presentation --
@@ -80,8 +79,8 @@ function Write-Warn([string]$Text) { Write-Piece '  ' -NoNewline; Write-Piece '!
 function Write-KV([string]$Key, [string]$Value) { Write-Piece ('  {0,-10} ' -f $Key) 'DarkGray' -NoNewline; Write-Piece $Value }
 
 # An update removes a registered login task before swapping the binary. If
-# the run dies anywhere after that, put the task back on whichever neru.exe
-# is at the install path now, so a failed update never costs autostart.
+# the run dies after that, re-register the task on whatever neru.exe is at the
+# install path, so a failed update doesn't lose autostart.
 $script:serviceUnloaded = $false
 function Restore-LoginTask {
     if (-not $script:serviceUnloaded) { return }
@@ -181,10 +180,10 @@ if ($onPath -and $onPath.Source -ne $exe) {
 }
 
 # Invoke-Neru runs the installed binary and returns its stdout as one string,
-# leaving the exit code in $script:neruExit. Under Windows PowerShell 5.1 the
-# strict error preference turns any stderr line from a native command into a
-# terminating error, and neru writes "not running" and the like to stderr, so
-# the preference is relaxed for the call and stderr is dropped.
+# with the exit code in $script:neruExit. Windows PowerShell 5.1's strict error
+# preference turns any native stderr line into a terminating error, and neru
+# writes "not running" and the like to stderr, so the call relaxes it and drops
+# stderr.
 $script:neruExit = 0
 function Invoke-Neru {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments)
@@ -212,8 +211,8 @@ function Get-InstalledVersion {
     return ''
 }
 
-# A release tag is exactly vX.Y.Z. A source build carries git describe's
-# -N-gSHA or -dirty suffix behind it.
+# A release tag is exactly vX.Y.Z. A source build has git describe's -N-gSHA
+# or -dirty suffix after it.
 $installedVersion = Get-InstalledVersion
 $installedChannel = ''
 if (Test-Path $exe) {
@@ -506,9 +505,9 @@ if (-not $NoCompletions) {
     } else {
         Write-Step 'PowerShell completion'
         Write-Note "Tab completion loads from your profile: $profilePath"
-        # A profile is a script, so a Restricted or AllSigned policy would
-        # block it and print an error at every new session. Offer the usual
-        # per-user policy first rather than plant that error.
+        # A profile is a script, so a Restricted or AllSigned policy would block it
+        # and print an error in every new session. Offer the usual per-user policy
+        # first.
         $policy = Get-ExecutionPolicy
         $policyOk = $policy -notin 'Restricted', 'AllSigned'
         if (-not $policyOk) {

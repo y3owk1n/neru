@@ -51,11 +51,8 @@ static dispatch_block_t gLayoutChangeDebounceBlock = nil;
 
 /// empty layout-change callback slot
 ///
-/// Spelled as a cast rather than NULL, because Apple clang 15, the newest toolchain
-/// available on macOS 14.4 and earlier, rejects NULL, 0 and nil alike as
-/// compile-time constant initializers for an _Atomic function pointer. A cast
-/// to the pointer type is accepted by every clang, so this builds on old and
-/// new toolchains both.
+/// A cast, since Apple clang 15 (newest on macOS 14.4 and earlier) rejects
+/// NULL, 0 and nil as constant initializers for an _Atomic function pointer.
 #define KEYMAP_NO_LAYOUT_CALLBACK ((KeymapLayoutChangeCallback)0)
 
 /// optional callback invoked after layout maps are rebuilt
@@ -678,10 +675,9 @@ static void initializeSpecialKeyMaps(void) {
 	codeToName[@(kKeyCodeReturn)] = @"Return";
 	codeToName[@(kKeyCodeDelete)] = @"Delete";
 
-	// Numpad keys with a named-key equivalent fold to it (issue #1372), the
-	// way the Wayland keymap folds KP_Enter -> Return. Only the code-to-name
-	// direction learns them, because name-to-code must keep resolving "Return" to the
-	// main Return key for key synthesis.
+	// Numpad keys with a named key equivalent fold to it (#1372), like the
+	// Wayland keymap folds KP_Enter to Return. Code to name only, so "Return"
+	// still resolves to the main Return key for synthesis.
 	codeToName[@(kKeyCodeNumpadEnter)] = @"Return";
 	codeToName[@(kKeyCodeNumpadClear)] = @"Clear";
 
@@ -732,9 +728,9 @@ static void buildLayoutMaps(void) {
 		CFDataRef layoutData = (CFDataRef)TISGetInputSourceProperty(inputSource, kTISPropertyUnicodeKeyLayoutData);
 
 		if (!layoutData) {
-			// Layout source exists but has no uchr data, so populate with QWERTY fallback.
-			// Keep previous gCurrentInputSource/gCurrentKeyboardLayout if we had one
-			// so live UCKeyTranslate fallback remains valid.
+			// Source has no uchr data, so use the QWERTY fallback. Keep any previous
+			// gCurrentInputSource and gCurrentKeyboardLayout so live UCKeyTranslate
+			// still works.
 			CFRelease(inputSource);
 			buildQWERTYNameMaps(nameToCode, codeToName);
 			buildQWERTYCharMaps(unshifted, shifted, caps, shiftedCaps);
@@ -825,10 +821,9 @@ static void buildLayoutMaps(void) {
 
 #pragma mark - Layout Change Notification
 
-/// Triggered by the system when the keyboard layout changes.
-/// Note: This callback is invoked on the main thread by CFNotificationCenterGetDistributedCenter,
-/// so unsynchronized access to gLayoutChangeDebounceBlock is safe. The debounced block is also
-/// dispatched to the main queue, ensuring all access is serialized on the main thread.
+/// Runs when the keyboard layout changes. The distributed center calls it on
+/// the main thread and the debounced block runs on the main queue, so
+/// gLayoutChangeDebounceBlock needs no lock.
 static void handleKeyboardLayoutChanged(
     CFNotificationCenterRef center, void *observer, CFNotificationName name, const void *object,
     CFDictionaryRef userInfo) {
@@ -838,11 +833,8 @@ static void handleKeyboardLayoutChanged(
 	BOOL usesCurrentFallback = gUsesCurrentLayoutFallback;
 	[gKeymapLock unlock];
 
-	// When the user has explicitly configured a layout via kb_layout_to_use
-	// AND it resolved successfully, layout switches should not affect key
-	// interpretation. If the configured ID failed to resolve, Neru falls
-	// through to auto-detection and must follow system changes.
-	// Otherwise, always rebuild so Neru follows the active system layout.
+	// With kb_layout_to_use set and resolved, layout switches don't change key
+	// interpretation. Otherwise rebuild to follow the system layout.
 	BOOL shouldRebuild = !hasConfiguredLayout || !configuredResolved || usesCurrentFallback;
 
 	if (!shouldRebuild) {
@@ -876,9 +868,8 @@ static void handleKeyboardLayoutChanged(
 	    dispatch_time(DISPATCH_TIME_NOW, (int64_t)(150 * NSEC_PER_MSEC)), dispatch_get_main_queue(),
 	    gLayoutChangeDebounceBlock);
 
-	// Note: This introduces a 150ms window where keymap queries return stale data.
-	// Tradeoff is acceptable since CJK input methods fire multiple notifications per keystroke,
-	// and users aren't typically typing hotkeys during layout switches.
+	// Keymap queries can return stale data for up to 150ms. Fine, since CJK
+	// input methods fire several notifications per keystroke.
 }
 
 #pragma mark - Initialization
@@ -917,9 +908,8 @@ static void waitForLayoutMapsInitialized(NSTimeInterval timeoutSeconds) {
 	}
 	[gLayoutInitCondition unlock];
 
-	// The build is dispatched to the main queue, so a timeout means the main
-	// run loop never ran it. Callers then see an empty keymap and every key
-	// name fails to resolve, which is worth saying out loud.
+	// The build runs on the main queue, so a timeout means the main run loop
+	// never ran it. Every key name then fails to resolve, so warn.
 	if (!atomic_load_explicit(&gLayoutMapsInitialized, memory_order_acquire)) {
 		NeruLog(
 		    NeruLogLevelError, @"Timed out waiting for keyboard layout maps, is the main run loop running?",
@@ -954,8 +944,8 @@ static void ensureLayoutMapsInitialized(void) {
 		return;
 	}
 
-	// TIS APIs must be called on the main thread.
-	// Use dispatch_once to ensure single initialization, dispatching OUTSIDE of it.
+	// TIS APIs need the main thread. dispatch_once guards init, and the
+	// dispatch happens outside it.
 	static dispatch_once_t layoutOnceToken;
 	dispatch_once(&layoutOnceToken, ^{
 		if ([NSThread isMainThread]) {
@@ -1067,11 +1057,10 @@ NSString *NeruKeyCodeToCharacter(CGKeyCode keyCode, CGEventFlags flags) {
 	case kKeyCodeTab:
 		return @"\t";
 
-	// Numpad keys are layout-independent. Keys with a named-key equivalent
-	// fold to it, the way the Wayland keymap folds KP_Enter -> Return
-	// (wayland_keymap.c). A raw control character here would either match
-	// no binding ("\x03") or impersonate the Delete key ("\x7f"). "Clear"
-	// is not a bindable named key, so it deliberately matches nothing.
+	// Numpad keys are layout independent. Keys with a named equivalent fold
+	// to it, like KP_Enter to Return in wayland_keymap.c. A raw control
+	// character would match no binding ("\x03") or match Delete ("\x7f").
+	// "Clear" isn't bindable, so it matches nothing.
 	case kKeyCodeNumpadDot:
 		return @".";
 	case kKeyCodeNumpadMultiply:
@@ -1244,10 +1233,9 @@ void NeruCopyKeyboardLayouts(char **layoutIDsOut, char **referenceIDOut, int *re
 	if ([NSThread isMainThread]) {
 		readLayouts();
 	} else {
-		// TIS must run on the main thread, so the read never falls back to
-		// this one. A main queue that does not answer in time leaves the read
-		// queued, and nobody reads its late results. The resolved flag the main
-		// thread last recorded needs no TIS, so the call still reports it.
+		// TIS needs the main thread, so there's no local fallback. A late read
+		// stays queued and its result is dropped. The last recorded resolved
+		// flag needs no TIS, so it's still reported.
 		dispatch_semaphore_t completed = dispatch_semaphore_create(0);
 		dispatch_async(dispatch_get_main_queue(), ^{
 			readLayouts();
@@ -1258,9 +1246,9 @@ void NeruCopyKeyboardLayouts(char **layoutIDsOut, char **referenceIDOut, int *re
 		if (dispatch_semaphore_wait(completed, timeout) != 0) {
 			NeruLog(NeruLogLevelWarn, @"Timed out waiting for the main queue, keyboard layouts not read", @"500ms");
 
-			// The flag belongs to the configured layout. While an apply for
-			// another layout is still queued it says nothing about the one
-			// requested, so the call reports that one as not unmatched.
+			// The flag tracks the configured layout. While an apply for another
+			// layout is queued it says nothing about the requested one, so
+			// report it as resolved.
 			[gKeymapLock lock];
 			BOOL applied = gRequestedInputSourceID == gConfiguredInputSourceID ||
 			               [gRequestedInputSourceID isEqualToString:gConfiguredInputSourceID];
@@ -1330,10 +1318,10 @@ int NeruSetReferenceKeyboardLayout(const char *inputSourceID) {
 	if ([NSThread isMainThread]) {
 		applyReferenceLayout();
 	} else {
-		// TIS must run on the main thread, so the apply never falls back to
-		// this one. A main queue that does not answer in time keeps it queued.
-		// The compare-and-swap decides who reports the outcome. The caller
-		// returns it when the apply finished in time, else the apply logs it.
+		// TIS needs the main thread, so there's no local fallback. A late
+		// apply stays queued. A compare and swap picks the reporter. The caller
+		// returns the outcome if the apply finished in time, else the apply
+		// logs it.
 		enum { applyPending, applyFinished, applyAbandoned };
 
 		__block _Atomic(int) applyState = applyPending;

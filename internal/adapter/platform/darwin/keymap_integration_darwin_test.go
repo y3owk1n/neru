@@ -17,9 +17,8 @@ func init() {
 	runtime.LockOSThread()
 }
 
-// TestMain services the macOS main run loop while the tests run. Building the
-// keyboard layout maps happens on the main queue, which nothing drains in a
-// plain `go test` binary (see runloop.go).
+// TestMain services the macOS main run loop. Layout maps build on the main
+// queue, which a plain `go test` binary never drains (see runloop.go).
 func TestMain(m *testing.M) {
 	os.Exit(darwin.RunMainLoopForTesting(m.Run))
 }
@@ -47,12 +46,8 @@ const (
 	namedKeyClear  = "Clear"
 )
 
-// TestKeymap_KeyCodeToCharacter_NumpadFoldsToNamedKeys pins issue #1372. The
-// numpad keys with a named-key equivalent must fold to it, the way the Wayland
-// keymap folds KP_Enter -> Return, instead of surfacing raw control characters
-// ("\x03" for numpad Enter, "\x7f" for numpad Clear) that either match no
-// binding or impersonate the Delete key.
-func TestKeymap_KeyCodeToCharacter_NumpadFoldsToNamedKeys(t *testing.T) {
+// TestKeymap_CharacterNumpad is for #1372.
+func TestKeymap_CharacterNumpad(t *testing.T) {
 	tests := []struct {
 		name    string
 		keyCode uint16
@@ -83,11 +78,9 @@ func TestKeymap_KeyCodeToCharacter_NumpadFoldsToNamedKeys(t *testing.T) {
 	}
 }
 
-// TestKeymap_KeyCodeToName_NumpadFoldsToNamedKeys pins the modifier-combo
-// path of issue #1372. The event tap resolves "Cmd+..." / "Shift+..." combos
-// through the keycode-to-name map, so numpad Enter must name "Return" there
-// too or Cmd+NumpadEnter degrades to a bare character event.
-func TestKeymap_KeyCodeToName_NumpadFoldsToNamedKeys(t *testing.T) {
+// TestKeymap_NameNumpad is the modifier combo half of
+// #1372.
+func TestKeymap_NameNumpad(t *testing.T) {
 	tests := []struct {
 		name    string
 		keyCode uint16
@@ -109,10 +102,7 @@ func TestKeymap_KeyCodeToName_NumpadFoldsToNamedKeys(t *testing.T) {
 	}
 }
 
-// TestKeymap_KeyCodeToCharacter_NumpadEmitsNoControlCharacters pins the
-// acceptance criterion that no raw control character reaches key comparison
-// from the numpad path.
-func TestKeymap_KeyCodeToCharacter_NumpadEmitsNoControlCharacters(t *testing.T) {
+func TestKeymap_NumpadNoControlChars(t *testing.T) {
 	numpadKeyCodes := []uint16{
 		keyCodeNumpadDot, keyCodeNumpadStar, keyCodeNumpadPlus, keyCodeNumpadClear,
 		keyCodeNumpadDivide, keyCodeNumpadEnter, keyCodeNumpadMinus, keyCodeNumpadEquals,
@@ -132,17 +122,9 @@ func TestKeymap_KeyCodeToCharacter_NumpadEmitsNoControlCharacters(t *testing.T) 
 	}
 }
 
-// TestSetReferenceKeyboardLayout_LeavesTheApplyQueuedWhenTheMainQueueIsBlocked
-// pins that a caller off the main thread never applies the layout itself when
-// the main queue stalls. Resolving the layout calls TIS, which must run on the
-// main thread, so the apply waits in the queue and runs once the main thread
-// is free. The call returns true meanwhile, because a layout not yet applied
-// has not failed to resolve. KeyboardLayouts reports the queued layout as not
-// unmatched too. The previous layout's outcome would fail doctor for a valid
-// replacement, and an outcome for the new one would mean TIS ran off the main
-// thread. An ID no layout has makes either mistake visible on any machine,
-// since it flips the unmatched flag KeyboardLayouts reports.
-func TestSetReferenceKeyboardLayout_LeavesTheApplyQueuedWhenTheMainQueueIsBlocked(t *testing.T) {
+// TestSetReferenceKeyboardLayout_MainBlocked
+// uses an unknown layout ID. It flips the unmatched flag on any machine.
+func TestSetReferenceKeyboardLayout_MainBlocked(t *testing.T) {
 	const missingLayout = "com.example.keylayout.NoSuchLayout"
 
 	_, enabledLayout, _ := darwin.KeyboardLayouts()
@@ -173,8 +155,7 @@ func TestSetReferenceKeyboardLayout_LeavesTheApplyQueuedWhenTheMainQueueIsBlocke
 			release := darwin.BlockMainQueueForTesting()
 			t.Cleanup(release)
 
-			// The call gives the main queue 500ms, so taking this long means
-			// it waited on the blocked queue.
+			// The call gives the main queue 500ms, so this long means it waited.
 			const callLimit = 2 * time.Second
 
 			start := time.Now()
@@ -193,8 +174,8 @@ func TestSetReferenceKeyboardLayout_LeavesTheApplyQueuedWhenTheMainQueueIsBlocke
 
 			release()
 
-			// A read that lists layouts ran on the main queue after the apply
-			// queued before it, so its unmatched flag is the applied outcome.
+			// A layout read runs on main after the queued apply, so its unmatched flag is
+			// the applied outcome.
 			deadline := time.Now().Add(5 * time.Second)
 			for {
 				names, _, unmatched := darwin.KeyboardLayouts()
@@ -221,15 +202,9 @@ func TestSetReferenceKeyboardLayout_LeavesTheApplyQueuedWhenTheMainQueueIsBlocke
 	}
 }
 
-// TestKeyboardLayouts_ReadsNothingOffTheMainThreadWhenTheMainQueueIsBlocked
-// pins that a caller off the main thread never reads the layouts through TIS
-// itself, which must run on the main thread. neru doctor and the health check
-// call it from the IPC goroutine. While the main queue is blocked it returns no
-// names and no reference, which doctor shows as not read yet. The unmatched
-// flag is the one the resolver last recorded. Only a TIS call produces the
-// names, so an empty list shows none ran here. Once the test releases the
-// queue, KeyboardLayouts reads the layouts again.
-func TestKeyboardLayouts_ReadsNothingOffTheMainThreadWhenTheMainQueueIsBlocked(t *testing.T) {
+// TestKeyboardLayouts_MainBlocked
+// relies on TIS being the only source of names. An empty list means TIS never ran.
+func TestKeyboardLayouts_MainBlocked(t *testing.T) {
 	_, _, wantUnmatched := darwin.KeyboardLayouts()
 
 	release := darwin.BlockMainQueueForTesting()

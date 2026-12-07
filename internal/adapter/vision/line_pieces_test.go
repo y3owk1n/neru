@@ -11,9 +11,9 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-func TestPiecesFromSymbols_LaysCharactersOutAsCellsPerLineAndWord(t *testing.T) {
-	// Two words on one line and one on the next, in an image twice the size
-	// of the region it shows. Each character's ink is 8 wide, 4 apart.
+func TestPiecesFromSymbols_CellLayout(t *testing.T) {
+	// Two words on line 0 and one on line 1. The image is twice the size of
+	// the region.
 	img := image.NewRGBA(image.Rect(0, 0, 200, 100))
 	symbols := []lineSymbol{
 		{text: "a", ink: image.Rect(10, 10, 18, 30), line: 0, word: 0},
@@ -33,8 +33,8 @@ func TestPiecesFromSymbols_LaysCharactersOutAsCellsPerLineAndWord(t *testing.T) 
 		t.Fatalf("word numbers = %d %d %d, want 0 0 1", first.Word, second.Word, third.Word)
 	}
 
-	// a's and b's cells meet halfway between their ink, at 20 in the image,
-	// 1010 in the region, and both span the word's height, 10 to 30.
+	// a and b meet halfway between their ink (20 in the image, 1010 in the
+	// region). Both span the word's height.
 	if first.Bounds.Max.X != second.Bounds.Min.X || first.Bounds.Max.X != 1010 {
 		t.Fatalf(
 			"a ends at %d and b starts at %d, want both 1010",
@@ -52,7 +52,7 @@ func TestPiecesFromSymbols_LaysCharactersOutAsCellsPerLineAndWord(t *testing.T) 
 	}
 }
 
-func TestPiecesFromSymbols_KeepsAWordWithCrossedInkWhole(t *testing.T) {
+func TestPiecesFromSymbols_CrossedInk(t *testing.T) {
 	// tesseract sometimes gives a character a box over the one before it, as
 	// a "t" covering the "e" of "the".
 	img := image.NewRGBA(image.Rect(0, 0, 100, 40))
@@ -73,10 +73,9 @@ func TestPiecesFromSymbols_KeepsAWordWithCrossedInkWhole(t *testing.T) {
 	}
 }
 
-func TestPiecesFromSymbols_MovesABoundaryInsideACharacterToTheGap(t *testing.T) {
-	// Two glyphs, 10 to 20 and 24 to 34, on white. tesseract
-	// reads the first one 4 pixels too wide, so halfway between the boxes is
-	// column 23, inside the second glyph's ink. The gap is columns 20 to 23.
+func TestPiecesFromSymbols_BoundaryToGap(t *testing.T) {
+	// Glyphs inked at 10 to 20 and 24 to 34. tesseract's box for the first
+	// is too wide and runs to 22.
 	img := image.NewRGBA(image.Rect(0, 0, 60, 40))
 	draw.Draw(img, img.Rect, image.NewUniform(color.White), image.Point{}, draw.Src)
 
@@ -106,10 +105,9 @@ func TestPiecesFromSymbols_MovesABoundaryInsideACharacterToTheGap(t *testing.T) 
 }
 
 //nolint:gosmopolitan // The fixtures are Chinese text.
-func TestPiecesFromSymbols_PlacesWideCharactersFromTheirInk(t *testing.T) {
-	// Three 20-pixel characters on a 24-pixel pitch, the middle one in two
-	// halves with a 2-pixel gap, as 测 is. tesseract reads each as a word of
-	// its own with boxes that drift right.
+func TestPiecesFromSymbols_WideFromInk(t *testing.T) {
+	// The middle character is in two halves with a 2-pixel gap, like 测.
+	// tesseract reads each as a separate word with boxes drifting right.
 	img := image.NewRGBA(image.Rect(0, 0, 100, 40))
 	draw.Draw(img, img.Rect, image.NewUniform(color.White), image.Point{}, draw.Src)
 
@@ -134,9 +132,8 @@ func TestPiecesFromSymbols_PlacesWideCharactersFromTheirInk(t *testing.T) {
 		t.Fatalf("lines = %v, want three pieces", lines)
 	}
 
-	// Each cell starts where the one before ends, and the boundaries between
-	// characters fall in the gaps, 30 to 34 and 54 to 58, never in the gap
-	// inside 测.
+	// Cells touch. Each boundary falls in a gap between characters, 30 to 34
+	// or 54 to 58.
 	texts := []string{"今", "测", "，"}
 	gaps := [][2]int{{30, 34}, {54, 58}}
 
@@ -161,7 +158,7 @@ func TestPiecesFromSymbols_PlacesWideCharactersFromTheirInk(t *testing.T) {
 	}
 }
 
-func TestPiecesFromSymbols_KeepsWideWordsApartAtTheirSpace(t *testing.T) {
+func TestPiecesFromSymbols_WideWordSpace(t *testing.T) {
 	// Korean has spaces between words, 18 pixels here against characters 20
 	// high. Two such words stay two words.
 	img := image.NewRGBA(image.Rect(0, 0, 140, 40))
@@ -199,13 +196,13 @@ func TestPiecesFromSymbols_KeepsWideWordsApartAtTheirSpace(t *testing.T) {
 }
 
 //nolint:gosmopolitan // The fixtures are Chinese, Korean and Russian text.
-func TestMergeSecondLines_ReplacesOnlyLinesReadAsLatinNoise(t *testing.T) {
+func TestMergeSecondLines_LatinNoise(t *testing.T) {
 	piece := func(text string, left, top int) ports.TextPiece {
 		return ports.TextPiece{Text: text, Bounds: image.Rect(left, top, left+20, top+20)}
 	}
 
-	// eng read the second line as noise in two pieces and the fourth as
-	// Latin, and the Russian read gave the last English line a lookalike.
+	// eng read line 2 as two noise pieces and line 4 as Latin. The Russian
+	// read put a Cyrillic letter in the last English line.
 	detected := [][]ports.TextPiece{
 		{piece("hello", 0, 0)},
 		{piece("G", 0, 40)},
@@ -242,12 +239,9 @@ func TestMergeSecondLines_ReplacesOnlyLinesReadAsLatinNoise(t *testing.T) {
 }
 
 //nolint:gosmopolitan // The fixtures are Chinese text.
-func TestPiecesFromSymbols_PlacesWideCharactersOnAGradient(t *testing.T) {
-	// Three 20-pixel characters on a 24-pixel pitch, each drawn as three white
-	// strokes as 三 is, over a dark gradient like the one behind a video title.
-	// Under the run the gradient spreads over nine lumas while the text sits
-	// on one, so the text's luma is the most common there. The recognizer
-	// gives each character a narrow box of its own.
+func TestPiecesFromSymbols_WideOnGradient(t *testing.T) {
+	// White characters like 三 over a dark gradient, as in a video title.
+	// The recognizer gives each a narrow box.
 	img := image.NewRGBA(image.Rect(0, 0, 200, 40))
 	for x := range 200 {
 		shade := uint8(30 + x*32/200)
@@ -274,9 +268,8 @@ func TestPiecesFromSymbols_PlacesWideCharactersOnAGradient(t *testing.T) {
 		t.Fatalf("lines = %v, want three pieces", lines)
 	}
 
-	// Each cell holds its own character's center, 60, 84 and 108, and the
-	// cells stay on the ink, 50 to 118, rather than spreading across the
-	// gradient to the frame's edges.
+	// Each cell holds its character's center, 60, 84 and 108, and stays on
+	// the ink, 50 to 118, without spreading to the frame's edges.
 	for index, piece := range lines[0] {
 		center := 60 + 24*index
 		if center < piece.Bounds.Min.X || center >= piece.Bounds.Max.X ||
@@ -287,17 +280,16 @@ func TestPiecesFromSymbols_PlacesWideCharactersOnAGradient(t *testing.T) {
 	}
 }
 
-// drawGlyph draws a stand-in for a character over box: its outline, two
-// pixels thick, so like real text it leaves most of its box background.
+// drawGlyph draws a 2-pixel outline of box as a fake character. Like real
+// text, it leaves most of the box background.
 func drawGlyph(img *image.RGBA, box image.Rectangle) {
 	draw.Draw(img, box, image.NewUniform(color.Black), image.Point{}, draw.Src)
 	draw.Draw(img, box.Inset(2), image.NewUniform(color.White), image.Point{}, draw.Src)
 }
 
-func TestWordSymbols_GivesEachCharacterItsRunOfInk(t *testing.T) {
-	// "ab": a in two thin strokes a pixel apart, as an "m" or an "n" can
-	// read, and b four pixels after it. The pixel gap inside a merges, the
-	// wider one parts the two characters.
+func TestWordSymbols_InkRuns(t *testing.T) {
+	// a is two strokes a pixel apart (as an m or n can read) and b starts
+	// four pixels later. Only the wider gap splits.
 	img := image.NewRGBA(image.Rect(0, 0, 60, 30))
 	draw.Draw(img, img.Rect, image.NewUniform(color.White), image.Point{}, draw.Src)
 
@@ -319,7 +311,7 @@ func TestWordSymbols_GivesEachCharacterItsRunOfInk(t *testing.T) {
 	}
 }
 
-func TestWordSymbols_SplitsTouchingCharactersByTheirWidths(t *testing.T) {
+func TestWordSymbols_TouchingChars(t *testing.T) {
 	// One unbroken run of ink holds three characters.
 	img := image.NewRGBA(image.Rect(0, 0, 60, 30))
 	draw.Draw(img, img.Rect, image.NewUniform(color.White), image.Point{}, draw.Src)
@@ -338,7 +330,7 @@ func TestWordSymbols_SplitsTouchingCharactersByTheirWidths(t *testing.T) {
 	}
 }
 
-func TestBackgroundOf_IsTheColorAroundTheBox(t *testing.T) {
+func TestBackgroundOf_AroundBox(t *testing.T) {
 	img := image.NewRGBA(image.Rect(0, 0, 40, 40))
 	draw.Draw(
 		img,
@@ -364,10 +356,7 @@ func TestBackgroundOf_IsTheColorAroundTheBox(t *testing.T) {
 	}
 }
 
-// TestBordersOf_FindsALineAcrossTheLineButNotText covers the borders a word
-// is kept from joining across: a line across its whole line counts, and the
-// ink of other text or a link's underline under one word does not.
-func TestBordersOf_FindsALineAcrossTheLineButNotText(t *testing.T) {
+func TestBordersOf_LineNotText(t *testing.T) {
 	white, gray, ink := color.RGBA{
 		255,
 		255,

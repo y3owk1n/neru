@@ -10,10 +10,10 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/screentext"
 )
 
-// validateVimKeymaps refuses a mapping vim mode cannot make: keys no tap
-// names, Escape, nothing to run, or a <Plug> command it does not have. It
-// also refuses two spellings of one key sequence, such as "<Space>j" and
-// "<space>j", since which of them would win is left to chance.
+// validateVimKeymaps refuses mappings vim mode can't make: unknown keys,
+// Escape, an empty target, or an unknown <Plug> command. It also refuses two
+// spellings of one sequence ("<Space>j" and "<space>j"), since either could
+// win.
 func validateVimKeymaps(keymaps VimKeymaps) error {
 	for _, table := range []struct {
 		field    string

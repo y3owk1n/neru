@@ -8,12 +8,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// TestBase_SwitchTo_NotifiesOnRealTransitionsOnly pins the transition
-// semantics every backend now shares. Subscribers see each real mode change
-// exactly once, and switching to the already-active mode publishes nothing.
-// The three backends used to hand-roll this and had drifted on the
-// equal-mode case.
-func TestBase_SwitchTo_NotifiesOnRealTransitionsOnly(t *testing.T) {
+func TestBase_SwitchToRealTransitions(t *testing.T) {
 	t.Parallel()
 
 	base := manager.NewBase(nil)
@@ -45,9 +40,7 @@ func TestBase_SwitchTo_NotifiesOnRealTransitionsOnly(t *testing.T) {
 	}
 }
 
-// TestBase_Unsubscribe_StopsDelivery pins that an unsubscribed callback is
-// never invoked again.
-func TestBase_Unsubscribe_StopsDelivery(t *testing.T) {
+func TestBase_Unsubscribe(t *testing.T) {
 	t.Parallel()
 
 	base := manager.NewBase(nil)
@@ -64,12 +57,7 @@ func TestBase_Unsubscribe_StopsDelivery(t *testing.T) {
 	}
 }
 
-// TestBase_IndicatorCallsAreSilentWithoutARenderComponent pins the guard that
-// makes "was this indicator ever constructed" the manager's question rather
-// than its callers'. A disabled indicator and a headless backend both leave
-// the render component nil, and a nil *Overlay handed to an interface would
-// pass every != nil check downstream before panicking on the first call.
-func TestBase_IndicatorCallsAreSilentWithoutARenderComponent(t *testing.T) {
+func TestBase_IndicatorNoRender(t *testing.T) {
 	t.Parallel()
 
 	base := manager.NewBase(nil)
@@ -89,12 +77,7 @@ func TestBase_IndicatorCallsAreSilentWithoutARenderComponent(t *testing.T) {
 	}
 }
 
-// TestBase_GridPointerCallsAreSilentWithoutARenderComponent is the same guard
-// for the pointer a grid mode draws on its own surface. The mode names a mode,
-// and whether there is a component behind it, which a disabled mode or a
-// backend whose grid overlay is a stub lacks, is this package's question. A mode that draws
-// no pointer of its own resolves to nothing at all.
-func TestBase_GridPointerCallsAreSilentWithoutARenderComponent(t *testing.T) {
+func TestBase_GridPointerNoRender(t *testing.T) {
 	t.Parallel()
 
 	base := manager.NewBase(nil)

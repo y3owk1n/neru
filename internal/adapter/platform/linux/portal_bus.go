@@ -14,39 +14,37 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// The interface-independent half of xdg-desktop-portal: dialing the session
-// bus, issuing calls answered by a Request's Response signal, and ending a
-// session. KDE needs RemoteDesktop for input (portal_remotedesktop.go) and
-// ScreenCast for capture (portal_screencast.go), because KWin implements
-// neither blessed protocol. They are separate sessions on separate
-// connections, so a user who only wants hints and grid is never asked to share
-// their screen.
+// Shared xdg-desktop-portal plumbing: dialing the session bus, calls answered
+// by a Request's Response signal, and closing sessions. KWin implements
+// neither wlr protocol, so KDE uses RemoteDesktop for input
+// (portal_remotedesktop.go) and ScreenCast for capture (portal_screencast.go).
+// Separate sessions on separate connections, so hints and grid alone never
+// ask to share the screen.
 //
-// The connections are private, not the shared dbus.SessionBus(). The portal
-// ends a session when its connection closes, so that connection must be one
-// nothing else needs.
+// Connections are private since the portal ends a session when its
+// connection closes. Never use dbus.SessionBus() here.
 const (
-	// portalBusName is the well-known name xdg-desktop-portal owns.
+	// portalBusName is xdg-desktop-portal's well-known name.
 	portalBusName = "org.freedesktop.portal.Desktop"
-	// portalObjectPath is the object every portal interface is exported on.
+	// portalObjectPath exports every portal interface.
 	portalObjectPath = dbus.ObjectPath("/org/freedesktop/portal/desktop")
-	// portalRequestPathPrefix opens a Request's object path. The rest is our
-	// unique name and chosen handle token, so a listener can be in place first.
+	// portalRequestPathPrefix starts a Request's object path, followed by our
+	// unique name and handle token, so we can listen before calling.
 	portalRequestPathPrefix = "/org/freedesktop/portal/desktop/request/"
-	// portalRequestNamespace is the path namespace every Request lives under,
-	// matched once so every call on one connection shares one match rule.
+	// portalRequestNamespace holds every Request, so one match rule per
+	// connection is enough.
 	portalRequestNamespace = dbus.ObjectPath("/org/freedesktop/portal/desktop/request")
-	// portalRequestInterface carries the Response signal a Request answers with.
+	// portalRequestInterface has the Response signal.
 	portalRequestInterface = "org.freedesktop.portal.Request"
-	// portalResponseSignal is that signal's member name.
+	// portalResponseSignal is the Response signal's member name.
 	portalResponseSignal = "Response"
-	// portalSessionCloseMethod ends a session explicitly, rather than leaving
-	// the portal to notice the connection went away.
+	// portalSessionCloseMethod closes a session without waiting for the portal
+	// to notice the connection closed.
 	portalSessionCloseMethod = "org.freedesktop.portal.Session.Close"
 )
 
-// portalPersistUntilRevoked is persist_mode 2. Mode 1 lasts only while the app
-// runs, which is exactly the restart a restore token must survive.
+// portalPersistUntilRevoked is persist_mode 2. Mode 1 doesn't survive a
+// restart.
 const portalPersistUntilRevoked uint32 = 2
 
 // Response codes from the portal's Request::Response signal.
@@ -56,67 +54,61 @@ const (
 	portalResponseEnded    uint32 = 2
 )
 
-// portalHandleTokenKey is the option every Request-answering call carries: the
-// token the portal builds the Request's object path from.
+// portalHandleTokenKey is the option holding the token the portal builds the
+// Request path from.
 const portalHandleTokenKey = "handle_token"
 
-// portalSessionHandleTokenKey is the option CreateSession carries on every
-// portal interface: the token the session's own object path is built from.
+// portalSessionHandleTokenKey is the CreateSession option holding the token
+// the session path is built from.
 const portalSessionHandleTokenKey = "session_handle_token"
 
-// portalRestoreTokenKey presents a stored grant and is the key Start returns
-// the new token under, spelled once for both interfaces.
+// portalRestoreTokenKey is the option for a stored grant and the key Start
+// returns the new token under, for both interfaces.
 const portalRestoreTokenKey = "restore_token"
 
-// portalNoParentWindow is Start's parent_window. Neru's overlays are
-// layer-shell surfaces with no toplevel, so the portal places the dialog.
+// portalNoParentWindow is Start's parent_window. Neru's layer shell overlays
+// have no toplevel, so the portal places the dialog.
 const portalNoParentWindow = ""
 
-// noPortalCallFlags sends a plain method call. The reply is what carries the
-// Request handle, so NO_REPLY_EXPECTED must not be set.
+// noPortalCallFlags is a plain method call. Don't set NO_REPLY_EXPECTED. The
+// reply has the Request handle.
 const noPortalCallFlags = 0
 
-// portalSignalBuffer sizes the Response channel, one per call in the longest
-// handshake with room to spare. godbus defers rather than blocks when full.
+// portalSignalBuffer fits one Response per call in the longest handshake,
+// with room to spare. godbus defers delivery when full.
 const portalSignalBuffer = 4
 
-// portalHandleTokenBytes is the entropy behind one handle token, which only
-// has to be unique among this connection's in-flight requests.
+// portalHandleTokenBytes is the handle token's random bytes. It only needs to
+// be unique among in-flight requests on one connection.
 const portalHandleTokenBytes = 8
 
-// Portal interface names used in errors, so a user knows which grant, and
-// which settings row, a failure is about.
+// Portal interface names for errors, so users know which grant failed.
 const (
 	portalNameRemoteDesktop = "RemoteDesktop"
 	portalNameScreenCast    = "ScreenCast"
 )
 
-// portalBusDialer is process-wide because what it caps is, one wedged session
-// bus. Its connections are private, so the dialer closes one no caller still
-// waits for.
+// portalBusDialer is process-wide since a wedged session bus is too. It
+// closes private connections no caller is still waiting for.
 var portalBusDialer = &sessionBusDialer{
 	connect: connectPrivateSessionBus,
 	policy:  refuseWhileDialing,
 }
 
-// dialPortalBus connects to the session bus without letting an unresponsive bus
-// hold the caller. The mid-action input path reaches this holding the keyboard
-// grab, and dbus.ConnectSessionBus cannot be canceled, so the dial runs on an
-// abandonable goroutine (session_bus_dial.go).
+// dialPortalBus connects to the session bus without letting a hung bus block
+// the caller. The input path calls this holding the keyboard grab, and
+// dbus.ConnectSessionBus can't be canceled, so the dial runs on an abandonable
+// goroutine (session_bus_dial.go).
 //
-// Like the capability probes, there is one outstanding attempt, never restarted
-// while stuck, so a wedged bus refuses later callers at once instead of piling
-// up a goroutine and half-open connection per keypress. Both grants share the
-// cap on purpose, since the wedged bus is process-wide. A dial stops counting
-// when ConnectSessionBus returns, not when the handshake ends, so an open
-// consent dialog blocks nothing.
+// Only one dial is outstanding at a time, shared by both grants, so a wedged
+// bus fails later callers at once. The slot frees when ConnectSessionBus
+// returns, so an open consent dialog blocks nothing.
 func dialPortalBus(ctx context.Context) (*dbus.Conn, error) {
 	return portalBusConnection(ctx, portalBusDialer)
 }
 
-// portalBusConnection phrases one bounded dial for the user, saying which of
-// three things went wrong: nothing to dial, a dial that outlasted the caller,
-// or a dial the caller may not start.
+// portalBusConnection dials once and phrases the failure: no bus, timed out,
+// or another dial still in flight.
 func portalBusConnection(ctx context.Context, dialer *sessionBusDialer) (*dbus.Conn, error) {
 	conn, err := dialer.dial(ctx)
 
@@ -145,8 +137,7 @@ func portalBusConnection(ctx context.Context, dialer *sessionBusDialer) (*dbus.C
 	}
 }
 
-// portalRequester issues portal calls whose answer arrives as a Request
-// Response signal rather than as the method's own reply.
+// portalRequester makes portal calls answered by a Request Response signal.
 type portalRequester struct {
 	conn    *dbus.Conn
 	portal  dbus.BusObject
@@ -155,11 +146,10 @@ type portalRequester struct {
 	signals chan *dbus.Signal
 }
 
-// newPortalRequester subscribes to the Response signals conn's portal requests
-// answer on, and returns the requester and a release func. Subscribing before
-// any call goes out closes the race the portal spec warns of, where a Response
-// beats the method reply. Release drops it when the handshake ends, since
-// nothing after answers on a Request. name reaches the user in every failure.
+// newPortalRequester subscribes to Response signals on conn and returns the
+// requester and a release func. Subscribing before any call avoids the race
+// the portal spec warns of, where a Response beats the method reply. Call
+// release when the handshake ends. name appears in every error.
 func newPortalRequester(
 	ctx context.Context,
 	conn *dbus.Conn,
@@ -184,8 +174,7 @@ func newPortalRequester(
 
 	conn.Signal(requester.signals)
 
-	// One match rule covers every Request-answering call, because every Request
-	// the portal creates for us lives under the same path namespace.
+	// One match rule is enough for all Requests, since they share a path namespace.
 	err := conn.AddMatchSignalContext(ctx,
 		dbus.WithMatchInterface(portalRequestInterface),
 		dbus.WithMatchMember(portalResponseSignal),
@@ -215,9 +204,8 @@ func newPortalRequester(
 	return requester, release, nil
 }
 
-// call makes one portal call and waits for its Request to answer. It mints the
-// handle token itself, because the answer's path derives from it and a
-// mismatched token would wait on a path nothing answers.
+// call makes one portal call and waits for its Request to answer. It sets the
+// handle token itself, since the Response path derives from it.
 func (r *portalRequester) call(
 	ctx context.Context,
 	method string,
@@ -239,8 +227,7 @@ func (r *portalRequester) call(
 		return nil, portalCallFailed(err, "the "+r.name+" portal refused "+method)
 	}
 
-	// The returned handle is authoritative. The derived path is only a fallback
-	// for a portal that returns none.
+	// Prefer the returned handle. Derive the path only if the portal sent none.
 	if handle == "" {
 		handle = portalRequestPath(r.sender, handleToken)
 	}
@@ -248,7 +235,7 @@ func (r *portalRequester) call(
 	return r.await(ctx, handle, method)
 }
 
-// await blocks until the Request at handle answers, or ctx runs out.
+// await blocks until the Request at handle sends its Response or ctx is done.
 func (r *portalRequester) await(
 	ctx context.Context,
 	handle dbus.ObjectPath,
@@ -294,8 +281,7 @@ func (r *portalRequester) await(
 	}
 }
 
-// createPortalSession performs CreateSession, which opens every portal
-// interface, and returns the session handle.
+// createPortalSession calls CreateSession and returns the session handle.
 func createPortalSession(
 	ctx context.Context,
 	requester *portalRequester,
@@ -321,11 +307,10 @@ func createPortalSession(
 	return session, nil
 }
 
-// portalCallFailed phrases a failed portal call. It never wraps the bus error,
-// because the backend writes the error body and can quote a rejected option,
-// such as the restore token, a credential. The error name is carried instead.
-// A call that ran out of time is a timeout, not a refusal, so a slow portal is
-// not mistaken for one that rejected the stored grant (storedGrantPresumedDead).
+// portalCallFailed phrases a failed portal call. Never wrap the bus error, its
+// body may quote the restore token. Only the error name is kept. Timeouts get
+// CodeTimeout so a slow portal isn't taken as a rejected grant
+// (storedGrantPresumedDead).
 func portalCallFailed(err error, message string) error {
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		return derrors.New(derrors.CodeTimeout, message+", and the request ran out of time")
@@ -339,9 +324,8 @@ func portalCallFailed(err error, message string) error {
 	return derrors.New(derrors.CodeActionFailed, message)
 }
 
-// busErrorName reduces a D-Bus error to its name, and reports "" for anything
-// that is not one. godbus yields dbus.Error by value on a client call and by
-// pointer from NewError, so both are matched.
+// busErrorName returns a D-Bus error's name, or "". godbus returns dbus.Error
+// by value from calls and by pointer from NewError, so both are matched.
 func busErrorName(err error) string {
 	var busError dbus.Error
 
@@ -357,18 +341,15 @@ func busErrorName(err error) string {
 	}
 }
 
-// closePortalSession ends a session explicitly rather than waiting for the
-// portal to notice the connection close, until which the user would see a held
-// grant and, for ScreenCast, a "screen is being shared" indicator. It expects
-// no reply, because the suspend/resume reset calls it on the goroutine holding
-// the keyboard grab, where waiting on a wedged portal would freeze hotkeys.
+// closePortalSession closes a session right away, so the grant and any
+// screen sharing indicator go away. No reply expected, since the suspend and
+// resume reset calls it holding the keyboard grab.
 func closePortalSession(conn *dbus.Conn, session dbus.ObjectPath) {
 	_ = conn.Object(portalBusName, session).
 		Call(portalSessionCloseMethod, dbus.FlagNoReplyExpected).Err
 }
 
-// decodePortalResponse reads the (response code, results) pair a Response
-// signal carries.
+// decodePortalResponse reads a Response signal's (code, results) pair.
 func decodePortalResponse(
 	name string,
 	signal *dbus.Signal,
@@ -397,8 +378,8 @@ func decodePortalResponse(
 	return code, results, nil
 }
 
-// portalResponseError turns a Response code into the error the restore policy
-// branches on. Cancel is the user's own answer, so it stays distinct.
+// portalResponseError maps a Response code to an error. Cancel gets its own
+// error since the user chose it.
 func portalResponseError(name string, code uint32) error {
 	switch code {
 	case portalResponseSuccess:
@@ -421,8 +402,8 @@ func portalResponseError(name string, code uint32) error {
 	}
 }
 
-// portalSessionHandle reads a CreateSession reply's session handle. The spec
-// types it as a string but some portals send an object path, so both pass.
+// portalSessionHandle reads the session handle from a CreateSession reply.
+// The spec says string but some portals send an object path, so accept both.
 func portalSessionHandle(results map[string]dbus.Variant) (dbus.ObjectPath, bool) {
 	value, ok := results["session_handle"]
 	if !ok {
@@ -439,21 +420,21 @@ func portalSessionHandle(results map[string]dbus.Variant) (dbus.ObjectPath, bool
 	}
 }
 
-// portalRequestPath derives the object path a Request answers on, per the
-// portal specification: the sender's unique name with its leading colon removed
-// and its dots replaced by underscores, followed by the handle token.
+// portalRequestPath derives a Request's object path per the portal spec. The
+// sender's unique name loses its leading colon, dots become underscores, and
+// the handle token is appended.
 func portalRequestPath(sender, handleToken string) dbus.ObjectPath {
 	element := strings.ReplaceAll(strings.TrimPrefix(sender, ":"), ".", "_")
 
 	return dbus.ObjectPath(portalRequestPathPrefix + element + "/" + handleToken)
 }
 
-// portalHandleToken returns a token unique among this connection's requests.
-// The portal pastes it into an object path, so it stays within [A-Za-z0-9_].
+// portalHandleToken returns a random token. It goes into an object path, so
+// it stays within [A-Za-z0-9_].
 func portalHandleToken() string {
 	buffer := make([]byte, portalHandleTokenBytes)
 
-	// crypto/rand.Read is documented never to fail on any supported platform.
+	// crypto/rand.Read never fails on supported platforms.
 	_, _ = rand.Read(buffer)
 
 	return "neru_" + hex.EncodeToString(buffer)

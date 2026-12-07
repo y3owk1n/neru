@@ -14,18 +14,13 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// The portal transport both KDE grants share: the object-path convention their
-// replies arrive on, the bus dial they open on, and the two mappings the
-// restore policy branches on. Nothing here is specific to RemoteDesktop or to
-// ScreenCast. A difference between them at this level would be a bug in one of
-// them.
+// Transport shared by both KDE grants: the reply object path, the bus dial, and
+// the two mappings the restore policy branches on. RemoteDesktop and ScreenCast
+// must behave the same here.
 
-// TestPortalRequestPath_DerivesTheHandleFromTheSenderName pins the object-path
-// convention the portal specification states, because getting it wrong is a
-// silent hang rather than an error. The Response signal is emitted on the path
-// derived from our unique bus name, and a listener on any other path never
-// fires.
-func TestPortalRequestPath_DerivesTheHandleFromTheSenderName(t *testing.T) {
+// TestPortalRequestPath_SenderName follows the portal
+// spec. A wrong path hangs silently.
+func TestPortalRequestPath_SenderName(t *testing.T) {
 	tests := []struct {
 		name        string
 		sender      string
@@ -57,11 +52,7 @@ func TestPortalRequestPath_DerivesTheHandleFromTheSenderName(t *testing.T) {
 	}
 }
 
-// TestPortalHandleToken_IsAValidObjectPathElement guards the other half of the
-// same hazard. The token is pasted into an object path, and a character the
-// D-Bus specification does not allow there makes the portal reject the whole
-// call.
-func TestPortalHandleToken_IsAValidObjectPathElement(t *testing.T) {
+func TestPortalHandleToken_ValidPathElement(t *testing.T) {
 	valid := regexp.MustCompile(`^[A-Za-z0-9_]+$`)
 
 	seen := make(map[string]bool)
@@ -81,12 +72,7 @@ func TestPortalHandleToken_IsAValidObjectPathElement(t *testing.T) {
 	}
 }
 
-// TestPortalCallFailed_KeepsTheBusErrorBodyOutOfTheMessage is a privacy
-// guard, not a phrasing one. One of the options this code sends the portal is
-// a restore token, and a backend that quotes a rejected option back in its
-// error body would carry that credential into an error a caller may log. Only
-// the error name is allowed through.
-func TestPortalCallFailed_KeepsTheBusErrorBodyOutOfTheMessage(t *testing.T) {
+func TestPortalCallFailed_NoErrorBody(t *testing.T) {
 	busError := dbus.Error{
 		Name: "org.freedesktop.portal.Error.InvalidArgument",
 		Body: []any{"restore_token 'secret-credential' is not valid"},
@@ -106,11 +92,7 @@ func TestPortalCallFailed_KeepsTheBusErrorBodyOutOfTheMessage(t *testing.T) {
 	}
 }
 
-// TestPortalCallFailed_ReportsARanOutOfTimeCallAsATimeout matters because the
-// restore policy branches on the code. A slow portal reported as a refusal
-// would have the stored grant thrown away and the user prompted, for a failure
-// that never reached the portal at all.
-func TestPortalCallFailed_ReportsARanOutOfTimeCallAsATimeout(t *testing.T) {
+func TestPortalCallFailed_Timeout(t *testing.T) {
 	err := portalCallFailed(context.DeadlineExceeded, "the portal refused Start")
 
 	if !derrors.IsCode(err, derrors.CodeTimeout) {
@@ -123,13 +105,7 @@ func TestPortalCallFailed_ReportsARanOutOfTimeCallAsATimeout(t *testing.T) {
 	}
 }
 
-// TestPortalBusConnection_ReportsEachWayADialEndsInThePortalsOwnWords pins what
-// a user is told when the session bus will not answer, because that sentence is
-// the whole of the diagnosis they get. The bound underneath is shared with the
-// notifier and the theme observer (session_bus_dial.go), and the three of them
-// report a wedged bus differently on purpose. This test covers the portal's
-// half of that, down to the code each answer carries.
-func TestPortalBusConnection_ReportsEachWayADialEndsInThePortalsOwnWords(t *testing.T) {
+func TestPortalBusConnection_DialFailures(t *testing.T) {
 	tests := []struct {
 		name     string
 		dialer   func(chan<- struct{}, <-chan struct{}) *sessionBusDialer
@@ -190,9 +166,8 @@ func TestPortalBusConnection_ReportsEachWayADialEndsInThePortalsOwnWords(t *test
 				return
 			}
 
-			// The dial is still outstanding, and the input path reaches this
-			// holding the keyboard grab, so a caller arriving now is turned
-			// away rather than piling a second uncancellable dial on the first.
+			// The dial is still pending and the input path holds the keyboard grab
+			// here. A new caller is turned away.
 			refused, cancelRefused := context.WithTimeout(context.Background(), dialTestBudget)
 			defer cancelRefused()
 
@@ -210,11 +185,7 @@ func TestPortalBusConnection_ReportsEachWayADialEndsInThePortalsOwnWords(t *test
 	}
 }
 
-// TestPortalResponseError_SeparatesCancelationFromFailure pins the mapping the
-// restore policy branches on. A canceled request is the user's own answer and
-// must not be met with a second dialog. Anything else is a failure the policy
-// may fall back from.
-func TestPortalResponseError_SeparatesCancelationFromFailure(t *testing.T) {
+func TestPortalResponseError_Cancelation(t *testing.T) {
 	tests := []struct {
 		name     string
 		code     uint32

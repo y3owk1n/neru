@@ -1,13 +1,7 @@
-// This is the evdev keyboard proxy (ADR 0014). Every physical keyboard is held
-// (EVIOCGRAB) for the daemon's lifetime and re-emitted through one uinput
-// keyboard, so libinput only sees a device Neru controls. Capturing keys for a
-// mode is then a routing decision on the run goroutine, like the macOS
-// CGEventTap, not a grab acquired on every activation.
-//
-// One goroutine reads every device, applies the forward rule, and hands each
-// event to the mode session while one is open, the hotkey matcher otherwise.
-// Exactly one of the two sees any press, so one press never runs a binding
-// twice.
+// The evdev keyboard proxy (ADR 0014). Every keyboard stays grabbed and is
+// re-emitted through one uinput keyboard. One goroutine reads every device and
+// hands each event to the mode session if one is open, else to the hotkey
+// matcher.
 
 //go:build linux && cgo
 
@@ -36,68 +30,62 @@ type evdevProxy struct {
 	logger  *zap.Logger
 	capture *waylandEvdevCapture
 
-	// uinputFd is the proxy keyboard, or -1 when /dev/uinput could not be
-	// opened. The proxy is then passive. Devices are read without a grab,
-	// hotkeys still match, and a mode session is refused.
+	// uinputFd is the proxy keyboard, or -1 when /dev/uinput won't open. The
+	// proxy is then passive. Devices are read without a grab, hotkeys still
+	// match, and mode sessions are refused.
 	uinputFd C.int
 
-	// forwarding is whether keys are re-emitted on uinputFd. It goes false
-	// for good when a write fails (failOpen), the one way the proxy can lose
-	// the keyboard after grabbing it.
+	// forwarding is whether keys are re-emitted on uinputFd. failOpen clears it
+	// for good when a write fails.
 	forwarding atomic.Bool
 
-	// Owned by the run goroutine.
+	// Only the run goroutine uses these.
 	rule    forwardRule
 	global  waylandEvdevKeyState
 	session *evdevSession
 
-	// lifted is the modifiers released on the proxy keyboard while the user
-	// still holds them (liftHeldModifiers). Their physical release is
-	// swallowed, and restoreLiftedModifiers presses the rest again.
+	// lifted holds modifiers released on the proxy while the user still holds
+	// them (liftHeldModifiers). Their physical release is swallowed.
 	lifted map[uint16]bool
 
-	// pointerFrame is whether the current frame put anything on the pointer
-	// proxy, so its sync report goes there too.
+	// pointerFrame is whether the current frame wrote to the pointer proxy, so
+	// its sync report goes there too.
 	pointerFrame bool
 
-	// keyboardNode and pointerNode are the proxy's own event nodes, opened on
-	// the run goroutine once udev creates them and probed for another
-	// process's grab (probeOwnDevices). heldByAnother is a test seam.
+	// keyboardNode and pointerNode are the proxy's event nodes, opened once udev
+	// creates them and probed by probeOwnDevices. heldByAnother is a test seam.
 	keyboardNode  *proxyNode
 	pointerNode   *proxyNode
 	heldByAnother func(*proxyNode) bool
 
-	// emitted sees every key event the proxy makes up, as opposed to one it
-	// re-emits. A test's record of what reached the compositor.
+	// emitted sees every key event the proxy synthesizes. Tests use it.
 	emitted func(code uint16, value int32)
 
 	bindings atomic.Pointer[map[string]hotkeyBinding]
 
-	// heldHotkeys is the release callback owed for each still-down key whose
-	// press matched a chord. Owned by the run goroutine. The press fires once
-	// at match time, and the release when the key comes up, whichever
-	// consumer got the events in between.
+	// heldHotkeys maps each held key whose press matched a chord to its release
+	// callback. Only the run goroutine uses it. The release fires when the key comes
+	// up, whichever consumer got the events in between.
 	heldHotkeys map[uint16]func()
 
-	// dispatch runs the matched bindings' callbacks in order, off this
-	// goroutine.
+	// dispatch runs matched callbacks in order, off this goroutine.
 	dispatch *HotkeyDispatcher
 
 	control chan proxyCommand
 	done    chan struct{}
 }
 
-// proxyCommand replaces the current session (nil ends it), or with run set
-// runs that on the run goroutine. ack closes once the replacement is in force
-// or run has returned, so no event reaches the old session afterwards.
+// proxyCommand swaps the current session (nil ends it), or with run set runs
+// run on the run goroutine. ack closes once that's done, so no event goes to
+// the old session after that.
 type proxyCommand struct {
 	session *evdevSession
 	run     func()
 	ack     chan struct{}
 }
 
-// hotkeyBinding is what the idle matcher fires for a chord: press when the
-// chord's key goes down, release (which may be nil) when that key comes up.
+// hotkeyBinding is what the idle matcher fires for a chord. press on key down,
+// release (may be nil) on key up.
 type hotkeyBinding struct {
 	press   func()
 	release func()
@@ -110,8 +98,7 @@ var (
 
 // acquireEvdevProxy returns the process-wide proxy, building it on first use.
 // A failed build can be retried, since joining the input group later fixes
-// it. Nothing closes the proxy. The kernel drops every grab and the uinput
-// device when the daemon exits, crashed or not.
+// it. Nothing closes it. The kernel drops the grabs and uinput device on exit.
 func acquireEvdevProxy(logger *zap.Logger) (*evdevProxy, error) {
 	sharedProxyMu.Lock()
 	defer sharedProxyMu.Unlock()
@@ -136,10 +123,9 @@ func acquireEvdevProxy(logger *zap.Logger) (*evdevProxy, error) {
 	return proxy, nil
 }
 
-// WarmEvdevProxy builds the proxy at daemon start, so the keyboards are held
-// before any key that could be down at a mode's activation. Built lazily, a
-// mode launched from a compositor binding found its modifier still down, the
-// device waited for it to come up (waitIdle), and the session was refused.
+// WarmEvdevProxy builds the proxy at daemon start, so keyboards are held before
+// any mode activates. Built lazily, a mode started from a compositor binding
+// found its modifier down and the session was refused.
 func WarmEvdevProxy(logger *zap.Logger) error {
 	_, err := acquireEvdevProxy(logger)
 
@@ -151,8 +137,8 @@ func newEvdevProxy(logger *zap.Logger) (*evdevProxy, error) {
 
 	created, errno := C.neru_uinput_create_proxy_keyboard(&uinputFd)
 	if created == 0 {
-		// Warn, not error, because hotkeys still work. Mode key capture does
-		// not, and the tap says so when a mode asks.
+		// Warn level, since hotkeys still work. Mode capture fails later with its
+		// own error.
 		logger.Warn(
 			"Keyboard capture unavailable: /dev/uinput is not writable, so modes fall back "+
 				"to the overlay's keyboard focus (add a udev rule or the input group to grant access)",
@@ -219,8 +205,8 @@ func (p *evdevProxy) alive() bool {
 	}
 }
 
-// setBindings replaces the chords the idle matcher fires on. The run
-// goroutine reads the map without a lock, so it is swapped whole.
+// setBindings replaces the idle matcher's chords. The run goroutine reads the
+// map without a lock, so it is swapped whole.
 func (p *evdevProxy) setBindings(bindings map[string]hotkeyBinding) {
 	copied := make(map[string]hotkeyBinding, len(bindings))
 	maps.Copy(copied, bindings)
@@ -229,7 +215,7 @@ func (p *evdevProxy) setBindings(bindings map[string]hotkeyBinding) {
 }
 
 // startSession routes every key to session from the next event on, and returns
-// once that is so.
+// once that holds.
 func (p *evdevProxy) startSession(session *evdevSession) error {
 	if !p.forwarding.Load() {
 		return errWaylandEvdevPassive
@@ -258,8 +244,8 @@ func (p *evdevProxy) startSession(session *evdevSession) error {
 	return nil
 }
 
-// stopSession returns keys to the compositor and the idle matcher, and returns
-// once no event can reach the session any more.
+// stopSession returns keys to the compositor and idle matcher, and returns once
+// no event can go to the session.
 func (p *evdevProxy) stopSession() {
 	_ = p.send(proxyCommand{ack: make(chan struct{})})
 	p.capture.endSession()
@@ -321,15 +307,9 @@ func (p *evdevProxy) run() {
 	}
 }
 
-// probeOwnDevices fails open when another process has grabbed one of the
-// proxy's own devices. A key remapper's auto-detect does that to a new node,
-// and with the remapper's output grabbed here, every key circles between the
-// two processes and the keyboard is dead. Letting go returns the remapper's
-// output to the compositor. Mode key capture is lost, as after any fail-open.
-//
-// The nodes are opened here, not at construction, because udev creates them a
-// moment after the uinput device, and the pointer proxy exists only once a
-// keyboard needs it.
+// probeOwnDevices fails open when another process grabs a proxy device, as a
+// remapper's auto detect does. Otherwise every key loops and the keyboard is
+// dead. Nodes open here since udev creates them after the uinput device.
 func (p *evdevProxy) probeOwnDevices() {
 	if !p.forwarding.Load() {
 		return
@@ -352,9 +332,8 @@ func (p *evdevProxy) probeOwnDevices() {
 	}
 }
 
-// refreshKeymap picks up a keymap the compositor replaced and, since the state
-// under a new keymap has no key history, feeds it the keys the user is
-// holding, so a modifier held across a layout change keeps choosing the level.
+// refreshKeymap picks up a replaced compositor keymap and feeds it the held
+// keys, so a modifier held across a layout change still picks the level.
 func (p *evdevProxy) refreshKeymap() {
 	if !p.capture.pollKeymap() {
 		return
@@ -365,14 +344,9 @@ func (p *evdevProxy) refreshKeymap() {
 	}
 }
 
-// handle applies the forward rule to one event and hands it to the consumer.
-//
-// Keys, scan codes and sync reports are re-emitted on the proxy keyboard.
-// Relative motion and buttons bypass the rule, the matcher and the session,
-// and go to the pointer proxy with the sync report closing their frame. A
-// button the pointer proxy does not advertise goes nowhere (isMouseButton).
-// LED events are dropped, because the compositor's LED changes already reach
-// the device through ledLoop and re-emitting the echo would loop.
+// handle applies the forward rule to one event and passes it on. Motion and
+// buttons go straight to the pointer proxy, unadvertised buttons are dropped
+// (isMouseButton). LED events are dropped since ledLoop writes them.
 func (p *evdevProxy) handle(event waylandEvdevEvent) {
 	switch event.eventType {
 	case evdevEventKey:
@@ -408,18 +382,15 @@ func (p *evdevProxy) handleKey(event waylandEvdevEvent) {
 		p.capture.feedKey(code, true)
 		p.trackGlobal(code, true)
 
-		// A chord the idle matcher takes is withheld, as the macOS tap consumes
-		// it, so the match runs before the forward decision.
-		//
-		// A modifier is never withheld, so a compositor bind on a bare
-		// modifier keeps firing while a mode is open (#1665). The session
-		// still reads it for its sticky toggle.
+		// A chord the idle matcher takes is withheld, like on macOS. Modifiers are
+		// never withheld, so compositor binds on a bare modifier still fire in a mode
+		// (#1665).
 		withhold := modifier == "" && (p.session != nil || p.matchHotkey(code))
 
 		forwarded := p.rule.press(code, withhold)
 		if forwarded {
-			// A second keyboard pressing a lifted modifier puts it back
-			// down for the compositor, so it is lifted no longer.
+			// A second keyboard pressing a lifted modifier puts it back down for the
+			// compositor.
 			delete(p.lifted, code)
 			p.emit(event)
 		} else if modifier == "" && !p.global.modifiers.allZero() {
@@ -459,19 +430,18 @@ func (p *evdevProxy) handleKey(event waylandEvdevEvent) {
 	}
 }
 
-// cancelModifierShortcut stands in for a withheld press under a held modifier.
-// KWin, Mutter and Hyprland release binds fire on a modifier pressed and
-// released alone. The compositor saw the modifier's press and will see its
-// release, but not the key between, so it gets a tap of KEY_UNKNOWN, which
-// carries no symbol and reaches no application.
+// cancelModifierShortcut handles a withheld press under a held modifier. KWin,
+// Mutter and Hyprland fire release binds on a modifier pressed and released
+// alone, and the compositor never saw the key between. A KEY_UNKNOWN tap has
+// no symbol, so no app sees it.
 func (p *evdevProxy) cancelModifierShortcut() {
 	p.emitKey(evdevKeyUnknown, evdevValuePress)
 	p.emitKey(evdevKeyUnknown, evdevValueRelease)
 }
 
 // trackGlobal records every press and release on every device, whoever
-// consumed it, as the proxy's own picture of the keyboard. The idle matcher spells
-// chords with it, and a passthrough reads physically held modifiers from it.
+// consumed it. The idle matcher builds chords from it, and passthrough reads
+// held modifiers from it.
 func (p *evdevProxy) trackGlobal(code uint16, isDown bool) {
 	if modifier := p.capture.modifierName(code); modifier != "" {
 		p.global.trackModifier(code, modifier, isDown)
@@ -482,8 +452,8 @@ func (p *evdevProxy) trackGlobal(code uint16, isDown bool) {
 	p.global.trackKey(code, isDown)
 }
 
-// matchHotkey fires the binding for the chord a press completes, if any, and
-// reports whether it did. A held key arrives as repeats, so it fires once.
+// matchHotkey fires the binding for the chord a press completes, and reports
+// whether it did. Repeats don't fire again.
 func (p *evdevProxy) matchHotkey(code uint16) bool {
 	bindings := *p.bindings.Load()
 	if len(bindings) == 0 {
@@ -517,8 +487,7 @@ func (p *evdevProxy) matchHotkey(code uint16) bool {
 }
 
 // releaseHotkey fires the release owed for a key whose press matched a chord.
-// It is keyed by key alone, because the release is owed whether or not the
-// modifier is still down.
+// Keyed by key alone, since it is owed whether or not the modifier is down.
 func (p *evdevProxy) releaseHotkey(code uint16) {
 	release, held := p.heldHotkeys[code]
 	if !held {
@@ -540,8 +509,8 @@ func (p *evdevProxy) emit(event waylandEvdevEvent) {
 	p.write(p.uinputFd, &raw, 1)
 }
 
-// emitPointer re-emits one event on the pointer proxy. Without one (the
-// passive proxy) nothing is emitted, since the device is not grabbed.
+// emitPointer re-emits one event on the pointer proxy. Without one (passive
+// proxy) it does nothing, since the device isn't grabbed.
 func (p *evdevProxy) emitPointer(event waylandEvdevEvent) {
 	pointer := p.capture.pointer.Load()
 	if pointer == nil {
@@ -560,8 +529,7 @@ func (p *evdevProxy) emitPointer(event waylandEvdevEvent) {
 	p.write(pointer.fd, &raw, 1)
 }
 
-// emitKey re-emits a key event of the proxy's own making, with the sync report
-// that makes it a complete frame.
+// emitKey emits a synthesized key event plus its sync report.
 func (p *evdevProxy) emitKey(code uint16, value int32) {
 	if p.emitted != nil {
 		p.emitted(code, value)
@@ -571,7 +539,7 @@ func (p *evdevProxy) emitKey(code uint16, value int32) {
 	p.write(p.uinputFd, &frame[0], len(frame))
 }
 
-// keyFrame is one key event and the sync report that completes it.
+// keyFrame is one key event and its sync report.
 func keyFrame(code uint16, value int32) [2]C.struct_input_event {
 	var frame [2]C.struct_input_event
 	frame[0]._type = C.ushort(evdevEventKey)
@@ -583,8 +551,8 @@ func keyFrame(code uint16, value int32) [2]C.struct_input_event {
 	return frame
 }
 
-// write puts count events on one proxy device, whole. A short write means the
-// device is gone, and the grab is let go (failOpen).
+// write puts count events on one proxy device. A short write means the device
+// is gone, and failOpen runs.
 func (p *evdevProxy) write(fd C.int, events *C.struct_input_event, count int) {
 	if !p.forwarding.Load() {
 		return
@@ -602,11 +570,10 @@ func (p *evdevProxy) write(fd C.int, events *C.struct_input_event, count int) {
 	p.failOpen(err)
 }
 
-// failOpen releases the keyboards to the compositor and stops re-emitting
-// when a proxy device stops accepting writes while the physical ones are
-// held. Typing works at once. Mode key capture is lost, so later sessions are
-// refused and the tap falls back to overlay focus. Only a restart restores
-// the proxy.
+// failOpen gives the keyboards back to the compositor and stops re-emitting
+// when a proxy device stops taking writes. Typing works at once. Mode capture
+// is lost, so later sessions are refused and the tap uses overlay focus. Only
+// a restart brings the proxy back.
 func (p *evdevProxy) failOpen(err error) {
 	if !p.forwarding.CompareAndSwap(true, false) {
 		return
@@ -616,8 +583,8 @@ func (p *evdevProxy) failOpen(err error) {
 
 	p.capture.ungrabAll()
 
-	// The keys now reach the compositor too, so the session must end. This
-	// runs on the run goroutine, the session's owner and the only writer.
+	// Keys now go to the compositor too, so end the session. This is safe
+	// because only the run goroutine uses the session.
 	if p.session != nil {
 		close(p.session.ended)
 		p.session = nil
@@ -642,13 +609,9 @@ func (p *evdevProxy) failOpen(err error) {
 	)
 }
 
-// releaseForwarded re-emits a release on the proxy keyboard for every key the
-// rule counts as forwarded and down, then zeroes the rule. Failing open is the
-// one time a keyboard is let go without waiting for idle. A key down then
-// would get its release on the physical device, whose libinput never saw the
-// press, and stay down on the proxy for good (Hyprland would put that Super
-// on every later key). Base keys go up before modifiers. The writes bypass
-// the cleared forwarding flag, and on a dead proxy they fail.
+// releaseForwarded releases on the proxy every key the rule counts as down,
+// base keys first, then resets the rule. Without it a key held at fail open
+// stays down on the proxy (Hyprland then adds Super to every key).
 func (p *evdevProxy) releaseForwarded() {
 	var keys, modifiers []uint16
 
@@ -670,10 +633,9 @@ func (p *evdevProxy) releaseForwarded() {
 	}
 }
 
-// forwardWithheld hands a press the session withheld to the compositor after
-// all, with every physically held modifier the session also withheld. Each is
-// marked forwarded, so its repeats and release follow under the ordinary
-// rule, and nothing needs unwinding when the mode ends.
+// forwardWithheld sends a withheld press to the compositor after all, with the
+// held modifiers the session also withheld. Each is marked forwarded, so
+// repeats and release follow the normal rule.
 func (p *evdevProxy) forwardWithheld(code uint16) {
 	held := make([]uint16, 0, len(p.global.pressed))
 
@@ -683,7 +645,7 @@ func (p *evdevProxy) forwardWithheld(code uint16) {
 		}
 	}
 
-	// Stable order, so equal modifier sets reach the app the same way.
+	// Sorted, so equal modifier sets arrive at the app in the same order.
 	slices.Sort(held)
 
 	for _, modifierCode := range held {
@@ -695,12 +657,10 @@ func (p *evdevProxy) forwardWithheld(code uint16) {
 	p.emitKey(code, evdevValuePress)
 }
 
-// liftHeldModifiers releases, on the proxy keyboard, every modifier the user
-// physically holds that the compositor has down, and reports whether it
-// released any. A Wayland pointer event carries the seat's held modifiers, so
-// a hotkey chord still held during an injected click makes it a modified
-// click (footnote 6 of docs/contributing/platform-internals.md). Only the
-// proxy can fix that on Wayland. Runs on the run goroutine.
+// liftHeldModifiers releases on the proxy every modifier the user holds, and
+// reports whether any was. Wayland pointer events include held modifiers, so an
+// injected click would be modified (footnote 6 of
+// docs/contributing/platform-internals.md). Run goroutine only.
 func (p *evdevProxy) liftHeldModifiers() bool {
 	held := make([]uint16, 0, len(p.global.pressed))
 
@@ -725,10 +685,9 @@ func (p *evdevProxy) liftHeldModifiers() bool {
 }
 
 // restoreLiftedModifiers presses again the lifted modifiers the user still
-// holds. The re-press is followed by the symbol-less tap of
-// cancelModifierShortcut, because otherwise the modifier reads as pressed and
-// released alone, a launcher shortcut on KWin, Mutter and Hyprland.
-// Runs on the run goroutine.
+// holds, then taps cancelModifierShortcut so the modifier doesn't read as a
+// lone press, a launcher shortcut on KWin, Mutter and Hyprland. Runs on the
+// run goroutine.
 func (p *evdevProxy) restoreLiftedModifiers() {
 	if len(p.lifted) == 0 {
 		return
@@ -757,10 +716,9 @@ func (p *evdevProxy) restoreLiftedModifiers() {
 	p.cancelModifierShortcut()
 }
 
-// LiftHeldModifiers releases the modifiers the user physically holds on the
-// proxy keyboard, so the next injected pointer action carries only the
-// modifiers it names, and reports whether any was released. Without a
-// forwarding proxy there is nothing to lift. RestoreLiftedModifiers undoes it.
+// LiftHeldModifiers releases the modifiers the user holds on the proxy, so the
+// next injected pointer action has only the modifiers it asks for. Reports
+// whether any was released. RestoreLiftedModifiers undoes it.
 func LiftHeldModifiers() (bool, error) {
 	proxy := currentEvdevProxy()
 	if proxy == nil || !proxy.forwarding.Load() {
@@ -791,8 +749,8 @@ func RestoreLiftedModifiers() error {
 	})
 }
 
-// currentEvdevProxy returns the proxy if one has been built. It never builds
-// one, because a pointer action is no reason to grab the keyboards.
+// currentEvdevProxy returns the proxy if built. It never builds one, since a
+// pointer action is no reason to grab the keyboards.
 func currentEvdevProxy() *evdevProxy {
 	sharedProxyMu.Lock()
 	defer sharedProxyMu.Unlock()
@@ -800,8 +758,8 @@ func currentEvdevProxy() *evdevProxy {
 	return sharedProxy
 }
 
-// ledLoop carries the compositor's LED changes from the proxy keyboard to the
-// physical ones. It ends when the proxy keyboard is destroyed.
+// ledLoop copies the compositor's LED changes from the proxy keyboard to the
+// physical ones. Ends when the proxy keyboard is destroyed.
 func (p *evdevProxy) ledLoop() {
 	for {
 		var event C.struct_input_event

@@ -19,11 +19,8 @@ const (
 	eventModeEnter = "mode_enter"
 )
 
-// isolate points the endpoint lookup at a directory this test owns, so the
-// client reaches the test's server and never a daemon running on the machine.
-// Windows names its pipe after the user and no variable changes that, so a
-// test there would share the one real pipe with a running daemon and with
-// the endpoint tests in another package. It skips instead.
+// isolate points the endpoint lookup at a test directory, away from a running
+// daemon. Skips on Windows, where the pipe name comes from the user.
 func isolate(t *testing.T) {
 	t.Helper()
 
@@ -44,8 +41,8 @@ func isolate(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", dir)
 }
 
-// serve starts a daemon-side server that answers with handler, and streams
-// watch with stream when it is set.
+// serve starts a fake daemon that replies with handler and streams watch with
+// stream when set.
 func serve(t *testing.T, handler ipc.CommandHandler, stream ipc.StreamHandler) {
 	t.Helper()
 
@@ -72,10 +69,7 @@ func testContext(t *testing.T) context.Context {
 	return ctx
 }
 
-// TestClient_Status_DecodesTheReply also pins the request a client sends: the
-// action, the protocol it speaks, and no version, which the daemon would
-// refuse unless it matched the daemon's own build.
-func TestClient_Status_DecodesTheReply(t *testing.T) {
+func TestClient_Status(t *testing.T) {
 	tests := []struct {
 		action string
 		reply  any
@@ -142,7 +136,7 @@ func TestClient_Status_DecodesTheReply(t *testing.T) {
 	}
 }
 
-func TestClient_Hints_PassesItsFlags(t *testing.T) {
+func TestClient_Hints(t *testing.T) {
 	isolate(t)
 
 	requests := make(chan ipc.Command, 1)
@@ -171,9 +165,7 @@ func TestClient_Hints_PassesItsFlags(t *testing.T) {
 	}
 }
 
-// TestClient_Snap_PassesItsFlagsAndDecodesTheLanding pins that Snap sends
-// `action snap` with its flags and reads back where the cursor landed.
-func TestClient_Snap_PassesItsFlagsAndDecodesTheLanding(t *testing.T) {
+func TestClient_Snap(t *testing.T) {
 	isolate(t)
 
 	requests := make(chan ipc.Command, 1)
@@ -204,10 +196,7 @@ func TestClient_Snap_PassesItsFlagsAndDecodesTheLanding(t *testing.T) {
 	}
 }
 
-// TestClient_Watch_NamesTheEventsItWants pins that the events Watch is given
-// reach the daemon as --event, and that a refused watch comes back as the
-// daemon's code.
-func TestClient_Watch_NamesTheEventsItWants(t *testing.T) {
+func TestClient_WatchEvents(t *testing.T) {
 	isolate(t)
 
 	requests := make(chan ipc.Command, 1)
@@ -231,9 +220,7 @@ func TestClient_Watch_NamesTheEventsItWants(t *testing.T) {
 	}
 }
 
-// TestClient_Window_WithNoWindowFocused pins a reply that carries no data,
-// which is how the daemon answers query-window when nothing has focus.
-func TestClient_Window_WithNoWindowFocused(t *testing.T) {
+func TestClient_WindowNoFocus(t *testing.T) {
 	isolate(t)
 
 	serve(t, func(_ context.Context, _ ipc.Command) ipc.Response {
@@ -246,11 +233,7 @@ func TestClient_Window_WithNoWindowFocused(t *testing.T) {
 	}
 }
 
-// TestClient_FindsADaemonStartedAfterIt pins that a client looks up the
-// endpoint on each call. A client made before the daemon starts still reaches
-// it, and so does one made before the daemon moves to its other possible
-// location.
-func TestClient_FindsADaemonStartedAfterIt(t *testing.T) {
+func TestClient_LateDaemon(t *testing.T) {
 	isolate(t)
 
 	neru := client.New()
@@ -267,7 +250,7 @@ func TestClient_FindsADaemonStartedAfterIt(t *testing.T) {
 	}
 }
 
-func TestClient_Send_ReturnsARefusalAsAnError(t *testing.T) {
+func TestClient_SendRefusal(t *testing.T) {
 	isolate(t)
 
 	serve(t, func(_ context.Context, _ ipc.Command) ipc.Response {
@@ -282,7 +265,7 @@ func TestClient_Send_ReturnsARefusalAsAnError(t *testing.T) {
 	}
 }
 
-func TestClient_Send_WithNoDaemon(t *testing.T) {
+func TestClient_SendNoDaemon(t *testing.T) {
 	isolate(t)
 
 	_, err := client.New().Send(testContext(t), "ping")
@@ -291,18 +274,16 @@ func TestClient_Send_WithNoDaemon(t *testing.T) {
 	}
 }
 
-// TestClientProtocolVersion_MatchesTheDaemons pins the client to the protocol
-// the daemon in the same release speaks. A daemon accepts a request on a lower
-// protocol, so if the daemon's version rose and the client's did not, every
-// other test would still pass and the client would keep sending the old one.
-func TestClientProtocolVersion_MatchesTheDaemons(t *testing.T) {
+// TestClientProtocolVersion is the only test that catches a
+// stale client. The daemon accepts older protocols.
+func TestClientProtocolVersion(t *testing.T) {
 	if client.ProtocolVersion != ipc.ProtocolVersion {
 		t.Errorf("client.ProtocolVersion = %d, want ipc.ProtocolVersion %d",
 			client.ProtocolVersion, ipc.ProtocolVersion)
 	}
 }
 
-func TestClient_Ping_ReturnsTheDaemonsProtocol(t *testing.T) {
+func TestClient_Ping(t *testing.T) {
 	isolate(t)
 
 	serve(t, func(_ context.Context, _ ipc.Command) ipc.Response {
@@ -319,10 +300,7 @@ func TestClient_Ping_ReturnsTheDaemonsProtocol(t *testing.T) {
 	}
 }
 
-// TestClient_Watch_HandsOverEachLine covers both ways a stream ends: the
-// daemon closing it, which returns nil, and the caller canceling, which
-// returns the context's error.
-func TestClient_Watch_HandsOverEachLine(t *testing.T) {
+func TestClient_WatchLines(t *testing.T) {
 	tests := []struct {
 		name       string
 		daemonEnds bool

@@ -96,9 +96,9 @@ func TestStyle_LabelFontSizeFor(t *testing.T) {
 	})
 }
 
-func TestStyle_LabelFontSizeFor_NeverHidesALabel(t *testing.T) {
-	// Typing the label is the mode, so a grid label is drawn even where it
-	// cannot fit, at the smallest size rather than at none.
+func TestStyle_LabelFontSizeForNoHide(t *testing.T) {
+	// Typing the label is the mode, so a label too big for its cell still
+	// draws at the smallest size.
 	style := styleAt(t, 40)
 	grid := domainGrid.NewGrid("ab", image.Rect(0, 0, 8, 8), zap.NewNop())
 

@@ -1,17 +1,7 @@
-// Package docsregion is the one implementation of a generated region inside a
-// hand-written documentation page.
-//
-// Two references are published this way, the mode-flag table in
-// docs/reference/cli.md and the platform-support table in
-// docs/reference/platform-support.md. Both need the same three things: locate
-// the region, replace what is between the markers, and hand back what a page
-// currently holds so a guardrail can report it. A shared derivation has one
-// implementation (docs/adr/0007-a-shared-derivation-has-one-implementation.md).
-// The second copy had already drifted from the first in how it reported
-// markers written out of order.
-//
-// What each renderer keeps is the part that is actually its own: its markers,
-// and the table it renders.
+// Package docsregion finds, reads and rewrites a generated region inside a
+// hand-written docs page, such as the mode-flag table in
+// docs/reference/cli.md. Each renderer supplies its markers and its table.
+// See docs/adr/0007-a-shared-derivation-has-one-implementation.md.
 package docsregion
 
 import (
@@ -21,22 +11,18 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Markers delimit one generated region. They name the command that writes the
-// region, because the first thing a reader who wants to change a row needs to
-// know is that editing it here would be overwritten.
+// Markers delimit one generated region. They name the command that writes it,
+// so a reader knows hand edits get overwritten.
 type Markers struct {
 	Begin string
 	End   string
-	// What names the reference, for the message a document with no region
-	// gives. It reads as "document has no generated <what> region".
+	// What is the reference's name in errors, as in "document has no generated
+	// <what> region".
 	What string
 }
 
-// Rewrite returns the document with its generated region replaced by the table,
-// and reports a document that has no region to write into.
-//
-// Everything outside the markers is left exactly as it was. A reference is one
-// table inside a hand-written page, not the page.
+// Rewrite returns the document with its generated region replaced by table.
+// Text outside the markers is untouched. Errors if there's no region.
 func (m Markers) Rewrite(document, table string) (string, error) {
 	begin, end, err := m.bounds(document)
 	if err != nil {
@@ -46,12 +32,8 @@ func (m Markers) Rewrite(document, table string) (string, error) {
 	return document[:begin] + "\n\n" + table + "\n" + document[end:], nil
 }
 
-// Region returns what a document currently holds between the markers.
-//
-// [Markers.Rewrite] answers "what should this page say?", and this answers
-// "what does it say?". A reader reporting a page's contents back, such as a
-// guardrail naming the row it could not find, needs the second. Both read the
-// markers here, so there is one answer to where a region starts.
+// Region returns what a document currently holds between the markers, for
+// guardrails that report a page's contents.
 func (m Markers) Region(document string) (string, error) {
 	begin, end, err := m.bounds(document)
 	if err != nil {
@@ -68,7 +50,7 @@ func (m Markers) bounds(document string) (int, int, error) {
 	if begin < 0 {
 		return 0, 0, derrors.Newf(
 			derrors.CodeInvalidInput,
-			"document has no generated %s region; add the %q marker",
+			"document has no generated %s region. Add the %q marker",
 			m.What, m.Begin,
 		)
 	}
@@ -77,7 +59,7 @@ func (m Markers) bounds(document string) (int, int, error) {
 	if end < 0 {
 		return 0, 0, derrors.Newf(
 			derrors.CodeInvalidInput,
-			"document has no closing %s marker; add %q",
+			"document has no closing %s marker. Add %q",
 			m.What, m.End,
 		)
 	}
@@ -95,11 +77,8 @@ func (m Markers) bounds(document string) (int, int, error) {
 	return begin, end, nil
 }
 
-// Generate rewrites one page in place and reports what it did, which is the
-// whole body of every generator command that writes a region.
-//
-// The page's own mode is kept. A generated region does not make the file the
-// generator's to re-permission.
+// Generate rewrites one page in place and returns a message saying what it
+// did. Keeps the file's permissions.
 func Generate(path string, rewrite func(string) (string, error)) (string, error) {
 	contents, err := os.ReadFile(path) //nolint:gosec // the path is a build argument
 	if err != nil {

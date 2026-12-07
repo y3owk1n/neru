@@ -1,41 +1,26 @@
 package config
 
 // The values `hints.ui.placement` accepts: where a hint badge sits relative to
-// the element it labels.
+// its element. The only declaration (ADR 0007).
 //
-// This is the one declaration of that vocabulary. It was written out four
-// times, because the default, the validator, the macOS hint renderer and the
-// Linux overlay each spelled the three strings for itself. A spelling missed in
-// one of them is a placement that validates and then does not draw. It lives
-// here rather than in the domain because no domain code places a badge. The
-// callers are this package and the overlay backends that draw one, and this
-// package is the lowest layer all of them already reach (ADR 0007,
-// docs/adr/0007-a-shared-derivation-has-one-implementation.md).
-//
-// The values cross into Objective-C as well, as the HINT_PLACEMENT_* macros in
-// the darwin bridge's overlay.h. internal/architecture/hint_placement_vocabulary_test.go
-// checks that each placement here becomes its own macro.
+// overlay.h mirrors them as HINT_PLACEMENT_* macros, checked by
+// internal/architecture/hint_placement_vocabulary_test.go.
 const (
-	// HintPlacementTop draws the badge above its element, with a connector
-	// arrow pointing down at it.
+	// HintPlacementTop draws the badge above, arrow pointing down.
 	HintPlacementTop = "top"
 
-	// HintPlacementCenter draws the badge over the middle of its element, with
-	// no connector arrow.
+	// HintPlacementCenter draws the badge centered, no arrow.
 	HintPlacementCenter = "center"
 
-	// HintPlacementBottom draws the badge below its element, with a connector
-	// arrow pointing up at it. This is the default.
+	// HintPlacementBottom draws the badge below, arrow pointing up. The default.
 	HintPlacementBottom = "bottom"
 )
 
-// HintPlacementDefault is the placement a configuration that does not name one
-// is settled to.
+// HintPlacementDefault is used when the config names no placement.
 const HintPlacementDefault = HintPlacementBottom
 
 // HintPlacements returns every accepted `hints.ui.placement` value, in the
-// order docs/reference/configuration.md lists them. Callers get a fresh slice, so a
-// consumer that sorts or filters cannot reach the vocabulary itself.
+// order docs/reference/configuration.md lists them, as a fresh slice.
 func HintPlacements() []string {
 	return []string{HintPlacementTop, HintPlacementCenter, HintPlacementBottom}
 }

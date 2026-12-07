@@ -8,14 +8,9 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/modecmd"
 )
 
-// probeOptions is what a hints probe needs to answer.
-//
-// It is deliberately not an activation. A probe draws nothing and enters
-// nothing, so the flags that describe an activation mean nothing here. Those
-// are the pending action, the modifiers held during it, toggling, repeating,
-// and what runs on exit. Only the flags that shape which elements get collected carry
-// over, plus --label-direction, which shapes the labels the probe reports.
-// That is why the probe reads its own request rather than a mode command.
+// probeOptions is what a hints probe needs. A probe draws and enters nothing,
+// so it takes only the collection flags plus --label-direction, never the
+// activation flags.
 type probeOptions struct {
 	FilterRoles        []string
 	FilterTextContains []string
@@ -25,13 +20,9 @@ type probeOptions struct {
 	SplitWord          bool
 }
 
-// extractProbeOptions reads a probe request's flags.
-//
-// Anything outside the probe's own vocabulary is refused rather than ignored,
-// so a caller that sends an activation flag learns it had no effect instead of
-// assuming it did. The flags are named and spelled from the mode-command
-// grammar even so. A probe is written with the same words as the mode it
-// reports on.
+// extractProbeOptions reads a probe request's flags. Unknown flags are
+// refused, so an activation flag doesn't silently do nothing. Flag names come
+// from the modecmd grammar.
 func (h *ModesHandler) extractProbeOptions(cmd ipc.Command) (probeOptions, *ipc.Response) {
 	var opts probeOptions
 
@@ -110,9 +101,8 @@ func readProbeFlag(args *probeArgs, opts *probeOptions) *ipc.Response {
 	}
 }
 
-// roleEntry spells a native role the way --role takes it, with this
-// platform's vocabulary prefix, so a role read from the query can be written
-// back as a filter.
+// roleEntry spells a native role with this platform's vocabulary prefix, so
+// it can be passed back to --role.
 func roleEntry(role element.Role) string {
 	vocab, ok := element.CurrentVocabulary()
 	if !ok || role == "" {
@@ -122,16 +112,15 @@ func roleEntry(role element.Role) string {
 	return string(vocab) + ":" + string(role)
 }
 
-// readProbeList appends a comma-separated filter. The flag is repeatable, so
-// entries accumulate across occurrences.
+// readProbeList appends a comma separated filter. The flag repeats and
+// entries accumulate.
 func readProbeList(args *probeArgs, flag modecmd.Flag, field *[]string) *ipc.Response {
 	value, resp := args.take(valueMessage(flag))
 	if resp != nil {
 		return resp
 	}
 
-	// An empty value filters nothing, and a caller who wrote one meant
-	// something by it.
+	// An empty value is a mistake, so refuse it.
 	if value == "" {
 		return refuse(valueMessage(flag))
 	}
@@ -141,9 +130,8 @@ func readProbeList(args *probeArgs, flag modecmd.Flag, field *[]string) *ipc.Res
 	return nil
 }
 
-// valueMessage returns the one message a flag gives when its value is missing
-// or unusable, so a probe and a mode command answer the same mistake the same
-// way.
+// valueMessage is a flag's missing or bad value message, shared by probes and
+// mode commands.
 func valueMessage(flag modecmd.Flag) string {
 	descriptor, known := modecmd.Lookup(flag)
 	if !known {
@@ -153,8 +141,8 @@ func valueMessage(flag modecmd.Flag) string {
 	return descriptor.ValueMessage()
 }
 
-// handleQueryHints answers `neru query hints`: what hints mode would label in
-// the focused window, without drawing an overlay or entering a mode.
+// handleQueryHints handles `neru query hints`. It returns what hints mode
+// would label in the focused window, without drawing or entering a mode.
 func (h *ModesHandler) handleQueryHints(ctx context.Context, cmd ipc.Command) ipc.Response {
 	if h.modes == nil {
 		return h.modesUnavailableResponse()

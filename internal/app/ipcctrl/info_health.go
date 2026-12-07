@@ -1,5 +1,4 @@
-// Health and capability reporting for neru doctor: the health handler
-// plus the capability/profile serialization helpers it uses.
+// Health and capability reporting for neru doctor.
 
 package ipcctrl
 
@@ -20,11 +19,10 @@ import (
 
 func (h *InfoHandler) handleHealth(ctx context.Context, _ ipc.Command) ipc.Response {
 	hasErrors := false
-	// --- component checks ---------------------------------------------------
+	// Components.
 	components := make(map[string]string)
 	capabilities := capabilitiesMap(h.systemCapabilities())
-	// The event tap is only enabled during active modes (hints/grid/scroll),
-	// so "disabled" in idle mode is expected and healthy.
+	// The tap is only on during a mode, so off while idle is healthy.
 	if h.eventTap != nil {
 		status, ok := eventTapStatus(h.eventTap)
 		components["event_tap"] = status
@@ -33,7 +31,7 @@ func (h *InfoHandler) handleHealth(ctx context.Context, _ ipc.Command) ipc.Respo
 		components["event_tap"] = healthNotInitialized
 		hasErrors = true
 	}
-	// IPC server (implicitly healthy since we're responding, but verify)
+	// The IPC server is answering, but check anyway.
 	if h.ipcServer != nil {
 		if h.ipcServer.IsRunning() {
 			components["ipc_server"] = "ok"
@@ -78,8 +76,7 @@ func (h *InfoHandler) handleHealth(ctx context.Context, _ ipc.Command) ipc.Respo
 	}
 
 	for key, value := range capabilities {
-		// Skip informational sibling fields (e.g. dark_mode_detection_detail).
-		// See detailSuffix for the contract.
+		// Skip prose fields. See detailSuffix.
 		if strings.HasSuffix(key, detailSuffix) {
 			continue
 		}
@@ -91,7 +88,7 @@ func (h *InfoHandler) handleHealth(ctx context.Context, _ ipc.Command) ipc.Respo
 			hasErrors = true
 		}
 	}
-	// Service health checks (accessibility + overlay per service)
+	// Per service accessibility and overlay checks.
 	serviceChecks := map[string]map[string]error{}
 	if h.hintService != nil {
 		serviceChecks["hints"] = h.hintService.Health(ctx)
@@ -120,7 +117,7 @@ func (h *InfoHandler) handleHealth(ctx context.Context, _ ipc.Command) ipc.Respo
 		components["scroll"] = healthNotInitialized
 		hasErrors = true
 	}
-	// Flatten service sub-checks into components map
+	// Flatten service checks into components.
 	for service, checks := range serviceChecks {
 		for check, err := range checks {
 			key := service + "." + check
@@ -139,7 +136,7 @@ func (h *InfoHandler) handleHealth(ctx context.Context, _ ipc.Command) ipc.Respo
 		}
 	}
 
-	// --- metadata -----------------------------------------------------------
+	// Metadata.
 	configPath := h.ResolveConfigPath()
 
 	mode := ""
@@ -169,10 +166,8 @@ func (h *InfoHandler) handleHealth(ctx context.Context, _ ipc.Command) ipc.Respo
 	return response
 }
 
-// systemCapabilities is the platform preset with the overlay row replaced by
-// what the overlay reports about itself. The preset can only name what was
-// built. The manager knows what came up, which on Windows decides whether
-// hints draw through Direct2D or the GDI fallback.
+// systemCapabilities is the platform preset with the overlay row taken from
+// the live overlay. On Windows that says Direct2D or the GDI fallback.
 func (h *InfoHandler) systemCapabilities() ports.PlatformCapabilities {
 	if h.systemPort == nil {
 		return ports.PlatformCapabilities{}
@@ -198,35 +193,25 @@ func capabilitiesMap(capabilities ports.PlatformCapabilities) map[string]any {
 		out[string(entry.Key)] = capabilityString(entry.FeatureCapability)
 	}
 
-	// Surface dark-mode Detail as a sibling field so `neru doctor` can render
-	// the current live state (e.g. "current state: dark (source=xdg-portal)")
-	// without having to expand FeatureCapability into its own structured map.
-	// Only Linux probes a live state into Detail. Darwin/Windows leave a static
-	// description there, so gate on platform to keep it out of their output.
+	// Dark mode detail is a live state only on Linux. Other platforms carry
+	// static text, so it's gated on platform.
 	if detail := capabilities.DarkModeDetection.Detail; detail != "" &&
 		strings.HasPrefix(capabilities.Platform, "linux") {
 		out[string(ports.CapabilityDarkModeDetection)+detailSuffix] = detail
 	}
 
-	// The overlay detail is live wherever the overlay port reports it (see
-	// systemCapabilities), so it is surfaced whenever there is one.
+	// The overlay detail is live wherever reported (systemCapabilities).
 	if detail := capabilities.Overlay.Detail; detail != "" {
 		out[string(ports.CapabilityOverlay)+detailSuffix] = detail
 	}
 
-	// Notifications get the same treatment, gated on the status rather than on
-	// the platform, because "stub" alone does not tell a user whether a daemon to
-	// install, a build to change, or nothing at all would fix it, while the
-	// supported detail only restates the mechanism and is left out. Linux
-	// probes a live reason into this. The other platforms carry a static one,
-	// and either is worth the line when the capability is not there.
+	// The notifications, scroll, mouse buttons and process details show only
+	// when unsupported, since "stub" alone doesn't say what would fix it.
 	if detail := capabilities.Notifications.Detail; detail != "" &&
 		!capabilities.Notifications.Supported() {
 		out[string(ports.CapabilityNotifications)+detailSuffix] = detail
 	}
 
-	// Scroll gets the notification treatment. A Linux downgrade names the
-	// device the user has to make writable, which is the whole fix.
 	if detail := capabilities.Scroll.Detail; detail != "" &&
 		!capabilities.Scroll.Supported() {
 		out[string(ports.CapabilityScroll)+detailSuffix] = detail
@@ -237,11 +222,6 @@ func capabilitiesMap(capabilities ports.PlatformCapabilities) map[string]any {
 		out[string(ports.CapabilityMouseButtons)+detailSuffix] = detail
 	}
 
-	// Focused-app inspection is the third, gated the same way, because the one
-	// thing a bare "stub" cannot say is that nothing is wrong. Linux probes it
-	// live, so a desktop with no window focused reports the same status as a
-	// session with no window manager, and only the detail separates "focus
-	// something" from "install something".
 	if detail := capabilities.Process.Detail; detail != "" &&
 		!capabilities.Process.Supported() {
 		out[string(ports.CapabilityProcess)+detailSuffix] = detail
@@ -287,10 +267,9 @@ func capabilityStatusSupported(status string) bool {
 	return capability.Supported()
 }
 
-// hotkeysStatus renders the hotkeys row. Hotkeys that are off on purpose,
-// while Neru is stopped or an excluded app is in front, are healthy. A binding
-// the platform refused is not healthy. Neither is a backend that took every
-// binding but runs no listener, which is how the Wayland hotkey backend fails.
+// hotkeysStatus renders the hotkeys row. Off while stopped or for an excluded
+// app is healthy. A refused binding is unhealthy, and so is a backend with no
+// running listener (how the Wayland backend fails).
 func hotkeysStatus(appState *state.AppState, hotkeys ports.HotkeyPort) (string, bool) {
 	if !appState.IsEnabled() {
 		return "ok (off while neru is stopped)", true
@@ -319,8 +298,7 @@ func hotkeysStatus(appState *state.AppState, hotkeys ports.HotkeyPort) (string, 
 }
 
 // eventTapStatus renders the event_tap row. A tap macOS turned off and Neru
-// turned back on is healthy, and the row counts the times. One that stayed off
-// is not.
+// turned back on is healthy. One that stayed off isn't.
 func eventTapStatus(eventTap ports.EventTapPort) (string, bool) {
 	activity := "idle"
 	if eventTap.IsEnabled() {
@@ -345,20 +323,18 @@ func eventTapStatus(eventTap ports.EventTapPort) (string, bool) {
 	return "ok (" + activity + ")", true
 }
 
-// keyboardLayoutsStatus renders the keyboard_layouts row: the layouts keys are
-// named against, spelled as general.kb_layout_to_use takes them, and the one
-// they are named in. It reports false when the platform could not find the
-// layout kb_layout_to_use names, which is a typo neru doctor should catch.
+// keyboardLayoutsStatus renders the keyboard_layouts row, spelled as
+// general.kb_layout_to_use takes them. False when the layout that option names
+// wasn't found.
 func keyboardLayoutsStatus(layouts ports.KeyboardLayouts, requested string) (string, bool) {
 	if len(layouts.Names) == 0 {
-		// The platform may know the layout is missing without listing any,
-		// as macOS does when its main thread is too busy to list them.
+		// macOS can report a missing layout without listing any when its main
+		// thread is busy.
 		if requested != "" && layouts.Unmatched {
 			return "not found: " + requested + " (layouts not read)", false
 		}
 
-		// Doctor cannot check a forced layout here, so it does not call it ok.
-		// It does not fail on it either, because the keymap may still arrive.
+		// Report unverified and pass, since the keymap may still arrive.
 		if requested != "" {
 			return "unverified: " + requested + " (no keyboard layouts read yet)", true
 		}

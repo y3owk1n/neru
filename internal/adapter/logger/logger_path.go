@@ -6,8 +6,7 @@ import (
 	"runtime"
 )
 
-// defaultLogFilePath returns the platform default neru log file path when
-// [logging].log_file is empty.
+// defaultLogFilePath is the log file used when [logging].log_file is empty.
 func defaultLogFilePath() (string, error) {
 	logDir, err := DefaultLogDir()
 	if err != nil {
@@ -17,11 +16,8 @@ func defaultLogFilePath() (string, error) {
 	return filepath.Join(logDir, "app.log"), nil
 }
 
-// DefaultLogDir returns the per-user directory neru writes its logs to. It is
-// exported because the daemon's log file is not the only thing that belongs
-// there. A service definition redirecting the daemon's stderr needs the same
-// directory, and a second spelling of it would be a second answer to where
-// neru's logs live.
+// DefaultLogDir returns the per-user log directory. Service definitions use it
+// too, for the daemon's stderr.
 func DefaultLogDir() (string, error) {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
@@ -41,9 +37,8 @@ func DefaultLogDir() (string, error) {
 
 		logDir = filepath.Join(localAppData, "neru", "log")
 	default:
-		// The rest are Linux, BSD, etc. Honor $XDG_STATE_HOME per the XDG
-		// Base Directory spec (absolute values only), matching the Linux
-		// system adapter's LogDir.
+		// Linux, BSD, etc. Absolute $XDG_STATE_HOME only, matching the
+		// Linux system adapter's LogDir.
 		stateHome := os.Getenv("XDG_STATE_HOME")
 		if !filepath.IsAbs(stateHome) {
 			stateHome = filepath.Join(homeDir, ".local", "state")

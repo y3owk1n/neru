@@ -15,12 +15,8 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform"
 )
 
-// Frame selection. AT-SPI exposes no focused window of its own, so this scores
-// each application's frames against the compositor's focused app. See
-// selectFrame for the ranking.
-//
-// isVirtualKeyboardApp reports whether an AT-SPI application is an on-screen
-// virtual keyboard, which must never be treated as the focused window.
+// isVirtualKeyboardApp reports whether an AT-SPI app is an on screen keyboard,
+// which is never the focused window.
 func isVirtualKeyboardApp(name string) bool {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "plasma-keyboard", "maliit-keyboard", "maliit-server", "squeekboard":
@@ -30,11 +26,10 @@ func isVirtualKeyboardApp(name string) bool {
 	}
 }
 
-// isDesktopShellApp reports whether an AT-SPI application is the KDE desktop
-// shell (panel, taskbar, widgets, background). KWin marks it ACTIVE as soon
-// as the pointer crosses the desktop, as it does right after a hint moves the
-// cursor. It is a last resort rather than skipped, so its own UI stays
-// hintable when the desktop really is focused.
+// isDesktopShellApp reports whether an AT-SPI app is the KDE desktop shell.
+// KWin marks it ACTIVE whenever the pointer crosses the desktop, such as after
+// a hint moves the cursor. It's a last resort, so the desktop stays hintable
+// when it really is focused.
 func isDesktopShellApp(name string) bool {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "plasmashell", "org.kde.plasmashell":
@@ -44,11 +39,10 @@ func isDesktopShellApp(name string) bool {
 	}
 }
 
-// isNonTargetSurfaceApp reports whether an AT-SPI application is a system
-// surface that must never be picked, even as a last resort. The XWayland
-// video bridge and the KDE portal consent dialog briefly take ACTIVE when
-// libei moves the cursor. Keep it in step with the KWin geometry bridge
-// blocklist in internal/adapter/platform/kwin.
+// isNonTargetSurfaceApp reports whether an AT-SPI app is a system surface that
+// is never picked. The XWayland video bridge and KDE portal dialog take ACTIVE
+// when libei moves the cursor. Keep in sync with the blocklist in
+// internal/adapter/platform/kwin.
 func isNonTargetSurfaceApp(name string) bool {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "xwaylandvideobridge",
@@ -59,14 +53,11 @@ func isNonTargetSurfaceApp(name string) bool {
 	}
 }
 
-// findActiveFrame locates the focused top-level window. The focused app_id
-// (the Wayland toplevel, or the WM_CLASS of _NET_ACTIVE_WINDOW on X11) beats
-// AT-SPI's ACTIVE state, which marks background frames active on wlroots and
-// on Chromium/Electron under X11. Without an app_id the order is
-// ACTIVE+SHOWING, any ACTIVE, any SHOWING. When an app_id matches no
-// application that fallback runs on KWin, where ACTIVE is reliable, and on
-// X11. On wlroots hints just do not appear. focusedAppID/focusedTitle are one
-// snapshot, so frame and stability check agree.
+// findActiveFrame finds the focused top level window. The focused app_id
+// (Wayland toplevel, or WM_CLASS on X11) beats ACTIVE, which marks background
+// frames on wlroots and Chromium under X11. Without an app_id the order is
+// ACTIVE and SHOWING, then ACTIVE, then SHOWING. An unmatched app_id falls back
+// the same way on KWin and X11. On wlroots no hints appear.
 func (c *Client) findActiveFrame(
 	ctx context.Context,
 	conn *dbus.Conn,
@@ -76,38 +67,31 @@ func (c *Client) findActiveFrame(
 
 	start := time.Now()
 
-	// Fastest path: the window:activate cache, validated against the live focus
-	// identity so a stale or missing entry falls through to the scan and never
-	// resolves to the wrong window.
+	// Fastest path is the window:activate cache, checked against live focus.
 	if frame, ok := c.activeWindowMatching(focusedAppID, focusedTitle); ok {
 		c.logFrameSelection(start, "event-cache", 0, 0)
 
 		return frame, true
 	}
 
-	// The title disambiguates multiple windows of the focused application, which
-	// share an app_id.
+	// The title tells apart windows sharing an app_id.
 	haveFocused := focusedAppID != ""
 	haveFocusedTitle := focusedTitle != ""
 
 	backend := platform.DetectLinuxBackend()
 
-	// The AT-SPI ACTIVE state reliably marks the compositor-focused window only
-	// on KWin/KDE. On wlroots it is set inconsistently across frames.
+	// ACTIVE reliably marks the focused window only on KWin.
 	activeStateIdentifiesFocus := backend == platform.BackendWaylandKDE
 
-	// On X11 ACTIVE holds within one application but not across the bus, because
-	// Chromium/Electron frames advertise ACTIVE whatever _NET_ACTIVE_WINDOW says
-	// (#1644). So a single ACTIVE frame may pick among the focused app's siblings.
+	// On X11 ACTIVE holds within one app but not across apps, since Chromium
+	// frames always claim it (#1644). One ACTIVE sibling can still decide.
 	focusedActiveDisambiguates := backend == platform.BackendX11
 
 	apps := c.children(ctx, conn, root)
 
-	// Fast path: resolve the window from the focused application's frames alone.
-	// findFocusedApps cancels on the first name match, so a wedged background app
-	// cannot floor the probe at the per-call timeout. The cross-application
-	// fallbacks are skipped, except KWin's ACTIVE fallback when the focused app
-	// cannot be uniquely resolved (the full scan below).
+	// Fast path reads only the focused app's frames. findFocusedApps stops at
+	// the first match so a wedged app can't cost a timeout. Cross app fallbacks
+	// are skipped, except on KWin.
 	if haveFocused {
 		matches, names := c.findFocusedApps(ctx, conn, apps, focusedAppID)
 
@@ -177,26 +161,20 @@ func (c *Client) findActiveFrame(
 
 		switch {
 		case activeStateIdentifiesFocus:
-			// KWin/KDE: fall through to the cross-application ACTIVE fallback,
-			// which needs every app's frames.
+			// KWin falls through to the cross app ACTIVE fallback.
 		case focusedActiveDisambiguates:
-			// X11: no AT-SPI application answered to the WM_CLASS, so the focus
-			// identity cannot narrow the scan. Drop it and run the cross-app heuristic.
+			// X11 with no app matching WM_CLASS. Drop the identity and scan all.
 			haveFocused = false
 		default:
-			// wlroots: the ACTIVE-state fallback is unreliable, so a focused app
-			// that cannot be uniquely resolved yields no frame, and there is no
-			// reason to scan the rest of the bus.
+			// wlroots. ACTIVE is unreliable, so an unresolved app gets no frame.
 			c.logFrameSelection(start, "focused-unresolved", len(apps), 0)
 
 			return accRef{}, false
 		}
 	}
 
-	// Full scan: no focused app_id (GNOME without the extension), an X11 focus no
-	// AT-SPI app answers to, or KWin with an unresolved focused app. Naming every
-	// app means a wedged one can cost a timeout, but this is off the wlroots hot
-	// path.
+	// Full scan. No app_id (GNOME without the extension), unmatched X11 focus,
+	// or KWin unresolved. A wedged app can cost a timeout here.
 	names := c.appNames(ctx, conn, apps)
 
 	metas := make([]appMeta, len(apps))
@@ -204,8 +182,7 @@ func (c *Client) findActiveFrame(
 	for index := range apps {
 		appName := names[index]
 
-		// Skip surfaces that are never hint targets and steal ACTIVE right after a
-		// libei cursor move.
+		// Skip surfaces that steal ACTIVE after a libei cursor move.
 		if isVirtualKeyboardApp(appName) || isNonTargetSurfaceApp(appName) {
 			metas[index].skip = true
 
@@ -230,35 +207,28 @@ func (c *Client) findActiveFrame(
 	return frame, ok
 }
 
-// titleMissTTL is how long a title scan that found no window is trusted. It
-// covers an app whose window gains its accessible title a moment after it
-// opens.
+// titleMissTTL is how long a failed title scan is trusted. Short, since some
+// windows get their title a moment after opening.
 const titleMissTTL = 10 * time.Second
 
-// maxTitleMatches bounds each map of remembered title scans. An entry is a
-// short key and value, and a session rarely runs more distinct apps than this,
-// so a full map starts over rather than tracking which entry is oldest.
+// maxTitleMatches bounds each title scan map. A full map is cleared.
 const maxTitleMatches = 64
 
-// titleMiss is a title scan that read every window cleanly and found none
-// with the title, and the applications on the bus when it ran.
+// titleMiss is a clean title scan that found nothing, with the bus apps at the
+// time.
 type titleMiss struct {
 	apps uint64
 	at   time.Time
 }
 
-// findFocusedFrameByTitle finds the focused window by title, for a focused
-// app_id that no AT-SPI application name answers to. GNOME apps name
-// themselves after the binary ("gnome-text-editor") where the app_id is
-// reverse-DNS ("org.gnome.TextEditor"). names are the ones the probe already
-// read. It returns the frame, the path the logs name, and frames read.
+// findFocusedFrameByTitle finds the focused window by title when no AT-SPI app
+// name matches the app_id. GNOME apps use the binary name
+// ("gnome-text-editor") for an app_id like "org.gnome.TextEditor". It returns
+// the frame, the log path name, and frames read.
 //
-// Reading every window costs tens of milliseconds on a busy desktop, so it
-// first reads only the application that last matched this app_id, where the
-// title must match too (a second instance of the app does not). A clean
-// full-scan miss is remembered for titleMissTTL, so an app with no
-// accessibility tree (foot) does not pay on every activation. An ambiguous or
-// failed scan is not remembered.
+// A full read costs tens of ms, so it tries the app that last matched first. A
+// clean miss is cached for titleMissTTL, so an app with no tree (foot) doesn't
+// pay every time.
 func (c *Client) findFocusedFrameByTitle(
 	ctx context.Context,
 	conn *dbus.Conn,
@@ -297,10 +267,9 @@ func (c *Client) findFocusedFrameByTitle(
 	return accRef{}, "", scanned, false
 }
 
-// findFrameByTitle returns the one showing frame among apps titled
-// focusedTitle, and how many frames it read. found reports a single match.
-// none reports a clean scan with no match, the only result worth remembering,
-// since a shared title or a failed read may resolve next time.
+// findFrameByTitle returns the single showing frame titled focusedTitle, and
+// frames read. found means one match. none means a clean scan with no match,
+// the only result worth caching.
 func (c *Client) findFrameByTitle(
 	ctx context.Context,
 	conn *dbus.Conn,
@@ -308,8 +277,8 @@ func (c *Client) findFrameByTitle(
 	names []string,
 	focusedTitle string,
 ) (accRef, int, bool, bool) {
-	// A private diagnostic tells a clean miss from a failed one, and any failure
-	// is passed on to the caller's.
+	// A private diagnostic tells a clean miss from a failure, which is passed on
+	// to the caller's.
 	diag := &atspiScanDiag{}
 	scanCtx := context.WithValue(ctx, atspiScanDiagKey{}, diag)
 
@@ -339,8 +308,8 @@ func (c *Client) findFrameByTitle(
 	return accRef{}, scanned, false, cand.focusedTitleCount == 0 && clean
 }
 
-// rememberTitleMatch records that the application on bus connection busName
-// owned the window that matched focusedAppID by title.
+// rememberTitleMatch records that busName owned the window matching
+// focusedAppID by title.
 func (c *Client) rememberTitleMatch(focusedAppID, busName string) {
 	c.titleMatchedMu.Lock()
 	defer c.titleMatchedMu.Unlock()
@@ -352,8 +321,8 @@ func (c *Client) rememberTitleMatch(focusedAppID, busName string) {
 	c.titleMatched[focusedAppID] = busName
 }
 
-// rememberedTitleApp returns the index in apps of the application whose
-// window last matched focusedAppID by title, if it is still on the bus.
+// rememberedTitleApp returns the index in apps of the app that last matched
+// focusedAppID by title, if still on the bus.
 func (c *Client) rememberedTitleApp(focusedAppID string, apps []accRef) (int, bool) {
 	c.titleMatchedMu.Lock()
 	busName, ok := c.titleMatched[focusedAppID]
@@ -387,8 +356,8 @@ func (c *Client) rememberTitleMiss(focusedAppID, focusedTitle string, apps []acc
 	}
 }
 
-// titleScanMissed reports whether a title scan for this app_id and title found
-// no window within titleMissTTL, among the same applications.
+// titleScanMissed reports whether a title scan for this app_id and title missed
+// within titleMissTTL with the same apps on the bus.
 func (c *Client) titleScanMissed(focusedAppID, focusedTitle string, apps []accRef) bool {
 	c.titleMatchedMu.Lock()
 	defer c.titleMatchedMu.Unlock()
@@ -398,8 +367,8 @@ func (c *Client) titleScanMissed(focusedAppID, focusedTitle string, apps []accRe
 	return ok && time.Since(miss.at) < titleMissTTL && miss.apps == busFingerprint(apps)
 }
 
-// busFingerprint hashes the bus names of apps, which change whenever an
-// application starts or exits.
+// busFingerprint hashes the bus names of apps. It changes when an app starts
+// or exits.
 func busFingerprint(apps []accRef) uint64 {
 	hash := fnv.New64a()
 	for _, app := range apps {
@@ -410,16 +379,15 @@ func busFingerprint(apps []accRef) uint64 {
 	return hash.Sum64()
 }
 
-// appMeta classifies one AT-SPI application for frame selection: whether it is
-// skipped entirely, is the desktop shell, or is the compositor-focused app.
+// appMeta classifies an AT-SPI app for frame selection: skipped, desktop
+// shell, or focused.
 type appMeta struct {
 	skip           bool
 	isShell        bool
 	matchesFocused bool
 }
 
-// scannedFrame is one frame of an application captured during the registry scan,
-// with the state bits frame selection needs.
+// scannedFrame is one app frame from the registry scan, with its state bits.
 type scannedFrame struct {
 	ref          accRef
 	active       bool
@@ -427,8 +395,7 @@ type scannedFrame struct {
 	titleMatches bool
 }
 
-// appFramesScan holds one application's scanned frames plus the classification
-// needed to merge them into frameCandidates in registry order.
+// appFramesScan holds one app's scanned frames and its classification.
 type appFramesScan struct {
 	scanned        bool
 	isShell        bool
@@ -436,9 +403,8 @@ type appFramesScan struct {
 	frames         []scannedFrame
 }
 
-// appNames reads every application's Name concurrently over the multiplexed
-// connection, so the probe costs the slowest reply rather than the sum. The
-// semaphore keeps a busy desktop from flooding the a11y bus.
+// appNames reads every app's Name in parallel, so the probe costs the slowest
+// reply. A semaphore caps the load on the bus.
 func (c *Client) appNames(ctx context.Context, conn *dbus.Conn, apps []accRef) []string {
 	names := make([]string, len(apps))
 
@@ -464,12 +430,10 @@ func (c *Client) appNames(ctx context.Context, conn *dbus.Conn, apps []accRef) [
 	return names
 }
 
-// findFocusedApps returns the indices of the applications whose name matches
-// the focused app_id. It probes concurrently and cancels the rest on the
-// first match, so a wedged background app cannot cost every selection
-// atspiCallTimeout. Virtual keyboards, non-target surfaces and the shell never
-// match. A no-match probe waits for every app and returns the names it read,
-// which the title fallback reuses.
+// findFocusedApps returns indices of apps whose name matches focusedAppID. It
+// probes in parallel and cancels the rest on the first match, so a wedged app
+// can't cost atspiCallTimeout. Keyboards, system surfaces and the shell never
+// match. With no match it returns the names read, for the title fallback.
 func (c *Client) findFocusedApps(
 	ctx context.Context,
 	conn *dbus.Conn,
@@ -530,11 +494,8 @@ func (c *Client) findFocusedApps(
 
 	var matches []int
 
-	// Take the first match, then drain any already delivered. An app's windows
-	// are frames within one AT-SPI app, so this is usually immediate. Draining
-	// reports a focus shared by co-active apps as ambiguous. A match arriving
-	// after the drain is missed, which needs two apps sharing an app_id with no
-	// title to tell them apart.
+	// Take the first match, then drain any already delivered, so two apps
+	// sharing an app_id read as ambiguous. A match after the drain is missed.
 	first, ok := <-matchCh
 	if !ok {
 		return matches, names
@@ -557,17 +518,15 @@ func (c *Client) findFocusedApps(
 		}
 	}
 
-	// Stop probing so an unresponsive app never gates the result. The goroutine
-	// closes matchCh once the canceled probes return.
+	// Stop probing. The goroutine closes matchCh once the probes return.
 	cancel()
 
 	return matches, nil
 }
 
-// scanApps reads the selected applications' frames concurrently, returning
-// one appFramesScan per app in registry order and the frames scanned.
-// onlyMatching scans only the focused application(s), otherwise every
-// non-skipped app. Each goroutine writes its own slot, so no lock is needed.
+// scanApps reads app frames in parallel, returning one appFramesScan per app
+// in registry order and the frame count. onlyMatching limits it to focused
+// apps. Each goroutine writes its own slot, so no lock.
 func (c *Client) scanApps(
 	ctx context.Context,
 	conn *dbus.Conn,
@@ -618,9 +577,8 @@ func (c *Client) scanApps(
 	return results, framesScanned
 }
 
-// scanOneApp reads an application's window frames, their ACTIVE/SHOWING
-// state, and the titles of the focused app's showing frames. It only reads
-// over the multiplexed connection, so it is safe for concurrent use.
+// scanOneApp reads an app's frames, their ACTIVE and SHOWING bits, and titles
+// of the focused app's showing frames. Safe for concurrent use.
 func (c *Client) scanOneApp(
 	ctx context.Context,
 	conn *dbus.Conn,
@@ -641,8 +599,7 @@ func (c *Client) scanOneApp(
 
 		scanned := scannedFrame{ref: frame, active: active, showing: showing}
 
-		// Only the focused app's showing frames need a title read, and only to
-		// disambiguate its sibling windows.
+		// Titles are read only to tell the focused app's windows apart.
 		if meta.matchesFocused && showing && haveFocusedTitle {
 			scanned.titleMatches = titleMatchesFocused(c.name(ctx, conn, frame), focusedTitle)
 		}
@@ -653,10 +610,9 @@ func (c *Client) scanOneApp(
 	return res
 }
 
-// mergeFrameScan folds the per-app scans into frameCandidates in registry
-// order. The shell is held aside, the focused app's showing and
-// title-matching windows are counted, and the first ACTIVE/SHOWING frames
-// become the cross-application fallbacks.
+// mergeFrameScan folds per-app scans into frameCandidates in registry order.
+// The shell is set aside, the focused app's windows are counted, and the first
+// ACTIVE and SHOWING frames become the cross app fallbacks.
 func mergeFrameScan(scans []appFramesScan) frameCandidates {
 	var cand frameCandidates
 
@@ -666,8 +622,7 @@ func mergeFrameScan(scans []appFramesScan) frameCandidates {
 		}
 
 		for _, frame := range scan.frames {
-			// The desktop shell never wins the active-frame race. It is kept aside
-			// and only used if no real application frame is found.
+			// The shell is used only if no real app frame is found.
 			if scan.isShell {
 				if frame.showing && !cand.haveShell {
 					cand.shellShowing = frame.ref
@@ -677,8 +632,7 @@ func mergeFrameScan(scans []appFramesScan) frameCandidates {
 				continue
 			}
 
-			// Count the focused app's showing and title-matching windows so selectFrame
-			// can tell a unique identification from an ambiguous one.
+			// Counts let selectFrame tell a unique match from an ambiguous one.
 			if scan.matchesFocused && frame.showing {
 				cand.focusedShowingCount++
 
@@ -723,8 +677,8 @@ func mergeFrameScan(scans []appFramesScan) frameCandidates {
 	return cand
 }
 
-// logFrameSelection records how frame selection resolved and how much of the bus
-// it had to scan, so a slow selection on a busy desktop is visible in the logs.
+// logFrameSelection logs how frame selection resolved and how much of the bus
+// it scanned.
 func (c *Client) logFrameSelection(start time.Time, path string, apps, framesScanned int) {
 	c.logger.Debug("AT-SPI frame selection complete",
 		zap.String("path", path),
@@ -733,11 +687,10 @@ func (c *Client) logFrameSelection(start time.Time, path string, apps, framesSca
 		zap.Duration("elapsed", time.Since(start)))
 }
 
-// frameCandidates holds the frames found during a findActiveFrame walk, ranked
-// by how reliably each identifies the focused window, plus the compositor
-// signals needed to choose between them.
+// frameCandidates holds the frames findActiveFrame found, ranked by how
+// reliably each marks the focused window, plus the compositor signals.
 type frameCandidates struct {
-	// Frames of the focused application, with counts that expose ambiguity.
+	// Focused app frames, with counts that show ambiguity.
 	focusedTitleFrame   accRef // first window whose title matched the focused toplevel
 	focusedTitleCount   int    // windows of the focused app matching that title
 	focusedShowingFrame accRef // first showing window of the focused app
@@ -745,7 +698,7 @@ type frameCandidates struct {
 	focusedActiveFrame  accRef // first ACTIVE showing window of the focused app
 	focusedActiveCount  int    // ACTIVE showing windows of the focused app
 
-	// Cross-application ACTIVE/SHOWING fallbacks (reliable only on KDE).
+	// Cross app ACTIVE and SHOWING fallbacks, reliable only on KDE.
 	activeShowing     accRef
 	haveActiveShowing bool
 	activeAny         accRef
@@ -753,39 +706,33 @@ type frameCandidates struct {
 	showingAny        accRef
 	haveShowingAny    bool
 
-	// Desktop shell, used only as a last resort when nothing is focused.
+	// Desktop shell, the last resort.
 	shellShowing accRef
 	haveShell    bool
 
-	// haveFocused is true when the compositor reported a focused app_id.
+	// haveFocused is true if the compositor reported a focused app_id.
 	haveFocused bool
-	// activeStateIdentifiesFocus is true only where the AT-SPI ACTIVE state
-	// reliably marks the focused window (KWin/KDE).
+	// activeStateIdentifiesFocus is true where ACTIVE marks focus (KWin).
 	activeStateIdentifiesFocus bool
-	// focusedActiveDisambiguates is true where ACTIVE holds among one app's
-	// windows but not across apps (X11). Ambiguous siblings resolve only to the
-	// focused app's single ACTIVE window, never a guess or another app's frame.
+	// focusedActiveDisambiguates is true where ACTIVE holds within one app but
+	// not across apps (X11). Ambiguous siblings resolve only to a single ACTIVE
+	// window.
 	focusedActiveDisambiguates bool
 }
 
-// selectFrame chooses the focused frame from the ranked candidates. It is the
-// pure decision half of findActiveFrame, split out so the ordering can be
-// unit-tested without a live AT-SPI bus.
+// selectFrame picks the focused frame from the candidates. It's split out of
+// findActiveFrame so tests don't need a live bus.
 func selectFrame(cand frameCandidates) (accRef, bool) {
 	switch {
 	case cand.focusedTitleCount == 1:
-		// Exactly one window of the focused app carries the focused toplevel's
-		// title, an unambiguous match (works on any compositor).
+		// One focused app window has the focused title.
 		return cand.focusedTitleFrame, true
 	case cand.focusedShowingCount == 1:
-		// The focused app has a single showing window, so it is unambiguous even
-		// without a title match.
+		// The focused app has one showing window.
 		return cand.focusedShowingFrame, true
 	case cand.haveFocused:
-		// The focused app's window is not unique, because no frame matched or
-		// siblings share or lack the title. KWin's ACTIVE still marks it (GTK
-		// "Files" vs org.gnome.Nautilus, duplicate titles). On wlroots ACTIVE is
-		// unreliable, so return nothing rather than guess.
+		// No unique window. KWin's ACTIVE still marks it (GTK "Files" vs
+		// org.gnome.Nautilus, duplicate titles). On wlroots return nothing.
 		if cand.activeStateIdentifiesFocus && cand.haveActiveShowing {
 			return cand.activeShowing, true
 		}
@@ -794,9 +741,8 @@ func selectFrame(cand frameCandidates) (accRef, bool) {
 			return cand.activeAny, true
 		}
 
-		// X11: exactly one ACTIVE sibling of the focused app is that app's own
-		// answer. Zero or several would leave enumeration order to choose, and
-		// hints in the wrong sibling are worse than none.
+		// X11 takes exactly one ACTIVE sibling. Hints in the wrong sibling are
+		// worse than none.
 		if cand.focusedActiveDisambiguates && cand.focusedActiveCount == 1 {
 			return cand.focusedActiveFrame, true
 		}
@@ -815,20 +761,17 @@ func selectFrame(cand frameCandidates) (accRef, bool) {
 	}
 }
 
-// titleMatchesFocused reports whether an AT-SPI frame title equals the
-// compositor's focused toplevel title. Both derive from the window's
-// xdg_toplevel.title, so a whitespace-trimmed exact comparison disambiguates
-// windows of the same application. Empty titles never match.
+// titleMatchesFocused reports whether a frame title equals the focused title,
+// trimmed. Both come from xdg_toplevel.title. Empty never matches.
 func titleMatchesFocused(frameTitle, focusedTitle string) bool {
 	frameTitle = strings.TrimSpace(frameTitle)
 
 	return frameTitle != "" && frameTitle == strings.TrimSpace(focusedTitle)
 }
 
-// appMatchesFocusedID reports whether an AT-SPI application name corresponds
-// to the focused app_id. AT-SPI reports a display name ("Firefox") where the
-// app_id is often reverse-DNS ("org.mozilla.firefox"), so the
-// case-insensitive match also compares the last dot-segment of either side.
+// appMatchesFocusedID reports whether an AT-SPI app name matches appID,
+// ignoring case. "Firefox" matches "org.mozilla.firefox" by the last dot
+// segment.
 func appMatchesFocusedID(atspiName, appID string) bool {
 	name := strings.ToLower(strings.TrimSpace(atspiName))
 	focusedID := strings.ToLower(strings.TrimSpace(appID))
@@ -852,8 +795,8 @@ func appMatchesFocusedID(atspiName, appID string) bool {
 	return false
 }
 
-// lastDotSegment returns the substring after the final '.', or "" when there is
-// no interior dot (nothing after the dot, or no dot at all).
+// lastDotSegment returns the text after the last '.', or "" if there is none
+// or nothing follows it.
 func lastDotSegment(value string) string {
 	i := strings.LastIndex(value, ".")
 	if i < 0 || i == len(value)-1 {

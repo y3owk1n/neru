@@ -8,31 +8,26 @@ import (
 	"strings"
 )
 
-// The wire format between the KWin script and this package. It is one
-// comma-separated string because KWin JavaScript's number marshaling is not
-// worth depending on. Parsing is kept off the D-Bus method so it can be tested
-// without a bus.
+// Wire format from the KWin script. One comma-separated string, since KWin
+// JavaScript number marshaling is unreliable.
 
 const (
 	// UpdateActiveWindow payload is
-	// "x,y,w,h,resourceClass,resourceName,caption": up to 7 fields, with the
-	// geometry minimum being the first 4. The caption is last because it is the
-	// one field that can contain a comma, and the split keeps the remainder
-	// there.
+	// "x,y,w,h,resourceClass,resourceName,caption". The first 4 are required.
+	// Caption goes last since it may contain commas.
 	payloadParts    = 7
 	payloadMinParts = 4
 
-	// The optional identity fields. Both application identifiers are carried
-	// because KWin's foreign-toplevel app_id is built from either, depending
-	// on the window.
+	// Optional identity fields. KWin builds the foreign-toplevel app_id from
+	// either class or name, so both are sent.
 	payloadClassField = 4
 	payloadNameField  = 5
 	payloadTitleField = 6
 )
 
-// parseWindowPayload turns a push from the script into a window, or reports
-// it unusable: too few fields, a non-numeric coordinate, or a non-positive
-// area. The caller then keeps what it had, so this can never clear a window.
+// parseWindowPayload parses a script push. It returns false for too few
+// fields, a non-numeric coordinate, or an empty area, and the caller keeps its
+// current window.
 func parseWindowPayload(payload string) (Window, bool) {
 	parts := strings.SplitN(payload, ",", payloadParts)
 	if len(parts) < payloadMinParts {
@@ -60,8 +55,7 @@ func parseWindowPayload(payload string) (Window, bool) {
 	}, true
 }
 
-// payloadField reads an optional trailing field, so a KWin version reporting
-// no identity still reports a rectangle.
+// payloadField returns an optional trailing field, or "" if absent.
 func payloadField(parts []string, index int) string {
 	if index >= len(parts) {
 		return ""

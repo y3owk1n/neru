@@ -8,28 +8,18 @@ import (
 	"testing"
 )
 
-// docsExemptFromLinkChecking are files that deliberately name paths which do
-// not exist.
-//
-// It is empty, which is the goal state. A doc that wants to name a path that
-// does not exist is a doc that is wrong. An entry here should be temporary and
-// carry the reason it exists.
+// docsExemptFromLinkChecking are docs allowed to name paths that don't exist.
+// Keep it empty. An entry should be temporary and carry its reason.
 var docsExemptFromLinkChecking = map[string]string{}
 
-// repoPathPattern matches the two ways docs name a file: a markdown link
-// target, and an inline-code path. Both start at a top-level repo directory so
-// prose like "the app/modes handler" is not mistaken for a path.
+// repoPathPattern matches a markdown link target or inline code path starting
+// at a top level repo directory. Prose like "the app/modes handler" doesn't
+// match.
 var repoPathPattern = regexp.MustCompile(
 	`(?:\]\(|` + "`" + `)((?:\.\./)*(?:internal|cmd|configs|scripts|resources|assets|protocol|nix)/[A-Za-z0-9_./-]+)`,
 )
 
-// Documentation that names a file which no longer exists is worse than
-// documentation that says nothing. It sends a contributor to a path, the path
-// 404s, and now they distrust the rest of the page too.
-//
-// It is the cheapest guardrail here and it catches the most common review
-// miss: a rename that updated the code and forgot the prose.
-func TestDocLinks_DoNotPointAtMissingPaths(t *testing.T) {
+func TestDocLinks_MissingPaths(t *testing.T) {
 	repoRoot := findRepoRoot(t)
 
 	for _, doc := range markdownFiles(t, repoRoot) {
@@ -63,10 +53,8 @@ func missingRepoPaths(t *testing.T, repoRoot string, doc markdownFile) []string 
 	for _, match := range repoPathPattern.FindAllStringSubmatch(string(content), -1) {
 		reference := match[1]
 
-		// Links are written relative to the doc. Inline code is written
-		// from the repo root. Resolving from the doc's directory covers
-		// both, since a root-relative path resolves the same way from a
-		// doc at the root and needs the ../ prefix from docs/.
+		// Links are relative to the doc, inline code to the repo root. Try
+		// both.
 		resolved := filepath.Join(
 			repoRoot,
 			filepath.Dir(doc.relPath),
@@ -89,11 +77,7 @@ func missingRepoPaths(t *testing.T, repoRoot string, doc markdownFile) []string 
 	return missing
 }
 
-// TestDocLinks_ExemptionsAreStillReal keeps the exemption list honest, the same
-// way knownLayeringExceptions is kept honest. An entry for a file that no
-// longer exists, or that no longer names a missing path, is dead weight that
-// makes the next exemption easier to add.
-func TestDocLinks_ExemptionsAreStillReal(t *testing.T) {
+func TestDocLinks_Exemptions(t *testing.T) {
 	repoRoot := findRepoRoot(t)
 
 	for relPath, reason := range docsExemptFromLinkChecking {
@@ -126,13 +110,7 @@ type markdownFile struct {
 	absPath string
 }
 
-// markdownFiles returns the documentation a contributor actually reads: the
-// top-level guides and everything under docs/.
-//
-// It carried its own skip list until the walks in this package were collapsed
-// into one. Vendored and generated trees are the shared walker's business
-// now, and were never this list's real work, since the root-and-docs rule below had
-// already excluded every one of them.
+// markdownFiles returns the root guides and everything under docs/.
 func markdownFiles(t *testing.T, repoRoot string) []markdownFile {
 	t.Helper()
 
@@ -151,10 +129,8 @@ func markdownFiles(t *testing.T, repoRoot string) []markdownFile {
 	return found
 }
 
-// isContributorDoc reports whether a repo-relative path is documentation a
-// contributor reads: a guide at the root, or anything under docs/. Everything
-// else in the checkout is code, or prose written for a tool rather than a
-// person.
+// isContributorDoc reports whether a repo relative path is a root guide or
+// under docs/.
 func isContributorDoc(relPath string) bool {
 	return !strings.Contains(relPath, "/") || strings.HasPrefix(relPath, "docs/")
 }

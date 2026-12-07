@@ -49,10 +49,9 @@ type wlrootsState struct {
 
 var globalWlrootsState = &wlrootsState{}
 
-// readWlrootsScreens reads the current output list from the C client. There is
-// no C-side lock, because the fields are only mutated on the dispatch thread
-// and read here best-effort. With no outputs known it returns one default
-// screen.
+// readWlrootsScreens reads the output list from the C client, best effort
+// with no C lock (only the dispatch thread writes it). With no outputs it
+// returns one default screen.
 func readWlrootsScreens(client *C.NeruWlrootsClient) []wlrootsScreen {
 	count := int(C.neru_wlr_screen_count(client))
 	screens := make([]wlrootsScreen, 0, count)
@@ -98,9 +97,8 @@ func readWlrootsScreens(client *C.NeruWlrootsClient) []wlrootsScreen {
 	return screens
 }
 
-// wlrootsRefreshScreens re-reads the output list into the Go cache after a
-// hotplug. It must run before the app re-queries ScreenBounds and friends on a
-// screen-change event.
+// wlrootsRefreshScreens reloads the output list after a hotplug. Call it
+// before re-querying ScreenBounds on a screen change.
 func wlrootsRefreshScreens() {
 	err := ensureWlrootsState()
 	if err != nil {
@@ -117,9 +115,9 @@ func wlrootsRefreshScreens() {
 	globalWlrootsState.screens = readWlrootsScreens(globalWlrootsState.client)
 }
 
-// wlrootsScreenEventFD returns a readable fd that becomes ready when an output
-// is added or removed. ok is false when the client is unavailable or exposes no
-// pipe. The client owns the fd, so callers poll it read-only and never close it.
+// wlrootsScreenEventFD returns an fd that turns readable when an output is
+// added or removed. ok is false with no client or pipe. The client owns the
+// fd, so never close it.
 func wlrootsScreenEventFD() (int, bool) {
 	err := ensureWlrootsState()
 	if err != nil {
@@ -153,7 +151,7 @@ func ensureWlrootsState() error {
 	if os.Getenv("WAYLAND_DISPLAY") == "" {
 		return derrors.New(
 			derrors.CodeNotSupported,
-			"WAYLAND_DISPLAY is not set; wlroots backend is unavailable",
+			"WAYLAND_DISPLAY is not set, so the wlroots backend is unavailable",
 		)
 	}
 
@@ -165,16 +163,15 @@ func ensureWlrootsState() error {
 		)
 	}
 
-	// A missing zwlr_virtual_pointer_v1 (KWin) is not fatal. Screens and the
-	// overlay still work, and pointer input routes through libei.
+	// No zwlr_virtual_pointer_v1 (KWin) is fine. Pointer input uses libei.
 	hasVirtualPointer := C.neru_wlr_has_virtual_pointer(client) != 0
 
-	// Wayland cannot query the global pointer, so the position is tracked
-	// client-side from move_absolute, starting at screen center.
+	// Wayland can't query the pointer, so track it from move_absolute,
+	// starting at screen center.
 	C.neru_wlr_init_cursor(client)
 
-	// Start dispatch after init_cursor to avoid reader_count conflicts with
-	// its roundtrips.
+	// Start dispatch after init_cursor so its roundtrips don't race
+	// reader_count.
 	C.neru_wlr_start_dispatch(client)
 
 	screens := readWlrootsScreens(client)
@@ -188,8 +185,8 @@ func ensureWlrootsState() error {
 	return nil
 }
 
-// wlrootsHasVirtualPointer reports whether the connected compositor advertises
-// zwlr_virtual_pointer_v1, which picks the native path over libei.
+// wlrootsHasVirtualPointer reports whether the compositor offers
+// zwlr_virtual_pointer_v1. If not, pointer input uses libei.
 func wlrootsHasVirtualPointer() (bool, error) {
 	err := ensureWlrootsState()
 	if err != nil {
@@ -205,9 +202,9 @@ func wlrootsHasVirtualPointer() (bool, error) {
 // wlrootsFocusedAppIDBufferSize matches NERU_APP_ID_LEN in wlroots_client.h.
 const wlrootsFocusedAppIDBufferSize = 256
 
-// wlrootsFocusedAppID returns the app_id of the focused toplevel from
-// wlr-foreign-toplevel-management. The bool is false when there is no manager
-// (GNOME/Mutter) or nothing is focused yet.
+// wlrootsFocusedAppID returns the focused toplevel's app_id from
+// wlr-foreign-toplevel-management. false means no manager (Mutter) or nothing
+// focused.
 func wlrootsFocusedAppID() (string, bool) {
 	err := ensureWlrootsState()
 	if err != nil {
@@ -235,9 +232,8 @@ func wlrootsFocusedAppID() (string, bool) {
 // wlrootsFocusedTitleBufferSize matches NERU_TITLE_LEN in wlroots_client.h.
 const wlrootsFocusedTitleBufferSize = 512
 
-// wlrootsFocusedAppIdentity returns the app_id and title of the focused
-// toplevel, read under one lock so they describe the same window. The bool is
-// false when no manager is present or nothing is focused.
+// wlrootsFocusedAppIdentity returns the focused toplevel's app_id and title,
+// read under one lock. false means no manager or nothing focused.
 func wlrootsFocusedAppIdentity() (string, string, bool) {
 	err := ensureWlrootsState()
 	if err != nil {
@@ -271,9 +267,9 @@ func wlrootsFocusedAppIdentity() (string, string, bool) {
 	return C.GoString(&appBuf[0]), C.GoString(&titleBuf[0]), true
 }
 
-// wlrootsFocusEventFD returns a readable fd that becomes ready when the focused
-// app_id changes. ok is false when the client is unavailable or exposes no
-// pipe. The client owns the fd, so callers poll it read-only and never close it.
+// wlrootsFocusEventFD returns an fd that turns readable when the focused
+// app_id changes. ok is false with no client or pipe. The client owns the fd,
+// so never close it.
 func wlrootsFocusEventFD() (int, bool) {
 	err := ensureWlrootsState()
 	if err != nil {
@@ -296,8 +292,8 @@ func wlrootsFocusEventFD() (int, bool) {
 	return int(fd), true
 }
 
-// wlrootsSetCursor mirrors an externally injected pointer position (a libei
-// move on KDE) into the client-side cursor cache.
+// wlrootsSetCursor copies a pointer position injected elsewhere (libei on KDE)
+// into the cursor cache.
 func wlrootsSetCursor(point image.Point) error {
 	err := ensureWlrootsState()
 	if err != nil {
@@ -351,7 +347,7 @@ func wlrootsScreenBounds() (image.Rectangle, error) {
 }
 
 // wlrootsScreenOutputs returns every connected output, named and placed in
-// the shared coordinate space, in the order the compositor announced them.
+// global coordinates, in announcement order.
 func wlrootsScreenOutputs() ([]screenCastOutput, error) {
 	err := ensureWlrootsState()
 	if err != nil {
@@ -398,19 +394,20 @@ func wlrootsCursorPosition() (image.Point, error) {
 	return wlrootsCursorPositionLocked()
 }
 
-// wlrootsCursorPositionLocked returns cursor position while holding at least RLock.
+// wlrootsCursorPositionLocked returns the cursor position. Caller holds at
+// least RLock.
 func wlrootsCursorPositionLocked() (image.Point, error) {
 	client := globalWlrootsState.client
 	if client == nil {
 		return image.Point{}, nil
 	}
 
-	// Never poll Wayland events here. That triggers the pointer motion
-	// handler, which corrupts the position cache.
+	// Don't poll Wayland events here. The pointer motion handler would
+	// corrupt the cache.
 	var posX, posY C.int
 	initialized := C.neru_wlr_get_cursor(client, &posX, &posY)
 
-	// If cursor was never initialized, fall back to first screen center
+	// Never initialized, so use the first screen's center.
 	if initialized == 0 {
 		if len(globalWlrootsState.screens) > 0 {
 			scr := globalWlrootsState.screens[0]
@@ -473,7 +470,7 @@ func wlrootsMoveCursorBy(delta image.Point) error {
 	return nil
 }
 
-// wlrootsClick performs a mouse click at the given position using the virtual pointer.
+// wlrootsClick clicks at the given position with the virtual pointer.
 func wlrootsClick(point image.Point, button int) error {
 	err := ensureWlrootsState()
 	if err != nil {
@@ -565,11 +562,9 @@ func wlrootsButtonRelease(button int) error {
 	return nil
 }
 
-// wlrootsScrollContinuous sends one fractional scroll step with no discrete
-// count, which smooth scroll is built on. A zero delta_discrete makes the
-// compositor pass the fraction on as a wl_pointer.axis instead of holding it
-// until a whole notch adds up. delta is in the units of wlrootsScrollBatch's
-// deltas.
+// wlrootsScrollContinuous sends one fractional scroll step for smooth scroll.
+// A zero delta_discrete makes the compositor forward the fraction as a
+// wl_pointer.axis at once. delta uses wlrootsScrollBatch's units.
 func wlrootsScrollContinuous(axis int, delta float64) error {
 	err := ensureWlrootsState()
 	if err != nil {
@@ -658,10 +653,9 @@ func wlrootsModifierEvent(modifier string, isDown bool) error {
 	return nil
 }
 
-// wlrootsSync waits until the compositor has processed every request this
-// connection issued, so a caller knows an injected modifier is applied. False
-// means no answer in time or no connection, never that the modifier is known
-// not to have landed.
+// wlrootsSync waits until the compositor has handled every request sent on
+// this connection, so an injected modifier is applied. false means no answer
+// in time or no connection.
 func wlrootsSync(timeout time.Duration) bool {
 	err := ensureWlrootsState()
 	if err != nil {
@@ -680,8 +674,8 @@ func wlrootsSync(timeout time.Duration) bool {
 	return C.neru_wlr_sync(client, C.int(milliseconds)) != 0
 }
 
-// wlrootsHasVirtualKeyboard reports whether the connected compositor advertises
-// a usable virtual keyboard (zwp_virtual_keyboard_v1).
+// wlrootsHasVirtualKeyboard reports whether the compositor offers
+// zwp_virtual_keyboard_v1.
 func wlrootsHasVirtualKeyboard() (bool, error) {
 	err := ensureWlrootsState()
 	if err != nil {
@@ -694,8 +688,7 @@ func wlrootsHasVirtualKeyboard() (bool, error) {
 	return C.neru_wlr_has_virtual_keyboard(globalWlrootsState.client) != 0, nil
 }
 
-// wlrootsKey presses (pressed=true) or releases (pressed=false) a single key
-// identified by its evdev keycode on the virtual keyboard.
+// wlrootsKey presses or releases one evdev keycode on the virtual keyboard.
 func wlrootsKey(keycode uint32, pressed bool) error {
 	err := ensureWlrootsState()
 	if err != nil {
@@ -721,7 +714,7 @@ func wlrootsKey(keycode uint32, pressed bool) error {
 	return nil
 }
 
-// Exported button constants for use by the accessibility adapter.
+// Button constants for the accessibility adapter.
 const (
 	WlrBtnLeft   = 0x110
 	WlrBtnRight  = 0x111
@@ -729,9 +722,9 @@ const (
 )
 
 // wlrootsFocusedWindowGeometry returns the activated toplevel's global bounds.
-// Only cosmic-comp's zcosmic_toplevel_info_v1 carries geometry, so elsewhere
-// this is CodeNotSupported. found=false with a nil error means nothing is
-// activated or the window is not placed yet.
+// Only cosmic-comp's zcosmic_toplevel_info_v1 has geometry, elsewhere it's
+// CodeNotSupported. found=false with nil error means nothing activated or
+// placed yet.
 func wlrootsFocusedWindowGeometry() (image.Rectangle, bool, error) {
 	err := ensureWlrootsState()
 	if err != nil {

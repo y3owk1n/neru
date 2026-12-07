@@ -11,10 +11,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// TestPrintClickableRolesCheck covers the value that feeds the `neru doctor`
-// exit status. A config that loads but selects no role on this platform cannot
-// produce a hint, so it has to report as unhealthy rather than merely print a
-// warning that a scripted health check would ignore.
 func TestPrintClickableRolesCheck(t *testing.T) {
 	// Roles that belong to a platform other than the one running the test.
 	foreign := map[string]string{

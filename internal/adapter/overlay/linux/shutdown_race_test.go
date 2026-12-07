@@ -18,9 +18,8 @@ import (
 )
 
 const (
-	// concurrentDestroyRounds is how many fresh Managers each case races. A
-	// shutdown race only reports when the two goroutines actually overlap, so
-	// one round proves nothing. The case repeats until they do.
+	// concurrentDestroyRounds is how many fresh Managers each case races. A race
+	// only reports when the goroutines overlap, so one round isn't enough.
 	concurrentDestroyRounds = 200
 
 	raceScreenWidth  = 800
@@ -31,9 +30,8 @@ const (
 )
 
 // attachedBackend builds a Manager with one backend attached. The overlay is a
-// zero value on purpose. Every backend method short-circuits on a nil native
-// handle, so these cases need no display server and the only thing left under
-// test is the Manager's own locking around the backend pointer.
+// zero value. Backend methods return early on a nil native handle, so no
+// display server is needed.
 type attachedBackend struct {
 	name   string
 	attach func() *Manager
@@ -60,8 +58,7 @@ func attachedBackends() []attachedBackend {
 }
 
 // cancelingCall is one exported Manager entry point that stops a running
-// animation before it takes renderMu, named so a failure says which one lost
-// the race.
+// animation before taking renderMu, named so a failure says which one raced.
 type cancelingCall struct {
 	name string
 	call func(*Manager)
@@ -117,10 +114,9 @@ func cancelingCalls() []cancelingCall {
 	}
 }
 
-// firstGridCell is one cell of a grid the size of the fake screen this package's
-// tests draw on, which is what opening a subgrid takes. It lives here rather
-// than beside the subgrid tests because this file carries the broader build tag
-// of the two, so both the cgo and the no-cgo build see it.
+// firstGridCell is one cell of a grid the size of this package's fake screen,
+// for opening a subgrid. It lives here because this file builds with and
+// without cgo.
 func firstGridCell() *domainGrid.Cell {
 	return domainGrid.NewGrid(
 		"ab",
@@ -129,12 +125,9 @@ func firstGridCell() *domainGrid.Cell {
 	).AllCells()[0]
 }
 
-// gridPointerCalls are the two entry points grid mode's pointer stand-in
-// travels on (#1463). They belong in a table of their own because they cancel
-// no animation. Each reads the backend pointer and dispatches through it, both
-// inside renderMu, and that containment is the whole of what stops Destroy
-// nilling the pointer between the two. A promoted method reached through a nil
-// backend panics on the promotion (ADR 0010).
+// gridPointerCalls are the two entry points for grid mode's pointer (#1463).
+// They cancel no animation, so they get a separate table. Each must read the
+// backend pointer and dispatch inside renderMu (ADR 0010).
 func gridPointerCalls() []cancelingCall {
 	return []cancelingCall{
 		{
@@ -159,23 +152,9 @@ func gridPointerCalls() []cancelingCall {
 	}
 }
 
-// Destroy nils both backend pointers under renderMu, so a call that reads them
-// beside the lock races it, and a call that reads twice, once to nil-test and
-// once to dispatch, hands a nil backend to cancelAnimation and panics. The
-// reasoning is on Manager.cancelBackendAnimation, which is what these calls now
-// go through.
-//
-// Each round also asserts Destroy's post-condition. Whatever raced it, the
-// Manager must end up with no backend attached. The primary oracle, though, is
-// the race detector plus the absence of a panic, so run this with -race.
-// Without the detector it only fails on the interleaving that dereferences
-// nil, which is rare enough to look green.
-//
-// The grid pointer calls run in the same setup to check a different hazard
-// on a different pair of lines. They cancel nothing. What they have to survive
-// is Destroy setting the backend pointer to nil between the nil check and the
-// dispatch, and only holding renderMu across both prevents that.
-func TestManager_Destroy_RacedByCancelingCalls(t *testing.T) {
+// Run with -race. Without it only the rare nil dereference fails. See
+// Manager.cancelBackendAnimation.
+func TestManager_DestroyCancelRace(t *testing.T) {
 	t.Parallel()
 
 	for _, backend := range attachedBackends() {

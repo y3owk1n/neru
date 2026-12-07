@@ -16,25 +16,20 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform/linux"
 )
 
-// Linux app-watcher backend. The focused application's identity is the
-// app_id (Wayland) or WM_CLASS (X11). Where the backend exposes a focus-change
-// fd (linux.SubscribeFocusedApp), the watcher blocks on it and re-samples on
-// each wake. Otherwise it polls.
+// The app identity is the app_id (Wayland) or WM_CLASS (X11).
 //
-// focusPollInterval is the polling fallback's period, trading alt-tab latency
-// for per-app hotkeys against one focus query per interval.
+// focusPollInterval is the polling period when linux.SubscribeFocusedApp gives
+// no fd. Shorter means faster per-app hotkeys after alt-tab.
 const focusPollInterval = 400 * time.Millisecond
 
-// focusEventPollTimeout bounds a single poll() wait on the event-driven path so
-// the loop notices context cancellation promptly.
+// focusEventPollTimeout bounds one poll() wait so the loop sees cancellation.
 const focusEventPollTimeout = 500 * time.Millisecond
 
-// focusEventSafetyInterval is how often the event-driven loop re-samples
-// without an event, a safety net against a missed or coalesced one.
+// focusEventSafetyInterval is how often the event loop re-samples with no
+// event, in case one was missed or coalesced.
 const focusEventSafetyInterval = 3 * time.Second
 
-// globalLinuxWatcher is the process-wide app watcher, mirroring the single
-// darwin.SetAppWatcher registration.
+// globalLinuxWatcher is the process-wide app watcher.
 var globalLinuxWatcher = &linuxAppWatcher{
 	identity:        linux.FocusedAppID,
 	subscribe:       linux.SubscribeFocusedApp,
@@ -43,20 +38,19 @@ var globalLinuxWatcher = &linuxAppWatcher{
 	interval:        focusPollInterval,
 }
 
-// linuxAppWatcher samples the focused-application identity and dispatches
-// activation changes to the registered Watcher, waking on a focus-change fd
-// where one is available and polling otherwise.
+// linuxAppWatcher samples the focused app and dispatches activation changes to
+// the registered Watcher.
 type linuxAppWatcher struct {
-	// identity resolves the focused app_id for a backend. Tests inject it.
+	// identity resolves the focused app_id. Tests inject it.
 	identity func(backend string) (string, bool)
-	// subscribe returns an fd that becomes readable on focus changes, or
-	// ok=false (or nil) to select the polling fallback.
+	// subscribe returns an fd readable on focus changes. ok=false or nil means
+	// poll.
 	subscribe func(backend string) (int, bool)
-	// subscribeScreen returns an fd that becomes readable on display-configuration
-	// changes, or ok=false when none is available. Nil disables screen watching.
+	// subscribeScreen returns an fd readable on display changes, ok=false when
+	// there is none. Nil disables screen watching.
 	subscribeScreen func(backend string) (int, bool)
-	// refreshScreens re-reads the display layout into the platform cache after a
-	// screen-change event, before the screen-parameters callback runs.
+	// refreshScreens reloads the platform's display cache before the screen
+	// callback runs.
 	refreshScreens func(backend string)
 	interval       time.Duration
 
@@ -65,12 +59,12 @@ type linuxAppWatcher struct {
 	cancel  context.CancelFunc
 	wg      sync.WaitGroup
 
-	// last is the most recently dispatched app_id ("" means "none focused").
-	// It is owned exclusively by the sample goroutine, so it needs no lock.
+	// last is the last dispatched app_id, "" for none. Only the sample goroutine
+	// touches it.
 	last string
 
-	// uiWatching is set while hints auto-refresh watches the UI. tick reports
-	// a change of focused app as a front-app switch only then, as on macOS.
+	// uiWatching is set while hints auto-refresh watches the UI. Only then does
+	// tick report a front app switch, as on macOS.
 	uiWatching atomic.Bool
 }
 
@@ -101,8 +95,8 @@ func (l *linuxAppWatcher) start() {
 
 	go l.loop(ctx, backend)
 
-	// Watch display-configuration changes on a sibling goroutine so monitor
-	// hotplug/resize regenerates overlays without waiting on the focus loop.
+	// Display changes get their own goroutine so hotplug doesn't wait on the
+	// focus loop.
 	if l.subscribeScreen != nil {
 		l.wg.Add(1)
 
@@ -129,8 +123,8 @@ func (l *linuxAppWatcher) stop() {
 	l.wg.Wait()
 }
 
-// loop samples the focused application until the context is canceled, once
-// immediately, then on a focus-change fd or a fixed interval.
+// loop samples the focused app once, then on each focus event or tick until
+// ctx is canceled.
 func (l *linuxAppWatcher) loop(ctx context.Context, backend string) {
 	defer l.wg.Done()
 
@@ -153,8 +147,7 @@ func (l *linuxAppWatcher) loop(ctx context.Context, backend string) {
 	l.loopPoll(ctx, backend)
 }
 
-// loopPoll samples the focused application every interval until the context is
-// canceled.
+// loopPoll samples the focused app every interval until ctx is canceled.
 func (l *linuxAppWatcher) loopPoll(ctx context.Context, backend string) {
 	ticker := time.NewTicker(l.interval)
 	defer ticker.Stop()
@@ -169,14 +162,9 @@ func (l *linuxAppWatcher) loopPoll(ctx context.Context, backend string) {
 	}
 }
 
-// loopEvent blocks on the focus-change fd and re-samples on each wake, with a
-// periodic safety-net re-sample. If the fd hangs up or errors, it degrades to
-// polling.
-//
-// The platform layer owns focusFD. We poll a dup, so if that layer closes it
-// we see POLLHUP instead of a use-after-close or fd-reuse race. dup(2) clears
-// close-on-exec, so it is re-armed, because exec-action children must not
-// inherit this fd.
+// loopEvent re-samples on each focus event and every safety interval, and falls
+// back to polling on hangup or error. It polls a dup of focusFD, so a close in
+// the platform layer shows as POLLHUP. The dup is set close on exec again.
 func (l *linuxAppWatcher) loopEvent(ctx context.Context, backend string, focusFD int) {
 	dupFD, err := unix.Dup(focusFD)
 	if err != nil {
@@ -207,7 +195,7 @@ func (l *linuxAppWatcher) loopEvent(ctx context.Context, backend string, focusFD
 			if errors.Is(err, unix.EINTR) {
 				continue
 			}
-			// Unexpected poll failure. Degrade to polling rather than spin.
+			// Fall back to polling so the loop doesn't spin.
 			l.watcher.logger.Warn("Focus fd poll failed, falling back to polling",
 				zap.String("backend", backend),
 				zap.Error(err))
@@ -235,8 +223,8 @@ func (l *linuxAppWatcher) loopEvent(ctx context.Context, backend string, focusFD
 			continue
 		}
 
-		// Poll timed out with no event. Re-sample only when the safety interval
-		// has elapsed, so an idle X11 daemon isn't opening a display every tick.
+		// Timed out. Re-sample only once the safety interval passes, so idle X11
+		// doesn't open a display every tick.
 		if !time.Now().Before(nextSafety) {
 			l.tick(backend)
 
@@ -245,13 +233,9 @@ func (l *linuxAppWatcher) loopEvent(ctx context.Context, backend string, focusFD
 	}
 }
 
-// loopScreen blocks on the display-configuration-change fd and, on each wake,
-// refreshes the platform's screen cache and dispatches a screen-parameters
-// change (the Linux NSApplicationDidChangeScreenParameters). With no fd
-// (GNOME/Mutter, RandR-less X, or a nil subscribe) it exits at once and the
-// overlay still follows the cursor. On hangup/error it exits rather than spin,
-// since layout changes have no cheap polling equivalent. It polls a dup of the
-// fd, as loopEvent does.
+// loopScreen refreshes the screen cache and calls HandleScreenParametersChanged
+// on each display event. It returns at once with no fd (Mutter, X without
+// RandR), and on hangup or error.
 func (l *linuxAppWatcher) loopScreen(ctx context.Context, backend string) {
 	defer l.wg.Done()
 
@@ -325,8 +309,8 @@ func (l *linuxAppWatcher) loopScreen(ctx context.Context, backend string) {
 	}
 }
 
-// drainFD reads and discards all pending bytes from a non-blocking fd so a
-// burst of focus-change signals coalesces into a single re-sample.
+// drainFD empties a non-blocking fd so a burst of events becomes one
+// re-sample.
 func drainFD(fd int) {
 	var buf [64]byte
 
@@ -342,9 +326,8 @@ func drainFD(fd int) {
 	}
 }
 
-// tick samples the focused application once and dispatches activation changes.
-// A transition to "no focused app" (ok == false) emits a deactivate for the
-// previous app with no matching activate.
+// tick samples the focused app once and dispatches any change. Losing focus to
+// no app emits only a deactivate.
 func (l *linuxAppWatcher) tick(backend string) {
 	appID, ok := l.identity(backend)
 	if !ok {
@@ -362,8 +345,7 @@ func (l *linuxAppWatcher) tick(backend string) {
 		l.watcher.HandleFrontAppSwitch(appID, appID)
 	}
 
-	// On Linux the app_id is the only identity available, so it is both
-	// the human-facing app name and the per-app bundle identifier.
+	// The app_id is both the app name and the bundle ID.
 	if prev != "" {
 		l.watcher.HandleDeactivate(prev, prev)
 	}
@@ -388,6 +370,5 @@ func platformRegisterWatcher(w *Watcher) { globalLinuxWatcher.register(w) }
 func platformStartWatcher()              { globalLinuxWatcher.start() }
 func platformStopWatcher()               { globalLinuxWatcher.stop() }
 
-// platformSetMCDetection is a no-op on Linux, because Mission Control is a macOS
-// concept with no Linux equivalent.
+// platformSetMCDetection does nothing. Mission Control is macOS only.
 func platformSetMCDetection(_ bool) {}

@@ -18,19 +18,17 @@ const (
 	BackendX11
 	// BackendWaylandWlroots targets wlroots-based compositors on Wayland.
 	BackendWaylandWlroots
-	// BackendWaylandGNOME targets GNOME Shell (Mutter) on Wayland. Mutter
-	// implements none of the wlr protocols beyond xdg-output, so the overlay
-	// is an override-redirect window on Xwayland, pointer input goes through
-	// libei and screen capture through the portal, the way KDE does. It is
-	// served only while Xwayland is reachable (XwaylandAvailable).
+	// BackendWaylandGNOME targets GNOME Shell (Mutter) on Wayland. Mutter has
+	// no wlr protocols past xdg-output, so the overlay is an override-redirect
+	// Xwayland window and pointer and capture go through libei and the portal.
+	// Served only while Xwayland is reachable (XwaylandAvailable).
 	BackendWaylandGNOME
-	// BackendWaylandKDE targets KDE Plasma Wayland (KWin exposes the same
-	// wlr-style layer-shell and virtual-pointer protocols Neru uses on wlroots).
+	// BackendWaylandKDE targets KDE Plasma Wayland. KWin has the same layer
+	// shell and virtual pointer protocols Neru uses on wlroots.
 	BackendWaylandKDE
-	// BackendWaylandCOSMIC targets System76 COSMIC (cosmic-comp on Smithay). It
-	// implements layer-shell and the virtual keyboard like wlroots, but neither
-	// the virtual pointer nor screencopy, so pointer input goes through libei
-	// and screen capture through the portal, the way KDE does.
+	// BackendWaylandCOSMIC targets System76 COSMIC (cosmic-comp). It has layer
+	// shell and the virtual keyboard but no virtual pointer or screencopy, so
+	// pointer and capture go through libei and the portal.
 	BackendWaylandCOSMIC
 	// BackendWaylandOther means a non-wlroots Wayland compositor was detected.
 	BackendWaylandOther
@@ -60,8 +58,7 @@ func (b LinuxBackend) String() string {
 	}
 }
 
-// IsWayland reports whether this backend runs under a Wayland compositor, the
-// split every subsystem with two implementations dispatches on.
+// IsWayland reports whether this backend runs under a Wayland compositor.
 func (b LinuxBackend) IsWayland() bool {
 	switch b {
 	case BackendWaylandWlroots,
@@ -77,9 +74,8 @@ func (b LinuxBackend) IsWayland() bool {
 	}
 }
 
-// displayServer returns the display-stack label `neru info` and `neru doctor`
-// report. It is derived from the backend, never re-read from the environment,
-// because a second read once said "wayland" for an X11 backend (#1429).
+// displayServer returns the label `neru info` and `neru doctor` report.
+// Derived from the backend, never re-read from the environment (#1429).
 func (b LinuxBackend) displayServer() DisplayServer {
 	switch b {
 	case BackendX11:
@@ -108,8 +104,7 @@ var (
 	cachedXwaylandOnce sync.Once
 )
 
-// resetLinuxBackendCache resets the cached backend detection result.
-// This is only intended for use in tests that manipulate environment variables.
+// resetLinuxBackendCache clears the cached detection. Tests only.
 func resetLinuxBackendCache() {
 	cachedBackendOnce = sync.Once{}
 	cachedBackend = BackendUnknown
@@ -119,10 +114,8 @@ func resetLinuxBackendCache() {
 	cachedXwayland = false
 }
 
-// detectLinuxBackend inspects the process environment and determines which
-// Linux backend family Neru should target. The result is cached because the
-// environment does not change at runtime and this runs on hot paths (cursor
-// movement, clicks, scrolling).
+// detectLinuxBackend picks the backend family from the environment. Cached,
+// since the environment doesn't change and this runs on hot paths.
 func detectLinuxBackend() LinuxBackend {
 	cachedBackendOnce.Do(func() {
 		cachedBackend = detectLinuxBackendFromEnv(
@@ -135,24 +128,18 @@ func detectLinuxBackend() LinuxBackend {
 	return cachedBackend
 }
 
-// DetectLinuxBackend returns the detected Linux backend family for the current
-// process environment.
+// DetectLinuxBackend returns the detected Linux backend family.
 func DetectLinuxBackend() LinuxBackend {
 	return detectLinuxBackend()
 }
 
-// IsHyprlandSession reports whether the wlroots session this process runs under
-// is Hyprland.
+// IsHyprlandSession reports whether this wlroots session is Hyprland.
+// LinuxBackend leaves it out because subsystems dispatch on the protocol
+// family (internal/adapter/platform/AGENTS.md).
 //
-// LinuxBackend deliberately does not carry this, because every subsystem
-// dispatching on it wants the protocol family, not the compositor. A
-// one-compositor quirk is named here because this file alone decides the
-// compositor family (internal/adapter/platform/AGENTS.md).
-//
-// It reads XDG_CURRENT_DESKTOP, not HYPRLAND_INSTANCE_SIGNATURE, since the
-// socket says which compositor is reachable, not which one this session runs
-// (internal/architecture/compositor_socket_test.go). A Hyprland session
-// exporting no XDG_CURRENT_DESKTOP reads as plain wlroots.
+// Reads XDG_CURRENT_DESKTOP. HYPRLAND_INSTANCE_SIGNATURE only says a Hyprland
+// socket is reachable (internal/architecture/compositor_socket_test.go). A
+// Hyprland session with no XDG_CURRENT_DESKTOP reads as plain wlroots.
 func IsHyprlandSession() bool {
 	cachedHyprlandOnce.Do(func() {
 		cachedHyprland = isHyprlandFromEnv(
@@ -164,12 +151,9 @@ func IsHyprlandSession() bool {
 	return cachedHyprland
 }
 
-// XwaylandAvailable reports whether a Wayland session also exposes an X server
-// (Xwayland), which the GNOME backend draws on. Mutter has no layer shell, and
-// an override-redirect X window is the one surface it stacks above every
-// toplevel without animating (docs/guide/linux-desktops.md). It lives here
-// because DISPLAY decides the backend, and a second read elsewhere is the
-// disagreement #1429 was (internal/architecture/compositor_detector_test.go).
+// XwaylandAvailable reports whether a Wayland session also exposes Xwayland,
+// which the GNOME backend draws on (docs/guide/linux-desktops.md). DISPLAY is
+// read only in this file (#1429, internal/architecture/compositor_detector_test.go).
 func XwaylandAvailable() bool {
 	cachedXwaylandOnce.Do(func() {
 		cachedXwayland = os.Getenv("DISPLAY") != ""
@@ -178,8 +162,8 @@ func XwaylandAvailable() bool {
 	return cachedXwayland
 }
 
-// isHyprlandFromEnv answers behind the backend. A desktop naming Hyprland on a
-// session the detector did not call wlroots is a stale variable.
+// isHyprlandFromEnv needs the detector to say wlroots first. A desktop naming
+// Hyprland on any other backend is a stale variable.
 func isHyprlandFromEnv(currentDesktop string, waylandDisplay string) bool {
 	if detectLinuxBackendFromEnv(currentDesktop, waylandDisplay, "") != BackendWaylandWlroots {
 		return false
@@ -211,9 +195,8 @@ func detectLinuxBackendFromEnv(
 			strings.Contains(desktop, "RIVER"),
 			strings.Contains(desktop, "WAYFIRE"),
 			strings.Contains(desktop, "LABWC"),
-			// The "<name>:wlroots" tag is how a wlroots compositor tells
-			// xdg-desktop-portal-wlr to serve it (labwc sets "labwc:wlroots"),
-			// so it answers the same question for compositors not named here.
+			// Compositors tag themselves "<name>:wlroots" for
+			// xdg-desktop-portal-wlr (labwc sets "labwc:wlroots").
 			strings.Contains(desktop, "WLROOTS"):
 			return BackendWaylandWlroots
 		default:

@@ -10,15 +10,12 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// xucredVersion is XUCRED_VERSION from <sys/ucred.h>, the layout the fields
-// below are read at. Darwin fills it in on every successful call. A different
-// value would mean the struct is not the one this code knows, and a uid read
-// out of it would be a guess.
+// xucredVersion is XUCRED_VERSION from <sys/ucred.h>. Any other version is
+// a layout this code can't read.
 const xucredVersion = 0
 
-// peerUID reports the uid of the process at the other end of connection, as
-// recorded by the kernel when the connection was made rather than as claimed by
-// anything the peer sends. Darwin answers this through LOCAL_PEERCRED.
+// peerUID returns the peer's uid as the kernel recorded it at connect time,
+// via LOCAL_PEERCRED.
 func peerUID(connection *net.UnixConn) (uint32, error) {
 	rawConn, rawErr := connection.SyscallConn()
 	if rawErr != nil {

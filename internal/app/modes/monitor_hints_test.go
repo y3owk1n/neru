@@ -19,11 +19,8 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// TestRefreshActiveModeForMonitorMove_ScansTheDisplayMovedTo covers hints with
-// a capture strategy following move_monitor. The focused window stays on the
-// display left behind, so a scan of it finds nothing on the display moved to,
-// and hints closed instead of showing labels there.
-func TestRefreshActiveModeForMonitorMove_ScansTheDisplayMovedTo(t *testing.T) {
+// The focused window stays on the old display after move_monitor.
+func TestRefreshActiveModeForMonitorMove_TargetDisplay(t *testing.T) {
 	focusedWindow := image.Rect(100, 100, 900, 700)
 	target := image.Rect(1920, 0, 3840, 1080)
 
@@ -36,8 +33,8 @@ func TestRefreshActiveModeForMonitorMove_ScansTheDisplayMovedTo(t *testing.T) {
 		{name: "segment", strategy: domain.StrategySegment},
 	}
 
-	// The vision strategy keeps only elements in the platform's clickable
-	// roles, which name a button differently on each platform.
+	// Vision keeps only the platform's clickable roles, and each platform names
+	// a button differently.
 	clickableRoles := configpkg.DefaultConfig().Hints.ClickableRolesForApp("")
 	if len(clickableRoles) == 0 {
 		t.Fatal("the default config resolves no clickable roles on this platform")
@@ -49,8 +46,7 @@ func TestRefreshActiveModeForMonitorMove_ScansTheDisplayMovedTo(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			var scanned []image.Rectangle
 
-			// Every detector records the region it was asked to read and finds
-			// one target inside it.
+			// Each detector records the region it reads and finds one target in it.
 			detect := func(bounds image.Rectangle) ([]*element.Element, error) {
 				scanned = append(scanned, bounds)
 
@@ -116,9 +112,8 @@ func TestRefreshActiveModeForMonitorMove_ScansTheDisplayMovedTo(t *testing.T) {
 	}
 }
 
-// newDisplayScanHintsHandler builds a handler in hints mode whose focused window is
-// focusedWindow and whose cursor is already on target, the state a monitor
-// move leaves behind.
+// newDisplayScanHintsHandler builds a hints mode handler with focusedWindow
+// focused and the cursor on target, as a monitor move leaves it.
 func newDisplayScanHintsHandler(
 	t *testing.T,
 	focusedWindow, target image.Rectangle,

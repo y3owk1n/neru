@@ -7,8 +7,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/parity"
 )
 
-// The words the fixtures below are built around, named once so two fixtures
-// cannot disagree about how one of them is spelled.
+// Fixture words, named once so fixtures agree on spelling.
 const (
 	smoothScrollEnabled = "smooth_scroll.enabled"
 	hideCursorAction    = "hide_cursor"
@@ -60,7 +59,7 @@ func TestWord_Written(t *testing.T) {
 	}
 }
 
-func TestPlatformFor_UnknownGOOSHasNoColumn(t *testing.T) {
+func TestPlatformFor_UnknownGOOS(t *testing.T) {
 	t.Parallel()
 
 	if _, known := parity.PlatformFor("freebsd"); known {
@@ -73,11 +72,7 @@ func TestPlatformFor_UnknownGOOSHasNoColumn(t *testing.T) {
 	}
 }
 
-// TestDeclaration_Lookup_SeparatesAValueFromItsWord pins the reason Value is
-// part of a word's identity. `hints.strategy` is recognized on every platform
-// and `hints.strategy = vision` is not, so a lookup that ignored the value
-// would answer one question with the other's column.
-func TestDeclaration_Lookup_SeparatesAValueFromItsWord(t *testing.T) {
+func TestDeclaration_LookupValue(t *testing.T) {
 	t.Parallel()
 
 	declaration := parity.Join(
@@ -151,12 +146,12 @@ func TestDeclaration_InertOn(t *testing.T) {
 	}
 }
 
-func TestDeclaration_Limited_DropsTheWordsThatCarryNoSurprise(t *testing.T) {
+func TestDeclaration_Limited(t *testing.T) {
 	t.Parallel()
 
 	declaration := parity.Join(
 		parity.Everywhere(parity.KindOption, "grid.enabled", "grid.characters"),
-		// Every platform listed out of order is still everywhere.
+		// All platforms listed out of order is still everywhere.
 		parity.On(
 			parity.KindOption,
 			parity.Platforms{parity.Windows, parity.Linux, parity.Darwin},

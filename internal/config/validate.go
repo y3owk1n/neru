@@ -9,24 +9,16 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/keyvocab"
 )
 
-// Validate validates the configuration, reporting only what stops it loading.
-// It is the form every caller that can act on nothing else uses.
-//
-// It collects no warnings, so it has nothing to attribute and passes no written
-// configuration. The zero [WrittenConfig] is the honest answer for a caller
-// that never loaded a file.
+// Validate reports only what stops the config loading. It collects no
+// warnings and passes the zero [WrittenConfig].
 func (c *Config) Validate() error {
 	return c.ValidateWithWarnings(nil, WrittenConfig{})
 }
 
-// ValidateWithWarnings validates the configuration and collects, into warnings,
-// the parts of it that load and will not do what they say. A nil sink discards
-// them. See [Warnings] for why the two are told apart at all.
-//
-// The configuration validated is the one the daemon will run on, derived values
-// and all. written is what the user wrote it from, for the warnings that have
-// to name a line in a file rather than a field in a struct. See
-// [WrittenConfig], whose zero value means there is none to consult.
+// ValidateWithWarnings validates the config the daemon will run on, derived
+// values included, and adds settings that load but won't work to warnings. A
+// nil warnings discards them. written lets a warning name the line the user
+// wrote (see [WrittenConfig]).
 func (c *Config) ValidateWithWarnings(warnings *Warnings, written WrittenConfig) error {
 	if c == nil {
 		return derrors.New(derrors.CodeInvalidConfig, "configuration cannot be nil")
@@ -142,8 +134,8 @@ func (c *Config) ValidateWithWarnings(warnings *Warnings, written WrittenConfig)
 		return err
 	}
 
-	// Declared modes are checked before their tables are, so a fault in a
-	// table is reported against a mode already known to be well-formed.
+	// Declared modes are checked before their tables. A table error can then
+	// refer to a mode that is already known to be valid.
 	err = c.ValidateCustomModes()
 	if err != nil {
 		return err
@@ -159,23 +151,16 @@ func (c *Config) ValidateWithWarnings(warnings *Warnings, written WrittenConfig)
 		return err
 	}
 
-	// After the hotkey tables, which it reads to find a chord a binding
-	// would answer before a hint label could.
+	// After the hotkey tables, which it reads for chords that shadow a label.
 	err = c.ValidateSelectWith()
 	if err != nil {
 		return err
 	}
 
-	// The two whole-configuration walks close the ladder. Both go through
-	// eachBindingAction, which reads every action string the configuration can
-	// dispatch rather than one section of it, so both run after the validators
-	// that own the tables it reads. A fault either walk reports then names a
-	// binding already read for shape.
-	//
-	// Their order relative to each other carries nothing, because neither reads
-	// what the other establishes. That they come last does, and
-	// TestTheBindingWalksCloseTheLadder in internal/architecture fails when one
-	// stops being at the end.
+	// The two config walks go last. Both read action strings through
+	// eachBindingAction, which needs the tables checked for shape first. Their
+	// relative order doesn't matter. TestBindingWalksEndLadder in
+	// internal/architecture fails if a step runs after them.
 	err = c.ValidateMacros()
 	if err != nil {
 		return err
@@ -186,9 +171,8 @@ func (c *Config) ValidateWithWarnings(warnings *Warnings, written WrittenConfig)
 
 // ValidateHotkeyBindings validates the top-level [hotkeys] key format and action strings.
 func (c *Config) ValidateHotkeyBindings() error {
-	// Check for duplicate normalized keys (mirrors checkHotkeysConflicts
-	// for per-mode hotkeys). After merge, two keys that normalize identically
-	// would cause ambiguous runtime behavior.
+	// Refuse two keys that normalize the same, as checkHotkeysConflicts does
+	// for per-mode hotkeys.
 	seen := make(map[string]string, len(c.Hotkeys.Bindings))
 
 	for key, actions := range c.Hotkeys.Bindings {

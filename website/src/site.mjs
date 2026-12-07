@@ -30,8 +30,8 @@ function withSlashes(p) {
 }
 
 // Page slugs that changed when the docs moved into guide/ and reference/, as
-// old: new. The version switcher uses them to land on the same page in a
-// release from before the move.
+// old: new. The version switcher uses them to open the same page in a release
+// from before the move.
 export const renamedPages = {
   installation: 'guide/installation',
   'tips-tricks': 'guide/recipes',
@@ -47,8 +47,8 @@ export const renamedPages = {
 };
 
 // Pages split out of an older page, as new: old, so switching to a release
-// from before the split lands on the page that held the content. A page with
-// no older counterpart, such as the glossary, is left out and lands on the
+// from before the split opens the page that held the content. A page with no
+// older counterpart, such as the glossary, is left out and goes to the
 // channel's root.
 export const splitPages = {
   'guide/getting-started': 'configuration',
@@ -101,7 +101,7 @@ function publishedDocs() {
 
 // The sidebar follows docs/README.md. Each `## Section` is a group and each
 // link under it an entry, in order. A link to a directory becomes a collapsed
-// group of its files. Docs the index does not link land in "More", and a tree
+// group of its files. Docs the index doesn't link go in "More", and a tree
 // without an index (a release from before docs/README.md) lists every file.
 export function sidebar() {
   const docs = publishedDocs();

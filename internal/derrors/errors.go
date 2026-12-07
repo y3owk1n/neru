@@ -73,9 +73,8 @@ const (
 	// CodeSecureInputEnabled indicates secure input mode is active on macOS.
 	CodeSecureInputEnabled Code = "SECURE_INPUT_ENABLED"
 
-	// CodeNotSupported indicates the operation is not supported on the current platform.
-	// Use this in stub implementations so callers can distinguish "not implemented yet"
-	// from "actually failed". Example:
+	// CodeNotSupported indicates the operation isn't supported on this platform.
+	// Stubs return it so callers can tell "not implemented" from "failed". Example:
 	//
 	//   func (s *SystemAdapter) ScreenBounds(ctx context.Context) (image.Rectangle, error) {
 	//       return image.Rectangle{}, derrors.New(derrors.CodeNotSupported,
@@ -185,11 +184,8 @@ func IsCode(err error, code Code) bool {
 	return false
 }
 
-// Message returns an error's message without the code a domain error carries.
-//
-// Callers branch on the code and send it in a separate field. The message is
-// what a person reads. IPC responses and configuration warnings both show
-// errors through this, so the same fault reads the same in both places.
+// Message returns an error's message without its domain code. IPC responses
+// and config warnings both use it, so a fault reads the same in both.
 func Message(err error) string {
 	if err == nil {
 		return ""

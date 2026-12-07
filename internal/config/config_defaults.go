@@ -58,11 +58,10 @@ const (
 	// DefaultVisionGenericClickableMinConfidence is the default generic clickable confidence threshold.
 	DefaultVisionGenericClickableMinConfidence = 0.5
 
-	// The contour defaults are wl-kbptr's numbers, kept verbatim so the
-	// detector finds the same targets its origin does.
+	// Contour defaults are wl-kbptr's, kept verbatim.
 
-	// DefaultContourRequestTimeoutMS bounds one contour pass. The detector takes
-	// a few milliseconds on a window and stays under this on a full display.
+	// DefaultContourRequestTimeoutMS bounds one contour pass. A window takes a
+	// few ms, a full display stays under this.
 	DefaultContourRequestTimeoutMS = 2000
 	// DefaultContourEdgeLowThreshold extends an edge (Canny hysteresis low).
 	DefaultContourEdgeLowThreshold = 70
@@ -145,10 +144,9 @@ const (
 	// DefaultSmoothCursorDurationPerPixel is the default ms per pixel for adaptive duration.
 	DefaultSmoothCursorDurationPerPixel = 0.1
 
-	// DefaultSmoothCursorRelativeMovementDuration is the default fixed
-	// animation duration for relative moves (ms). Matches
-	// DefaultHeldRepeatInterval so animations chain seamlessly under held-key
-	// repeat.
+	// DefaultSmoothCursorRelativeMovementDuration is the fixed duration for
+	// relative moves (ms). Matches DefaultHeldRepeatInterval so held repeats
+	// chain without gaps.
 	DefaultSmoothCursorRelativeMovementDuration = 50
 
 	// DefaultSmoothScrollSteps is the default smooth scroll steps.
@@ -196,9 +194,9 @@ const (
 	DefaultRecursiveGridLineWidth = 1
 	// DefaultRecursiveGridFontSize is the default font size for cell labels.
 	DefaultRecursiveGridFontSize = 10
-	// DefaultRecursiveGridMinFontSize is the smallest size a cell label or a
-	// sub-key preview shrinks to before it hides. Labels shrink to fit their
-	// cell. Equal to the font size it means "never shrink".
+	// DefaultRecursiveGridMinFontSize is the smallest a cell label or sub-key
+	// preview shrinks to before hiding. Equal to the font size means never
+	// shrink.
 	DefaultRecursiveGridMinFontSize = 6
 	// DefaultVirtualPointerChar is the default character displayed by the virtual pointer.
 	DefaultVirtualPointerChar = "\u25CF" // "●"
@@ -233,20 +231,18 @@ const (
 	DefaultRecursiveGridLabelChar = ""
 	// DefaultRecursiveGridSubKeyPreviewLabelChar is the default sub-key preview label character override (empty = use key character).
 	DefaultRecursiveGridSubKeyPreviewLabelChar = ""
-	// DefaultRecursiveGridLabelAutohideMultiplier is the default minimum cell size multiplier
-	// for main label autohide. Set to 0 to disable autohide.
+	// DefaultRecursiveGridLabelAutohideMultiplier is the cell size multiplier
+	// below which the main label hides. 0 disables it.
 	DefaultRecursiveGridLabelAutohideMultiplier = 1.5
 	// DefaultRecursiveGridSubKeyPreview controls whether the sub-key mini-grid is shown inside each cell.
 	DefaultRecursiveGridSubKeyPreview = false
 	// DefaultRecursiveGridSubKeyPreviewFontSize is the default font size for sub-key preview labels.
 	DefaultRecursiveGridSubKeyPreviewFontSize = 8
-	// DefaultRecursiveGridSubKeyPreviewAutohideMultiplier is the default minimum cell size multiplier
-	// for sub-key preview autohide. Set to 0 to disable autohide.
+	// DefaultRecursiveGridSubKeyPreviewAutohideMultiplier is the cell size
+	// multiplier below which the sub-key preview hides. 0 disables it.
 	DefaultRecursiveGridSubKeyPreviewAutohideMultiplier = 1.5
-	// DefaultStickyModifiersTapMaxDuration is the default maximum hold duration (ms)
-	// for a modifier key press to be considered a "tap" for sticky toggle.
-	// If held longer than this, the release will not toggle the sticky modifier.
-	// 0 means no threshold (always toggle on release).
+	// DefaultStickyModifiersTapMaxDuration is the longest hold (ms) that still
+	// counts as a tap and toggles the sticky modifier. 0 always toggles.
 	DefaultStickyModifiersTapMaxDuration = 300
 
 	// DefaultStickyModifiersFontSize is the default font size for the sticky modifiers indicator.
@@ -347,8 +343,8 @@ func defaultGeneral() GeneralConfig {
 	}
 }
 
-// defaultPrimaryModifier is Cmd on macOS, where it is the shortcut modifier,
-// and Ctrl elsewhere, where Super usually belongs to the desktop.
+// defaultPrimaryModifier is Cmd on macOS and Ctrl elsewhere, where Super
+// usually belongs to the desktop.
 func defaultPrimaryModifier() PrimaryModifierConfig {
 	return PrimaryModifierConfig{
 		Darwin:  keyvocab.ModifierDisplayCmd,
@@ -357,10 +353,9 @@ func defaultPrimaryModifier() PrimaryModifierConfig {
 	}
 }
 
-// DefaultCustomModeHotkeys is the table a declared mode's [modes.<name>.hotkeys]
-// merges over. Escape returns to idle, as it does in every built-in mode. A
-// mode declared with no table at all still gets it, so no declaration can be
-// entered and not left. `"Escape" = "__disabled__"` removes it on purpose.
+// DefaultCustomModeHotkeys is what a declared mode's [modes.<name>.hotkeys]
+// merges over. Escape returns to idle, so every declared mode can be left.
+// `"Escape" = "__disabled__"` removes it.
 func DefaultCustomModeHotkeys() map[string]StringOrStringArray {
 	return map[string]StringOrStringArray{
 		KeyDisplayEscape: {CmdIdle},
@@ -493,9 +488,8 @@ func defaultHints() HintsConfig {
 		OnMissionControlActivated:     nil,
 		OnMissionControlDeactivated:   nil,
 
-		// Semantic role names resolve to each platform's native
-		// accessibility vocabulary at load time, so one default serves
-		// every platform. See internal/domain/element/vocabulary.go.
+		// Semantic roles, resolved per platform at load. See
+		// internal/domain/element/vocabulary.go.
 		ClickableRoles: slices.Clone(element.DefaultClickableRoles),
 
 		IgnoreClickableCheck: false,
@@ -503,8 +497,7 @@ func defaultHints() HintsConfig {
 
 		AppConfigs: []AppConfig{},
 
-		// No entries, so every selection runs the session's --action, whatever
-		// modifiers are held.
+		// Empty, so every selection runs --action whatever is held.
 		SelectWith: map[string]StringOrStringArray{},
 	}
 }
@@ -512,21 +505,16 @@ func defaultHints() HintsConfig {
 func defaultGrid() GridConfig {
 	return GridConfig{
 		Enabled: true,
-		// Screen is what the grid has always covered. Window is opt-in.
+		// Window is opt-in.
 		CaptureScope: domain.CaptureScopeScreen,
 
-		// Assigned from the domain constant rather than written out, because
-		// the grid falls back to that same set when the configured characters
-		// cannot label anything. Two literals is what they were, and they
-		// drifted (see grid.DefaultCharacters).
+		// Same constant the grid falls back to, so they can't drift (see
+		// grid.DefaultCharacters).
 		Characters:     domainGrid.DefaultCharacters,
 		SublayerKeys:   domainGrid.DefaultCharacters,
 		MaxLabelLength: domainGrid.DefaultMaxLabelLength,
 
-		// Empty is the meaning, not a missing default. "" tells the grid to
-		// infer its row and column labels from the characters it is drawn
-		// with, so shipping a value here would take that inference away
-		// from everyone who only sets characters.
+		// Deliberately empty. "" infers labels from the characters.
 		RowLabels: "",
 		ColLabels: "",
 
@@ -565,9 +553,8 @@ func defaultGrid() GridConfig {
 	}
 }
 
-// defaultRegionGridUI is the appearance the recursive grid and bisect share by
-// default. They are one drawing, so they get one starting point, and each
-// mode's section is free to depart from it.
+// defaultRegionGridUI is the default appearance shared by recursive grid and
+// bisect. Each section can override it.
 func defaultRegionGridUI() RecursiveGridUI {
 	return RecursiveGridUI{
 		LineColor:                       Color{},
@@ -596,7 +583,7 @@ func defaultRegionGridUI() RecursiveGridUI {
 func defaultRecursiveGrid() RecursiveGridConfig {
 	return RecursiveGridConfig{
 		Enabled: true,
-		// Screen is what the first level has always covered. Window is opt-in.
+		// Window is opt-in.
 		CaptureScope: domain.CaptureScopeScreen,
 		Animation: RecursiveGridAnimationConfig{
 			Enabled:    true,
@@ -639,7 +626,7 @@ func defaultBisect() BisectConfig {
 			DurationMS: DefaultRecursiveGridAnimationDurationMS,
 		},
 		UI: defaultRegionGridUI(),
-		// AppConfigs ships empty, because per-app overrides are the user's.
+		// No per-app overrides by default.
 		AppConfigs: []AppConfig{},
 		Hotkeys: map[string]StringOrStringArray{
 			KeyDisplayEscape:    {CmdIdle},
@@ -713,26 +700,21 @@ func defaultMouseAction() MouseActionConfig {
 	}
 }
 
-// Whether a mode's indicator shows by default, named so the table below reads
-// as a table rather than as a column of bare booleans.
+// Whether a mode's indicator shows by default, named for readability.
 const (
 	indicatorShown  = true
 	indicatorHidden = false
 )
 
-// defaultModeIndicatorMode is one mode's row of the indicator table. Enabled
-// and Text differ per mode. The three color overrides do not, and writing them
-// once here is what keeps their default a stated one.
+// defaultModeIndicatorMode builds one mode's indicator row. Only Enabled and
+// Text vary per mode.
 func defaultModeIndicatorMode(enabled bool, text string) ModeIndicatorModeConfig {
 	return ModeIndicatorModeConfig{
 		Enabled: enabled,
 		Text:    text,
 
-		// Empty is the meaning, not a missing default. An unset per-mode color
-		// inherits the matching [mode_indicator.ui] value, light and dark leg
-		// independently (Color.ForThemeWithOverride). Shipping a value here
-		// would take that inheritance away from everyone who only styles the
-		// shared block.
+		// Deliberately empty. Unset colors inherit [mode_indicator.ui] per
+		// theme (Color.ForThemeWithOverride).
 		BackgroundColor: Color{},
 		TextColor:       Color{},
 		BorderColor:     Color{},
@@ -798,16 +780,15 @@ func defaultVim() VimConfig {
 			StatusBackgroundColor: Color{},
 			StatusTextColor:       Color{},
 		},
-		// AppConfigs ships empty, because per-app overrides are the user's.
+		// No per-app overrides by default.
 		AppConfigs: []AppConfig{},
-		// Keymaps ship empty. Vim mode's own mappings are in
-		// screentext.DefaultKeymap, and a mapping here replaces one there.
+		// Empty. Built-in mappings are in screentext.DefaultKeymap, and a
+		// mapping here replaces one there.
 		Keymaps: VimKeymaps{
 			Normal: map[string]string{},
 			Visual: map[string]string{},
 		},
-		// Hotkeys ships empty, because every key in vim mode is vim's until
-		// the user binds it to something else.
+		// Empty, so vim gets every key.
 		Hotkeys: map[string]StringOrStringArray{},
 	}
 }

@@ -3,46 +3,41 @@
 
 #include "screencapture.h"
 
-// The KDE Plasma screen-capture backend: one frame off the PipeWire node an
-// xdg-desktop-portal ScreenCast session streams. KWin offers no screencopy
-// protocol Neru can use, so pixels come through the portal. The node and its
-// monitor's position are negotiated in Go (portal_screencast.go).
+// KDE Plasma capture backend. Reads one frame off the PipeWire node of an
+// xdg-desktop-portal ScreenCast session, since KWin has no usable screencopy.
+// The node and monitor position come from Go (portal_screencast.go).
 //
-// Privacy: only the requested crop is copied out, the mapping goes straight
-// back to PipeWire, nothing is written anywhere, and neru_capture_free wipes
-// the crop.
+// Privacy: only the crop is copied, the mapping goes straight back to
+// PipeWire, nothing is written out, and neru_capture_free wipes the crop.
 
 typedef struct {
-	// fd is a PipeWire remote connection from
-	// org.freedesktop.portal.ScreenCast.OpenPipeWireRemote. Ownership passes to
-	// neru_pipewire_capture, which closes it on every path.
+	// PipeWire remote from org.freedesktop.portal.ScreenCast.OpenPipeWireRemote.
+	// neru_pipewire_capture takes it and closes it on every path.
 	int fd;
-	// node_id is the PipeWire node the portal named for the monitor to read.
+	// PipeWire node the portal named for the monitor.
 	unsigned int node_id;
-	// x, y, w, h are the rectangle to return, in the monitor's *logical*
-	// coordinates with its top-left as the origin.
+	// Rectangle to return, in the monitor's logical coordinates with its top
+	// left as origin.
 	int x;
 	int y;
 	int w;
 	int h;
-	// logical_width and logical_height are the monitor's logical size, which is
-	// what turns the rectangle above into physical pixels on a scaled output.
-	// Zero means the portal named no size, and the frame is then taken to be
-	// unscaled.
+	// Monitor's logical size, which maps the rectangle to physical pixels on a
+	// scaled output. Zero means the portal gave no size and the frame is
+	// treated as unscaled.
 	int logical_width;
 	int logical_height;
-	// timeout_ms bounds the wait for a frame to arrive.
+	// Bounds the wait for a frame.
 	int timeout_ms;
 } NeruPipewireRequest;
 
-// neru_pipewire_capture reads one frame off request->node_id and fills out with
-// the requested rectangle of it, in the RGBA8888 layout NeruCapture documents.
+// Reads one frame off request->node_id and fills out with the requested
+// rectangle, in NeruCapture's RGBA8888 layout.
 //
-// On a scaled output the frame is in physical pixels, so the result is larger
-// than the logical rectangle by the scale factor. A crop that does not fit the
-// frame is NERU_CAPTURE_ERR_REGION rather than silently clipped.
+// On a scaled output the result is in physical pixels, larger than the logical
+// rectangle by the scale. A crop outside the frame is NERU_CAPTURE_ERR_REGION.
 //
-// Returns NERU_CAPTURE_OK or one of the NERU_CAPTURE_ERR_* codes.
+// Returns NERU_CAPTURE_OK or a NERU_CAPTURE_ERR_* code.
 int neru_pipewire_capture(const NeruPipewireRequest *request, NeruCapture *out);
 
 #endif /* PIPEWIRE_CAPTURE_H */

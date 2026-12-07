@@ -10,12 +10,10 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/keyvocab"
 )
 
-// StringOrStringArray is a type that can unmarshal from either a TOML string
-// or a TOML array of strings. Used for backward compatibility.
+// StringOrStringArray unmarshals from a TOML string or array of strings.
 type StringOrStringArray []string
 
-// UnmarshalTOML implements custom unmarshaling for TOML compatibility.
-// It accepts both single string values and arrays of strings.
+// UnmarshalTOML accepts a string or an array of strings.
 func (s *StringOrStringArray) UnmarshalTOML(value any) error {
 	switch val := value.(type) {
 	case string:
@@ -46,31 +44,27 @@ func (s *StringOrStringArray) UnmarshalTOML(value any) error {
 	return nil
 }
 
-// IsValidNamedKey checks whether a key name is a recognized named key
-// (case-insensitive). The set it asks is declared in internal/domain/keyvocab.
+// IsValidNamedKey reports whether key is a named key, case-insensitive. The
+// set lives in internal/domain/keyvocab.
 func IsValidNamedKey(key string) bool {
 	return keyvocab.IsNamedKey(key)
 }
 
-// CanonicalNamedKeyForm returns the canonical display form of a named key
-// (e.g. "pagedown" becomes "PageDown", "UP" becomes "Up", "f1" becomes "F1").
-// If the key is not a recognized named key, it returns the input unchanged
-// and false as the second return value.
+// CanonicalNamedKeyForm returns a named key's display form ("pagedown" gives
+// "PageDown", "f1" gives "F1"). Unknown keys come back unchanged with false.
 func CanonicalNamedKeyForm(key string) (string, bool) {
 	return keyvocab.NamedKeyDisplay(key)
 }
 
 // NormalizeKey is keyvocab.NormalizeKeyForComparison with Primary resolved by
-// this table rather than the published one, for comparing the keys of a
-// configuration while it is being loaded or validated.
+// this table, for comparing keys while a config loads or validates.
 func (p PrimaryModifierConfig) NormalizeKey(key string) string {
 	return keyvocab.NormalizeKeyWithPrimary(key, p.token(runtime.GOOS))
 }
 
-// UsePrimaryModifier makes table what Primary means in this process, for
-// hotkeys and action modifiers alike. The daemon calls it whenever it adopts a
-// configuration. The value lives in internal/domain/action, the lowest layer
-// that reads it, so there is one copy.
+// UsePrimaryModifier sets what Primary means process-wide, for hotkeys and
+// action modifiers. The daemon calls it on each config it adopts. The value
+// lives in internal/domain/action.
 func UsePrimaryModifier(table PrimaryModifierConfig) {
 	switch table.token(runtime.GOOS) {
 	case keyvocab.ModifierCmd:
@@ -87,7 +81,7 @@ func (p PrimaryModifierConfig) ForOS(goos string) string {
 	return PerPlatform[string](p).ForOS(goos)
 }
 
-// PlatformValueType is the type of one platform's modifier name.
+// PlatformValueType returns the type of one platform's modifier name.
 func (p PrimaryModifierConfig) PlatformValueType() reflect.Type {
 	return PerPlatform[string](p).PlatformValueType()
 }
@@ -97,9 +91,8 @@ func (p *PrimaryModifierConfig) UnmarshalTOML(data any) error {
 	return (*PerPlatform[string])(p).UnmarshalTOML(data)
 }
 
-// token is the comparison token of the modifier written for goos. An empty
-// entry, which validation refuses in a file, reads as the default, so a Config
-// built in code without the table resolves Primary as it always has.
+// token returns the comparison token for goos's modifier. An empty entry
+// reads as the default, for a Config built in code.
 func (p PrimaryModifierConfig) token(goos string) string {
 	name := p.ForOS(goos)
 	if strings.TrimSpace(name) == "" {

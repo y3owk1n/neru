@@ -9,16 +9,14 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/keyvocab"
 )
 
-// KeyTimer logs how long each key pressed in a mode took from the tap reading
-// it to the end of its handling, when debug logging is on. The Linux and
-// Windows taps use it. macOS times keys in its native bridge, from the key
-// event's own timestamp to the frame. The zero value times nothing.
+// KeyTimer logs, at debug level, how long each mode key took from tap read to
+// end of handling. Used by Linux and Windows. macOS times keys in its native
+// bridge. The zero value times nothing.
 type KeyTimer struct {
 	logger *zap.Logger
 }
 
-// NewKeyTimer returns a timer that logs to logger when it logs at debug, and
-// one that times nothing otherwise.
+// NewKeyTimer returns a timer for logger, or a no-op one when debug is off.
 func NewKeyTimer(logger *zap.Logger) KeyTimer {
 	if logger == nil || !logger.Core().Enabled(zap.DebugLevel) {
 		return KeyTimer{}
@@ -27,10 +25,8 @@ func NewKeyTimer(logger *zap.Logger) KeyTimer {
 	return KeyTimer{logger: logger.Named("keytiming")}
 }
 
-// Stamp is when the tap read key, on the timer's own clock. It is zero when
-// timing is off, and for a release or a modifier transition, which are not
-// timed. A tap calls it on the thread that read the key, so with timing off it
-// reads one field.
+// Stamp returns the read time of key. Zero when timing is off and for key
+// releases and modifier toggles. Call it on the reading thread.
 func (t KeyTimer) Stamp(key string) time.Duration {
 	if t.logger == nil ||
 		strings.HasPrefix(key, keyvocab.KeyUpPrefix) ||
@@ -41,8 +37,7 @@ func (t KeyTimer) Stamp(key string) time.Duration {
 	return keyClock()
 }
 
-// Begin is when the handling of a key stamped at read began. It is zero when
-// read is.
+// Begin returns the time handling began, or zero when read is zero.
 func (t KeyTimer) Begin(read time.Duration) time.Duration {
 	if read == 0 {
 		return 0
@@ -51,8 +46,7 @@ func (t KeyTimer) Begin(read time.Duration) time.Duration {
 	return keyClock()
 }
 
-// End logs the timing of a key stamped at read whose handling began at began.
-// A zero read logs nothing.
+// End logs the key's timing. A zero read logs nothing.
 func (t KeyTimer) End(read, began time.Duration) {
 	if read == 0 {
 		return

@@ -7,7 +7,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/parity"
 )
 
-func TestBuild_Here_FollowsThePlatformAsked(t *testing.T) {
+func TestBuild_HerePlatform(t *testing.T) {
 	tests := []struct {
 		name     string
 		platform parity.Platform
@@ -41,7 +41,7 @@ func TestBuild_Here_FollowsThePlatformAsked(t *testing.T) {
 	}
 }
 
-func TestBuild_Events_TakeTheirPlatformsFromTheHookKey(t *testing.T) {
+func TestBuild_EventPlatforms(t *testing.T) {
 	manifest := describe.Build(parity.Linux)
 
 	for _, described := range manifest.Events {

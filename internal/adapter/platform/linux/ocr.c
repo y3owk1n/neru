@@ -11,18 +11,10 @@
 #include <tesseract/capi.h>
 #include <time.h>
 
-// The engine is cached for the daemon's lifetime for latency, because
-// TessBaseAPIInit2 loads an LSTM model from disk in hundreds of milliseconds.
-// Only the engine is cached, never a frame. Every recognition ends in
-// neru_ocr_reset_locked, so between calls nothing derived from a screen stays.
-//
-// Recognition is serialized on its engine's mutex. TessBaseAPI is not
-// thread-safe, and the IPC handler and a mode can arrive at once.
-//
-// Nothing waits on it forever (neru_ocr_lock). Tesseract checks its deadline
-// only *between* recognition units, so one pathological frame can overrun it,
-// and a plain lock would block every later activation in uncancellable cgo. A
-// bounded wait turns that into one failed activation that says so.
+// Cached for the daemon's lifetime, since TessBaseAPIInit2 takes hundreds of
+// ms. Frames never are. TessBaseAPI isn't thread safe, so recognition holds the
+// engine's mutex. The wait for it is bounded (neru_ocr_lock), since one bad
+// frame can overrun tesseract's deadline and block activations in cgo.
 typedef struct {
 	pthread_mutex_t mutex;
 	TessBaseAPI *api;
@@ -30,27 +22,25 @@ typedef struct {
 	char *language;
 } NeruOCREngine;
 
-// Each slot (NeruOCRConfig.engine) caches its own engine under its own lock,
-// so a slow read in a second language never holds up a read in the first.
+// One engine and lock per slot (NeruOCRConfig.engine), so a slow read in one
+// language doesn't hold up another.
 static NeruOCREngine neru_ocr_engines[NERU_OCR_ENGINES] = {
     {.mutex = PTHREAD_MUTEX_INITIALIZER},
     {.mutex = PTHREAD_MUTEX_INITIALIZER},
 };
 
-// neru_ocr_engine_for is the slot config names, the first when it names none.
+// The slot config names, or the first.
 static NeruOCREngine *neru_ocr_engine_for(const NeruOCRConfig *config) {
 	int slot = config != NULL && config->engine > 0 && config->engine < NERU_OCR_ENGINES ? config->engine : 0;
 
 	return &neru_ocr_engines[slot];
 }
 
-// How long a caller with no budget of its own waits for the engine. Long enough
-// to queue behind a normal recognition (tens of milliseconds), short enough
-// that a wedged one is reported rather than waited on.
+// Engine wait for a caller with no budget. Enough to queue behind a normal
+// recognition (tens of ms), short enough to report a wedged one.
 #define NERU_OCR_DEFAULT_WAIT_MS 3000
 
-// neru_ocr_now_ms is monotonic so a clock adjustment mid-recognition cannot
-// turn a fast frame into a reported timeout.
+// Monotonic, so a clock change mid recognition can't fake a timeout.
 static int64_t neru_ocr_now_ms(void) {
 	struct timespec now;
 	if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
@@ -60,8 +50,8 @@ static int64_t neru_ocr_now_ms(void) {
 	return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
-// neru_ocr_lock takes engine's lock, waiting at most wait_ms. Returns
-// NERU_OCR_OK when it holds the lock, NERU_OCR_ERR_BUSY otherwise.
+// Takes engine's lock, waiting at most wait_ms. NERU_OCR_OK when held,
+// NERU_OCR_ERR_BUSY otherwise.
 static int neru_ocr_lock(NeruOCREngine *engine, int wait_ms) {
 	if (wait_ms <= 0) {
 		wait_ms = NERU_OCR_DEFAULT_WAIT_MS;
@@ -69,8 +59,7 @@ static int neru_ocr_lock(NeruOCREngine *engine, int wait_ms) {
 
 	struct timespec deadline;
 	if (clock_gettime(CLOCK_REALTIME, &deadline) != 0) {
-		// No clock to build a deadline from. Blocking is still better than
-		// refusing every recognition on a machine whose clock call failed.
+		// No clock for a deadline. Blocking beats refusing every recognition.
 		return pthread_mutex_lock(&engine->mutex) == 0 ? NERU_OCR_OK : NERU_OCR_ERR_BUSY;
 	}
 
@@ -85,12 +74,11 @@ static int neru_ocr_lock(NeruOCREngine *engine, int wait_ms) {
 	return pthread_mutex_timedlock(&engine->mutex, &deadline) == 0 ? NERU_OCR_OK : NERU_OCR_ERR_BUSY;
 }
 
-// Screens are close enough to 96 dpi, and saying so silences tesseract's
-// "Invalid resolution 0 dpi" warning on stderr as well as improving its
-// segmentation.
+// Screens are close to 96 dpi. Saying so improves segmentation and silences
+// tesseract's "Invalid resolution 0 dpi" warning.
 #define NERU_OCR_SOURCE_DPI 96
 
-// RGBA8888, the layout NeruCapture and Go's image.RGBA both use.
+// RGBA8888, as NeruCapture and Go's image.RGBA use.
 #define NERU_OCR_BYTES_PER_PIXEL 4
 
 // Initial word capacity, doubled when exceeded.
@@ -117,10 +105,9 @@ static void neru_ocr_release_locked(NeruOCREngine *engine) {
 	engine->language = NULL;
 }
 
-// neru_ocr_acquire_locked returns engine's tesseract for this datapath and language,
-// creating it on first use and rebuilding it if either changed. NULL means
-// tesseract refused to initialize, which for a caller that resolved the
-// datapath itself means unreadable or unusable language data.
+// Returns engine's tesseract for this datapath and language, creating it on
+// first use and rebuilding it when either changes. NULL when tesseract won't
+// init, meaning unreadable or unusable language data.
 static TessBaseAPI *neru_ocr_acquire_locked(NeruOCREngine *engine, const NeruOCRConfig *config) {
 	if (config == NULL || config->datapath == NULL || config->language == NULL) {
 		return NULL;
@@ -138,8 +125,8 @@ static TessBaseAPI *neru_ocr_acquire_locked(NeruOCREngine *engine, const NeruOCR
 		return NULL;
 	}
 
-	// LSTM only, because the legacy engine is slower, needs its own data files,
-	// and is what tesseract 5 defaults away from.
+	// LSTM only. Legacy is slower, needs extra data files, and tesseract 5
+	// moved off it.
 	int initialized = TessBaseAPIInit2(api, config->datapath, config->language, OEM_LSTM_ONLY) == 0;
 
 	if (!initialized) {
@@ -148,15 +135,12 @@ static TessBaseAPI *neru_ocr_acquire_locked(NeruOCREngine *engine, const NeruOCR
 		return NULL;
 	}
 
-	// Sparse text rather than the document-oriented default, because UI text is
-	// scattered labels in no reading order, and the layout analysis that helps
-	// a scanned page actively merges unrelated controls into "paragraphs".
+	// Sparse text. UI text is scattered labels, and document layout analysis
+	// merges unrelated controls into "paragraphs".
 	TessBaseAPISetPageSegMode(api, PSM_SPARSE_TEXT);
 
-	// Both of these are privacy settings, not tuning. tessedit_write_images
-	// dumps the thresholded input to tessinput.tif in the working directory,
-	// and debug_file is where tesseract writes diagnostics that can quote
-	// recognized text. Neither may ever hold screen content.
+	// Privacy settings. tessedit_write_images dumps the input to tessinput.tif
+	// in the working directory, and debug_file can quote recognized text.
 	TessBaseAPISetVariable(api, "tessedit_write_images", "F");
 	TessBaseAPISetVariable(api, "debug_file", "/dev/null");
 
@@ -179,14 +163,12 @@ static TessBaseAPI *neru_ocr_acquire_locked(NeruOCREngine *engine, const NeruOCR
 	return engine->api;
 }
 
-// neru_ocr_reset_locked drops the frame and the recognition results. Every path
-// out of a recognition goes through it, so no pixels and no recognized text
-// reach the next one.
+// Drops the frame and results. Every exit from a recognition goes through it,
+// so no pixels or text reach the next one.
 //
-// It deliberately does *not* call TessBaseAPIClearAdaptiveClassifier. That also
-// resets the document dictionary, which the next recognition pays to rebuild.
-// On a 1904x994 frame it took recognition from 0.5s to 3.5s. What is retained
-// is character shape templates, not text or pixels, and it never touches disk.
+// Skips TessBaseAPIClearAdaptiveClassifier on purpose. It also resets the
+// document dictionary, which took a 1904x994 frame from 0.5s to 3.5s. What
+// stays is character shape templates, never text or pixels, and never on disk.
 static void neru_ocr_reset_locked(TessBaseAPI *api) { TessBaseAPIClear(api); }
 
 int neru_ocr_probe(const NeruOCRConfig *config) {
@@ -207,9 +189,8 @@ int neru_ocr_probe(const NeruOCRConfig *config) {
 	return NERU_OCR_OK;
 }
 
-// neru_ocr_append grows words and copies one finding into it. The copy is what
-// lets the tesseract-owned string be wiped and freed immediately, so a run of
-// screen text lives in exactly one buffer.
+// Grows words and copies one finding in, so the tesseract string can be wiped
+// and freed at once and screen text lives in one buffer.
 static int neru_ocr_append(
     NeruOCRWord **words, int *count, int *capacity, const char *text, float confidence, int left, int top, int right,
     int bottom) {
@@ -243,16 +224,15 @@ static int neru_ocr_append(
 	return NERU_OCR_OK;
 }
 
-// neru_ocr_collect walks the recognition result at one iterator level. It is
-// split out so the caller can release the iterator and clear the engine on
-// every path, including the allocation failures.
+// Walks the result at one iterator level. Split out so the caller can release
+// the iterator and clear the engine on every path.
 static int neru_ocr_collect(
     TessResultIterator *iterator, TessPageIteratorLevel level, NeruOCRWord **words, int *count, int *capacity) {
 	do {
 		char *text = TessResultIteratorGetUTF8Text(iterator, level);
 		if (text == NULL) {
-			// In a do-while, continue runs the iterator advance, so this skips
-			// the element rather than spinning on it.
+			// continue in a do-while runs the advance, so this skips the
+			// element.
 			continue;
 		}
 
@@ -277,8 +257,7 @@ static int neru_ocr_collect(
 			status = neru_ocr_append(words, count, capacity, text, confidence, left, top, right, bottom);
 		}
 
-		// The tesseract-owned string held screen text. Wipe it before handing
-		// it back rather than leaving a readable copy in freed heap.
+		// The tesseract string held screen text. Wipe it before freeing.
 		neru_capture_wipe((unsigned char *)text, strlen(text));
 		TessDeleteText(text);
 
@@ -290,8 +269,7 @@ static int neru_ocr_collect(
 	return NERU_OCR_OK;
 }
 
-// neru_ocr_canceled is the monitor's cancel callback. cancel_this is the
-// config's cancel flag.
+// Monitor cancel callback. cancel_this is the config's cancel flag.
 static bool neru_ocr_canceled(void *cancel_this, int words) {
 	(void)words;
 	return __atomic_load_n((int *)cancel_this, __ATOMIC_ACQUIRE) != 0;
@@ -303,10 +281,10 @@ void neru_ocr_cancel(int *flag) {
 	}
 }
 
-// neru_ocr_run_locked takes engine and recognizes pixels within the caller's
-// deadline. On NERU_OCR_OK it returns with the tesseract in *api and engine's
-// mutex held, for the caller to collect the result, then reset the engine and
-// unlock. On any other status the mutex is released.
+// Takes engine and recognizes pixels within the deadline. On NERU_OCR_OK it
+// returns with the tesseract in *api and engine's mutex held. The caller
+// collects, resets the engine, and unlocks. Any other status releases the
+// mutex.
 static int neru_ocr_run_locked(
     NeruOCREngine *engine, const unsigned char *pixels, int width, int height, int stride, const NeruOCRConfig *config,
     int *elapsedMS, TessBaseAPI **api_out) {
@@ -329,9 +307,8 @@ static int neru_ocr_run_locked(
 	TessBaseAPISetImage(api, pixels, width, height, NERU_OCR_BYTES_PER_PIXEL, stride);
 	TessBaseAPISetSourceResolution(api, NERU_OCR_SOURCE_DPI);
 
-	// The deadline and the cancel flag are why recognition goes through a
-	// monitor at all. Tesseract has no other way to stop, and a caller blocked
-	// in cgo cannot be canceled from Go.
+	// A monitor is the only way to stop tesseract on a deadline or cancel, and
+	// a caller blocked in cgo can't be canceled from Go.
 	ETEXT_DESC *monitor = NULL;
 	if (config->timeoutMS > 0 || config->cancel != NULL) {
 		monitor = TessMonitorCreate();
@@ -364,7 +341,7 @@ static int neru_ocr_run_locked(
 	}
 
 	// A canceled read returns nothing, whether tesseract stopped or finished
-	// first, so a caller never takes the part read before the cancel.
+	// first.
 	if (config->cancel != NULL && __atomic_load_n(config->cancel, __ATOMIC_ACQUIRE) != 0) {
 		neru_ocr_reset_locked(api);
 		pthread_mutex_unlock(&engine->mutex);
@@ -376,9 +353,8 @@ static int neru_ocr_run_locked(
 		neru_ocr_reset_locked(api);
 		pthread_mutex_unlock(&engine->mutex);
 
-		// Tesseract has one failure code for a missed deadline and an unreadable
-		// frame, which want opposite responses. Recognition that ran to the
-		// budget was stopped by it.
+		// Tesseract uses one failure code for a missed deadline and an
+		// unreadable frame. A run that reached the budget was stopped by it.
 		if (config->timeoutMS > 0 && elapsed >= (int64_t)config->timeoutMS) {
 			return NERU_OCR_ERR_TIMEOUT;
 		}
@@ -437,8 +413,8 @@ int neru_ocr_recognize(
 	return NERU_OCR_OK;
 }
 
-// neru_ocr_collect_symbols walks the result a character at a time, numbering
-// each one's line and its word within the line.
+// Walks the result one character at a time, numbering each one's line and its
+// word in the line.
 static int neru_ocr_collect_symbols(TessResultIterator *iterator, NeruOCRSymbol **symbols, int *count, int *capacity) {
 	const TessPageIterator *page = TessResultIteratorGetPageIteratorConst(iterator);
 	if (page == NULL) {
@@ -488,8 +464,7 @@ static int neru_ocr_collect_symbols(TessResultIterator *iterator, NeruOCRSymbol 
 			status = NERU_OCR_ERR_ALLOC;
 		}
 
-		// The tesseract-owned string held screen text. Wipe it before handing
-		// it back rather than leaving a readable copy in freed heap.
+		// The tesseract string held screen text. Wipe it before freeing.
 		neru_capture_wipe((unsigned char *)text, strlen(text));
 		TessDeleteText(text);
 

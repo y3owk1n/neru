@@ -122,8 +122,7 @@ func TestAppIDMatchesProcess(t *testing.T) {
 	}
 }
 
-// writeFakeProc builds a minimal /proc-like tree under a temp dir so the
-// scanner can be exercised without touching the real /proc.
+// writeFakeProc builds a minimal fake /proc under a temp dir.
 func writeFakeProc(t *testing.T, procs map[int]string) string {
 	t.Helper()
 
@@ -142,7 +141,7 @@ func writeFakeProc(t *testing.T, procs map[int]string) string {
 		}
 	}
 
-	// A non-numeric entry that must be ignored by the scanner.
+	// Non-numeric entry the scanner must skip.
 	err := os.MkdirAll(filepath.Join(root, "self"), 0o755)
 	if err != nil {
 		t.Fatalf("mkdir self: %v", err)
@@ -197,11 +196,7 @@ func TestResolvePIDByAppID(t *testing.T) {
 	})
 }
 
-// TestWaylandNoFocusedAppError is the wlroots half of what #1495 fixed for X11.
-// The blessed Wayland stack answers an unfocused session the same way an
-// unfocused X11 display does, so `neru doctor` has to explain it the same way,
-// because "focused-app inspection is unavailable" on a session where nothing
-// has taken focus yet sends the user looking for something to install.
+// TestWaylandNoFocusedAppError is the wlroots half of #1495.
 func TestWaylandNoFocusedAppError(t *testing.T) {
 	t.Parallel()
 
@@ -212,8 +207,8 @@ func TestWaylandNoFocusedAppError(t *testing.T) {
 			err, derrors.CodeNotSupported)
 	}
 
-	// The sentinel's premise is that a native backend answered, which a build
-	// without the foreign-toplevel client cannot have done.
+	// The sentinel means a native backend replied, which a build without the
+	// foreign-toplevel client can't do.
 	wrapsSentinel := errors.Is(err, errNoFocusedWindow)
 	if wrapsSentinel != nativeBackendsCompiledIn {
 		t.Fatalf("waylandNoFocusedAppError() wraps errNoFocusedWindow = %v, want %v",
@@ -232,8 +227,8 @@ func TestWaylandNoFocusedAppError(t *testing.T) {
 			"the capability is unavailable", detail)
 	}
 
-	// "takes focus" rather than "focus", because the sentence has to promise
-	// the answer arrives when a window is focused, not merely mention the word.
+	// "takes focus" promises an answer once a window is focused. Just "focus" would
+	// only mention the word.
 	for _, word := range []string{feature, backendWaylandWlroots, "takes focus"} {
 		if !strings.Contains(detail, word) {
 			t.Errorf("the unfocused-session detail %q does not mention %q", detail, word)

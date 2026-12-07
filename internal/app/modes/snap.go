@@ -15,22 +15,19 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// snapScope is what a snap searches from and within, read in one hold of
-// h.mu, with the token that tells whether the user moved on while it scanned.
+// snapScope is where a snap searches from and within, read in one h.mu hold,
+// plus what movedOnSince compares.
 type snapScope struct {
-	// region is the area the mode narrowed the screen to, valid when
-	// narrowed is set.
+	// region is the mode's narrowed area, valid when narrowed is set.
 	region   image.Rectangle
 	narrowed bool
 	// selection is the mode's selection, valid when fromSelection is set.
-	// A snap inside a narrowed region searches from it, and from the cursor
-	// when the mode holds none.
 	selection     image.Point
 	fromSelection bool
-	// overlayDrawn says a mode has something on screen a capture could see.
+	// overlayDrawn means a mode has something on screen a capture could see.
 	overlayDrawn bool
 	bare         bool
-	// mode names the active mode, as the select event names it.
+	// mode is the active mode's name for the select event.
 	mode string
 
 	// session, writes and holding are what movedOnSince compares.
@@ -39,45 +36,34 @@ type snapScope struct {
 	holding bool
 }
 
-// SnapOptions is what `neru action snap` was asked for.
+// SnapOptions holds the options of `neru action snap`.
 type SnapOptions struct {
-	// Strategy overrides the strategy hints would use for the focused app.
+	// Strategy overrides the hints strategy for the focused app.
 	Strategy string
-	// Roles and Text narrow the elements as hints --role and --text do.
+	// Roles and Text filter elements like hints --role and --text.
 	Roles []string
 	Text  []string
-	// Direction, when Directed is set, steps to the next element that way
-	// instead of the nearest one.
+	// Direction, when Directed is set, steps to the next element that way.
 	Direction domain.Direction
 	Directed  bool
 	// Bare ignores the mode's region and searches from the cursor.
 	Bare bool
 }
 
-// SnapAction is the action a snap names on the select event it publishes.
+// SnapAction is the action name on a snap's select event.
 const SnapAction = "snap"
 
-// Snap moves the cursor onto the nearest element hints would label, or with a
-// direction onto the next one that way, and returns where it landed.
+// Snap moves the cursor to the nearest element hints would label, or the next
+// one in a direction, and returns it.
 //
-// Inside a region the active mode has narrowed the screen to, it searches
-// that region from the mode's selection, or from the cursor when the mode
-// holds none, such as after a move_mouse_relative. Anywhere else it searches
-// the active screen from the cursor. Bare ignores the mode's region and searches from the cursor.
+// In a narrowed region it searches that region from the mode's selection, or
+// the cursor if there is none. Otherwise, or with Bare, it searches the screen
+// from the cursor. The mode's selection moves with the cursor, the mode stays
+// open, and a select event reports it.
 //
-// Then the cursor moves onto the element, the mode's selection moves with it
-// so a later click aims at that exact point, and the mode stays open. A select
-// event naming snap reports it.
-//
-// The scan runs off h.mu, so keys typed meanwhile still reach the mode. A
-// snap whose mode changed, or whose region or selection moved, during the
-// scan is dropped rather than pulling the cursor somewhere the user has
-// already left. The selection moves in the same hold as that check, so a
-// cursor move that then fails still leaves a later click aimed at the element.
-//
-// Snaps run one at a time. Inside a mode, a held key's first press and its
-// first repeat can overlap, and two directed snaps from the same cursor would
-// land on the same element and lose a step.
+// The scan runs off h.mu. If the mode, region or selection moved meanwhile the
+// snap is dropped. snapMu serializes snaps, since a held key's first press and
+// repeat can overlap and land on the same element.
 func (h *Handler) Snap(ctx context.Context, opts SnapOptions) (element.Target, error) {
 	h.snapMu.Lock()
 	defer h.snapMu.Unlock()
@@ -170,18 +156,16 @@ func (h *Handler) Snap(ctx context.Context, opts SnapOptions) (element.Target, e
 	return target, nil
 }
 
-// errSnapNeedsScreenCapture is the answer of a snap whose strategy reads the
-// screen while screen recording is not permitted.
+// errSnapNeedsScreenCapture fails a capture strategy snap without screen
+// recording permission.
 var errSnapNeedsScreenCapture = derrors.New(
 	derrors.CodeActionFailed,
 	"screen recording is not permitted, so a capture strategy cannot scan",
 )
 
-// snapStrategy returns the strategy a snap scans with, override when set,
-// else the one configured for bundleID. It also reports whether that strategy
-// reads the screen without the screen-recording permission, the check a hint
-// activation makes. The scan uses the same strategy, so a later lookup of the
-// focused app cannot pick a capture strategy this check did not see.
+// snapStrategy returns override, or the strategy configured for bundleID, and
+// whether it needs screen recording permission that is missing. The scan uses
+// this same strategy.
 func (h *Handler) snapStrategy(bundleID, override string) (string, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -194,11 +178,9 @@ func (h *Handler) snapStrategy(bundleID, override string) (string, bool) {
 	return strategy, h.needsScreenCapturePermission(strategy)
 }
 
-// requestScreenCapturePermissionForSnap opens the permission dialog for a snap
-// that lacked the permission. The snap has already failed, because the IPC
-// client times out long before a person answers, so a grant lets the next snap
-// scan. Quit shuts Neru down, as it does from hints. It opens at most one
-// dialog at a time.
+// requestScreenCapturePermissionForSnap opens the permission dialog, at most
+// one at a time. The snap already failed since IPC would time out, so a grant
+// helps the next snap. Quit shuts Neru down.
 func (h *Handler) requestScreenCapturePermissionForSnap() {
 	if !h.snapPermissionOpen.CompareAndSwap(false, true) {
 		return
@@ -255,13 +237,12 @@ func (h *Handler) readSnapScope(bare bool) snapScope {
 	return scope
 }
 
-// errMovedOn is the answer of a snap whose mode, region or selection moved
-// while it scanned.
+// errMovedOn fails a snap whose mode, region or selection moved during the
+// scan.
 var errMovedOn = derrors.New(derrors.CodeContextCanceled, "the mode moved on during the scan")
 
 // unlessMovedOn returns err, or errMovedOn when the user moved on during the
-// scan. A snap that failed is then dropped like one that succeeded too late,
-// so the rest of its binding does not act on a target the user has left.
+// scan, so the rest of the binding doesn't act on a stale target.
 func (h *Handler) unlessMovedOn(scope snapScope, err error) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -273,11 +254,9 @@ func (h *Handler) unlessMovedOn(scope snapScope, err error) error {
 	return err
 }
 
-// placeSelectionForSnap moves the active mode's selection onto point, where
-// the snap is about to put the cursor. A click after the snap then aims at
-// that exact point, as one after move_mouse does, instead of reading the
-// cursor back from a platform that may not have caught up with the move yet.
-// It reports false, and moves nothing, when the user moved on during the scan.
+// placeSelectionForSnap moves the mode's selection to point, so a later click
+// aims there even if the platform cursor lags. Returns false, moving nothing,
+// when the user moved on during the scan.
 func (h *Handler) placeSelectionForSnap(scope snapScope, point image.Point) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -294,11 +273,10 @@ func (h *Handler) placeSelectionForSnap(scope snapScope, point image.Point) bool
 	return true
 }
 
-// movedOnSince reports whether the mode changed, or its region or selection
-// moved, since scope was read. It compares the region on its own, because a
-// reset or a backspace out of a grid subgrid clears the selection without
-// writing one. It also compares whether a selection is held, because the
-// start of a held glide clears it the same way. Caller must hold h.mu.
+// movedOnSince reports whether the mode, region or selection changed since
+// scope was read. Region and holding are checked separately, since a reset,
+// a subgrid backspace or a held glide clears the selection without a write.
+// Caller must hold h.mu.
 func (h *handlerState) movedOnSince(scope snapScope) bool {
 	if h.modeSession != scope.session {
 		return true

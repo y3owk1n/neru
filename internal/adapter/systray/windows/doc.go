@@ -1,7 +1,6 @@
 // Package windows drives the windows system tray.
 //
-// The whole directory is windows-only, so the directory carries the platform and
-// the filenames do not repeat it. The API is package-level functions rather
-// than methods because the backend wraps a single process-wide native tray.
-// The parent package's Adapter turns that into an injectable port.
+// Windows-only, so filenames carry no platform suffix. Package-level functions
+// because there's one process-wide native tray. The parent package's Adapter
+// wraps it as a port.
 package windows

@@ -4,9 +4,8 @@ package keyfeed
 
 import "github.com/y3owk1n/neru/internal/derrors"
 
-// postKey reports that this platform has no key-injection path. No shipped
-// target lands here, and the key_feed entry in ports.PlatformCapabilities
-// reports stub to match.
+// postKey returns CodeNotSupported. No shipped target builds this. key_feed in
+// ports.PlatformCapabilities reports stub.
 func postKey(_ string) error {
 	return derrors.New(
 		derrors.CodeNotSupported,

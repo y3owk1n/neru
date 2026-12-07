@@ -78,18 +78,16 @@ func EstimateTextHeight(fontSize float64) int {
 	return int(math.Ceil(fontSize * textHeightMultiplier))
 }
 
-// TextFont is the font a badge's text is drawn in, which is what its width
-// depends on.
+// TextFont is the font a badge's text is drawn in.
 type TextFont struct {
 	Family string
 	Size   float64
 	Bold   bool
 }
 
-// Size returns the outer badge width and height for text drawn in font,
-// applying auto padding on both axes. The width is the text's measured width
-// (TextWidth). The height stays the line-height estimate, which is a choice
-// about how much padding a badge has rather than a guess at its text.
+// Size returns the outer badge width and height for text drawn in font, with
+// auto padding on both axes. Width is measured (TextWidth). Height uses the
+// line-height estimate.
 func Size(text string, font TextFont, paddingX, paddingY int) (int, int) {
 	resolvedX := AutoPadding(font.Size, paddingX, true)
 	resolvedY := AutoPadding(font.Size, paddingY, false)
@@ -124,12 +122,9 @@ func Bounds(
 }
 
 // CenteredIn returns a width x height rectangle centered inside container.
-//
-// The centering is integer arithmetic and truncates toward the container's
-// origin on an odd container or badge dimension, so a label plate lands on the
-// same pixel on every backend. A badge larger than its container overhangs it
-// rather than being clamped, because the callers draw label plates, and a plate that
-// outgrew its cell is the autohide threshold's problem, not this function's.
+// Integer math truncates toward the origin on odd sizes, so a plate is on
+// the same pixel on every backend. A badge larger than container overhangs it
+// unclamped. The autohide threshold handles plates that outgrow their cell.
 func CenteredIn(container image.Rectangle, width, height int) image.Rectangle {
 	centerX := container.Min.X + container.Dx()/halfDivisor
 	centerY := container.Min.Y + container.Dy()/halfDivisor
@@ -145,11 +140,10 @@ func CenteredOn(center image.Point, width, height int) image.Rectangle {
 	return image.Rect(originX, originY, originX+width, originY+height)
 }
 
-// BorderRadius resolves a configured border-radius value for the given
-// rectangle. Negative values select an automatic radius. autoCap limits the
-// auto-radius for badge-style corners (e.g. 6 px for hint badges). Pass 0 for
-// a full pill shape (label backgrounds). Zero means sharp corners. Positive
-// values are clamped to half the smaller dimension.
+// BorderRadius resolves a configured border radius for bounds. Negative
+// selects an automatic radius, capped at autoCap (e.g. 6 px for hint badges),
+// or a full pill when autoCap is 0. Zero means sharp corners. Positive values
+// clamp to half the smaller side.
 func BorderRadius(configured int, bounds image.Rectangle, autoCap float64) float64 {
 	maxRadius := float64(min(bounds.Dx(), bounds.Dy())) / halfDivisor
 

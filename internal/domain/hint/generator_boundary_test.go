@@ -12,13 +12,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/hint"
 )
 
-// TestNewAlphabetGenerator_CharacterCountBoundary pins the accept/reject edge of
-// the character-set length check. Exactly MinCharactersLength characters is the
-// smallest usable alphabet, because a two-character set still produces a
-// prefix-free labeling. It must be accepted, and one fewer must be rejected. An
-// off-by-one here either locks users out of a valid config or admits a
-// single-character set that cannot generate distinct labels at all.
-func TestNewAlphabetGenerator_CharacterCountBoundary(t *testing.T) {
+func TestNewAlphabetGenerator(t *testing.T) {
 	tests := []struct {
 		name       string
 		characters string
@@ -58,7 +52,7 @@ func TestNewAlphabetGenerator_CharacterCountBoundary(t *testing.T) {
 					testCase.characters, err)
 			}
 
-			// An accepted generator must actually be able to label elements.
+			// An accepted generator can label elements.
 			if labels := generator.LabelsForTesting(4); len(labels) != 4 {
 				t.Errorf("LabelsForTesting(4) returned %d labels, want 4", len(labels))
 			}
@@ -66,19 +60,14 @@ func TestNewAlphabetGenerator_CharacterCountBoundary(t *testing.T) {
 	}
 }
 
-// TestAlphabetGenerator_Generate_AssignsLabelsInReadingOrder pins the element
-// ordering. Labels are handed out in sorted order, so the sort comparator
-// decides which element gets the shortest / earliest label. Users navigate by
-// position, so top-to-bottom then left-to-right is the contract. A comparator
-// that compared either axis alone, or compared X before Y, would scramble it.
-func TestAlphabetGenerator_Generate_AssignsLabelsInReadingOrder(t *testing.T) {
+func TestAlphabetGenerator_ReadingOrder(t *testing.T) {
 	generator, err := hint.NewAlphabetGenerator("abcdefghij", hint.LabelDirectionReverse)
 	if err != nil {
 		t.Fatalf("NewAlphabetGenerator: %v", err)
 	}
 
-	// Deliberately supplied out of order, and laid out so that sorting by X
-	// alone, or by Y alone, produces a different sequence than reading order.
+	// Out of order, and laid out so sorting by X or Y alone gives a different
+	// sequence.
 	type placed struct {
 		id   string
 		x, y int
@@ -128,19 +117,11 @@ func TestAlphabetGenerator_Generate_AssignsLabelsInReadingOrder(t *testing.T) {
 	}
 }
 
-// TestAlphabetGenerator_Generate_LabelsArePrefixFreeAndUnique is the invariant
-// the whole level-allocation algorithm exists to preserve. No label may be a
-// prefix of another, or typing the shorter one could never be resolved without
-// an extra keystroke, and no two elements may share a label.
-//
-// The counts are swept across the points where the algorithm rolls over to a
-// new label length, which is exactly where an off-by-one in the slot arithmetic
-// shows up.
-func TestAlphabetGenerator_Generate_LabelsArePrefixFreeAndUnique(t *testing.T) {
+func TestAlphabetGenerator_PrefixFree(t *testing.T) {
 	for _, characters := range []string{"ab", "abc", "asdfghjkl"} {
 		numChars := len(characters)
 
-		// Sweep around each level rollover: numChars, numChars^2, numChars^3.
+		// Sweep around numChars, numChars^2, numChars^3.
 		counts := map[int]bool{1: true}
 		for capacity := numChars; capacity <= numChars*numChars*numChars; capacity *= numChars {
 			for _, delta := range []int{-1, 0, 1, 2} {
@@ -188,25 +169,16 @@ func TestAlphabetGenerator_Generate_LabelsArePrefixFreeAndUnique(t *testing.T) {
 	}
 }
 
-// assertLabelsUniqueAndPrefixFree checks the two properties the hint router
-// depends on: labels are distinct, and none is a prefix of another.
 // homeRow is the default hint characters, which split into asdfg and hjkl.
 const homeRow = "asdfghjkl"
 
-// TestAlphabetGenerator_LabelAlternationHalves_AlternatesWhileLabelsFit pins
-// the halves split for every count up to MaxHints, in both directions. Labels
-// stay prefix-free and unique. Every multi-key label alternates between the
-// first half of the characters and the rest while the count is above the
-// alphabet size and within L*R*N. Outside that range, and for any count when
-// a hand has a single key, the labels are the ones the generator produces
-// without alternation.
-func TestAlphabetGenerator_LabelAlternationHalves_AlternatesWhileLabelsFit(t *testing.T) {
+func TestAlphabetGenerator_HalvesWhileFit(t *testing.T) {
 	for _, characters := range []string{"xyz", "abcde", homeRow, homeRow + "q"} {
 		numChars := len(characters)
 		upper := strings.ToUpper(characters)
 		half := (numChars + 1) / 2
 
-		// A hand with a single key gets no alternation.
+		// A hand with one key gets no alternation.
 		capacity := 0
 		if numChars-half > 1 {
 			capacity = half * (numChars - half) * numChars
@@ -255,10 +227,7 @@ func TestAlphabetGenerator_LabelAlternationHalves_AlternatesWhileLabelsFit(t *te
 	}
 }
 
-// TestAlphabetGenerator_LabelAlternationHalves_Order pins the label order under
-// the halves split for the default characters, so a change to which prefixes
-// expand first fails as a diff and not only as a property check.
-func TestAlphabetGenerator_LabelAlternationHalves_Order(t *testing.T) {
+func TestAlphabetGenerator_HalvesOrder(t *testing.T) {
 	tests := []struct {
 		direction hint.LabelDirection
 		count     int
@@ -288,6 +257,8 @@ func TestAlphabetGenerator_LabelAlternationHalves_Order(t *testing.T) {
 	}
 }
 
+// assertLabelsUniqueAndPrefixFree checks what the hint router depends on.
+// Labels are distinct and none prefixes another.
 func assertLabelsUniqueAndPrefixFree(t *testing.T, labels []string) {
 	t.Helper()
 
@@ -310,8 +281,8 @@ func assertLabelsUniqueAndPrefixFree(t *testing.T, labels []string) {
 	sorted := slices.Clone(labels)
 	slices.Sort(sorted)
 
-	// After sorting, a label can only be a prefix of its immediate successors,
-	// so a single adjacent scan is enough.
+	// Once sorted, a label can only prefix its successors, so one adjacent scan
+	// is enough.
 	for idx := 1; idx < len(sorted); idx++ {
 		if strings.HasPrefix(sorted[idx], sorted[idx-1]) {
 			t.Errorf("label %q is a prefix of %q; typing the former could never resolve",
@@ -320,13 +291,9 @@ func assertLabelsUniqueAndPrefixFree(t *testing.T, labels []string) {
 	}
 }
 
-// assertLabelsNoLongerThanNecessary pins the efficiency the level-allocation
-// algorithm exists to deliver. Label length is keystrokes, so no label may be
-// longer than the shortest fixed length that could address `count` elements
-// with `numChars` characters. A greedy step that keeps one slot too few (or too
-// many) at some level still yields unique, prefix-free labels, which is the
-// property checked above, but spills into an extra level and costs the user a
-// keystroke on every hint. That regression is only visible here.
+// assertLabelsNoLongerThanNecessary fails when a label is longer than the
+// shortest fixed length that addresses count elements with numChars
+// characters.
 func assertLabelsNoLongerThanNecessary(t *testing.T, labels []string, numChars, count int) {
 	t.Helper()
 

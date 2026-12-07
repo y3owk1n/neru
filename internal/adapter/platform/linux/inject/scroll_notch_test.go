@@ -11,7 +11,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-// notchSession records what an animated scroll sends at the X11 notch
+// notchSession records what an animated scroll sends at X11 notch
 // granularity, and closes done when the animation closes the session.
 type notchSession struct {
 	mu    sync.Mutex
@@ -32,9 +32,8 @@ func (s *notchSession) Inject(_, deltaY float64) error {
 
 func (s *notchSession) Close() { close(s.done) }
 
-// animatedTravel runs one animated scroll of delta pixels through the animator
-// the X11 backend uses, with its notch granularity and cap, and returns how
-// far it traveled.
+// animatedTravel runs one animated scroll of delta pixels through the X11
+// animator setup and returns the distance traveled.
 func animatedTravel(t *testing.T, delta int) float64 {
 	t.Helper()
 
@@ -60,11 +59,7 @@ func animatedTravel(t *testing.T, delta int) float64 {
 	return session.total
 }
 
-// TestScrollNotches_RoundsToTheNearestNotch pins the pixel-to-notch conversion
-// every Linux path shares: nearest whole notch, never fewer than one, and the
-// animated schedule lands on the same count so switching smooth_scroll on
-// changes when a scroll arrives, never how far it goes.
-func TestScrollNotches_RoundsToTheNearestNotch(t *testing.T) {
+func TestScrollNotches_Rounding(t *testing.T) {
 	const notch = scrollPixelsPerNotch
 
 	tests := []struct {
@@ -102,10 +97,8 @@ func TestScrollNotches_RoundsToTheNearestNotch(t *testing.T) {
 	}
 }
 
-// TestUinputScrollRemainder_WholeSendLeavesNothing is the Hyprland regression.
-// A default 50 px step is two 30 px notches, and the 10 px of rounding left
-// over must not go out again on the virtual pointer as a third notch.
-func TestUinputScrollRemainder_WholeSendLeavesNothing(t *testing.T) {
+// TestUinputScrollRemainder_WholeSend is a Hyprland regression test.
+func TestUinputScrollRemainder_WholeSend(t *testing.T) {
 	const scale = 30
 
 	tests := []struct {
@@ -133,11 +126,7 @@ func TestUinputScrollRemainder_WholeSendLeavesNothing(t *testing.T) {
 	}
 }
 
-// TestWlrootsScrollNotch_StepAndDiscreteAgree pins that the pixel step and
-// the discrete count a virtual-pointer notch carries point the same way on
-// both axes, so clients reading axis and clients reading axis_value120 scroll
-// in the same direction.
-func TestWlrootsScrollNotch_StepAndDiscreteAgree(t *testing.T) {
+func TestWlrootsScrollNotch_StepVsDiscrete(t *testing.T) {
 	const step = 30
 
 	tests := []struct {

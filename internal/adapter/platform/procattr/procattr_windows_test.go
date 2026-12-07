@@ -12,10 +12,8 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform/procattr"
 )
 
-// TestHideConsole pins both halves of the contract the callers rely on: the
-// flag is set, and whatever the caller already put in SysProcAttr survives.
-// The window itself is not observable from Go, so the flag is the only thing a
-// test can hold on to.
+// TestHideConsole tests only the flag because the window isn't observable
+// from Go.
 func TestHideConsole(t *testing.T) {
 	t.Run("sets the no-window creation flag", func(t *testing.T) {
 		command := exec.CommandContext(t.Context(), "cmd", "/c", "exit")

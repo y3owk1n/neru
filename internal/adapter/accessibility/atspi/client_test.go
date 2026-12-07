@@ -51,7 +51,7 @@ func TestAppMatchesFocusedID(t *testing.T) {
 	}
 }
 
-func TestClient_TitleScanMissed_SkipsOnlyWhileNothingChanged(t *testing.T) {
+func TestClient_TitleScanMissed(t *testing.T) {
 	client := New(zap.NewNop(), nil)
 
 	const appID, title = "foot", "~/src"
@@ -382,8 +382,8 @@ func TestDeriveTargetRoleIDs(t *testing.T) {
 	})
 
 	t.Run("raw AT-SPI names resolve on the fast path", func(t *testing.T) {
-		// A native role addressed through the atspi: prefix must reach the
-		// Collection query rather than silently downgrading to the walk.
+		// A native role with the atspi: prefix must be used in the Collection
+		// query without falling back to the walk.
 		ids := deriveTargetRoleIDs(rolesSet(resolveLinuxRoles(t, "atspi:spin button")))
 		if !slices.Contains(ids, 52) {
 			t.Errorf("spin button -> %v, want id 52", ids)
@@ -398,8 +398,8 @@ func TestDeriveTargetRoleIDs(t *testing.T) {
 	})
 }
 
-// resolveLinuxRoles turns semantic or prefixed config entries into the native
-// AT-SPI role names the client works with, the same way config load does.
+// resolveLinuxRoles turns config role entries into native AT-SPI role names,
+// as config load does.
 func resolveLinuxRoles(t *testing.T, entries ...string) []string {
 	t.Helper()
 
@@ -411,11 +411,7 @@ func resolveLinuxRoles(t *testing.T, entries ...string) []string {
 	return resolution.Native
 }
 
-// TestAtspiRoleNameToIDCoversTheVocabulary pins the Collection fast path
-// against the semantic vocabulary. Every AT-SPI role name the vocabulary can
-// expand to must have an AtspiRole id, otherwise that role would be found by
-// the walk but silently missed by Collection.GetMatches.
-func TestAtspiRoleNameToIDCoversTheVocabulary(t *testing.T) {
+func TestAtspiRoleNameToIDVocabulary(t *testing.T) {
 	for _, mapping := range element.RoleVocabulary {
 		for _, native := range mapping.ATSPI {
 			if _, ok := atspiRoleNameToID[native]; !ok {
@@ -429,13 +425,9 @@ func TestAtspiRoleNameToIDCoversTheVocabulary(t *testing.T) {
 	}
 }
 
-// TestAtspiRoleNames_CoverTheEnum checks the role list against the shape of the
-// AtspiRole enum. Ids are the slice indices, so gaps and duplicates cannot
-// occur by construction. What can still go wrong is a name being added or
-// dropped, which shifts every id after it. Pinning the length and the last
-// entry catches that, and TestAtspiRoleNameToIDAnchors catches a reordering.
-// ATSPI_ROLE_LAST_DEFINED (131) is a sentinel and must not be listed.
-func TestAtspiRoleNames_CoverTheEnum(t *testing.T) {
+// TestAtspiRoleNames_CoverEnum expects no ATSPI_ROLE_LAST_DEFINED (131).
+// It is a sentinel.
+func TestAtspiRoleNames_CoverEnum(t *testing.T) {
 	const lastRoleID = 130 // ATSPI_ROLE_SWITCH
 
 	if len(atspiRoleNames) != lastRoleID+1 {
@@ -459,8 +451,7 @@ func TestAtspiRoleNames_CoverTheEnum(t *testing.T) {
 		seen[name] = index
 	}
 
-	// Every alias must point at a name that exists, or it silently resolves to
-	// nothing and the spelling it exists to accept stops working.
+	// Every alias must point at an existing name.
 	for alias, canonical := range atspiRoleNameAliases {
 		if _, ok := seen[canonical]; !ok {
 			t.Errorf("alias %q points at unknown role name %q", alias, canonical)
@@ -472,10 +463,6 @@ func TestAtspiRoleNames_CoverTheEnum(t *testing.T) {
 	}
 }
 
-// TestAtspiRoleNameToIDAnchors verifies the reconstructed AtspiRole enum
-// against ids that were independently known before the table was completed. A
-// mistake in the enum ordering would shift every id after the error, so these
-// anchors, spread across the enum, catch a bad transcription.
 func TestAtspiRoleNameToIDAnchors(t *testing.T) {
 	anchors := map[string]int32{
 		"check box":             7,

@@ -21,13 +21,6 @@ func newTestAdapter(t *testing.T) *accessibility.Adapter {
 	)
 }
 
-// TestAdapter_PrimeApplication covers the port method that replaced the
-// free-function electron.EnsureAccessibility.
-//
-// The contract forbids an error here, CodeNotSupported included, because
-// "nothing to do" counts as success. Eager backends report ready at once. On
-// darwin the call polls the real AX tree, so ready depends on the host and the
-// test does not check it there.
 func TestAdapter_PrimeApplication(t *testing.T) {
 	t.Parallel()
 
@@ -43,9 +36,7 @@ func TestAdapter_PrimeApplication(t *testing.T) {
 	}
 }
 
-// TestAdapter_PrimeApplicationHonorsCanceledContext pins that the retry loop in
-// the app's focus-change path cannot spin after shutdown.
-func TestAdapter_PrimeApplicationHonorsCanceledContext(t *testing.T) {
+func TestAdapter_PrimeApplicationCanceled(t *testing.T) {
 	t.Parallel()
 
 	adapter := newTestAdapter(t)

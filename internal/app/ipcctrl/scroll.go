@@ -49,7 +49,7 @@ func (h *ScrollHandler) handleToggleScrollInvert(
 
 	newState := applyToggleState(
 		desired,
-		// Atomically toggle to avoid check-then-act race
+		// Atomic toggle, no check then act race.
 		h.appState.ToggleScrollInverted,
 		h.appState.SetScrollInverted,
 	)

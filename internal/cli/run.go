@@ -57,7 +57,7 @@ Examples:
 }
 
 // validateRunArgs rejects an empty sequence and blank steps, so a quoting
-// mistake fails at the CLI instead of silently running fewer steps.
+// mistake fails here and doesn't silently drop steps.
 func validateRunArgs(_ *cobra.Command, args []string) error {
 	if len(args) == 0 {
 		return derrors.New(

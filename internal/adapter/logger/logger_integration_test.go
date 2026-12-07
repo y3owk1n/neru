@@ -38,11 +38,8 @@ func TestLoggingFunctions(t *testing.T) {
 	tests := []struct {
 		name string
 		fn   func()
-		// wantLevel is the level the entry must be recorded at, and wantFields
-		// the structured fields that must survive into the file. Asserting the
-		// level matters because a mis-wired level would silently downgrade
-		// error reporting while still "not panicking". Asserting the fields
-		// catches an encoder that drops structured context.
+		// wantLevel is the level the entry must log at. wantFields are the
+		// structured fields that must appear in the file.
 		wantLevel  string
 		wantFields map[string]any
 	}{
@@ -78,7 +75,7 @@ func TestLoggingFunctions(t *testing.T) {
 			wantLevel:  "ERROR",
 			wantFields: map[string]any{"error": os.ErrNotExist.Error()},
 		},
-		// Note: Fatal test is skipped as it would exit the test process
+		// Fatal is skipped because it would exit the test process.
 	}
 
 	for _, testCase := range tests {
@@ -87,7 +84,7 @@ func TestLoggingFunctions(t *testing.T) {
 
 			testCase.fn()
 
-			// Flush so the entry is on disk before we read it back.
+			// Flush so the entry is on disk before reading it.
 			_ = logger.Sync()
 
 			entry := findLogEntry(t, logPath, wantMessage)
@@ -123,10 +120,8 @@ func TestLoggingFunctions(t *testing.T) {
 	}
 }
 
-// findLogEntry reads the JSON-lines log at path and returns the single entry
-// whose "msg" equals message, failing the test if there is not exactly one.
-// Decoding rather than substring-matching means a field has to be genuinely
-// encoded as structured data, not merely appear somewhere in the text.
+// findLogEntry decodes the JSON lines log at path and returns the entry whose
+// "msg" is message. It fails unless exactly one entry matches.
 func findLogEntry(t *testing.T, path, message string) map[string]any {
 	t.Helper()
 

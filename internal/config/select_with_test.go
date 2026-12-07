@@ -19,7 +19,7 @@ const (
 	stepCmdClick      = "action left_click --modifier cmd"
 )
 
-func TestConfig_ValidateSelectWith_AcceptsEntriesThatCanRun(t *testing.T) {
+func TestConfig_ValidateSelectWithValid(t *testing.T) {
 	tests := []struct {
 		name   string
 		mutate func(cfg *config.Config)
@@ -66,7 +66,7 @@ func TestConfig_ValidateSelectWith_AcceptsEntriesThatCanRun(t *testing.T) {
 	}
 }
 
-func TestConfig_ValidateSelectWith_RefusesEntriesThatCouldNeverRun(t *testing.T) {
+func TestConfig_ValidateSelectWithInvalid(t *testing.T) {
 	tests := []struct {
 		name   string
 		mutate func(cfg *config.Config)
@@ -181,7 +181,7 @@ func TestConfig_ValidateSelectWith_RefusesEntriesThatCouldNeverRun(t *testing.T)
 	}
 }
 
-func TestConfig_ValidateAppConfigs_RefusesSelectWithOutsideHints(t *testing.T) {
+func TestConfig_ValidateAppSelectWith(t *testing.T) {
 	selectWith := map[string]config.StringOrStringArray{selectWithCtrl: {stepIdle}}
 
 	tests := []struct {
@@ -223,7 +223,7 @@ func TestConfig_ValidateAppConfigs_RefusesSelectWithOutsideHints(t *testing.T) {
 	}
 }
 
-func TestConfig_ResolveSelectWith_AppEntriesReplaceGlobalOnes(t *testing.T) {
+func TestConfig_ResolveSelectWith(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Hints.SelectWith = map[string]config.StringOrStringArray{
 		selectWithCtrl: {rightClickStep},

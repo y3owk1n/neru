@@ -36,10 +36,9 @@ var validModifiers = map[string]bool{
 	"LeftShift":   true,
 }
 
-// primaryModifierNames are what Primary may stand for. Shift is left out
-// because a mode reads a Shift chord as typed input, not as a hotkey. The
-// sided names are left out because the hotkey backends match a modifier and
-// not the side it was pressed on.
+// primaryModifierNames are what Primary may stand for. Shift is excluded since
+// modes read Shift chords as typed input. Sided names are excluded since the
+// hotkey backends ignore the side.
 var primaryModifierNames = []string{
 	keyvocab.ModifierDisplayCmd, "Command", keyvocab.ModifierDisplaySuper, "Meta",
 	keyvocab.ModifierDisplayCtrl, "Control", keyvocab.ModifierDisplayAlt, "Option",
@@ -211,7 +210,7 @@ func (c *Config) checkHotkeysConflicts() error {
 		}
 	}
 
-	// Check merged global hotkeys for each [[app_configs]] entry
+	// Merged global hotkeys for each [[app_configs]] entry.
 	for idx, appConfig := range c.AppConfigs {
 		merged := c.GlobalHotkeysForApp(appConfig.BundleID)
 		if merged == nil {
@@ -261,15 +260,12 @@ func checkHotkeyConflicts(
 		seen[normalized] = key
 	}
 
-	// Check prefix conflicts: a single-character binding shadows any
-	// two-letter sequence that starts with the same character, because
-	// at runtime Phase 2 (direct match) fires before Phase 3 (sequence
-	// start), making the sequence silently unreachable.
+	// A single character binding shadows any two letter sequence starting
+	// with it, since the runtime tries direct matches (phase 2) before
+	// sequence starts (phase 3).
 	//
-	// We use the original key (not normalized) to identify sequences,
-	// matching the ValidateHotkey logic, where a sequence is exactly 2 ASCII
-	// letters in the original form. Named keys like "Up" normalize to
-	// "up" which passes IsAllLetters, but they are not sequences.
+	// Sequences are identified on the original key, as in ValidateHotkey.
+	// Named keys like "Up" are all letters but not sequences.
 	for key := range table {
 		normalized := primary.NormalizeKey(key)
 		if len(normalized) != 1 {
@@ -285,7 +281,7 @@ func checkHotkeyConflicts(
 			if strings.HasPrefix(normalizedSeq, normalized) {
 				return derrors.Newf(
 					derrors.CodeInvalidConfig,
-					"%s has a prefix conflict: single-key binding %q shadows sequence %q; the single key is always matched first at runtime, so the sequence can never fire",
+					"%s has a prefix conflict: single-key binding %q shadows sequence %q. The single key is always matched first at runtime, so the sequence can never fire",
 					fieldPrefix,
 					key,
 					seqKey,
@@ -297,13 +293,13 @@ func checkHotkeyConflicts(
 	return nil
 }
 
-// ValidateHotkey validates hotkey format (single key, named key, modifier combo, or 2-letter sequence).
+// ValidateHotkey validates hotkey format (single key, named key, modifier combo, or two letter sequence).
 func ValidateHotkey(hotkey, fieldName string) error {
 	if strings.TrimSpace(hotkey) == "" {
 		return derrors.Newf(derrors.CodeInvalidConfig, "%s cannot be empty", fieldName)
 	}
 
-	// Accept Vim-like 2-letter sequences.
+	// Vim style two letter sequences.
 	if len(hotkey) == 2 && IsAllLetters(hotkey) {
 		return nil
 	}
@@ -373,9 +369,9 @@ func validateModifierCombo(key, fieldName string) error {
 	return nil
 }
 
-// validateActionChain validates a comma-separated action chain such as
-// "left_click,left_click". The runtime executes chains at a single target
-// point, so only mouse button actions are accepted (see handleActionChain).
+// validateActionChain validates a comma separated chain such as
+// "left_click,left_click". Chains run at one point, so only mouse button
+// actions are allowed (see handleActionChain).
 func validateActionChain(chain string) error {
 	for name := range strings.SplitSeq(chain, ",") {
 		trimmed := strings.TrimSpace(name)
@@ -391,14 +387,13 @@ func validateActionChain(chain string) error {
 			return derrors.Newf(derrors.CodeInvalidConfig, "unknown action subcommand: %s", trimmed)
 		}
 
-		// Known names without an executable type (sleep, feed, reset, ...) are
-		// not chainable either, so a ToType failure here is a chain violation
-		// rather than an unknown name.
+		// Known names with no executable type (sleep, feed, reset, ...) can't
+		// chain either, so a ToType failure here is a chain error.
 		actionType, err := action.Name(trimmed).ToType()
 		if err != nil || !actionType.IsMouseButton() {
 			return derrors.Newf(
 				derrors.CodeInvalidConfig,
-				"%s cannot be used in an action chain; only mouse button actions are allowed",
+				"%s cannot be used in an action chain, which takes only mouse button actions",
 				trimmed,
 			)
 		}
@@ -435,10 +430,8 @@ func validateHotkeyActionString(actionStr string) error {
 		return derrors.Newf(derrors.CodeInvalidConfig, "unknown action subcommand: %s", name)
 	}
 
-	// Mode commands may include flags (e.g. "hints --action left_click"). Only
-	// the command word is judged here. The flags after it are read by
-	// ValidateModeCommands, which weighs what it finds rather than refusing all
-	// of it.
+	// Mode commands may carry flags (e.g. "hints --action left_click"). Only
+	// the command word is checked here. ValidateModeCommands reads the flags.
 	cmd := strings.Fields(trimmed)[0]
 
 	if _, isMode := modecmd.LookupMode(cmd); isMode {
@@ -449,13 +442,10 @@ func validateHotkeyActionString(actionStr string) error {
 	case "toggle-screen-share", CmdToggleCursorFollowSelection,
 		"toggle-scroll-invert",
 		"config",
-		// "run" takes its own steps as arguments. Each one is validated when
-		// the sequence executes, not here. The steps arrive as a single quoted
-		// string per step, so splitting them apart correctly is the runtime's
-		// job, not the validator's.
+		// "run" steps are quoted strings the runtime splits, so each is
+		// validated when the sequence runs.
 		CmdRun,
-		// "macro" is checked against the [macros] table by ValidateMacros,
-		// which needs the whole config rather than one action string.
+		// ValidateMacros checks "macro" against the [macros] table.
 		CmdMacro:
 		return nil
 	default:

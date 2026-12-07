@@ -3,6 +3,5 @@
 package linux
 
 // nativeBackendsCompiledIn reports whether the X11 and wlroots client stacks
-// were built into this binary. See the cgo variant for why this gates the
-// screen, cursor and process capabilities.
+// are in this binary. See capabilities_cgo.go.
 const nativeBackendsCompiledIn = false

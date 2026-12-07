@@ -30,33 +30,29 @@ const (
 	x11PollingInterval = 10 * time.Millisecond
 
 	// x11GrabWarnAfter is how long a mode start waits for the keyboard before
-	// warning. The hotkey that started the mode is still held, and until it
-	// comes up the server answers AlreadyGrabbed, because Neru's hotkey
-	// connection or the window manager holds a passive grab on it.
+	// warning. The server returns AlreadyGrabbed while the activating hotkey
+	// is held, because a passive grab is still active on it.
 	x11GrabWarnAfter = time.Second
 	x11KeyBufferSize = 64
 	x11BitsPerByte   = 8
 
-	// A key event's state carries the XKB group in bits 13 and 14
-	// (XkbGroupForCoreState).
+	// XKB group lives in bits 13 and 14 of a key event's state.
 	x11GroupShift = 13
 
-	// x11MaxLayouts is how many layouts a core XKB keymap can hold.
+	// x11MaxLayouts is the layout limit of a core XKB keymap.
 	x11MaxLayouts = 4
 	x11GroupMask  = 0x3 << x11GroupShift
 )
 
-// x11AutorepeatWarned warns once, because runX11 opens a connection per
-// activation and the server's answer does not change.
+// x11AutorepeatWarned limits the autorepeat warning to once per process.
 var x11AutorepeatWarned sync.Once
 
-// x11WarnedLayout is the requested layout the tap last warned the keymap
-// lacks, so each mode start does not say it again.
+// x11WarnedLayout is the missing layout last warned about, so the warning
+// doesn't repeat every mode start.
 var x11WarnedLayout atomic.Pointer[string]
 
-// x11QueryModifierState queries the server's keyboard state and counts the
-// held modifier keys, so modifiers held at grab time count down to zero on
-// release instead of going negative and arming detection early.
+// x11QueryModifierState counts the modifier keys held now, so keys held at
+// grab time count down to zero on release and don't arm detection early.
 func x11QueryModifierState(display *C.Display) linuxModifierState {
 	var state linuxModifierState
 
@@ -96,10 +92,9 @@ func x11QueryModifierState(display *C.Display) linuxModifierState {
 	return state
 }
 
-// grabX11Keyboard takes the keyboard, retrying until the key that started the
-// mode is released or the mode ends. It has no deadline, since the user may
-// hold the hotkey as long as they like. Keys go to the focused window until
-// the grab succeeds, so it logs once past x11GrabWarnAfter.
+// grabX11Keyboard grabs the keyboard, retrying until the activating key is
+// released or the mode ends. No deadline. Keys go to the focused window until
+// it succeeds, so it warns once after x11GrabWarnAfter.
 func (et *EventTap) grabX11Keyboard(display *C.Display) bool {
 	warnAt := time.Now().Add(x11GrabWarnAfter)
 	warned := false
@@ -120,9 +115,8 @@ func (et *EventTap) grabX11Keyboard(display *C.Display) bool {
 			warned = true
 		}
 
-		// A yield answers at once, since nothing is grabbed to let go of.
-		// Leaving it waiting would hold the mode handler's lock for as long
-		// as another client holds the keyboard.
+		// Answer a yield at once, since nothing is grabbed. Making it wait
+		// would hold the handler lock while another client has the keyboard.
 		select {
 		case <-et.stopCh:
 			return false
@@ -142,9 +136,8 @@ func (et *EventTap) grabX11Keyboard(display *C.Display) bool {
 func (et *EventTap) runX11() {
 	defer close(et.doneCh)
 
-	// Never grab through XWayland. Compositors break the grab by sending a
-	// synthetic Escape or Cancel, which quits modes. run() already routes
-	// Wayland elsewhere, so this is a backstop for a direct caller.
+	// Never grab through XWayland. Compositors break the grab with a
+	// synthetic Escape, which quits modes. run() already routes around this.
 	if platform.DetectLinuxBackend().IsWayland() {
 		return
 	}
@@ -176,19 +169,16 @@ func (et *EventTap) runX11() {
 	et.x11Grabbed.Store(true)
 	defer et.x11Grabbed.Store(false)
 
-	// Count modifiers already held at grab time. Otherwise their releases
-	// drive counts negative and allZero() arms detection while some are still
-	// held.
+	// Count modifiers held at grab time so their releases don't arm
+	// detection early.
 	modState := x11QueryModifierState(display)
 
-	// Each activation opens its own connection, so a layout change takes
-	// effect at the next mode start.
+	// Read per activation, so a layout change applies at the next mode start.
 	asciiGroups := uint(C.neru_eventtap_ascii_groups(display))
 	forcedGroup := et.x11ForcedGroup(display)
 
-	// Keycodes down since the grab. With detectable autorepeat a held key
-	// repeats KeyPress, and counting a modifier's repeats would keep modState
-	// from returning to zero, so sticky detection would never re-arm.
+	// Keycodes down since the grab. Detectable autorepeat repeats KeyPress,
+	// and counting modifier repeats would keep sticky detection disarmed.
 	down := make(map[C.uint]struct{})
 
 	for {
@@ -207,7 +197,7 @@ func (et *EventTap) runX11() {
 					return
 				}
 
-				// Keys may have gone up or down while the window had them.
+				// Keys may have changed while the window had them.
 				modState = x11QueryModifierState(display)
 				x11ForgetReleasedKeys(display, down)
 			case <-time.After(x11PollingInterval):
@@ -259,8 +249,8 @@ func (et *EventTap) runX11() {
 				et.dispatchKey(keyvocab.ModifierToggleEvent(modifier, isDown))
 			}
 
-			// Re-arm on a clean slate, so activation-chord releases are not
-			// read as sticky toggles.
+			// Re-arm once nothing is held, so releasing the activation chord
+			// doesn't toggle.
 			if !isDown && !et.stickyDetectionArmed() && modState.allZero() {
 				et.stickyArmDetection()
 			}
@@ -282,8 +272,7 @@ func (et *EventTap) runX11() {
 		}
 
 		if eventType == C.KeyRelease {
-			// KeyUpEvent keeps only the base key, so held-key bookkeeping sees
-			// the plain name.
+			// KeyUpEvent keeps only the base key name.
 			if keyUp := keyvocab.KeyUpEvent(key); keyUp != "" {
 				et.dispatchKey(keyUp)
 			}
@@ -295,13 +284,10 @@ func (et *EventTap) runX11() {
 	}
 }
 
-// yieldX11Keyboard lets go of the keyboard for one YieldKeyboard request and
-// takes it back once the caller's keys are out. It reports false when the mode
-// ended meanwhile.
-//
-// x11Grabbed stays set throughout. A key that arrives before the grab is back
-// then waits for the tap, rather than going out during the re-grab, which
-// would catch it.
+// yieldX11Keyboard ungrabs for one YieldKeyboard request and regrabs once the
+// caller's keys are out. Returns false if the mode ended meanwhile.
+// x11Grabbed stays set throughout, so a key sent before the regrab waits for
+// the tap.
 func (et *EventTap) yieldX11Keyboard(display *C.Display, request x11Yield) bool {
 	C.neru_eventtap_ungrab_keyboard(display)
 	close(request.released)
@@ -315,8 +301,8 @@ func (et *EventTap) yieldX11Keyboard(display *C.Display, request x11Yield) bool 
 	return et.grabX11Keyboard(display)
 }
 
-// x11ForgetReleasedKeys drops from down every key the server no longer reads
-// as held, since its release went to the focused window.
+// x11ForgetReleasedKeys removes keys from down that the server no longer
+// reports held. Their release went to the focused window.
 func x11ForgetReleasedKeys(display *C.Display, down map[C.uint]struct{}) {
 	var keymap [32]C.char
 	C.XQueryKeymap(display, &keymap[0])
@@ -328,12 +314,10 @@ func x11ForgetReleasedKeys(display *C.Display, down map[C.uint]struct{}) {
 	}
 }
 
-// x11ReferenceGroup picks the layout a key is named in, given the mask of
-// ASCII-capable layouts, the layout general.kb_layout_to_use forces (-1 for
-// none) and the active one. A forced layout wins. Otherwise the active layout
-// wins when ASCII-capable, as on macOS, so a Dvorak user gets Dvorak, else the
-// first ASCII-capable one does, so a Russian speaker keeps bindings on their
-// keys. It reports false when the key is already named in the right layout.
+// x11ReferenceGroup picks the layout keys are named in. forced is the
+// general.kb_layout_to_use index (-1 for none) and wins. Next is the active
+// layout if ASCII-capable, as on macOS, then the first ASCII-capable one.
+// Returns false when the active layout is already right.
 func x11ReferenceGroup(asciiGroups uint, forced int, active uint) (uint, bool) {
 	if forced >= 0 {
 		return uint(forced), uint(forced) != active
@@ -363,9 +347,8 @@ func x11LayoutNames(display *C.Display) []string {
 	return names
 }
 
-// x11ForcedGroup returns the index of the layout general.kb_layout_to_use
-// names, or -1 when it names none or the keymap lacks it. A missing name is
-// logged once per configured value.
+// x11ForcedGroup returns the index of general.kb_layout_to_use in the keymap,
+// or -1 if unset or missing. A missing layout warns once per value.
 func (et *EventTap) x11ForcedGroup(display *C.Display) int {
 	requested := requestedKeyboardLayout.Load()
 	if requested == nil || *requested == "" {
@@ -388,8 +371,8 @@ func (et *EventTap) x11ForcedGroup(display *C.Display) int {
 	return -1
 }
 
-// x11KeyboardLayouts lists the server keymap's layouts and names the one keys
-// resolve in, for neru doctor. It opens a connection of its own.
+// x11KeyboardLayouts lists the keymap's layouts and the one keys resolve in,
+// for neru doctor. Opens its own connection.
 func x11KeyboardLayouts() KeyboardLayouts {
 	display := C.neru_eventtap_open()
 	if display == nil {
@@ -424,10 +407,9 @@ func x11KeyboardLayouts() KeyboardLayouts {
 	return layouts
 }
 
-// x11LookupInGroup resolves a key event as if group were the active layout, so
-// a binding stays on its physical key under another language. The live lookup
-// still decides whether the key is a modifier, because an XKB remap such as
-// ctrl:swapcaps belongs to the layout that carries it.
+// x11LookupInGroup resolves a key event in group, so a binding stays on its
+// physical key under another layout. The live lookup still decides modifiers,
+// since remaps like ctrl:swapcaps belong to their layout.
 func x11LookupInGroup(xkey *C.XKeyEvent, group uint, buffer []C.char) (C.int, C.KeySym) {
 	xkey.state = xkey.state&^x11GroupMask | C.uint(group)<<x11GroupShift
 
@@ -437,18 +419,14 @@ func x11LookupInGroup(xkey *C.XKeyEvent, group uint, buffer []C.char) (C.int, C.
 	return length, keysym
 }
 
-// x11ChordFromLookup names a key press the way the evdev backend does: the
-// held modifiers in canonical order, then the key. Without it no Ctrl, Alt or
-// Super chord in `[<mode>.hotkeys]` could match on X11.
+// x11ChordFromLookup builds a key press name the same way as the evdev backend.
+// Held modifiers come first in canonical order, then the key.
 //
-// The base key comes from the keysym, not XLookupString's string, because with
-// Ctrl held the string is a control character (Ctrl+C gives \x03) while the
-// keysym is still XK_c. The keysym is state-resolved, so Shift has chosen the
-// level, as xkb_state_key_get_one_sym does for evdev, and both backends agree
-// on what Shift+; is called.
+// The base key comes from the keysym, since with Ctrl held XLookupString gives
+// a control character (Ctrl+C is \x03). The keysym already has Shift applied,
+// matching xkb_state_key_get_one_sym on evdev.
 //
-// A keysym outside Latin-1 falls back to the server's character, unprefixed,
-// so a non-Latin layout still dispatches its keys.
+// Keysyms outside Latin-1 fall back to the server's character, unprefixed.
 func x11ChordFromLookup(
 	modState *linuxModifierState,
 	length C.int,
@@ -462,8 +440,8 @@ func x11ChordFromLookup(
 	return keyvocab.NormalizeKey(x11KeyFromLookup(length, buffer, keysym))
 }
 
-// x11ChordName joins the held modifiers to their key. It is the whole chord
-// spelling, kept apart from cgo so it can be tested.
+// x11ChordName joins the held modifiers to their key. Kept free of cgo for
+// tests.
 func x11ChordName(modState *linuxModifierState, base string) string {
 	if base == "" {
 		return ""
@@ -472,11 +450,10 @@ func x11ChordName(modState *linuxModifierState, base string) string {
 	return keyvocab.NormalizeKey(modState.prefix() + base)
 }
 
-// x11BaseKeyName names the key a keysym stands for, ignoring held modifiers:
-// the named keys first, then any Latin-1 keysym, which is its own code point
-// by the X11 protocol. Everything else answers "".
+// x11BaseKeyName returns the name of a keysym's key, ignoring modifiers. Named keys come
+// first, then Latin-1 keysyms, which equal their code point. Else "".
 func x11BaseKeyName(keysym uint32) string {
-	// The named keys win. XK_space is 0x20 and has to be "Space" rather than " ".
+	// Named keys first, so XK_space (0x20) becomes "Space".
 	if name := x11KeysymName(C.KeySym(keysym)); name != "" {
 		return name
 	}
@@ -507,25 +484,23 @@ func x11KeyFromLookup(length C.int, buffer []C.char, keysym C.KeySym) string {
 	return keyvocab.NormalizeKey(key)
 }
 
-// x11KeypadBeginName is the keypad center key with NumLock off. It has no
-// navigation function, and "5" is the name the Wayland keymap gives it.
+// x11KeypadBeginName is the keypad center key with NumLock off, named "5" as
+// on the Wayland keymap.
 const x11KeypadBeginName = "5"
 
-// x11KeysymName maps the keysyms XLookupString gives no character for onto
-// the names Neru binds. A key with no entry is dropped.
+// x11KeysymName returns names for the keysyms XLookupString gives no character
+// for. Keys without an entry are dropped.
 //
-// With NumLock off the keypad reports its own keysyms, which fold onto the
-// main-keyboard names neru_normalize_xkb_name uses
-// (internal/adapter/platform/linux/wayland_keymap.c), so one physical key
-// reaches one binding on every Linux backend. With NumLock on, KP_0 to KP_9
-// and the operators resolve to characters and deliberately have no case here.
+// Keypad keysyms (NumLock off) fold onto the main keyboard names, as
+// neru_normalize_xkb_name does in internal/adapter/platform/linux/wayland_keymap.c.
+// With NumLock on they resolve to characters, so they have no case here.
 func x11KeysymName(keysym C.KeySym) string {
 	switch keysym {
 	case C.XK_Return:
 		return evdevKeyNameReturn
 	case C.XK_space:
 		return "Space"
-	// Shift turns Tab into ISO_Left_Tab, and Shift+Tab bindings must reach it.
+	// Shift+Tab arrives as ISO_Left_Tab.
 	case C.XK_Tab, C.XK_ISO_Left_Tab:
 		return evdevKeyNameTab
 	case C.XK_Escape:
@@ -540,22 +515,19 @@ func x11KeysymName(keysym C.KeySym) string {
 		return "Up"
 	case C.XK_Down, C.XK_KP_Down:
 		return "Down"
-	// Navigation keys produce no character from XLookupString, so this is the
-	// only way they reach the handler. Names match the evdev backend.
+	// Navigation keys have no character. Names match the evdev backend.
 	case C.XK_Home, C.XK_KP_Home:
 		return evdevKeyNameHome
 	case C.XK_End, C.XK_KP_End:
 		return evdevKeyNameEnd
-	// Prior and Next are the page keys, the name xkbcommon lists first and
-	// the Wayland fold table uses.
+	// Prior and Next are the page keys.
 	case C.XK_Prior, C.XK_KP_Prior:
 		return evdevKeyNamePageUp
 	case C.XK_Next, C.XK_KP_Next:
 		return evdevKeyNamePageDown
 	case C.XK_Insert, C.XK_KP_Insert:
 		return evdevKeyNameInsert
-	// Keypad-only. XLookupString answers the main Delete key with a
-	// character, and the keypad center key has no main-keyboard twin.
+	// Keypad only. The main Delete key yields a character.
 	case C.XK_KP_Delete:
 		return evdevKeyNameDelete
 	case C.XK_KP_Begin:
@@ -565,8 +537,7 @@ func x11KeysymName(keysym C.KeySym) string {
 	}
 }
 
-// x11FunctionKeysymName maps the F1-F24 keysyms to their Neru names, the only
-// way function keys reach the handler.
+// x11FunctionKeysymName maps F1 to F24 keysyms to Neru names.
 func x11FunctionKeysymName(keysym C.KeySym) string {
 	switch keysym {
 	case C.XK_F1:
@@ -637,9 +608,8 @@ func x11ModifierName(keysym C.KeySym) string {
 	}
 }
 
-// postLinuxModifierEvent injects a modifier through the running backend: the
-// Wayland virtual keyboard, or XTest on X11. It asks the same detector
-// PostModifierEvent does, so the two cannot disagree.
+// postLinuxModifierEvent injects a modifier through the Wayland virtual
+// keyboard or XTest. Uses the same detector as PostModifierEvent.
 func postLinuxModifierEvent(modifier string, isDown bool) bool {
 	if platform.DetectLinuxBackend().IsWayland() {
 		return linux.WaylandModifierEvent(modifier, isDown) == nil

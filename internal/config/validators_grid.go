@@ -11,12 +11,9 @@ import (
 	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
 )
 
-// ValidateGrid validates the grid configuration, warning about the key sets
-// that load and leave part of the grid unreachable. See [warnGridKeySets].
-//
-// written is what the user wrote, which is what tells a label they typed from
-// one the derivation settled. The zero value means there is none, and the
-// warnings fall back to a comparison. See [WrittenConfig].
+// ValidateGrid validates the grid config and warns about key sets that leave
+// part of the grid unreachable (see [warnGridKeySets]). written tells typed
+// labels from derived ones (see [WrittenConfig]).
 func (c *Config) ValidateGrid(warnings *Warnings, written WrittenConfig) error {
 	if !c.Grid.Enabled {
 		return nil
@@ -97,64 +94,36 @@ func (c *Config) ValidateGrid(warnings *Warnings, written WrittenConfig) error {
 	return nil
 }
 
-// gridKeySet is one set of characters a grid is labeled from, and what a set
-// too short to label with costs that particular field. The cost differs, so
-// the warning cannot word it once. A short grid.characters is replaced
-// wholesale by a-z, while short labels are used as they are and cap the grid
-// to what they can name.
+// gridKeySet is one set of grid label characters, plus tooShort, the warning
+// tail for a set too short to use. A short grid.characters falls back to a-z,
+// short labels cap the grid.
 type gridKeySet struct {
 	field    string
 	keys     string
 	tooShort string
 }
 
-// derivedGridKeySet is a key set the derivation settles when the user leaves it
-// empty: the set as the grid is now labeled from it, plus how to read the same
-// field out of the configuration the user wrote, which is what says whether the
-// set is theirs to fix. grid.characters is not one of these. It is the field
-// the others are inferred from, and is always the user's own.
+// derivedGridKeySet is a key set the derivation fills when left empty, plus a
+// reader for the same field in the written config. grid.characters is never
+// derived.
 type derivedGridKeySet struct {
 	gridKeySet
 
-	// readWritten reads this field out of a *written* configuration, and is a
-	// reader rather than a value because the configuration to read it from is
-	// the caller's, and may not exist at all.
+	// readWritten reads this field from the written config, which may not
+	// exist.
 	readWritten func(*Config) string
 }
 
-// warnGridKeySets reports the character sets a grid is labeled from that will
-// not label the grid the user asked for: too short to name every row or column,
-// a character used twice, or one that cannot be typed.
+// warnGridKeySets warns about grid label sets that are too short to name every
+// row or column, repeat a character, or hold one that can't be typed. These
+// warn because the grid still builds, and the labels may be derived (ADR 0002).
+// hints.hint_characters refuses the same faults.
 //
-// It warns rather than refuses because none of the three stops a grid being
-// built. The grid is capped, relabelled, labeled from a shorter set than was
-// written, or has one cell that answers to a key nobody can press. Refusing
-// would replace the user's whole configuration with the defaults over a label
-// set they can fix in one line (ADR 0002). The refusals above are unchanged.
-// An empty or non-ASCII grid.characters still costs the load, and this pass is
-// what the fields it does not cover now get instead of nothing.
+// grid.sublayer_keys is skipped. Which of its characters are used depends on
+// the subgrid size the mode layer picks (domain/grid.SubgridKeys).
 //
-// It is the tier the neighboring hints.hint_characters does not use, since
-// that one refuses the same three shapes. The difference is that these labels
-// are derived. Leave row_labels empty and the value validated is the one the
-// derivation wrote, and refusing a configuration over a line the user never
-// wrote is the shape ADR 0002 exists to avoid.
-//
-// grid.sublayer_keys is deliberately not here. The runtime trims, uppercases and
-// caps it at the number of subgrid cells (domain/grid.SubgridKeys), so which of
-// its characters are used at all depends on a subgrid size the mode layer owns
-// and this package cannot see. A warning from here would report faults in
-// characters that are never drawn.
-//
-// It reads the resolved labels rather than the written ones, because those are
-// what the grid is now drawn with (ResolveGridLabels). The written value is
-// legitimately empty and means "infer from characters".
-//
-// Which field a fault belongs to is the other half, and it is what written
-// answers. A label the user typed is reported under its own name, and one the
-// derivation settled is left to grid.characters, the one name that is in the
-// user's file. Reported against every field it reached, one mistake would read
-// as three, two of them naming a line the user cannot go and fix.
+// It checks the resolved labels (ResolveGridLabels). A derived label's fault
+// is reported only under grid.characters, so one mistake warns once.
 func (c *Config) warnGridKeySets(warnings *Warnings, written WrittenConfig) {
 	warnGridKeySet(warnings, gridKeySet{
 		field:    "grid.characters",
@@ -162,11 +131,8 @@ func (c *Config) warnGridKeySets(warnings *Warnings, written WrittenConfig) {
 		tooShort: "so the grid is labeled a-z instead",
 	})
 
-	// The fallback for a caller with no written configuration to consult, and
-	// only for that. A resolved label equal to what an empty one settles to was
-	// probably inferred. Probably, because a label somebody typed can equal the
-	// inference exactly, which is the case the written configuration is here
-	// to settle (#1281).
+	// Fallback guess when there is no written config. A label equal to the
+	// inferred one was probably inferred (#1281).
 	inferred := c.inferredGridKeys()
 
 	for _, labels := range []derivedGridKeySet{
@@ -188,9 +154,8 @@ func (c *Config) warnGridKeySets(warnings *Warnings, written WrittenConfig) {
 	}
 }
 
-// warnGridKeySet reports what one character set will not do. An empty set is
-// silent. It is the written value of a label the derivation has not settled
-// yet, and it means "infer", not "label with nothing".
+// warnGridKeySet warns about one character set. An empty set means "infer" and
+// is skipped.
 func warnGridKeySet(warnings *Warnings, set gridKeySet) {
 	if set.keys == "" {
 		return
@@ -198,10 +163,8 @@ func warnGridKeySet(warnings *Warnings, set gridKeySet) {
 
 	chars := []rune(set.keys)
 
-	// Counted after the repeats come out, because that is the count the grid
-	// applies its floor to (domain/grid.newGridAlphabet). "aa" is two characters
-	// written and one character to label with, and reading the written length
-	// here would let it reach the a-z fallback without a word said.
+	// Count after removing repeats, as domain/grid.newGridAlphabet does. "aa"
+	// is one usable character.
 	usable := len(domainGrid.DistinctKeys(set.keys))
 
 	if usable < MinCharactersLength {
@@ -215,16 +178,9 @@ func warnGridKeySet(warnings *Warnings, set gridKeySet) {
 	warnUntypeableGridKeys(warnings, set.field, chars)
 }
 
-// warnDuplicateGridKeys reports each character a key set repeats, once, on the
-// second occurrence, so that a character written three times is one thing wrong
-// rather than two.
-//
-// Case is folded because matching is, so "aA" is one label written twice. The
-// grid drops the second one (domain/grid.DistinctKeys) rather than labeling a
-// cell nothing can reach, so what the repeat costs is the size of the set the
-// grid is labeled from. That is why this is worth saying even though nothing is
-// broken by it. The character is reported folded too. The grid draws its labels
-// upper-cased, so that is the form the user is looking for on screen.
+// warnDuplicateGridKeys warns once per repeated character, case folded since
+// matching is ("aA" repeats). The grid drops repeats (domain/grid.DistinctKeys),
+// so the set shrinks. It reports the upper case form the grid draws.
 func warnDuplicateGridKeys(warnings *Warnings, field string, chars []rune) {
 	seen := make(map[rune]struct{}, len(chars))
 	reported := make(map[rune]struct{})
@@ -247,16 +203,15 @@ func warnDuplicateGridKeys(warnings *Warnings, field string, chars []rune) {
 		reported[upper] = struct{}{}
 
 		warnings.Addf(
-			"%s uses %q more than once; the repeat is dropped, "+
+			"%s uses %q more than once. The repeat is dropped, "+
 				"so the grid is labeled from fewer characters than the option lists",
 			field, upper,
 		)
 	}
 }
 
-// warnUntypeableGridKeys reports the characters in a key set that a user cannot
-// press: whitespace, control characters, and anything outside ASCII, which the
-// overlay may have no glyph for and a keyboard may have no key for.
+// warnUntypeableGridKeys warns about characters a user can't press: whitespace,
+// control characters, and anything outside ASCII.
 func warnUntypeableGridKeys(warnings *Warnings, field string, chars []rune) {
 	reported := make(map[rune]struct{})
 
@@ -371,8 +326,8 @@ func validateCaptureScope(field, scope string) error {
 	}
 }
 
-// scopedAppConfigValidator is the per-app validator of a region mode. An
-// entry may set a capture scope, and nothing that belongs to hints or scroll.
+// scopedAppConfigValidator is a region mode's per app validator. An entry may
+// set capture_scope but no hints or scroll fields.
 func scopedAppConfigValidator(section string) AppConfigFieldValidator {
 	return func(idx int, appConfig *AppConfig) error {
 		err := validateCaptureScope(
@@ -387,8 +342,7 @@ func scopedAppConfigValidator(section string) AppConfigFieldValidator {
 	}
 }
 
-// validateRegionGridAnimation checks the transition settings a region grid
-// section carries, named by the section for the message.
+// validateRegionGridAnimation checks a region grid section's animation.
 func validateRegionGridAnimation(section string, anim RecursiveGridAnimationConfig) error {
 	if anim.DurationMS < 0 {
 		return derrors.Newf(
@@ -401,9 +355,8 @@ func validateRegionGridAnimation(section string, anim RecursiveGridAnimationConf
 	return nil
 }
 
-// validateRegionGridUI checks the appearance a region grid section carries,
-// named by the section for the message. The recursive grid and bisect share
-// the shape and so share the rules.
+// validateRegionGridUI checks a region grid section's UI, shared by recursive
+// grid and bisect.
 func validateRegionGridUI(section string, appearance RecursiveGridUI) error {
 	err := validateColors([]colorField{
 		{appearance.LineColor, section + ".ui.line_color"},
@@ -432,9 +385,7 @@ func validateRegionGridUI(section string, appearance RecursiveGridUI) error {
 		)
 	}
 
-	// No upper bound against font_size. A floor above it reads as "never
-	// shrink", and refusing it would refuse every file that sets a font size
-	// under the default floor.
+	// No bound against font_size. A floor above it means "never shrink".
 	if appearance.MinFontSize < 1 || appearance.MinFontSize > maxFontSize {
 		return derrors.Newf(
 			derrors.CodeInvalidConfig,
@@ -495,7 +446,7 @@ func (c *Config) ValidateRecursiveGrid() error {
 	if c.RecursiveGrid.GridCols*c.RecursiveGrid.GridRows < DefaultRecursiveGridMinTotalCells {
 		return derrors.New(
 			derrors.CodeInvalidConfig,
-			"recursive_grid grid must have at least 2 cells (grid_cols * grid_rows >= 2); a 1x1 grid cannot subdivide",
+			"recursive_grid grid must have at least 2 cells (grid_cols * grid_rows >= 2), since a 1x1 grid cannot subdivide",
 		)
 	}
 
@@ -541,7 +492,7 @@ func (c *Config) ValidateRecursiveGrid() error {
 		if layer.GridCols*layer.GridRows < DefaultRecursiveGridMinTotalCells {
 			return derrors.Newf(
 				derrors.CodeInvalidConfig,
-				"recursive_grid.layers depth %d must have at least 2 cells (grid_cols * grid_rows >= 2); a 1x1 grid cannot subdivide",
+				"recursive_grid.layers depth %d must have at least 2 cells (grid_cols * grid_rows >= 2), since a 1x1 grid cannot subdivide",
 				layer.Depth,
 			)
 		}

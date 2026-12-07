@@ -1,16 +1,11 @@
 package app_test
 
-// Full-loop simulation harness: builds the real application via app.New with
-// every OS port replaced by an in-process fake, then drives it the way the
-// native event tap would, one key string at a time through HandleKeyPress,
-// and observes what a user would observe: hints and grids drawn on the
-// (recording) overlay manager, cursor moves on the system port, and clicks,
-// scrolls and element actions on the accessibility port.
-//
-// Everything between those edges, such as hotkey resolution, mode transitions,
-// hint generation and matching, grid math, services and locking, is the
-// production code path. Nothing here touches native APIs, so these tests are
-// deterministic and platform-neutral.
+// Full-loop simulation harness. It builds the real app through app.New with
+// every OS port replaced by an in-process fake, feeds keys through
+// HandleKeyPress like the native event tap, and records what a user would see:
+// overlay draws, cursor moves on the system port, and clicks, scrolls and
+// element actions on the accessibility port. Everything in between is
+// production code, so these tests are deterministic and platform neutral.
 
 import (
 	"context"
@@ -46,69 +41,40 @@ const simFixtureBundleID = "com.example.simfixture"
 
 // --- wait budgets ----------------------------------------------------------
 //
-// Every journey below waits on the same shape of thing, in-process
-// asynchronous work such as a hotkey callback, a goroutine the app started, or
-// a mode transition queued behind the handler lock. It finishes in single-digit
-// milliseconds on an idle machine. So a wait's budget is not an estimate of
-// how long its step takes. It is headroom against the machine, plus, where the
-// awaited thing has a duration of its own, that duration.
+// Journeys wait on in-process async work (hotkey callbacks, app goroutines,
+// transitions queued on the handler lock) that takes milliseconds when idle.
+// A budget is headroom against the machine, plus any duration the awaited
+// thing has itself.
 //
-// Two things move the machine side of it, and only one of them is fixable with
-// a number:
+// -race slows everything, so simWaitHeadroom scales by simRaceSlowdown. A
+// loaded runner can deschedule the process for seconds, so waitForWithin
+// checks the condition before the clock and fails only on work that hasn't
+// happened (#1324). Budgets stay in seconds so a hung journey reports fast.
 //
-//   - The race detector instruments every memory access, which is why the
-//     -race pass is where a fixed budget runs out first. That is a bounded,
-//     knowable factor, so simWaitHeadroom scales by simRaceSlowdown.
-//   - A loaded shared runner can deschedule this process for whole seconds
-//     regardless of how little work it has left. No budget survives that by
-//     being bigger, so waitForWithin does not rely on one. It evaluates the
-//     condition and only then looks at the clock, so the last thing a wait
-//     does before giving up is ask again. A wait therefore fails only on work
-//     that has not happened, never on work that happened while the process
-//     was not running. Of the two halves of #1324, that is the half no bigger
-//     number could have bought.
-//
-// What the budget buys after that is the case where the work is genuinely
-// still coming, and what it costs is how long a genuinely hung journey takes
-// to report, which is why it is seconds and not minutes.
-//
-// Adding a journey: call waitFor and inherit simWaitHeadroom. Reach for
-// waitForWithin only when what you are awaiting has its own duration, such as
-// a configured repeat interval or a sampling window, and write that duration into
-// the call as `simWaitHeadroom + <it>`, so the headroom stays one thing and
-// the journey's own timing stays visible. Growing simWaitHeadroom to cover one
-// slow wait puts every other journey's hang detection behind it.
+// New journeys call waitFor. Use waitForWithin only for a wait with its own
+// duration (a repeat interval, a sampling window), written as
+// `simWaitHeadroom + <it>`. Don't grow simWaitHeadroom for one slow wait.
 const (
-	// simWaitHeadroomBase is the machine headroom one wait gets on an
-	// uninstrumented build. The work these journeys await completes in
-	// single-digit milliseconds, so this is roughly three orders of magnitude
-	// of slack, sized for a shared runner having a bad minute, not for the
-	// work.
+	// simWaitHeadroomBase is one wait's headroom on an uninstrumented build,
+	// about a thousand times the work, sized for a busy shared runner.
 	simWaitHeadroomBase = 5 * time.Second
 
-	// simRaceSlowdown is how much further to stretch a wait budget when the
-	// binary carries the race detector. The detector's documented cost is a
-	// 2-20x slowdown. 4 sits inside that on top of a base that is already
-	// mostly slack, and it is applied once, here, so no journey has to know
-	// how it was built.
+	// simRaceSlowdown stretches wait budgets under -race. The detector costs
+	// 2x to 20x, and the base is mostly slack already.
 	simRaceSlowdown = 4
 
-	// simPollInterval is how often a wait re-asks its condition. Short enough
-	// that a journey is not measuring the poller, long enough that a hundred
-	// waits do not busy-spin a constrained CPU away from the app they are
-	// waiting on.
+	// simPollInterval is how often a wait rechecks its condition. Short enough
+	// not to skew timings, long enough not to starve the app on a small CPU.
 	simPollInterval = 2 * time.Millisecond
 
 	// simShutdownBudgetBase is what Stop() gets to unwind every startup phase
-	// and return from Run(). It is a budget of its own rather than a reuse of
-	// the wait headroom because it covers a different thing, the whole
-	// application coming down rather than one asynchronous hop.
+	// and return from Run(). It is kept separate from the wait headroom.
 	simShutdownBudgetBase = 5 * time.Second
 )
 
 // simWaitHeadroom is the default budget for a single waitFor, and
 // simShutdownBudget the one the harness gives a stopping app. Both are stated
-// above in idle-machine terms and scaled here, once.
+// above in idle machine terms and scaled here, once.
 var (
 	simWaitHeadroom   = simScaleForRace(simWaitHeadroomBase)
 	simShutdownBudget = simScaleForRace(simShutdownBudgetBase)
@@ -131,9 +97,8 @@ const defaultDisplayName = "SimDisplay"
 // origin, so screen-local and global coordinates coincide.
 var simScreen = image.Rect(0, 0, 1920, 1080)
 
-// simScreenResized is that same display after a resolution change. Every
-// element in the journey fixtures still falls inside it, so what a display
-// change does to a mode is not confused with elements dropping off the screen.
+// simScreenResized is that display after a resolution change. Every fixture
+// element still fits inside it, so none drop off screen.
 var simScreenResized = image.Rect(0, 0, 1280, 720)
 
 // simDisplayResized is the whole fixture desktop after that change.
@@ -173,43 +138,31 @@ type simGridDraw struct {
 	input string
 }
 
-// simOverlayPort is the screen the journeys observe. It implements
-// ports.OverlayPort outright, with no embedding and no inherited silent success, so
-// a call production makes that this fake forgot is a compile error rather than
-// a journey that passes without it.
-//
-// It records domain values, never call sequences. Which calls an adapter would
-// use to realize a Frame is exactly what the Frame port exists to be free to
-// change. What it models instead is what a user would see, which is which mode
-// has content on screen, whether the overlay is up, and what was drawn on it.
+// simOverlayPort is the screen journeys observe. It implements
+// ports.OverlayPort with no embedding, so a missing method fails to compile.
+// It records what a user would see (which modes have content, whether the
+// overlay is up, what was drawn).
 type simOverlayPort struct {
-	// refuseMonitorSelect stands in for a backend with no surface for the
-	// monitor picker. Showing that frame reports CodeNotSupported, the way an
-	// adapter over a backend without the capability does.
+	// refuseMonitorSelect acts like a backend with no monitor picker surface.
+	// Showing that frame returns CodeNotSupported.
 	refuseMonitorSelect bool
-	// refuseVim stands in for a backend with no vim surface, which is every
-	// backend but the macOS one.
+	// refuseVim acts like a backend with no vim surface (all but macOS).
 	refuseVim bool
-	// refuseHintSearch stands in for a backend that draws no hint search
-	// badge. The draw reports CodeNotSupported, the way the Linux overlay does
-	// for a search input no backend there implements.
+	// refuseHintSearch acts like a backend that draws no hint search badge,
+	// as on Linux. The draw returns CodeNotSupported.
 	refuseHintSearch bool
 	// vimStatusHeight is how tall the vim status bar it reports is. Zero
 	// reports none.
 	vimStatusHeight int
 
 	mu sync.Mutex
-	// visible is whether the overlay is on screen, and shows counts how many
-	// times a frame was put there. A journey needs both. Entering a mode shows the
-	// overlay once, and every keystroke after it must redraw without showing
-	// again (ADR 0003).
+	// visible is whether the overlay is on screen, and shows counts frames put
+	// there. Entering a mode shows once, and later keystrokes redraw without
+	// showing (ADR 0003).
 	visible bool
 	shows   int
-	// drawnModes is which modes have content on screen right now, tracked the
-	// way a display would. Showing a frame replaces whatever was on screen with
-	// that frame's content, redrawing repaints it, and clearing empties the
-	// screen. It is what lets a journey say what a user would see rather than
-	// which method was called.
+	// drawnModes is which modes have content on screen. Showing a frame
+	// replaces the content, redrawing repaints it, and clearing empties it.
 	drawnModes map[domain.Mode]bool
 
 	hintFrames         []ports.HintsFrame
@@ -225,19 +178,17 @@ type simOverlayPort struct {
 	searchQueries []string
 	stickySymbols []string
 
-	// gridPointers is the pointer each grid surface was last asked to draw, and
-	// gridPointerCalls how many times one was asked for in a call of its own.
-	// The second is what says a keystroke did not pay for a second repaint of a
-	// surface the first call already painted (#1492).
+	// gridPointers holds the pointer each grid surface was last asked to draw,
+	// and gridPointerCalls counts standalone pointer calls. The count catches a
+	// keystroke paying for a second repaint (#1492).
 	gridPointers     map[domain.Mode]ports.GridPointer
 	gridPointerCalls int
 
 	// indicatorVisible is the visibility each indicator was last asked for.
-	// An indicator draws through its own call rather than a frame, so this,
-	// not a frame, is what a journey can observe about one being on screen.
+	// Indicators draw through their own call, outside frames.
 	indicatorVisible map[ports.Indicator]bool
 
-	// screenShareHidden is every screen-share state the overlay was handed, in
+	// screenShareHidden is every screen share state the overlay was handed, in
 	// the order it arrived.
 	screenShareHidden []bool
 
@@ -246,21 +197,14 @@ type simOverlayPort struct {
 	// draw on (#1515).
 	destroyed bool
 
-	// appliedConfigs are the configurations a reload handed the overlay, and
-	// styleRefreshes how many times a theme change asked it to re-resolve
-	// against the one it already held. The overlay owns config + theme ->
-	// Style, so at this seam that notification is what "the change reached the
-	// overlay" means.
+	// appliedConfigs are the configs a reload handed the overlay, and
+	// styleRefreshes counts theme changes asking it to re-resolve its styles.
 	appliedConfigs []*config.Config
 	styleRefreshes int
 
-	// showFrameGate, when set, is called at the top of ShowFrame with the frame
-	// about to be drawn, *outside* m.mu. It is how a journey holds an
-	// activation open at a known point. The draw is the slowest step of one and
-	// runs under the handler's lock, so a gate that blocks there parks the
-	// activation mid-flight with h.mu held, which is the state a key pressed
-	// during a mode switch actually meets. Set it before the activation and
-	// read it under gateMu, because activations run on their own goroutines.
+	// showFrameGate, if set, runs at the top of ShowFrame outside m.mu. It is
+	// read under gateMu. A blocking gate parks the activation with h.mu held,
+	// as during a mode switch.
 	gateMu        sync.Mutex
 	showFrameGate func(ports.Frame)
 }
@@ -319,9 +263,7 @@ func (m *simOverlayPort) ClearFrame(_ context.Context) error {
 func (m *simOverlayPort) SetActiveScreen(_ image.Rectangle) {}
 
 // DrawHintSearch records the query the search input was asked to show. A
-// refusing overlay records the ask too and then reports CodeNotSupported.
-// What a journey observes there is that the user was asked for, not that
-// anything was drawn.
+// refusing overlay records the ask too, then reports CodeNotSupported.
 func (m *simOverlayPort) DrawHintSearch(search ports.HintSearch) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -347,9 +289,8 @@ func (m *simOverlayPort) VimStatusBar(region image.Rectangle) image.Rectangle {
 	return image.Rect(region.Min.X, region.Max.Y-m.vimStatusHeight, region.Max.X, region.Max.Y)
 }
 
-// UpdateGridMatches records the prefix the grid was narrowed to. This is the
-// per-keystroke path in grid mode. A journey asserts the user's typing reached
-// the overlay here, not that the whole grid was drawn again.
+// UpdateGridMatches records the prefix the grid was narrowed to, grid mode's
+// per-keystroke path.
 func (m *simOverlayPort) UpdateGridMatches(prefix string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -365,13 +306,9 @@ func (m *simOverlayPort) SetGridHideUnmatched(hide bool) {
 	m.hideUnmatched = append(m.hideUnmatched, hide)
 }
 
-// ShowGridSubgrid records the cell a subgrid was opened inside, and the pointer
-// stand-in that came with it.
-//
-// The pointer is recorded where UpdateGridPointer records one, because it is
-// the same statement about the same surface. A user whose cursor does not
-// follow the selection sees the pointer land on the cell they just picked, and
-// which call carried it is the overlay's business (#1492).
+// ShowGridSubgrid records the cell a subgrid opened inside and its pointer
+// stand-in. The pointer goes where UpdateGridPointer records one, since either
+// call may carry it (#1492).
 func (m *simOverlayPort) ShowGridSubgrid(cell *domainGrid.Cell, pointer ports.GridPointer) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -380,10 +317,8 @@ func (m *simOverlayPort) ShowGridSubgrid(cell *domainGrid.Cell, pointer ports.Gr
 	m.recordGridPointerLocked(domain.ModeGrid, pointer)
 }
 
-// UpdateGridPointer records the pointer stand-in a grid surface draws where
-// the selection is. For a user whose cursor does not follow the selection it
-// is the only thing on screen saying where that selection is, so a journey
-// reads it to watch one appear and a stale one go away.
+// UpdateGridPointer records the pointer stand-in a grid surface draws at the
+// selection. With cursor follow off it's the only sign of the selection.
 func (m *simOverlayPort) UpdateGridPointer(mode domain.Mode, pointer ports.GridPointer) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -423,15 +358,8 @@ func (m *simOverlayPort) Flush() {}
 
 func (m *simOverlayPort) IsVisible() bool { return m.isVisible() }
 
-// Refresh sizes the overlay to the display that is now active, which brings it
-// up. It is the same resize the window sequence performs on its way to putting
-// a frame on screen, so a surface that was not on screen is afterwards. That
-// is the whole reason the screen-change path refuses to call it while idle
-// ("Resizing the overlay when idle would cause it to become visible",
-// lifecycle.go), and modeling it as silent success is what would let that
-// guard be deleted without a journey noticing.
-//
-// It puts no content there, so it draws no mode and is not a show.
+// Refresh sizes the overlay to the active display, which makes it visible, so
+// a call while idle is caught. It draws no content and is not counted as a show.
 func (m *simOverlayPort) Refresh(_ context.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -455,9 +383,8 @@ func (m *simOverlayPort) RefreshStyles() {
 	m.styleRefreshes++
 }
 
-// SetHiddenInScreenShare takes up to a millisecond before it records, the way
-// a backend setting a window property does, so changes that arrive together
-// can be recorded in either order.
+// SetHiddenInScreenShare sleeps up to a millisecond before it records, like a
+// backend setting a window property. Concurrent changes record in any order.
 func (m *simOverlayPort) SetHiddenInScreenShare(hidden bool) {
 	time.Sleep(rand.N(time.Millisecond))
 
@@ -467,9 +394,8 @@ func (m *simOverlayPort) SetHiddenInScreenShare(hidden bool) {
 	m.screenShareHidden = append(m.screenShareHidden, hidden)
 }
 
-// Destroy releases the overlay. What it records is the one thing a shutdown
-// journey needs to observe. From here on there is no surface, so anything that
-// still reaches this port is reaching one that has been freed.
+// Destroy releases the overlay. A call to this port after it would draw on a
+// freed surface.
 func (m *simOverlayPort) Destroy() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -484,7 +410,6 @@ func (m *simOverlayPort) screenShareStates() []bool {
 	return slices.Clone(m.screenShareHidden)
 }
 
-// isDestroyed reports whether the overlay has been released.
 // setShowFrameGate installs (or clears, with nil) the hook ShowFrame calls
 // before it draws.
 func (m *simOverlayPort) setShowFrameGate(gate func(ports.Frame)) {
@@ -494,7 +419,7 @@ func (m *simOverlayPort) setShowFrameGate(gate func(ports.Frame)) {
 	m.showFrameGate = gate
 }
 
-// frameGate answers the gate currently installed, if any.
+// frameGate returns the gate currently installed, if any.
 func (m *simOverlayPort) frameGate() func(ports.Frame) {
 	m.gateMu.Lock()
 	defer m.gateMu.Unlock()
@@ -502,6 +427,7 @@ func (m *simOverlayPort) frameGate() func(ports.Frame) {
 	return m.showFrameGate
 }
 
+// isDestroyed reports whether the overlay has been released.
 func (m *simOverlayPort) isDestroyed() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -535,8 +461,8 @@ func (m *simOverlayPort) recordLocked(frame ports.Frame) {
 	case ports.MonitorSelectFrame:
 		m.monitorDraws = append(m.monitorDraws, slices.Clone(drawn.Targets))
 	case ports.ScrollFrame:
-		// Scroll draws nothing. It is a mode the indicators name rather than a
-		// surface with content, so it leaves the screen empty.
+		// Scroll has no surface content, only indicators, so the screen stays
+		// empty.
 		return
 	}
 
@@ -558,8 +484,6 @@ func (m *simOverlayPort) setIndicatorVisible(indicator ports.Indicator, visible 
 	m.indicatorVisible[indicator] = visible
 }
 
-// drawnModeNames reports every mode with content on screen right now, sorted
-// so a failure message reads the same way twice.
 // vimDrawCount reports how many vim frames were drawn.
 func (m *simOverlayPort) vimDrawCount() int {
 	m.mu.Lock()
@@ -568,6 +492,8 @@ func (m *simOverlayPort) vimDrawCount() int {
 	return len(m.vimDraws)
 }
 
+// drawnModeNames reports every mode with content on screen, sorted so failure
+// messages are stable.
 func (m *simOverlayPort) drawnModeNames() []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -594,9 +520,8 @@ func (m *simOverlayPort) modeIndicatorVisibility() (bool, bool) {
 }
 
 // searchInputAskCount reports how many times the overlay was asked to show the
-// search input. It counts asks rather than draws because a refusing overlay
-// records the ask and then declines it, and "search is open" is what a journey
-// needs to observe either way.
+// search input. It counts asks since a refusing overlay records, then declines
+// them.
 func (m *simOverlayPort) searchInputAskCount() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -736,8 +661,7 @@ func (m *simOverlayPort) lastHintMatchedPrefixes() map[string]string {
 }
 
 // lastHintScreen returns the display the most recent hints frame was drawn
-// against, and whether one was ever drawn. A screen change is only complete
-// when this is the display the user is now looking at.
+// against, and whether one was ever drawn.
 func (m *simOverlayPort) lastHintScreen() (image.Rectangle, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -760,8 +684,8 @@ func (m *simOverlayPort) lastGrid() *domainGrid.Grid {
 	return m.gridDraws[len(m.gridDraws)-1].grid
 }
 
-// gridDrawCount reports how many times the whole grid was drawn. A journey
-// uses it to pin what a keystroke costs. Narrowing must not redraw the grid.
+// gridDrawCount reports how many times the whole grid was drawn. Narrowing must
+// not redraw the grid.
 func (m *simOverlayPort) gridDrawCount() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -803,8 +727,8 @@ func (m *simOverlayPort) lastHideUnmatched() (bool, bool) {
 }
 
 // lastGridPointer reports the pointer grid mode's surface was last asked to
-// draw, and whether it was ever asked at all. Recursive grid's rides the frame
-// it hands over on every keystroke, so a journey reads that one off the frame.
+// draw, and whether it was ever asked. Recursive grid's pointer is part of its
+// frame.
 func (m *simOverlayPort) lastGridPointer() (ports.GridPointer, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -822,10 +746,9 @@ func (m *simOverlayPort) subgridCount() int {
 	return len(m.subgridCells)
 }
 
-// gridSurfaceUpdates reports how many times the grid surface was asked to
-// change by an incremental call, such as narrowing, opening a subgrid, or
-// moving the pointer. On a backend that paints that surface whole it is the repaint count
-// for everything short of a frame, which is what makes it worth counting.
+// gridSurfaceUpdates counts incremental changes to the grid surface
+// (narrowing, opening a subgrid, moving the pointer). A backend that paints
+// the whole surface repaints once per update.
 func (m *simOverlayPort) gridSurfaceUpdates() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -882,21 +805,16 @@ type simAXPort struct {
 	scrollMods []action.Modifiers
 	releases   int
 
-	// clickErr is what every click at a point answers, as when the desktop
+	// clickErr is returned by each click at a point, as when the desktop
 	// refuses a synthetic click.
 	clickErr error
 
 	// filters is the element filter each scan was handed, in order.
 	filters []ports.ElementFilter
 
-	// focusedApp is which application the fixture desktop routes keystrokes
-	// to, and focusedAppQueries how many times the app asked for it.
-	//
-	// Both exist because asking is not free on a real desktop. On macOS it is a
-	// message to another process, so an application that is busy or wedged
-	// answers slowly or not at all. How many times a single keystroke asks is
-	// therefore a property a user can be stalled by, and a journey that counts
-	// it is stating what a keystroke costs rather than describing it.
+	// focusedApp is where the fixture desktop routes keystrokes, and
+	// focusedAppQueries counts lookups. On macOS a lookup is an IPC call that
+	// a busy app can stall.
 	focusedApp        string
 	focusedAppQueries int
 
@@ -908,12 +826,12 @@ type simAXPort struct {
 	// nil, every application reports ready at once.
 	prime func(ctx context.Context, bundleID string) (bool, error)
 
-	// scanGate, when a journey sets it, runs before a scan answers, outside
-	// the port's lock, so the journey can hold a scan open.
+	// scanGate, if set, runs at the start of each scan outside the port's
+	// lock, so a journey can hold a scan open.
 	scanGate func()
 
-	// focusGate, when a journey sets it, runs before the next focused-app
-	// lookup answers, outside the port's lock, and only for that one lookup.
+	// focusGate, if set, runs once at the start of the next focused-app
+	// lookup, outside the port's lock.
 	focusGate func()
 }
 
@@ -1027,7 +945,7 @@ func (a *simAXPort) setPrime(prime func(ctx context.Context, bundleID string) (b
 	a.prime = prime
 }
 
-// setFocusGate makes the next focused-app lookup run gate before it answers.
+// setFocusGate makes the next focused app lookup run gate first.
 func (a *simAXPort) setFocusGate(gate func()) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -1035,7 +953,7 @@ func (a *simAXPort) setFocusGate(gate func()) {
 	a.focusGate = gate
 }
 
-// setScanGate makes every scan run gate before it answers.
+// setScanGate makes each scan run gate first.
 func (a *simAXPort) setScanGate(gate func()) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -1052,8 +970,6 @@ func (a *simAXPort) setElements(elements []*element.Element) {
 	a.elements = elements
 }
 
-// setFocusedApp changes which application the fixture desktop reports as
-// focused, the way switching applications does on a real one.
 // scanFilters reports the element filter each scan was handed, in order.
 func (a *simAXPort) scanFilters() []ports.ElementFilter {
 	a.mu.Lock()
@@ -1062,6 +978,8 @@ func (a *simAXPort) scanFilters() []ports.ElementFilter {
 	return slices.Clone(a.filters)
 }
 
+// setFocusedApp changes which application the fixture desktop reports as
+// focused.
 func (a *simAXPort) setFocusedApp(bundleID string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -1134,9 +1052,8 @@ func (a *simAXPort) releaseCount() int {
 
 // --- hotkey backend fake ---------------------------------------------------
 
-// simHotkeyPort stands in for the OS global-hotkey backend. The app registers
-// chord -> callback through it, and the harness "presses" a chord by invoking the
-// stored callback, exactly as the native backend does.
+// simHotkeyPort fakes the OS global hotkey backend. The harness presses a
+// chord by calling the callback the app registered for it.
 type simHotkeyPort struct {
 	mu        sync.Mutex
 	nextID    ports.HotkeyID
@@ -1280,10 +1197,9 @@ func (c *simCursor) moveCount() int {
 
 // --- harness ---------------------------------------------------------------
 
-// simEventTap is the shared event tap mock plus the one thing a shutdown
-// journey needs a real tap for. Tearing one down drains its key dispatcher,
-// and that drain delivers whatever key was still queued (`dispatchWg.Wait()`
-// on Linux, `stopDispatcher` on macOS). drain is where a journey puts that.
+// simEventTap is the shared event tap mock plus a drain hook. drain does what
+// a real tap's teardown does when it delivers queued keys
+// (`dispatchWg.Wait()` on Linux, `stopDispatcher` on macOS).
 type simEventTap struct {
 	*mocks.MockEventTapPort
 
@@ -1324,17 +1240,15 @@ type simHarness struct {
 	// tap is the port the app was wired with: the shared mock, whose methods
 	// promote through, plus the drain a shutdown journey drives.
 	tap *simEventTap
-	// watcher is the platform application watcher: the thing that tells Neru
-	// the user switched applications. A journey drives a focus change through
-	// it rather than by poking the accessibility fake alone, because the
-	// activation event is the half of a focus change that reaches the app.
+	// watcher is the platform app watcher. Journeys drive focus changes
+	// through its activation event.
 	watcher *mocks.MockAppWatcherPort
 	// clipboard records what copy_text wrote.
 	clipboard *mocks.MockClipboardPort
 	keyFeed   *mocks.MockKeyFeedPort
 	desktop   *simDesktop
 	// system is the platform system port, for a journey that changes what
-	// the platform answers, such as a screen capture permission not granted.
+	// the platform returns (a screen capture permission not granted).
 	system *mocks.MockSystemPort
 	// screenCapture is the fixture desktop's screen-recording permission.
 	screenCapture *simScreenCapture
@@ -1369,8 +1283,8 @@ func (a *simAccessibility) notified() []string {
 }
 
 // simScreenCapture is the screen-recording permission the system port
-// reports. It starts granted. A journey that denies it answers the permission
-// dialog through consents, and a granted answer grants it, as macOS does.
+// reports. It starts granted. A journey that denies it replies to the consent
+// dialog through consents, and a granted reply grants it, as on macOS.
 type simScreenCapture struct {
 	denied   atomic.Bool
 	requests atomic.Int32
@@ -1392,13 +1306,8 @@ func (s *simScreenCapture) request(ctx context.Context) ports.ScreenCaptureConse
 	}
 }
 
-// focusApp switches the fixture desktop to another application. The desktop
-// answers with it from now on, and the platform watcher announces the
-// activation the way it does when the user brings an application to the front.
-//
-// The desktop is switched before the announcement, so everything the app reads
-// while handling it sees the application the user is now in, as it would on a
-// real desktop.
+// focusApp switches the fixture desktop to another app, then has the watcher
+// announce the activation.
 func (h *simHarness) focusApp(appName, bundleID string) {
 	h.ax.setFocusedApp(bundleID)
 	h.watcher.EmitActivate(appName, bundleID)
@@ -1411,13 +1320,8 @@ func (h *simHarness) switchToDarkMode() {
 	h.app.HandleThemeChange(true)
 }
 
-// changeScreen rearranges the fixture desktop to the given displays and
-// notifies the app the way a platform screen-parameters observer does for a
-// monitor plugged in or unplugged, or a resolution change.
-//
-// The new arrangement is in place before the notification, so everything the
-// app reads while handling it sees the new displays, as it would on a real
-// desktop.
+// changeScreen rearranges the fixture desktop to displays, then notifies the
+// app like a platform screen observer does.
 func (h *simHarness) changeScreen(displays ...simDisplay) {
 	h.t.Helper()
 
@@ -1430,18 +1334,11 @@ func (h *simHarness) changeScreen(displays ...simDisplay) {
 }
 
 // simConfig returns the default config with the standard mode bindings set
-// explicitly. Tests mutate it before newSimHarness.
-//
-// The bindings cannot come from platform defaults. Linux deliberately ships
-// with an empty [hotkeys] table (config_linux.go) because chords like
-// Ctrl+Shift+C collide with common application shortcuts there. The journeys
-// test the binding machinery, not each platform's default binding content, so
-// they declare their own.
+// explicitly. Tests mutate it before newSimHarness. Linux ships an empty
+// [hotkeys] table (config_linux.go), so journeys declare their own bindings.
 func simConfig() *config.Config {
-	// The defaults as written rather than as derived, because buildSimHarness
-	// derives. A journey that changes a source option at runtime has to start
-	// from a configuration where the values derived from it are still empty,
-	// which is what the daemon's own defaults are before a load settles them.
+	// Underived defaults, since buildSimHarness derives them like the daemon's
+	// loader.
 	cfg := config.DefaultConfigForDecoding()
 	cfg.Hotkeys.Bindings = map[string][]string{
 		hintsHotkey:         {"hints"},
@@ -1454,10 +1351,8 @@ func simConfig() *config.Config {
 	return cfg
 }
 
-// unpressedOverrideKey is what a per-app override that exists only to open the
-// focused-app path is bound to. Nothing presses it. Declaring an override at
-// all is what makes a keystroke resolve the focused app, so the binding's key
-// is deliberately one no journey types.
+// unpressedOverrideKey binds a per-app override that no journey presses.
+// Declaring any override makes a keystroke resolve the focused app.
 const unpressedOverrideKey = "F13"
 
 // perAppHotkeyOverride is one mode's per-app hotkey override: the steps the
@@ -1469,7 +1364,7 @@ func perAppHotkeyOverride(bundleID, key string, steps ...string) config.AppConfi
 	}
 }
 
-// firstGridLabelKey returns the lower-case first character of a drawn cell's
+// firstGridLabelKey returns the lowercase first character of a drawn cell's
 // label, the key a user would press to start narrowing to it.
 func firstGridLabelKey(sim *simHarness) string {
 	grid := sim.overlay.lastGrid()
@@ -1493,20 +1388,19 @@ type simDisplay struct {
 	bounds image.Rectangle
 }
 
-// simDesktop is the fixture desktop's display arrangement. A display
-// configuration change rearranges it while the app is reading it, so it is
-// held behind a mutex rather than closed over as a fixed slice.
+// simDesktop is the fixture desktop's display arrangement. A display change
+// rearranges it while the app reads it, so it sits behind a mutex.
 type simDesktop struct {
 	mu       sync.Mutex
 	displays []simDisplay
 	// window is the focused window the system port reports when hasWindow
-	// is set. Otherwise the active screen stands in for it.
+	// is set. Otherwise it reports the active screen.
 	window    image.Rectangle
 	hasWindow bool
 }
 
-// focusWindow gives the fixture desktop a focused window at bounds, which the
-// system port then reports instead of the active screen.
+// focusWindow gives the fixture desktop a focused window at bounds. The system
+// port reports it in place of the active screen.
 func (d *simDesktop) focusWindow(bounds image.Rectangle) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -1550,9 +1444,9 @@ func newSimHarness(
 	})
 }
 
-// newSimHarnessWithDisplays builds and starts the real app on a simulated
-// desktop with the given displays, and registers cleanup that stops it and
-// fails the test on unclean shutdown. The cursor starts on the first display.
+// newSimHarnessWithDisplays builds and starts the real app on a desktop with
+// the given displays. Cleanup fails the test on unclean shutdown. The cursor
+// starts on the first display.
 func newSimHarnessWithDisplays(
 	tb testing.TB,
 	cfg *config.Config,
@@ -1566,11 +1460,8 @@ func newSimHarnessWithDisplays(
 	return buildSimHarness(tb, cfg, elements, displays, recorder, recorder)
 }
 
-// newSimHarnessRefusingHintSearch builds the app on an overlay that draws
-// everything except the hint search badge, which it refuses with
-// CodeNotSupported, the Linux overlay's answer for a search input no backend
-// there implements. The recorder is kept, because what this stands up is a
-// mode that has to go on working without it.
+// newSimHarnessRefusingHintSearch builds the app on an overlay that refuses
+// the hint search badge with CodeNotSupported, as the Linux overlay does.
 func newSimHarnessRefusingHintSearch(
 	tb testing.TB,
 	cfg *config.Config,
@@ -1585,10 +1476,9 @@ func newSimHarnessRefusingHintSearch(
 	}, recorder, recorder)
 }
 
-// newSimHarnessHeadlessOverlay builds the app on an overlay with no surface
-// for the monitor picker, standing in for a backend that cannot draw it. The
-// returned harness has a nil overlay recorder, so it is only for journeys
-// asserting that a capability is refused.
+// newSimHarnessHeadlessOverlay builds the app on an overlay with no monitor
+// picker or vim surface. Its overlay recorder is nil, so it suits only
+// journeys that expect a refusal.
 func newSimHarnessHeadlessOverlay(
 	tb testing.TB,
 	cfg *config.Config,
@@ -1622,11 +1512,8 @@ func buildSimHarness(
 		tb.Fatal("buildSimHarness needs at least one display")
 	}
 
-	// The journey's cfg is the configuration as written, and the app is handed
-	// both halves of it the way the daemon hands it the two the loader produced.
-	// A journey that writes a source option and expects the values derived from
-	// it to follow, such as `neru config set grid.characters` relabelling the
-	// grid, only reaches that behavior through this pair.
+	// The app gets the written and derived configs, as the daemon does from
+	// the loader (`neru config set grid.characters` relabels the grid).
 	written := cfg
 
 	running, deriveErr := loader.DeepCopyConfig(written)
@@ -1788,17 +1675,12 @@ func buildSimHarness(
 		application.Cleanup()
 	})
 
-	// Wait for the app watcher to be running, not for IsEnabled. The app is
-	// enabled before Run is entered at all, so waiting on that waited for
-	// nothing and a journey could drive the fixture desktop before the app was
-	// listening. Run starts the watcher last of the three steps that have to be
-	// in place first (lifecycle.go), so this says exactly that a focus change
-	// from here on is one the app hears, and no more than that.
+	// Run starts the watcher last of its setup steps (lifecycle.go). Once it
+	// runs, focus changes get to the app.
 	sim.waitFor("the app watcher running", watcher.Started)
 
-	// And for the rest of startup, which ends by publishing ready: a journey
-	// that subscribes to the bus would otherwise see ready land among the
-	// events it causes.
+	// Then wait for ready, so a journey subscribing to the bus doesn't see it
+	// among its own events.
 	awaitReady(tb, startup)
 	stopStartup()
 
@@ -1863,18 +1745,9 @@ func (h *simHarness) waitFor(desc string, cond func() bool) {
 	h.waitForWithin(simWaitHeadroom, desc, cond)
 }
 
-// waitForWithin polls cond until it holds or budget elapses.
-//
-// The order of the two checks is the load-bearing part. cond is evaluated
-// first and the clock consulted only after it comes back false, so however far
-// past the budget a descheduled poll wakes up, the condition is still asked
-// once more before the wait gives up. A journey therefore fails on work that
-// did not happen, never on work that happened while this process was starved
-// of a CPU, the flake #1324 reported.
-//
-// The budget is therefore when a wait stops trying, not a ceiling on how long
-// it takes. A wait can outlast it by one evaluation of cond, which matters
-// only for a condition that is itself slow to answer.
+// waitForWithin polls cond until it holds or budget elapses. It checks cond
+// before the clock, so a poll that wakes late from descheduling still asks
+// once more (#1324). A wait can outlast budget by one evaluation of cond.
 func (h *simHarness) waitForWithin(budget time.Duration, desc string, cond func() bool) {
 	h.t.Helper()
 
@@ -1911,17 +1784,8 @@ func (h *simHarness) waitMode(mode domain.Mode) {
 	})
 }
 
-// neverMode asserts the app does not enter the given mode within the window.
-// Absence can only be checked for a bounded time, so the window is generous
-// relative to the (in-process, no-IO) activation path it guards against.
-//
-// Deliberately not scaled by simScaleForRace, unlike every wait budget above.
-// A wait is scaled because slowness turns it into a failure. This window's
-// failure mode is the opposite one, where a starved process watches nothing
-// and passes vacuously, and stretching the window does not fix that, because a
-// starved four seconds is as empty as a starved 250 milliseconds. It would
-// only add real seconds to every -race run. The window a caller writes is the
-// window it gets.
+// neverMode asserts the app doesn't enter mode within window. The window is
+// not scaled for -race, since a starved process passes at any length.
 func (h *simHarness) neverMode(mode domain.Mode, window time.Duration) {
 	h.t.Helper()
 
@@ -1935,8 +1799,8 @@ func (h *simHarness) neverMode(mode domain.Mode, window time.Duration) {
 	}
 }
 
-// never asserts cond stays false for the window. The window is not scaled for
-// -race, for the reason neverMode gives.
+// never asserts cond stays false for window. Not scaled for -race, see
+// neverMode.
 func (h *simHarness) never(window time.Duration, desc string, cond func() bool) {
 	h.t.Helper()
 
@@ -1950,11 +1814,8 @@ func (h *simHarness) never(window time.Duration, desc string, cond func() bool) 
 	}
 }
 
-// simVisionPort is the screen-reading backend the capture strategies use. It
-// finds one target in the middle of whatever region it is asked to scan, so a
-// journey can tell from where the labels land which region that was. It also
-// records which modes had content on screen at each capture, which is what a
-// real capture that does not leave Neru's windows out would have read.
+// simVisionPort fakes screen reading. It finds one target at the center of
+// each scanned region and records the modes on screen at each capture.
 type simVisionPort struct {
 	*mocks.MockVisionPort
 

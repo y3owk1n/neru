@@ -17,9 +17,9 @@ Click as soon as you finish typing a hint label:
 ```
 
 A `[hotkeys]` entry that opens a mode replaces that mode's default launcher,
-listed under [Global hotkeys](../reference/configuration.md#global-hotkeys),
-rather than adding a second way in. So plain `hints` is gone even with only
-the second line. To keep it, bind it again, such as
+listed under [Global hotkeys](../reference/configuration.md#global-hotkeys).
+It does not add a second one. So plain `hints` is gone even with only the
+second line. To keep it, bind it again, such as
 `"Primary+Shift+H" = "hints"`.
 
 ### Click with Return
@@ -106,8 +106,8 @@ bundle_id = "com.anthropic.claudefordesktop"
 hotkeys = { "Cmd+1" = "exec ~/.local/bin/neru-click --role button --text Home" }
 ```
 
-The script asks `neru query hints` for the label instead of assuming one,
-because Neru assigns labels afresh on every scan. See
+The script asks `neru query hints` for the label, because Neru assigns new
+labels on each scan. See
 [`neru query`](../reference/cli.md#neru-query). A common word can match other
 buttons too, such as "Code" matching every "Copy code" button.
 
@@ -154,20 +154,21 @@ or open hints with search showing:
 - Typing filters by element title, description or value. `Space` is allowed.
   Type text in another script by its romanization, so `shenzhen` finds 深圳
   and `boris` finds Борис.
-- The initials of words match too. Each letter lands on the start of the next
-  word or right after the letter before it, so `sas` finds "Save As", `orf`
+- The initials of words match too. Each letter matches the start of the next
+  word or the letter right after the one before it, so `sas` finds "Save As", `orf`
   finds "openRecentFile" and `sz` finds 深圳.
-- `Return` and `Tab` take the best match first. That is the whole title, then
+- `Return` and `Tab` take the best match first. That is a full-title match, then
   a title that starts with the text, then a word that does, then initials,
   and last a match inside a word.
 - A label typed after a space narrows the matches to that label. `save a`
   keeps the `save` matches whose label starts with `A`, along with any text
   still matching `save a`. Once one is left, `Return` acts on it.
+
   With `--confirm-on-label`, it acts as soon as one is left, without
   `Return`. A single match by text alone still waits for `Return`. To turn
   this on only for searches opened with `/`, bind
   `"/" = "action search_hints --confirm-on-label"` under `[hints.hotkeys]`.
-- `Backspace` deletes a character. `Escape` cancels and restores every hint.
+- `Backspace` deletes a character. `Escape` cancels and restores all hints.
 - `Tab` (`action cycle_hint`) moves between matches without running the action.
 
 `Return` closes the search. What else it does depends on the matches:
@@ -271,7 +272,7 @@ A depth beyond the deepest level stops at that level.
 
 [`neru action snap`](../reference/cli.md#neru-action-snap) moves the cursor
 onto the nearest element hints would label, without drawing labels. After a
-grid gets you close, one snap lands on a small target without zooming
+grid gets you close, one snap moves onto a small target without zooming
 further.
 
 ### Land a grid selection on the element
@@ -286,12 +287,13 @@ it with a second key:
 ```
 
 Snap searches only the region you zoomed into and leaves the mode open, so
-`Shift+L` still clicks afterwards. The same lines work in `[grid.hotkeys]`
-once a full label picks a cell, with or without the subgrid, and in
-`[bisect.hotkeys]` after a cut. When snap finds nothing, `Shift+Tab` still
-clicks, at the grid's selection, so the key works the same with or without an
-element to snap to. To skip the click
-instead, write `"action snap --bail-on-error"`.
+`Shift+L` still clicks afterwards.
+
+The same lines work in `[grid.hotkeys]` once a full label picks a cell, with
+or without the subgrid. They also work in `[bisect.hotkeys]` after a cut.
+
+When snap finds nothing, `Shift+Tab` still clicks at the grid's selection. To
+skip the click in that case, write `"action snap --bail-on-error"`.
 
 ### Walk from element to element
 
@@ -310,8 +312,8 @@ enabled = true
 ```
 
 A step keeps to the same row or column before it jumps to a nearer element
-beside it, and never lands on the container around the current element. Avoid
-`Primary+Alt+H` on macOS, where `Cmd+Option+H` hides every other app.
+beside it. It never stops on the container around the current element. Avoid
+`Primary+Alt+H` on macOS, where `Cmd+Option+H` hides all other apps.
 
 ### Jump to the nearest input
 
@@ -404,8 +406,8 @@ once it is open:
 
 ### Read the screen again before each jump
 
-Have `s` read the screen first, so the jump searches the page as it is now
-rather than as it was when vim mode opened:
+By default the jump searches the text read when vim mode opened. Have `s`
+read the screen first, so the jump searches the current page:
 
 ```toml
 [vim.keymaps.normal]
@@ -418,7 +420,7 @@ commands a mapping can run.
 ### Leave global hotkeys to another tool
 
 Leave global bindings to an external daemon such as skhd. An empty `[hotkeys]`
-table clears every default global hotkey:
+table clears all default global hotkeys:
 
 ```toml
 [hotkeys]

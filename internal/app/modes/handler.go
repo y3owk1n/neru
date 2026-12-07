@@ -27,83 +27,64 @@ import (
 
 // Mode is the interface every navigation mode implements.
 type Mode interface {
-	// Activate enters the mode with the flags the activation carries. Every
-	// flag the mode accepts is in there. Nothing is copied out of it on the
-	// way in, so a mode reads the same value the grammar produced.
+	// Activate enters the mode with the activation's flags.
 	Activate(activation modecmd.Activation)
 
-	// HandleKey processes a key press within the mode's context.
+	// HandleKey handles a key press in the mode.
 	HandleKey(key string)
 
-	// Exit performs mode-specific cleanup and deactivation.
+	// Exit tears the mode down.
 	Exit()
 
-	// RefreshForMonitorMove puts the mode's Frame back on screen against
-	// targetBounds after the cursor has been warped to another display. The
-	// frame was taken off screen before the warp, so this is a transition onto
-	// the display the cursor landed on rather than a repaint of the one it
-	// left.
+	// RefreshForMonitorMove shows the mode's Frame on targetBounds after the
+	// cursor warped to another display. The frame was cleared before the warp.
 	//
-	// The caller holds h.mu across the whole dispatch, so the mode it selected
-	// is still the active one here and an implementation must not re-check.
-	// Why it is core rather than an optional extension, and why the re-checks
-	// are gone, is ADR 0004.
+	// Caller holds h.mu across the dispatch, so don't re-check the active
+	// mode (ADR 0004).
 	RefreshForMonitorMove(ctx context.Context, targetBounds image.Rectangle)
 }
 
-// Handler is the locked outer shell of the mode handler. It owns the mutexes
-// and the exported entry points, each of which takes mu and delegates to the
-// embedded handlerState. Methods on Handler may lock, and methods on
-// handlerState may not.
+// Handler is the locked outer shell of the mode handler. Its exported entry
+// points take mu and delegate to handlerState. Methods on Handler may lock,
+// methods on handlerState may not.
 type Handler struct {
 	handlerState
 
-	// mu serializes access to handler state between the event tap callback thread
-	// and timer goroutines (e.g., refreshHintsTimer). All public entry points
-	// (HandleKeyPress, ActivateMode, ExitMode) and timer callbacks must hold this lock.
+	// mu protects handler state across the event tap thread and timer
+	// goroutines. Every entry point and timer callback holds it.
 	mu sync.Mutex
 
-	// moveMonitorMu serializes MoveMonitor invocations. Lock ordering is
-	// always moveMonitorMu -> h.mu. MoveMonitor holds this while clearing the
-	// frame and again while refreshActiveModeForMonitorMove dispatches the
-	// refresh, each of which takes h.mu for the length of its own call. Never
-	// acquire in the reverse order.
+	// moveMonitorMu serializes MoveMonitor. It sits above h.mu. MoveMonitor
+	// holds it across the frame clear and the refresh, each a separate h.mu
+	// hold. Never take it under h.mu.
 	moveMonitorMu sync.Mutex
 
-	// snapMu runs one Snap at a time, scan and cursor move included, so a held
-	// snap's repeat tick starts from where the previous step landed. Lock
-	// ordering is snapMu -> h.mu. Snap takes h.mu only for its own short
+	// snapMu runs one Snap at a time, so a held snap's repeat starts where
+	// the last step ended. It sits above h.mu. Snap takes h.mu only in short
 	// holds, and nothing holding h.mu takes snapMu.
 	snapMu sync.Mutex
 
-	// snapPermissionOpen is true while a snap's screen-capture permission
-	// dialog is open. A held snap's repeats check it and open no second one.
+	// snapPermissionOpen is true while a snap's screen capture permission
+	// dialog is open, so repeats don't open another.
 	snapPermissionOpen atomic.Bool
 
-	// seqMu guards handlerState.seqInFlight, the single-flight guard a
-	// binding's action sequence holds from dispatch until its last step
-	// returns (key_dispatch.go). It is a leaf: dispatch claims a slot under
-	// h.mu, so h.mu → seqMu, and the sequence's own goroutine takes it alone.
-	// Nothing takes h.mu while holding it, which is what keeps a sequence that
-	// re-enters the handler from deadlocking, and what keeps the release off
-	// h.mu's queue of keystrokes.
+	// seqMu protects handlerState.seqInFlight (key_dispatch.go). It is a leaf
+	// below h.mu. Dispatch claims a slot under h.mu and the sequence goroutine
+	// releases it holding nothing else. Never take h.mu while holding it, or a
+	// sequence that re-enters the handler deadlocks.
 	seqMu sync.Mutex
 }
 
-// handlerState carries every field of the mode handler and every method that
-// runs with Handler.mu already held. It deliberately has no mutex. A
-// handlerState method cannot lock, and it cannot reach the exported (locking)
-// Handler surface, so "caller must hold the lock" is enforced by the compiler
-// instead of by the old *Locked naming convention. Mode implementations receive
-// a *handlerState.
+// handlerState holds every handler field and every method that runs with
+// Handler.mu held. It has no mutex and can't reach the locking Handler
+// methods, so the compiler enforces "caller holds the lock". Modes get a
+// *handlerState.
 //
-// The one escape hatch is outer, the back-reference to the owning Handler.
-// It exists solely so handlerState methods can schedule deferred work (timers,
-// goroutines) whose callbacks must take the lock when they later fire. Never
-// call anything on outer synchronously from a handlerState method. That is
-// the self-deadlock the split exists to prevent.
+// outer points back to the Handler, only for deferred work (timers,
+// goroutines) that takes the lock when it fires. Never call a locking method
+// on outer synchronously from a handlerState method. It self-deadlocks.
 type handlerState struct {
-	// outer is the owning Handler. Deferred callbacks only. See the type comment.
+	// outer is the owning Handler. Deferred callbacks only.
 	outer *Handler
 
 	// activationRefusal is why the activation in progress did not open its
@@ -116,25 +97,17 @@ type handlerState struct {
 	appState      *state.AppState
 	cursorState   *state.CursorState
 	modifierState *state.ModifierState
-	// overlayPort is the one way a mode reaches the screen. It hands over a
-	// Frame describing what should be on it and never sequences a transition
-	// itself. Since #1213 it is the only overlay reference this package has.
-	// The Linux keyboard grab goes through this same port rather than through
-	// the overlay package's singleton (indicator_polling.go).
+	// overlayPort is the package's only overlay reference (#1213). Modes hand
+	// it a Frame and the overlay sequences the transition.
 	//
-	// Its type is overlaySurface, not ports.OverlayPort. The calls the handler
-	// must never make are not on it, so making one is a compile error rather
-	// than a rule to remember (overlay.go).
+	// It is typed overlaySurface so calls that invert the lock order don't
+	// compile (overlay.go).
 	overlayPort overlaySurface
-	// hintsFrameOnScreen records whether this activation has already put the
-	// hints Frame on screen. The hint manager's update callback fires on
-	// activation and again on every narrowing keystroke. Only the first needs
-	// the overlay shown and switched, and paying for a window show per
-	// keystroke is the latency regression AGENTS.md forbids.
+	// hintsFrameOnScreen records whether this activation already showed the
+	// hints Frame, so narrowing keystrokes redraw without a window show.
 	//
-	// Each site that puts a new collection on screen clears it immediately
-	// before SetHints, whose synchronous update callback performs the window
-	// transition (`hints.go`, `monitor.go`, `handler_refresh.go`).
+	// Clear it right before SetHints wherever a new collection goes on screen
+	// (`hints.go`, `monitor.go`, `handler_refresh.go`).
 	hintsFrameOnScreen bool
 	// vim is the open vim session, or nil.
 	vim *vimSession
@@ -157,65 +130,54 @@ type handlerState struct {
 	// Mode implementations
 	modes map[domain.Mode]Mode
 
-	// Screen bounds for coordinate conversion (grid and hints)
+	// screenBounds is for coordinate conversion (grid and hints).
 	screenBounds image.Rectangle
 
-	// events is where mode changes are published, and publishedMode is the
-	// mode name the last of them left open: the idle name when none is. Both
-	// belong to setAppMode (mode_setup.go).
+	// events receives mode changes. publishedMode is the last mode published
+	// as open, or idle. Both belong to setAppMode (mode_setup.go).
 	events        *event.Bus
 	publishedMode string
-	// switchPending is set while a mode-to-mode transition has closed the old
-	// mode and not yet opened the next. The idle in between publishes nothing.
-	// setAppMode reports the old mode's exit as switched when the next mode
-	// opens, and the transition's release reports it as canceled when the
-	// activation gives up.
+	// switchPending is set between closing the old mode and opening the next
+	// in a transition. The idle between publishes nothing. The old mode's exit
+	// is reported as switched on open, or canceled if the activation gives up.
 	switchPending bool
-	// exitAction is the action a mode closing as completed ran, for the exit
-	// event. The next mode change reports and clears it.
+	// exitAction is the action a completed mode ran, for the exit event. The
+	// next mode change reports and clears it.
 	exitAction string
 
-	// focusedApp is the cell the application watcher publishes the focused app
-	// into, and the keymap fields below are what the handler settles from it.
-	// Both belong to keymap.go, which is where the rules about them are
-	// written. The cell is lock-free on purpose and must stay that way.
+	// focusedApp is where the app watcher publishes the focused app. The
+	// keymaps below settle from it. Rules are in keymap.go. Keep it lock free.
 	focusedApp *focusedAppCell
-	// keymap is the mode's own bindings in force and globalHotkeys is the global
-	// [hotkeys] table it falls back to for a chord it does not bind, filtered to
-	// modifier chords. The two settle together and from the same inputs, so a
-	// keystroke that consults both still asks the platform nothing.
+	// keymap is the mode's bindings in force. globalHotkeys is the [hotkeys]
+	// modifier chords it falls back to. They settle together from the same
+	// inputs.
 	//
-	// keymapSettledFor is what they were settled for, and keymapSettled says they
-	// have been settled at all. Two zero keymaps are a legitimate answer (a mode
-	// that binds nothing, with no global chords), so neither can double as "not
-	// settled yet".
+	// keymapSettledFor is what they settled for, and keymapSettled whether
+	// they have settled. Empty keymaps are valid, so they can't mean unsettled.
 	keymap        configpkg.Keymap
 	globalHotkeys configpkg.Keymap
-	// selectWith is hints' select_with entries in force. It settles with the
-	// keymaps, from the same inputs, and is empty outside hints.
+	// selectWith is hints' select_with entries in force. Settles with the
+	// keymaps. Empty outside hints.
 	selectWith configpkg.SelectWith
-	// selectWithInFlight says a select_with selection is running its steps,
-	// and selectWithSession is the mode session it was made in. Label keys are
-	// dropped while both hold for the current session.
+	// selectWithInFlight is set while a select_with selection runs its steps
+	// in session selectWithSession. Label keys are dropped meanwhile.
 	selectWithInFlight bool
 	selectWithSession  uint64
-	// hintSelected says a hint has been selected since a mode last opened, and
+	// hintSelected is set once a hint is selected after a mode opens.
 	// selectedHintText is its text, for copy_text.
 	hintSelected     bool
 	selectedHintText string
-	// selectedHintBounds is the hint's box, selectedHintRereadable says it
-	// was found by reading the screen and nothing the selection ran before
-	// copying can have changed what is there, and selectedHintSession is the
-	// mode session it was selected in. Together they say whether copy_text
-	// can read the hint again.
+	// selectedHintBounds, selectedHintRereadable and selectedHintSession tell
+	// copy_text whether it can read the hint again. Rereadable means it came
+	// from a screen read and nothing since can have changed it.
 	selectedHintBounds     image.Rectangle
 	selectedHintRereadable bool
 	selectedHintSession    uint64
 	keymapSettledFor       keymapInputs
 	keymapSettled          bool
 
-	// eventTap is nil until the app's phase 8 calls SetEventTap. Every use
-	// goes through the nil-guarded helpers in eventtap.go.
+	// eventTap is nil until phase 8 calls SetEventTap. Use the nil safe
+	// helpers in eventtap.go.
 	eventTap              ports.EventTapPort
 	refreshHotkeys        func()
 	executeActionSequence func(source string, steps []string, env []string)
@@ -228,17 +190,14 @@ type handlerState struct {
 	hotkeyLastKey         string
 	hotkeyLastKeyTime     int64
 
-	// seqInFlight holds the sequenceSlots with a sequence running right now,
-	// guarded by Handler.seqMu. A slot is one binding, a key and the mode it was
-	// pressed in, since the same key bound in two modes is two bindings. A second
-	// dispatch of one of them is a key repeat or a second tap landing inside the
-	// run, and is dropped rather than stacked: two runs of one binding share the
-	// cursor slots their steps save and the buttons they press, so stacking them
-	// drifts the pointer and loses drags.
+	// seqInFlight holds the bindings (key plus mode) with a sequence running.
+	// Guarded by Handler.seqMu. A second dispatch of a running binding is
+	// dropped. Two runs would share cursor slots and buttons, drifting the
+	// pointer and losing drags.
 	seqInFlight map[sequenceSlot]struct{}
 
-	// Pending modifier taps waiting to be committed after a short "no follow-up"
-	// window. A regular key press cancels all pending taps.
+	// Modifier taps waiting out a short window before committing. Any regular
+	// key cancels them.
 	pendingModifierKeys   map[action.Modifiers]time.Time
 	pendingModifierTimers map[action.Modifiers]*time.Timer
 	heldModifiers         action.Modifiers
@@ -253,61 +212,49 @@ type handlerState struct {
 	indicatorStopCh chan struct{}
 	indicatorDoneCh chan struct{}
 
-	// systemCursorHidden tracks whether the hide_cursor action is holding the
-	// system cursor hidden. It is also what gates the standalone
-	// cursor-following virtual pointer that stands in for it. The in-frame
-	// pointers the grid modes draw are unrelated, and no mode sets this.
+	// systemCursorHidden is set while hide_cursor holds the system cursor
+	// hidden. It gates the cursor following virtual pointer. Grid mode
+	// pointers are unrelated.
 	systemCursorHidden bool
 
-	// lastCursorRehideTime records the last time RehideSystemCursor was called
-	// to avoid excessive re-hide calls in the polling loop.
+	// lastCursorRehideTime rate limits RehideSystemCursor in the poll loop.
 	lastCursorRehideTime time.Time
 
 	// Cycle hint state
 	cycleHintIndex int
 
-	// Base context for Handler methods. Injected by the App via NewHandler so
-	// all Handler operations observe app-level cancellation.
+	// ctx is the app context, so handler work stops on app cancel.
 	ctx context.Context //nolint:containedctx
 
-	// heldRepeatingKey tracks which key is currently held for custom repeat.
-	// When non-empty, macOS native key-down events for this key are suppressed
-	// and a custom goroutine drives the repeat at heldRepeatInterval.
+	// heldRepeatingKey is the key held for custom repeat. While set, macOS
+	// native key down repeats for it are suppressed and a goroutine repeats at
+	// heldRepeatInterval.
 	heldRepeatingKey    string
 	heldRepeatingCancel context.CancelFunc
 
-	// motion is this handler's namespace in the held-key glide controller. It
-	// is nil (or a nil-safe empty group) when the app runs without one.
+	// motion is this handler's group in the held key glide controller. May be
+	// nil.
 	motion *heldmotion.Group
-	// fedPress is set for the duration of a key fed over IPC, which has no
-	// release event and so must take the discrete path, never the glide.
+	// fedPress is set while handling a key fed over IPC. It has no release,
+	// so it must never glide.
 	fedPress bool
-	// selectPublished is set when a select event is published, so
-	// trackSelection does not report the same step twice.
+	// selectPublished stops trackSelection reporting a step twice.
 	selectPublished bool
 
-	// While hints are open with hints.auto_refresh on, uiWatcher reports the
-	// focused app's UI changes, and autoRefresh turns them into scans. Its
-	// locking rules are on its type. autoRefreshScanning is set while the
-	// automatic scan runs, so the activation keeps the session on an empty or
-	// failed scan.
+	// With hints.auto_refresh on, uiWatcher reports UI changes and
+	// autoRefresh turns them into scans (locking rules on its type).
+	// autoRefreshScanning keeps the session alive on an empty or failed scan.
 	uiWatcher           uiWatcher
 	autoRefresh         *hintAutoRefresh
 	autoRefreshScanning bool
 
-	// hintLabelSelectionPending is set when a search confirm matches several
-	// hints and the user still has to type a label. Auto-refresh treats it as
-	// typing. The next activation and the hints cleanup clear it.
+	// hintLabelSelectionPending is set when a search matched several hints and
+	// the user still has to type a label. Auto refresh treats it as typing.
 	hintLabelSelectionPending bool
 }
 
-// HandlerDeps collects everything NewHandler needs.
-//
-// It is a struct rather than a positional list because the list had reached
-// twenty-nine arguments, seven of which were closures that together formed an
-// open-coded ports.EventTapPort. Those seven are gone. The handler holds the
-// port itself, injected after construction via SetEventTap because the event
-// tap does not exist yet when the handler is built.
+// HandlerDeps collects everything NewHandler needs. The event tap comes later
+// through SetEventTap, since it doesn't exist yet at construction.
 type HandlerDeps struct {
 	Ctx context.Context //nolint:containedctx // root context, matches Handler.ctx
 
@@ -317,9 +264,7 @@ type HandlerDeps struct {
 	AppState    *state.AppState
 	CursorState *state.CursorState
 
-	// OverlayPort is what the modes draw through. It is narrowed to
-	// overlaySurface here rather than taken as ports.OverlayPort. A caller
-	// passes the full port and the handler keeps only the part it may call
+	// OverlayPort is what modes draw through, narrowed to overlaySurface
 	// (overlay.go).
 	OverlayPort overlaySurface
 
@@ -339,11 +284,9 @@ type HandlerDeps struct {
 
 	// RefreshHotkeys re-registers hotkeys for the focused app.
 	RefreshHotkeys func()
-	// ExecuteActionSequence runs an ordered list of action steps. The daemon
-	// owns the sequencing rules (bail handling, error reporting), so a binding
-	// behaves the same whether it is dispatched from here or from anywhere
-	// else. source names the caller (a bind key, "on-exit") for logging, and
-	// env is added to every exec step's environment, nil for nothing.
+	// ExecuteActionSequence runs action steps under the daemon's sequencing
+	// rules. source identifies the caller in logs. env is added to every exec
+	// step's environment and may be nil.
 	ExecuteActionSequence func(source string, steps []string, env []string)
 	// Shutdown quits the daemon.
 	Shutdown func()
@@ -356,14 +299,14 @@ type HandlerDeps struct {
 	// KeyFeed types into the focused app for vim mode.
 	KeyFeed ports.KeyFeedPort
 
-	// Motion is the handler's namespace in the held-key glide controller.
+	// Motion is the handler's group in the held key glide controller.
 	Motion *heldmotion.Group
 
 	// Events receives every mode entered and exited. Nil publishes nothing.
 	Events *event.Bus
 
 	// UIWatcher reports the focused app's UI changes while hints are open.
-	// Nil turns hints auto-refresh off.
+	// Nil turns auto refresh off.
 	UIWatcher uiWatcher
 }
 
@@ -376,10 +319,8 @@ func NewHandler(deps HandlerDeps) *Handler {
 
 	logger = logger.Named("modes")
 
-	// Initialize screen bounds for coordinate conversion.
-	// Use a background context since this runs during startup.
-	// CodeNotSupported is expected on non-darwin platforms and is ignored. Any
-	// other error is logged as a warning.
+	// Initial screen bounds for coordinate conversion. CodeNotSupported is
+	// expected off darwin.
 	var screenBounds image.Rectangle
 
 	if deps.System != nil {
@@ -439,13 +380,9 @@ func NewHandler(deps HandlerDeps) *Handler {
 	return handler
 }
 
-// newModes builds the map the handler dispatches every mode operation through.
-// Modes run with the lock already held, so they are built on the inner state
-// and cannot re-enter the locked surface.
-//
-// Registering a mode here is what puts it in front of TestModeExtensionMatrix,
-// which then fails until the mode states which optional extensions it carries
-// (extensions.go).
+// newModes builds the mode dispatch map on the inner state, so modes can't
+// re-enter the locked surface. A mode added here must also get a row in
+// TestModeExtensionMatrix.
 func newModes(state *handlerState) map[domain.Mode]Mode {
 	return map[domain.Mode]Mode{
 		domain.ModeHints:         NewHintsMode(state),
@@ -459,16 +396,9 @@ func newModes(state *handlerState) map[domain.Mode]Mode {
 	}
 }
 
-// fillIndicatorServices gives the handler a service for every indicator,
-// substituting a portless one for anything the caller left out.
-//
-// Mode logic then drives an indicator unconditionally. Whether the indicator
-// was ever constructed (a disabled one, a headless backend) is answered
-// inside the service instead of by a pointer test at each call site.
-//
-// Only a test builds a handler without one, so a substitution in a real
-// session is a wiring mistake, and it says so rather than leaving an
-// indicator silently dead.
+// fillIndicatorServices fills any missing indicator service with a portless
+// one, so mode code never nil checks. Only tests omit one, so it logs the
+// substitution.
 func fillIndicatorServices(state *handlerState, logger *zap.Logger) {
 	if state.modeIndicatorService == nil {
 		logIndicatorSubstitution(logger, ports.ModeIndicator)
@@ -489,8 +419,7 @@ func fillIndicatorServices(state *handlerState, logger *zap.Logger) {
 	}
 }
 
-// logIndicatorSubstitution reports an indicator the handler was not given a
-// service for. It names the indicator and nothing it would draw.
+// logIndicatorSubstitution logs an indicator with no service.
 func logIndicatorSubstitution(logger *zap.Logger, indicator ports.Indicator) {
 	logger.Debug(
 		"No service for indicator; it will not be drawn",
@@ -498,13 +427,8 @@ func logIndicatorSubstitution(logger *zap.Logger, indicator ports.Indicator) {
 	)
 }
 
-// ActivateMode enters the mode an activation names, with every flag it was
-// given.
-//
-// It and ActivateEnabledMode are the handler's only activation entry points.
-// Both take the same Activation the grammar parses, the CLI builds and the
-// configuration validator reads. Nothing is copied on the way in, so a flag a
-// mode accepts cannot be lost between being read and being applied.
+// ActivateMode enters the mode activation names, with its flags. It and
+// ActivateEnabledMode are the only activation entry points.
 func (h *Handler) ActivateMode(activation modecmd.Activation) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -512,11 +436,10 @@ func (h *Handler) ActivateMode(activation modecmd.Activation) {
 	h.activateMode(activation)
 }
 
-// ActivateEnabledMode is ActivateMode for a caller that has to report a
-// refusal. It returns false, and does nothing, when the configuration disables
-// the mode. Otherwise it activates and returns the reason the mode refused to
-// open, such as an excluded focused app, or nil. The check and the activation
-// share one hold of the lock, so a reload cannot disable the mode between them.
+// ActivateEnabledMode is ActivateMode for callers that report refusals. It
+// returns false if the config disables the mode. Otherwise it activates and
+// returns why the mode refused to open, or nil. Check and activation share
+// one lock hold.
 func (h *Handler) ActivateEnabledMode(activation modecmd.Activation) (bool, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -531,15 +454,13 @@ func (h *Handler) ActivateEnabledMode(activation modecmd.Activation) (bool, erro
 	return true, h.activationRefusal
 }
 
-// activateMode is the body of both activation entry points.
-//
-// Caller must hold h.mu.
+// activateMode is the body of both activation entry points. Caller must hold
+// h.mu.
 func (h *handlerState) activateMode(activation modecmd.Activation) {
 	mode := activation.Mode
 
-	// `neru stop` switches every mode off. The IPC controller refuses while
-	// paused, but the systray reaches this method directly. Leaving is always
-	// allowed, since it is what stop itself does.
+	// Refuse while stopped. The systray gets here without the IPC check.
+	// Going idle is always allowed.
 	if mode != domain.ModeIdle && !h.appState.IsEnabled() {
 		h.logger.Debug("Neru is stopped, ignoring mode activation",
 			zap.String("mode", domain.ModeString(mode)))
@@ -549,11 +470,8 @@ func (h *handlerState) activateMode(activation modecmd.Activation) {
 		return
 	}
 
-	// Toggle: if the mode is already active and --toggle was specified,
-	// exit to idle instead of re-activating. Every declared mode shares one
-	// enum value, so there "already active" also means the same name. Toggling
-	// one declared mode from inside another switches rather than exits. With a
-	// cycle list, it exits only when the session is on the list's last entry.
+	// --toggle on the active mode exits. Declared modes must also match by
+	// name. With a cycle list it exits only on the last entry.
 	if activation.Toggle != nil && *activation.Toggle && h.appState.CurrentMode() == mode &&
 		(mode != domain.ModeCustom || h.appState.CustomModeName() == activation.Name) &&
 		h.cycleOnLastEntry(activation) {
@@ -575,16 +493,9 @@ func (h *handlerState) activateMode(activation modecmd.Activation) {
 		return
 	}
 
-	// Normalize --on-exit for external (re-)activations. The two entry points
-	// above are the only ones for user-driven activations (IPC, hotkeys,
-	// systray). Internal refreshes (repeat re-activation, space/screen change,
-	// cycle) bypass them and call the activate* helpers directly with a nil
-	// onExit to preserve the stored steps. An omitted --on-exit on a fresh
-	// external command must clear any steps left over from a prior activation
-	// of the same mode rather than inheriting them, so a later completed action
-	// does not run a stale command. A nil slice reaching those helpers means
-	// "preserve". The non-nil empty slice substituted here means "clear", and it
-	// is a no-op at dispatch time.
+	// For user activations, an omitted --on-exit clears old steps. Internal
+	// refreshes skip this path and pass nil, which preserves them. Empty
+	// means clear.
 	if activation.OnExit == nil {
 		activation.OnExit = []string{}
 	}
@@ -594,13 +505,9 @@ func (h *handlerState) activateMode(activation modecmd.Activation) {
 	modeImpl.Activate(activation)
 }
 
-// advanceCycles picks which entry of a --strategy or --capture-scope cycle
-// list this activation uses. Parsing already chose the first entry, and that
-// is kept when the mode is being entered. When the mode is already open, the
-// entry after the value in use replaces it.
-//
-// It runs here rather than in the modes because only a user-driven activation
-// advances a cycle. The internal refreshes bypass ActivateMode and carry no list.
+// advanceCycles picks the --strategy or --capture-scope cycle entry. A fresh
+// entry keeps the first. If the mode is open, it takes the entry after the
+// current one. Only user activations advance a cycle.
 func (h *handlerState) advanceCycles(activation *modecmd.Activation, target Mode) {
 	if h.appState.CurrentMode() != activation.Mode {
 		return
@@ -617,10 +524,8 @@ func (h *handlerState) advanceCycles(activation *modecmd.Activation, target Mode
 	}
 }
 
-// cycleOnLastEntry reports whether the open session is on the last entry of
-// the activation's cycle list, which is where --toggle exits rather than
-// advancing. An activation without a list counts as on its last entry, so a
-// plain --toggle exits on the second press.
+// cycleOnLastEntry reports whether the session is on the cycle list's last
+// entry, where --toggle exits. True with no list.
 func (h *handlerState) cycleOnLastEntry(activation modecmd.Activation) bool {
 	target := h.modes[activation.Mode]
 
@@ -636,9 +541,8 @@ func (h *handlerState) cycleOnLastEntry(activation modecmd.Activation) bool {
 	return true
 }
 
-// UpdateConfig updates the handler with new configuration. Overlay appearance
-// is not part of it. The overlay resolves its own Style and the handler reads
-// the result.
+// UpdateConfig applies a new config. Overlay styles are handled by the
+// overlay.
 func (h *Handler) UpdateConfig(config *configpkg.Config) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -647,9 +551,8 @@ func (h *Handler) UpdateConfig(config *configpkg.Config) {
 
 	h.updateComponentConfigs(config)
 
-	// A declared mode the new configuration no longer declares has no keymap
-	// to settle and no way out but this one, so the session ends here rather
-	// than leaving the keyboard captured by a mode that answers nothing.
+	// A declared mode dropped from the config has no keymap or way out, so
+	// exit it here.
 	if h.appState.CurrentMode() == domain.ModeCustom {
 		name := h.appState.CustomModeName()
 		if _, declared := config.Modes[name]; !declared {
@@ -659,23 +562,15 @@ func (h *Handler) UpdateConfig(config *configpkg.Config) {
 		}
 	}
 
-	// Replacing the configuration replaces what is bound, and settling it here
-	// rather than on the next keystroke is what keeps the keystroke path unable
-	// to ask the platform anything (ADR 0005).
+	// Settle now so the keystroke path never queries the platform (ADR 0005).
 	h.settledKeymap()
 
 	h.syncModifierPassthrough(h.appState.CurrentMode())
 }
 
-// updateComponentConfigs rebuilds the domain state the mode components derive
-// from configuration. Overlay appearance is not here. It reaches the render
-// components through the overlay's own Style notification.
-//
-// It runs here rather than on the app's reconfigure path because the state it
-// rebuilds is the state a keystroke reads. The grid manager is the one that
-// matters and it carries no lock of its own. The handler assigns it on
-// activation and reads it on every key, both under `h.mu`, so a reload writing
-// it from the app layer was a plain data race on live mode state (#1277).
+// updateComponentConfigs rebuilds component state derived from config. It
+// runs under h.mu because keystrokes read it, and the grid manager has no
+// lock (#1277).
 func (h *handlerState) updateComponentConfigs(config *configpkg.Config) {
 	if h.grid != nil {
 		h.grid.UpdateConfig(config, h.logger)
@@ -686,12 +581,8 @@ func (h *handlerState) updateComponentConfigs(config *configpkg.Config) {
 	}
 }
 
-// setScreenBounds records the active screen bounds used for overlay coordinate
-// conversion and names that display to the overlay. The grid, recursive-grid
-// and hint surfaces are drawn in screen-local coordinates (origin 0,0), so a
-// backend whose surface spans the whole desktop needs the screen to place that
-// content on the right monitor. Where each screen owns a window, it is
-// ignored.
+// setScreenBounds records the active screen and tells the overlay. Surfaces
+// draw screen local, so a desktop wide backend needs it to pick the monitor.
 func (h *handlerState) setScreenBounds(bounds image.Rectangle) {
 	h.screenBounds = bounds
 
@@ -700,9 +591,8 @@ func (h *handlerState) setScreenBounds(bounds image.Rectangle) {
 	}
 }
 
-// screenScale is the display scale of bounds, 1 wherever the platform cannot
-// say. Sizes a user perceives, grid cells among them, are multiplied by it
-// before being laid out in the pixels bounds is measured in.
+// screenScale returns the display scale of bounds, or 1 if the platform
+// can't say.
 func (h *handlerState) screenScale(bounds image.Rectangle) float64 {
 	if h.system == nil || bounds.Empty() {
 		return 1
@@ -720,7 +610,7 @@ func (h *handlerState) screenScale(bounds image.Rectangle) float64 {
 	return scale
 }
 
-// stopHeldRepeat cancels any running held-key repeat goroutine.
+// stopHeldRepeat cancels any running held key repeat.
 func (h *handlerState) stopHeldRepeat() {
 	if h.heldRepeatingCancel != nil {
 		h.heldRepeatingCancel()

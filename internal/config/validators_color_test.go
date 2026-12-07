@@ -10,8 +10,8 @@ const testColorFieldName = "test_color"
 
 const testThemeFieldName = "theme.light.surface"
 
-// TestColor_Validate pins the hex grammar a theme-aware color accepts, on both
-// of its sides.
+// TestColor_Validate checks the hex grammar a theme-aware color accepts, on
+// both of its sides.
 func TestColor_Validate(t *testing.T) {
 	tests := []struct {
 		name      string

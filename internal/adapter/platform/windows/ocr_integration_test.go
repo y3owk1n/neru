@@ -13,21 +13,14 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// These are the only tests that run Windows.Media.Ocr. Everything else about
-// the backend, such as how a word's box lands on the screen and which failures
-// a caller should stop retrying, is decided in Go and tested without an engine.
-// Whether the bridge actually reads text cannot be.
-//
-// The end-to-end test paints a word on the overlay, captures it back off the
-// desktop and asks the engine what it says, which is the whole vision
-// strategy in one pass. It needs an interactive desktop, like the capture
-// tests beside it, and an OCR language pack, which every stock Windows image
-// installs for its display language.
+// These run Windows.Media.Ocr. The end-to-end test needs an interactive
+// desktop and an OCR language pack (stock images install one for the display
+// language).
 //
 // Run with: go test -tags=integration ./internal/adapter/platform/windows/
 
-// requireEngine skips when this machine has no OCR language pack, naming what
-// it is missing the same way the adapter does.
+// requireEngine skips when there's no OCR language pack, naming it as the
+// adapter does.
 func requireEngine(t *testing.T) {
 	t.Helper()
 
@@ -43,10 +36,7 @@ func requireEngine(t *testing.T) {
 	t.Fatalf("OCRHealth failed for a reason other than a missing engine: %v", err)
 }
 
-// TestRecognizeText_ReadsAWordOffTheScreen is the acceptance check for the
-// vision strategy on Windows. A known word rendered into a window is captured
-// and found, at the rectangle it was drawn in.
-func TestRecognizeText_ReadsAWordOffTheScreen(t *testing.T) {
+func TestRecognizeText_ScreenWord(t *testing.T) {
 	requireEngine(t)
 
 	screen, err := activeScreenBounds()
@@ -56,8 +46,7 @@ func TestRecognizeText_ReadsAWordOffTheScreen(t *testing.T) {
 
 	const word = "HELLO"
 
-	// A white card with the word in black, sized so the text is a comfortable
-	// size for the engine and the card has margin around it.
+	// A white card with the word in black, with margin around it.
 	card := image.Rect(screen.Min.X+40, screen.Min.Y+40, screen.Min.X+440, screen.Min.Y+200)
 	textBox := card.Inset(40)
 
@@ -73,7 +62,7 @@ func TestRecognizeText_ReadsAWordOffTheScreen(t *testing.T) {
 
 	t.Logf("recognized %d runs in %s", len(words), stats.Recognition)
 
-	// Where the word should be, in the captured frame's own space.
+	// Where the word should be, in frame coordinates.
 	expected := textBox.Sub(card.Min)
 
 	for _, got := range words {
@@ -100,8 +89,7 @@ func TestRecognizeText_ReadsAWordOffTheScreen(t *testing.T) {
 		return
 	}
 
-	// The frame is a region of a live desktop, so what the engine read there
-	// is screen content. Only the boxes are logged, never the text.
+	// The frame is live screen content, so log boxes only, never text.
 	for _, got := range words {
 		t.Logf("recognized a run of %d characters at %v", len(got.Text), got.Bounds)
 	}
@@ -109,11 +97,9 @@ func TestRecognizeText_ReadsAWordOffTheScreen(t *testing.T) {
 	t.Errorf("recognized %d runs, none of them %q", len(words), word)
 }
 
-// readCard captures card and reads it until the engine finds word, or a few
-// seconds pass. The overlay reaches the screen some time after Flush returns,
-// and a CI desktop can take longer than a fixed wait allows, so the capture is
-// retried rather than timed. It returns the last frame and what the engine read
-// in it.
+// readCard captures and reads card until word is found or a few seconds pass
+// (the overlay appears some time after Flush). It returns the last frame and
+// the words read.
 func readCard(
 	t *testing.T,
 	card image.Rectangle,
@@ -126,8 +112,7 @@ func readCard(
 	for {
 		time.Sleep(100 * time.Millisecond)
 
-		// Read through the raw copy, because the card is one of Neru's own
-		// windows, which CaptureScreenRegion leaves out.
+		// Raw copy, since CaptureScreenRegion leaves out Neru's windows.
 		img, err := bitBltRegion(card)
 		if err != nil {
 			t.Fatalf("bitBltRegion(%v): %v", card, err)
@@ -151,11 +136,8 @@ func readCard(
 	}
 }
 
-// TestRecognizeText_BlankFrameIsNotAnError pins the difference between "there
-// is no text on screen" and "recognition failed". A caller that could not tell
-// them apart would report an error every time a user pointed hints at an image
-// viewer. The frame is a buffer, so this needs no desktop.
-func TestRecognizeText_BlankFrameIsNotAnError(t *testing.T) {
+// TestRecognizeText_BlankFrame needs no desktop.
+func TestRecognizeText_BlankFrame(t *testing.T) {
 	requireEngine(t)
 
 	img := image.NewRGBA(image.Rect(0, 0, 400, 200))
@@ -173,10 +155,7 @@ func TestRecognizeText_BlankFrameIsNotAnError(t *testing.T) {
 	}
 }
 
-// TestRecognizeText_AcceptsAFrameWiderThanTheEngineLimit pins the resample.
-// A frame past MaxImageDimension, which any 4K monitor is, is read rather
-// than refused, and comes back in its own coordinate space.
-func TestRecognizeText_AcceptsAFrameWiderThanTheEngineLimit(t *testing.T) {
+func TestRecognizeText_OverWideFrame(t *testing.T) {
 	requireEngine(t)
 
 	img := image.NewRGBA(image.Rect(0, 0, 3840, 200))
@@ -196,9 +175,7 @@ func TestRecognizeText_AcceptsAFrameWiderThanTheEngineLimit(t *testing.T) {
 	}
 }
 
-// TestRecognizeText_RefusesADegenerateImage keeps a caller from reading "no
-// words" out of an image the engine never looked at.
-func TestRecognizeText_RefusesADegenerateImage(t *testing.T) {
+func TestRecognizeText_DegenerateImage(t *testing.T) {
 	words, _, err := RecognizeText(
 		context.Background(),
 		image.NewRGBA(image.Rectangle{}),

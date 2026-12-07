@@ -50,9 +50,8 @@ int NeruCheckAccessibilityPermissions(void) {
 /// @return 1 if permissions are granted after the request, 0 otherwise
 int NeruRequestAccessibilityPermissions(void) {
 	@autoreleasepool {
-		// The alert that leads here can be raised by a "not trusted" that was only
-		// momentary (seen at login). Ask again now, so a grant that is working is
-		// never reset.
+		// "Not trusted" can be momentary (seen at login). Recheck so a working
+		// grant is never reset.
 		if (AXIsProcessTrusted()) {
 			NeruLog(NeruLogLevelDebug, @"Accessibility already granted, skipping the permission reset", nil);
 			return 1;

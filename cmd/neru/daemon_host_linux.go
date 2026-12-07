@@ -20,13 +20,12 @@ func newDaemonHost() daemonHost {
 }
 
 func (linuxDaemonHost) Run(application *app.App) error {
-	// Cleanup is idempotent (sync.Once), so this backstop for a skipped systray
-	// OnExit is harmless. Mirrors the darwin/windows daemon hosts.
+	// Backstop in case systray OnExit never fires. Cleanup is idempotent.
 	defer application.Cleanup()
 
-	// Hold the keyboards now, while nothing is pressed, rather than under the
-	// binding that launches the first mode (WarmEvdevProxy). Without cgo,
-	// /dev/input or /dev/uinput access the first mode says what it fell back to.
+	// Grab the keyboards now while no key is held, so the first mode hotkey
+	// doesn't have to. Without cgo or /dev/input and /dev/uinput access, the
+	// first mode reports its fallback.
 	if platform.DetectLinuxBackend().IsWayland() {
 		logger := application.Logger()
 
@@ -40,10 +39,8 @@ func (linuxDaemonHost) Run(application *app.App) error {
 			}
 		}()
 
-		// Create the scroll wheel now, so its settle wait happens at launch and not
-		// during the first scroll. A wheel that cannot be created is reported by
-		// the first scroll that falls back. Only Hyprland scrolls through the
-		// wheel, so no other session gets one.
+		// Create the scroll wheel now so its startup delay happens at launch.
+		// A failure is reported by the first scroll. Only Hyprland uses the wheel.
 		if platform.IsHyprlandSession() {
 			go func() {
 				err := eventtaplinux.WarmScrollDevice()
@@ -54,16 +51,14 @@ func (linuxDaemonHost) Run(application *app.App) error {
 		}
 	}
 
-	// On KDE, libei input goes through the RemoteDesktop portal's one-time
-	// consent prompt. Warm it up in the background so the prompt appears now
-	// rather than blocking the first action past the IPC timeout. No-op on
-	// wlroots / X11.
+	// On KDE, libei input needs a one-time RemoteDesktop consent prompt. Show it
+	// now so it doesn't hold the first action past the IPC timeout. No-op on
+	// wlroots and X11.
 	go func() {
 		err := linux.WarmWaylandInput()
 		if err != nil {
-			// The session did not establish (consent not approved in time, or no
-			// portal), so the first action falls back to a slow lazy connect that
-			// can exceed the IPC client timeout.
+			// No consent in time, or no portal. The first action connects lazily
+			// and can exceed the IPC timeout.
 			application.Logger().Warn(
 				"Wayland input warm-up failed; first action may be slow until the RemoteDesktop consent prompt is approved",
 				zap.Error(err),
@@ -98,9 +93,8 @@ func (linuxDaemonHost) Run(application *app.App) error {
 		runDone <- err
 	}()
 
-	// The systray loop is the daemon's main loop, exporting the tray over D-Bus
-	// (SNI) or, without a systray component, running headless. It blocks until
-	// systray.Quit() (Quit menu item, app.Run error, or signal).
+	// The systray loop is the main loop, over D-Bus SNI or headless. It blocks
+	// until systray.Quit() (Quit menu item, app.Run error, or signal).
 	systrayComponent := application.GetSystrayComponent()
 	if systrayComponent != nil {
 		systray.Run(systrayComponent.OnReady, systrayComponent.OnExit)
@@ -108,7 +102,7 @@ func (linuxDaemonHost) Run(application *app.App) error {
 		systray.RunHeadless(func() {}, func() {})
 	}
 
-	// Unblock the app goroutine. Stop is idempotent (sync.Once).
+	// Unblock waitForShutdown. Stop is idempotent.
 	application.Stop()
 
 	return <-runDone

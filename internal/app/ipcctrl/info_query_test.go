@@ -26,8 +26,7 @@ const (
 	externalName = "DELL U2720Q"
 )
 
-// errCompositorSilent is a query that failed this time, on a platform that can
-// answer it.
+// errCompositorSilent is a one-off failure on a platform that can answer.
 var errCompositorSilent = errors.New("compositor did not answer")
 
 // twoDisplays is a laptop with an external monitor to its right.
@@ -38,9 +37,8 @@ func twoDisplays() []ports.Screen {
 	}
 }
 
-// cachingSystem is a platform that caches the cursor client-side, as Wayland
-// does, and animates it, as macOS does. It records which of the two a query
-// asked for.
+// cachingSystem caches the cursor client side like Wayland and animates it
+// like macOS. It records which of the two a query asked for.
 type cachingSystem struct {
 	*portmocks.MockSystemPort
 
@@ -111,7 +109,7 @@ func queryWith(
 	return handle(context.Background(), ipc.Command{Action: action})
 }
 
-func TestInfoHandler_QueryDisplays_ReportsEveryDisplayWithItsScale(t *testing.T) {
+func TestInfoHandler_QueryDisplays(t *testing.T) {
 	t.Parallel()
 
 	system := &portmocks.MockSystemPort{
@@ -121,7 +119,7 @@ func TestInfoHandler_QueryDisplays_ReportsEveryDisplayWithItsScale(t *testing.T)
 				return 2, nil
 			}
 
-			// A platform that cannot read the scale reports 1, as the port says.
+			// A platform that can't read the scale reports 1, per the port.
 			return 0, derrors.New(derrors.CodeNotSupported, "no scale here")
 		},
 	}
@@ -140,7 +138,7 @@ func TestInfoHandler_QueryDisplays_ReportsEveryDisplayWithItsScale(t *testing.T)
 	}
 }
 
-func TestInfoHandler_QueryCursor_NamesTheDisplayHoldingIt(t *testing.T) {
+func TestInfoHandler_QueryCursorDisplay(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -209,10 +207,7 @@ func TestInfoHandler_QueryCursor_NamesTheDisplayHoldingIt(t *testing.T) {
 	}
 }
 
-// TestInfoHandler_QueryCursor_RefreshesTheCacheWithoutSettling pins that a
-// query reports where a hand-moved cursor is now, and that asking never cuts
-// a glide short.
-func TestInfoHandler_QueryCursor_RefreshesTheCacheWithoutSettling(t *testing.T) {
+func TestInfoHandler_QueryCursorRefresh(t *testing.T) {
 	t.Parallel()
 
 	system := &cachingSystem{MockSystemPort: &portmocks.MockSystemPort{
@@ -233,7 +228,7 @@ func TestInfoHandler_QueryCursor_RefreshesTheCacheWithoutSettling(t *testing.T) 
 	}
 }
 
-func TestInfoHandler_QueryWindow_ReportsTheFocusedWindowOrNull(t *testing.T) {
+func TestInfoHandler_QueryWindow(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -246,7 +241,7 @@ func TestInfoHandler_QueryWindow_ReportsTheFocusedWindowOrNull(t *testing.T) {
 			found: true,
 			want:  ipc.WindowData{X: 100, Y: 50, Width: 800, Height: 600},
 		},
-		// The desktop has focus. Asking worked, and the answer is no window.
+		// The desktop has focus, so the answer is no window.
 		{name: "no window has focus", found: false, want: nil},
 	}
 
@@ -276,9 +271,7 @@ func TestInfoHandler_QueryWindow_ReportsTheFocusedWindowOrNull(t *testing.T) {
 	}
 }
 
-// TestInfoHandler_QueryApp_ReportsWhatPerAppConfigMatches pins that the query
-// reads the same identity per-app config is matched against.
-func TestInfoHandler_QueryApp_ReportsWhatPerAppConfigMatches(t *testing.T) {
+func TestInfoHandler_QueryApp(t *testing.T) {
 	t.Parallel()
 
 	accessibility := &portmocks.MockAccessibilityPort{
@@ -298,10 +291,7 @@ func TestInfoHandler_QueryApp_ReportsWhatPerAppConfigMatches(t *testing.T) {
 	}
 }
 
-// TestInfoHandler_QueryCursor_FailsWhenTheRefreshFails pins that a query never
-// answers with a cached position it could not refresh, since a script reading
-// it to tell whether the user moved the mouse would be told they did not.
-func TestInfoHandler_QueryCursor_FailsWhenTheRefreshFails(t *testing.T) {
+func TestInfoHandler_QueryCursorFails(t *testing.T) {
 	t.Parallel()
 
 	system := &cachingSystem{
@@ -321,10 +311,7 @@ func TestInfoHandler_QueryCursor_FailsWhenTheRefreshFails(t *testing.T) {
 	}
 }
 
-// TestInfoHandler_Query_TellsUnsupportedFromFailed pins the code a script
-// branches on. A platform with no way to answer says ERR_NOT_SUPPORTED, and a
-// query that failed this time says ERR_ACTION_FAILED.
-func TestInfoHandler_Query_TellsUnsupportedFromFailed(t *testing.T) {
+func TestInfoHandler_QueryUnsupported(t *testing.T) {
 	t.Parallel()
 
 	unsupported := derrors.New(derrors.CodeNotSupported, "not on this backend")

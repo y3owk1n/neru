@@ -39,7 +39,7 @@ http
       'content-type': types[path.extname(body)] ?? 'application/octet-stream',
       'accept-ranges': 'bytes',
     };
-    // Safari plays video only from a server that answers byte ranges.
+    // Safari only plays video from a server that supports byte ranges.
     const size = fs.statSync(body).size;
     const range = file && req.headers.range?.match(/^bytes=(\d*)-(\d*)$/);
     if (range) {

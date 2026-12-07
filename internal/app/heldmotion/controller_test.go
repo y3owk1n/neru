@@ -59,10 +59,8 @@ func newControllerWithRamp(t *testing.T, rec *recorder, ramp motion.Ramp) *heldm
 	return newGatedController(t, rec, ramp, nil)
 }
 
-// newGatedController is newControllerWithRamp with a loop that waits for gate
-// to close before its first tick. The loop reads the cursor position before it
-// starts ticking, and that read blocks until gate closes. A nil gate never
-// blocks.
+// newGatedController is newControllerWithRamp with a loop whose initial
+// cursor read blocks until gate closes. A nil gate never blocks.
 func newGatedController(
 	t *testing.T,
 	rec *recorder,
@@ -93,7 +91,7 @@ func newGatedController(
 	return heldmotion.New(ctx, system, func() motion.Ramp { return ramp }, nil)
 }
 
-func TestGroup_Release_OtherGroupsKeysStayHeld(t *testing.T) {
+func TestGroup_ReleaseOtherGroup(t *testing.T) {
 	rec := &recorder{}
 	ctrl := newController(t, rec)
 	modes, hotkeys := ctrl.Group("modes"), ctrl.Group("hotkeys")
@@ -118,7 +116,7 @@ func TestGroup_Release_OtherGroupsKeysStayHeld(t *testing.T) {
 	hotkeys.ReleaseAll()
 }
 
-func TestGroup_NilIsInert(t *testing.T) {
+func TestGroup_Nil(t *testing.T) {
 	var keys *heldmotion.Group
 
 	keys.Press("l", motion.Direction{X: 1}, 10)
@@ -130,11 +128,7 @@ func TestGroup_NilIsInert(t *testing.T) {
 	keys.ReleaseAll()
 }
 
-// TestGroup_Press_AfterConcurrentChurnRestartsTheLoop pins the handoff the
-// loop relies on. A press racing the last release either joins the running
-// loop or starts the next one. Under -race it also covers the held-set
-// bookkeeping from several goroutines at once.
-func TestGroup_Press_AfterConcurrentChurnRestartsTheLoop(t *testing.T) {
+func TestGroup_PressAfterChurn(t *testing.T) {
 	rec := &recorder{}
 	keys := newController(t, rec).Group("test")
 
@@ -159,16 +153,15 @@ func TestGroup_Press_AfterConcurrentChurnRestartsTheLoop(t *testing.T) {
 
 	_, before := waitQuiet(t, rec)
 
-	// The churn's taps carry the cursor to the right edge, and a loaded
-	// machine can make the press join that loop before its last tick. The
-	// press heads left, so it moves either way.
+	// The churn moves the cursor right, and under load the press can join that
+	// loop before its last tick. Heading left, it moves either way.
 	keys.Press("h", motion.Direction{X: -1}, 10)
 	waitMoved(t, rec, before)
 	keys.Release("h")
 }
 
-// waitMoved blocks until the recorder holds more than before posts. It fails
-// the test when no new post arrives within a second.
+// waitMoved blocks until the recorder holds more than before posts, failing
+// after a second.
 func waitMoved(t *testing.T, rec *recorder, before int) {
 	t.Helper()
 
@@ -187,9 +180,8 @@ func waitMoved(t *testing.T, rec *recorder, before int) {
 	}
 }
 
-// waitQuiet blocks until the recorder has seen no new post across a window of
-// several ticks, then returns the last post and the count. It fails the test
-// when the loop is still posting a second later.
+// waitQuiet blocks until no new post arrives for several ticks, then returns
+// the last post and the count. Fails if posts continue past a second.
 func waitQuiet(t *testing.T, rec *recorder) (image.Point, int) {
 	t.Helper()
 
@@ -211,10 +203,7 @@ func waitQuiet(t *testing.T, rec *recorder) (image.Point, int) {
 	}
 }
 
-// TestGroup_Release_ShortTapStillTravelsOneStep pins what a stepped binding
-// always did on a tap. The key is released before the loop has ticked, and
-// the cursor still moves its step.
-func TestGroup_Release_ShortTapStillTravelsOneStep(t *testing.T) {
+func TestGroup_ShortTap(t *testing.T) {
 	rec := &recorder{}
 	keys := newController(t, rec).Group("test")
 
@@ -231,10 +220,7 @@ func TestGroup_Release_ShortTapStillTravelsOneStep(t *testing.T) {
 	}
 }
 
-// TestGroup_Release_TapAcrossTicksStillTravelsOneStep pins that a tap the
-// glide had begun to move, but not yet a full step, still totals one step.
-// The glide is slow enough here that the key is released well short of it.
-func TestGroup_Release_TapAcrossTicksStillTravelsOneStep(t *testing.T) {
+func TestGroup_TapAcrossTicks(t *testing.T) {
 	rec := &recorder{}
 	// A 10 px step per second is 10 px/s.
 	keys := newControllerWithRamp(
@@ -257,10 +243,7 @@ func TestGroup_Release_TapAcrossTicksStillTravelsOneStep(t *testing.T) {
 	}
 }
 
-// TestGroup_Release_CanceledLongHoldOwesNoTap pins that a key held past its
-// tap window owes nothing on release, even when it never moved because its
-// opposite canceled it.
-func TestGroup_Release_CanceledLongHoldOwesNoTap(t *testing.T) {
+func TestGroup_CanceledLongHold(t *testing.T) {
 	rec := &recorder{}
 	keys := newController(t, rec).Group("test")
 
@@ -280,10 +263,7 @@ func TestGroup_Release_CanceledLongHoldOwesNoTap(t *testing.T) {
 	}
 }
 
-// TestGroup_Release_DiagonalTapStillTravelsOneStepPerKey pins that two keys
-// tapped together each still travel their step, though each is credited only
-// its share of the diagonal and so takes longer to earn it than a lone key.
-func TestGroup_Release_DiagonalTapStillTravelsOneStepPerKey(t *testing.T) {
+func TestGroup_DiagonalTap(t *testing.T) {
 	rec := &recorder{}
 	// A 10 px step per 200 ms is 50 px/s. Released at 250 ms, each key has
 	// earned about 7 px along its axis.
@@ -306,10 +286,7 @@ func TestGroup_Release_DiagonalTapStillTravelsOneStepPerKey(t *testing.T) {
 	}
 }
 
-// TestGroup_Press_TwoKeysGlideDiagonallyUntilReleased keeps the loop from
-// ticking until both keys are pressed and releases both keys under one lock,
-// so no tick moves one axis alone and the diagonal comes out exact.
-func TestGroup_Press_TwoKeysGlideDiagonallyUntilReleased(t *testing.T) {
+func TestGroup_DiagonalGlide(t *testing.T) {
 	rec := &recorder{}
 	gate := make(chan struct{})
 	keys := newGatedController(
@@ -323,7 +300,7 @@ func TestGroup_Press_TwoKeysGlideDiagonallyUntilReleased(t *testing.T) {
 	keys.Press("j", motion.Direction{Y: 1}, 10)
 	close(gate)
 
-	// A long hold owes no tap, so release only once the glide has moved.
+	// A long hold queues no tap. Release only once the glide has moved.
 	waitMoved(t, rec, 0)
 	keys.ReleaseAll()
 

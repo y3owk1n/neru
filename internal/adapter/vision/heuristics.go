@@ -17,20 +17,16 @@ type DetectedRegion struct {
 	IsText bool
 }
 
-// regionClassifier applies geometric and saliency heuristics to assign
-// roles to detected regions. It is the first-pass classifier used on all
-// platforms. A Core ML model can be swapped in later for better accuracy.
-//
-// roles is the native role vocabulary it answers in. See classifier_roles.go
-// for why the answer is native rather than semantic. Build one with
-// newRegionClassifier rather than by literal. A zero roles field would emit
-// empty role names, which match nothing and hint nothing.
+// regionClassifier assigns roles to detected regions from geometry and
+// saliency. roles holds the native role names it returns (classifier_roles.go).
+// Build it with newRegionClassifier. A zero roles field emits empty names that
+// match nothing.
 type regionClassifier struct {
 	cfg   config.HintsVisionConfig
 	roles classifierRoles
 }
 
-// newRegionClassifier builds a classifier that answers in the running
+// newRegionClassifier builds a classifier that returns roles in the running
 // platform's accessibility vocabulary.
 func newRegionClassifier(cfg config.HintsVisionConfig) regionClassifier {
 	return regionClassifier{cfg: cfg, roles: currentClassifierRoles()}
@@ -77,10 +73,8 @@ func (c *regionClassifier) Classify(region DetectedRegion) (string, bool) {
 	}
 }
 
-// isLikelyButton checks aspect ratio and saliency to guess "button".
-// Buttons and toolbar icons are typically 0.8:1 to 8:1 width:height
-// (square-ish to wide) with decent saliency. For near-square regions,
-// size is constrained to avoid catching large images.
+// isLikelyButton guesses a button from aspect ratio (0.8 to 8 by default) and
+// saliency. Near-square regions are capped in size to skip large images.
 func (c *regionClassifier) isLikelyButton(aspectRatio, score, width, height float64) bool {
 	minAspect := 0.8
 	if c.cfg.ButtonMinAspect > 0 {
@@ -134,9 +128,8 @@ func (c *regionClassifier) isLikelyLink(aspectRatio, width, height float64) bool
 	return aspectRatio > minAspect && height < float64(maxHeight) && width > float64(minWidth)
 }
 
-// isLikelyImage checks for near-square regions that are large enough to be
-// actual images rather than buttons or icons. Images >= 48px in both dimensions
-// with near-square aspect are classified as non-interactive.
+// isLikelyImage checks for near-square regions at least ImageMinSize (48 by
+// default) on both sides. Those are images and never clickable.
 func (c *regionClassifier) isLikelyImage(aspectRatio, width, height float64) bool {
 	minSize := 48
 	if c.cfg.ImageMinSize > 0 {

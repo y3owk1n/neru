@@ -73,10 +73,9 @@ func TestProfileFor(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			var got Profile
 			if testCase.target == Linux {
-				// Use linuxProfile directly so the test does not depend on
-				// ambient environment variables such as DISPLAY and XDG_CURRENT_DESKTOP.
-				// Which display server the running session gets is covered by
-				// TestProfileFor_LinuxReportsTheStackTheDaemonDrives.
+				// linuxProfile directly, so ambient DISPLAY and
+				// XDG_CURRENT_DESKTOP don't matter. Detection is covered by
+				// TestProfileFor_LinuxStack.
 				got = linuxProfile(testCase.wantDisplay)
 			} else {
 				got = ProfileFor(testCase.target)

@@ -21,10 +21,8 @@ const (
 	// maxLabelCacheEntries caps the global label cache to prevent unbounded growth.
 	maxLabelCacheEntries = 64
 
-	// normalCountsCapacity is the initial capacity of the per-tier label
-	// count slice used by the normal (prefix-avoidance) algorithm. The slice
-	// is grown as we discover more tiers, so the cap is just an allocation
-	// hint for the common 3-tier case.
+	// normalCountsCapacity is the initial per-tier count capacity for the
+	// normal algorithm, sized for the common 3 tiers. It grows as needed.
 	normalCountsCapacity = 5
 )
 
@@ -33,17 +31,13 @@ const (
 type LabelDirection uint8
 
 const (
-	// LabelDirectionReverse spreads labels across the alphabet by varying the
-	// first character (e.g. "AAA", "BAA", "CAA", ...). Labels within the same
-	// length tier are interleaved so prefix clusters do not collapse into a
-	// single section of the screen.
+	// LabelDirectionReverse varies the first character fastest ("AAA", "BAA",
+	// "CAA"), so labels sharing a prefix spread across the screen.
 	LabelDirectionReverse LabelDirection = iota
 
-	// LabelDirectionNormal uses a prefix-avoidance greedy algorithm that
-	// prefers shorter labels (e.g. "AAA", "AAB", "AAC", ...). Shorter labels
-	// are kept at lower tiers when possible, but same-prefix labels cluster
-	// near each other which can hide the label hint key when many elements
-	// share a prefix. This is the default.
+	// LabelDirectionNormal is the default. It prefers shorter labels ("AAA",
+	// "AAB", "AAC"), but same-prefix labels cluster, which can hide the label
+	// hint key when many elements share a prefix.
 	LabelDirectionNormal
 )
 
@@ -60,8 +54,8 @@ func (d LabelDirection) String() string {
 }
 
 // LabelDirectionFromString parses a config-style label direction string.
-// Unknown values resolve to LabelDirectionNormal so we never refuse to
-// generate hints for a user with a typo in their config.
+// Unknown values resolve to LabelDirectionNormal, so a config typo still gets
+// hints.
 func LabelDirectionFromString(s string) LabelDirection {
 	switch s {
 	case "reverse":
@@ -71,10 +65,8 @@ func LabelDirectionFromString(s string) LabelDirection {
 	}
 }
 
-// Opposite returns the other label direction. It is safe to call on any
-// direction value (including unknown ones), where it falls back to
-// LabelDirectionReverse (the opposite of the user-facing default
-// LabelDirectionNormal).
+// Opposite returns the other label direction. Unknown values give
+// LabelDirectionReverse.
 func (d LabelDirection) Opposite() LabelDirection {
 	switch d {
 	case LabelDirectionReverse:
@@ -154,10 +146,8 @@ type AlphabetGenerator struct {
 	labelAlternation LabelAlternation
 }
 
-// NewAlphabetGenerator creates a new alphabet-based hint generator.
-//
-// The label direction controls how multi-character labels are enumerated.
-// See LabelDirection for the trade-offs.
+// NewAlphabetGenerator creates an alphabet-based hint generator. See
+// LabelDirection for the direction trade-offs.
 func NewAlphabetGenerator(
 	characters string,
 	labelDirection LabelDirection,
@@ -232,10 +222,9 @@ func (g *AlphabetGenerator) MaxHints() int {
 	return g.maxHints
 }
 
-// LabelsForTesting exposes the internal label-generation algorithm so tests
-// can assert on the exact ordering produced by each LabelDirection. It must
-// not be called from production code. Use Generate instead. The slice is
-// freshly allocated by computeLabels and is safe to retain.
+// LabelsForTesting exposes label generation so tests can check each
+// LabelDirection's order. Production code uses Generate. The slice is fresh
+// and safe to keep.
 func (g *AlphabetGenerator) LabelsForTesting(count int) []string {
 	return g.generateLabels(count)
 }
@@ -245,16 +234,14 @@ func (g *AlphabetGenerator) LabelDirection() LabelDirection {
 	return g.labelDirection
 }
 
-// UpdateLabelDirection swaps the label generation direction. Character set
-// and max hints are preserved. Cached labels are keyed by direction so a
-// direction change simply misses the cache and recomputes lazily.
+// UpdateLabelDirection swaps the label direction, keeping characters and max
+// hints. The cache is keyed by direction, so labels recompute lazily.
 func (g *AlphabetGenerator) UpdateLabelDirection(direction LabelDirection) {
 	g.labelDirection = direction
 }
 
 // UpdateLabelAlternation sets whether multi-character labels alternate hands.
-// The label cache key includes the alternation, so a change recomputes labels
-// on next use.
+// The cache is keyed by alternation, so labels recompute on next use.
 func (g *AlphabetGenerator) UpdateLabelAlternation(alternation LabelAlternation) {
 	g.labelAlternation = alternation
 }
@@ -321,11 +308,8 @@ func (g *AlphabetGenerator) Update(characters string, direction LabelDirection) 
 	return nil
 }
 
-// generateLabels generates fixed-length base-N alphabet labels.
-// For counts up to the alphabet size, returns single characters.
-// For larger counts, progressively generates 2-char, 3-char, etc. labels to satisfy the count.
-// Results are cached in a bounded LRU cache for instant reuse on repeated counts.
-// The cache key includes the label direction so the two strategies never collide.
+// generateLabels returns count labels, cached in a bounded LRU keyed by
+// characters, direction, alternation and count.
 func (g *AlphabetGenerator) generateLabels(count int) []string {
 	if count == 0 {
 		return nil
@@ -346,13 +330,11 @@ func (g *AlphabetGenerator) generateLabels(count int) []string {
 
 	labels := g.computeLabels(count)
 
-	// Store in bounded LRU cache for future use. Double-check under lock,
-	// because another goroutine may have computed and cached the same key while
-	// we were computing (TOCTOU).
+	// Check again under the lock, since another goroutine may have cached the
+	// same key meanwhile.
 	labelCacheMu.Lock()
 	if entry, ok := labelCache[cacheKey]; ok {
-		// Another goroutine cached it first, so use its result and update the
-		// access time.
+		// Another goroutine won, so use its result.
 		entry.lastUsed = time.Now()
 		labelCacheMu.Unlock()
 
@@ -386,9 +368,8 @@ func (g *AlphabetGenerator) generateLabels(count int) []string {
 	return labels
 }
 
-// computeLabels performs the actual label generation (extracted for caching).
-// It dispatches to the reverse or normal algorithm based on the configured
-// label direction.
+// computeLabels generates labels uncached, picking the algorithm for the
+// configured direction and alternation.
 func (g *AlphabetGenerator) computeLabels(count int) []string {
 	chars := []rune(g.uppercaseChars)
 	numChars := len(chars)
@@ -410,10 +391,9 @@ func (g *AlphabetGenerator) computeLabels(count int) []string {
 	return g.computeLabelsNormal(count, chars, numChars, labels)
 }
 
-// computeLabelsReverse emits fixed-length base-N labels so labels within a
-// tier are interleaved. For counts up to the alphabet size it returns single
-// characters. For larger counts it emits uniformly 2-char or 3-char labels
-// depending on the bucket. Labels look like "AAA", "BAA", "CAA", ...
+// computeLabelsReverse emits fixed-length base-N labels ("AAA", "BAA",
+// "CAA"). Up to the alphabet size they're single characters, beyond that all
+// 2 or all 3 characters.
 func (g *AlphabetGenerator) computeLabelsReverse(
 	count int,
 	chars []rune,
@@ -461,20 +441,16 @@ func (g *AlphabetGenerator) computeLabelsReverse(
 	return labels
 }
 
-// computeLabelsNormal uses a prefix-avoidance greedy algorithm. It keeps as
-// many short labels as possible at the current level, only expanding prefixes
-// when the remaining target would otherwise not fit. Labels look like "AAA",
-// "AAB", "AAC", ... and same-prefix labels cluster near each other.
+// computeLabelsNormal keeps as many short labels as possible at each level and
+// expands prefixes only when the rest wouldn't fit ("AAA", "AAB", "AAC").
 func (g *AlphabetGenerator) computeLabelsNormal(
 	count int,
 	chars []rune,
 	numChars int,
 	labels []string,
 ) []string {
-	// Calculate distribution of labels across different lengths (levels).
-	// counts[i] stores the number of labels of length i+1. We use a greedy
-	// algorithm to minimize the average label length while ensuring the
-	// prefix-free property.
+	// counts[i] is the number of labels of length i+1, chosen greedily to
+	// minimize average length while staying prefix-free.
 	counts := make([]int, 0, normalCountsCapacity)
 
 	remainingTarget := count
@@ -488,16 +464,14 @@ func (g *AlphabetGenerator) computeLabelsNormal(
 
 		switch {
 		case availableSlots >= remainingTarget:
-			// Current level can satisfy the remaining target on its own.
+			// This level holds the rest.
 			keep = remainingTarget
 		case nextLevelCapacity < remainingTarget:
 			// Every slot must expand to reach the target, so keep nothing.
 			keep = 0
 		default:
-			// Keep as many as possible at this level while ensuring the next
-			// level can still cover the remainder.
-			//
-			// Formula derived from: availableSlots*N - keep*(N-1) >= remainingTarget
+			// Keep as many as the next level allows. Solves
+			// `availableSlots*N - keep*(N-1) >= remainingTarget` for keep.
 			keep = (availableSlots*numChars - remainingTarget) / (numChars - 1)
 		}
 
@@ -637,7 +611,7 @@ func computeLabelsAlternatingNormal(count int, chars []rune, labels []string) []
 	total := numChars
 
 	for total < count {
-		// Expand from the end of the level until the leaves cover count.
+		// Expand from the end of the level until there are count leaves.
 		cut := len(level)
 		for cut > 0 && total < count {
 			cut--
@@ -654,7 +628,7 @@ func computeLabelsAlternatingNormal(count int, chars []rune, labels []string) []
 		for position, prefix := range level[cut:] {
 			low, high := handRange(1-handOf(prefix[len(prefix)-1], numChars), numChars)
 			if position == 0 && total > count {
-				// The last prefix expanded covers more than count, so keep
+				// The last expanded prefix gives more than count leaves. Keep
 				// only the children it needs. At least two remain.
 				high -= total - count
 			}

@@ -20,22 +20,20 @@ type AppWatcherInterface interface {
 	HandleMissionControlDeactivated()
 }
 
-// StartUIChangeSourcesInBackground starts reporting front-application switches
-// and menu tracking sessions. It returns at once, so a caller may hold a lock.
+// StartUIChangeSourcesInBackground starts reporting front app switches and
+// menu tracking. Returns at once, so a caller may hold a lock.
 func StartUIChangeSourcesInBackground() {
 	C.NeruStartUIChangeSources()
 }
 
-// StopUIChangeSourcesInBackground stops reporting front-application switches
-// and menu tracking sessions. It returns at once, like
-// StartUIChangeSourcesInBackground.
+// StopUIChangeSourcesInBackground stops reporting front app switches and menu
+// tracking. Returns at once.
 func StopUIChangeSourcesInBackground() {
 	C.NeruStopUIChangeSources()
 }
 
-// UIChangeSourcesInstalled reports how many of the front-switch and menu
-// tracking sources are installed, after every start and stop queued before the
-// call. It waits on the main queue, so only tests call it.
+// UIChangeSourcesInstalled reports how many of those sources are installed
+// once queued starts and stops finish. Waits on the main queue. Tests only.
 func UIChangeSourcesInstalled() int {
 	return int(C.NeruUIChangeSourcesInstalled())
 }

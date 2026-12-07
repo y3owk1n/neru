@@ -11,9 +11,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/grid"
 )
 
-// gridSizes covers ordinary displays plus the extreme aspect ratios the cell
-// sizing has a special branch for, and sizes that do not divide evenly by the
-// cell count so the remainder-distribution path is exercised.
+// gridSizes returns common displays, the extreme aspect ratios that cell sizing
+// special-cases, and sizes that leave remainders to distribute.
 func gridSizes() []image.Rectangle {
 	return []image.Rectangle{
 		image.Rect(0, 0, 1920, 1080),
@@ -27,11 +26,8 @@ func gridSizes() []image.Rectangle {
 	}
 }
 
-// gridAlphabets covers the sizes a coordinate set comes in, plus one that lists
-// a character twice. A repeat used to reach the labeling pass as an extra
-// character, and every invariant below broke on it at once: two cells sharing a
-// coordinate, an index smaller than the cell count, and cells nothing can
-// address.
+// gridAlphabets returns the usual alphabet sizes plus "aab", whose repeated
+// character must count once.
 func gridAlphabets() []string {
 	return []string{"ab", "aab", "abcd", "asdfghjkl", "abcdefghijklmnopqrstuvwxyz"}
 }
@@ -45,19 +41,6 @@ func gridCaseName(bounds image.Rectangle, characters string) string {
 		bounds.Dx(), bounds.Dy(), bounds.Min.X, bounds.Min.Y, len(characters))
 }
 
-// TestGrid_CellsStayWithinBounds is the most basic geometric requirement. A
-// cell outside the screen cannot be clicked, and a cell that pokes past the
-// edge would place its center off-screen.
-//
-// The grid is built by a geometry pass (splitting the screen into rows and
-// columns, distributing the leftover pixels) and a labeling pass (assigning a
-// coordinate to each cell). Both are arithmetic-heavy, and a single off-by-one
-// in either still produces a plausible-looking grid, with cells that exist and
-// coordinates that look right, while leaving dead pixels the user cannot click,
-// overlapping cells that shadow each other, or duplicate coordinates.
-//
-// These tests assert the structural invariants that must hold for every grid,
-// rather than pinning specific numbers for one screen size.
 func TestGrid_CellsStayWithinBounds(t *testing.T) {
 	for _, bounds := range gridSizes() {
 		for _, characters := range gridAlphabets() {
@@ -81,8 +64,7 @@ func TestGrid_CellsStayWithinBounds(t *testing.T) {
 						t.Errorf("cell %q has empty bounds %v", cell.Coordinate(), cellBounds)
 					}
 
-					// The center is the point a click is dispatched to, so it
-					// has to be inside the cell it belongs to.
+					// Clicks go to the center, so it must lie inside its cell.
 					if center := cell.Center(); !center.In(cellBounds) {
 						t.Errorf("cell %q center %v lies outside its own bounds %v",
 							cell.Coordinate(), center, cellBounds)
@@ -93,12 +75,6 @@ func TestGrid_CellsStayWithinBounds(t *testing.T) {
 	}
 }
 
-// TestGrid_CellsTileTheBoundsExactly is the invariant that catches the leftover
-// pixel distribution. Rows and columns rarely divide the screen evenly, so the
-// remainder is spread one pixel at a time across the leading cells. If that
-// arithmetic drifts, adjacent cells either overlap (two labels claim the same
-// pixel) or leave a seam the user cannot target. Neither changes the cell
-// count, so only a coverage check like this notices.
 func TestGrid_CellsTileTheBoundsExactly(t *testing.T) {
 	for _, bounds := range gridSizes() {
 		for _, characters := range gridAlphabets() {
@@ -111,8 +87,7 @@ func TestGrid_CellsTileTheBoundsExactly(t *testing.T) {
 				cells := testGrid.Cells()
 				coveredArea := assertCellsAbut(t, cells)
 
-				// Non-overlapping cells that abut in both directions and cover
-				// the full area can only be an exact tiling.
+				// Non-overlapping cells that abut and cover the full area are an exact tiling.
 				if wantArea := bounds.Dx() * bounds.Dy(); coveredArea != wantArea {
 					t.Errorf(
 						"cells cover %d square pixels, want %d (the grid must tile its bounds exactly)",
@@ -121,8 +96,7 @@ func TestGrid_CellsTileTheBoundsExactly(t *testing.T) {
 					)
 				}
 
-				// Cells must start at the origin of the bounds. An offset grid
-				// would push the whole layout off the top-left of the screen.
+				// The grid must start at the bounds origin.
 				minX, minY := cells[0].Bounds().Min.X, cells[0].Bounds().Min.Y
 				for _, cell := range cells {
 					minX = min(minX, cell.Bounds().Min.X)
@@ -174,7 +148,7 @@ func assertStripsAbut(t *testing.T, strips map[int][]image.Rectangle, horizontal
 		sorted := make([]image.Rectangle, len(strip))
 		copy(sorted, strip)
 
-		// Insertion sort along the varying axis, since strips are short.
+		// Insertion sort, strips are short.
 		for i := 1; i < len(sorted); i++ {
 			for j := i; j > 0 && startOf(sorted[j], horizontal) < startOf(sorted[j-1], horizontal); j-- {
 				sorted[j], sorted[j-1] = sorted[j-1], sorted[j]
@@ -223,11 +197,7 @@ func endOf(rect image.Rectangle, horizontal bool) int {
 	return rect.Max.Y
 }
 
-// TestGrid_CoordinatesAreUniqueAndAddressable checks the labeling pass. Two
-// cells sharing a coordinate makes one of them permanently unreachable, and a
-// coordinate that does not resolve back to its own cell would send the click
-// somewhere else entirely.
-func TestGrid_CoordinatesAreUniqueAndAddressable(t *testing.T) {
+func TestGrid_UniqueCoordinates(t *testing.T) {
 	for _, bounds := range gridSizes() {
 		for _, characters := range gridAlphabets() {
 			t.Run(gridCaseName(bounds, characters), func(t *testing.T) {
@@ -254,10 +224,8 @@ func TestGrid_CoordinatesAreUniqueAndAddressable(t *testing.T) {
 
 					seen[coordinate] = cell.Bounds()
 
-					// Every character in a coordinate must be typeable, i.e.
-					// reported by ValidCharacters. That set is what the input
-					// validator accepts, so a coordinate outside it could
-					// never be entered.
+					// Each character must be in ValidCharacters (what the input validator
+					// accepts).
 					for _, char := range coordinate {
 						if !strings.ContainsRune(valid, char) {
 							t.Errorf(
@@ -290,10 +258,6 @@ func TestGrid_CoordinatesAreUniqueAndAddressable(t *testing.T) {
 	}
 }
 
-// TestGrid_CoordinateLengthIsUniform pins that every coordinate in a grid has
-// the same length. The input handler completes a selection once the user has
-// typed labelLength characters, so a grid mixing 2- and 3-character coordinates
-// would fire on the wrong cell partway through a longer label.
 func TestGrid_CoordinateLengthIsUniform(t *testing.T) {
 	for _, bounds := range gridSizes() {
 		for _, characters := range gridAlphabets() {
@@ -319,9 +283,8 @@ func TestGrid_CoordinateLengthIsUniform(t *testing.T) {
 					}
 				}
 
-				// The label must be long enough to address every cell. With
-				// numChars characters, a label of length L can name at most
-				// numChars^L cells.
+				// The label must address every cell. numChars characters at length L name at
+				// most numChars^L cells.
 				capacity := 1
 				for range want {
 					capacity *= len(characters)
@@ -341,10 +304,6 @@ func TestGrid_CoordinateLengthIsUniform(t *testing.T) {
 	}
 }
 
-// TestGrid_NilLoggerIsAccepted pins the constructor convention every other
-// constructor in this tree follows. A nil logger falls back to a no-op instead
-// of panicking. This is reachable in production from any path that builds a
-// grid before logging is wired, and the panic takes the daemon down.
 func TestGrid_NilLoggerIsAccepted(t *testing.T) {
 	testGrid := grid.NewGrid("abc", image.Rect(0, 0, 400, 300), nil)
 	if testGrid == nil {
@@ -365,11 +324,7 @@ func TestGrid_NilLoggerIsAccepted(t *testing.T) {
 	}
 }
 
-// TestGrid_HasCoordinatePrefixMatchesRealPrefixes checks the prefix index the
-// input handler consults on every keystroke to decide whether the partial input
-// can still lead anywhere. A false negative rejects a valid keystroke, and a
-// false positive leaves the user in a dead end.
-func TestGrid_HasCoordinatePrefixMatchesRealPrefixes(t *testing.T) {
+func TestGrid_HasCoordinatePrefix(t *testing.T) {
 	testGrid := newTestGrid(image.Rect(0, 0, 1920, 1080), "asdfghjkl")
 
 	cells := testGrid.Cells()
@@ -377,7 +332,7 @@ func TestGrid_HasCoordinatePrefixMatchesRealPrefixes(t *testing.T) {
 		t.Fatal("grid produced no cells")
 	}
 
-	// Every genuine prefix of every coordinate must be reported.
+	// Every real prefix must be reported.
 	realPrefixes := make(map[string]bool)
 
 	for _, cell := range cells {
@@ -388,7 +343,7 @@ func TestGrid_HasCoordinatePrefixMatchesRealPrefixes(t *testing.T) {
 	}
 
 	// A second identical grid comes from the cache, which rebuilds the prefix
-	// index from the cached cells, so it must answer the same.
+	// index, so it must agree.
 	cached := newTestGrid(image.Rect(0, 0, 1920, 1080), "asdfghjkl")
 
 	for name, built := range map[string]*grid.Grid{"built": testGrid, "cached": cached} {
@@ -399,8 +354,7 @@ func TestGrid_HasCoordinatePrefixMatchesRealPrefixes(t *testing.T) {
 			}
 		}
 
-		// And a prefix no coordinate starts with must be rejected. "ZZ" cannot
-		// occur because Z is not in the alphabet above.
+		// Z isn't in the alphabet, so these prefixes must be rejected.
 		for _, absent := range []string{"Z", "ZZ", "ZZZ"} {
 			if built.HasCoordinatePrefix(absent) {
 				t.Errorf("%s: HasCoordinatePrefix(%q) = true, but no coordinate starts with it",

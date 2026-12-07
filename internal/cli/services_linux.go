@@ -15,49 +15,42 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Service management on Linux is a systemd user unit, and only that. Neru
-// needs a display server, so it belongs to the user manager, ordered against
-// the graphical session. Other init systems refuse loudly and name systemd
+// Linux service management is a systemd user unit only, ordered against the
+// graphical session. Other init systems get an error naming systemd
 // (docs/adr/0013-parity-is-measured-in-words-not-subsystems.md).
 const (
-	// serviceUnitName stays the plain program name because users type it into
-	// `systemctl --user` by hand.
+	// serviceUnitName is plain, since users type it into `systemctl --user`.
 	serviceUnitName = "neru.service"
 
 	// systemdRuntimeMarker is what sd_booted(3) checks. `systemctl` on PATH
-	// proves nothing, since it ships on machines running another init.
+	// proves nothing.
 	systemdRuntimeMarker = "/run/systemd/system"
 
-	// linuxServicesDocs is the page for when service management cannot help.
+	// linuxServicesDocs is the docs page for when services can't help.
 	linuxServicesDocs = "docs/guide/linux.md#systemd-user-service"
 
 	unitDirPerm  = 0o755
 	unitFilePerm = 0o644
 )
 
-// systemctlTimeout bounds every call to the user manager. `enable --now` starts
-// a Type=simple service, so nothing here legitimately waits on the daemon
-// coming up. The budget is for `daemon-reload` on a busy machine.
+// systemctlTimeout bounds every user manager call. Sized for `daemon-reload`
+// on a busy machine. Nothing waits on the Type=simple daemon starting.
 const systemctlTimeout = 15 * time.Second
 
-// unitEnabled and unitDisabled are the is-enabled answers start and stop leave
-// behind.
+// unitEnabled and unitDisabled are the is-enabled states start and stop leave.
 const (
 	unitEnabled  = "enabled"
 	unitDisabled = "disabled"
 )
 
-// serviceUnitMarker is the line Neru writes into every unit it installs, and
-// the only evidence that a neru.service is Neru's to disable and delete. The
-// path proves nothing, since units hand-written from the old setup guide sit
-// at the same path under the same name.
+// serviceUnitMarker is written into each unit Neru installs. Hand-written
+// units use the same path, and the marker tells them apart.
 const serviceUnitMarker = "# Installed by `neru services install`"
 
-// serviceUnitTemplate is the systemd user unit Neru installs. It anchors on
-// graphical-session.target rather than default.target, because starting
-// before a display server exists only crash loops. After=, WantedBy= and
-// PartOf= together let it survive a logout/login cycle instead of lingering
-// attached to a dead display.
+// serviceUnitTemplate is the systemd user unit Neru installs. It binds to
+// graphical-session.target because starting before a display server makes it
+// crash loop. After=, WantedBy= and PartOf= let it survive logging out and
+// back in.
 const serviceUnitTemplate = serviceUnitMarker + `
 # Neru rewrites this file on install and deletes it on uninstall. A neru.service
 # without the line above is one Neru leaves alone.
@@ -78,8 +71,7 @@ RestartSec=5
 WantedBy=graphical-session.target
 `
 
-// renderServiceUnit fills the unit template with the absolute path of the
-// binary that is installing itself.
+// renderServiceUnit fills the unit template with the binary's absolute path.
 func renderServiceUnit(binaryPath string) string {
 	return strings.ReplaceAll(
 		serviceUnitTemplate,
@@ -88,11 +80,9 @@ func renderServiceUnit(binaryPath string) string {
 	)
 }
 
-// systemdQuoteExecPath spells a filesystem path the way an Exec line reads one
-// back unchanged. Whitespace splits an Exec line, so the path is
-// double-quoted, and inside the quotes a backslash or quote doubles up. A
-// percent opens a specifier even inside quotes (%h would become the home
-// directory), so it becomes %%.
+// systemdQuoteExecPath quotes a path for an Exec line. It's double-quoted,
+// backslashes and quotes are escaped, and % becomes %% (specifiers expand
+// even inside quotes).
 func systemdQuoteExecPath(path string) string {
 	escaped := strings.NewReplacer(
 		`\`, `\\`,
@@ -103,28 +93,28 @@ func systemdQuoteExecPath(path string) string {
 	return `"` + escaped + `"`
 }
 
-// systemdIsInit reports whether systemd booted this machine, by the presence of
-// its runtime marker directory.
+// systemdIsInit reports whether systemd booted this machine, by its runtime
+// marker directory.
 func systemdIsInit(markerDir string) bool {
 	info, err := os.Stat(markerDir)
 
 	return err == nil && info.IsDir()
 }
 
-// errNotSystemd is the refusal every subcommand returns on a machine systemd
-// did not boot. It names the one supported init system.
+// errNotSystemd is the error every subcommand returns when systemd isn't
+// init.
 func errNotSystemd(action string) error {
 	return derrors.Newf(
 		derrors.CodeNotSupported,
 		"services %s manages a systemd user unit, and this machine was not booted "+
-			"by systemd; other init systems (runit, OpenRC, s6) are not supported — "+
-			"start `neru launch` from your session or supervisor instead, see %s",
+			"by systemd. Other init systems (runit, OpenRC, s6) are not supported. "+
+			"Start `neru launch` from your session or supervisor instead, see %s",
 		action,
 		buildinfo.DocsURL(linuxServicesDocs, buildinfo.Version),
 	)
 }
 
-// requireSystemd is the first line of every subcommand.
+// requireSystemd is the first check in every subcommand.
 func requireSystemd(action string) error {
 	if !systemdIsInit(systemdRuntimeMarker) {
 		return errNotSystemd(action)
@@ -133,8 +123,8 @@ func requireSystemd(action string) error {
 	return nil
 }
 
-// serviceUnitPath is the systemd user unit directory under the XDG config home
-// the daemon already honors, so the unit sits beside a relocated config.
+// serviceUnitPath returns the unit path under the XDG config home, beside a
+// relocated config.
 func serviceUnitPath() (string, error) {
 	configHome, err := xdgConfigHome()
 	if err != nil {
@@ -144,9 +134,8 @@ func serviceUnitPath() (string, error) {
 	return filepath.Join(configHome, "systemd", "user", serviceUnitName), nil
 }
 
-// xdgConfigHome resolves $XDG_CONFIG_HOME per the Base Directory specification.
-// The variable wins only when it is set to an absolute path (a relative value
-// must be ignored), and otherwise the default is ~/.config.
+// xdgConfigHome resolves $XDG_CONFIG_HOME per the Base Directory spec. Only an
+// absolute value counts. The default is ~/.config.
 func xdgConfigHome() (string, error) {
 	if dir := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(dir) {
 		return dir, nil
@@ -160,8 +149,8 @@ func xdgConfigHome() (string, error) {
 	return filepath.Join(home, ".config"), nil
 }
 
-// getBinaryPath resolves the running binary to a real path, because a unit file
-// outlives whatever PATH or symlink the install was run through.
+// getBinaryPath resolves the running binary to a real path, since the unit
+// outlives any PATH or symlink used at install.
 func getBinaryPath() (string, error) {
 	execPath, err := os.Executable()
 	if err != nil {
@@ -180,11 +169,11 @@ func getBinaryPath() (string, error) {
 	return resolved, nil
 }
 
-// systemctl runs a `systemctl --user` subcommand, returning its combined output
-// so a failure can quote systemd's own explanation instead of an exit code.
+// systemctl runs a `systemctl --user` subcommand and returns its combined
+// output, so a failure can quote systemd.
 func systemctl(args ...string) (string, error) {
 	// A dead user manager (often a stale DBUS_SESSION_BUS_ADDRESS over SSH)
-	// leaves systemctl waiting forever, and `status` must still answer.
+	// hangs systemctl, and `status` must still return.
 	ctx, cancel := context.WithTimeout(context.Background(), systemctlTimeout)
 	defer cancel()
 
@@ -195,9 +184,8 @@ func systemctl(args ...string) (string, error) {
 	return strings.TrimSpace(string(output)), err
 }
 
-// runSystemctl is systemctl for the callers that only need the error, with
-// systemd's own explanation folded into it. attempt reads as the tail of
-// "failed to ...", so it is a verb phrase rather than a single word.
+// runSystemctl is like systemctl but returns only an error, with the output in
+// it. attempt finishes the message "failed to ...", so pass a verb phrase.
 func runSystemctl(attempt string, args ...string) error {
 	output, err := systemctl(args...)
 	if err == nil {
@@ -212,9 +200,8 @@ func runSystemctl(attempt string, args ...string) error {
 }
 
 // serviceUnitExists reports whether any neru.service user unit exists, Neru's
-// own or one a package manager placed on systemd's search path (`systemctl
-// --user cat`). The file check comes first because `cat` also fails when
-// there is no user manager to ask.
+// or a package manager's (`systemctl --user cat`). The file check goes first,
+// since `cat` fails with no user manager.
 func serviceUnitExists(unitPath string) bool {
 	_, statErr := os.Stat(unitPath)
 	if statErr == nil {
@@ -240,9 +227,9 @@ func installService() error {
 	if serviceUnitExists(unitPath) {
 		return derrors.Newf(
 			derrors.CodeInvalidInput,
-			"a %s user unit already exists (Neru's own lives at %s); "+
-				"uninstall it — or the package manager installation that provides it, "+
-				"such as nix or home-manager — before installing again",
+			"a %s user unit already exists (Neru's own lives at %s). "+
+				"Uninstall it, or the package manager installation that provides it "+
+				"(such as nix or home-manager), before installing again",
 			serviceUnitName,
 			unitPath,
 		)
@@ -276,8 +263,7 @@ func installService() error {
 		)
 	}
 
-	// A unit file systemd never accepted blocks the next install and starts
-	// nothing, so undo the write and tell the manager about the removal.
+	// A rejected unit would block the next install, so remove it and reload.
 	err = enableService()
 	if err != nil {
 		_ = os.Remove(unitPath)
@@ -289,11 +275,10 @@ func installService() error {
 	return nil
 }
 
-// requireScannedUnitDir refuses an install into a directory the user manager
-// will not read. The manager fixed its search path at session start, so a
-// $XDG_CONFIG_HOME exported later moves where Neru writes but not where
-// systemd looks, and `enable` would report a baffling missing unit. An
-// unreachable manager answers nothing, and `enable` reports it.
+// requireScannedUnitDir refuses to install where the user manager won't look.
+// Its search path is fixed at session start, so a later $XDG_CONFIG_HOME
+// would make `enable` report a missing unit. An unreachable manager is left
+// for `enable` to report.
 func requireScannedUnitDir(unitDir string) error {
 	searchPath, err := systemctl("show", "--property=UnitPath", "--value")
 	if err != nil {
@@ -307,7 +292,7 @@ func requireScannedUnitDir(unitDir string) error {
 	return derrors.Newf(
 		derrors.CodeInvalidInput,
 		"systemd's user manager does not scan %s, so a unit written there would never "+
-			"load; its search path was fixed when your session started, and "+
+			"load. Its search path was fixed when your session started, and "+
 			"$XDG_CONFIG_HOME is %q in this shell. Unset it here, or export it in your "+
 			"session and run `systemctl --user import-environment XDG_CONFIG_HOME` "+
 			"followed by `systemctl --user daemon-reexec`",
@@ -316,10 +301,9 @@ func requireScannedUnitDir(unitDir string) error {
 	)
 }
 
-// unitDirIsScanned reports whether dir appears in a `systemctl show -p
-// UnitPath` answer, a space-separated list with no escaping. For a directory
-// whose name contains a space the answer is inconclusive and reads as yes,
-// because refusing a working install is the worse mistake.
+// unitDirIsScanned reports whether dir is in `systemctl show -p UnitPath`, an
+// unescaped space-separated list. A dir with a space reads as yes, since
+// refusing a working install is worse.
 func unitDirIsScanned(unitDir, searchPath string) bool {
 	cleaned := filepath.Clean(unitDir)
 	if slices.Contains(strings.Fields(searchPath), cleaned) {
@@ -329,20 +313,18 @@ func unitDirIsScanned(unitDir, searchPath string) bool {
 	return strings.Contains(cleaned, " ") && strings.Contains(searchPath, cleaned)
 }
 
-// requireOwnUnit stops `uninstall` from disabling or deleting a neru.service
-// somebody else owns, such as a nix or home-manager store symlink at Neru's
-// path, a distribution unit elsewhere on the search path, or a file written
-// by hand from the old setup guide. Ownership is read from the marker line.
-// knownToSystemd tells "nothing installed" (a no-op) from "installed
-// elsewhere" (refuse).
+// requireOwnUnit stops `uninstall` from removing a neru.service Neru didn't
+// write (a nix or home-manager symlink, a distro unit, a hand-written file),
+// judged by the marker line. knownToSystemd tells "nothing installed" (no-op)
+// from "installed elsewhere" (refuse).
 func requireOwnUnit(unitPath string, knownToSystemd bool) error {
 	info, err := os.Lstat(unitPath)
 	if err != nil {
 		if knownToSystemd {
 			return derrors.Newf(
 				derrors.CodeInvalidInput,
-				"a %s user unit exists, but not at %s, so Neru did not install it; "+
-					"remove it through whatever put it on systemd's search path "+
+				"a %s user unit exists, but not at %s, so Neru did not install it. "+
+					"Remove it through whatever put it on systemd's search path "+
 					"(a distribution package, nix, or home-manager)",
 				serviceUnitName,
 				unitPath,
@@ -355,8 +337,8 @@ func requireOwnUnit(unitPath string, knownToSystemd bool) error {
 	if info.Mode()&os.ModeSymlink != 0 {
 		return derrors.Newf(
 			derrors.CodeInvalidInput,
-			"%s is a symlink, so Neru did not write it — a package manager such as "+
-				"nix or home-manager did; disable the service there instead",
+			"%s is a symlink, so Neru did not write it. A package manager such as "+
+				"nix or home-manager did, so disable the service there instead",
 			unitPath,
 		)
 	}
@@ -374,8 +356,8 @@ func requireOwnUnit(unitPath string, knownToSystemd bool) error {
 	if !strings.Contains(string(contents), serviceUnitMarker) {
 		return derrors.Newf(
 			derrors.CodeInvalidInput,
-			"%s carries no %q line, so Neru did not write it — a hand-written unit or "+
-				"a configuration tool did; remove it there, and `neru services install` "+
+			"%s carries no %q line, so Neru did not write it. A hand-written unit or "+
+				"a configuration tool did. Remove it there, and `neru services install` "+
 				"will write Neru's own in its place",
 			unitPath,
 			serviceUnitMarker,
@@ -385,8 +367,8 @@ func requireOwnUnit(unitPath string, knownToSystemd bool) error {
 	return nil
 }
 
-// enableService reloads so systemd sees the new file, then enables --now so
-// it starts in this session and every later one.
+// enableService reloads systemd, then runs enable --now so the unit starts
+// now and at every login.
 func enableService() error {
 	err := runSystemctl("reload the systemd user manager", "daemon-reload")
 	if err != nil {
@@ -414,14 +396,12 @@ func uninstallService() error {
 		return err
 	}
 
-	// Nothing to uninstall is not a failure, and asking systemd about a missing
-	// unit would turn the no-op into an error.
+	// Nothing installed is a no-op. Don't ask systemd, which would error.
 	if !installed {
 		return nil
 	}
 
-	// Failures past here are real, since `disable --now` is idempotent. Hiding
-	// one would leave the unit enabled while the CLI printed success.
+	// `disable --now` is idempotent, so any failure here is real.
 	err = runSystemctl(
 		"stop and disable the service (the unit file at "+unitPath+" was left in place)",
 		"disable", "--now", serviceUnitName,
@@ -446,9 +426,9 @@ func uninstallService() error {
 	)
 }
 
-// requireOwnServiceUnit is the first line of start, stop and restart. Like
-// uninstall, they leave a neru.service alone that Neru did not write, since
-// disabling a unit nix or home-manager links in removes the link itself.
+// requireOwnServiceUnit is the first check in start, stop and restart. Like
+// uninstall they skip a unit Neru didn't write, since disabling a nix or
+// home-manager unit removes its link.
 func requireOwnServiceUnit(action string) error {
 	err := requireSystemd(action)
 	if err != nil {
@@ -468,11 +448,9 @@ func requireOwnServiceUnit(action string) error {
 	return requireManagerResolves(unitPath)
 }
 
-// requireManagerResolves refuses when the user manager resolves neru.service to
-// a different file than the one just checked, as when a later
-// $XDG_CONFIG_HOME points this shell at an old unit while the manager runs a
-// nix one. A manager that cannot answer is left to the systemctl call that
-// follows.
+// requireManagerResolves refuses when the user manager resolves neru.service
+// to a different file than unitPath (e.g. a later $XDG_CONFIG_HOME). An
+// unreachable manager is left to the next systemctl call.
 func requireManagerResolves(unitPath string) error {
 	fragment, err := systemctl("show", "--property=FragmentPath", "--value", serviceUnitName)
 	if err != nil || fragment == "" || filepath.Clean(fragment) == filepath.Clean(unitPath) {
@@ -481,8 +459,8 @@ func requireManagerResolves(unitPath string) error {
 
 	return derrors.Newf(
 		derrors.CodeInvalidInput,
-		"systemd's user manager loads %s from %s, not from %s where Neru checked it; "+
-			"manage that unit with the tool that installed it, or unset $XDG_CONFIG_HOME "+
+		"systemd's user manager loads %s from %s, not from %s where Neru checked it. "+
+			"Manage that unit with the tool that installed it, or unset $XDG_CONFIG_HOME "+
 			"in this shell if it differs from your session's",
 		serviceUnitName,
 		fragment,
@@ -490,8 +468,7 @@ func requireManagerResolves(unitPath string) error {
 	)
 }
 
-// startService undoes stopService. It enables the unit again, so it starts at
-// login too, and starts it now.
+// startService undoes stopService. It enables the unit and starts it now.
 func startService() error {
 	err := requireOwnServiceUnit("start")
 	if err != nil {
@@ -501,8 +478,8 @@ func startService() error {
 	return runSystemctl("enable and start the service", "enable", "--now", serviceUnitName)
 }
 
-// stopService stops and disables the unit, so it stays stopped across logins
-// until startService. The unit file stays.
+// stopService stops and disables the unit until startService. The unit file
+// stays.
 func stopService() error {
 	err := requireOwnServiceUnit("stop")
 	if err != nil {
@@ -512,8 +489,8 @@ func stopService() error {
 	return runSystemctl("stop and disable the service", "disable", "--now", serviceUnitName)
 }
 
-// restartService refuses a unit that stopService disabled, since restarting
-// it would run the daemon while it stays off at login.
+// restartService refuses a unit stopService disabled, which would run the
+// daemon while it stays off at login.
 func restartService() error {
 	err := requireOwnServiceUnit("restart")
 	if err != nil {
@@ -523,42 +500,41 @@ func restartService() error {
 	if systemctlWord("is-enabled") == unitDisabled {
 		return derrors.New(
 			derrors.CodeInvalidInput,
-			"the service is stopped; run `neru services start` to start it",
+			"the service is stopped, run `neru services start` to start it",
 		)
 	}
 
 	return runSystemctl("restart the service", "restart", serviceUnitName)
 }
 
-// serviceUnitState is everything `neru services status` reports, kept apart
-// from the wording so the wording can be tested without systemd.
+// serviceUnitState is what `neru services status` reports, kept apart from
+// the wording so it tests without systemd.
 type serviceUnitState struct {
 	// systemdBooted is false on a machine running another init.
 	systemdBooted bool
-	// installed is whether any neru.service user unit exists, ours or not.
+	// installed is whether any neru.service user unit exists.
 	installed bool
-	// unitPath is where Neru writes its unit, whether or not it is there yet.
+	// unitPath is where Neru writes its unit.
 	unitPath string
-	// active and enabled are systemctl's own words, passed through so they
-	// match `systemctl --user status`.
+	// active and enabled are systemctl's words, to match
+	// `systemctl --user status`.
 	active  string
 	enabled string
 }
 
-// describeServiceStatus puts a gathered state into one line. No unit and no
-// systemd are ordinary answers, not errors. `status` has no error to carry a
-// code, so its non-systemd answer carries the docs link the other five
-// subcommands put in their CodeNotSupported.
+// describeServiceStatus renders state as one line. A missing unit or a missing
+// systemd still gets a normal line. The non-systemd line has the docs link the
+// other subcommands put in their CodeNotSupported.
 func describeServiceStatus(state serviceUnitState, docsURL string) string {
 	if !state.systemdBooted {
-		return "Service management requires systemd; this machine was not " +
-			"booted by systemd, so there is no user unit to report on — see " +
+		return "Service management requires systemd. This machine was not " +
+			"booted by systemd, so there is no user unit to report on. See " +
 			docsURL
 	}
 
 	if !state.installed {
 		return "Service not installed: no unit at " + state.unitPath +
-			" — run `neru services install` to create it"
+			". Run `neru services install` to create it"
 	}
 
 	return "Service installed: " + state.active + ", " + state.enabled + " at login"
@@ -595,7 +571,7 @@ func statusService() serviceStatus {
 	return reportServiceStatus(state, docsURL)
 }
 
-// reportServiceStatus is a gathered state as `neru services status` reports it.
+// reportServiceStatus converts state for `neru services status`.
 func reportServiceStatus(state serviceUnitState, docsURL string) serviceStatus {
 	status := serviceStatus{
 		Supported:     state.systemdBooted,
@@ -619,12 +595,12 @@ func reportServiceStatus(state serviceUnitState, docsURL string) serviceStatus {
 }
 
 // systemctlNoAnswer is what systemctlWord returns when systemctl printed
-// nothing, as when it timed out.
+// nothing (e.g. a timeout).
 const systemctlNoAnswer = "unknown"
 
-// systemctlWord reads a one-word query such as is-active or is-enabled.
-// Both exit non-zero for a perfectly ordinary answer ("inactive", "disabled"),
-// so the word on stdout is the result and the exit status is not.
+// systemctlWord runs a one-word query such as is-active or is-enabled. Both
+// exit non-zero for normal results ("inactive", "disabled"). stdout is the
+// result and the exit status is ignored.
 func systemctlWord(query string) string {
 	output, _ := systemctl(query, serviceUnitName)
 	if output == "" {
@@ -634,9 +610,9 @@ func systemctlWord(query string) string {
 	return output
 }
 
-// systemctlAnswered reports whether word is an answer from systemd. systemd
-// answers in single words. A failed read prints a sentence, such as "Failed
-// to connect to bus", or nothing.
+// systemctlAnswered reports whether word came from systemd. Its replies are one
+// word. A failed read prints a sentence ("Failed to connect to bus") or
+// nothing.
 func systemctlAnswered(word string) bool {
 	return word != systemctlNoAnswer && !strings.ContainsAny(word, " \t\n")
 }

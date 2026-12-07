@@ -15,15 +15,10 @@ import (
 )
 
 const (
-	// DefaultIPCTimeoutSeconds is the default IPC timeout in seconds.
-	//
-	// This is the client-side ceiling for a full request/response round-trip
-	// and MUST stay comfortably larger than the daemon's own per-request work
-	// budget, notably the hints element scan (modes.HintTimeout, 5s) plus
-	// activation overhead. If the client gives up first, it disconnects and the
-	// daemon logs a spurious "broken pipe" when it finally writes the response
-	// (which the client is no longer there to read). The headroom keeps a slow
-	// (but not wedged) accessibility backend from tripping that race.
+	// DefaultIPCTimeoutSeconds is the client's IPC round trip timeout. Keep it
+	// well above the daemon's per-request budget (modes.HintTimeout, 5s, plus
+	// activation), or the client hangs up first and the daemon logs a spurious
+	// "broken pipe".
 	DefaultIPCTimeoutSeconds = 10
 )
 
@@ -31,8 +26,8 @@ var (
 	configPath string
 	// LaunchFunc is set by main to handle daemon launch.
 	LaunchFunc func(configPath string)
-	// timeoutSec is overridden by the --timeout flag (default
-	// DefaultIPCTimeoutSeconds). It is kept in sync so any pre-parse use matches.
+	// timeoutSec is set by --timeout. Defaults to DefaultIPCTimeoutSeconds so
+	// pre-parse use matches.
 	timeoutSec = DefaultIPCTimeoutSeconds
 
 	// CLI utilities.
@@ -62,25 +57,22 @@ AI agents: run 'neru agent-guide' first. It describes this build.`,
 	},
 }
 
-// silentError wraps an error whose message has already been printed to stderr.
-// Execute() recognizes this type and skips duplicate output.
+// silentError wraps an error already printed to stderr, so Execute doesn't
+// print it again.
 type silentError struct{ err error }
 
 func (e *silentError) Error() string { return e.err.Error() }
 func (e *silentError) Unwrap() error { return e.err }
 
-// setSilenceUsage walks the command tree and installs a PersistentPreRunE
-// wrapper on every command that sets SilenceUsage = true. Because the
-// wrapper is attached directly to each command it cannot be silently
-// shadowed by a subcommand that defines its own PersistentPreRun(E),
-// unlike a single PersistentPreRun on the root which Cobra would skip
-// whenever a child overrides the hook.
+// setSilenceUsage wraps every command's PersistentPreRunE to set SilenceUsage.
+// It's per command because Cobra skips a root hook when a child defines its
+// own.
 func setSilenceUsage(cmd *cobra.Command) {
 	origE := cmd.PersistentPreRunE
 	origNonE := cmd.PersistentPreRun
 
-	// Clear the non-E variant so Cobra never double-calls it. The
-	// wrapper below invokes it when needed.
+	// Clear the non-E hook so Cobra doesn't call it twice. The wrapper calls
+	// it.
 	cmd.PersistentPreRun = nil
 
 	cmd.PersistentPreRunE = func(_cmd *cobra.Command, args []string) error {
@@ -116,14 +108,12 @@ func Execute() {
 }
 
 func init() {
-	// Set the build version for IPC version validation so both the CLI
-	// client and the daemon (which also imports this package) agree on
-	// the expected version.
+	// The CLI and the daemon both import this, so they agree on the IPC
+	// version.
 	ipc.SetBuildVersion(buildinfo.Version)
 
-	// Override Cobra's default OutOrStderr() for cmd.Println so that
-	// primary command output goes to stdout (pipeable) while errors
-	// via cmd.PrintErrln still correctly go to stderr.
+	// cmd.Println goes to stdout so output pipes. cmd.PrintErrln stays on
+	// stderr.
 	RootCmd.SetOut(os.Stdout)
 
 	formatter = cliutil.NewOutputFormatter()
@@ -142,18 +132,15 @@ func init() {
 		IntVar(&timeoutSec, "timeout", DefaultIPCTimeoutSeconds, "IPC timeout in seconds")
 }
 
-// IsRunningFromAppBundle reports whether the executable is running from a
-// platform app bundle. On macOS this checks for ".app/Contents/MacOS". On
-// Windows it reports a launch by the shell rather than from a terminal. On
-// other platforms it always returns false. The implementations are in
+// IsRunningFromAppBundle reports whether Neru runs from a .app bundle on
+// macOS or was launched by the shell on Windows. False elsewhere. See
 // root_darwin.go, root_windows.go and root_other.go.
 func IsRunningFromAppBundle() bool {
 	return isRunningFromAppBundle()
 }
 
-// launchProgram runs the daemon in this process, or reports that one is
-// already running. It returns to the command rather than exiting, so its
-// caller decides the exit status.
+// launchProgram runs the daemon in this process, or reports one already
+// running. It returns, so the caller picks the exit status.
 func launchProgram(cmd *cobra.Command, cfgPath string) error {
 	if ipc.IsServerRunning() {
 		cmd.Println("Neru is already running")
@@ -177,10 +164,8 @@ func launchProgram(cmd *cobra.Command, cfgPath string) error {
 
 	defer release()
 
-	// From here on this process is the daemon rather than a CLI client. On
-	// Windows that means giving up a console the shell allocated for us, so a
-	// Start Menu or autostart launch does not leave a window behind. No-op
-	// elsewhere, and no-op when a terminal owns the console.
+	// This process is now the daemon. On Windows, free a shell-allocated
+	// console so no window lingers. No-op elsewhere or under a terminal.
 	detachConsoleIfOwned()
 
 	if LaunchFunc == nil {

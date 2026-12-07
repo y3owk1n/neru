@@ -7,66 +7,48 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// The geometry `hints.ui.placement` decides, in device pixels. They live here
-// rather than in a backend so that the same configured placement puts a badge
-// on the same pixel on every backend that reads them, which is the Linux and
-// Windows ones. macOS draws the same shapes from its own constants on the
-// Objective-C side, and those are a little smaller, so an offset badge sits a few
-// pixels closer to its element there (the copy is ADR 0007's deliberate
-// exception).
+// Hint placement geometry in device pixels, shared by Linux and Windows.
+// macOS keeps slightly smaller copies in Objective-C, so offset badges sit a
+// few pixels closer there (ADR 0007's exception).
 const (
-	// HintGap is the gap between an offset hint badge's connector arrow and
-	// the target point it labels, so the arrow tip does not sit exactly on the
-	// element.
+	// HintGap is the gap between an offset badge's arrow tip and its target.
 	HintGap = 1
 
-	// HintArrowHeight is the height of the triangular connector arrow drawn
-	// between an offset hint badge and its target.
+	// HintArrowHeight is the height of an offset badge's connector arrow.
 	HintArrowHeight = 5
 
 	// HintArrowHalfBase is half the arrow's base width where it meets the
 	// badge edge.
 	HintArrowHalfBase = 5
 
-	// HintArrowMinHalfBase is the smallest half-base still worth drawing, and
-	// so the flat edge a badge's corner radius has to leave for the arrow to
-	// attach to.
+	// HintArrowMinHalfBase is the smallest half-base worth drawing, so it's
+	// also the flat edge the corner radius must leave for the arrow.
 	HintArrowMinHalfBase = 2
 )
 
-// HintOffset is everything a `hints.ui.placement` value decides about geometry:
-// where a hint badge sits relative to the point it labels, and so whether there
-// is a connector arrow at all.
-//
-// ResolveHintOffset maps the configured placement string onto one of these.
-// The drawing math below takes the offset rather than the string, so a
-// placement ResolveHintOffset has no branch for cannot reach a badge.
+// HintOffset is where a hint badge sits relative to its target, and so
+// whether it has a connector arrow. ResolveHintOffset maps
+// `hints.ui.placement` onto one, so the drawing math never sees an unhandled
+// placement.
 type HintOffset int
 
 const (
 	// HintOnTarget draws the badge over the target point, with no arrow.
 	HintOnTarget HintOffset = iota
-	// HintAbove draws the badge above the target, with an arrow hanging off
-	// its bottom edge and pointing down at the target.
+	// HintAbove draws the badge above the target, arrow pointing down.
 	HintAbove
-	// HintBelow draws the badge below the target, with an arrow on its top
-	// edge pointing up at the target.
+	// HintBelow draws the badge below the target, arrow pointing up.
 	HintBelow
 )
 
 // ResolveHintOffset maps a configured placement onto the offset the Linux and
-// Windows overlays draw it with. Both draw every offset through PlaceHint, so
-// the placements they can draw are the ones this function has a branch for,
-// and every value config.HintPlacements() declares has one.
+// Windows overlays draw through PlaceHint. Every value in
+// config.HintPlacements() needs a branch here. Anything else returns
+// CodeNotSupported, like macOS (hintPlacementValue), so a new placement can't
+// silently draw somewhere wrong.
 //
-// Anything else is refused with CodeNotSupported rather than drawn, the way
-// the macOS overlay refuses it (hintPlacementValue). Without the refusal, a
-// placement added to the vocabulary without a branch here would pass
-// validation and draw at a placement nobody chose, and no test would fail.
-//
-// An empty string means the style reached the overlay before a configuration
-// settled it. It draws at the documented default, as macOS does, so a draw
-// that beats the first Apply puts hints in the same place on all three.
+// Empty means no config has been applied yet. It uses the documented default,
+// as macOS does.
 func ResolveHintOffset(placement string) (HintOffset, error) {
 	if placement == "" {
 		placement = config.HintPlacementDefault
@@ -96,11 +78,9 @@ type HintArrow struct {
 	BaseRight image.Point
 }
 
-// HintRadius caps the corner radius of an offset badge so it always keeps a
-// flat top/bottom edge wide enough for the connector arrow's base to attach to.
-// Without this, a large configured radius (e.g. a full pill) consumes the flat
-// edge and the renderer drops the arrow entirely. A badge on its target has no
-// arrow, and radii that already leave room are returned unchanged.
+// HintRadius caps an offset badge's corner radius so a flat edge stays wide
+// enough for the arrow base. Without it a full pill radius drops the arrow.
+// On-target badges and radii that already leave room come back unchanged.
 func HintRadius(radius, badgeWidth int, offset HintOffset) int {
 	if offset == HintOnTarget {
 		return radius
@@ -115,23 +95,13 @@ func HintRadius(radius, badgeWidth int, offset HintOffset) int {
 	return radius
 }
 
-// PlaceHint computes the badge rect for a hint given its target point (the
-// element center) and, for an offset badge, the connector arrow that visually
-// ties it back to the target.
+// PlaceHint returns the badge rect for a hint at target (the element center)
+// and, for an offset badge, its connector arrow. Linux and Windows both call
+// it, so a placement draws on the same pixel on both.
 //
-// It is the one implementation of this math. The Linux (Cairo) and Windows
-// (GDI) overlays both call it, so a configured placement lands on the same
-// pixel on both, and both draw the same shapes as the macOS overlay above the
-// difference in constants noted at the top of this file.
-//
-// radius is the badge's already-resolved corner radius. It keeps the arrow base
-// on the badge's flat edge rather than over a rounded corner. The boolean is
-// false for a badge drawn on its target, which needs nothing to tie it to one,
-// and for a badge too narrow to attach an arrow to at all.
-//
-// It takes a resolved offset rather than a configured placement string, so
-// there is no unrecognized case for it to answer, because ResolveHintOffset
-// refuses one before a draw begins.
+// radius is the resolved corner radius, used to keep the arrow base on the
+// flat edge. The boolean is false for an on-target badge and for a badge too
+// narrow to carry an arrow.
 func PlaceHint(
 	target image.Point,
 	badgeWidth, badgeHeight, radius int,
@@ -145,26 +115,19 @@ func PlaceHint(
 
 	switch offset {
 	case HintOnTarget:
-		// The badge covers the target, so there is nothing for an arrow to
-		// point at.
+		// The badge sits on the target, so no arrow.
 		return CenteredOn(target, badgeWidth, badgeHeight), HintArrow{}, false
 	case HintAbove:
-		// Badge sits above the target, offset by the gap plus arrow height so
-		// the arrow has room to point down at the target.
+		// Leave room for the gap and the arrow.
 		centerY = target.Y - HintGap - HintArrowHeight - halfH
 	case HintBelow:
-		// Badge sits below the target, and the arrow points up at the target.
 		centerY = target.Y + HintGap + HintArrowHeight + halfH
 	}
 
-	// halfW and halfH stay because the arrow and the top/bottom offset are
-	// measured from them, not from the rectangle.
 	badgeRect := CenteredOn(image.Pt(centerX, centerY), badgeWidth, badgeHeight)
 
-	// Keep the arrow base within the badge's flat edge (inside the corner
-	// radius). The caller caps the radius (see HintRadius) so a flat edge
-	// remains. Only a degenerately narrow badge leaves no room, and then the
-	// arrow is dropped rather than collapsed onto the corners.
+	// Keep the arrow base on the flat edge inside the corner radius. HintRadius
+	// leaves room. A badge too narrow for any base drops the arrow.
 	halfBase := HintArrowHalfBase
 	if limit := halfW - max(radius, 0); halfBase > limit {
 		halfBase = limit
@@ -174,8 +137,7 @@ func PlaceHint(
 		return badgeRect, HintArrow{}, false
 	}
 
-	// Only the two offset placements reach here, and they are mirror images.
-	// The arrow leaves the edge of the badge that faces the target.
+	// The arrow leaves the edge facing the target.
 	baseY, tipY := badgeRect.Min.Y, badgeRect.Min.Y-HintArrowHeight
 	if offset == HintAbove {
 		baseY, tipY = badgeRect.Max.Y, badgeRect.Max.Y+HintArrowHeight

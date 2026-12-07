@@ -13,7 +13,7 @@ func (c *Config) IsAppExcluded(bundleID string) bool {
 		return false
 	}
 
-	// Normalize bundle ID for case-insensitive comparison
+	// Case-insensitive match.
 	bundleID = strings.ToLower(strings.TrimSpace(bundleID))
 
 	for _, excludedApp := range c.General.ExcludedApps {
@@ -26,11 +26,9 @@ func (c *Config) IsAppExcluded(bundleID string) bool {
 	return false
 }
 
-// MergedForApp returns a copy of the HintsConfig with app-specific overrides
-// merged on top. Only fields explicitly set in the [[hints.app_configs]] entry
-// override the base, and unset fields inherit from the root [hints] config.
-// Hotkeys are handled separately via HotkeysForModeAndApp since they require
-// key-level merge semantics (__disabled__ sentinel, etc.).
+// MergedForApp returns a copy of the HintsConfig with the app's
+// [[hints.app_configs]] entry merged on top. Unset fields inherit from
+// [hints]. Hotkeys merge per key in HotkeysForModeAndApp.
 func (c *HintsConfig) MergedForApp(bundleID string) HintsConfig {
 	appConfig := c.AppConfigForBundleID(bundleID)
 
@@ -65,9 +63,7 @@ func (c *HintsConfig) MergedForApp(bundleID string) HintsConfig {
 		merged.VisibleCheckEnabled = *appConfig.VisibleCheckEnabled
 	}
 
-	// Always rebuild ClickableRoles with filtering + deduplication so that
-	// empty and whitespace-only entries from the base config are removed,
-	// and additional roles from the app config are merged without duplicates.
+	// Always rebuild, dropping blank entries and duplicates.
 	merged.ClickableRoles = mergeClickableRoles(
 		merged.ClickableRoles,
 		appConfig.AdditionalClickable,
@@ -81,29 +77,24 @@ func (c *Config) ClickableRolesForApp(bundleID string) []string {
 	return c.Hints.ClickableRolesForApp(bundleID)
 }
 
-// ShouldIgnoreClickableCheckForApp returns whether clickable check should be
-// ignored for a specific app bundle ID. Delegates to MergedForApp to handle
-// the root to app-config override chain.
+// ShouldIgnoreClickableCheckForApp reports whether the clickable check is
+// skipped for bundleID, after app overrides.
 func (c *Config) ShouldIgnoreClickableCheckForApp(bundleID string) bool {
 	return c.Hints.MergedForApp(bundleID).IgnoreClickableCheck
 }
 
-// ShouldEnableVisibleCheckForApp returns whether the visibility hit-test check
-// should be performed for a specific app bundle ID. Delegates to MergedForApp
-// to handle the root to app-config override chain.
+// ShouldEnableVisibleCheckForApp reports whether the visibility hit test runs
+// for bundleID, after app overrides.
 func (c *Config) ShouldEnableVisibleCheckForApp(bundleID string) bool {
 	return c.Hints.MergedForApp(bundleID).VisibleCheckEnabled
 }
 
-// HintsMaxDepth returns hints.max_depth, how deep the accessibility backends
-// walk a tree when the caller names no depth.
+// HintsMaxDepth returns hints.max_depth, the default accessibility walk depth.
 func (c *Config) HintsMaxDepth() int {
 	return c.Hints.MaxDepth
 }
 
-// hasEmptyRoles reports whether the slice contains any empty or
-// whitespace-only entries. Used by MergedForApp to decide whether to
-// rebuild ClickableRoles for filtering.
+// hasEmptyRoles reports whether roles has a blank entry.
 func hasEmptyRoles(roles []string) bool {
 	for _, role := range roles {
 		if strings.TrimSpace(role) == "" {
@@ -114,9 +105,8 @@ func hasEmptyRoles(roles []string) bool {
 	return false
 }
 
-// mergeClickableRoles combines base roles with additional roles, deduplicating
-// and filtering out empty/whitespace-only entries. Base roles are preserved in
-// their original order (minus empties), then additional roles are appended.
+// mergeClickableRoles returns base then additional, trimmed, without blanks
+// or duplicates, in order.
 func mergeClickableRoles(base, additional []string) []string {
 	baseLen := len(base)
 	additionalLen := len(additional)
@@ -159,15 +149,12 @@ func mergeClickableRoles(base, additional []string) []string {
 	return result
 }
 
-// ClickableRolesForApp returns the native accessibility role names to hint for
-// a specific app bundle ID. Starts from the merged config (root + app
-// overrides), appends the menubar / dock roles when the corresponding hints
-// flags are enabled, then resolves the whole list against the running
-// platform's accessibility vocabulary.
+// ClickableRolesForApp returns the native role names to hint for bundleID.
+// It merges app overrides, adds menu bar and dock roles when enabled, then
+// resolves the list for the current platform.
 func (c *HintsConfig) ClickableRolesForApp(bundleID string) []string {
 	merged := c.MergedForApp(bundleID)
 
-	// Append menubar/dock roles on top of the merged roles.
 	if merged.IncludeMenubarHints {
 		merged.ClickableRoles = append(merged.ClickableRoles, RoleMenuBarItem)
 	}
@@ -185,14 +172,14 @@ func (c *HintsConfig) ResolvedClickableRoles() []string {
 	return element.ResolveRolesForCurrentPlatform(c.ClickableRoles).Native
 }
 
-// StrategyForApp returns the element detection strategy for the given bundle ID.
-// Delegates to MergedForApp to handle the root to app-config override chain.
+// StrategyForApp returns the element detection strategy for bundleID, after
+// app overrides.
 func (c *HintsConfig) StrategyForApp(bundleID string) string {
 	return c.MergedForApp(bundleID).Strategy
 }
 
-// CaptureScopeForApp returns the region the capture strategies scan for the
-// given bundle ID, following the same root to app-config override chain.
+// CaptureScopeForApp returns the region capture strategies scan for
+// bundleID, after app overrides.
 func (c *HintsConfig) CaptureScopeForApp(bundleID string) string {
 	return c.MergedForApp(bundleID).CaptureScope
 }

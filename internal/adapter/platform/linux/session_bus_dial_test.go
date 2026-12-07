@@ -13,17 +13,15 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// The two budgets the tests here run on: how long a caller is willing to wait
-// on a dial that will never answer, and how long a test waits for something
-// that should be immediate before calling it a hang.
+// Test budgets: how long a caller waits on a dial that never returns, and how
+// long a test waits on something immediate before calling it a hang.
 const (
 	dialTestBudget = 50 * time.Millisecond
 	dialTestLimit  = 5 * time.Second
 )
 
-// wedgedConnect stands in for a session bus that accepts the connection and
-// then stops answering. It announces each dial on dials and parks until release
-// is closed, which is the state every bound in this file exists to survive.
+// wedgedConnect fakes a session bus that accepts and then stops answering. It
+// signals each dial on dials and parks until release closes.
 func wedgedConnect(dials chan<- struct{}, release <-chan struct{}) func() (*dbus.Conn, error) {
 	return func() (*dbus.Conn, error) {
 		dials <- struct{}{}
@@ -34,17 +32,15 @@ func wedgedConnect(dials chan<- struct{}, release <-chan struct{}) func() (*dbus
 	}
 }
 
-// connectNothing gives the one answer no godbus dial gives: neither a
-// connection nor a reason. Handing that on would have a caller panic on first
-// use, so the dialer answers it as a failure of its own.
+// connectNothing returns neither a connection nor an error. godbus never does
+// that, and the dialer treats it as a failure.
 //
 //nolint:nilnil // returning exactly that pair is what this stands for.
 func connectNothing() (*dbus.Conn, error) {
 	return nil, nil
 }
 
-// awaitDial waits for one dial to have been started, failing rather than
-// hanging when none ever is.
+// awaitDial waits for a dial to start, failing on timeout.
 func awaitDial(t *testing.T, dials <-chan struct{}) {
 	t.Helper()
 
@@ -55,12 +51,7 @@ func awaitDial(t *testing.T, dials <-chan struct{}) {
 	}
 }
 
-// TestSessionBusDialer_Dial_RefusesASecondCallerWhileOneIsStuck pins the policy
-// the mid-action input path depends on. An uncancellable dial that has wedged
-// gets one outstanding attempt, not one per caller. Every mid-action input
-// operation reaches the portal while no session is up, so restarting would buy
-// an orphaned goroutine and a half-open connection per keypress.
-func TestSessionBusDialer_Dial_RefusesASecondCallerWhileOneIsStuck(t *testing.T) {
+func TestSessionBusDialer_RefuseWhileStuck(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
 
@@ -106,11 +97,7 @@ func TestSessionBusDialer_Dial_RefusesASecondCallerWhileOneIsStuck(t *testing.T)
 	}
 }
 
-// TestSessionBusDialer_Dial_SharesTheOutstandingDialWithLaterCallers pins the
-// other policy. The notifier and the theme observer can afford to wait, and
-// turning them away would have a `neru doctor` probe spoil a tray notification
-// that was already waiting on the same bus.
-func TestSessionBusDialer_Dial_SharesTheOutstandingDialWithLaterCallers(t *testing.T) {
+func TestSessionBusDialer_SharedDial(t *testing.T) {
 	release := make(chan struct{})
 	dials := make(chan struct{}, 2)
 	shared := openConn(t)
@@ -141,17 +128,16 @@ func TestSessionBusDialer_Dial_SharesTheOutstandingDialWithLaterCallers(t *testi
 
 	go share()
 
-	// The first caller has the dial parked before the second arrives, so the
-	// second can only ever be the one that joins rather than the one that
-	// starts.
+	// The first dial is parked before the second caller arrives. The second
+	// always joins.
 	awaitDial(t, dials)
 
 	go share()
 
 	awaitWaiters(t, dialer, 2)
 
-	// Both callers are now waiting on the one attempt. Letting it answer has to
-	// answer both of them, with the connection it actually produced.
+	// Both callers wait on one attempt. Releasing it must return its connection
+	// to both.
 	close(release)
 
 	for range 2 {
@@ -172,12 +158,7 @@ func TestSessionBusDialer_Dial_SharesTheOutstandingDialWithLaterCallers(t *testi
 	}
 }
 
-// TestSessionBusDialer_Dial_ClosesAPrivateConnectionEveryCallerWalkedAwayFrom is
-// the half of abandoning that is easy to lose. The dial cannot be canceled, so
-// it eventually produces a connection whether or not anyone is still waiting.
-// One nobody is left to close is a leaked file descriptor and a live bus
-// connection per wedged dial.
-func TestSessionBusDialer_Dial_ClosesAPrivateConnectionEveryCallerWalkedAwayFrom(t *testing.T) {
+func TestSessionBusDialer_AbandonedPrivate(t *testing.T) {
 	release := make(chan struct{})
 	dials := make(chan struct{}, 1)
 	abandoned := openConn(t)
@@ -207,11 +188,7 @@ func TestSessionBusDialer_Dial_ClosesAPrivateConnectionEveryCallerWalkedAwayFrom
 	awaitClosed(t, abandoned)
 }
 
-// TestSessionBusDialer_Dial_LeavesTheProcessWideConnectionOpenWhenAbandoned is
-// the exception, because dbus.SessionBus hands back one connection per process,
-// which the tray's StatusNotifierItem speaks over too.
-// Closing it because a notification timed out would take the tray down with it.
-func TestSessionBusDialer_Dial_LeavesTheProcessWideConnectionOpenWhenAbandoned(t *testing.T) {
+func TestSessionBusDialer_AbandonedShared(t *testing.T) {
 	release := make(chan struct{})
 	dials := make(chan struct{}, 1)
 	process := openConn(t)
@@ -239,19 +216,14 @@ func TestSessionBusDialer_Dial_LeavesTheProcessWideConnectionOpenWhenAbandoned(t
 	awaitDial(t, dials)
 	close(release)
 
-	// The dialer has to be given the chance to close it and not take it, so this
-	// waits for the abandoned dial to finish rather than dialing again. A
-	// second caller would join the outstanding attempt and own it, which is the
-	// one thing that would stop the disposal being reached at all.
+	// Wait for the abandoned dial to finish, without dialing again. A second
+	// caller would join and take over the attempt. The disposal path would then
+	// not run.
 	awaitIdle(t, dialer)
 	stayOpen(t, process)
 }
 
-// TestSessionBusDialer_Dial_ReportsADialThatProducedNeitherConnectionNorReason
-// guards the one answer a caller cannot use. Nothing hands back (nil, nil)
-// today, but a caller given a nil connection panics on first use, so it is
-// answered as a failure rather than passed on.
-func TestSessionBusDialer_Dial_ReportsADialThatProducedNeitherConnectionNorReason(t *testing.T) {
+func TestSessionBusDialer_EmptyResult(t *testing.T) {
 	dialer := &sessionBusDialer{
 		policy:  refuseWhileDialing,
 		connect: connectNothing,
@@ -267,12 +239,7 @@ func TestSessionBusDialer_Dial_ReportsADialThatProducedNeitherConnectionNorReaso
 	}
 }
 
-// TestPrivateBusConnection_GivesUpOnAWedgedBusRatherThanHoldingStartup is what
-// ConnectSessionBus exists for. The app's theme observer dials on the goroutine
-// that starts the daemon, so an uncancellable dial into a bus that accepts the
-// connection and then stops answering would hold startup itself. The caller
-// has to be told to fall back instead.
-func TestPrivateBusConnection_GivesUpOnAWedgedBusRatherThanHoldingStartup(t *testing.T) {
+func TestPrivateBusConnection_WedgedBus(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
 
@@ -294,10 +261,7 @@ func TestPrivateBusConnection_GivesUpOnAWedgedBusRatherThanHoldingStartup(t *tes
 	awaitDial(t, dials)
 }
 
-// TestPrivateBusConnection_ReportsAnAbsentBusAsUnsupported keeps the caller's
-// two fallbacks the same one. A session with no bus is an ordinary state on a
-// minimal setup, and the theme observer polls either way.
-func TestPrivateBusConnection_ReportsAnAbsentBusAsUnsupported(t *testing.T) {
+func TestPrivateBusConnection_AbsentBus(t *testing.T) {
 	_, err := privateBusConnection(
 		context.Background(),
 		func() (*dbus.Conn, error) { return nil, errNoBus },
@@ -308,17 +272,12 @@ func TestPrivateBusConnection_ReportsAnAbsentBusAsUnsupported(t *testing.T) {
 	}
 }
 
-// TestPrivateBusConnection_GivesConcurrentCallersConnectionsOfTheirOwn is the
-// ownership rule this entry point is built around. What it hands back is the
-// caller's to close, so two callers handed one connection would be two callers
-// closing it. The dialer is therefore built per call, and never shared, which
-// a caller waiting on somebody else's outstanding dial would undo.
-func TestPrivateBusConnection_GivesConcurrentCallersConnectionsOfTheirOwn(t *testing.T) {
+func TestPrivateBusConnection_Concurrent(t *testing.T) {
 	release := make(chan struct{})
 	dials := make(chan struct{}, 2)
 
-	// One connection per dial, so a caller handed somebody else's shows up as
-	// the same pointer twice rather than as anything subtler.
+	// One connection per dial. A shared one would show up as the same pointer
+	// twice.
 	owned := make(chan *dbus.Conn, 2)
 	for range 2 {
 		owned <- openConn(t)
@@ -352,9 +311,8 @@ func TestPrivateBusConnection_GivesConcurrentCallersConnectionsOfTheirOwn(t *tes
 		}()
 	}
 
-	// Both dials have to be outstanding at once for the sharing this guards
-	// against to be possible at all, because a caller that joined the other's
-	// dial would never start a second one.
+	// Both dials must be outstanding at once, or a joining caller never starts a
+	// second.
 	awaitDial(t, dials)
 
 	select {
@@ -372,8 +330,7 @@ func TestPrivateBusConnection_GivesConcurrentCallersConnectionsOfTheirOwn(t *tes
 }
 
 // awaitWaiters waits until want callers are waiting on the outstanding dial,
-// so a test can release that dial knowing everyone meant to share it has
-// arrived rather than racing the release.
+// so the release doesn't race their arrival.
 func awaitWaiters(t *testing.T, dialer *sessionBusDialer, want int) {
 	t.Helper()
 
@@ -399,8 +356,7 @@ func awaitWaiters(t *testing.T, dialer *sessionBusDialer, want int) {
 	t.Fatalf("fewer than %d callers ever waited on the outstanding dial", want)
 }
 
-// awaitConn takes one caller's connection off results, failing rather than
-// hanging when the caller was answered with no connection or not at all.
+// awaitConn takes one connection off results, failing on nil or timeout.
 func awaitConn(t *testing.T, results <-chan *dbus.Conn) *dbus.Conn {
 	t.Helper()
 
@@ -418,9 +374,8 @@ func awaitConn(t *testing.T, results <-chan *dbus.Conn) *dbus.Conn {
 	}
 }
 
-// awaitClosed waits for the dialer to close a connection it was left holding
-// alone. The disposal happens on the dial's own goroutine, after the caller
-// that abandoned it has already been answered.
+// awaitClosed waits for the dialer to close a connection only it holds. That
+// happens on the dial goroutine, after the abandoning caller got its answer.
 func awaitClosed(t *testing.T, conn *dbus.Conn) {
 	t.Helper()
 
@@ -437,9 +392,8 @@ func awaitClosed(t *testing.T, conn *dbus.Conn) {
 	t.Error("the connection nobody was left waiting for was never closed")
 }
 
-// stayOpen fails when conn is closed within the window a wrongly-closed one
-// would be. Closing is the first thing the dial's goroutine does with an
-// outcome it decides nobody owns.
+// stayOpen fails if conn closes within the window a wrongly closed one would.
+// Closing an unowned outcome is the dial goroutine's first step.
 func stayOpen(t *testing.T, conn *dbus.Conn) {
 	t.Helper()
 
@@ -454,9 +408,8 @@ func stayOpen(t *testing.T, conn *dbus.Conn) {
 	}
 }
 
-// awaitIdle waits until no dial is outstanding, which is how a test observes
-// that the dial it abandoned has run to the point of deciding what to do with
-// what it produced.
+// awaitIdle waits until no dial is outstanding, meaning the abandoned dial has
+// decided what to do with its result.
 func awaitIdle(t *testing.T, dialer *sessionBusDialer) {
 	t.Helper()
 

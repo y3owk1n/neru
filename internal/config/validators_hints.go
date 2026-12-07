@@ -12,23 +12,17 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
-// The places a clickable-role list is written, spelled once because a user
-// matching a report to the line in their file is what the names are for.
-//
-// Both tiers of a report about an application's list carry the index, the way
-// every other app_configs diagnostic names one (validators_appconfig.go). A
-// file with several overrides otherwise reports every one of them under the
-// same name and leaves the user to find which.
+// Field names for the clickable role lists in reports. The per app one
+// includes the index, as other app_configs diagnostics do.
 const (
 	fieldClickableRoles              = "hints.clickable_roles"
 	fieldAppAdditionalClickableRoles = "hints.app_configs[%d].additional_clickable_roles"
 )
 
-// validateClickableRoles rejects role entries that name neither a semantic role
-// nor a native role in a known vocabulary. Entries that are well-formed but do
-// not apply to this machine are not refused here, so one config can serve
-// several. Those go to [Config.warnUnresolvableClickableRoles] or, for a native
-// entry addressed to another platform, to `neru roles` / `neru doctor`.
+// validateClickableRoles refuses entries that are neither a semantic role nor a
+// native role in a known vocabulary. Valid entries that don't apply to this
+// machine pass, so one config serves several. [Config.warnUnresolvableClickableRoles]
+// and `neru roles` / `neru doctor` report those.
 func validateClickableRoles(field string, roles []string) error {
 	resolution := element.ResolveRolesForCurrentPlatform(roles)
 
@@ -45,36 +39,15 @@ func validateClickableRoles(field string, roles []string) error {
 	)
 }
 
-// warnUnresolvableClickableRoles reports the configured roles that name nothing
-// this platform's accessibility vocabulary can express, so `neru config
-// validate` stops calling a configuration valid when part of it draws no hints
-// at all (ADR 0002's tier, ADR 0008).
+// warnUnresolvableClickableRoles warns about roles this platform's
+// accessibility vocabulary can't express, since they draw no hints (ADR 0002,
+// ADR 0008). Native roles for another platform ("atspi:push button" on macOS)
+// stay silent.
 //
-// Such an entry is not refused. A list written on a Mac and carried to a
-// Windows machine is the shape the semantic vocabulary exists to allow, and
-// refusing it would replace the user's whole configuration with the defaults
-// over a line that costs them one role. Entries addressed to another platform's
-// vocabulary ("atspi:push button" on macOS) stay silent for the same reason,
-// since those are the other machine's lines and are expected to be there.
-//
-// The shipped list is exempt, and that gate is the point of this pass rather
-// than a detail of it. hints.clickable_roles ships one list for every platform
-// and several of its roles have no Linux or Windows counterpart, so reporting
-// them would greet every user of two platforms with a complaint about a file
-// they never wrote. A list that differs from the shipped one, on the other
-// hand, is a list the user wrote out in full, because the option replaces
-// rather than merges. Every entry in it is a line they can go and edit.
-//
-// The blind spot the gate buys is a user who types the shipped list out
-// verbatim and is told nothing. That is the same trade #1281 named for the
-// derived grid labels. Comparing against what the default would be is right for
-// the common case and knowingly wrong for the one person who wrote it by hand.
-// Unlike the labels there is no written configuration to ask instead, because
-// the option's default is a list, not the blank that means "infer". The
-// comparison is the answer rather than a fallback.
-//
-// An application's extra roles are never shipped, so there is nothing to
-// compare a list of those against, and every entry in one is the user's own.
+// The shipped list is skipped. It has roles with no Linux or Windows match,
+// and the user never wrote it. A user who types the shipped list out by hand
+// gets no warning (same trade as #1281). Per app extra roles are always
+// checked.
 func (c *Config) warnUnresolvableClickableRoles(warnings *Warnings, goos string) {
 	if !clickableRolesAreShipped(c.Hints.ClickableRoles) {
 		warnUnresolvableRoles(warnings, fieldClickableRoles, c.Hints.ClickableRoles, goos)
@@ -90,15 +63,13 @@ func (c *Config) warnUnresolvableClickableRoles(warnings *Warnings, goos string)
 	}
 }
 
-// clickableRolesAreShipped reports whether a role list is the one neru ships,
-// which is the list a user who has never touched the option is running.
+// clickableRolesAreShipped reports whether roles equals the shipped default.
 func clickableRolesAreShipped(roles []string) bool {
 	return slices.Equal(roles, DefaultConfig().Hints.ClickableRoles)
 }
 
-// warnUnresolvableRoles reports the entries of one role list that this
-// platform's vocabulary has no name for, one warning each so a list with two
-// dead entries does not hide one behind the other.
+// warnUnresolvableRoles warns once per entry this platform's vocabulary has no
+// name for.
 func warnUnresolvableRoles(warnings *Warnings, field string, roles []string, goos string) {
 	for _, diagnostic := range element.ResolveRoles(roles, goos).Diagnostics {
 		if diagnostic.Kind != element.RoleDiagnosticNoNativeEquivalent {
@@ -109,15 +80,11 @@ func warnUnresolvableRoles(warnings *Warnings, field string, roles []string, goo
 	}
 }
 
-// ValidateHints checks the hints configuration, reporting the first problem it
-// finds and collecting, into warnings, the parts of it that load and will draw
-// no hints. A nil sink discards them. See [Warnings].
+// ValidateHints returns the first hints problem and adds roles that draw no
+// hints to warnings (nil discards them).
 //
-// The order the checks run in is the order a user sees their mistakes, so it is
-// listed here rather than left implicit in one long body. It is also why the
-// search-input checks come in two parts with the boundary-highlight checks
-// between them. That is where they have always run, and moving them would change
-// which problem a config with several is told about first.
+// The list order is the order users see errors. The search input checks are
+// split around the boundary highlight check to keep that order stable.
 func (c *Config) ValidateHints(warnings *Warnings) error {
 	checks := []func() error{
 		func() error { return c.validateHintClickableRoles(warnings) },
@@ -144,12 +111,8 @@ func (c *Config) ValidateHints(warnings *Warnings) error {
 	return nil
 }
 
-// validateHintClickableRoles checks the roles hints are drawn for, including the
-// extra roles an individual application adds.
-//
-// The refusals run first and to the end. An entry naming no role at all is the
-// whole file's problem, and a configuration that is going to be replaced by the
-// defaults has nothing to be advised about.
+// validateHintClickableRoles checks the global and per app clickable roles.
+// All refusals run before any warning.
 func (c *Config) validateHintClickableRoles(warnings *Warnings) error {
 	if c.Hints.Enabled && len(c.Hints.ClickableRoles) == 0 {
 		return derrors.New(derrors.CodeInvalidConfig,
@@ -176,12 +139,9 @@ func (c *Config) validateHintClickableRoles(warnings *Warnings) error {
 	return nil
 }
 
-// validateHintCharacters checks the alphabet hint labels are drawn from.
-//
-// Labels are typed, so the alphabet has to be typeable and unambiguous: at least
-// two characters to build labels out of, ASCII so every keyboard can produce
-// them, and no character twice once case is folded, since matching is
-// case-insensitive and a repeat would make two labels indistinguishable.
+// validateHintCharacters checks the hint label alphabet: at least two
+// characters, ASCII only, and no repeats after case folding since matching
+// ignores case.
 func (c *Config) validateHintCharacters() error {
 	if strings.TrimSpace(c.Hints.HintCharacters) == "" {
 		return derrors.New(derrors.CodeInvalidConfig, "hint_characters cannot be empty")
@@ -238,10 +198,8 @@ func (c *Config) validateHintColors() error {
 	})
 }
 
-// validateHintLabelUI checks the size and shape of a hint label.
-//
-// It also settles the placement of the label relative to its element, defaulting
-// an unset placement rather than refusing it.
+// validateHintLabelUI checks hint label size and shape, and defaults an unset
+// placement.
 func (c *Config) validateHintLabelUI() error {
 	if c.Hints.UI.FontSize < 1 || c.Hints.UI.FontSize > maxFontSize {
 		return derrors.Newf(
@@ -273,10 +231,8 @@ func (c *Config) validateHintLabelUI() error {
 	return c.settleHintPlacement()
 }
 
-// settleHintPlacement defaults an unset hints.ui.placement and refuses any
-// value the vocabulary does not name. Both the accepted set and the error
-// message read HintPlacements(), so a placement added there is accepted here
-// without this function being touched.
+// settleHintPlacement defaults an unset hints.ui.placement and refuses a value
+// HintPlacements() doesn't list.
 func (c *Config) settleHintPlacement() error {
 	if c.Hints.UI.Placement == "" {
 		c.Hints.UI.Placement = HintPlacementDefault
@@ -296,8 +252,8 @@ func (c *Config) settleHintPlacement() error {
 	)
 }
 
-// validateHintSearchInputGeometry checks the size and shape of the search input.
-// Where it sits on screen is checked separately, after the boundary highlight.
+// validateHintSearchInputGeometry checks the search input's size and shape.
+// Its position is checked after the boundary highlight.
 func (c *Config) validateHintSearchInputGeometry() error {
 	if c.Hints.SearchInputUI.FontSize < 1 || c.Hints.SearchInputUI.FontSize > maxFontSize {
 		return derrors.Newf(
@@ -361,10 +317,8 @@ func (c *Config) validateHintBoundaryHighlight() error {
 	)
 }
 
-// validateHintSearchInputPlacement checks where the search input sits and how
-// wide it is. Both the accepted set and the error message read
-// SearchInputPositions(), so a position added there is accepted here, and
-// named in the message, without this function being touched.
+// validateHintSearchInputPlacement checks the search input's position against
+// SearchInputPositions() and its width.
 func (c *Config) validateHintSearchInputPlacement() error {
 	positions := SearchInputPositions()
 	if !slices.Contains(positions, c.Hints.SearchInputUI.Position) {
@@ -445,8 +399,8 @@ func validateHookSteps(field string, steps []string) error {
 	return nil
 }
 
-// validateHintVocabulary checks the settings that name one of a fixed set of
-// behaviors: how elements are found, and how labels are enumerated.
+// validateHintVocabulary checks the enum settings for element discovery and
+// label order.
 func (c *Config) validateHintVocabulary() error {
 	switch c.Hints.Strategy {
 	case domain.StrategyAXTree, domain.StrategyVision, domain.StrategyContour,

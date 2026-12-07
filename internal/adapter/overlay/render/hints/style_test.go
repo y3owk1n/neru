@@ -14,9 +14,8 @@ func (m *mockThemeProvider) IsDarkMode() bool {
 	return m.darkMode
 }
 
-// TestBuildStyle_UsesThemeAwareConfigValues pins BuildStyle, which is shared by
-// every platform, so this file carries no build tag.
-func TestBuildStyle_UsesThemeAwareConfigValues(t *testing.T) {
+// BuildStyle is shared by every platform, so this file has no build tag.
+func TestBuildStyle_ThemeAwareConfig(t *testing.T) {
 	cfg := config.DefaultConfig().Hints
 
 	lightStyle := BuildStyle(cfg, &mockThemeProvider{darkMode: false})

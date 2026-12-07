@@ -56,7 +56,7 @@ func TestTextWidth(t *testing.T) {
 			t.Fatalf("TextWidth() = %d for WW and %d for II, want 20 and 10", wide, narrow)
 		}
 
-		// The estimate this replaces could not tell them apart.
+		// The plain estimate can't tell them apart.
 		if badge.EstimateTextWidth("WW", 10) != badge.EstimateTextWidth("II", 10) {
 			t.Fatal("the estimate tells WW from II, so this test pins nothing")
 		}
@@ -81,8 +81,8 @@ func TestTextWidth(t *testing.T) {
 		measurer := &countingMeasurer{}
 		installMeasurer(t, measurer)
 
-		// One table serves every size and every display scale, which is what
-		// lets it be filled before the scale is known.
+		// One table serves every size and scale, so it fills before the scale
+		// is known.
 		if at10, at20 := badge.TextWidth("A", "Width Test C", 10, false),
 			badge.TextWidth("A", "Width Test C", 20, false); at10 != 5 || at20 != 10 {
 			t.Fatalf("TextWidth() = %d at 10 and %d at 20, want 5 and 10", at10, at20)
@@ -135,8 +135,7 @@ func TestTextWidth(t *testing.T) {
 			badge.TextWidth("A", "Width Test Bound "+strconv.Itoa(index), 10, false)
 		}
 
-		// Far past the bound, the first face is measured again, not remembered
-		// for ever.
+		// Far past the bound, the first face is measured again.
 		before := measurer.asked()
 
 		badge.TextWidth("A", "Width Test Bound 0", 10, false)

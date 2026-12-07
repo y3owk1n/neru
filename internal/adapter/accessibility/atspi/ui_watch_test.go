@@ -22,8 +22,8 @@ const (
 	childChanged = atspiEventObjectIfc + ".ChildrenChanged"
 )
 
-// childrenChanged builds the event as godbus decodes it off the wire, where
-// the variant's (so) arrives as a slice.
+// childrenChanged builds the event as godbus decodes it, with the variant's
+// (so) as a slice.
 func childrenChanged(detail string, index int32) *dbus.Signal {
 	return &dbus.Signal{
 		Sender: testApp,
@@ -256,7 +256,7 @@ func TestUIChangeClassifier_Observe(t *testing.T) {
 	}
 }
 
-func TestUIChangeClassifier_Observe_ReportsAChangeAtOnce(t *testing.T) {
+func TestUIChangeClassifier_Immediate(t *testing.T) {
 	var classifier uiChangeClassifier
 
 	if !classifier.observe(uiEvent{kind: uiEventChanged}, time.Now()) {
@@ -266,7 +266,7 @@ func TestUIChangeClassifier_Observe_ReportsAChangeAtOnce(t *testing.T) {
 
 var errNoBus = errors.New("no bus")
 
-func TestUIWatcher_Close_ReturnsWhileWatchesArrive(t *testing.T) {
+func TestUIWatcher_CloseWhileWatching(t *testing.T) {
 	watcher := newUIWatcher(zap.NewNop(), func(dbus.SignalHandler) (*dbus.Conn, error) {
 		return nil, errNoBus
 	})
@@ -301,10 +301,7 @@ func TestUIWatcher_Close_ReturnsWhileWatchesArrive(t *testing.T) {
 	watcher.post(uiWatchTarget{senders: []string{testApp}, notify: func() {}})
 }
 
-// TestClient_WatchUI_RefusesWhenTheScanMissedTheBus pins the refusal Linux
-// users meet without an AT-SPI bus. A nil here would read as a watch taken,
-// and hints would wait on changes nothing ever reports.
-func TestClient_WatchUI_RefusesWhenTheScanMissedTheBus(t *testing.T) {
+func TestClient_WatchUIMissedBus(t *testing.T) {
 	client := &Client{logger: zap.NewNop(), uiWatch: newUIWatcher(zap.NewNop(), nil)}
 
 	err := client.WatchUI(func() {})

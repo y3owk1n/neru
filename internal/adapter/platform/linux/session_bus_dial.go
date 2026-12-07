@@ -12,71 +12,54 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// The one bound over the session-bus dial. godbus's dial takes no context, and
-// the connect, auth handshake and Hello are all uncancellable, so a bus that
-// accepts and then stops answering blocks its caller. The dial therefore runs
-// on a goroutine the caller can abandon.
+// Bounded session bus dial. godbus's dial takes no context and can't be
+// canceled, so it runs on a goroutine the caller can abandon.
 
-// sessionBusDialPolicy decides what a caller that arrives while a dial is
-// already outstanding gets.
+// sessionBusDialPolicy decides what a caller gets while a dial is running.
 type sessionBusDialPolicy int
 
 const (
-	// refuseWhileDialing turns the arriving caller away immediately. The portal
-	// path needs it, because input operations reach it on the goroutine holding
-	// the keyboard grab, and a wedged bus would otherwise buy one orphaned
-	// goroutine and half-open connection per keypress.
+	// refuseWhileDialing turns the caller away at once. The portal path uses it
+	// because input arrives there while Neru holds the keyboard grab. A wedged
+	// bus would leak a goroutine and connection per keypress.
 	refuseWhileDialing sessionBusDialPolicy = iota
-	// awaitTheDialInFlight has the arriving caller wait on the outstanding
-	// attempt and take its outcome, so a notification and a `neru doctor` probe
-	// do not spoil each other.
+	// awaitTheDialInFlight has the caller wait for the running dial and share
+	// its result.
 	awaitTheDialInFlight
 )
 
-// The ways a bounded dial ends without a connection. The dialer never phrases
-// them for a user. Each caller owns its wording and derrors code, because only
-// it knows what could not be done. The callers are portalBusConnection,
-// privateBusConnection and the notifier in system_notifications.go.
+// Ways a dial ends without a connection. Each caller words them for the user
+// (portalBusConnection, privateBusConnection, the notifier in
+// system_notifications.go).
 var (
-	// errSessionBusDialInFlight means a dial was already outstanding and this
-	// dialer refuses to add to it. Only a shared dialer can produce it.
+	// errSessionBusDialInFlight means a dial was running and the policy is
+	// refuseWhileDialing.
 	errSessionBusDialInFlight = errors.New("a session-bus dial is already outstanding")
-	// errSessionBusDialAbandoned means the caller's context ran out first. The
-	// dial carries on, and whatever it produces is disposed of, not leaked.
+	// errSessionBusDialAbandoned means ctx ran out first. The dial keeps going
+	// and its connection is disposed of.
 	errSessionBusDialAbandoned = errors.New("the session-bus dial outlasted the caller")
-	// errSessionBusDialEmpty means the dial reported neither a connection nor a
-	// reason. A nil connection would panic on first use, so it is a failure.
+	// errSessionBusDialEmpty means the dial returned a nil connection and nil
+	// error.
 	errSessionBusDialEmpty = errors.New("the session-bus dial produced no connection")
 )
 
-// ConnectSessionBus opens a bounded session-bus connection of the caller's own
-// for the caller to close.
-//
-// It exists for the app's Linux theme observer, which dials on the goroutine
-// that starts the daemon, so an unbounded dial would hold startup on a wedged
-// bus. A caller that gives up should fall back to its no-bus behavior.
-//
-// It provides the bound only. There is deliberately no process-wide cap here.
-// The cap that must exist is the portal's, on its own dialer.
+// ConnectSessionBus opens a private session bus connection bounded by ctx.
+// The caller closes it. The theme observer uses it so a wedged bus can't
+// hold up startup. On error, carry on without a bus.
 func ConnectSessionBus(ctx context.Context) (*dbus.Conn, error) {
 	return privateBusConnection(ctx, connectPrivateSessionBus)
 }
 
-// privateBusConnection dials one bounded connection for a caller that owns what
-// it gets, and phrases the ways that ends without one.
-//
-// The dialer is built per call, not shared. A waiting dialer hands every waiter
-// the same connection, and two owners would each close it. The bound survives
-// whole, only the cross-caller cap goes. A single-caller dialer never refuses,
-// so errSessionBusDialInFlight is not answered here.
+// privateBusConnection dials one bounded connection for the caller to close
+// and formats its errors. The dialer is per call. Callers never share a
+// connection they'd each close.
 func privateBusConnection(
 	ctx context.Context,
 	connect func() (*dbus.Conn, error),
 ) (*dbus.Conn, error) {
 	dialer := &sessionBusDialer{
 		connect: connect,
-		// Inert with one caller. Written so the zero value, refuseWhileDialing,
-		// does not read as a refusal this path cannot make.
+		// Has no effect with one caller.
 		policy: awaitTheDialInFlight,
 	}
 
@@ -96,53 +79,43 @@ func privateBusConnection(
 	}
 }
 
-// connectPrivateSessionBus opens a session-bus connection of the caller's own,
-// not the process-wide dbus.SessionBus one, since a connection a caller may
-// close must be one nothing else speaks over. It adapts godbus's variadic dial
-// to the plain func a dialer takes.
+// connectPrivateSessionBus opens a private session bus connection, separate
+// from the shared dbus.SessionBus, so the caller may close it.
 func connectPrivateSessionBus() (*dbus.Conn, error) {
 	return dbus.ConnectSessionBus()
 }
 
-// sessionBusDialer holds the one session-bus dial that may be outstanding at a
-// time, and bounds it for callers that cannot wait on it forever.
+// sessionBusDialer runs at most one session bus dial at a time and bounds it
+// by each caller's ctx.
 type sessionBusDialer struct {
-	// connect performs the uncancellable dial. It is a field because callers
-	// reach different connections (the portal a private one, the notifier the
-	// process-wide dbus.SessionBus), and so a wedged bus is testable.
+	// connect does the dial. Callers pick a private or shared connection, and
+	// tests fake a wedged bus.
 	connect func() (*dbus.Conn, error)
 
-	// policy decides what a caller arriving while a dial is stuck gets.
 	policy sessionBusDialPolicy
 
-	// processWide marks connect as handing back the connection the whole process
-	// shares. It decides the fate of a dial every caller walked away from. A
-	// private connection is closed so abandoned dials do not leak, and the
-	// process-wide one is left alone because the tray speaks over it.
+	// processWide means connect returns the shared connection. An abandoned
+	// shared connection stays open (the tray uses it), a private one is closed.
 	processWide bool
 
-	mu sync.Mutex
-	// inFlight is the dial running right now, and nil when none is.
+	mu       sync.Mutex
 	inFlight *sessionBusDial
 }
 
-// sessionBusDial is one attempt to reach the session bus and the outcome every
-// caller waiting on it reads. conn and err are written once before done is
-// closed and read only after, so the close publishes them.
+// sessionBusDial is one dial attempt. conn and err are written before done
+// closes and read only after.
 type sessionBusDial struct {
 	done chan struct{}
 	conn *dbus.Conn
 	err  error
 
-	// holders counts the callers with an interest in this dial, guarded by the
-	// dialer's mutex. Waiters count, and a caller that takes the connection
-	// keeps its count for good. Zero means nobody is left to close it.
+	// holders counts callers waiting on or holding the connection, guarded by
+	// the dialer's mu. Zero means the connection is orphaned.
 	holders int
 }
 
-// dial returns a session-bus connection, or the reason there is none, without
-// letting an unresponsive bus hold the caller past ctx. A caller either leaves
-// holding the connection or releases its interest, never both and never neither.
+// dial returns a session bus connection or an error, never blocking past ctx.
+// The caller either gets the connection or releases its hold.
 func (d *sessionBusDialer) dial(ctx context.Context) (*dbus.Conn, error) {
 	attempt, err := d.begin()
 	if err != nil {
@@ -170,8 +143,8 @@ func (d *sessionBusDialer) dial(ctx context.Context) (*dbus.Conn, error) {
 	return nil, errSessionBusDialEmpty
 }
 
-// begin joins the outstanding dial or starts one, and reports the refusal when
-// there is an outstanding one this dialer will not add to.
+// begin joins the running dial or starts one. With refuseWhileDialing it
+// refuses to join.
 func (d *sessionBusDialer) begin() (*sessionBusDial, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -194,9 +167,8 @@ func (d *sessionBusDialer) begin() (*sessionBusDial, error) {
 	return attempt, nil
 }
 
-// run performs the uncancellable dial and publishes its outcome. The in-flight
-// marker clears when connect returns, not when the caller is done, so a consent
-// dialog left open blocks nothing. The cap is on the dial, not the session.
+// run does the dial and publishes the result. inFlight clears when connect
+// returns, so an open consent dialog blocks nothing.
 func (d *sessionBusDialer) run(attempt *sessionBusDial) {
 	conn, err := d.connect()
 
@@ -209,8 +181,7 @@ func (d *sessionBusDialer) run(attempt *sessionBusDial) {
 
 	d.mu.Unlock()
 
-	// Outside the lock, because a caller holding the keyboard grab may need this
-	// mutex to start its own dial.
+	// Outside mu, which a caller holding the keyboard grab may need.
 	if orphaned {
 		d.discard(conn)
 	}
@@ -218,9 +189,8 @@ func (d *sessionBusDialer) run(attempt *sessionBusDial) {
 	close(attempt.done)
 }
 
-// release drops one caller's interest in a dial it took nothing from, and
-// disposes of the connection when that caller was the last one. A dial still
-// running has nothing to dispose of yet, and run handles it on finding nobody.
+// release drops one caller's hold and discards the connection if it was the
+// last. A dial still running is discarded by run.
 func (d *sessionBusDialer) release(attempt *sessionBusDial) {
 	d.mu.Lock()
 
@@ -235,8 +205,8 @@ func (d *sessionBusDialer) release(attempt *sessionBusDial) {
 	}
 }
 
-// discard closes a connection nobody is left to own. The process-wide one is
-// never closed, because the tray's StatusNotifierItem speaks over it too.
+// discard closes an orphaned connection. The shared one stays open since the
+// tray's StatusNotifierItem uses it.
 func (d *sessionBusDialer) discard(conn *dbus.Conn) {
 	if conn == nil || d.processWide {
 		return

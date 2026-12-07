@@ -26,9 +26,8 @@ const syntheticModifierSuppressionWindow = 250 * time.Millisecond
 
 const dispatchChBufferSize = 256
 
-// linuxModifierState tracks the reference count of each modifier key group.
-// Counts can go negative when a grab starts while modifiers are held (the
-// release arrives without its press), which allZero's <= 0 check tolerates.
+// linuxModifierState counts held keys per modifier group. A count goes
+// negative when a grab starts with a modifier held, and allZero allows that.
 type linuxModifierState struct {
 	shift int
 	ctrl  int
@@ -61,8 +60,7 @@ func (s *linuxModifierState) allZero() bool {
 // EventTap intercepts keyboard events on Linux.
 type EventTap struct {
 	logger *zap.Logger
-	// keyTimer logs each key's time from the tap to the end of its handling
-	// when debug logging is on.
+	// keyTimer logs per-key handling time at debug level.
 	keyTimer tap.KeyTimer
 
 	mu                   sync.RWMutex
@@ -72,18 +70,15 @@ type EventTap struct {
 	stickyModifierToggle bool
 	enabled              bool
 
-	// Modifier passthrough state, set by SetModifierPassthrough and
-	// SetInterceptedModifierKeys. Only the Wayland evdev backend reads it
-	// (evdevSession.handlePress), because only the proxy keyboard can re-emit
-	// an unbound chord. The X11 grab and the wl-keyboard fallback cannot.
-	// Chords are canonicalized via tap.CanonicalChord.
+	// Modifier passthrough state. Only the Wayland evdev backend reads it
+	// (evdevSession.handlePress), since only the proxy keyboard can re-emit
+	// an unbound chord. Chords are canonical (tap.CanonicalChord).
 	passthroughEnabled   bool
 	passthroughBlacklist map[string]struct{}
 	interceptedChords    map[string]struct{}
 
-	// Sticky modifier events dispatch only once every initially held
-	// modifier is released, as on macOS. SetStickyModifierToggle(true)
-	// disarms, and the platform handler re-arms on a clean slate.
+	// Sticky modifier events dispatch only after every modifier held at
+	// arming is released, as on macOS. SetStickyModifierToggle(true) disarms.
 	stickyModifierDetectionArmed bool
 
 	syntheticModifierEvents []pendingSyntheticModifierEvent
@@ -91,37 +86,35 @@ type EventTap struct {
 	stopCh chan struct{}
 	doneCh chan struct{}
 
-	// dispatchCh decouples the event-tap goroutine from the callback, as on
-	// macOS, so a key whose dispatch exits the mode cannot deadlock waiting
-	// for the event-tap goroutine to stop.
+	// dispatchCh runs the callback off the tap goroutine, as on macOS, so a
+	// key that exits the mode can't deadlock waiting for the tap to stop.
 	dispatchCh chan dispatchedKey
 	dispatchWg sync.WaitGroup
 	destroyed  bool
 
-	// dispatchEpoch is bumped on every Disable. dispatchLoop checks it is
-	// unchanged before invoking the callback, so stale buffered events never
-	// leak across enable/disable cycles.
+	// dispatchEpoch is bumped on every Disable so dispatchLoop drops keys
+	// buffered before it.
 	dispatchEpoch atomic.Uint64
 
-	// overlayPassiveOnce gates telling the Wayland overlay to stop asking for
-	// keyboard focus once the evdev proxy owns the keys.
+	// overlayPassiveOnce tells the Wayland overlay once to stop taking
+	// keyboard focus after the evdev proxy takes the keys.
 	overlayPassiveOnce sync.Once
 
-	// dropWarned limits a full dispatch channel to one warning until it drains.
+	// dropWarned limits a full dispatch channel to one warning per overflow.
 	dropWarned atomic.Bool
 
-	// x11Grabbed is true from the X11 tap's grab until its run ends,
-	// through a yield, and yieldCh is how YieldKeyboard asks it to step aside.
+	// x11Grabbed is true from the X11 grab until its run ends, yields included.
+	// YieldKeyboard asks the tap to let go through yieldCh.
 	x11Grabbed atomic.Bool
 	yieldCh    chan x11Yield
 
 	// overlayCapture is true while the Wayland fallback holds the keyboard
-	// through Neru's own overlay surface.
+	// through the overlay surface.
 	overlayCapture atomic.Bool
 }
 
 // dispatchedKey is a key queued for the callback. read is when the tap read
-// it, and zero when the key is not timed.
+// it, zero if untimed.
 type dispatchedKey struct {
 	key  string
 	read time.Duration
@@ -181,8 +174,7 @@ func (et *EventTap) Disable() {
 	// Discard any event dispatchLoop picked up before the drain.
 	et.dispatchEpoch.Add(1)
 
-	// Drain stale events. The evdev goroutine has exited, so whatever is
-	// buffered predates the stop and must not reach the next mode's handler.
+	// The reader has exited, so anything buffered predates the stop.
 	for {
 		select {
 		case <-et.dispatchCh:
@@ -206,8 +198,7 @@ func (et *EventTap) Destroy() {
 
 	et.Disable()
 
-	// dispatchCh lives as long as the EventTap, so closing it is what stops
-	// the dispatch goroutine.
+	// Closing dispatchCh stops the dispatch goroutine.
 	close(et.dispatchCh)
 	et.dispatchWg.Wait()
 }
@@ -228,9 +219,8 @@ func (et *EventTap) SetHotkeys(hotkeys []string) {
 	et.hotkeys = append([]string(nil), hotkeys...)
 }
 
-// SetModifierPassthrough enables or disables modifier passthrough and records
-// the chords Neru must keep consuming even when unbound (the mode layer folds
-// the active mode's hotkeys in). Only the Wayland evdev backend acts on it.
+// SetModifierPassthrough toggles modifier passthrough and records the chords
+// Neru keeps consuming even when unbound. Only the Wayland evdev backend uses it.
 func (et *EventTap) SetModifierPassthrough(enabled bool, blacklist []string) {
 	set := tap.CanonicalChordSet(blacklist)
 
@@ -265,8 +255,8 @@ func (et *EventTap) SetStickyModifierToggle(enabled bool) {
 
 	et.stickyModifierToggle = enabled
 	if enabled {
-		// Disarm until the platform handler sees every pre-held modifier
-		// released, so the activation chord is not read as a sticky toggle.
+		// Stay disarmed until every pre-held modifier is released, so the
+		// activation chord doesn't count as a sticky toggle.
 		et.stickyModifierDetectionArmed = false
 	} else {
 		et.stickyModifierDetectionArmed = true
@@ -280,11 +270,10 @@ func (et *EventTap) PostModifierEvent(modifier string, isDown bool) {
 		return
 	}
 
-	// On X11, XTest modifier events re-enter the tap and must be suppressed
-	// so they do not trigger __modifier_ events. On Wayland,
-	// zwp_virtual_keyboard_v1_modifiers generates no evdev or wl_keyboard
-	// event, and remembering one would suppress a real press. This must match
-	// postLinuxModifierEvent's answer, so both ask the one detector.
+	// XTest modifier events re-enter the X11 tap, so book them to skip their
+	// __modifier_ events. Wayland virtual keyboard modifiers produce no event,
+	// so booking one there would eat a real press. Uses the same detector as
+	// postLinuxModifierEvent.
 	onWayland := platform.DetectLinuxBackend().IsWayland()
 	if !onWayland {
 		et.rememberSyntheticModifierEvent(modifier, isDown)
@@ -297,9 +286,8 @@ func (et *EventTap) PostModifierEvent(modifier string, isDown bool) {
 	}
 }
 
-// syntheticModifierNames is every modifier the tap names, paired with the bit
-// an injection path names it by. It must match the set x11ModifierName
-// resolves keysyms onto, or a registration misses its event.
+// syntheticModifierNames maps each modifier bit to the tap's name for it.
+// Must match the names x11ModifierName returns.
 var syntheticModifierNames = []struct {
 	bit  action.Modifiers
 	name string
@@ -310,26 +298,18 @@ var syntheticModifierNames = []struct {
 	{action.ModCmd, evdevModifierCmd},
 }
 
-// RememberSyntheticModifier disowns a modifier key event Neru is about to
-// inject through its own path, so the tap reads it as Neru's, not the user's.
+// RememberSyntheticModifier books a modifier key event Neru is about to
+// inject so the tap ignores it. The X11 mouse injection presses real modifier
+// keys, which re-enter the grab and can latch a sticky modifier (#1484).
 //
-// PostModifierEvent books its own events. The X11 mouse injection
-// (platform/linux/inject) presents an action's modifiers by pressing real keys
-// (internal/adapter/platform/modifierstate), which re-enter the grab, and a
-// press plus release is a modifier tap. Without this the injection can latch a
-// sticky modifier the user never pressed (#1484).
-//
-// Call it immediately before injecting, since the grab reads on its own
-// goroutine and could see the event first. Registrations expire after
-// syntheticModifierSuppressionWindow, which covers an injection the display
-// server refuses. Wayland never needs it, because its virtual-keyboard
-// modifiers generate no evdev or wl_keyboard event.
+// Call it right before injecting, since the grab reads on another goroutine.
+// Entries expire after syntheticModifierSuppressionWindow. Not needed on
+// Wayland, where virtual keyboard modifiers produce no event.
 func (et *EventTap) RememberSyntheticModifier(modifier action.Modifiers, isDown bool) {
 	name := syntheticModifierName(modifier)
 	if name == "" {
-		// Unreachable while every key a plan names carries one modifier, and a
-		// silent #1484 regression if that changes. Debug, not warn, because
-		// the injection is still correct and this is per-keypress.
+		// Unreachable while each planned key has one modifier. Debug
+		// level since it's per keypress and the injection still works.
 		if et.logger != nil && modifier != 0 {
 			et.logger.Debug(
 				"Injected modifier key names no single modifier; leaving it unannounced",
@@ -343,12 +323,9 @@ func (et *EventTap) RememberSyntheticModifier(modifier action.Modifiers, isDown 
 	et.rememberSyntheticModifierEvent(name, isDown)
 }
 
-// syntheticModifierName is the name the grab will read an injected key event
-// under, and "" when modifier does not name exactly one.
-//
-// One key event consumes one registration, so a set naming two would leave an
-// entry waiting out the suppression window, long enough to swallow a real
-// modifier press. Announcing nothing is the safer failure.
+// syntheticModifierName returns the tap's name for modifier, or "" unless it
+// is exactly one. A key event consumes one entry, so booking two would
+// leave one behind to swallow a real press.
 func syntheticModifierName(modifier action.Modifiers) string {
 	var name string
 
@@ -367,17 +344,16 @@ func syntheticModifierName(modifier action.Modifiers) string {
 	return name
 }
 
-// x11Yield is one YieldKeyboard request. The tap closes released once it has
-// let go of the keyboard, and the caller closes sent once its keys are out.
+// x11Yield is one YieldKeyboard request. The tap closes released after
+// ungrabbing, and the caller closes sent when its keys are out.
 type x11Yield struct {
 	released chan struct{}
 	sent     chan struct{}
 }
 
-// YieldKeyboard runs send with the X11 keyboard grab released, and the tap
-// takes the grab back once send returns. A key the user presses in that moment
-// goes to the focused window. With no grab held, as on Wayland or with no mode
-// open, send runs as is.
+// YieldKeyboard runs send with the X11 keyboard grab released and regrabs
+// after. Keys pressed meanwhile go to the focused window. Without a grab
+// (Wayland, or no mode open) send just runs.
 func (et *EventTap) YieldKeyboard(send func() error) error {
 	err := et.KeysReachApp()
 	if err != nil {
@@ -415,8 +391,7 @@ var errTypedKeysComeBack = derrors.New(
 )
 
 // KeysReachApp reports whether a key typed now would reach the focused app.
-// It refuses while the Wayland fallback holds the keyboard through Neru's own
-// overlay, since a typed key would come back to Neru.
+// It fails while the Wayland fallback holds the keyboard through the overlay.
 func (et *EventTap) KeysReachApp() error {
 	if et.overlayCapture.Load() {
 		return errTypedKeysComeBack
@@ -449,13 +424,11 @@ func (et *EventTap) stickyDetectionArmed() bool {
 	return et.stickyModifierDetectionArmed
 }
 
-// shouldPassthroughChord reports whether an unbound modifier chord should go
-// to the focused app instead of Neru, mirroring macOS. Passthrough must be
-// enabled, the chord must carry Ctrl, Alt or Cmd (shift-only chords stay
-// usable in modes), and it must be neither blacklisted nor intercepted.
+// shouldPassthroughChord reports whether an unbound modifier chord goes to
+// the focused app, as on macOS. Needs passthrough on, Ctrl, Alt or Cmd in the
+// chord (Shift alone stays in the mode), and not blacklisted or intercepted.
 func (et *EventTap) shouldPassthroughChord(chord string) bool {
-	// Check the enabled flag before the allocating normalization, so the
-	// default disabled case costs nothing on the key path.
+	// Check enabled first so the default off case skips the allocation.
 	et.mu.RLock()
 	enabled := et.passthroughEnabled
 	et.mu.RUnlock()
@@ -480,9 +453,8 @@ func (et *EventTap) shouldPassthroughChord(chord string) bool {
 	return true
 }
 
-// firePassthroughCallback invokes the passthrough callback, if any, on its own
-// goroutine without et.mu, so it can neither block the key reader nor
-// deadlock against the mode handler's lock, as on macOS.
+// firePassthroughCallback runs the passthrough callback in a new goroutine
+// without et.mu, so it can't block the reader or deadlock on the handler lock.
 func (et *EventTap) firePassthroughCallback() {
 	et.mu.RLock()
 	cb := et.passthroughCallback
@@ -493,9 +465,8 @@ func (et *EventTap) firePassthroughCallback() {
 	}
 }
 
-// run starts the event interception loop: evdev under a Wayland compositor, a
-// keyboard grab on X11. The choice comes from platform.DetectLinuxBackend,
-// not the environment (#1429). A backend the factory refuses runs the X11
+// run starts interception, evdev on Wayland and a keyboard grab on X11, picked
+// by platform.DetectLinuxBackend (#1429). An unsupported backend runs the X11
 // loop, which finds no DISPLAY and returns.
 func (et *EventTap) run() {
 	if platform.DetectLinuxBackend().IsWayland() {
@@ -529,8 +500,7 @@ func (et *EventTap) dispatchKey(key string) {
 	}
 }
 
-// dispatchLoop reads keys from the dispatch channel and invokes the callback,
-// for the EventTap's lifetime.
+// dispatchLoop feeds queued keys to the callback until dispatchCh closes.
 func (et *EventTap) dispatchLoop() {
 	defer et.dispatchWg.Done()
 

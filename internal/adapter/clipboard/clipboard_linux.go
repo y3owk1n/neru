@@ -10,9 +10,8 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// copierCandidates is each copier Neru knows, in the order it is tried, with
-// the display socket it needs. wl-copy talks Wayland, and xclip and xsel talk
-// X11, Xwayland included.
+// copierCandidates lists the copiers in the order tried, each with the display
+// socket it needs. xclip and xsel also work under Xwayland.
 var copierCandidates = []struct {
 	socket string
 	argv   []string
@@ -22,9 +21,9 @@ var copierCandidates = []struct {
 	{socket: "DISPLAY", argv: []string{"xsel", "--clipboard", "--input"}},
 }
 
-// writeText sets the clipboard through the first copier whose display socket
-// is exported and that is installed. It looks each time rather than once, so
-// a copier installed while Neru runs is picked up on the next copy.
+// writeText sets the clipboard through the first installed copier whose
+// display socket is set. It looks each call, so a copier installed while Neru
+// runs works on the next copy.
 func writeText(ctx context.Context, text string) error {
 	argv, ok := findCopier(os.Getenv, exec.LookPath)
 	if !ok {
@@ -37,8 +36,8 @@ func writeText(ctx context.Context, text string) error {
 	return runCopier(ctx, argv, nil, text)
 }
 
-// findCopier returns the first candidate whose socket getenv reports and whose
-// command lookPath finds.
+// findCopier returns the first candidate with its socket set and its command
+// on PATH.
 func findCopier(
 	getenv func(string) string,
 	lookPath func(string) (string, error),

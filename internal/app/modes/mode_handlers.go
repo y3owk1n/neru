@@ -21,9 +21,8 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// executeActionAtPoint executes a pending action at the given point and exits the mode.
-// When repeat is true and reActivateFunc is provided, the mode is re-activated
-// instead of exiting after performing the action.
+// executeActionAtPoint runs the pending action at point and exits the mode, or
+// re-activates it through reActivateFunc when repeat is set.
 func (h *handlerState) executeActionAtPoint(
 	actionStr *string,
 	modifierStr *string,
@@ -46,18 +45,14 @@ func (h *handlerState) executeActionAtPoint(
 		return
 	}
 
-	// Published before the mode re-arms or exits, so a selection always
-	// reaches subscribers ahead of the mode_exit it ends with.
+	// Publish before the mode re-arms or exits, so select precedes mode_exit.
 	var selection event.Event
 	if !chainFailed {
 		selection = h.publishSelect(point, strings.Join(performed, ","))
 	}
 
 	if repeat && reActivateFunc != nil && !chainFailed {
-		// Wait for the target app to finish processing the click before
-		// re-activating (which may move the cursor for grid/recursive-grid).
-		// This mirrors the settle delay in handleCursorRestoration and
-		// prevents slow apps (Electron, web views) from missing clicks.
+		// Let the app handle the click before re-activation moves the cursor.
 		if h.cursorState.WasActionPerformed() {
 			time.Sleep(postActionSettleDelay)
 		}
@@ -75,9 +70,8 @@ func (h *handlerState) executeActionAtPoint(
 		h.exitAction = strings.Join(performed, ",")
 	}
 
-	// Capture the mode's --on-exit action before exitMode clears the
-	// context. It only runs when the action chain was fulfilled and the mode
-	// idled through this action path, never on manual escape or a switch.
+	// Read --on-exit before exitMode clears the context. It runs only after a
+	// successful chain, never on escape or a switch.
 	onExit := h.currentModeOnExit()
 
 	h.exitMode()
@@ -87,13 +81,10 @@ func (h *handlerState) executeActionAtPoint(
 	}
 }
 
-// performActionChain performs each action of a comma-separated chain at point,
-// holding the modifiers modifierStr names plus the sticky ones, and returns the
-// actions performed and whether the chain stopped on a failure. The last result
-// is false, with nothing performed, when modifierStr does not parse.
-//
-// A chain such as left_click,left_click is a double-click, through the native
-// click-counting layer.
+// performActionChain runs each action of a comma separated chain at point with
+// modifierStr's modifiers plus the sticky ones. It returns the actions
+// performed and whether one failed. The last result is false when modifierStr
+// doesn't parse. left_click,left_click makes a native double click.
 func (h *handlerState) performActionChain(
 	actionStr string,
 	modifierStr *string,
@@ -130,9 +121,7 @@ func (h *handlerState) performActionChain(
 			continue
 		}
 
-		// Add a small delay between actions so the OS has time to process
-		// each click before the next one arrives. This is required for the
-		// native click-counting to correctly detect multi-click sequences.
+		// The OS needs the gap to count multi clicks.
 		if actionIdx > 0 {
 			time.Sleep(postActionSettleDelay)
 		}
@@ -148,16 +137,13 @@ func (h *handlerState) performActionChain(
 
 		performed = append(performed, trimmed)
 
-		// Track whether any action was a click (not a move-mouse action)
-		// so handleCursorRestoration can insert a settling delay.
+		// Any click (not a move) makes a --repeat wait before re-activating.
 		if trimmed != "move_mouse" &&
 			trimmed != "move_mouse_relative" {
 			actionPerformed = true
 		}
 	}
 
-	// Signal that a click was just performed so handleCursorRestoration
-	// can insert a settling delay before moving the cursor.
 	if actionPerformed {
 		h.cursorState.MarkActionPerformed()
 	}
@@ -165,12 +151,8 @@ func (h *handlerState) performActionChain(
 	return performed, chainFailed, true
 }
 
-// currentModeOnExit returns the --on-exit steps configured for the currently
-// active action mode, or nil when none are set or the mode has no context.
-//
-// A mode that reports no exit steps at all (scroll, the monitor picker, idle)
-// takes no pending --action either, so there is nothing here it could have been
-// asked to run and its silence is the same nothing as an empty list.
+// currentModeOnExit returns the active mode's --on-exit steps, or nil. Modes
+// without the extension (scroll, monitor picker, idle) take no --action.
 func (h *handlerState) currentModeOnExit() []string {
 	reporter, ok := activeModeExtension[exitStepReporter](h)
 	if !ok {
@@ -180,11 +162,9 @@ func (h *handlerState) currentModeOnExit() []string {
 	return reporter.ExitSteps()
 }
 
-// runOnExit dispatches the mode's --on-exit steps after the pending action was
-// fulfilled. They reuse the hotkey action grammar ("action ...", "exec ...",
-// mode names) and run asynchronously, because a step may route back through
-// IPC into ActivateMode, which acquires h.mu, and the executeActionAtPoint
-// caller holds it. Their exec steps get env, the selection's variables.
+// runOnExit runs the --on-exit steps (hotkey grammar) on a goroutine, since a
+// step may call ActivateMode and the caller holds h.mu. exec steps get env,
+// the selection's variables.
 func (h *handlerState) runOnExit(onExit []string, env []string) {
 	if len(onExit) == 0 || h.executeActionSequence == nil {
 		return
@@ -230,16 +210,15 @@ func (h *handlerState) moveCursorAndHandleAction(
 
 	h.publishSelect(point, "")
 
-	// No pending action, so re-activate the mode if requested.
+	// No action, so re-activate if asked.
 	if shouldReActivate && reActivateFunc != nil {
 		h.logger.Debug("Re-activating mode after cursor movement")
 		reActivateFunc()
 	}
 }
 
-// publishSelect reports that the mode's target moved to point, and the action
-// it ran there, empty when it ran none, and returns the event it published.
-// Caller must hold h.mu.
+// publishSelect publishes a select event for point and the action run there
+// (empty for none) and returns it. Caller must hold h.mu.
 func (h *handlerState) publishSelect(point image.Point, action string) event.Event {
 	h.selectPublished = true
 
@@ -254,12 +233,10 @@ func (h *handlerState) publishSelect(point image.Point, action string) event.Eve
 	return selection
 }
 
-// trackSelection runs input, a step the user took, and reports the mode's
-// selection when the step set it and nothing during the step reported it
-// already. A step that lands on the point already held still counts, such as
-// zooming into the center cell. Only the entry points that carry user input
-// call it, so opening, refreshing or moving a mode to another display never
-// reports a selection. Caller must hold h.mu.
+// trackSelection runs a user input step and publishes the mode's selection if
+// the step set it (even to the same point) and nothing published already.
+// Only user input entry points call it, so opening or refreshing a mode never
+// publishes. Caller must hold h.mu.
 func (h *handlerState) trackSelection(input func()) {
 	tracker, tracks := activeModeExtension[selectionTracker](h)
 	if !tracks {
@@ -290,10 +267,9 @@ func (h *handlerState) handleHintsModeKey(key string) {
 	h.handleHintsLabelKey(key, "")
 }
 
-// handleHintsLabelKey types key into the label. modifiers is the select_with
-// modifier set the key was typed with, in comparison form, or empty for a key
-// typed bare. Only the key that completes a label reads it, so the modifiers
-// held on that key decide what the selection runs.
+// handleHintsLabelKey types key into the label. modifiers is the held
+// select_with set in comparison form, or empty. Only the key that completes
+// the label uses it.
 func (h *handlerState) handleHintsLabelKey(key, modifiers string) {
 	if h.selectWithPending() {
 		h.logger.Debug("Label key dropped while a select_with entry runs")
@@ -301,7 +277,6 @@ func (h *handlerState) handleHintsLabelKey(key, modifiers string) {
 		return
 	}
 
-	// Route hint-specific keys via domain hints router
 	if h.hints.Context.Router() == nil {
 		h.logger.Debug("Hints router is nil, ignoring key press")
 
@@ -322,15 +297,13 @@ func (h *handlerState) handleHintsLabelKey(key, modifiers string) {
 		return
 	}
 
-	// A key that matched nothing clears the label without leaving hints, so a
-	// scan held for the typing can run now.
+	// The label was cleared without leaving hints, so a held scan can run.
 	if hintKeyResult.ExactHint() == nil {
 		h.resumeAutoRefreshIfIdle()
 
 		return
 	}
 
-	// The router processed the input. On an exact match, perform the action.
 	hint := hintKeyResult.ExactHint()
 	center := hint.Element().Center()
 
@@ -360,20 +333,18 @@ func (h *handlerState) handleHintsLabelKey(key, modifiers string) {
 		pendingAction,
 		pendingModifier,
 		repeat ||
-			pendingAction == nil, // re-activate on repeat, or when no action (existing behavior)
+			pendingAction == nil, // re-activate on repeat or with no action
 		func() {
-			// A finished selection supersedes any scheduled refresh, since
-			// the re-activation scans now.
+			// The re-activation scans now, so drop scheduled refreshes.
 			h.autoRefresh.stopAll()
 			h.reactivateHintSession(session, pendingAction, pendingModifier, repeat)
 		},
 	)
 }
 
-// reactivateHintSession opens hints again for the session that just selected.
-// With repeat, the fresh context takes the session's action, modifier and
-// flags back so later selections continue the cycle, but only when the
-// re-activation succeeded and the mode is still hints.
+// reactivateHintSession reopens hints for the session that just selected.
+// With repeat, and if hints reopened, it restores the session's action,
+// modifier and flags.
 func (h *handlerState) reactivateHintSession(
 	session modecmd.Activation,
 	pendingAction *string,
@@ -436,8 +407,7 @@ func (h *handlerState) handleSearchInputKey(key string) {
 		return
 	}
 
-	// screentext.Key turns a shifted key into the character it types, as
-	// Shift+4 into $.
+	// screentext.Key maps a shifted key to its character (Shift+4 to $).
 	char, ok := screentext.Key(key)
 	r, size := utf8.DecodeRuneInString(string(char))
 
@@ -457,8 +427,7 @@ func (h *handlerState) applyHintSearchFilter() {
 		return
 	}
 
-	// When HideOnEmptySearch is active and the query is empty, hide all hints.
-	// This lets the user see nothing until they type a search query.
+	// HideOnEmptySearch shows nothing until a query is typed.
 	if ctx.HideOnEmptySearch() && ctx.SearchQuery() == "" {
 		setHintsErr := ctx.ClearVisibleHints()
 		if setHintsErr != nil {
@@ -478,9 +447,8 @@ func (h *handlerState) applyHintSearchFilter() {
 		h.logger.Error("Failed to apply hint search filter", zap.Error(setHintsErr))
 	}
 
-	// A hint carries a matched prefix only when the label typed after the
-	// search text kept it, so a single match by text alone still waits for
-	// Return.
+	// Only a typed label sets a matched prefix, so a lone text match still
+	// waits for Return.
 	if ctx.SearchConfirmsOnLabel() && filteredHints.Count() == 1 &&
 		filteredHints.All()[0].MatchedPrefix() != "" {
 		h.confirmHintSearch()
@@ -503,8 +471,7 @@ func (h *handlerState) confirmHintSearch() {
 
 	visibleHints := ctx.Hints()
 
-	// The label input starts empty once the search closes, so redraw the hints
-	// left on screen without the label prefix the search highlighted.
+	// Label input restarts empty, so drop the search's prefix highlights.
 	if visibleHints != nil && visibleHints.Count() > 1 {
 		if cleared := visibleHints.WithoutMatchedPrefixes(); cleared != visibleHints {
 			setHintsErr := ctx.SetVisibleHints(cleared)
@@ -517,22 +484,17 @@ func (h *handlerState) confirmHintSearch() {
 	}
 
 	if visibleHints != nil && visibleHints.Count() >= 1 {
-		// When a pending action is configured and more than one hint matches
-		// the search query, just close the search overlay without executing
-		// the action. This lets the user type the exact hint label to select
-		// an element instead of blindly acting on the first match.
+		// With an action and several matches, close the search and let the
+		// user type a label.
 		if ctx.PendingAction() != nil && visibleHints.Count() > 1 {
 			h.cycleHintIndex = -1
-			// The label still to type holds auto-refresh, so the filtered set
-			// stays put.
+			// Hold auto refresh until the label is typed.
 			h.hintLabelSelectionPending = true
 
 			return
 		}
 
-		// Return selects the match within its own keystroke. A deferred
-		// selection acted on whatever hints were up when it ran, which after a
-		// quick label or a re-arm was a different set.
+		// Select within this keystroke, before the hint set can change.
 		h.cycleHintIndex = -1
 
 		err := h.cycleHint(h.ctx, false, true)
@@ -570,8 +532,7 @@ func (h *handlerState) cancelHintSearch() {
 	h.hideHintSearchInput()
 	h.cycleHintIndex = -1
 
-	// Every hint is back on screen, so a label owed after an earlier search
-	// confirm is no longer owed.
+	// All hints are back, so no label is owed.
 	h.hintLabelSelectionPending = false
 
 	// Typing ended, so a refresh held during the query can run.
@@ -590,8 +551,7 @@ func (h *handlerState) drawHintSearchInput() {
 		resultCount = ctx.Hints().Count()
 	}
 
-	// Where the input sits is resolved from configuration by the overlay. The
-	// handler says what is in it and which screen it is on, and nothing else.
+	// The overlay places the input from config.
 	err := h.overlayPort.DrawHintSearch(ports.HintSearch{
 		Screen:      h.screenBounds,
 		Query:       ctx.SearchQuery(),
@@ -599,9 +559,8 @@ func (h *handlerState) drawHintSearchInput() {
 	})
 	if err != nil {
 		if derrors.IsNotSupported(err) {
-			// Either the backend draws no search input or it could not place
-			// the configured anchor. Both mean nothing is on screen, and the
-			// overlay says which it was.
+			// No search input on this backend, or the anchor didn't fit. The
+			// overlay logs which.
 			h.logger.Debug("Hint search input not drawn")
 
 			return
@@ -611,8 +570,7 @@ func (h *handlerState) drawHintSearchInput() {
 	}
 }
 
-// hideHintSearchInput takes the search input off the screen, leaving the hint
-// labels behind it where they are.
+// hideHintSearchInput hides the search input and leaves the labels.
 func (h *handlerState) hideHintSearchInput() {
 	if h.overlayPort == nil {
 		return
@@ -634,7 +592,7 @@ func (h *handlerState) handleGridModeKey(key string) {
 	if gridKeyResult.Complete() {
 		targetPoint := gridKeyResult.TargetPoint()
 
-		// Convert from window-local coordinates to absolute screen coordinates.
+		// Window local to global coordinates.
 		absolutePoint := geometry.ConvertToAbsoluteCoordinates(targetPoint, h.screenBounds)
 		h.grid.Context.SetSelectionPoint(absolutePoint)
 
@@ -692,6 +650,6 @@ func (h *handlerState) handleGridModeKey(key string) {
 	}
 }
 
-// shiftPrefix is how the Linux and Windows taps name a key typed with Shift
-// held, after keyvocab.NormalizeKeyForComparison.
+// shiftPrefix is the Linux and Windows taps' Shift prefix after
+// keyvocab.NormalizeKeyForComparison.
 const shiftPrefix = "shift+"

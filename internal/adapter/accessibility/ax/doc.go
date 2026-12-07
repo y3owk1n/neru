@@ -1,11 +1,6 @@
 // Package ax is the contract every accessibility backend implements.
 //
-// It is a leaf package. The backends import it to satisfy it, and the adapter
-// that selects a backend imports the backends. Both sides depend on this rather
-// than on each other, which is what keeps the graph acyclic.
-//
-// Nothing declared here is platform-specific. A method one platform cannot
-// support is still part of the contract, and that backend reports
-// derrors.CodeNotSupported. SupportsSupplementaryElements shows the shape
-// that takes when a whole family of behavior is absent.
+// It is a leaf package, imported by the backends and by the adapter that picks
+// one, so neither side imports the other. A method a platform can't support
+// stays in the contract and returns derrors.CodeNotSupported.
 package ax

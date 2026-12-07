@@ -5,8 +5,7 @@ package darwin
 import "testing"
 
 func TestNSFontResolver_GenericAliases(t *testing.T) {
-	// Which spellings count as generic is pinned by the shared parser
-	// (platform/fontgeneric). This pins what each generic means on macOS.
+	// fontgeneric decides which spellings are generic. This tests what each maps to on macOS.
 	cases := map[string]string{
 		"":           defaultDarwinSans,
 		"sans":       defaultDarwinSans,

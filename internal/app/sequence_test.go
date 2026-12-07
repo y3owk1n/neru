@@ -17,16 +17,15 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/state"
 )
 
-// sequenceTestCommand is the fake IPC command the sequence test dispatches, so
-// a step exercises the real executeHotkeyAction path without depending on any
-// service.
+// sequenceTestCommand is the fake IPC command each step dispatches, so steps
+// run the real executeHotkeyAction path without a service.
 const sequenceTestCommand = "step"
 
 // stepOne is the first step the sequence tests dispatch.
 const stepOne = "step one"
 
-// stepRecorder answers the fake step command, recording every step a sequence
-// dispatched. A step equal to fail is answered with a failure.
+// stepRecorder handles the fake step command and records each step it gets.
+// A step equal to fail returns a failure.
 type stepRecorder struct {
 	steps []string
 	fail  string
@@ -54,11 +53,9 @@ func (r *stepRecorder) recorded() []string {
 	return slices.Clone(r.steps)
 }
 
-// newSequenceTestApp builds a whitebox App whose IPC controller answers the
-// fake step command with the recorder. Everything the executor touches, the
-// logger, the app context and the controller, is real. Only the command the
-// steps name is fake. Initialization never ran, so the App has no executor of
-// its own yet.
+// newSequenceTestApp builds a whitebox App whose IPC controller sends the
+// fake step command to recorder. The App is not initialized, so it has no
+// executor yet.
 func newSequenceTestApp(t *testing.T, recorder *stepRecorder) *App {
 	t.Helper()
 
@@ -87,11 +84,8 @@ func newSequenceTestApp(t *testing.T, recorder *stepRecorder) *App {
 	return application
 }
 
-// TestExecuteActionSequence_RunsEveryStepInOrder pins the fallback a sequence
-// takes before startup has built the executor. The App builds one from its own
-// controller and runs the steps through it. Executor semantics are tested in
-// internal/app/sequence.
-func TestExecuteActionSequence_RunsEveryStepInOrder(t *testing.T) {
+// Runs before startup builds the executor, so the App builds one itself.
+func TestExecuteActionSequence_InOrder(t *testing.T) {
 	recorder := &stepRecorder{}
 	application := newSequenceTestApp(t, recorder)
 
@@ -112,10 +106,7 @@ func TestExecuteActionSequence_RunsEveryStepInOrder(t *testing.T) {
 	}
 }
 
-// TestExecuteActionSequence_StopOnErrorPolicyMarksEveryStep pins that the
-// App wrapper hands the caller's policy to the executor, so `run
-// --stop-on-error` stops at the first failing step.
-func TestExecuteActionSequence_StopOnErrorPolicyMarksEveryStep(t *testing.T) {
+func TestExecuteActionSequence_StopOnError(t *testing.T) {
 	recorder := &stepRecorder{fail: stepOne}
 	application := newSequenceTestApp(t, recorder)
 

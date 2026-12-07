@@ -13,14 +13,9 @@ import (
 	"testing"
 )
 
-// TestReadText_ReadsEachFixtureLineExactly pins the second look copy_text
-// takes at a hint found on screen. Each line of each fixture frame in
-// ../platform/testdata/ocr, cropped as a hint's box would be, has to come back
-// word for word, which the whole-frame pass does not manage. Each crop is
-// read at readTextScale pixels per point, the scale ReadText captures at. The
-// path line is checked only up to its flag, since the recognizer reads "--"
-// and "~/" inconsistently at any size.
-func TestReadText_ReadsEachFixtureLineExactly(t *testing.T) {
+// TestReadText_FixtureLines compares only the start of each line
+// because "--" and "~/" in the path line read inconsistently.
+func TestReadText_FixtureLines(t *testing.T) {
 	want := []string{
 		"denotes breaking CLI changes.",
 		"run neru",
@@ -146,15 +141,11 @@ func loadFixtureFrame(t *testing.T, path string) *image.RGBA {
 	return frame
 }
 
-// TestReadText_ReadsEachLineAccuratelyOnceTheHelperIsReady pins copy_text's
-// second look at a hint once the lines helper is ready. The fast recognizer
-// reads Latin script alone and turned Chinese, Korean or Russian into Latin
-// noise. Each line of a fixture at two pixels per point, cropped as a hint's
-// box would be and read through the helper the way ReadText reads it, has to
-// come back as written, Latin lines included.
+// TestReadText_HelperReady reads through the
+// lines helper because the fast recognizer reads Latin only.
 //
 //nolint:gosmopolitan
-func TestReadText_ReadsEachLineAccuratelyOnceTheHelperIsReady(t *testing.T) {
+func TestReadText_HelperReady(t *testing.T) {
 	tests := []struct {
 		fixture  string
 		language string

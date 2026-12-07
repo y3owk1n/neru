@@ -9,16 +9,15 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// uiWatch holds the injected source. Its mutex is a leaf below the mode
-// handler's lock, held only to copy the pointer.
+// uiWatch holds the injected source. mu is a leaf below the mode handler's
+// lock, held only to copy the pointer.
 var uiWatch struct {
 	mu     sync.Mutex
 	source ports.UIChangeSource
 }
 
-// SetUIChangeSource gives the watcher the source hints auto-refresh watches
-// with, the AT-SPI client, injected at the composition root. A nil source
-// leaves the watch refused.
+// SetUIChangeSource sets the AT-SPI client hints auto-refresh watches with. A
+// nil source makes the watch fail.
 func (w *Watcher) SetUIChangeSource(source ports.UIChangeSource) {
 	uiWatch.mu.Lock()
 	defer uiWatch.mu.Unlock()
@@ -26,9 +25,8 @@ func (w *Watcher) SetUIChangeSource(source ports.UIChangeSource) {
 	uiWatch.source = source
 }
 
-// platformWatchFocusedAppUI points the source at the application hints just
-// scanned. The source listens on a goroutine of its own, so this returns at
-// once.
+// platformWatchFocusedAppUI points the source at the app hints just scanned.
+// The source listens on a separate goroutine, so this returns at once.
 func platformWatchFocusedAppUI() error {
 	uiWatch.mu.Lock()
 	source := uiWatch.source

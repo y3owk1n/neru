@@ -16,17 +16,11 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// pipewireCaptureNode reads one frame off the ScreenCast node for a monitor and
-// returns the requested rectangle of it. crop is in the monitor's local logical
-// coordinates and logicalWidth/logicalHeight are its logical size, so the
-// native side can scale to physical pixels once it sees the frame's size.
-//
-// The native side takes ownership of remoteFD and closes it on every path. One
-// descriptor carries one frame, so KWin never streams the user's screen at a
-// daemon that is not reading. If the hider fails or ctx ends before the
-// handover, this function closes it instead. The frame budget is what is left
-// of ctx once the overlay is off, and the overlay comes off, over region in
-// global pixels, only when hideOverlay is set.
+// pipewireCaptureNode reads one frame off a monitor's ScreenCast node and
+// returns the crop rectangle. crop is in monitor local logical coordinates,
+// logicalWidth/logicalHeight is the logical size, and C scales to physical.
+// C closes remoteFD unless the hider fails or ctx ends first. Then this closes
+// it. hideOverlay hides the overlay over region (global pixels) for the frame.
 func pipewireCaptureNode(
 	ctx context.Context,
 	remoteFD int,
@@ -39,8 +33,7 @@ func pipewireCaptureNode(
 ) (*image.RGBA, error) {
 	handedOver := false
 
-	// A new consumer gets a frame the compositor renders as it connects, so
-	// connecting with the overlay already off is what leaves it out.
+	// The compositor renders the frame on connect, so hide the overlay first.
 	img, err := withOwnWindowsHidden(hideOverlay, region, func() (*image.RGBA, error) {
 		err := captureCanceled(ctx)
 		if err != nil {

@@ -10,9 +10,7 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// TestService_UpdateIndicatorPositionForwardsSymbols pins the draw call this
-// service adds to the shared half.
-func TestService_UpdateIndicatorPositionForwardsSymbols(t *testing.T) {
+func TestService_UpdateIndicatorPosition(t *testing.T) {
 	t.Parallel()
 
 	var gotX, gotY int
@@ -36,11 +34,7 @@ func TestService_UpdateIndicatorPositionForwardsSymbols(t *testing.T) {
 	}
 }
 
-// TestService_ShowHideDriveTheStickyIndicator pins which indicator this
-// service owns. Hiding it is one call. The backend owns whatever erasing the
-// symbols costs, which is what used to be a draw-with-no-symbols in mode
-// logic.
-func TestService_ShowHideDriveTheStickyIndicator(t *testing.T) {
+func TestService_ShowHide(t *testing.T) {
 	t.Parallel()
 
 	overlay := &portmocks.MockOverlayPort{}
@@ -65,9 +59,7 @@ func TestService_ShowHideDriveTheStickyIndicator(t *testing.T) {
 	}
 }
 
-// TestService_WithoutOverlayDrawsNothing pins that a service built for an
-// indicator that was never constructed is silent rather than a panic.
-func TestService_WithoutOverlayDrawsNothing(t *testing.T) {
+func TestService_NilOverlay(t *testing.T) {
 	t.Parallel()
 
 	service := stickyindicator.NewService(nil, nil)

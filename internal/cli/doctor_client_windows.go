@@ -13,11 +13,11 @@ import (
 )
 
 // stoppedDaemonFailsDoctor is whether `neru doctor` fails while the daemon is
-// stopped. Here it does not, since the client-side probes run instead.
+// stopped. False here, since client-side probes run.
 const stoppedDaemonFailsDoctor = false
 
-// Client-side neru doctor checks when the Windows daemon is not running.
-// Does not query overlay, hotkeys, or IPC-backed components.
+// printClientDoctorWithoutDaemon runs the client-side doctor checks when the
+// daemon is down. It skips overlay, hotkeys and other IPC-backed components.
 func printClientDoctorWithoutDaemon(cmd *cobra.Command) error {
 	cmd.Println()
 	cmd.Println("Daemon not running. Showing client-side platform checks.")
@@ -35,9 +35,7 @@ func printClientDoctorWithoutDaemon(cmd *cobra.Command) error {
 	cmd.Println("Platform capabilities:")
 	printCapabilityLine(cmd, "platform", caps.Platform, "")
 
-	// Iterating the registry keeps this listing complete by construction. It
-	// previously spelled out a subset and silently dropped notifications,
-	// app_watcher, and dark_mode_detection.
+	// Iterate the registry so the list stays complete.
 	for _, entry := range caps.Entries() {
 		printCapabilityLine(cmd, string(entry.Key), string(entry.Status), entry.Detail)
 	}

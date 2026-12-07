@@ -141,7 +141,7 @@ func TestAdapter_RolePassing(t *testing.T) {
 	}
 
 	initialRoles := []string{axButtonRole}
-	mockClient.SetClickableRoles(initialRoles) // Initialize mock state
+	mockClient.SetClickableRoles(initialRoles)
 
 	adapter := accessibility.NewAdapter(logger, mockClient, false)
 	ctx := context.Background()
@@ -180,8 +180,8 @@ func TestAdapter_RolePassing(t *testing.T) {
 			t.Errorf("Expected LastBundleRoles to contain AXMenuBarItem, got: %v", calledRoles)
 		}
 
-		// Verify Global roles were NOT changed via SetClickableRoles calls during execution
-		// The mock implementation of SetClickableRoles updates MockClickableRoles
+		// The global roles must not change. SetClickableRoles writes
+		// MockClickableRoles.
 		if len(mockClient.MockClickableRoles) != len(initialRoles) {
 			t.Errorf(
 				"Global roles changed! Expected %d, got %d",
@@ -195,8 +195,8 @@ func TestAdapter_RolePassing(t *testing.T) {
 		mockClient.LastClickableNodesRoles = nil
 		mockClient.ClickableNodesRolesHistory = nil
 
-		// The mock returns MockFocusedApp from ApplicationByBundleID too, and the
-		// adapter only reads the Dock when its Info() role is AXApplication.
+		// ApplicationByBundleID returns MockFocusedApp too, and the Dock is
+		// read only when its Info() role is AXApplication.
 		mockClient.MockFocusedApp = &mockAXApp{
 			bundleID: bundleIDAppleDock,
 			MockInfo: &ax.AppInfo{
@@ -279,11 +279,7 @@ func TestAdapter_RolePassing(t *testing.T) {
 	})
 }
 
-// TestAdapter_ClickableElements_MissionControlIsPartOfDockHints pins when
-// Mission Control's own elements are collected: while it is up and Dock hints
-// are asked for, which is what include_dock_hints promises, and at no other
-// time.
-func TestAdapter_ClickableElements_MissionControlIsPartOfDockHints(t *testing.T) {
+func TestAdapter_ClickableMissionControl(t *testing.T) {
 	tests := []struct {
 		name           string
 		missionControl bool
@@ -334,13 +330,7 @@ func TestAdapter_ClickableElements_MissionControlIsPartOfDockHints(t *testing.T)
 	}
 }
 
-// TestAdapter_ClickableElements_ReadsMenubarTargetsWhileTheAppMenubarIsRead
-// pins that menu bar hints read the additional menu bar targets at the same
-// time as the focused app's menu bar. Each target is a separate process. Reading
-// the targets only after the app's menu bar made menu bar hints about 50 ms
-// slower. The app's menu bar read here waits for a target read to begin, so a
-// collector that reads them one after the other times out.
-func TestAdapter_ClickableElements_ReadsMenubarTargetsWhileTheAppMenubarIsRead(t *testing.T) {
+func TestAdapter_ClickableMenubarOverlap(t *testing.T) {
 	const overlapTimeout = time.Second
 
 	targetRead := make(chan struct{})
@@ -376,10 +366,7 @@ func TestAdapter_ClickableElements_ReadsMenubarTargetsWhileTheAppMenubarIsRead(t
 	}
 }
 
-// TestAdapter_UpdateMissionControlDetection_FollowsTheReloadedSetting covers
-// hints.detect_mission_control changing on reload. The adapter used to keep
-// the value it was built with, so the change only took effect after a restart.
-func TestAdapter_UpdateMissionControlDetection_FollowsTheReloadedSetting(t *testing.T) {
+func TestAdapter_MissionControlReload(t *testing.T) {
 	tests := []struct {
 		name          string
 		atStartup     bool

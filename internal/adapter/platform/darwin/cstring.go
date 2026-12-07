@@ -9,17 +9,15 @@ import "C"
 
 import "unsafe"
 
-// FreeCString frees a C string allocated by C.CString.
-// Callers should nil their own pointer after freeing.
+// FreeCString frees a C string from C.CString. Nil your pointer after.
 func FreeCString(ptr unsafe.Pointer) {
 	if ptr != nil {
 		C.free(ptr)
 	}
 }
 
-// Malloc allocates size bytes on the C heap. The memory is outside Go's GC, so
-// C code can retain it across async dispatch boundaries. The caller must
-// release it with Free.
+// Malloc allocates size bytes on the C heap, outside the GC, so C can keep it
+// across async dispatch. Release with Free.
 func Malloc(size uintptr) unsafe.Pointer {
 	return C.malloc(C.size_t(size))
 }

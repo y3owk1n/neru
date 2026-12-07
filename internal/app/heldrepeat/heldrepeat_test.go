@@ -69,9 +69,8 @@ func runUntilIdle(t *testing.T, cfg config.HeldRepeatConfig, hold time.Duration)
 	return col.snapshot()
 }
 
-// runUntilTicks runs the repeat loop until it has dispatched want ticks. It
-// waits for a count rather than a fixed hold. How many ticks fit in a hold
-// depends on the timer resolution, which is about 15.6 ms on Windows.
+// runUntilTicks runs the repeat loop until it has dispatched want ticks. Ticks
+// per hold depend on timer resolution (about 15.6 ms on Windows).
 func runUntilTicks(t *testing.T, cfg config.HeldRepeatConfig, want int) [][]string {
 	t.Helper()
 
@@ -92,7 +91,7 @@ func runUntilTicks(t *testing.T, cfg config.HeldRepeatConfig, want int) [][]stri
 	return col.snapshot()
 }
 
-func TestRunDispatchesNothingBeforeInitialDelay(t *testing.T) {
+func TestRun_BeforeInitialDelay(t *testing.T) {
 	cfg := config.HeldRepeatConfig{
 		Enabled:      true,
 		InitialDelay: 500,
@@ -104,7 +103,7 @@ func TestRunDispatchesNothingBeforeInitialDelay(t *testing.T) {
 	}
 }
 
-func TestRunRepeatsTheBindingUnchanged(t *testing.T) {
+func TestRun_RepeatsUnchanged(t *testing.T) {
 	cfg := config.HeldRepeatConfig{
 		Enabled:      true,
 		InitialDelay: 1,

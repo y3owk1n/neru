@@ -20,7 +20,7 @@ const (
 	hintsStep     = "hints --action left_click"
 )
 
-func TestHandleRun_RequiresSteps(t *testing.T) {
+func TestHandleRun_NoSteps(t *testing.T) {
 	t.Parallel()
 
 	handler := NewSequenceHandler(
@@ -42,7 +42,7 @@ func TestHandleRun_RequiresSteps(t *testing.T) {
 	}
 }
 
-func TestHandleRun_ReportsMissingExecutor(t *testing.T) {
+func TestHandleRun_NoExecutor(t *testing.T) {
 	t.Parallel()
 
 	handler := NewSequenceHandler(nil, nil, zap.NewNop())
@@ -54,7 +54,7 @@ func TestHandleRun_ReportsMissingExecutor(t *testing.T) {
 	}
 }
 
-func TestHandleRun_PassesTrimmedStepsToExecutor(t *testing.T) {
+func TestHandleRun_TrimmedSteps(t *testing.T) {
 	t.Parallel()
 
 	var got []string
@@ -83,7 +83,7 @@ func TestHandleRun_PassesTrimmedStepsToExecutor(t *testing.T) {
 	}
 }
 
-func TestHandleRun_ReportsBailAndFailure(t *testing.T) {
+func TestHandleRun_BailAndFailure(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -136,8 +136,6 @@ func TestHandleRun_ReportsBailAndFailure(t *testing.T) {
 				t.Fatalf("code = %q, want %q", resp.Code, testCase.wantCode)
 			}
 
-			// The reporting has to name the step the caller wrote, not the
-			// position the sequence happened to reach.
 			if !strings.Contains(resp.Message, testCase.outcome.FailedStep) {
 				t.Fatalf("message %q does not name the failing step", resp.Message)
 			}
@@ -145,9 +143,7 @@ func TestHandleRun_ReportsBailAndFailure(t *testing.T) {
 	}
 }
 
-// A sleep step inside a sequence must release its goroutine when the daemon
-// shuts down, rather than holding it for the rest of the duration.
-func TestHandleSleepAction_ReleasedOnCancel(t *testing.T) {
+func TestHandleSleepAction_Cancel(t *testing.T) {
 	t.Parallel()
 
 	handler := &ActionsHandler{logger: zap.NewNop()}
@@ -171,9 +167,7 @@ func TestHandleSleepAction_ReleasedOnCancel(t *testing.T) {
 	}
 }
 
-// The sequence-wide flag is consumed by the handler, so it never reaches the
-// executor as a step, and it turns on the stop policy.
-func TestHandleRun_StopOnErrorFlagIsAPolicyNotAStep(t *testing.T) {
+func TestHandleRun_StopOnErrorPolicy(t *testing.T) {
 	t.Parallel()
 
 	var (
@@ -210,7 +204,7 @@ func TestHandleRun_StopOnErrorFlagIsAPolicyNotAStep(t *testing.T) {
 	}
 }
 
-func TestHandleRun_StopOnErrorAloneIsNotASequence(t *testing.T) {
+func TestHandleRun_StopOnErrorAlone(t *testing.T) {
 	t.Parallel()
 
 	handler := NewSequenceHandler(
@@ -230,9 +224,7 @@ func TestHandleRun_StopOnErrorAloneIsNotASequence(t *testing.T) {
 	}
 }
 
-// A sequence refused before it started has no step to point at, so the report
-// must not invent one.
-func TestHandleRun_ReportsASequenceThatNeverStarted(t *testing.T) {
+func TestHandleRun_NeverStarted(t *testing.T) {
 	t.Parallel()
 
 	handler := NewSequenceHandler(
@@ -257,9 +249,7 @@ func TestHandleRun_ReportsASequenceThatNeverStarted(t *testing.T) {
 	}
 }
 
-// "later steps still ran" must only appear when there were later steps. A
-// tolerated failure on the final step leaves nothing after it.
-func TestHandleRun_DoesNotClaimLaterStepsRanWhenThereWereNone(t *testing.T) {
+func TestHandleRun_NoLaterSteps(t *testing.T) {
 	t.Parallel()
 
 	handler := NewSequenceHandler(
@@ -282,7 +272,7 @@ func TestHandleRun_DoesNotClaimLaterStepsRanWhenThereWereNone(t *testing.T) {
 	}
 }
 
-func TestHandleMacro_RequiresAName(t *testing.T) {
+func TestHandleMacro_NoName(t *testing.T) {
 	t.Parallel()
 
 	handler := NewSequenceHandler(
@@ -304,7 +294,7 @@ func TestHandleMacro_RequiresAName(t *testing.T) {
 	}
 }
 
-func TestHandleMacro_ReportsMissingRunner(t *testing.T) {
+func TestHandleMacro_NoRunner(t *testing.T) {
 	t.Parallel()
 
 	handler := NewSequenceHandler(nil, nil, zap.NewNop())
@@ -316,7 +306,7 @@ func TestHandleMacro_ReportsMissingRunner(t *testing.T) {
 	}
 }
 
-func TestHandleMacro_MapsFailureOntoTheCodeThatDescribesIt(t *testing.T) {
+func TestHandleMacro_FailureCode(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -330,8 +320,8 @@ func TestHandleMacro_MapsFailureOntoTheCodeThatDescribesIt(t *testing.T) {
 			wantCode: ipc.CodeInvalidInput,
 		},
 		{
-			// A canceled mode is not a fault, and a caller chaining calls
-			// needs to tell the two apart.
+			// A canceled mode isn't a fault, and chaining callers need to tell them
+			// apart.
 			name:     "canceled mode",
 			err:      derrors.New(derrors.CodeChainBail, "mode exited without selection"),
 			wantCode: ipc.CodeChainBail,
@@ -372,10 +362,7 @@ func TestHandleMacro_MapsFailureOntoTheCodeThatDescribesIt(t *testing.T) {
 	}
 }
 
-// Macro arguments are data, not steps. Trimming them or dropping the blank ones
-// would rewrite an argument whose padding matters and shift every later
-// argument onto the wrong placeholder. Only the name is trimmed.
-func TestHandleMacro_PassesArgumentsThroughVerbatim(t *testing.T) {
+func TestHandleMacro_VerbatimArgs(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -384,8 +371,7 @@ func TestHandleMacro_PassesArgumentsThroughVerbatim(t *testing.T) {
 	}{
 		{name: "padding and blanks", args: []string{"  say_it  ", " padded ", "", "third"}},
 		{
-			// An argument containing spaces and both kinds of quote is exactly
-			// what a call written as one step string could not carry intact.
+			// Spaces and both quote kinds, which a single step string couldn't carry.
 			name: "spaces and quotes",
 			args: []string{"say_it", `hello "there" it's me`, "tail"},
 		},

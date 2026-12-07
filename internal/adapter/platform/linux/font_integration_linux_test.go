@@ -10,15 +10,13 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// missingFamily is a family name no machine has installed. It has to be absent
-// for the fallback case to mean anything, so the test verifies that rather than
-// trusting it.
+// missingFamily is a family no machine has. The test checks it's absent so the
+// fallback case means something.
 const missingFamily = "Neru No Such Font Family 4f2a"
 
-func TestFontconfigResolver_Resolve_GenericAliasesGiveAnInstalledFamily(t *testing.T) {
-	// Which spellings count as generic is pinned by the shared parser
-	// (platform/fontgeneric). What matters here is that each one resolves to a
-	// family this machine has.
+func TestFontconfigResolver_GenericAliases(t *testing.T) {
+	// fontgeneric decides which spellings are generic. Here each must resolve to an
+	// installed family.
 	aliases := []string{
 		"", "sans", "Sans Serif", "sans-serif", "sans_serif",
 		"serif", "mono", "monospace",
@@ -48,15 +46,14 @@ func TestFontconfigResolver_Resolve_GenericAliasesGiveAnInstalledFamily(t *testi
 	}
 }
 
-func TestFontconfigResolver_Resolve_InstalledFamilyComesBackAsWritten(t *testing.T) {
+func TestFontconfigResolver_InstalledFamily(t *testing.T) {
 	installed := installedFamilies(t)
 	family := aFamilyWorthRespelling(t, installed)
 	resolver := NewFontResolver()
 
-	// The respellings are the cases that separate the two rules. Fontconfig
-	// matches them all (its family comparison ignores case and blanks) and
-	// reports the family's own capitalisation, where the port promises back the
-	// name the caller wrote.
+	// Respellings separate the two rules. Fontconfig matches them all (it ignores
+	// case and blanks) and reports its own capitalisation. The port returns the name
+	// the caller wrote.
 	cases := map[string]string{
 		family:                              family,
 		"  " + family + "  ":                family,
@@ -73,17 +70,14 @@ func TestFontconfigResolver_Resolve_InstalledFamilyComesBackAsWritten(t *testing
 	}
 }
 
-func TestFontconfigResolver_Resolve_MissingFamilyFallsBackToTheResolvedGeneric(t *testing.T) {
+func TestFontconfigResolver_MissingFamily(t *testing.T) {
 	installed := installedFamilies(t)
 	if isInstalled(installed, missingFamily) {
 		t.Skipf("%q is installed here; the fallback cannot be exercised", missingFamily)
 	}
 
-	// Names a stock fontconfig carries a substitution rule for. On a machine
-	// that has none of them they are the sharp version of the missing-family
-	// case. Fontconfig answers each with a different family's name, so
-	// reporting what fontconfig matched and falling back to the generic are
-	// visibly different answers.
+	// Names stock fontconfig substitutes. With none installed, fontconfig returns
+	// another family's name for each, which differs from the generic fallback.
 	substituted := []string{"Helvetica", "Arial", "Times New Roman", "Courier New"}
 
 	resolver := NewFontResolver()
@@ -119,11 +113,10 @@ func TestFontconfigResolver_Resolve_MissingFamilyFallsBackToTheResolvedGeneric(t
 	}
 }
 
-// theResolvedGeneric is the family a missing one falls back to: the Linux sans
-// baseline on any machine that has it, which is the answer stated outright
-// rather than read back out of the resolver. Only where the baseline itself is
-// missing does it have to ask, since what fontconfig substitutes there is the
-// machine's own business.
+// theResolvedGeneric is the family a missing one falls back to. That's the Linux
+// sans baseline when installed, stated outright. Only when the baseline is
+// missing does it ask the resolver, since fontconfig's substitute varies by
+// machine.
 func theResolvedGeneric(t *testing.T, installed []string, resolver ports.FontResolver) string {
 	t.Helper()
 
@@ -134,11 +127,8 @@ func theResolvedGeneric(t *testing.T, installed []string, resolver ports.FontRes
 	return resolver.Resolve("sans")
 }
 
-// installedFamilies asks fontconfig which families this machine has, through
-// fc-list rather than through the resolver. Every case here needs to know what
-// is installed, and the code under test cannot be the one to say. Skips when
-// fontconfig has nothing to report, which is a machine the cases cannot run on
-// rather than a failure.
+// installedFamilies lists installed families with fc-list, apart from the code
+// under test. Skips when fontconfig reports nothing.
 func installedFamilies(t *testing.T) []string {
 	t.Helper()
 
@@ -157,8 +147,7 @@ func installedFamilies(t *testing.T) []string {
 	var families []string
 
 	for line := range strings.SplitSeq(string(listed), "\n") {
-		// A font carrying several family names is printed as one
-		// comma-separated line, and each of them is installed.
+		// A font with several family names prints them on one comma separated line.
 		for family := range strings.SplitSeq(line, ",") {
 			if trimmed := strings.TrimSpace(family); trimmed != "" {
 				families = append(families, trimmed)
@@ -173,10 +162,8 @@ func installedFamilies(t *testing.T) []string {
 	return families
 }
 
-// aFamilyWorthRespelling returns an installed family that can be asked for in a
-// spelling other than its own, one with capitals to lower and a space to
-// remove, so the respellings are different strings from the name fontconfig
-// holds.
+// aFamilyWorthRespelling returns an installed family with capitals to lower and
+// a space to remove, so its respellings differ from fontconfig's string.
 func aFamilyWorthRespelling(t *testing.T, installed []string) string {
 	t.Helper()
 
@@ -191,8 +178,8 @@ func aFamilyWorthRespelling(t *testing.T, installed []string) string {
 	return ""
 }
 
-// isInstalled reports whether any installed family is the given name, compared
-// the way fontconfig compares family names: ignoring case and blanks.
+// isInstalled reports whether family is installed, ignoring case and blanks
+// like fontconfig.
 func isInstalled(installed []string, family string) bool {
 	for _, candidate := range installed {
 		if sameFamily(candidate, family) {
@@ -203,8 +190,7 @@ func isInstalled(installed []string, family string) bool {
 	return false
 }
 
-// sameFamily compares two family names ignoring case and blanks, which is what
-// fontconfig's own family comparison does.
+// sameFamily compares family names ignoring case and blanks, like fontconfig.
 func sameFamily(a, b string) bool {
 	fold := func(name string) string {
 		return strings.ToLower(strings.ReplaceAll(name, " ", ""))

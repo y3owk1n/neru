@@ -7,9 +7,9 @@ import (
 	"testing"
 )
 
-// A GNOME session draws its overlay on Xwayland, so one that exposes no X
-// server has nowhere to draw and is refused up front, naming the reason.
-func TestNewSystemPort_GNOMEWaylandWithoutXwaylandReturnsHelpfulError(t *testing.T) {
+// TestNewSystemPort_GNOMENoXwayland exists
+// because GNOME draws its overlay on Xwayland.
+func TestNewSystemPort_GNOMENoXwayland(t *testing.T) {
 	resetLinuxBackendCache()
 
 	t.Setenv("WAYLAND_DISPLAY", "wayland-0")
@@ -32,7 +32,7 @@ func TestNewSystemPort_GNOMEWaylandWithoutXwaylandReturnsHelpfulError(t *testing
 	}
 }
 
-func TestNewSystemPort_NoDisplayServerReturnsHelpfulError(t *testing.T) {
+func TestNewSystemPort_NoDisplayServer(t *testing.T) {
 	resetLinuxBackendCache()
 
 	t.Setenv("WAYLAND_DISPLAY", "")
@@ -53,10 +53,7 @@ func TestNewSystemPort_NoDisplayServerReturnsHelpfulError(t *testing.T) {
 	}
 }
 
-// TestNewSystemPort_WaylandDesktopsReturnSystemPort pins that each Wayland
-// desktop Neru drives gets a system port reporting that desktop's stack. A
-// GNOME session draws its overlay on Xwayland, so its row carries a DISPLAY.
-func TestNewSystemPort_WaylandDesktopsReturnSystemPort(t *testing.T) {
+func TestNewSystemPort_WaylandDesktops(t *testing.T) {
 	tests := []struct {
 		desktop string
 		display string

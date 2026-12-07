@@ -25,9 +25,8 @@ func TestSendInputStructLayout(t *testing.T) {
 		t.Fatalf("offsetof(input.mi) = %d, want 8", got)
 	}
 
-	// The keyboard arm of the union carries its own padding to reach the same
-	// 40 bytes cbSize demands, so it needs the same offset check. A wVk landing
-	// anywhere but byte 8 is a SendInput that silently posts the wrong key.
+	// The keyboard arm of the union pads to the same 40 bytes, so check its
+	// offset too. A wVk anywhere but byte 8 makes SendInput post the wrong key.
 	if got := unsafe.Sizeof(keyInput{}); got != 40 {
 		t.Fatalf("sizeof(keyInput) = %d, want 40", got)
 	}
@@ -41,9 +40,8 @@ func TestSendInputStructLayout(t *testing.T) {
 	}
 }
 
-// notches converts a signed wheel count into the two's-complement mouseData
-// SendInput reads, the same way wheelEvents does for a whole notch's worth of
-// pixels.
+// notches converts a signed wheel count into SendInput's two's-complement
+// mouseData, as wheelEvents does for a whole notch of pixels.
 func notches(count int) uint32 {
 	return uint32(int32(count) * wheelDelta)
 }
@@ -54,11 +52,9 @@ func pixels(count int) uint32 {
 	return uint32(int32(count) * wheelUnitsPerPixel)
 }
 
-// TestWheelEvents_NegatesHorizontalDelta pins the sign convention across the
-// SendInput seam. Neru's positive deltaX means left everywhere, while
-// MOUSEEVENTF_HWHEEL reads positive as right, so scroll_left must arrive as
-// a negative HWHEEL notch and scroll_right as a positive one.
-func TestWheelEvents_NegatesHorizontalDelta(t *testing.T) {
+// TestWheelEvents_NegatesHorizontal needs a sign flip because Neru's
+// positive deltaX means left and MOUSEEVENTF_HWHEEL's means right.
+func TestWheelEvents_NegatesHorizontal(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -117,11 +113,7 @@ func TestWheelEvents_NegatesHorizontalDelta(t *testing.T) {
 	}
 }
 
-// TestWheelEvents_SplitsALongScrollWithoutWrapping pins that a scroll larger
-// than one wheel record arrives whole. An application reads each record's
-// delta as a signed 16-bit value, so one oversized record would scroll a
-// fraction of the distance, or the opposite way.
-func TestWheelEvents_SplitsALongScrollWithoutWrapping(t *testing.T) {
+func TestWheelEvents_LongScrollSplit(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -145,7 +137,7 @@ func TestWheelEvents_SplitsALongScrollWithoutWrapping(t *testing.T) {
 			var total int32
 
 			for _, event := range wheelEvents(testCase.deltaX, testCase.deltaY) {
-				// What the application reads is the low 16 bits, signed.
+				// Apps read the low 16 bits, signed.
 				delta := int32(int16(event.data))
 				if event.flags != testCase.flags || delta != int32(event.data) ||
 					(delta < 0) != (testCase.wantUnits < 0) {
@@ -164,9 +156,7 @@ func TestWheelEvents_SplitsALongScrollWithoutWrapping(t *testing.T) {
 	}
 }
 
-// TestDragGlidePath_StepsEvenlyOntoTheTarget pins the shape of a held warp's
-// path: even steps, target last, and no step repeating the pixel before it.
-func TestDragGlidePath_StepsEvenlyOntoTheTarget(t *testing.T) {
+func TestDragGlidePath_EvenSteps(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -230,10 +220,7 @@ func TestDragGlidePath_StepsEvenlyOntoTheTarget(t *testing.T) {
 	}
 }
 
-// TestDragGlidePath_NeverStepsBackwards guards a property a drag depends on.
-// Every step of a diagonal glide moves further along the line than the one
-// before it, so a drag never shrinks a selection partway through.
-func TestDragGlidePath_NeverStepsBackwards(t *testing.T) {
+func TestDragGlidePath_Monotonic(t *testing.T) {
 	t.Parallel()
 
 	from := image.Point{X: 40, Y: 900}
@@ -265,12 +252,10 @@ func TestDragGlidePath_NeverStepsBackwards(t *testing.T) {
 	}
 }
 
-// TestDragApproachPoint_LeavesAShortMoveOntoTheTarget pins the split every drag
-// step lands through. Neither axis of the move from the approach point to the
-// target travels more than dragLandingApproach, which is the comparison Windows
-// makes against its mouse thresholds before doubling a move, and that move is
-// the one the application reads as the end of the drag.
-func TestDragApproachPoint_LeavesAShortMoveOntoTheTarget(t *testing.T) {
+// TestDragApproachPoint_ShortFinalMove matters because apps read
+// the last move as the drag's end. Windows doubles moves past its mouse
+// thresholds.
+func TestDragApproachPoint_ShortFinalMove(t *testing.T) {
 	t.Parallel()
 
 	from := image.Point{X: 500, Y: 400}
@@ -299,10 +284,7 @@ func TestDragApproachPoint_LeavesAShortMoveOntoTheTarget(t *testing.T) {
 	}
 }
 
-// TestDragApproachPoint_DoesNotSplitAShortStep pins the other half. A step
-// already within dragLandingApproach is one move, not two, so a slow drag does
-// not post a zero-length move per step.
-func TestDragApproachPoint_DoesNotSplitAShortStep(t *testing.T) {
+func TestDragApproachPoint_ShortStep(t *testing.T) {
 	t.Parallel()
 
 	from := image.Point{X: 500, Y: 400}
@@ -320,14 +302,12 @@ func TestDragApproachPoint_DoesNotSplitAShortStep(t *testing.T) {
 	}
 }
 
-// TestAbsoluteCoordinate_RoundTripsToThePixel pins the mapping against the
-// floor(value * size / 65536) Windows applies to an absolute mouse event. The
-// coordinate must land on the pixel it was made from, at the edges included.
-func TestAbsoluteCoordinate_RoundTripsToThePixel(t *testing.T) {
+// TestAbsoluteCoordinate_RoundTrip follows Windows'
+// floor(value * size / 65536).
+func TestAbsoluteCoordinate_RoundTrip(t *testing.T) {
 	t.Parallel()
 
-	// The divisor Windows applies, written out rather than read from the
-	// production constant, so a wrong range there cannot cancel itself here.
+	// Written out so a wrong production constant can't cancel itself here.
 	const windowsAbsoluteDivisor = 65536
 
 	tests := []struct {
@@ -357,7 +337,7 @@ func TestAbsoluteCoordinate_RoundTripsToThePixel(t *testing.T) {
 	}
 }
 
-func TestAbsoluteCoordinate_ClampsOutsideTheDesktop(t *testing.T) {
+func TestAbsoluteCoordinate_Clamps(t *testing.T) {
 	t.Parallel()
 
 	if got := absoluteCoordinate(-50, 0, 1920); got != 0 {

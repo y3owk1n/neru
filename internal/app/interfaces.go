@@ -6,31 +6,24 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// HotkeyService and HotkeyReleaseService are app-layer aliases for the hotkey
-// contracts. The contracts themselves live in ports so platform backends can
-// target them without importing the app package, and so the app layer no longer
-// has to name infra types (hotkeys.Callback, hotkeys.HotkeyID) in its own
-// signatures.
+// HotkeyService and HotkeyReleaseService alias the hotkey contracts in
+// ports, so backends can target them without importing app.
 type (
 	// HotkeyService registers global hotkeys.
 	HotkeyService = ports.HotkeyPort
-	// HotkeyReleaseService is the optional press/release extension, which
-	// only the macOS backend implements. Reach it by type assertion and fall
-	// back to HotkeyService.Register.
+	// HotkeyReleaseService is the optional press and release extension,
+	// macOS only. Type assert for it and fall back to Register.
 	HotkeyReleaseService = ports.HotkeyReleaseRegistrar
 )
 
-// Watcher is the app-layer alias for the application lifecycle contract.
-// The contract itself lives in ports so platform backends can target it
-// without importing the app package.
+// Watcher aliases ports.AppWatcherPort, the app lifecycle contract.
 type Watcher = ports.AppWatcherPort
 
-// ModeService defines the common interface for mode-specific services.
-// Grid, hints and scroll services all satisfy it, so their APIs stay aligned.
+// ModeService is the interface grid, hints and scroll services share.
 type ModeService interface {
-	// Show activates the mode's overlay/interface.
+	// Show activates the mode's overlay.
 	Show(ctx context.Context) error
 
-	// Hide deactivates the mode's overlay/interface.
+	// Hide deactivates the mode's overlay.
 	Hide(ctx context.Context) error
 }

@@ -4,10 +4,9 @@ package linux
 
 import "sync/atomic"
 
-// requestedKeyboardLayout is the XKB layout name general.kb_layout_to_use
-// forces, or "" for the automatic choice. The event tap and the X11 hotkey
-// grab read it, and config reload writes it from another goroutine, so it is
-// published whole rather than guarded.
+// requestedKeyboardLayout is the XKB layout general.kb_layout_to_use forces, or
+// "" for automatic. Config reload writes it from another goroutine, so it is
+// an atomic pointer.
 var requestedKeyboardLayout atomic.Pointer[string]
 
 // RequestedKeyboardLayout returns the forced XKB layout name, or "" for the
@@ -20,14 +19,13 @@ func RequestedKeyboardLayout() string {
 	return ""
 }
 
-// KeyboardLayouts lists the layouts of the keyboard in use, spelled as
-// general.kb_layout_to_use takes them, and names the one keys resolve in.
+// KeyboardLayouts lists the keyboard's layouts as general.kb_layout_to_use
+// spells them, and the one keys resolve in.
 type KeyboardLayouts struct {
 	Names []string
-	// Reference is the layout keys are named in, or "" when that is whichever
-	// layout is active.
+	// Reference is the layout keys are named in, or "" for the active one.
 	Reference string
-	// Unmatched is true when general.kb_layout_to_use names a layout the
-	// keymap does not have.
+	// Unmatched is true when general.kb_layout_to_use is set to a layout the
+	// keymap lacks.
 	Unmatched bool
 }

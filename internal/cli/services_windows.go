@@ -16,43 +16,32 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Service management on Windows is a Task Scheduler task with a logon trigger,
-// registered for the current user. A Run key would start the daemon at login
-// too, but it cannot say whether the daemon is running, stop it, or start it
-// again (the four verbs besides install and uninstall), so the scheduler is
-// what gives `status`, `start`, `stop` and `restart` something real to mean.
+// On Windows the service is a Task Scheduler task with a logon trigger for the
+// current user. A Run key can't report status, stop or restart.
 //
-// CGO is off on Windows, so the scheduler is driven through raw COM vtable
-// calls in the shape internal/adapter/accessibility/native/windows uses for UI
-// Automation. The task is described as XML and handed to
-// ITaskFolder::RegisterTask whole, which keeps the COM surface to three
-// objects: the service, its root folder, and the registered task.
+// CGO is off, so this calls COM vtables directly, like
+// internal/adapter/accessibility/native/windows does. The task goes to
+// ITaskFolder::RegisterTask as XML, so only three COM objects are involved.
 const (
-	// serviceTaskPath is the task's full path in the scheduler, which is also
-	// what a user types into `schtasks /TN` or finds in Task Scheduler's own
-	// window, so it stays the plain program name under the root folder.
+	// serviceTaskPath is the task path, also what a user passes to
+	// `schtasks /TN`.
 	serviceTaskPath = `\Neru`
 
-	// serviceTaskMarker is written into the task's description, and is the
-	// only positive evidence that a \Neru task is Neru's to stop and delete. A
-	// user or a deployment tool can register a task by the same name.
+	// serviceTaskMarker goes in the task description. It marks a \Neru task
+	// as ours to stop and delete.
 	serviceTaskMarker = "Installed by `neru services install`"
 )
 
-// serviceTaskTemplate is the Task Scheduler definition Neru registers, in the
-// schema `schtasks /XML` and the Task Scheduler window both read.
+// serviceTaskTemplate is the task definition Neru registers.
 //
-// The logon trigger and the principal both name the current user, so the task
-// starts with that user's session and only that one. ExecutionTimeLimit PT0S
-// lifts the scheduler's default three-day limit on a running task, which would
-// otherwise kill the daemon on the fourth day. Priority 4 is the normal process
-// class with the main thread above normal. The scheduler's own default, 7, is
-// below-normal, and latency is the product. RestartOnFailure is the counterpart
-// of launchd's KeepAlive and systemd's Restart=on-failure.
+// Trigger and principal name the current user. ExecutionTimeLimit PT0S lifts
+// the default three-day kill. Priority 4 is normal class with an above-normal
+// main thread (the default 7 is below normal). RestartOnFailure matches
+// launchd's KeepAlive and systemd's Restart=on-failure.
 const serviceTaskTemplate = `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>Neru keyboard-driven mouse replacement daemon. ` + serviceTaskMarker + `; Neru rewrites this task on install and deletes it on uninstall.</Description>
+    <Description>Neru keyboard-driven mouse replacement daemon. ` + serviceTaskMarker + `. Neru rewrites this task on install and deletes it on uninstall.</Description>
     <URI>` + serviceTaskPath + `</URI>
   </RegistrationInfo>
   <Triggers>
@@ -99,13 +88,11 @@ const serviceTaskTemplate = `<?xml version="1.0" encoding="UTF-16"?>
   </Actions>
 </Task>`
 
-// xmlTextEscaper escapes what cannot appear literally inside an XML element. A
-// directory called "A&B" is a legal place for neru.exe to live, and an
-// unescaped one is a task the scheduler refuses to register.
+// xmlTextEscaper escapes XML element text. A path like "A&B" would otherwise
+// make the scheduler refuse the task.
 var xmlTextEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 
-// renderServiceTask fills the task template with the binary that is installing
-// itself and the SID of the user it runs as.
+// renderServiceTask fills the template with the binary path and user SID.
 func renderServiceTask(binaryPath, userSID string) string {
 	return strings.NewReplacer(
 		"NERU_BINARY_PATH", xmlTextEscaper.Replace(binaryPath),
@@ -113,8 +100,8 @@ func renderServiceTask(binaryPath, userSID string) string {
 	).Replace(serviceTaskTemplate)
 }
 
-// getBinaryPath resolves the running binary to a real path, because the task
-// outlives whatever PATH or link the install was run through.
+// getBinaryPath resolves the running binary to a real path, since the task
+// outlives the PATH or link used to install it.
 func getBinaryPath() (string, error) {
 	execPath, err := os.Executable()
 	if err != nil {
@@ -133,8 +120,8 @@ func getBinaryPath() (string, error) {
 	return resolved, nil
 }
 
-// currentUserSID is the principal the task runs as. The SID rather than the
-// account name, so a renamed account keeps its task.
+// currentUserSID returns the SID the task runs as. A SID survives an account
+// rename.
 func currentUserSID() (string, error) {
 	current, err := user.Current()
 	if err != nil {
@@ -167,11 +154,11 @@ const (
 	hresultChangedMode = 0x80010106 // RPC_E_CHANGED_MODE
 	hresultNotFound    = 0x80070002 // HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)
 
-	// TASK_CREATE refuses to replace a task that already exists, which install
-	// checks for itself first so it can say who owns the existing one.
+	// TASK_CREATE refuses to replace an existing task. Install checks first so
+	// it can say who owns it.
 	taskCreate = 0x2
-	// TASK_LOGON_INTERACTIVE_TOKEN: run in the logged-on user's session, with
-	// the token of that session, which is the only one a desktop daemon can use.
+	// TASK_LOGON_INTERACTIVE_TOKEN runs in the logged-on user's session, the
+	// only one a desktop daemon can use.
 	taskLogonInteractiveToken = 0x3
 
 	// TASK_STATE values from get_State.
@@ -209,12 +196,9 @@ func guidMust(value string) windows.GUID {
 	return guid
 }
 
-// variant is a VARIANT laid out for 64-bit Windows. Every VARIANT the
-// scheduler takes here is VT_EMPTY, and every one is passed by value, which on
-// x64 and ARM64 means a pointer to a copy. The struct is larger than a
-// register, so both ABIs pass it by reference. The copy lives in a variable
-// the caller owns across the call and keeps alive after it, so the collector
-// cannot take it back while COM reads it.
+// variant is a VARIANT for 64-bit Windows. All of them here are VT_EMPTY and
+// passed by value, which x64 and ARM64 pass as a pointer to a copy. The caller
+// keeps the copy alive across the call.
 type variant struct {
 	vt       uint16
 	reserved [3]uint16
@@ -225,12 +209,9 @@ func (v *variant) ptr() uintptr {
 	return uintptr(unsafe.Pointer(v))
 }
 
-// bstr is a BSTR built in Go memory for the scheduler to read: a four-byte
-// length prefix, the UTF-16 text, and a NUL terminator, with the pointer
-// handed out aimed at the text. Every string that crosses into COM here is
-// copied by the callee before the call returns, so nothing needs SysAllocString
-// or a matching free. The buffer only has to stay alive across the call, which
-// is what the runtime.KeepAlive after each call is for.
+// bstr is a BSTR in Go memory: a four-byte length prefix, UTF-16 text and a
+// NUL, with the pointer at the text. The callee copies it, so no
+// SysAllocString or free. runtime.KeepAlive holds it across the call.
 type bstr struct {
 	buf []uint16
 }
@@ -277,16 +258,15 @@ func readBSTR(value *uint16) string {
 	return text
 }
 
-// discardCall consumes a fire-and-forget COM call result. The release and
-// free calls it sinks have no actionable failure path.
+// discardCall drops a COM call result. Release and free failures can't be
+// acted on.
 func discardCall(uintptr, uintptr, error) {}
 
 // comCall invokes the method at vtable slot index on the COM object this.
 //
-// The out-parameter addresses in args are uintptrs, which the runtime does
-// not track. If the stack grows before SyscallN runs, the caller's variables
-// move and COM writes into the old frame. //go:uintptrescapes moves them to
-// the heap and keeps them alive for the call, as it does for syscall.Proc.Call.
+// Out parameters in args are untracked uintptrs. A stack growth before
+// SyscallN would move them. //go:uintptrescapes puts them on the heap for
+// the call, like syscall.Proc.Call.
 //
 //go:uintptrescapes
 func comCall(this unsafe.Pointer, index int, args ...uintptr) uintptr {
@@ -312,10 +292,9 @@ func release(object unsafe.Pointer) {
 	}
 }
 
-// hresultError turns a failed COM call into an error that quotes the system's
-// own explanation. FormatMessage knows the scheduler's SCHED_E_* codes as well
-// as the Win32 ones, so "The task XML is malformed" reaches the user rather
-// than a bare number. The number is kept for the ones it does not know.
+// hresultError turns a failed COM call into an error with FormatMessage's
+// text, which exists for SCHED_E_* and Win32 codes. Unknown codes keep the
+// number.
 func hresultError(attempt string, hresult uintptr) error {
 	return derrors.Newf(
 		derrors.CodeExecFailed,
@@ -326,15 +305,14 @@ func hresultError(attempt string, hresult uintptr) error {
 	)
 }
 
-// taskFolder is a connected ITaskService's root folder, which every subcommand
-// works in. It lives only inside withTaskFolder, on one locked OS thread.
+// taskFolder is a connected ITaskService's root folder. It lives only inside
+// withTaskFolder, on one locked OS thread.
 type taskFolder struct {
 	folder unsafe.Pointer
 }
 
-// withTaskFolder connects to the scheduler and runs body against its root
-// folder. All COM work happens on a single locked OS thread (initialize,
-// create, connect, body, release), and nothing COM escapes the closure.
+// withTaskFolder connects to the scheduler and runs body on its root folder.
+// All COM work runs on one locked OS thread and nothing escapes the closure.
 func withTaskFolder(body func(taskFolder) error) error {
 	runtime.LockOSThread()
 
@@ -342,9 +320,8 @@ func withTaskFolder(body func(taskFolder) error) error {
 
 	hresult, _, _ := procCoInitializeEx.Call(0, coinitMultithreaded)
 
-	// S_OK and S_FALSE mean this call owns initialization on the thread and
-	// must balance it with CoUninitialize. RPC_E_CHANGED_MODE means COM is
-	// already up in another mode, so leave it alone.
+	// S_OK and S_FALSE mean we own init and must CoUninitialize.
+	// RPC_E_CHANGED_MODE means COM is already up in another mode.
 	switch uint32(hresult) {
 	case hresultSOK, hresultSFalse:
 		defer func() { discardCall(procCoUninitialize.Call()) }()
@@ -367,8 +344,8 @@ func withTaskFolder(body func(taskFolder) error) error {
 	}
 	defer release(service)
 
-	// Connect(serverName, user, domain, password), all empty: the local
-	// machine as the current user.
+	// Connect(serverName, user, domain, password), all empty: local machine,
+	// current user.
 	var connectArgs [4]variant
 
 	hresult = comCall(
@@ -453,8 +430,8 @@ func (f taskFolder) registerTask(path, xml string) error {
 	)
 
 	// RegisterTask(path, xmlText, flags, userId, password, logonType, sddl,
-	// ppTask). The user and password stay empty because the definition's own
-	// principal names the user, and an interactive token needs no password.
+	// ppTask). User and password are empty since the XML sets the principal
+	// and an interactive token needs no password.
 	hresult := comCall(
 		f.folder,
 		vtFolderRegisterTask,
@@ -526,8 +503,8 @@ func taskEnabled(task unsafe.Pointer) (bool, error) {
 // the argument register.
 const variantTrue = 0xFFFF
 
-// setTaskEnabled is IRegisteredTask::put_Enabled. The scheduler stores the
-// flag, so a disabled task stays off at every login until something enables it.
+// setTaskEnabled is IRegisteredTask::put_Enabled. The flag persists across
+// logins.
 func setTaskEnabled(task unsafe.Pointer, enabled bool) error {
 	var value uintptr
 	if enabled {
@@ -554,8 +531,7 @@ func taskXML(task unsafe.Pointer) (string, error) {
 	return readBSTR(xml), nil
 }
 
-// runTask is IRegisteredTask::Run, which starts an instance now regardless of
-// the trigger.
+// runTask is IRegisteredTask::Run, which starts an instance now.
 func runTask(task unsafe.Pointer) error {
 	var (
 		running unsafe.Pointer
@@ -574,8 +550,8 @@ func runTask(task unsafe.Pointer) error {
 	return nil
 }
 
-// stopTask is IRegisteredTask::Stop, which ends every running instance. It
-// succeeds on a task with no instance, so stop is idempotent.
+// stopTask is IRegisteredTask::Stop, which ends every running instance.
+// Idempotent.
 func stopTask(task unsafe.Pointer) error {
 	hresult := comCall(task, vtTaskStop, 0)
 	if failed(hresult) {
@@ -585,11 +561,9 @@ func stopTask(task unsafe.Pointer) error {
 	return nil
 }
 
-// requireOwnTask stops uninstall from stopping or deleting a \Neru task
-// somebody else registered: a deployment tool, or a user who set one up by
-// hand before this feature existed. The path says nothing about who wrote it,
-// so ownership is read out of the definition. The marker line Neru writes into
-// the description is the one thing only an install puts there.
+// requireOwnTask refuses a \Neru task someone else registered, like a
+// deployment tool or a hand-made one. Ownership is the serviceTaskMarker line
+// in the description.
 func requireOwnTask(task unsafe.Pointer, path string) error {
 	xml, err := taskXML(task)
 	if err != nil {
@@ -600,7 +574,7 @@ func requireOwnTask(task unsafe.Pointer, path string) error {
 		return derrors.Newf(
 			derrors.CodeInvalidInput,
 			"the Task Scheduler task %s carries no %q line in its description, so Neru "+
-				"did not register it; remove it in Task Scheduler or with `schtasks /Delete "+
+				"did not register it. Remove it in Task Scheduler or with `schtasks /Delete "+
 				"/TN Neru`, and `neru services install` will register Neru's own in its place",
 			path,
 			serviceTaskMarker,
@@ -632,8 +606,8 @@ func installServiceTask(path string) error {
 
 			return derrors.Newf(
 				derrors.CodeInvalidInput,
-				"a Task Scheduler task %s already exists; run `neru services uninstall` "+
-					"— or remove it in Task Scheduler if something else registered it — "+
+				"a Task Scheduler task %s already exists. Run `neru services uninstall` "+
+					"(or remove it in Task Scheduler if something else registered it) "+
 					"before installing again",
 				path,
 			)
@@ -644,10 +618,8 @@ func installServiceTask(path string) error {
 			return err
 		}
 
-		// Registered but never started is a task that blocks the next install
-		// and runs nothing until the next login, so a start failure undoes the
-		// registration, the way install on the other platforms undoes a unit
-		// systemd or launchd would not load.
+		// A registered task that didn't start would block the next install,
+		// so undo the registration on failure, like the other platforms do.
 		task, found, err := folder.getTask(path)
 		if err != nil {
 			_ = folder.deleteTask(path)
@@ -684,7 +656,7 @@ func uninstallServiceTask(path string) error {
 			return err
 		}
 
-		// Nothing to uninstall is not a failure.
+		// Nothing to uninstall is fine.
 		if !found {
 			return nil
 		}
@@ -696,8 +668,7 @@ func uninstallServiceTask(path string) error {
 			return err
 		}
 
-		// Reported rather than swallowed, because a stop that fails leaves the daemon
-		// running while the CLI would otherwise print success.
+		// A failed stop leaves the daemon running, so report it.
 		err = stopTask(task)
 		if err != nil {
 			return err
@@ -707,12 +678,11 @@ func uninstallServiceTask(path string) error {
 	})
 }
 
-// errNotInstalled is what start, stop and restart say when there is no task to
-// drive, which systemctl and launchctl each say in their own words.
+// errNotInstalled is the error start, stop and restart return with no task.
 func errNotInstalled(action, path string) error {
 	return derrors.Newf(
 		derrors.CodeInvalidInput,
-		"services %s: no Task Scheduler task at %s — run `neru services install` first",
+		"services %s: no Task Scheduler task at %s, run `neru services install` first",
 		action,
 		path,
 	)
@@ -742,8 +712,8 @@ func driveServiceTask(action, path string, verb func(unsafe.Pointer) error) erro
 	})
 }
 
-// enableAndRunTask undoes disableAndStopTask. It enables the task again, so it
-// runs at login too, and runs it now.
+// enableAndRunTask undoes disableAndStopTask. It enables the task for login
+// and runs it now.
 func enableAndRunTask(task unsafe.Pointer) error {
 	err := setTaskEnabled(task, true)
 	if err != nil {
@@ -753,9 +723,8 @@ func enableAndRunTask(task unsafe.Pointer) error {
 	return runTask(task)
 }
 
-// disableAndStopTask disables the task and ends it, so it stays stopped across
-// logins until enableAndRunTask. Ending it alone would last only until the
-// next login.
+// disableAndStopTask disables and ends the task, so it stays stopped across
+// logins until enableAndRunTask.
 func disableAndStopTask(task unsafe.Pointer) error {
 	err := setTaskEnabled(task, false)
 	if err != nil {
@@ -765,8 +734,8 @@ func disableAndStopTask(task unsafe.Pointer) error {
 	return stopTask(task)
 }
 
-// restartTask refuses a task that disableAndStopTask disabled, since restarting
-// it would run the daemon while it stays off at login.
+// restartTask refuses a task disableAndStopTask disabled, which would run the
+// daemon while it stays off at login.
 func restartTask(task unsafe.Pointer) error {
 	enabled, err := taskEnabled(task)
 	if err != nil {
@@ -776,7 +745,7 @@ func restartTask(task unsafe.Pointer) error {
 	if !enabled {
 		return derrors.New(
 			derrors.CodeInvalidInput,
-			"the service is stopped; run `neru services start` to start it",
+			"the service is stopped, run `neru services start` to start it",
 		)
 	}
 
@@ -808,25 +777,22 @@ func restartService() error {
 	return driveServiceTask("restart", serviceTaskPath, restartTask)
 }
 
-// serviceTaskState is everything `neru services status` reports, gathered
-// before any of it is put into words, so the wording can be tested without a
-// scheduler to ask.
+// serviceTaskState is what `neru services status` reports, kept apart from
+// the wording so that can be tested without a scheduler.
 type serviceTaskState struct {
 	installed bool
-	// path is where Neru registers its task, whether or not it is there yet.
+	// path is where Neru registers its task, installed or not.
 	path string
-	// state is the scheduler's TASK_STATE. enabled is the task's Enabled flag
-	// and triggerEnabled the logon trigger's own, which Task Scheduler's window
-	// lets a person switch off separately. Both have to hold for the task to
-	// start at login.
+	// state is the TASK_STATE. enabled is the task's flag and triggerEnabled
+	// the logon trigger's, which can be switched off separately. Both must be
+	// true to start at login.
 	state          int32
 	enabled        bool
 	triggerEnabled bool
 }
 
-// logonTriggerEnabled reads the logon trigger's enabled state out of a task
-// definition. A trigger with no <Enabled> element is enabled, and a task with
-// no logon trigger at all starts at login under no circumstances.
+// logonTriggerEnabled reads the logon trigger's state from a task definition.
+// No <Enabled> means enabled. No logon trigger means false.
 func logonTriggerEnabled(xml string) bool {
 	_, trigger, found := strings.Cut(xml, "<LogonTrigger")
 	if !found {
@@ -838,8 +804,8 @@ func logonTriggerEnabled(xml string) bool {
 	return !strings.Contains(trigger, "<Enabled>false</Enabled>")
 }
 
-// The scheduler's states in the words its own window uses, with "ready"
-// glossed because to a person asking whether the daemon is up it means no.
+// Task states in Task Scheduler's words. "ready" is glossed since it means not
+// running.
 const (
 	taskWordRunning  = "running"
 	taskWordReady    = "ready (not running)"
@@ -863,13 +829,12 @@ func taskStateWord(state int32) string {
 	}
 }
 
-// describeServiceStatus puts a gathered state into one line. A machine with no
-// task registered is an ordinary answer with the next step attached, not an
-// error.
+// describeServiceStatus renders state as one line. A missing task gets a
+// normal line with the next step.
 func describeServiceStatus(state serviceTaskState) string {
 	if !state.installed {
 		return "Service not installed: no Task Scheduler task at " + state.path +
-			" — run `neru services install` to create it"
+			". Run `neru services install` to create it"
 	}
 
 	enabled := "enabled"

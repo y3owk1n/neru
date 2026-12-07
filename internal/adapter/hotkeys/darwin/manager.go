@@ -21,8 +21,7 @@ type callbackPair struct {
 	tap     unsafe.Pointer // handle on the shared hotkey CGEventTap
 }
 
-// Manager handles the registration, unregistration, and dispatching of global hotkeys.
-// It maintains a mapping of hotkey IDs to their corresponding callback functions.
+// Manager registers global hotkeys and dispatches their callbacks.
 type Manager struct {
 	callbacks map[ports.HotkeyID]callbackPair
 	mu        sync.RWMutex
@@ -31,7 +30,6 @@ type Manager struct {
 }
 
 // NewManager creates a hotkey manager.
-// The manager is ready to register hotkeys immediately after creation.
 func NewManager(logger *zap.Logger) *Manager {
 	if logger == nil {
 		logger = zap.NewNop()
@@ -43,8 +41,8 @@ func NewManager(logger *zap.Logger) *Manager {
 		nextID:    1,
 	}
 
-	// Ensure C-allocated hotkey handles are destroyed if the manager is
-	// garbage collected without an explicit UnregisterAll call.
+	// Free the C hotkey handles if the manager is collected without
+	// UnregisterAll.
 	runtime.SetFinalizer(manager, func(manager *Manager) {
 		manager.mu.Lock()
 		for _, pair := range manager.callbacks {
@@ -58,9 +56,8 @@ func NewManager(logger *zap.Logger) *Manager {
 	return manager
 }
 
-// Register adds a new global hotkey that will trigger the provided callback when pressed.
-// The keyString parameter should follow the format "Cmd+Shift+X" or similar modifier combinations.
-// Returns the assigned ports.HotkeyID and an error if registration fails.
+// Register adds a global hotkey such as "Cmd+Shift+X" that runs callback on
+// press.
 func (m *Manager) Register(
 	keyString string,
 	callback ports.HotkeyCallback,
@@ -107,8 +104,7 @@ func (m *Manager) RegisterWithRelease(
 	return hotkeyID, nil
 }
 
-// Unregister removes a previously registered hotkey by its ID.
-// After unregistering, the hotkey will no longer trigger its associated callback.
+// Unregister removes a registered hotkey by ID.
 func (m *Manager) Unregister(hotkeyID ports.HotkeyID) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -122,8 +118,7 @@ func (m *Manager) Unregister(hotkeyID ports.HotkeyID) {
 	m.logger.Debug("Unregistered hotkey", zap.Int("id", int(hotkeyID)))
 }
 
-// UnregisterAll removes all currently registered hotkeys.
-// This is typically called during application shutdown to clean up resources.
+// UnregisterAll removes every registered hotkey.
 func (m *Manager) UnregisterAll() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -137,8 +132,7 @@ func (m *Manager) UnregisterAll() {
 	m.callbacks = make(map[ports.HotkeyID]callbackPair)
 }
 
-// handleCallback processes hotkey events received from the C callback.
-// It looks up the callback for the event kind and runs it.
+// handleCallback runs the callback for a hotkey event from the C bridge.
 func (m *Manager) handleCallback(hotkeyID ports.HotkeyID, eventKind darwin.HotkeyEventKind) {
 	m.mu.RLock()
 	callbacks, ok := m.callbacks[hotkeyID]
@@ -167,8 +161,8 @@ func (m *Manager) handleCallback(hotkeyID ports.HotkeyID, eventKind darwin.Hotke
 // globalManager is the manager the C callback bridge forwards events to.
 var globalManager *Manager
 
-// SetGlobalManager assigns the global manager instance used by the C callback bridge.
-// This should be called once during application initialization with the main hotkey manager.
+// SetGlobalManager sets the manager the C callback bridge uses. Call once at
+// startup.
 func SetGlobalManager(manager *Manager) {
 	if manager != nil {
 		manager.logger.Debug("Setting global hotkey manager")

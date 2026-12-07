@@ -29,16 +29,12 @@ const (
 	keyPartOption = "option"
 )
 
-// HandleFedKeyPress dispatches a key injected over IPC as a discrete
-// press-and-release. A fed key has no eventtap key-up companion, so one bound
-// to a held-repeat action would start a repeat that nothing ever stops. The
-// synthetic release tears it down while letting the action fire once. The
-// release is synthesized only when this press started the repeat, since an
-// already-running repeat belongs to a physically held key. Press plus release
-// run under one lock hold so no key event sees a transient repeat.
+// HandleFedKeyPress dispatches an IPC fed key as a press and release. A fed
+// key gets no key up from the tap, so a held repeat it starts is stopped by a
+// synthetic release after one fire. A repeat already running belongs to a
+// physical key and is left alone. Both run in one hold of h.mu.
 func (h *Handler) HandleFedKeyPress(key string) {
-	// The key-up handler compares against the modifier-free base key, so strip
-	// any modifier prefix before synthesizing the release.
+	// Key up matches on the base key without modifiers.
 	base := key
 	if i := strings.LastIndex(base, "+"); i >= 0 {
 		base = base[i+1:]
@@ -49,15 +45,13 @@ func (h *Handler) HandleFedKeyPress(key string) {
 
 	repeatBefore := h.heldRepeatingKey
 
-	// A fed key has no release to come, so it must never enter the glide.
-	// It takes the discrete path and the synthesized release below.
+	// A fed key never glides, since no real release will come.
 	h.trackSelection(func() {
 		h.fedPress = true
 		h.handleKeyPress(key)
 		h.fedPress = false
 
-		// Only release a repeat this fed press just started. Leave any
-		// pre-existing (physically held) repeat untouched.
+		// Release only a repeat this press started.
 		if repeatBefore == "" && h.heldRepeatingKey != "" {
 			h.handleKeyPress(keyUpPrefix + base)
 		}
@@ -72,13 +66,9 @@ func (h *Handler) HandleKeyPress(key string) {
 	h.trackSelection(func() { h.handleKeyPress(key) })
 }
 
-// handleKeyPress contains the key-dispatch logic. The caller must hold
-// h.mu. The whole body runs under the lock so held-repeat and modifier-toggle
-// state stays consistent across the dispatch.
+// handleKeyPress dispatches one key. Caller must hold h.mu.
 func (h *handlerState) handleKeyPress(key string) {
-	// Handle key-up events for held-key repeat suppression.
-	// The eventtap emits modifier-free key names on key-up, so we compare
-	// only the base key name (last segment after "+") case-insensitively.
+	// Key ups carry the bare key name, so compare the base key, ignoring case.
 	if releasedKey, ok := strings.CutPrefix(key, keyUpPrefix); ok {
 		h.motion.Release(motionKeyOf(releasedKey))
 
@@ -96,10 +86,8 @@ func (h *handlerState) handleKeyPress(key string) {
 		return
 	}
 
-	// Suppress macOS native key repeats when a custom held-key repeat is active.
-	// The custom goroutine handles repeat dispatch at heldRepeatInterval.
-	// heldRepeatingKey stores the sticky-stripped key, so we strip before comparing.
-	// The same suppression covers a key steering a held-key glide.
+	// Drop OS key repeats while our own held repeat or glide runs.
+	// heldRepeatingKey is stored with sticky modifiers stripped.
 	if h.heldRepeatingKey != "" || h.motion != nil {
 		suppressKey := key
 
@@ -124,42 +112,33 @@ func (h *handlerState) handleKeyPress(key string) {
 		return
 	}
 
-	// Cancel any pending modifier toggle when a non-modifier key is pressed.
-	// For Shift+L, the modifier tap is canceled when L comes in.
+	// A non-modifier key cancels a pending modifier tap (Shift+L).
 	if !strings.HasPrefix(key, modifierTogglePrefix) {
 		h.markHeldModifiersUsedInChord()
 		h.cancelPendingModifierToggle()
 	}
 
-	// Check for modifier toggle keys before any other processing
 	if h.handleModifierToggle(key) {
 		return
 	}
 
-	// Save the raw key before sticky modifier stripping so we can try
-	// hotkey matching with the original modifier combo later.
 	rawKey := key
 
-	// Sticky modifiers are also physically posted into macOS so apps can react
-	// as if the key is held. Strip those sticky prefixes back out for Neru's own
-	// binding resolution so regular mode keys still behave predictably.
+	// Sticky modifiers are posted to the OS for apps, so strip them before
+	// resolving Neru's bindings.
 	activeMods := h.stickyModifiers()
 	if activeMods != 0 && !strings.HasPrefix(key, modifierTogglePrefix) {
 		key = h.stripStickyModifiersFromKey(key, activeMods)
 	}
 
-	// A hint character held with a select_with modifier set types into the
-	// label before any binding is asked. Validation refuses a binding that
-	// such a chord would shadow. Sticky modifiers are already stripped, so only
-	// physically held ones select an entry.
+	// A hint character with a select_with modifier held types into the label
+	// before bindings are checked. Only physically held modifiers count.
 	if h.routeSelectWithLabelKey(key) {
 		return
 	}
 
-	// Check for per-mode hotkeys before mode-specific handling.
-	// If sticky modifiers were stripped, resolve bindings with the stripped key
-	// only. Sticky modifiers are for the next action, not Neru's own navigation
-	// keys. Using rawKey here would make a sticky Ctrl turn "c" into "Ctrl+c".
+	// With sticky modifiers stripped, resolve with the stripped key only, or a
+	// sticky Ctrl would turn "c" into "Ctrl+c".
 	if rawKey != key {
 		if actions, bindKey, modeName, ok := h.handleHotkey(key); ok {
 			if len(actions) > 0 {
@@ -189,11 +168,8 @@ func (h *handlerState) handleModeSpecificKey(key string) {
 	mode.HandleKey(key)
 }
 
-// activeModeHasAppHotkeyOverrides reports whether the active mode defines any
-// per-app hotkey overrides. That is the only situation in which the focused app
-// selects which bindings are in force, so a mode that binds none, or does not
-// take per-app bindings at all, settles the same keymap whatever is focused,
-// and never has to learn which application that is.
+// activeModeHasAppHotkeyOverrides reports whether the active mode has per-app
+// hotkeys. Without them the keymap doesn't depend on the focused app.
 func (h *handlerState) activeModeHasAppHotkeyOverrides() bool {
 	reporter, ok := activeModeExtension[hotkeyOverrideReporter](h)
 	if !ok {
@@ -203,20 +179,9 @@ func (h *handlerState) activeModeHasAppHotkeyOverrides() bool {
 	return reporter.HasAppHotkeyOverrides()
 }
 
-// ModeHotkeyOverride returns the per-mode hotkey actions bound to key in the
-// currently active navigation mode, with ok=true, when such a binding exists.
-// It returns nil, false in idle mode or when the active mode does not bind key.
-//
-// Global (idle-scope) hotkeys are delivered through an always-on hotkey
-// event tap that is independent of the event tap used for per-mode hotkeys.
-// When a key is bound both globally and by the active mode, the global tap
-// consumes the event and runs the global action before the per-mode tap can
-// act, so the per-mode binding for that key would otherwise never take effect.
-// The global-hotkey dispatch path calls this so the more specific per-mode
-// binding wins while a mode is active. For example, a global
-// "Primary+Ctrl+F" = "hints" launcher and a per-mode [hints.hotkeys]
-// "Primary+Ctrl+F" = "recursive_grid" can coexist, with the latter applied
-// whenever hints mode is active.
+// ModeHotkeyOverride returns the active mode's steps for key, or nil, false in
+// idle or when the mode doesn't bind it. The global hotkey path calls it so a
+// mode's binding takes precedence over a global one on the same chord.
 func (h *Handler) ModeHotkeyOverride(key string) ([]string, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -233,15 +198,13 @@ func (h *Handler) ModeHotkeyOverride(key string) ([]string, bool) {
 	return binding.Steps, true
 }
 
-// vimTyping reports whether vim is typing into the app. Every key is then the
-// app's, so a key bound in [vim.hotkeys] still types and only the global
-// chords answer. Caller must hold h.mu.
+// vimTyping reports whether vim is typing into the app. Then [vim.hotkeys]
+// keys type and only global chords fire. Caller must hold h.mu.
 func (h *handlerState) vimTyping() bool {
 	return h.appState.CurrentMode() == domain.ModeVim && h.vim != nil && h.vim.typing
 }
 
-// stripStickyModifiersFromKey removes any currently active sticky modifiers from the
-// incoming key string so that physical injections don't break expected key bindings.
+// stripStickyModifiersFromKey removes the active sticky modifiers from key.
 func (h *handlerState) stripStickyModifiersFromKey(key string, mods action.Modifiers) string {
 	parts := strings.Split(key, "+")
 	if len(parts) <= 1 {
@@ -281,20 +244,11 @@ func (h *handlerState) stripStickyModifiersFromKey(key string, mods action.Modif
 	return strings.Join(newParts, "+")
 }
 
-// handleHotkey checks whether the key matches a binding in the keymap in
-// force. If it does, it executes the binding's steps (IPC command or shell
-// command) using the same logic as top-level hotkeys. It returns the matched
-// steps, the mode the binding was matched in, and true if the key was
-// consumed, and nil steps with true for sequence starts (Phase 3), where
-// nothing is dispatched yet. The mode is the one the steps were dispatched
-// under, and the held-repeat slot reuses it so a repeat claims the press's
-// slot rather than re-reading a mode a concurrent sequence may have moved.
-//
-// It consults the settled keymap and resolves nothing. Which bindings are in
-// force was decided when the mode, the focused app or the configuration last
-// changed, so nothing here can ask the operating system anything (ADR 0005).
-//
-// Caller must hold h.mu.
+// handleHotkey runs the settled keymap's binding for key, if any. It returns
+// the steps, bind key, the mode they ran under and whether the key was
+// consumed. A sequence start (Phase 3) returns nil steps and true. The held
+// repeat reuses the returned mode for its slot. Asks the OS nothing
+// (ADR 0005). Caller must hold h.mu.
 func (h *handlerState) handleHotkey(key string) (
 	[]string, string, string, bool,
 ) {
@@ -330,11 +284,8 @@ func (h *handlerState) handleHotkey(key string) (
 			}
 		}
 
-		// The sequence failed to complete. Drop the pending key (it was already
-		// consumed as a sequence start) and fall through to process the
-		// current key normally via Phase 2/3. This matches the old scroll
-		// keymap behavior where an incomplete sequence silently discards the
-		// first key.
+		// Incomplete sequence. The first key is dropped and this one goes
+		// through Phase 2/3.
 	}
 
 	// Phase 2: direct single-key match.
@@ -344,12 +295,8 @@ func (h *handlerState) handleHotkey(key string) (
 		return binding.Steps, binding.Key, currentModeName, true
 	}
 
-	// Phase 2b: the global [hotkeys] chord for the same key. The mode's own table
-	// has already had its say above, so a mode that binds the chord keeps
-	// winning it and this is reached only for one the mode leaves alone. There
-	// the global binding is what the user still expects to work, and the
-	// exclusive Linux capture leaves nothing else able to run it
-	// (settledKeymaps).
+	// Phase 2b: a global [hotkeys] chord the mode doesn't bind. On Linux the
+	// exclusive capture means nothing else would run it (settledKeymaps).
 	if binding, ok := globalHotkeys.Lookup(normalizedKey); ok {
 		h.dispatchHotkeyActions(currentModeName, binding.Key, key, binding.Steps)
 
@@ -373,25 +320,15 @@ func (h *handlerState) dispatchHotkeyActions(
 	rawKey string,
 	actions []string,
 ) {
-	// A gliding key moves the cursor for as long as it is down. Its
-	// discrete step is never dispatched.
+	// A gliding key moves the cursor while down and skips its discrete step.
 	if h.startMotion(rawKey, actions) {
 		return
 	}
 
-	// One binding runs one sequence at a time. A press that arrives while its
-	// previous run is still going is the kernel repeating the key, or a second
-	// tap landing inside the run, and stacking it is what makes a pan drift:
-	// the two runs share the cursor slot they save and restore through, and
-	// their mouse-down and mouse-up steps interleave. Dropping the second one
-	// rather than queueing it keeps a released key from leaving a tail of
-	// sequences behind it. Different bindings never wait for each other, and the
-	// same key bound in two modes is two bindings.
-	//
-	// A fed key is the exception, and it takes no slot at all. A script feeding
-	// keys over IPC sends them back to back, far faster than any sequence
-	// finishes, so the tail of a feed would be dropped as repeats that no one
-	// repeated. It is a real press each time, and it runs.
+	// One sequence per binding at a time. A press during a run is dropped, or
+	// overlapping runs share the cursor slot and interleave mouse down and up
+	// (pan drift). Fed keys take no slot, since scripts send them faster than
+	// sequences finish.
 	slot := newSequenceSlot(modeName, bindKey)
 
 	claimed := !h.fedPress
@@ -408,21 +345,11 @@ func (h *handlerState) dispatchHotkeyActions(
 		zap.String("bind_key", bindKey),
 		zap.Int("action_count", len(actions)))
 
-	// Note: we do NOT suppress modifiers here because this function is called
-	// from handleHotkey which is called from HandleKeyPress while h.mu is held.
-	// Suppression via SuppressModifiersForHotkey would deadlock. However, this
-	// per-mode path is only reached when the per-mode event tap sees the key
-	// event before the global hotkey tap consumes it. When switching modes on
-	// the same chord, the global hotkey tap consumes the non-modifier key
-	// first, so this path is never hit for the mode-switch hotkey. Modifier
-	// suppression for mode-switch actions is handled synchronously in
-	// dispatchModeAwareHeldHotkey / dispatchModeAwareHotkeyAsync in hotkeys.go
-	// before any async dispatch occurs.
+	// No SuppressModifiersForHotkey here, it would deadlock under h.mu. The
+	// global tap takes mode switch chords first, and hotkeys.go suppresses for
+	// those (dispatchModeAwareHeldHotkey, dispatchModeAwareHotkeyAsync).
 
-	// Execute in a goroutine so the event tap callback returns quickly.
-	// This also avoids a deadlock. An action step may call
-	// ipcController.HandleCommand -> ActivateMode which
-	// acquires h.mu, but we already hold it.
+	// Run off h.mu. A step may call ActivateMode, which takes it.
 	capturedKey := bindKey
 
 	capturedActions := append([]string(nil), actions...)
@@ -430,13 +357,8 @@ func (h *handlerState) dispatchHotkeyActions(
 	go h.runSequence(slot, capturedKey, capturedActions, claimed)
 }
 
-// sequenceSlot identifies one binding for the single-flight guard: the mode the
-// key was pressed in, then the key. Space in grid and Space in hints are two
-// bindings, so a sequence that holds one of them for as long as a mode is up
-// leaves the other answering.
-//
-// The separator is a NUL, which neither a mode name nor a normalised key
-// contains, so two pairs never fold onto one slot.
+// sequenceSlot keys the single-flight guard by mode and key, joined by NUL.
+// Space in grid and Space in hints are separate slots.
 type sequenceSlot string
 
 // newSequenceSlot builds the slot for a press of bindKey in modeName.
@@ -444,15 +366,9 @@ func newSequenceSlot(modeName, bindKey string) sequenceSlot {
 	return sequenceSlot(modeName + "\x00" + bindKey)
 }
 
-// runSequence runs one action sequence in its own goroutine and releases the
-// binding's single-flight slot whichever way it ends, a panic in a step
-// included. A panic is recovered here rather than left to take the daemon down,
-// and the slot is released after it so the binding is not stuck for the rest of
-// the session. Deferred order is what makes that work: the recover runs first,
-// then the release.
-//
-// claimed says whether this run took the slot. A fed key's run holds none, so it
-// releases nothing: that slot may belong to a press that is still running.
+// runSequence runs one action sequence and recovers a panic, then releases
+// the slot (defer order matters). claimed is false for fed keys, which hold no
+// slot and must not release another press's.
 func (h *handlerState) runSequence(
 	slot sequenceSlot,
 	bindKey string,
@@ -474,10 +390,8 @@ func (h *handlerState) runSequence(
 	h.executeActionSequence(bindKey, actions, nil)
 }
 
-// beginSequence claims a binding's single-flight slot, reporting whether it got
-// it. The guard's mutex is the outer Handler's, a leaf below h.mu taken for a
-// map lookup and an insert, so this is safe both from dispatch, which holds
-// h.mu, and from the held-repeat loop, which holds nothing.
+// beginSequence claims a binding's slot and reports whether it got it. seqMu
+// is a leaf below h.mu, so it's safe with or without h.mu held.
 func (h *handlerState) beginSequence(slot sequenceSlot) bool {
 	seqMu := &h.outer.seqMu
 
@@ -497,8 +411,8 @@ func (h *handlerState) beginSequence(slot sequenceSlot) bool {
 	return true
 }
 
-// endSequence releases the slot beginSequence claimed. The sequence's own
-// goroutine calls it, holding nothing else, and it reaches nothing but the map.
+// endSequence releases the slot beginSequence claimed. Called with no other
+// lock held.
 func (h *handlerState) endSequence(slot sequenceSlot) {
 	seqMu := &h.outer.seqMu
 
@@ -508,13 +422,9 @@ func (h *handlerState) endSequence(slot sequenceSlot) {
 	delete(h.seqInFlight, slot)
 }
 
-// maybeStartHeldRepeat starts a custom repeat goroutine if the given
-// actions are held-repeatable (scroll, page, mouse move) and held-key
-// repeat is enabled in config.
-// actions is the already-resolved action list from handleHotkey.
-// bindKey is the normalised config-binding key (for consistent logging).
-// modeName is the mode handleHotkey matched the binding in.
-// Caller must hold h.mu.
+// maybeStartHeldRepeat starts a held repeat when enabled and actions are
+// repeatable. bindKey and modeName come from handleHotkey. Caller must hold
+// h.mu.
 func (h *handlerState) maybeStartHeldRepeat(key, bindKey, modeName string, actions []string) {
 	if h.heldRepeatingCancel != nil || h.motionApplies(actions) {
 		return
@@ -527,11 +437,8 @@ func (h *handlerState) maybeStartHeldRepeat(key, bindKey, modeName string, actio
 	h.startHeldRepeat(key, bindKey, modeName, actions)
 }
 
-// startHeldRepeat launches a goroutine that dispatches the held-key
-// action at heldRepeatInterval until the key-up event arrives.
-// bindKey is the normalised config-binding key (for consistent logging).
-// modeName is the mode handleHotkey matched the binding in.
-// Caller must hold h.mu.
+// startHeldRepeat runs the held action on a goroutine until key up. bindKey
+// and modeName come from handleHotkey. Caller must hold h.mu.
 func (h *handlerState) startHeldRepeat(key, bindKey, modeName string, actions []string) {
 	cfg := h.config.HeldRepeat
 
@@ -539,11 +446,7 @@ func (h *handlerState) startHeldRepeat(key, bindKey, modeName string, actions []
 	h.heldRepeatingKey = key
 	h.heldRepeatingCancel = cancel
 
-	// The repeat claims the same slot the press claimed: modeName is the one
-	// handleHotkey dispatched the press under, so the two agree by construction
-	// and a concurrent sequence changing modes cannot slip between them. A held
-	// key that starts a sequence changing modes keeps claiming its own slot,
-	// rather than one no further tick would release.
+	// Same slot as the press, even if a sequence has since changed modes.
 	slot := newSequenceSlot(modeName, bindKey)
 
 	capturedActions := append([]string(nil), actions...)
@@ -563,12 +466,8 @@ func (h *handlerState) startHeldRepeat(key, bindKey, modeName string, actions []
 	}()
 }
 
-// dispatchRepeatedSequence starts one repeat tick of a held binding. The tick
-// goes through the same single-flight slot as the press that started the
-// repeat, so a sequence slower than interval_ms sets the cadence: the ticks it
-// is still running through are dropped, and the next one after it ends lands.
-// Queueing them instead would leave a tail of them running after the key is let
-// go.
+// dispatchRepeatedSequence starts one repeat tick through the press's slot.
+// Ticks during a slow sequence are dropped, so nothing runs after key up.
 func (h *handlerState) dispatchRepeatedSequence(
 	slot sequenceSlot,
 	bindKey string,
@@ -584,15 +483,13 @@ func (h *handlerState) dispatchRepeatedSequence(
 	go h.runSequence(slot, bindKey, append([]string(nil), actions...), true)
 }
 
-// isHeldRepeatAction reports whether the action list contains a single
-// held-repeatable action (scroll, page, relative mouse move, cell move or
-// snap).
+// isHeldRepeatAction reports whether actions is a single repeatable action
+// (scroll, page, relative mouse move, cell move or snap).
 func isHeldRepeatAction(actions []string) bool {
 	return action.IsHeldRepeatAction(action.Name(config.HeldRepeatActionName(actions)))
 }
 
-// motionKeyOf reduces a key to the name its release event carries: the base
-// segment, case-folded, since the event tap emits key-ups without modifiers.
+// motionKeyOf returns the lowercase base key, as key up events carry it.
 func motionKeyOf(key string) string {
 	if i := strings.LastIndex(key, "+"); i >= 0 {
 		key = key[i+1:]
@@ -601,7 +498,7 @@ func motionKeyOf(key string) string {
 	return strings.ToLower(key)
 }
 
-// motionApplies reports whether a held binding glides rather than repeats.
+// motionApplies reports whether a held binding glides (no repeat).
 // Caller must hold h.mu.
 func (h *handlerState) motionApplies(actions []string) bool {
 	if h.motion == nil {
@@ -613,9 +510,8 @@ func (h *handlerState) motionApplies(actions []string) bool {
 	return ok
 }
 
-// startMotion presses key into the glide's held set when its binding
-// qualifies, reporting whether it did. Caller must hold h.mu. The controller's
-// lock sits below it and never calls back.
+// startMotion adds key to the glide's held set if its binding glides, and
+// reports whether it did. Caller must hold h.mu.
 func (h *handlerState) startMotion(key string, actions []string) bool {
 	if h.motion == nil || h.fedPress {
 		return false
@@ -626,9 +522,8 @@ func (h *handlerState) startMotion(key string, actions []string) bool {
 		return false
 	}
 
-	// The discrete step would have gone through the IPC handler, which drops
-	// the mode's selection so a later click lands where the cursor went. The
-	// glide never gets there, so the selection is dropped here.
+	// The IPC path would clear the selection so a click goes to the cursor.
+	// The glide skips that path, so clear it here.
 	if tracker, ok := activeModeExtension[selectionTracker](h); ok {
 		tracker.ClearSelectionPoint()
 	}

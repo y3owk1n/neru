@@ -40,9 +40,8 @@ func (d *cursorAnimationDone) close() {
 	})
 }
 
-// cursorRequest is a single "animate to end" target. It carries no completion
-// object of its own. Completion is tracked per animation *session* (see
-// smoothCursorAnimator), so coalescing a superseded target never releases a
+// cursorRequest is one target. Completion is per session (see
+// smoothCursorAnimator), so dropping a superseded target never releases a
 // waiter early.
 type cursorRequest struct {
 	end              image.Point
@@ -54,24 +53,18 @@ type cursorRequest struct {
 	fixedDuration    int // when > 0, overrides the distance-derived duration
 }
 
-// smoothCursorAnimator glides the cursor toward a target: one worker
-// goroutine, latest-target-wins, and a completion channel WaitForCursorIdle
-// blocks on.
+// smoothCursorAnimator glides the cursor toward the latest target on one
+// worker goroutine, with a completion WaitForCursorIdle blocks on.
 //
-// Completion is per session. Every target arriving mid-session shares one
-// completion, so a waiter tracks the latest target rather than being released
-// when an intermediate one is superseded. A move, wait, act sequence
-// (ActionService) would otherwise act at a point the cursor had already left.
+// Targets arriving mid-session share one completion, so a waiter tracks the
+// latest target. Otherwise ActionService's move, wait, act would act at a point
+// the cursor already left.
 type smoothCursorAnimator struct {
-	// pos samples the live cursor position and post emits one move event.
-	// Both are injected so the worker loop can be driven without cgo, because the
-	// animator is otherwise only observable through the events it posts to the
-	// window server. Production wires them to CoreGraphics in cursorAnimator.
+	// pos samples the cursor and post emits one move event. Injected so tests
+	// can drive the worker without cgo. cursorAnimator wires them to CoreGraphics.
 	//
-	// Both may be called with a.mu held (post always is, so the check and the
-	// post cannot be split, see postIfCurrent), so neither may call back into
-	// the animator. The production pair are plain cgo calls, which is what
-	// makes that safe, and a substitute must be too.
+	// Both may run with a.mu held (post always does, see postIfCurrent), so
+	// neither may call back into the animator.
 	pos  func() image.Point
 	post func(point image.Point, eventType, button uint32)
 
@@ -79,19 +72,16 @@ type smoothCursorAnimator struct {
 	reqCh  chan cursorRequest
 	stopCh chan struct{}
 	// done is the current session's completion, nil only between stop() and
-	// the next session. After a session ends naturally it keeps referencing
-	// the closed completion, so a late waiter still sees "idle".
+	// the next session. Kept closed after a session ends so a late waiter sees
+	// idle.
 	done *cursorAnimationDone
-	// busy reports that a session is in progress, with the worker still
-	// draining toward a target. A target submitted while busy joins that
-	// session instead of starting a new completion.
+	// busy means a session is running. A target submitted while busy joins it.
 	busy bool
-	// generation is bumped by stop() to invalidate steps from the animation
-	// being canceled. See postIfCurrent.
+	// generation is bumped by stop() to drop steps from a canceled animation.
+	// See postIfCurrent.
 	generation uint64
-	// pendingEnd is the target of the animation currently in flight. Relative
-	// moves extend it instead of restarting from the mid-animation cursor
-	// position, so no part of a delta is lost under key repeat.
+	// pendingEnd is the in-flight target. Relative moves add to it so key
+	// repeat loses no delta.
 	pendingEnd image.Point
 	hasPending bool
 }
@@ -103,8 +93,7 @@ func newSmoothCursorAnimator(
 	return &smoothCursorAnimator{pos: pos, post: post}
 }
 
-// postCursorMoveEvent posts one cursor move (or drag) event through
-// CoreGraphics. It is the production half of the animator's post seam.
+// postCursorMoveEvent posts one cursor move or drag event through CoreGraphics.
 func postCursorMoveEvent(point image.Point, eventType, button uint32) {
 	pos := C.CGPoint{x: C.double(point.X), y: C.double(point.Y)}
 	C.NeruPostMouseMoveEventWithButton(pos, C.CGEventType(eventType), C.CGMouseButton(button))
@@ -120,11 +109,9 @@ func (a *smoothCursorAnimator) stop() {
 	a.stopCh = nil
 	a.done = nil
 
-	// Closing stopCh on its own is not enough to stop the worker, because it can already
-	// have passed its cancellation check and be about to post a step, which then
-	// lands after whatever replaced this animation and drags the cursor and
-	// the zoom viewport back toward the abandoned target. Bumping the
-	// generation under the same lock the worker posts under closes that window.
+	// The worker may be past its stopCh check and about to post a step that
+	// would drag the cursor back toward the old target. Bumping the generation
+	// under the posting lock drops that step.
 	a.generation++
 	a.busy = false
 	a.hasPending = false
@@ -137,8 +124,7 @@ func (a *smoothCursorAnimator) stop() {
 	done.close()
 }
 
-// pendingTarget returns the endpoint of the animation currently in flight,
-// or ok == false when no animation is active.
+// pendingTarget returns the in-flight endpoint, or false when idle.
 func (a *smoothCursorAnimator) pendingTarget() (image.Point, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -146,10 +132,8 @@ func (a *smoothCursorAnimator) pendingTarget() (image.Point, bool) {
 	return a.pendingEnd, a.hasPending
 }
 
-// settle finishes any in-flight animation immediately. The worker is canceled
-// and the cursor warps straight to the endpoint it was animating toward.
-// Position-dependent reads call this so an action firing mid-animation acts
-// at the point the user aimed for, without waiting the animation out.
+// settle cancels any animation and warps to its endpoint, so an action firing
+// mid-animation acts where the user aimed.
 func (a *smoothCursorAnimator) settle() {
 	end, ok := a.takePendingForSettle()
 	if !ok {
@@ -161,11 +145,9 @@ func (a *smoothCursorAnimator) settle() {
 	C.NeruMoveMouseWithTypeAndButton(pos, eventType, button)
 }
 
-// takePendingForSettle atomically ends the in-flight animation and hands back
-// its endpoint. The worker is canceled with the same generation bump as
-// stop(), so a step already past its checks is dropped rather than landing
-// after the settle warp. Waiters are released, and the pending endpoint is
-// cleared. ok reports whether there was an animation to settle.
+// takePendingForSettle ends the animation and returns its endpoint, or false
+// if none. Bumps the generation like stop() so no late step posts after the
+// warp, and releases waiters.
 func (a *smoothCursorAnimator) takePendingForSettle() (image.Point, bool) {
 	a.mu.Lock()
 
@@ -203,9 +185,8 @@ func (a *smoothCursorAnimator) currentGeneration() uint64 {
 	return a.generation
 }
 
-// postIfCurrent posts one cursor move, but only if the animation that produced
-// it has not been canceled in the meantime. The check and the post share the
-// lock with stop(), so once stop() has returned no further step can escape.
+// postIfCurrent posts one move unless its animation was canceled. Check and
+// post share the lock with stop(), so no step escapes after stop() returns.
 func (a *smoothCursorAnimator) postIfCurrent(
 	generation uint64,
 	point image.Point,
@@ -260,16 +241,11 @@ func (a *smoothCursorAnimator) animateTo(end image.Point, steps int, eventType, 
 	})
 }
 
-// animateRelativeBy animates a relative move with a fixed duration,
-// independent of the distance, so that cursor speed scales with the per-move
-// delta instead of collapsing to the constant velocity the
-// distance-proportional duration would produce.
+// animateRelativeBy animates by delta over a fixed duration, so speed scales
+// with the delta.
 //
-// The base is the pending endpoint of the animation in flight (falling back to
-// the live cursor position), extended by delta and clamped by the caller's
-// clamp. Base computation, bookkeeping, and submission all happen under one
-// lock hold. Two concurrent relative movers therefore compose their deltas
-// instead of one silently overwriting the other's endpoint.
+// The base is the pending endpoint, else the live cursor, plus delta, clamped.
+// All of it runs under one lock hold so concurrent movers add up.
 func (a *smoothCursorAnimator) animateRelativeBy(
 	delta image.Point,
 	clamp func(image.Point) image.Point,
@@ -287,9 +263,7 @@ func (a *smoothCursorAnimator) animateRelativeBy(
 
 	end := clamp(base.Add(delta))
 	if end == base {
-		// Nothing to animate, because the delta was zero or the clamp ate it at a
-		// screen edge. The in-flight animation (if any) already targets base,
-		// so submitting would only cancel and restart it.
+		// Zero or clamped away at an edge. Nothing to do.
 		return
 	}
 
@@ -309,9 +283,8 @@ func (a *smoothCursorAnimator) submit(req cursorRequest) {
 	a.submitLocked(req)
 }
 
-// submitLocked records req as the pending animation target and hands it to the
-// worker, starting the worker and a fresh session completion when needed.
-// Callers must hold a.mu.
+// submitLocked records req as the pending target and hands it to the worker,
+// starting the worker and a new session when needed. Caller must hold a.mu.
 func (a *smoothCursorAnimator) submitLocked(req cursorRequest) {
 	if a.reqCh == nil {
 		a.reqCh = make(chan cursorRequest, 1)
@@ -331,18 +304,11 @@ func (a *smoothCursorAnimator) submitLocked(req cursorRequest) {
 	a.enqueueLocked(req)
 }
 
-// enqueueLocked places req on the worker channel, coalescing so only the latest
-// target survives. Callers must hold a.mu.
+// enqueueLocked puts req on the worker channel, replacing any stale target.
+// Caller must hold a.mu.
 //
-// The buffer holds one request and, under the lock, we are the only producer
-// while the worker is the only consumer (it removes, never adds), so after
-// draining a stale target the follow-up send cannot block. It stays a plain
-// send rather than another non-blocking one, because submitLocked has already
-// published req.end as the pending endpoint and a dropped target would leave
-// pendingTarget() naming a point nothing is animating toward. Targets carry no
-// completion object, so dropping a superseded one is a plain discard. The
-// shared session completion is untouched, and its waiters stay attached to the
-// target that replaced it.
+// Under the lock this is the only producer, so the send after the drain can't
+// block. It's a blocking send so pendingTarget() never returns a dropped target.
 func (a *smoothCursorAnimator) enqueueLocked(req cursorRequest) {
 	select {
 	case a.reqCh <- req:
@@ -423,8 +389,7 @@ restart:
 			Y: int(float64(start.Y) + float64(req.end.Y-start.Y)*progress),
 		}
 
-		// A false answer means stop() or settle() bumped the generation. Both
-		// already closed this session's completion, so the worker just leaves.
+		// stop() or settle() bumped the generation and closed the completion.
 		if !a.postIfCurrent(generation, intermediate, req.eventType, req.button) {
 			return
 		}
@@ -447,8 +412,7 @@ restart:
 		}
 	}
 
-	// Target reached. Continue the same session if a newer target is already
-	// queued, otherwise the session ends and its waiters are released.
+	// Target reached. Keep the session going if a newer target is queued.
 	next, ok := a.finishOrNext(reqCh, stopCh)
 	if ok {
 		req = next
@@ -457,12 +421,9 @@ restart:
 	}
 }
 
-// finishOrNext, called once a target is reached, either hands back the next
-// queued target to continue the current session, or ends the session by
-// closing its completion (keeping a.done referencing the closed completion so
-// a late waiter still sees "idle"). It no-ops when this worker has been
-// superseded by a stop()/settle()/restart, detected via stopCh identity, so a
-// stale worker never closes a newer session's completion.
+// finishOrNext returns the next queued target or ends the session. a.done
+// keeps the closed signal so a late waiter sees idle. A worker replaced by
+// stop() or settle() (stopCh mismatch) does nothing.
 func (a *smoothCursorAnimator) finishOrNext(
 	reqCh <-chan cursorRequest,
 	stopCh <-chan struct{},

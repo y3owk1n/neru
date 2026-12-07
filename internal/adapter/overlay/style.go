@@ -13,9 +13,8 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// Style is every overlay's resolved appearance: the configuration combined
-// with the current light/dark theme. It carries no configuration and no theme
-// of its own, because by the time a caller holds one, both have already been applied.
+// Style is every overlay's appearance with config and the light or dark theme
+// already applied.
 type Style struct {
 	Hints            hints.StyleMode
 	HintSearchInput  hints.SearchInputStyle
@@ -28,15 +27,11 @@ type Style struct {
 	Vim              VimStyle
 }
 
-// SearchInputLayout is where the hint search input sits and how big it is,
-// resolved from configuration. It travels with the Style rather than with the
-// draw because it changes when the configuration does and not otherwise. The
-// screen it is placed against arrives with each draw.
+// SearchInputLayout is the hint search input's anchor and size from config.
+// The screen it's placed on comes with each draw.
 type SearchInputLayout struct {
-	// Position names the corner or edge the input is anchored to: one of the
-	// values `hints.search_input_ui.position` accepts
-	// (config.SearchInputPositions), carried through as written rather than
-	// respelled here.
+	// Position is a `hints.search_input_ui.position` value
+	// (config.SearchInputPositions), as written.
 	Position string
 	// Width and Height are the input's size in pixels.
 	Width  int
@@ -46,8 +41,7 @@ type SearchInputLayout struct {
 	YOffset int
 }
 
-// VirtualPointerStyle is the resolved appearance of the virtual pointer drawn
-// inside the grid and recursive-grid frames.
+// VirtualPointerStyle is the virtual pointer drawn in grid and recursive grid.
 type VirtualPointerStyle struct {
 	FontSize   int
 	FillColor  string
@@ -55,18 +49,14 @@ type VirtualPointerStyle struct {
 	FontFamily string
 }
 
-// StyleSource is what a caller that needs a resolved Style depends on. It is
-// deliberately read-only, because resolving is the overlay's job, and a caller that
-// could resolve is a caller that would.
+// StyleSource is the read-only view of the resolved Style.
 type StyleSource interface {
 	// Style returns the current resolved Style.
 	Style() Style
 }
 
-// StyleOwner is the whole of what the adapter depends on for appearance. It
-// reads the resolved Style, and re-resolves it when the configuration or the theme
-// moves. It is what lets the adapter answer the port's ApplyConfig and
-// RefreshStyles without the app holding a resolver of its own.
+// StyleOwner reads the resolved Style and re-resolves it on config or theme
+// changes. It backs the port's ApplyConfig and RefreshStyles.
 type StyleOwner interface {
 	StyleSource
 
@@ -78,12 +68,8 @@ type StyleOwner interface {
 	Refresh()
 }
 
-// ResolvedStyle reads source, or returns the zero Style when there is none.
-// Every consumer needs that guard and none of them should spell it out again.
-//
-// It only catches an untyped nil. A nil *StyleResolver stored in the interface
-// is still a live interface value, which is why Style itself guards its
-// receiver rather than trusting this.
+// ResolvedStyle reads source, or returns the zero Style for a nil source.
+// Only an untyped nil is caught. StyleResolver.Style handles a nil receiver itself.
 func ResolvedStyle(source StyleSource) Style {
 	if source == nil {
 		return Style{}
@@ -92,23 +78,17 @@ func ResolvedStyle(source StyleSource) Style {
 	return source.Style()
 }
 
-// StyleResolver is the one place configuration and theme become a Style, and
-// the one place a configuration or theme change is applied to the render
-// components.
-//
-// Resolution happens on a config reload or a theme change, never per draw. A
-// draw reads the cached value, so the draw path allocates no more than it did
-// when every call site built its own style.
+// StyleResolver turns config and theme into a Style and pushes changes to the
+// render components. It resolves on reload or theme change. Draws read the
+// cached value.
 type StyleResolver struct {
 	manager ManagerInterface
 	theme   config.ThemeProvider
 	logger  *zap.Logger
 
-	// applyMu serializes whole applications. Resolving publishes under mu and
-	// pushing runs outside it, so without this a slower Apply could hand the
-	// render components an older configuration than the Style everything else
-	// is now reading. Lock order is applyMu -> mu, never the reverse, and no
-	// other lock is taken while either is held.
+	// applyMu serializes resolve plus push, so a slow Apply can't push an
+	// older config than the published Style. Lock order is applyMu then mu.
+	// Take no other lock while holding either.
 	applyMu sync.Mutex
 
 	mu     sync.RWMutex
@@ -116,9 +96,8 @@ type StyleResolver struct {
 	style  Style
 }
 
-// NewStyleResolver returns a resolver holding the Style resolved from cfg and
-// the theme provider's current state. The manager may hold no render
-// components yet. They are picked up on the first Apply after registration.
+// NewStyleResolver resolves cfg against the current theme. Render components
+// registered later get the config on the next Apply.
 func NewStyleResolver(
 	manager ManagerInterface,
 	cfg *config.Config,
@@ -139,11 +118,8 @@ func NewStyleResolver(
 	return resolver
 }
 
-// Style returns the Style resolved by the most recent Apply or Refresh.
-//
-// A nil receiver resolves to the zero Style rather than panicking, because the app
-// hands this out as a StyleSource, and a typed nil in an interface passes
-// every `!= nil` guard a caller could write.
+// Style returns the latest resolved Style. A nil receiver returns the zero
+// Style, since a typed nil StyleSource passes `!= nil` checks.
 func (r *StyleResolver) Style() Style {
 	if r == nil {
 		return Style{}
@@ -155,12 +131,8 @@ func (r *StyleResolver) Style() Style {
 	return r.style
 }
 
-// Apply re-resolves every overlay's Style from cfg and the live theme, then
-// hands cfg to the render components so the native caches they keep are
-// rebuilt against the new values on the next draw.
-//
-// This is the single notification a config reload or a theme change needs, and
-// no caller fans out to individual overlays.
+// Apply re-resolves the Style from cfg and the live theme, then hands cfg to
+// the render components so their caches rebuild on the next draw.
 func (r *StyleResolver) Apply(cfg *config.Config) {
 	r.applyMu.Lock()
 	defer r.applyMu.Unlock()
@@ -168,14 +140,8 @@ func (r *StyleResolver) Apply(cfg *config.Config) {
 	r.applyLocked(cfg)
 }
 
-// Refresh re-applies the configuration the resolver already holds. A theme
-// change goes through here, because the configuration has not moved, only the colors
-// it resolves to.
-//
-// The stored config is read with applyMu already held. Reading it first and
-// then applying would be a read-modify-write across the lock. A reload landing
-// in between would be undone by this theme change republishing the config it
-// had snapshotted.
+// Refresh re-applies the held config, for theme changes. The config is read
+// under applyMu so a concurrent reload can't be undone by a stale snapshot.
 func (r *StyleResolver) Refresh() {
 	r.applyMu.Lock()
 	defer r.applyMu.Unlock()
@@ -193,9 +159,8 @@ func (r *StyleResolver) applyLocked(cfg *config.Config) {
 	r.push(cfg, style)
 }
 
-// resolve builds the Style and stores it. The theme provider is consulted
-// outside the lock, because it reaches the platform, and only the result is
-// published under it.
+// resolve builds the Style and stores it. The theme provider calls the
+// platform, so only the store happens under mu.
 func (r *StyleResolver) resolve(cfg *config.Config) Style {
 	if cfg == nil {
 		cfg = config.DefaultConfig()
@@ -225,10 +190,8 @@ func (r *StyleResolver) resolve(cfg *config.Config) Style {
 	return style
 }
 
-// push hands the configuration to the render components. Which components
-// those are is the manager's business, since it built them. This passes the
-// configuration and the resolved values they need and asks it to apply them.
-// Adding a component is not another wiring site here.
+// push hands cfg and the pointer look to the manager, which forwards them to
+// the render components it built.
 func (r *StyleResolver) push(cfg *config.Config, style Style) {
 	if r.manager == nil || cfg == nil {
 		return
@@ -237,10 +200,8 @@ func (r *StyleResolver) push(cfg *config.Config, style Style) {
 	r.manager.ConfigureComponents(cfg, pointerAppearance(style.VirtualPointer))
 }
 
-// pointerAppearance is the resolved pointer look as the manager takes it. It
-// exists so the configuration notification above and the per-move draw
-// (Adapter.UpdateGridPointer) read the same four fields off the same Style
-// rather than each deciding which of them a backend gets.
+// pointerAppearance converts the pointer style for the manager. push and
+// Adapter.UpdateGridPointer both use it.
 func pointerAppearance(style VirtualPointerStyle) PointerAppearance {
 	return PointerAppearance{
 		FillColor:  style.FillColor,
@@ -250,9 +211,8 @@ func pointerAppearance(style VirtualPointerStyle) PointerAppearance {
 	}
 }
 
-// buildVirtualPointerStyle resolves the cursor stand-in drawn inside the grid
-// and recursive-grid frames, falling back to the documented defaults for the
-// two fields a user can leave empty.
+// buildVirtualPointerStyle resolves the virtual pointer, defaulting the size
+// and character when unset.
 func buildVirtualPointerStyle(
 	cfg config.VirtualPointerConfig,
 	theme config.ThemeProvider,
@@ -275,17 +235,14 @@ func buildVirtualPointerStyle(
 			config.VirtualPointerTextColorDark,
 		),
 		Char: char,
-		// Through the shared resolver, like every other overlay's family, so a
-		// generic alias reaches the platform as a family it can actually find
-		// rather than as a name nothing is installed under (#1305).
+		// Resolve generic aliases to an installed family (#1305).
 		FontFamily: ports.ResolveFont(cfg.UI.FontFamily),
 	}
 }
 
-// buildSearchInputLayout resolves the hint search input's geometry, filling in
-// the documented defaults for the two values a user can leave unset. The
-// height is derived here rather than at draw time because it depends only on
-// the font size and padding a configuration reload already notifies.
+// buildSearchInputLayout resolves the hint search input's geometry, defaulting
+// width and vertical padding. Height depends only on config, so it's
+// computed here.
 func buildSearchInputLayout(cfg config.SearchInputUI) SearchInputLayout {
 	width := cfg.Width
 	if width <= 0 {
@@ -313,16 +270,13 @@ func buildSearchInputLayout(cfg config.SearchInputUI) SearchInputLayout {
 	}
 }
 
-// buildMonitorSelectStyle resolves the monitor picker's panels. It reads
-// General as well as MonitorSelect, because whether the overlay hides from a screen
-// share is part of how it is drawn.
+// buildMonitorSelectStyle resolves the monitor picker. It also reads
+// General for HideOverlayInScreenShare.
 func buildMonitorSelectStyle(cfg *config.Config, theme config.ThemeProvider) MonitorSelectStyle {
 	uiCfg := cfg.MonitorSelect.UI
 
-	// An unset subtitle family means "draw the subtitle in the label's family",
-	// so it falls back before resolution and not after, because the resolver answers an
-	// empty name with the platform's sans-serif face, which would make the
-	// fallback unreachable.
+	// An unset subtitle family falls back to the label's family. Do it before
+	// ResolveFont, which turns "" into the platform sans serif.
 	subtitleFamily := uiCfg.SubtitleFontFamily
 	if subtitleFamily == "" {
 		subtitleFamily = uiCfg.FontFamily
@@ -331,11 +285,8 @@ func buildMonitorSelectStyle(cfg *config.Config, theme config.ThemeProvider) Mon
 	return MonitorSelectStyle{
 		FontSize:         uiCfg.FontSize,
 		SubtitleFontSize: uiCfg.SubtitleFontSize,
-		// Both families go through the shared resolver, like every other
-		// overlay's, so a generic alias reaches the platform as a family it can
-		// actually find (#1305). The label is drawn bold and the subtitle is
-		// not, but weight is the drawing layer's business, and resolution
-		// answers on the family name alone.
+		// Resolve generic aliases to an installed family (#1305). Weight is
+		// applied at draw time.
 		FontFamily:         ports.ResolveFont(uiCfg.FontFamily),
 		SubtitleFontFamily: ports.ResolveFont(subtitleFamily),
 		BorderRadius:       uiCfg.BorderRadius,
@@ -364,11 +315,9 @@ func buildMonitorSelectStyle(cfg *config.Config, theme config.ThemeProvider) Mon
 	}
 }
 
-// buildVimStyle resolves the vim surface. Its colors come out of the
-// configuration already themed (config.ResolveThemeDefaults), so a theme
-// change resolves them again through ForTheme with no fallback of their own.
-// The jump labels, the lens and the notice draw as hint badges, so they take
-// the hint style. The mode chip takes the theme's accents.
+// buildVimStyle resolves the vim surface. Its colors are already themed
+// (config.ResolveThemeDefaults), so ForTheme gets no fallback. Jump labels,
+// the lens and the notice use the hint style. The mode chip uses theme accents.
 func buildVimStyle(cfg *config.Config, hint hints.StyleMode, theme config.ThemeProvider) VimStyle {
 	vimUI := cfg.Vim.UI
 	palette := func(light, dark string) string {
@@ -402,5 +351,4 @@ func buildVimStyle(cfg *config.Config, hint hints.StyleMode, theme config.ThemeP
 	}
 }
 
-// Ensure StyleResolver satisfies the read-only contract its consumers take.
 var _ StyleSource = (*StyleResolver)(nil)

@@ -10,7 +10,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// Adapter implements ports.IPCPort by wrapping the existing IPC server.
+// Adapter implements ports.IPCPort around Server.
 type Adapter struct {
 	server  *Server
 	logger  *zap.Logger
@@ -28,8 +28,6 @@ func NewAdapter(server *Server, logger *zap.Logger) *Adapter {
 
 // Start starts the IPC server.
 func (a *Adapter) Start(_ context.Context) error {
-	// The existing IPC server Start() is non-blocking and runs in a goroutine
-	// but doesn't take a context.
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
@@ -68,11 +66,9 @@ func (a *Adapter) IsRunning() bool {
 	return a.running
 }
 
-// Send is not supported by the server adapter. Sending commands is the
-// Client's job.
+// Send isn't supported on the server side. Use Client.
 func (a *Adapter) Send(_ context.Context, _ any) (any, error) {
 	return nil, derrors.New(derrors.CodeInternal, "Send not implemented for server adapter")
 }
 
-// Ensure Adapter implements ports.IPCPort.
 var _ ports.IPCPort = (*Adapter)(nil)

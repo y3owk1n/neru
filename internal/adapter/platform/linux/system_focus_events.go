@@ -4,10 +4,9 @@ package linux
 
 import "github.com/y3owk1n/neru/internal/adapter/platform/gnomeshell"
 
-// SubscribeFocusedApp returns an fd that becomes readable when the focused
-// application changes on the given backend. ok is false when there is no such
-// fd, and callers poll FocusedAppID instead. The platform layer owns the fd for
-// the process lifetime, so callers poll it read-only and never close it.
+// SubscribeFocusedApp returns an fd that turns readable when the focused app
+// changes. ok is false when there's none, so poll FocusedAppID. The platform
+// owns the fd, so never close it.
 func SubscribeFocusedApp(backend string) (int, bool) {
 	switch backend {
 	case backendX11:

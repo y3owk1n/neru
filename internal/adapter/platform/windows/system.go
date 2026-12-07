@@ -28,8 +28,7 @@ func NewSystemAdapter() *SystemAdapter {
 	adapter := &SystemAdapter{}
 	adapter.cursorAnimator = cursoranim.New(
 		adapter.currentCursorPosition,
-		// dragStepTo, not warpCursor. An animated move with a button held is
-		// a drag, and its steps have to carry the motion that makes one.
+		// dragStepTo so an animated move with a button held moves as a drag.
 		dragStepTo,
 	)
 
@@ -44,13 +43,9 @@ func (s *SystemAdapter) Health(ctx context.Context) error {
 	return nil
 }
 
-// Capabilities returns the current Windows capability surface.
-//
-// Notifications are balloon tips on the tray icon, so once this process has
-// started its tray loop the row follows whether the shell holds the icon. A
-// headless run or a failed registration downgrades it live with the reason,
-// and neru doctor says so rather than repeating the static preset. Before the
-// loop starts, and in a process that never runs one, the preset stands.
+// Capabilities returns the current Windows capability surface. Notifications
+// are tray balloon tips, so once the tray loop starts that row follows whether
+// the shell holds the icon. Before that the static preset applies.
 func (s *SystemAdapter) Capabilities() ports.PlatformCapabilities {
 	capabilities := ports.WindowsCapabilities()
 
@@ -165,9 +160,8 @@ func (s *SystemAdapter) ScreenBounds(ctx context.Context) (image.Rectangle, erro
 	return activeScreenBounds()
 }
 
-// ScreenScale returns the DPI scale of the monitor bounds sits on. The
-// process is per-monitor DPI aware, so bounds are physical pixels and this is
-// what turns an apparent size into them.
+// ScreenScale returns the DPI scale of the monitor under bounds. The process
+// is per-monitor DPI aware, so bounds are physical pixels.
 func (s *SystemAdapter) ScreenScale(ctx context.Context, bounds image.Rectangle) (float64, error) {
 	err := ctx.Err()
 	if err != nil {
@@ -200,13 +194,9 @@ func (s *SystemAdapter) FocusedWindowBounds(
 	return focusedWindowBounds()
 }
 
-// MoveCursorToPoint moves the mouse cursor to the specified point on Windows.
-//
-// When smooth cursor is enabled (config smooth_cursor.move_mouse_enabled) and
-// the caller has not requested a bypass, the move is animated by the shared
-// cursor animator, which steps SetCursorPos over time. Callers that need the
-// cursor settled before acting pair this with WaitForCursorIdle. Otherwise
-// (bypass, disabled, or no config wired) it warps directly.
+// MoveCursorToPoint moves the cursor to point. With
+// smooth_cursor.move_mouse_enabled and no bypass it animates, so callers that
+// need it settled call WaitForCursorIdle. Otherwise it warps.
 func (s *SystemAdapter) MoveCursorToPoint(
 	ctx context.Context,
 	point image.Point,
@@ -229,17 +219,16 @@ func (s *SystemAdapter) MoveCursorToPoint(
 		return nil
 	}
 
-	// Stop before warping. Stop drains the animator's injection mutex, so on
-	// return no animation step is in flight and none will start, and this warp
-	// lands last instead of racing a stale step back to an intermediate point.
+	// Stop first. It drains the animator's injection mutex, so no stale step
+	// can land after this warp.
 	s.cursorAnimator.Stop()
 
 	return moveCursorTo(point)
 }
 
 // MoveCursorInstantly warps the cursor with SetCursorPos and returns at once
-// (ports.InstantCursorMover). Like the bypass branch of MoveCursorToPoint it
-// stops the animator first, so a stale glide step cannot land after the warp.
+// (ports.InstantCursorMover). It stops the animator first so no stale step
+// moves the cursor after the warp.
 func (s *SystemAdapter) MoveCursorInstantly(ctx context.Context, point image.Point) error {
 	err := ctx.Err()
 	if err != nil {
@@ -251,13 +240,11 @@ func (s *SystemAdapter) MoveCursorInstantly(ctx context.Context, point image.Poi
 	return moveCursorTo(point)
 }
 
-// MoveCursorBy applies a relative cursor move. With smooth cursor enabled
-// (smooth_cursor.move_mouse_enabled) the delta extends the animator's pending
-// endpoint, clamped to the active screen, and animates over the fixed
-// per-move duration smooth_cursor.relative_movement_duration, matching macOS.
-// Otherwise it reports handled == false so the caller keeps its
-// CursorPosition + MoveCursorToPoint fallback, the instant warp Windows always
-// used.
+// MoveCursorBy applies a relative cursor move. With
+// smooth_cursor.move_mouse_enabled the delta extends the animator's pending
+// endpoint, clamped to the active screen, over
+// smooth_cursor.relative_movement_duration, like macOS. Otherwise it returns
+// handled == false and the caller warps.
 func (s *SystemAdapter) MoveCursorBy(
 	ctx context.Context,
 	delta image.Point,
@@ -267,8 +254,7 @@ func (s *SystemAdapter) MoveCursorBy(
 		return false, nil
 	}
 
-	// Without bounds there is nothing to clamp against, so fall through to
-	// the caller's fallback, which clamps at the service layer.
+	// No bounds to clamp to. The caller's fallback clamps in the service layer.
 	bounds, err := s.ScreenBounds(ctx)
 	if err == nil {
 		s.cursorAnimator.AnimateRelativeBy(
@@ -289,18 +275,14 @@ func (s *SystemAdapter) MoveCursorBy(
 	return false, nil
 }
 
-// WaitForCursorIdle blocks until any in-flight smooth cursor animation settles,
-// or ctx is canceled. It returns immediately when no animation is active, the
-// common case on the direct (non-smooth) move path.
+// WaitForCursorIdle blocks until any running cursor animation ends or ctx is
+// canceled.
 func (s *SystemAdapter) WaitForCursorIdle(ctx context.Context) error {
 	return s.cursorAnimator.Wait(ctx)
 }
 
-// SettleCursor finishes any in-flight cursor animation immediately. The
-// worker is stopped and the cursor warps straight to the endpoint it was
-// animating toward. Action paths call this before resolving their target
-// point from the cursor, so an action firing mid-animation acts at the point
-// the user aimed for without paying the animation's remaining duration.
+// SettleCursor stops any running cursor animation and warps to its endpoint.
+// Actions call it before reading the cursor so they act where the user aimed.
 func (s *SystemAdapter) SettleCursor(ctx context.Context) error {
 	s.cursorAnimator.Settle()
 
@@ -343,9 +325,8 @@ func (s *SystemAdapter) ShowAlert(_ context.Context, title, message string) erro
 	return nil
 }
 
-// ShowNotification shows a balloon tip on the tray icon, which Windows 10 and
-// 11 render as a toast. The tray is the anchor, so with systray.enabled off the
-// call reports CodeNotSupported with that reason and the caller logs it.
+// ShowNotification shows a tray balloon tip, which Windows 10 and 11 render as
+// a toast. With systray.enabled off it returns CodeNotSupported.
 func (s *SystemAdapter) ShowNotification(_ context.Context, title, message string) error {
 	return wintray.ShowBalloon(title, message)
 }
@@ -364,10 +345,9 @@ func (s *SystemAdapter) RequestScreenCapturePermission(
 	return ports.ScreenCaptureGranted
 }
 
-// currentCursorPosition returns the current cursor position for the animator,
-// collapsing the error to a zero point. The animator samples this once per
-// request to seed interpolation. A bad read only skews the glide path, never
-// the final landing point (the last step lands exactly on the target).
+// currentCursorPosition returns the cursor position for the animator, or a
+// zero point on error. A bad read only skews the glide path. The last step
+// still ends on the target.
 func (s *SystemAdapter) currentCursorPosition() image.Point {
 	point, err := cursorPosition()
 	if err != nil {

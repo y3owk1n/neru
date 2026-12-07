@@ -13,13 +13,10 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// The test binary doubles as the compositor CLI under test. A query spawns a
-// process and reads its stdout, and the only way to pin what happens when that
-// process is missing, fails, hangs or answers nonsense is to have one that
-// really does. A shell script would only run on two of the three operating
-// systems this package is built for, so TestMain re-enters this binary as the
-// fake CLI when the mode variable is set, and the parent sets it with t.Setenv
-// for the length of one case.
+// The test binary doubles as the compositor CLI. TestMain re-enters it as a
+// fake CLI when the mode variable is set, so missing, failing, hanging and
+// garbage CLIs are real processes on every OS. Cases set the variable with
+// t.Setenv.
 const (
 	fakeCLIModeEnv = "NERU_TEST_COMPOSITOR_CLI_MODE"
 
@@ -29,12 +26,11 @@ const (
 	modeGarbage = "garbage"
 	// modeFails exits non-zero, as a CLI whose compositor refused does.
 	modeFails = "fails"
-	// modeHangs never answers, so only the deadline ends the query.
+	// modeHangs prints nothing and never exits. Only the deadline ends the query.
 	modeHangs = "hangs"
 )
 
-// fakeCLIExitCode is the status modeFails exits with. Any non-zero value would
-// do. Naming it keeps the assertion and the process agreeing.
+// fakeCLIExitCode is the status modeFails exits with. Any non-zero value works.
 const fakeCLIExitCode = 3
 
 // fakeCLIAnswer is the JSON modeAnswers prints, and answerPayload the shape it
@@ -46,14 +42,12 @@ type answerPayload struct {
 	Height int `json:"height"`
 }
 
-// fakeCLIGarbage is what modeGarbage prints instead of JSON. It stands in for
-// whatever a real compositor CLI writes when it will not answer, often a
-// sentence carrying a window title. It is spelled so that finding it inside an
-// error message can only mean the error repeated it.
+// fakeCLIGarbage is what modeGarbage prints. Real CLIs that won't answer
+// often print a sentence with a window title. Finding this string in an error
+// means the error repeated it.
 const fakeCLIGarbage = "Refusing: the focused window is <MyPrivateDocument.txt>"
 
-// fakeCLIHang is longer than any deadline a case gives the query, so the case
-// measures the deadline rather than this sleep.
+// fakeCLIHang outlasts any case's deadline, so the case measures the deadline.
 const fakeCLIHang = 30 * time.Second
 
 func TestMain(m *testing.M) {
@@ -87,10 +81,7 @@ func fakeCLI(t *testing.T, mode string) string {
 	return os.Args[0]
 }
 
-// TestQueryContext_DecodesWhatTheCLIAnswers is the ordinary path. A compositor
-// CLI that answers gets decoded into the caller's struct and reports no
-// failure.
-func TestQueryContext_DecodesWhatTheCLIAnswers(t *testing.T) {
+func TestQueryContext_Decodes(t *testing.T) {
 	var answer answerPayload
 
 	err := compositorcli.QueryContext(
@@ -105,31 +96,11 @@ func TestQueryContext_DecodesWhatTheCLIAnswers(t *testing.T) {
 	}
 }
 
-// TestQueryContext_ReportsEveryWayAQueryCanFail is the whole point of this
-// package.
-//
-// A query that could not be run, that the compositor refused, that outlived its
-// deadline or that answered with something undecodable are four failures, and
-// none of them is an answer. Reporting them as a bare false, which is
-// what a compositor with nothing focused also returns, is how a wedged
-// swaymsg came to read as an unfocused desktop and send every caller silently
-// to the whole screen (#1493).
-//
-// Each reason has to name the CLI that failed and say what went wrong, because
-// the person reading it is looking at a log line and deciding whether their
-// compositor, their PATH or Neru is broken. A CLI that could not be run also
-// keeps the wrapped cause reachable, for when the sentence is not enough.
-//
-// The deadline keeps a wedged CLI off the activation path. These queries run
-// under the mode handler's lock, where a native call that waits is a keyboard
-// that has stopped responding. The deadline has to end the query itself and
-// not merely the process. A CLI killed with its stdout still open would
-// otherwise leave the read waiting for the pipe.
-func TestQueryContext_ReportsEveryWayAQueryCanFail(t *testing.T) {
-	// Spawning a process is the bulk of what the deadline case measures, and on
-	// a loaded runner that is not fast. The slack is wide enough that the
-	// assertion is about the deadline having ended the query at all, rather
-	// than about how quickly a machine can fork.
+// TestQueryContext_Failures is for #1493. Queries run under
+// the mode handler's lock, so the deadline has to end the query itself.
+func TestQueryContext_Failures(t *testing.T) {
+	// Spawning dominates the deadline case and is slow on loaded runners. The
+	// slack only checks that the deadline ended the query.
 	const spawnSlack = 5 * time.Second
 
 	cases := []struct {
@@ -155,8 +126,7 @@ func TestQueryContext_ReportsEveryWayAQueryCanFail(t *testing.T) {
 			wantCode:   derrors.CodeBridgeFailed,
 		},
 		{
-			// The one failure the rest of the tree already has a word for, so
-			// it carries that word rather than a second spelling of it.
+			// The one failure the tree already has a word for, so it reuses it.
 			name:       "a CLI that never answered",
 			mode:       modeHangs,
 			timeout:    50 * time.Millisecond,
@@ -227,11 +197,7 @@ func TestQueryContext_ReportsEveryWayAQueryCanFail(t *testing.T) {
 	}
 }
 
-// TestQuery_BoundsACallerThatBroughtNoDeadline pins the other entry point. Most
-// callers have no deadline of their own. Hint activation reads the focused
-// window's geometry from wherever it stands. So the query supplies one rather
-// than inheriting the absence of one.
-func TestQuery_BoundsACallerThatBroughtNoDeadline(t *testing.T) {
+func TestQuery_NoDeadline(t *testing.T) {
 	var answer answerPayload
 
 	start := time.Now()
@@ -248,10 +214,7 @@ func TestQuery_BoundsACallerThatBroughtNoDeadline(t *testing.T) {
 	}
 }
 
-// TestQuery_LeavesTheCallersValueAloneWhenTheQueryFails keeps a failed query
-// from looking like an answer of zeroes. A caller that ignored the error would
-// otherwise read a window at the origin with no size.
-func TestQuery_LeavesTheCallersValueAloneWhenTheQueryFails(t *testing.T) {
+func TestQuery_FailureKeepsValue(t *testing.T) {
 	answer := answerPayload{Width: 946, Height: 942}
 
 	err := compositorcli.Query(&answer, "neru-no-such-compositor-cli")
@@ -264,14 +227,9 @@ func TestQuery_LeavesTheCallersValueAloneWhenTheQueryFails(t *testing.T) {
 	}
 }
 
-// TestQueryContext_QuotesNothingTheCompositorSaid keeps a compositor's output
-// out of the log line the failure becomes.
-//
-// A compositor CLI prints window titles, workspace names and application
-// identifiers, none of which Neru logs (AGENTS.md, Conventions). A JSON decoder
-// asked to parse that output complains by quoting where it stopped, so the
-// reason a query failed is classified here rather than repeated.
-func TestQueryContext_QuotesNothingTheCompositorSaid(t *testing.T) {
+// TestQueryContext_NoQuotedOutput follows the logging rule in
+// AGENTS.md (Conventions).
+func TestQueryContext_NoQuotedOutput(t *testing.T) {
 	var answer answerPayload
 
 	err := compositorcli.QueryContext(

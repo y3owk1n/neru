@@ -12,17 +12,7 @@ import (
 
 const modulePrefix = "github.com/y3owk1n/neru/"
 
-// TestDomainStaysPure pins the innermost layer. Domain is the pure-Go core. It
-// may depend on config and ports, never on an adapter or on application wiring.
-// A domain package that imports infra cannot be tested without an OS.
-//
-// These tests enforce the dependency direction documented in
-// docs/contributing/porting.md ("The Three Tiers") and docs/contributing/architecture.md.
-//
-// The tier model is only worth anything if it holds. Prose did not hold it.
-// Every violation these tests now catch was present in the tree before they
-// were written.
-func TestDomainStaysPure(t *testing.T) {
+func TestDomainPure(t *testing.T) {
 	forbidden := []string{
 		"internal/adapter",
 		"internal/app",
@@ -51,10 +41,8 @@ func TestDomainStaysPure(t *testing.T) {
 	}
 }
 
-// innerLayers are the packages beneath the application layer: the pure domain,
-// the port contracts, the shared error vocabulary, the adapters that implement
-// the ports, and the renderer that publishes the domain's own vocabulary as
-// documentation. Nothing here may reach up.
+// innerLayers are the packages below the application layer. None may import
+// it.
 var innerLayers = []string{
 	"internal/domain/",
 	"internal/ports/",
@@ -65,15 +53,7 @@ var innerLayers = []string{
 	"internal/describe/",
 }
 
-// TestInfraDoesNotImportApp pins the direction of the hexagon. Adapters
-// implement ports, so no inner layer may reach up into the application or UI
-// layers.
-//
-// This inversion was real and invisible until the overlay managers moved into
-// the adapter layer. Every overlay backend imported internal/app/components for
-// its render models. The fix was to move those render packages down, not to
-// allow the edge.
-func TestInfraDoesNotImportApp(t *testing.T) {
+func TestInfraNoAppImport(t *testing.T) {
 	for _, file := range goFiles(t) {
 		if !isInnerLayer(file.relPath) {
 			continue
@@ -105,42 +85,32 @@ func isInnerLayer(relPath string) bool {
 	return false
 }
 
-// sharedInfraPackages may be imported from anywhere. They are shared
-// vocabulary and process plumbing, not OS capabilities behind a port:
+// sharedInfraPackages may be imported from anywhere. They are shared plumbing
+// with no port:
 //
-//   - adapter/ipc       the CLI/daemon wire protocol, and the CLI is its client.
+//   - adapter/ipc       the CLI/daemon wire protocol (the CLI is its client).
 //   - adapter/logger    logger construction and log-path resolution.
-//   - adapter/platform  the SystemPort factory, the doctor Profile, and
-//     procattr's creation flag that keeps Windows from giving a spawned
-//     child a console window.
+//   - adapter/platform  the SystemPort factory, the doctor Profile, and the
+//     procattr flag that stops Windows giving a spawned child a console.
 var sharedInfraPackages = []string{
 	"internal/adapter/ipc",
 	"internal/adapter/logger",
 	"internal/adapter/platform",
 }
 
-// compositionRootFiles wire concrete adapters to ports. Reaching into infra is
-// precisely their job. They are the one place that is allowed to know which
-// implementation exists.
+// compositionRootFiles wire concrete adapters to ports, so they may import
+// adapters.
 var compositionRootFiles = []string{
 	"internal/app/wiring.go",
 	"internal/app/startup_phases.go",
 	"cmd/neru/main.go",
 }
 
-// knownLayeringExceptions are edges that are still wrong but not yet fixed.
-//
-// They are listed individually, with a reason, so the count can only go down.
-// A new violation fails the test, while these stay visible instead of hiding
-// behind a broad rule. Deleting an entry once it is fixed is the point.
-// It is currently empty, which is the goal state. Add an entry only when a
-// violation genuinely cannot be fixed in the same change, never to silence one.
+// knownLayeringExceptions are bad edges not yet fixed, each with a reason.
+// Keep it empty unless a violation can't be fixed in the same change.
 var knownLayeringExceptions = map[string]string{}
 
-// TestAppReachesInfraOnlyThroughPorts is the Tier-1 rule. Application and
-// domain code depends on ports, and only the composition root knows which
-// adapter satisfies them.
-func TestAppReachesInfraOnlyThroughPorts(t *testing.T) {
+func TestAppInfraViaPorts(t *testing.T) {
 	for _, file := range goFiles(t) {
 		if !isApplicationLayer(file.relPath) {
 			continue
@@ -150,9 +120,8 @@ func TestAppReachesInfraOnlyThroughPorts(t *testing.T) {
 			continue
 		}
 
-		// Build-tagged files are Tier-2 platform dispatch. They exist to keep
-		// platform knowledge out of shared code, so reaching a platform package
-		// is their whole purpose.
+		// Build tagged files are Tier 2 platform dispatch and may import
+		// platform packages.
 		if isPlatformDispatchFile(file.base) {
 			continue
 		}
@@ -181,10 +150,7 @@ func TestAppReachesInfraOnlyThroughPorts(t *testing.T) {
 	}
 }
 
-// TestKnownLayeringExceptionsAreStillReal keeps the exception list honest. An
-// entry that no longer violates anything is stale and must be deleted, or the
-// list slowly becomes a place where rules go to die.
-func TestKnownLayeringExceptionsAreStillReal(t *testing.T) {
+func TestLayeringExceptions(t *testing.T) {
 	for relPath, reason := range knownLayeringExceptions {
 		absPath := filepath.Join(findRepoRoot(t), filepath.FromSlash(relPath))
 

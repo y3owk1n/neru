@@ -156,17 +156,9 @@ func TestHintService_GenerateHintsVisionWithNilPortReturnsSupplementaryElements(
 	}
 }
 
-// TestHintService_GenerateHintsVisionNotifiesWhenTheStrategyIsUnavailable is
-// about a failure a log line cannot fix.
-//
-// When vision detection reports CodeNotSupported the machine cannot run the
-// strategy at all. There is no tesseract language data, no capture backend,
-// or a build with no engine in it, and the error names what to install.
-// Swallowing that leaves the user pressing the hotkey and getting an overlay
-// with nothing on it, since the supplementary elements the pipeline keeps are macOS surfaces
-// with no counterpart elsewhere. The message has to reach a person, which is
-// what ADR 0002 says a log line does not do.
-func TestHintService_GenerateHintsVisionNotifiesWhenTheStrategyIsUnavailable(t *testing.T) {
+// Off macOS the overlay would be empty, so the user is told what to install
+// (ADR 0002).
+func TestHintService_VisionUnavailable(t *testing.T) {
 	const missing = "install the tesseract eng language data"
 
 	notified := make(chan string, 4)
@@ -210,8 +202,7 @@ func TestHintService_GenerateHintsVisionNotifiesWhenTheStrategyIsUnavailable(t *
 		t.Fatal("vision reported CodeNotSupported and the user was never told")
 	}
 
-	// Three activations, one notification. A user who keeps pressing the hotkey
-	// is told once, not once per press.
+	// Three activations, one notification.
 	select {
 	case extra := <-notified:
 		t.Errorf("the same failure notified twice: %q", extra)
@@ -219,12 +210,7 @@ func TestHintService_GenerateHintsVisionNotifiesWhenTheStrategyIsUnavailable(t *
 	}
 }
 
-// TestHintService_ProbeHints_ReturnsAFailedCaptureDetection pins the other
-// half. A caller that reports the hints learns the scan failed, in the code it
-// failed with, instead of getting what else was collected as if the scan had
-// found nothing. A report has no overlay for the user to wonder about, so it
-// notifies nobody.
-func TestHintService_ProbeHints_ReturnsAFailedCaptureDetection(t *testing.T) {
+func TestHintService_ProbeFailedCapture(t *testing.T) {
 	for _, strategy := range []string{domain.StrategyVision, domain.StrategyContour, domain.StrategySegment} {
 		t.Run(strategy, func(t *testing.T) {
 			notified := make(chan string, 1)
@@ -268,13 +254,9 @@ func TestHintService_ProbeHints_ReturnsAFailedCaptureDetection(t *testing.T) {
 	}
 }
 
-// TestHintService_GenerateHints_ScansOnlyWhatTheScreensShow pins the region a
-// capture strategy scans when the focused window runs past a screen (#1925).
-// The Linux capture backends refuse any region that runs past the screen, so
-// a window one pixel past the edge got no hints at all. The layout is the one
-// from the report, a 2880x1920 laptop beside a taller 5120x2160 monitor. That
-// leaves a strip under the laptop that no screen covers.
-func TestHintService_GenerateHints_ScansOnlyWhatTheScreensShow(t *testing.T) {
+// Linux capture backends refuse a region past the screen (#1925). The layout
+// is from the report.
+func TestHintService_ScansVisibleOnly(t *testing.T) {
 	laptop := image.Rect(0, 0, 2880, 1920)
 	monitor := image.Rect(2880, 0, 8000, 2160)
 	layout := []ports.Screen{
@@ -367,18 +349,11 @@ func TestHintService_GenerateHints_ScansOnlyWhatTheScreensShow(t *testing.T) {
 	}
 }
 
-// TestHintService_GenerateHintsVisionNoticeSurvivesTheActivationContext is the
-// regression test for the way this notification is easiest to lose.
-//
-// Every caller that reaches vision detection under the mode handler's lock
-// builds its context with a hint timeout and cancels it on return, microseconds
-// after the notification is queued, and the Linux notification path honors a
-// caller's deadline. A notice that carried that context would be canceled
-// before the first send, which is also the send that dials the session bus, and
-// the user would be told nothing.
-func TestHintService_GenerateHintsVisionNoticeSurvivesTheActivationContext(t *testing.T) {
-	// proceed holds the send until the activation context has been canceled,
-	// so this observes the hazard rather than racing it.
+// Locked callers cancel the activation context on return, and the Linux
+// notification path honors its deadline.
+func TestHintService_VisionNoticeAfterCancel(t *testing.T) {
+	// proceed holds the send until the activation context is canceled, so the
+	// test doesn't race.
 	proceed := make(chan struct{})
 	sent := make(chan error, 1)
 
@@ -428,12 +403,7 @@ func TestHintService_GenerateHintsVisionNoticeSurvivesTheActivationContext(t *te
 	}
 }
 
-// TestHintService_GenerateHintsVisionRetriesANoticeThatFailedToSend pins that
-// the dedupe remembers a *telling*, not an attempt. A session whose
-// notification daemon was not up at the first activation would otherwise be
-// silenced for the life of the daemon, which is the same silence the
-// notification exists to break.
-func TestHintService_GenerateHintsVisionRetriesANoticeThatFailedToSend(t *testing.T) {
+func TestHintService_VisionNoticeRetry(t *testing.T) {
 	attempts := make(chan struct{}, 4)
 
 	mockSystem := &mocks.MockSystemPort{}
@@ -457,10 +427,8 @@ func TestHintService_GenerateHintsVisionRetriesANoticeThatFailedToSend(t *testin
 		&mockVisionPort{detectErr: derrors.New(derrors.CodeNotSupported, "no language data")},
 	)
 
-	// The release of a failed notice happens on the sending goroutine, so which
-	// later activation retries is a scheduling detail rather than a promise.
-	// What is asserted is that one of them does. A dedupe that remembered the
-	// attempt would let none of them.
+	// A failed notice is released on the sending goroutine, so which later
+	// activation retries depends on scheduling. One of them must.
 	seen := 0
 	deadline := time.After(5 * time.Second)
 
@@ -482,11 +450,7 @@ func TestHintService_GenerateHintsVisionRetriesANoticeThatFailedToSend(t *testin
 	}
 }
 
-// TestHintService_GenerateHintsVisionStaysQuietForAnOrdinaryFailure keeps the
-// notification for the case a user can act on. A capture that timed out or an
-// engine that failed one frame is a transient fault, and a toast on every
-// hotkey press for those would be noise rather than help.
-func TestHintService_GenerateHintsVisionStaysQuietForAnOrdinaryFailure(t *testing.T) {
+func TestHintService_VisionOrdinaryFailure(t *testing.T) {
 	notified := make(chan string, 2)
 
 	mockSystem := &mocks.MockSystemPort{}
@@ -556,8 +520,8 @@ func TestHintService_UpdateGenerator(t *testing.T) {
 
 	service.UpdateGenerator(context.Background(), normal)
 
-	// The registered generator must be retrievable under its own direction.
-	// This is what the per-activation `hints --label-direction` override reads.
+	// The registered generator is found by its direction, as the
+	// `hints --label-direction` override reads it.
 	got := service.Generator(hint.LabelDirectionNormal.String())
 	if got == nil {
 		t.Fatal("Generator(normal) = nil after UpdateGenerator")
@@ -583,7 +547,7 @@ func TestHintService_UpdateGenerator(t *testing.T) {
 		}
 	}
 
-	// A nil generator must be ignored rather than wiping a live one.
+	// A nil generator is ignored and doesn't wipe the live one.
 	service.UpdateGenerator(context.Background(), nil)
 
 	if service.Generator(hint.LabelDirectionNormal.String()) == nil {
@@ -638,10 +602,9 @@ func TestHintService_Health(t *testing.T) {
 	}
 }
 
-// nativeButtonRole is the accessibility role a button reports on the platform
-// running the tests. Configured roles resolve to native names, so an element
-// built with a role from another platform would silently stop matching a
-// config that asks for "button".
+// nativeButtonRole is the button role on the platform running the tests.
+// Configured roles resolve to native names, so another platform's role
+// wouldn't match "button".
 var nativeButtonRole = func() element.Role {
 	native := element.ResolveRolesForCurrentPlatform(
 		[]string{string(element.SemanticButton)},
@@ -757,7 +720,7 @@ func (m *mockVisionPort) Health(context.Context) error {
 	return nil
 }
 
-func TestHintService_GenerateHintsContour_ScreenScopeSkipsTheWindow(t *testing.T) {
+func TestHintService_ContourScreenScope(t *testing.T) {
 	t.Parallel()
 
 	var capturedRegion image.Rectangle
@@ -812,7 +775,7 @@ func TestHintService_GenerateHintsContour_ScreenScopeSkipsTheWindow(t *testing.T
 	}
 }
 
-func TestHintService_GenerateHintsContour_AppConfigWidensCaptureScope(t *testing.T) {
+func TestHintService_ContourAppScope(t *testing.T) {
 	t.Parallel()
 
 	var capturedRegion image.Rectangle
@@ -867,7 +830,7 @@ func TestHintService_GenerateHintsContour_AppConfigWidensCaptureScope(t *testing
 	}
 }
 
-func TestHintService_GenerateHintsRejectsSplitWordForNonVisionStrategy(t *testing.T) {
+func TestHintService_SplitWordNonVision(t *testing.T) {
 	generator, _ := hint.NewAlphabetGenerator("asdf", hint.LabelDirectionNormal)
 	service := services.NewHintService(
 		&mocks.MockAccessibilityPort{},
@@ -901,13 +864,8 @@ func TestHintService_GenerateHintsRejectsSplitWordForNonVisionStrategy(t *testin
 	}
 }
 
-// TestHintService_GenerateHintsRoleFilterResolvingToNothing pins the behavior
-// of a role filter that is configured but resolves to no native role on this
-// platform, for example a config carrying only Linux entries, run on macOS.
-//
-// An empty ports.ElementFilter.Roles means "match every role", so the naive
-// outcome is that an unusable filter hints *everything*. It must hint nothing.
-func TestHintService_GenerateHintsRoleFilterResolvingToNothing(t *testing.T) {
+// An empty ports.ElementFilter.Roles matches every role.
+func TestHintService_EmptyRoleFilter(t *testing.T) {
 	testElements := []*element.Element{
 		mustNewElement("elem1", image.Rect(10, 10, 50, 50)),
 		mustNewElement("elem2", image.Rect(60, 10, 100, 50)),
@@ -977,11 +935,7 @@ func TestHintService_GenerateHintsRoleFilterResolvingToNothing(t *testing.T) {
 	}
 }
 
-// TestHintService_GenerateHintsRoleFlagOverridesConfig covers the happy path of
-// `neru hints --role ...`. The flag replaces the configured roles entirely and
-// is resolved through the same vocabulary, so it accepts semantic names and
-// vocabulary-prefixed native names alike.
-func TestHintService_GenerateHintsRoleFlagOverridesConfig(t *testing.T) {
+func TestHintService_RoleFlagOverride(t *testing.T) {
 	testElements := []*element.Element{
 		mustNewElement("elem1", image.Rect(10, 10, 50, 50)),
 	}
@@ -1048,8 +1002,8 @@ func TestHintService_GenerateHintsRoleFlagOverridesConfig(t *testing.T) {
 	}
 }
 
-// newVisionHintService builds a vision-strategy service whose focused-window
-// answer is whatever the caller wants to observe the fallback for.
+// newVisionHintService builds a vision strategy service with the caller's
+// focused window answer.
 func newVisionHintService(
 	log *zap.Logger,
 	bounds func(context.Context) (image.Rectangle, bool, error),
@@ -1073,15 +1027,7 @@ func newVisionHintService(
 	)
 }
 
-// TestHintService_GenerateHintsVisionSaysWhyItFellBackToTheScreen pins the
-// difference between the two ways vision ends up scanning a whole monitor.
-//
-// A platform that cannot report focused-window geometry, such as a wlroots
-// compositor with no IPC or a KWin bridge that never installed, is not the same
-// event as a desktop with nothing focused, and it used to be logged as if it
-// were. Scoping OCR to the entire screen instead of one window is slower and
-// noisier, and the reason has to be readable without a debug build.
-func TestHintService_GenerateHintsVisionSaysWhyItFellBackToTheScreen(t *testing.T) {
+func TestHintService_VisionFallbackReason(t *testing.T) {
 	tests := []struct {
 		name      string
 		bounds    func(context.Context) (image.Rectangle, bool, error)
@@ -1149,10 +1095,8 @@ func TestHintService_GenerateHintsVisionSaysWhyItFellBackToTheScreen(t *testing.
 	}
 }
 
-// TestHintService_GenerateHints_VisionDuringUpdateConfig pins that a vision
-// scan reads its settings from the snapshot taken under the lock, so a config
-// reload during a scan is not a data race. It only fails under -race.
-func TestHintService_GenerateHints_VisionDuringUpdateConfig(t *testing.T) {
+// Fails only under -race.
+func TestHintService_VisionReloadRace(t *testing.T) {
 	t.Parallel()
 
 	service := newVisionHintService(zap.NewNop(),
@@ -1189,12 +1133,9 @@ func TestHintService_GenerateHints_VisionDuringUpdateConfig(t *testing.T) {
 	racing.Wait()
 }
 
-// TestHintService_GenerateHints_VisionKeepsItsStartingSettings pins that a
-// reload after a scan has started does not reach that scan's detector, so one
-// scan never mixes settings from two configs. The reload runs inside the
-// focused-window lookup, which happens after the snapshot and before the
-// detection call.
-func TestHintService_GenerateHints_VisionKeepsItsStartingSettings(t *testing.T) {
+// The reload runs in the focused window lookup, between the snapshot and
+// detection.
+func TestHintService_VisionStartSettings(t *testing.T) {
 	t.Parallel()
 
 	starting := config.HintsVisionConfig{RequestTimeoutMS: 100}
@@ -1250,9 +1191,9 @@ func TestHintService_GenerateHints_VisionKeepsItsStartingSettings(t *testing.T) 
 	}
 }
 
-// foreignRolesForCurrentPlatform returns native role entries that belong to
-// platforms other than the one running the tests, so they resolve to nothing
-// here. Returns nil on a platform with no accessibility backend.
+// foreignRolesForCurrentPlatform returns native roles from other platforms,
+// which resolve to nothing here. Nil on a platform with no accessibility
+// backend.
 func foreignRolesForCurrentPlatform() []string {
 	return map[string][]string{
 		"darwin":  {"atspi:push button", "uia:Button"},
@@ -1261,10 +1202,7 @@ func foreignRolesForCurrentPlatform() []string {
 	}[runtime.GOOS]
 }
 
-// TestHintService_ProbeHints_AsksForElementStateHintsModeSkips pins that only
-// a caller reporting the hints asks the scan for the element state, so hints
-// mode never pays for the reads behind it.
-func TestHintService_ProbeHints_AsksForElementStateHintsModeSkips(t *testing.T) {
+func TestHintService_ProbeElementState(t *testing.T) {
 	t.Parallel()
 
 	var asked []bool
@@ -1308,10 +1246,7 @@ func TestHintService_ProbeHints_AsksForElementStateHintsModeSkips(t *testing.T) 
 	}
 }
 
-// TestHintService_GenerateHintsSegment_ScansFocusedWindow pins that the
-// segment strategy reads the focused window, as the other capture strategies
-// do, and keeps the accessibility supplement beside what it found there.
-func TestHintService_GenerateHintsSegment_ScansFocusedWindow(t *testing.T) {
+func TestHintService_SegmentFocusedWindow(t *testing.T) {
 	t.Parallel()
 
 	supplementElement := mustNewElement("menubar", image.Rect(10, 0, 60, 20))
@@ -1401,9 +1336,7 @@ func TestHintService_GenerateHintsSegment_ScansFocusedWindow(t *testing.T) {
 	}
 }
 
-// TestHintService_GenerateHintsSegment_PassesTargets pins that
-// hints.segment.targets reaches the detector.
-func TestHintService_GenerateHintsSegment_PassesTargets(t *testing.T) {
+func TestHintService_SegmentTargets(t *testing.T) {
 	t.Parallel()
 
 	var got string

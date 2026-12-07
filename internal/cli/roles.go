@@ -134,10 +134,8 @@ func runRolesList(cmd *cobra.Command) {
 		names := make([]string, len(native))
 		for index, name := range native {
 			names[index] = name
-			// AppKit declares some AX names as subroles. An element carries
-			// them in AXSubrole while its AXRole stays generic, and neru
-			// matches them against both. Say so, or the column misdescribes
-			// what an element reports as its role.
+			// AppKit reports some AX names as AXSubrole with a generic
+			// AXRole. Neru matches both, so mark them.
 			if vocabulary == element.VocabularyAX && element.AXSubroleNames[name] {
 				names[index] = name + " (subrole)"
 			}
@@ -145,7 +143,7 @@ func runRolesList(cmd *cobra.Command) {
 
 		expansion := strings.Join(names, ", ")
 		if len(names) == 0 {
-			expansion = "— no equivalent on this platform"
+			expansion = "(no equivalent on this platform)"
 		}
 
 		writeTabbed(writer, string(mapping.Semantic), expansion)
@@ -210,9 +208,9 @@ func runRolesExplain(cmd *cobra.Command) error {
 	return nil
 }
 
-// explainRolesJSON is a resolved configuration as --explain --json prints it.
-// A configuration that loaded has no fatal entry, so a diagnostic left on an
-// entry is the reason it does not apply here.
+// explainRolesJSON renders a resolved config for --explain --json. A loaded
+// config has no fatal entries, so any diagnostic explains why an entry doesn't
+// apply here.
 func explainRolesJSON(configPath string, resolution element.RoleResolution) rolesExplanation {
 	explanation := rolesExplanation{
 		Platform: runtime.GOOS,
@@ -239,13 +237,8 @@ func explainRolesJSON(configPath string, resolution element.RoleResolution) role
 }
 
 // printClickableRolesCheck reports how the configured clickable roles resolve
-// on this platform, and returns whether they are usable. It is a client-side
-// doctor check. A config whose roles all belong to another platform loads
-// cleanly but produces no hints at all, which is otherwise invisible until a
-// user reports a blank overlay.
-//
-// The result feeds the doctor exit status, so a health check run from a script
-// fails on a configuration that cannot hint anything.
+// here and returns whether any are usable. A config with only other platforms'
+// roles loads fine but shows no hints. The result feeds doctor's exit status.
 func printClickableRolesCheck(cmd *cobra.Command, loadResult *config.LoadResult) bool {
 	if loadResult.ValidationError != nil {
 		cmd.Printf("  ❌ %-24s %s\n", "clickable_roles", "config invalid: see neru config validate")
@@ -256,7 +249,7 @@ func printClickableRolesCheck(cmd *cobra.Command, loadResult *config.LoadResult)
 	check := checkClickableRoles(loadResult)
 	if !check.Usable {
 		cmd.Printf("  ❌ %-24s %s\n", "clickable_roles",
-			"no roles apply on "+runtime.GOOS+"; hints would be empty")
+			"no roles apply on "+runtime.GOOS+", so hints would be empty")
 		cmd.Printf("  %-27s %s\n", "", "run: neru roles --explain")
 
 		return false
@@ -335,9 +328,8 @@ func prefixExample(vocabulary element.NativeVocabulary) string {
 	}
 }
 
-// writeTabbed writes one aligned two-column row, ignoring write errors, because the
-// destination is the command's output stream and a failure there is already
-// surfaced by the caller's own write failures.
+// writeTabbed writes one aligned two-column row. Write errors are ignored, as
+// the caller's own writes surface them.
 func writeTabbed(writer *tabwriter.Writer, left, right string) {
 	_, _ = writer.Write([]byte("  " + left + "\t" + right + "\n"))
 }

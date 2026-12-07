@@ -10,15 +10,15 @@ import (
 	"github.com/y3owk1n/neru/internal/describe"
 )
 
-// actionServiceMissing answers a query asked of a daemon wired without the
-// action service.
+// actionServiceMissing is the reply to a query when the action service isn't
+// wired.
 var actionServiceMissing = ipc.Response{
 	Success: false,
 	Message: msgActionServiceNotAvailable,
 	Code:    ipc.CodeActionFailed,
 }
 
-// handleQueryDisplays answers `neru query displays`.
+// handleQueryDisplays handles `neru query displays`.
 func (h *InfoHandler) handleQueryDisplays(ctx context.Context, _ ipc.Command) ipc.Response {
 	if h.actionService == nil {
 		return actionServiceMissing
@@ -44,8 +44,8 @@ func (h *InfoHandler) handleQueryDisplays(ctx context.Context, _ ipc.Command) ip
 	return ipc.Response{Success: true, Message: "displays retrieved", Data: data, Code: ipc.CodeOK}
 }
 
-// handleQueryCursor answers `neru query cursor`. It fails whole when the
-// displays cannot be listed, since every backend today answers both or neither.
+// handleQueryCursor handles `neru query cursor`. It fails if displays can't be
+// listed, since every backend supports both or neither.
 func (h *InfoHandler) handleQueryCursor(ctx context.Context, _ ipc.Command) ipc.Response {
 	if h.actionService == nil {
 		return actionServiceMissing
@@ -72,8 +72,8 @@ func (h *InfoHandler) handleQueryCursor(ctx context.Context, _ ipc.Command) ipc.
 	return ipc.Response{Success: true, Message: "cursor retrieved", Data: data, Code: ipc.CodeOK}
 }
 
-// handleQueryWindow answers `neru query window`. The payload is null when no
-// window has focus, such as when the desktop does.
+// handleQueryWindow handles `neru query window`. The payload is null when no
+// window has focus.
 func (h *InfoHandler) handleQueryWindow(ctx context.Context, _ ipc.Command) ipc.Response {
 	if h.actionService == nil {
 		return actionServiceMissing
@@ -97,8 +97,8 @@ func (h *InfoHandler) handleQueryWindow(ctx context.Context, _ ipc.Command) ipc.
 	return resp
 }
 
-// handleQueryApp answers `neru query app` with the identity per-app config
-// matches, read from the same source.
+// handleQueryApp handles `neru query app`. It returns the same identity that
+// per app config matches against.
 func (h *InfoHandler) handleQueryApp(ctx context.Context, _ ipc.Command) ipc.Response {
 	if h.actionService == nil {
 		return actionServiceMissing
@@ -117,9 +117,8 @@ func (h *InfoHandler) handleQueryApp(ctx context.Context, _ ipc.Command) ipc.Res
 	}
 }
 
-// handleDescribe answers `neru describe` with every word this build reads.
-// It reads no state, so it answers while Neru is stopped and before any
-// service exists.
+// handleDescribe handles `neru describe`. It returns every word this build
+// reads. It reads no state, so it works while stopped.
 func (h *InfoHandler) handleDescribe(_ context.Context, _ ipc.Command) ipc.Response {
 	return ipc.Response{
 		Success: true,
@@ -141,9 +140,8 @@ func displayAt(displays []services.Display, point image.Point) (int, bool) {
 	return 0, false
 }
 
-// queryFailedResponse reports a query the platform could not answer. A
-// platform with no way to answer it says so with ERR_NOT_SUPPORTED, so a
-// script can tell that from a query that failed this time.
+// queryFailedResponse reports a failed query. Unsupported platforms return
+// ERR_NOT_SUPPORTED, so scripts can tell that from a one-off failure.
 func queryFailedResponse(query string, err error) ipc.Response {
 	code := ipc.CodeActionFailed
 	if derrors.IsNotSupported(err) {

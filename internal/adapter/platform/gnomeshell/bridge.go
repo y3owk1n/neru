@@ -34,44 +34,36 @@ const (
 	nameOwnerArgs       = 3
 	nameOwnerNewIndex   = 2
 
-	// stateArgs is the arity of both FocusedWindow's reply and the
+	// stateArgs is the arity of FocusedWindow's reply and the
 	// FocusedWindowChanged signal: found, app id, title, x, y, width, height.
 	stateArgs    = 7
 	signalBuffer = 32
-	// queryTimeout bounds the bridge's one synchronous round trip.
+	// queryTimeout bounds the one synchronous FocusedWindow call.
 	queryTimeout = 2 * time.Second
 )
 
-// errExtensionAbsent covers an extension not installed, not enabled, or
-// installed into a session not logged into since. It is returned to callers
-// because "the extension never answered" and "no window is focused" are
-// different answers, and only the second should send a caller to the active
-// screen.
+// errExtensionAbsent means the extension isn't installed, isn't enabled, or
+// hasn't loaded since install. Callers must tell it apart from "no window is
+// focused", which is the only case that should fall back to the active screen.
 var errExtensionAbsent = errors.New(
 	"the Neru GNOME Shell extension is not running (org.neru.Shell is not on the session bus)",
 )
 
-// errNotConnected is what Focused reports before the first connection attempt
-// has finished, so a caller arriving ahead of the warm-up reads "not yet"
-// rather than "nothing is focused".
+// errNotConnected is what Focused reports until the first connection attempt
+// finishes.
 var errNotConnected = errors.New("the Neru GNOME Shell extension has not answered yet")
 
-// Window is what the extension last said about the focused window: where it
-// is, and which window it is.
+// Window is the focused window as the extension last reported it.
 //
-// AppID is Mutter's WM_CLASS, which is the app_id for a native Wayland client
-// and the X class for Xwayland, the same vocabulary foreign-toplevel speaks
-// elsewhere. Either field can be empty, as they are a correlation key, never a
-// requirement.
+// AppID is Mutter's WM_CLASS, the app_id for native Wayland clients and the X
+// class for Xwayland, same as foreign-toplevel. AppID and Title may be empty.
 type Window struct {
 	Rect  image.Rectangle
 	AppID string
 	Title string
 }
 
-// Bridge caches the focused window as the extension reports it and answers
-// three questions from that one cache: the window's origin, its rectangle and
-// its app id.
+// Bridge caches the focused window as the extension reports it.
 type Bridge struct {
 	logger atomic.Pointer[zap.Logger]
 
@@ -79,19 +71,19 @@ type Bridge struct {
 	starting  bool
 	connected bool
 	warned    bool
-	// watched is the connection a serve loop is armed on, so a replacement
-	// connection gets its own loop even while the retired one winds down.
+	// watched is the connection a serve loop is armed on, so a new connection
+	// gets its own loop while the old one winds down.
 	watched   *dbus.Conn
 	installed bool
-	// installHint is what the one install attempt did, kept so every later
-	// "absent" answer carries the next step, not only the attempt's own.
+	// installHint is the install attempt's next step, attached to every later
+	// "absent" error.
 	installHint string
-	// dataDir is where the extension files go, captured on the caller's
-	// goroutine so it reflects the caller's environment.
+	// dataDir is the extension directory, read on the caller's goroutine so it
+	// uses the caller's environment.
 	dataDir string
 
-	// conn is the bridge's own session-bus connection, never the process-wide
-	// dbus.SessionBus(), which the tray closes when its loop ends.
+	// conn is a private session bus connection. Never dbus.SessionBus(), which
+	// the tray closes when its loop ends.
 	conn *dbus.Conn
 
 	mu       sync.RWMutex
@@ -110,9 +102,8 @@ var (
 	nopLogger    = zap.NewNop()
 )
 
-// Shared returns the process-wide bridge. There is one because the
-// notification pipe the app watcher polls has to be the one the signal
-// handler writes to. The first non-nil logger handed in is adopted.
+// Shared returns the process-wide bridge, so the app watcher polls the same
+// pipe the signal handler writes. The first non-nil logger is adopted.
 func Shared(logger *zap.Logger) *Bridge {
 	sharedOnce.Do(func() { sharedBridge = newBridge(nil) })
 
@@ -128,9 +119,9 @@ func newBridge(logger *zap.Logger) *Bridge {
 	return bridge
 }
 
-// EnsureStarted connects to the extension off the calling goroutine and never
-// blocks, because callers include the mode handler, which holds the keyboard
-// grab. Until the connection lands, Focused reports errNotConnected.
+// EnsureStarted connects in the background and never blocks, since the mode
+// handler calls it while holding the keyboard grab. Until connected, Focused
+// reports errNotConnected.
 func (b *Bridge) EnsureStarted() {
 	if !b.beginStart() {
 		return
@@ -140,11 +131,9 @@ func (b *Bridge) EnsureStarted() {
 }
 
 // Focused returns the focused window as the extension last reported it.
-//
-// The three answers are distinct on purpose. A window with ok is what the
-// shell says. ok=false with no error means the extension is connected and has
-// nothing to report. A non-nil error means the extension could not be
-// reached, which a caller must not read as "there is no focused window".
+// ok=false with a nil error means connected with nothing focused. A non-nil
+// error means the extension is unreachable, which callers must not treat as
+// "no focused window".
 func (b *Bridge) Focused() (Window, bool, error) {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
@@ -156,19 +145,17 @@ func (b *Bridge) Focused() (Window, bool, error) {
 	return Window{}, false, b.startErr
 }
 
-// Bounds returns just the focused window's rectangle, carrying Focused's three
-// answers unchanged.
+// Bounds is Focused, returning just the rectangle.
 func (b *Bridge) Bounds() (image.Rectangle, bool, error) {
 	window, ok, err := b.Focused()
 
 	return window.Rect, ok, err
 }
 
-// FocusEventFD returns a file descriptor that becomes readable whenever the
-// cache changes, for the app watcher to poll instead of asking on a timer. The
-// descriptor is owned by the bridge and lives as long as the process. A caller
-// dups it and drains what it reads. It exists before the extension answers, so
-// a watcher that subscribes early is woken by the first answer too.
+// FocusEventFD returns a descriptor that becomes readable when the cache
+// changes, for the app watcher to poll. The bridge owns it for the process
+// lifetime. Callers dup it and drain it. It exists before the first answer, so
+// early subscribers wake on that too.
 func (b *Bridge) FocusEventFD() (int, bool) {
 	b.fdOnce.Do(func() {
 		reader, writer, err := os.Pipe()
@@ -221,11 +208,9 @@ func (b *Bridge) start() {
 	b.record(err)
 }
 
-// record publishes an attempt's outcome. A failure becomes the reason Focused
-// cannot answer and warns once, or a session without the extension would warn
-// on every hint activation. A success clears it. The warning waits for a
-// logger, because the first caller (the system adapter's warm-up) has none,
-// and adoptLogger replays it.
+// record stores a connection attempt's error for Focused and warns once per
+// process. nil clears it. With no logger yet (the system adapter's warm-up),
+// adoptLogger replays the warning later.
 func (b *Bridge) record(err error) {
 	b.mu.Lock()
 	b.startErr = err
@@ -260,8 +245,8 @@ func (b *Bridge) warnOnce(err error) {
 	logger.Debug("GNOME Shell extension still unavailable", zap.Error(err))
 }
 
-// connect arms the bus watch, asks whether the extension is on the bus, and
-// reads the current state once. Everything after that arrives as signals.
+// connect arms the bus watch, checks the extension is on the bus, and reads
+// the state once. Later updates arrive as signals.
 func (b *Bridge) connect() error {
 	conn, err := b.connection()
 	if err != nil {
@@ -299,8 +284,7 @@ func (b *Bridge) connect() error {
 	return nil
 }
 
-// absent is the extension-not-running answer, with the install attempt's
-// outcome attached once one has been made.
+// absent returns errExtensionAbsent with the install hint attached, if any.
 func (b *Bridge) absent(hint string) error {
 	b.startMu.Lock()
 	if hint != "" {
@@ -317,8 +301,8 @@ func (b *Bridge) absent(hint string) error {
 	return fmt.Errorf("%w; %s", errExtensionAbsent, hint)
 }
 
-// connection returns the bridge's own bus connection, dialing one when there
-// is none or the last one was closed under it.
+// connection returns the bridge's bus connection, dialing a new one if it's
+// missing or closed.
 func (b *Bridge) connection() (*dbus.Conn, error) {
 	b.startMu.Lock()
 	defer b.startMu.Unlock()
@@ -337,9 +321,9 @@ func (b *Bridge) connection() (*dbus.Conn, error) {
 	return conn, nil
 }
 
-// connectionClosed is how a serve loop reports that its channel closed. It is
-// true only for the connection the bridge still holds. A loop whose connection
-// was replaced while it was busy must not reset its successor's state.
+// connectionClosed is called by a serve loop when its channel closes. It
+// returns true only if conn is still current, so a stale loop can't reset its
+// successor's state.
 func (b *Bridge) connectionClosed(conn *dbus.Conn) bool {
 	b.startMu.Lock()
 	defer b.startMu.Unlock()
@@ -365,10 +349,9 @@ func nameHasOwner(conn *dbus.Conn, name string) (bool, error) {
 	return hasOwner, nil
 }
 
-// watch subscribes once to the extension's state signal and to its name
-// changing hands, so a shell that reloads the extension is followed without a
-// caller having to notice. A match rule is a subscription, not a claim.
-// Nothing is exported and nothing is written by it.
+// watch subscribes once per connection to the extension's state signal and
+// its name owner changes, so an extension reload is picked up. Match rules
+// only subscribe and export nothing.
 func (b *Bridge) watch(conn *dbus.Conn) {
 	b.startMu.Lock()
 	already := b.watched == conn
@@ -402,9 +385,8 @@ func (b *Bridge) watch(conn *dbus.Conn) {
 	go b.serve(conn, signals)
 }
 
-// serve runs as long as the connection does. Every signal is checked by shape
-// rather than trusted to the match rules. When the channel closes, the bridge
-// reconnects rather than serve a stale cache.
+// serve handles signals for the life of the connection, checking each one's
+// shape. When the channel closes it clears the cache and reconnects.
 func (b *Bridge) serve(conn *dbus.Conn, signals <-chan *dbus.Signal) {
 	for signal := range signals {
 		switch signal.Name {
@@ -465,8 +447,7 @@ func (b *Bridge) update(window Window, found bool) {
 	b.startErr = nil
 	b.mu.Unlock()
 
-	// The title is window contents, so it is never logged. The app id is an
-	// application identity, which the app watcher already logs.
+	// Never log the title. The app id is fine, the app watcher logs it too.
 	b.log().Debug("GNOME Shell focused window",
 		zap.Bool("found", found),
 		zap.Int("x", window.Rect.Min.X), zap.Int("y", window.Rect.Min.Y),
@@ -476,8 +457,8 @@ func (b *Bridge) update(window Window, found bool) {
 	b.wake()
 }
 
-// wake makes the focus pipe readable. A full pipe means the reader is behind
-// and will drain everything at once, so a refused write is the same wake-up.
+// wake makes the focus pipe readable. A full pipe already wakes the reader,
+// so a failed write is fine.
 func (b *Bridge) wake() {
 	if b.notify == nil {
 		return
@@ -486,8 +467,8 @@ func (b *Bridge) wake() {
 	_, _ = b.notify.Write([]byte{1})
 }
 
-// windowFromBody reads the FocusedWindowChanged body, which is the same tuple
-// FocusedWindow replies with.
+// windowFromBody parses a FocusedWindowChanged body, the same tuple
+// FocusedWindow returns.
 func windowFromBody(body []any) (Window, bool, bool) {
 	if len(body) != stateArgs {
 		return Window{}, false, false
@@ -516,8 +497,8 @@ func windowFrom(appID, title string, posX, posY, width, height int32) Window {
 	}
 }
 
-// ownerFrom reads a NameOwnerChanged for org.neru.Shell and returns its new
-// owner, empty when the name was released.
+// ownerFrom returns the new owner from a NameOwnerChanged for org.neru.Shell,
+// empty when the name was released.
 func ownerFrom(signal *dbus.Signal) (string, bool) {
 	if signal == nil || len(signal.Body) < nameOwnerArgs {
 		return "", false

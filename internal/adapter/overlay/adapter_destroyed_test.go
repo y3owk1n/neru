@@ -20,19 +20,12 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// blockedDestroyTimeout bounds a Destroy that must return. A second caller
-// waits on the first one's teardown, so a teardown that never publishes parks
-// it for good and giving up on the call is the only way to observe that.
+// blockedDestroyTimeout is how long a test waits for a Destroy that must
+// return.
 const blockedDestroyTimeout = 2 * time.Second
 
-// countingManager is the backend as this file needs to see it. Every call the
-// adapter can make on one is recorded, so a test can say the backend was not
-// reached at all rather than naming the method it expected.
-//
-// It declares the two optional capabilities as well, the keyboard grab and
-// the capability report, because the port answers both by asking the backend,
-// and a fake that declined them would make those two rows of the table below
-// pass without the guard.
+// countingManager counts backend calls. It also implements the keyboard grab
+// and capability report, because the port calls the backend for both.
 type countingManager struct {
 	headlessManager
 
@@ -174,20 +167,15 @@ func (m *countingManager) reached() int {
 	return m.calls
 }
 
-// portCall is one call a caller can make on ports.OverlayPort, named the way a
-// caller makes it.
+// portCall is one ports.OverlayPort call and a name for it.
 type portCall struct {
 	name string
 	call func(ports.OverlayPort)
 }
 
-// everyPortCall is the whole of ports.OverlayPort bar Destroy, which is the
-// subject rather than a case.
-//
-// Every call here has to reach the backend while the overlay is alive and none
-// of them may reach it afterwards, which is what makes the table worth having.
-// A case that reached nothing either way would pass the guard without
-// exercising it.
+// everyPortCall lists the ports.OverlayPort calls except Destroy. Each one must
+// call the backend while the overlay is alive, or the check after Destroy
+// proves nothing.
 func everyPortCall() []portCall {
 	screen := image.Rect(0, 0, 1920, 1080)
 
@@ -235,9 +223,8 @@ func everyPortCall() []portCall {
 	}
 }
 
-// destroyedPort builds the adapter over a counting backend, with a real
-// resolver so the two notifications a reload owes the overlay reach the
-// backend the way they do in the daemon.
+// destroyedPort builds the adapter over manager with a real resolver, so a
+// reload sends the backend two notifications like in the daemon.
 func destroyedPort(manager overlay.ManagerInterface) ports.OverlayPort {
 	return overlay.NewAdapter(
 		manager,
@@ -246,15 +233,7 @@ func destroyedPort(manager overlay.ManagerInterface) ports.OverlayPort {
 	)
 }
 
-// TestAdapterDestroy_StopsEveryPortCallFromReachingTheBackend is the guard the
-// shutdown ordering no longer has to carry alone (#1515). Once the overlay has
-// been released, nothing a caller still holding the port does may reach the
-// backend that was freed. The event tap's drain is the caller that matters,
-// because it delivers a queued key into the mode handler while the daemon is
-// tearing itself down. But the rule is stated for every call, because a guard that
-// covers only the paths reachable today is a guard the next call site
-// silently escapes.
-func TestAdapterDestroy_StopsEveryPortCallFromReachingTheBackend(t *testing.T) {
+func TestAdapterDestroy_BlocksPortCalls(t *testing.T) {
 	t.Parallel()
 
 	for _, testCase := range everyPortCall() {
@@ -287,13 +266,7 @@ func TestAdapterDestroy_StopsEveryPortCallFromReachingTheBackend(t *testing.T) {
 	}
 }
 
-// TestAdapterDestroy_AnswersACallerThatRacedTheTeardown pins what the guarded
-// calls answer, which is not the same question as whether they reached the
-// backend. A mode exiting into a shutdown is a race the shutdown already won,
-// not a failure the user needs told about, so the drawing calls report success
-// the way the event tap adapter's Enable and Disable do, while the two that
-// report screen state have to say there is none, because there is not.
-func TestAdapterDestroy_AnswersACallerThatRacedTheTeardown(t *testing.T) {
+func TestAdapterDestroy_RacedCaller(t *testing.T) {
 	t.Parallel()
 
 	manager := &countingManager{}
@@ -339,12 +312,7 @@ func TestAdapterDestroy_AnswersACallerThatRacedTheTeardown(t *testing.T) {
 	}
 }
 
-// TestAdapterDestroy_IsSafeToCallTwice covers the postcondition a second
-// caller needs. The overlay is released when Destroy returns, whoever ran the
-// teardown, and the backend is not released twice. Only App.Cleanup calls it
-// today, under a sync.Once. The guarantee is for the caller a later change
-// adds, which is the same reason the guard above exists.
-func TestAdapterDestroy_IsSafeToCallTwice(t *testing.T) {
+func TestAdapterDestroy_Twice(t *testing.T) {
 	t.Parallel()
 
 	manager := &countingManager{}

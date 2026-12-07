@@ -11,8 +11,8 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Real Win32 integration tests for the Windows system adapter.
-// Does not run in default CI; execute on WIN-VM with:
+// Real Win32 tests for the system adapter. Run them in a Windows desktop
+// session with:
 // go test -tags=integration ./internal/adapter/platform/windows/...
 func skipIfHeadlessSession(t *testing.T, err error) {
 	t.Helper()
@@ -28,7 +28,7 @@ func skipIfHeadlessSession(t *testing.T, err error) {
 	}
 }
 
-func TestSystemAdapterScreenAndCursorIntegration(t *testing.T) {
+func TestSystemAdapterScreenCursor(t *testing.T) {
 	t.Parallel()
 
 	adapter := winplatform.NewSystemAdapter()
@@ -82,7 +82,7 @@ func TestSystemAdapterScreenAndCursorIntegration(t *testing.T) {
 	}
 }
 
-func TestSystemAdapterProcessIntegration(t *testing.T) {
+func TestSystemAdapterProcess(t *testing.T) {
 	t.Parallel()
 
 	adapter := winplatform.NewSystemAdapter()

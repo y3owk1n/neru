@@ -8,11 +8,9 @@ import (
 	"testing"
 )
 
-// TestLinuxOverlayManager_Flush_CommitsOnlyAChange pins that a flush with
-// nothing new drawn commits nothing. A mode's indicator tick flushes sixty
-// times a second, and recommitting the whole surface each time kept the
-// compositor repainting a full-screen overlay with nothing on it changing.
-func TestLinuxOverlayManager_Flush_CommitsOnlyAChange(t *testing.T) {
+// The indicator tick flushes 60 times a second. Recommitting each time kept the
+// compositor repainting an unchanged overlay.
+func TestLinuxOverlayManager_FlushOnChange(t *testing.T) {
 	t.Parallel()
 
 	surface := &recordingSurface{scale: 1}
@@ -35,11 +33,7 @@ func TestLinuxOverlayManager_Flush_CommitsOnlyAChange(t *testing.T) {
 	}
 }
 
-// TestSharedOverlay_ShowsNothing_OnlyOnceAnEmptyFrameIsCommitted pins when a
-// capture may skip taking the overlay off the screen. That is only while the
-// frame on screen is empty. A clear that has not been flushed still leaves the
-// last frame showing.
-func TestSharedOverlay_ShowsNothing_OnlyOnceAnEmptyFrameIsCommitted(t *testing.T) {
+func TestSharedOverlay_ShowsNothing(t *testing.T) {
 	t.Parallel()
 
 	overlay := &sharedOverlay{
@@ -72,12 +66,8 @@ func TestSharedOverlay_ShowsNothing_OnlyOnceAnEmptyFrameIsCommitted(t *testing.T
 	}
 }
 
-// TestSharedOverlay_DrawnOn_CoversWhatWasDrawnUntilAClear pins what the
-// probes that wait for a scroll to settle leave out of their comparison. It
-// has to cover every pixel drawn since the last clear, a stroke's width
-// included, but not the inside of an outline, and nothing once the surface is
-// cleared.
-func TestSharedOverlay_DrawnOn_CoversWhatWasDrawnUntilAClear(t *testing.T) {
+// DrawnOn is the area scroll settle probes leave out of their comparison.
+func TestSharedOverlay_DrawnOn(t *testing.T) {
 	t.Parallel()
 
 	overlay := &sharedOverlay{

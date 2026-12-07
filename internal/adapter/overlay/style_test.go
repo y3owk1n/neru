@@ -17,9 +17,8 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// countingTheme records every time a Style resolution asks what the system
-// appearance is, which is the only way resolution can be observed from
-// outside.
+// countingTheme counts each time Style resolution asks for the system
+// appearance, the only outside sign that resolution ran.
 type countingTheme struct {
 	dark  atomic.Bool
 	reads atomic.Int64
@@ -31,11 +30,7 @@ func (t *countingTheme) IsDarkMode() bool {
 	return t.dark.Load()
 }
 
-// TestStyleResolver_ResolvesPerChangeNotPerDraw pins the decision that makes
-// this ownership move free. A Style is resolved when the config or the theme
-// changes, and a draw reads the cached result. If a draw ever resolved again
-// the overlay would pay a theme lookup and a fresh allocation per frame.
-func TestStyleResolver_ResolvesPerChangeNotPerDraw(t *testing.T) {
+func TestStyleResolver_PerChangeNotDraw(t *testing.T) {
 	t.Parallel()
 
 	theme := &countingTheme{}
@@ -104,10 +99,7 @@ func TestStyleResolver_ResolvesPerChangeNotPerDraw(t *testing.T) {
 	}
 }
 
-// TestStyleResolver_RefreshPicksUpTheNewTheme is the user-facing half. The
-// same configuration resolves to different colors once the system appearance
-// flips, and nothing but the one notification is needed to get there.
-func TestStyleResolver_RefreshPicksUpTheNewTheme(t *testing.T) {
+func TestStyleResolver_RefreshNewTheme(t *testing.T) {
 	t.Parallel()
 
 	theme := &countingTheme{}
@@ -159,9 +151,6 @@ func TestStyleResolver_RefreshPicksUpTheNewTheme(t *testing.T) {
 	}
 }
 
-// TestStyleResolver_ZeroValueTheme pins that a resolver built without a theme
-// provider still resolves rather than panicking, because a headless start has no
-// appearance to report.
 func TestStyleResolver_ZeroValueTheme(t *testing.T) {
 	t.Parallel()
 
@@ -178,10 +167,7 @@ func TestStyleResolver_ZeroValueTheme(t *testing.T) {
 	}
 }
 
-// styleTestManager records the configuration notifications it is handed. The
-// components themselves are the manager's own, so what a resolver can be held
-// to is that it notifies once per change and carries the resolved value the
-// components cannot derive.
+// styleTestManager records the config notifications it gets.
 type styleTestManager struct {
 	headlessManager
 
@@ -209,12 +195,7 @@ func (m *styleTestManager) notifications() ([]overlay.PointerAppearance, []int) 
 		append([]int(nil), m.sizes...)
 }
 
-// TestStyleResolver_ApplyNotifiesTheComponentsOnce pins what a config reload
-// owes the render components: exactly one notification carrying the new
-// configuration and the resolved value they cannot resolve for themselves.
-// Fanning out to individual overlays is what this replaced, and a missed call
-// site left an overlay drawing the previous theme's colors.
-func TestStyleResolver_ApplyNotifiesTheComponentsOnce(t *testing.T) {
+func TestStyleResolver_ApplyNotifiesOnce(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.DefaultConfig()
@@ -256,15 +237,13 @@ func TestStyleResolver_ApplyNotifiesTheComponentsOnce(t *testing.T) {
 		t.Fatalf("a theme change notified %d times in total, want 2", len(pointers))
 	}
 
-	// A theme change carries the configuration the resolver already holds, not
-	// the one it was constructed with.
+	// A theme change passes on the resolver's current config.
 	if sizes[1] != 33 {
 		t.Errorf("theme-change notification carried font size %d, want the reloaded 33", sizes[1])
 	}
 
-	// Resolving is never gated, even though handing the configuration on can
-	// be. A mode that is disabled now and re-enabled later must not draw with
-	// pre-reload colors.
+	// Resolving is never gated, though passing the config on can be. A mode
+	// disabled now and enabled later must not draw with pre-reload colors.
 	disabled := config.DefaultConfig()
 	disabled.Hints.Enabled = false
 	disabled.Hints.UI.FontSize = 44
@@ -276,12 +255,8 @@ func TestStyleResolver_ApplyNotifiesTheComponentsOnce(t *testing.T) {
 	}
 }
 
-// TestStyleResolver_ConcurrentApplyAndRead drives the two writers the daemon
-// really has, a config reload and a theme observer, against the readers
-// every draw is, under -race. A draw must never observe a half-published
-// Style, and a theme change must never republish a configuration a reload has
-// already replaced.
-func TestStyleResolver_ConcurrentApplyAndRead(t *testing.T) {
+// TestStyleResolver_ConcurrentApplyRead is meant to run under -race.
+func TestStyleResolver_ConcurrentApplyRead(t *testing.T) {
 	t.Parallel()
 
 	reloaded := config.DefaultConfig()
@@ -324,40 +299,32 @@ func TestStyleResolver_ConcurrentApplyAndRead(t *testing.T) {
 
 	waiter.Wait()
 
-	// Every reload applied the same config, so whichever writer went last, the
-	// resolved Style must be the reloaded one. A Refresh that snapshotted the
-	// config before a reload and applied it afterwards would leave the old
-	// value here.
+	// Every reload applied the same config. Whichever writer went last, Style
+	// must hold it.
 	if got := resolver.Style().Hints.FontSize(); got != 41 {
 		t.Errorf("resolved hints font size = %d, want 41: a theme change reverted a reload", got)
 	}
 }
 
-// markerFontResolver stands in for a platform font resolver. It answers with a
-// marker around the name it was asked, so a family that reached it can be told
-// apart from one copied straight out of the configuration.
+// markerFontResolver is a fake platform font resolver. It wraps the name in a
+// marker to tell a resolved family from one copied from config.
 type markerFontResolver struct{}
 
 func (markerFontResolver) Resolve(family string) string {
 	return "resolved(" + family + ")"
 }
 
-// writtenAlias is a generic alias in a spelling no font engine understands
-// literally, and resolvedAlias is what markerFontResolver answers it with. A
-// family that still reads as the written one never reached the resolver.
+// writtenAlias is a generic alias no font engine reads literally, and
+// resolvedAlias is what markerFontResolver returns for it. A family still equal
+// to writtenAlias was not resolved.
 const (
 	writtenAlias  = "sans_serif"
 	resolvedAlias = "resolved(" + writtenAlias + ")"
 )
 
-// TestStyleResolver_RoutesItsFontFamiliesThroughTheResolver pins the three
-// families that used to be copied out of the configuration verbatim, so a
-// generic alias reached the platform as a family name nothing is installed
-// under and the overlay silently fell back to the system font (#1305). Every
-// other overlay's family goes through the shared resolver, and these must too.
-//
-// Not parallel, because the font resolver is process-wide.
-func TestStyleResolver_RoutesItsFontFamiliesThroughTheResolver(t *testing.T) {
+// TestStyleResolver_FontFamilies is for #1305. Not
+// parallel because the font resolver is process-wide.
+func TestStyleResolver_FontFamilies(t *testing.T) {
 	ports.SetFontResolver(markerFontResolver{})
 	t.Cleanup(func() { ports.SetFontResolver(nil) })
 
@@ -392,15 +359,9 @@ func TestStyleResolver_RoutesItsFontFamiliesThroughTheResolver(t *testing.T) {
 	}
 }
 
-// TestStyleResolver_NotifiesTheComponentsOfTheResolvedPointerFamily pins the
-// other half of the same fix: the components that draw the virtual pointer
-// read the family out of the configuration they are handed, so the resolved
-// one has to travel with the notification. Without it macOS keeps drawing the
-// written name, the alias never reaches a face, and the platform falls back
-// to the system font (#1305).
-//
-// Not parallel, because the font resolver is process-wide.
-func TestStyleResolver_NotifiesTheComponentsOfTheResolvedPointerFamily(t *testing.T) {
+// TestStyleResolver_PointerFamily is for
+// #1305. Not parallel because the font resolver is process-wide.
+func TestStyleResolver_PointerFamily(t *testing.T) {
 	ports.SetFontResolver(markerFontResolver{})
 	t.Cleanup(func() { ports.SetFontResolver(nil) })
 
@@ -431,18 +392,13 @@ func TestStyleResolver_NotifiesTheComponentsOfTheResolvedPointerFamily(t *testin
 	}
 }
 
-// TestStyleResolver_NotifiesTheComponentsOfTheSettledPointerCharAndSize pins
-// the same propagation for the two fields a user can leave empty. The resolver
-// falls back to the documented `●` at 8pt for them, and the Linux and Windows
-// draws see that because they read the Style. The macOS components read char
-// and font size out of the configuration they are handed, so an explicitly
-// empty char or zero font size drew nothing at no size there (#1337). The
-// settled values have to travel with the notification, like the family.
-func TestStyleResolver_NotifiesTheComponentsOfTheSettledPointerCharAndSize(t *testing.T) {
+// TestStyleResolver_PointerCharSize is for #1337. The macOS components read
+// the pointer char and size from config.
+func TestStyleResolver_PointerCharSize(t *testing.T) {
 	t.Parallel()
 
-	// Written empty on purpose, because omitting the keys is filled in by the config
-	// defaults, so only an explicit empty string or zero reaches the resolver.
+	// Set empty on purpose. Omitted keys get config defaults, so only an explicit
+	// empty string or zero is passed to the resolver.
 	cfg := config.DefaultConfig()
 	cfg.VirtualPointer.UI.Char = ""
 	cfg.VirtualPointer.UI.FontSize = 0
@@ -479,14 +435,9 @@ func TestStyleResolver_NotifiesTheComponentsOfTheSettledPointerCharAndSize(t *te
 	}
 }
 
-// TestAdapterShowFrame_CarriesTheResolvedPointerFamily is the third and last
-// way the pointer's family reaches a backend: on the recursive-grid frame.
-// The Linux and Windows draws take that name straight to the text layer now
-// that nothing resolves a second time downstream, so a frame carrying the
-// written name would put an alias in front of a font engine again (#1305).
-//
-// Not parallel, because the font resolver is process-wide.
-func TestAdapterShowFrame_CarriesTheResolvedPointerFamily(t *testing.T) {
+// TestAdapterShowFrame_PointerFamily is for #1305. Not
+// parallel because the font resolver is process-wide.
+func TestAdapterShowFrame_PointerFamily(t *testing.T) {
 	ports.SetFontResolver(markerFontResolver{})
 	t.Cleanup(func() { ports.SetFontResolver(nil) })
 
@@ -522,15 +473,9 @@ func TestAdapterShowFrame_CarriesTheResolvedPointerFamily(t *testing.T) {
 	}
 }
 
-// TestStyleResolver_SubtitleFamilyFallsBackBeforeResolution pins that an unset
-// subtitle family still means "draw the subtitle in the label's family". The
-// resolver answers an empty name with the platform's sans-serif face, so
-// resolving first and falling back afterwards would never fall back at all,
-// and a monitor picker configured with one family would draw its subtitles in
-// another.
-//
-// Not parallel, because the font resolver is process-wide.
-func TestStyleResolver_SubtitleFamilyFallsBackBeforeResolution(t *testing.T) {
+// TestStyleResolver_SubtitleFallback is not parallel
+// because the font resolver is process-wide.
+func TestStyleResolver_SubtitleFallback(t *testing.T) {
 	ports.SetFontResolver(markerFontResolver{})
 	t.Cleanup(func() { ports.SetFontResolver(nil) })
 
@@ -551,9 +496,6 @@ func TestStyleResolver_SubtitleFamilyFallsBackBeforeResolution(t *testing.T) {
 	}
 }
 
-// TestResolvedStyle_MissingSource covers the two shapes of "no source": a
-// consumer built without one, and a typed nil resolver stored in the
-// interface, which passes every != nil guard a caller could write.
 func TestResolvedStyle_MissingSource(t *testing.T) {
 	t.Parallel()
 

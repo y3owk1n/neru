@@ -39,15 +39,15 @@
 ## General Checklist
 
 - [ ] Code formatted (`just fmt`)
-- [ ] `just ci` passes. It runs the same checks as CI, on your host only
-      (format check, lint, vet, build, a CGO-off type-check of the Linux and
-      Windows builds, tests including a unit `-race` pass, vulnerability scan),
-      and CI runs them on macOS, Linux and Windows
+- [ ] `just ci` passes. It runs the same checks as CI on your host only:
+      format check, lint, vet, build, a CGO-off type-check of the Linux and
+      Windows builds, tests including a unit `-race` pass, and a
+      vulnerability scan. CI runs them on macOS, Linux and Windows
 - [ ] Tests added/updated for new or changed functionality
 - [ ] Documentation updated (if applicable)
 - [ ] PR title is a [conventional commit](https://www.conventionalcommits.org/)
-      subject written for users. This PR squash-merges, so the title is what
-      Release Please ships in the changelog, not the commits on the branch
+      subject written for users. This PR squash-merges, so Release Please
+      puts the title in the changelog, not the branch commits
 
 ## Screenshots / Recordings
 

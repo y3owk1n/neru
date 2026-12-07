@@ -9,11 +9,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/modecmd"
 )
 
-// The comments delimiting the generated region of a document.
-//
-// They name the command that writes the region, because the first thing a
-// reader who wants to change a row needs to know is that editing it here would
-// be overwritten.
+// Markers around the generated region. They include the command that writes
+// it, so a reader knows hand edits get overwritten.
 const (
 	BeginMarker = "<!-- BEGIN GENERATED MODE FLAGS: edit internal/domain/modecmd, then run `just genflagref` -->"
 	EndMarker   = "<!-- END GENERATED MODE FLAGS -->"
@@ -37,14 +34,10 @@ const (
 // separator joins the modes that accept a flag.
 const separator = " · "
 
-// Table renders every mode flag as one entry, in the order the vocabulary
-// declares them.
-//
-// Each entry is a heading a page can link to, one line of facts (shorthand,
-// value, modes), and the sentence that says what the flag does, which is the
-// same sentence a command line's help prints, so the document and the binary
-// cannot describe a flag differently. Entries rather than a table, because the
-// descriptions are long enough to make a table unreadable on a narrow screen.
+// Table renders every mode flag as one entry, in vocabulary order. Each entry
+// is a linkable heading, a line of facts (shorthand, value, modes) and the
+// flag's help text. Entries, since a table of long descriptions is unreadable
+// on a narrow screen.
 func Table() string {
 	var out strings.Builder
 
@@ -68,24 +61,17 @@ func Table() string {
 }
 
 // Rewrite returns the document with its generated region rewritten, and
-// reports a document that has no region to write into.
-//
-// Everything outside the markers is left exactly as it was. The reference is
-// one table inside a hand-written page, not the page.
+// reports a document that has no region. Text outside the markers is untouched.
 func Rewrite(document string) (string, error) {
 	return markers.Rewrite(document, Table())
 }
 
 // Region returns what a document currently holds between the markers.
-//
-// [Rewrite] answers "what should this page say?", and this answers "what does
-// it say?". A reader reporting a page's contents back, such as a guardrail
-// naming the flag it could not find, needs the second.
 func Region(document string) (string, error) {
 	return markers.Region(document)
 }
 
-// shorthand names the single-letter alias, or nothing when the flag has none.
+// shorthand returns the single-letter alias, or nothing when the flag has none.
 func shorthand(descriptor modecmd.Descriptor) string {
 	if descriptor.Short() == "" {
 		return ""
@@ -94,9 +80,7 @@ func shorthand(descriptor modecmd.Descriptor) string {
 	return "Shorthand `-" + descriptor.Short() + "`. "
 }
 
-// value says whether the flag is written with a value, and whether writing it
-// twice adds or replaces. The two are one question to a reader deciding how to
-// write the flag, so they share a sentence.
+// value says whether the flag takes a value and whether it can repeat.
 func value(descriptor modecmd.Descriptor) string {
 	switch descriptor.Kind() {
 	case modecmd.KindPresence:
@@ -107,9 +91,7 @@ func value(descriptor modecmd.Descriptor) string {
 		return valueRepeatable
 	}
 
-	// Unreachable while every shape is answered above. Saying so in the
-	// document rather than silently rendering an empty cell is what makes a
-	// shape nobody taught this renderer about visible.
+	// Unreachable today. A new kind shows up in the document as unknown.
 	return valueUnknown
 }
 
@@ -125,8 +107,7 @@ func modes(descriptor modecmd.Descriptor) string {
 	return strings.Join(names, separator)
 }
 
-// sentence ends a description with a full stop, since help text is written
-// without one.
+// sentence adds the full stop help text leaves off.
 func sentence(text string) string {
 	return strings.TrimSuffix(text, ".") + "."
 }

@@ -10,12 +10,10 @@
 
 Display *neru_eventtap_open(void) { return XOpenDisplay(NULL); }
 
-// A held key is otherwise reported as release/press pairs at the server's
-// autorepeat rate, and the tap turned each of those releases into a key-up
-// that ended the mode's own held repeat after its first tick. Detectable
-// autorepeat reports the hold as further KeyPress events and one KeyRelease,
-// so the key-up means the key came up. It is per connection, and the hotkey connection
-// asks for the same (x11_hotkeys.c). Returns 1 when the server honors it.
+// Without detectable autorepeat a held key arrives as release and press pairs,
+// and each release would end the mode's held repeat. With it, a hold is
+// repeated KeyPress events and one KeyRelease. Per connection, and the hotkey
+// connection asks too (x11_hotkeys.c). Returns 1 when honored.
 int neru_eventtap_set_detectable_autorepeat(Display *display) {
 	Bool supported = False;
 	XkbSetDetectableAutoRepeat(display, True, &supported);
@@ -36,8 +34,8 @@ int neru_eventtap_grab_keyboard(Display *display) {
 	    CurrentTime);
 }
 
-// Synced, so a key another connection sends after this returns reaches the
-// focused window instead of the grab.
+// Synced. A key another connection sends after this goes to the focused
+// window and not the grab.
 void neru_eventtap_ungrab_keyboard(Display *display) {
 	XUngrabKeyboard(display, CurrentTime);
 	XSync(display, False);
@@ -50,8 +48,7 @@ int neru_eventtap_next(Display *display, XEvent *event) {
 	return event->type;
 }
 
-// The top letter row, AD01 to AD10. Its symbols tell a Latin layout from any
-// other without naming a layout.
+// Top letter row, AD01 to AD10. Its symbols tell a Latin layout from others.
 static const char *const letter_row[] = {"AD01", "AD02", "AD03", "AD04", "AD05",
                                          "AD06", "AD07", "AD08", "AD09", "AD10"};
 
@@ -64,8 +61,8 @@ static KeyCode key_by_name(XkbDescPtr xkb, const char *name) {
 	return 0;
 }
 
-// layout_is_ascii reports whether every letter-row key types a printable ASCII
-// character at the base level of group.
+// Reports whether every letter row key types printable ASCII at the base level
+// of group.
 static int layout_is_ascii(XkbDescPtr xkb, int group) {
 	for (size_t i = 0; i < sizeof(letter_row) / sizeof(letter_row[0]); i++) {
 		KeyCode key = key_by_name(xkb, letter_row[i]);
@@ -141,8 +138,8 @@ static KeySym neru_eventtap_modifier_keysym(const char *modifier) {
 }
 
 int neru_eventtap_post_modifier(const char *modifier, int is_down) {
-	// A fresh connection per call, not runX11()'s grab Display, because Xlib is
-	// not thread-safe without XInitThreads.
+	// Fresh connection per call, since runX11()'s grab Display isn't thread
+	// safe without XInitThreads.
 	Display *display = neru_eventtap_open();
 	if (display == NULL)
 		return 0;

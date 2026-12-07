@@ -17,43 +17,38 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-// This file picks the keyboard layout that punctuation is named in. Letters
-// and digits never need it, because every layout keeps VK_A to VK_Z and VK_0 to
-// VK_9 on the keys of the same name, Russian included. Punctuation lives on the
-// VK_OEM_* codes, whose characters come from the layout, so on a non-Latin
-// layout they type letters Neru cannot bind. The reference layout is the active
-// one when its letter row types ASCII, else the first installed layout whose
-// letter row does, else the active one. X11 and macOS follow the same rule.
+// Picks the keyboard layout punctuation is named in. Letters and digits keep
+// their VK codes on every layout, but VK_OEM_* characters come from the layout.
+// The reference layout is the active one if its letter row types ASCII, else
+// the first installed one that does, else the active one. Same rule as X11 and
+// macOS.
 
 const (
-	// mapvkVscToVk is MapVirtualKeyEx's MAPVK_VSC_TO_VK mode: translate a
-	// scan code to the virtual-key code it carries in a given layout.
+	// mapvkVscToVk is MAPVK_VSC_TO_VK, scan code to virtual key in a layout.
 	mapvkVscToVk = 1
 
-	// toUnicodeNoStateChange is ToUnicodeEx's flag bit 2, available from
-	// Windows 10 1607. It translates without touching the keyboard state, so
-	// the check does not consume a dead key the user is typing.
+	// toUnicodeNoStateChange is ToUnicodeEx flag bit 2 (Windows 10 1607+). It
+	// leaves keyboard state alone so a pending dead key survives.
 	toUnicodeNoStateChange = 0x4
 
-	// The letter row's scan codes, Q through P on a US keyboard.
+	// Letter row scan codes, Q to P on US.
 	letterRowFirstScan = 0x10
 	letterRowLastScan  = 0x19
 
 	// maxKeyboardLayouts bounds GetKeyboardLayoutList.
 	maxKeyboardLayouts = 64
 
-	// A layout handle's high word says what kind of layout it is.
+	// A layout handle's high word encodes its kind.
 	layoutHighWordShift = 16
 	layoutKindMask      = 0xF000
 	layoutKindVariant   = 0xF000
 	layoutKindIME       = 0xE000
 
-	// keyboardLayoutsKey is where Windows lists the keyboard layouts it has,
-	// one subkey per keyboard layout identifier.
+	// keyboardLayoutsKey has one subkey per keyboard layout identifier.
 	keyboardLayoutsKey = `SYSTEM\CurrentControlSet\Control\Keyboard Layouts`
 
-	// referenceLayoutPollInterval is how often the watcher checks for a layout
-	// switch. A punctuation hotkey lags a switch by at most this long.
+	// referenceLayoutPollInterval is the layout switch poll. Punctuation
+	// hotkeys lag a switch by at most this.
 	referenceLayoutPollInterval = time.Second
 )
 
@@ -66,28 +61,23 @@ var (
 	procVkKeyScanExW             = user32.NewProc("VkKeyScanExW")
 )
 
-// asciiLayouts caches layoutIsASCII per layout handle. A layout's keys never
-// change while it is loaded, so the answer is computed once.
+// asciiLayouts caches layoutIsASCII per layout handle.
 var asciiLayouts sync.Map
 
-// fallbackLayout remembers the reference chosen for the last non-ASCII active
-// layout, so GetKeyboardLayoutList stays off the hook path until the user
-// switches layout. A layout installed meanwhile counts from the next switch.
+// fallbackLayout caches the reference for the last non ASCII active layout,
+// keeping GetKeyboardLayoutList off the hook path until the next switch.
 var fallbackLayout atomic.Pointer[[2]uintptr]
 
-// forcedLayout is the layout handle general.kb_layout_to_use forces, or 0 for
-// the automatic choice. forcedUnmatched is whether the last value it named
-// matched no installed layout.
+// forcedLayout is the handle general.kb_layout_to_use forces, or 0 for auto.
+// forcedUnmatched means the last value matched no installed layout.
 var (
 	forcedLayout    atomic.Uintptr
 	forcedUnmatched atomic.Bool
 )
 
-// SetReferenceKeyboardLayout forces the layout punctuation is named and parsed
-// in, by its keyboard layout identifier as Windows writes it, such as
-// 00010409 for US Dvorak, or returns to the automatic choice for "". It reports
-// false when no installed layout has that identifier, and the automatic choice
-// applies.
+// SetReferenceKeyboardLayout forces the punctuation layout by identifier, such
+// as 00010409 for US Dvorak. "" restores auto. False when no installed layout
+// matches, and auto applies.
 func SetReferenceKeyboardLayout(layoutID string) bool {
 	forcedLayout.Store(0)
 	forcedUnmatched.Store(false)
@@ -131,8 +121,7 @@ func referenceLayout() uintptr {
 }
 
 // forgetFallbackLayout drops the cached fallback and reports whether there was
-// one. A lookup that failed in the reference layout calls it and tries again,
-// because the cached layout may have been unloaded while the active one stayed.
+// one. A failed lookup retries after this in case the cached layout unloaded.
 func forgetFallbackLayout() bool {
 	return fallbackLayout.Swap(nil) != nil
 }
@@ -155,10 +144,9 @@ func firstASCIILayout(active uintptr) uintptr {
 	return active
 }
 
-// activeLayout is the layout of the window the user is typing in. Neru's own
-// threads have a layout of their own, which need not follow the user's
-// switches, so the foreground window's thread is asked instead. With no
-// foreground window it falls back to the calling thread's layout.
+// activeLayout returns the foreground window thread's layout, since Neru's
+// threads don't follow user switches. With no foreground window it uses the
+// calling thread's.
 func activeLayout() uintptr {
 	var thread uintptr
 	if hwnd := windows.GetForegroundWindow(); hwnd != 0 {
@@ -170,10 +158,8 @@ func activeLayout() uintptr {
 	return layout
 }
 
-// layoutIsASCII reports whether every letter-row key types a printable ASCII
-// character, unshifted, in layout. It asks ToUnicodeEx rather than looking at
-// virtual-key codes, because a Russian layout keeps VK_Q on the key that types
-// й.
+// layoutIsASCII reports whether every letter row key types printable ASCII,
+// unshifted. Uses ToUnicodeEx since Russian keeps VK_Q on the key that types й.
 func layoutIsASCII(layout uintptr) bool {
 	if cached, ok := asciiLayouts.Load(layout); ok {
 		ascii, _ := cached.(bool)
@@ -212,12 +198,10 @@ func layoutIsASCII(layout uintptr) bool {
 	return ascii
 }
 
-// installedLayoutIDs maps each installed layout handle to its keyboard layout
-// identifier. Windows has no call for this, so it decodes the handle. For a
-// primary layout the handle's high word is the identifier itself, so 0x0409 is
-// 00000409. For a variant such as Dvorak it is an index into the registry's
-// Layout Id values, so 0xF002 is the layout whose Layout Id is 0002. For an
-// input method editor the identifier is the whole handle.
+// installedLayoutIDs maps installed layout handles to identifiers by decoding
+// the handle. A primary layout's high word is the ID (0x0409 is 00000409). A
+// variant's indexes registry Layout Id values (0xF002 is Layout Id 0002). An
+// IME's ID is the whole handle.
 func installedLayoutIDs() map[uintptr]string {
 	var layouts [maxKeyboardLayouts]uintptr
 
@@ -276,8 +260,7 @@ func variantLayoutID(registryID uint32) string {
 	return ""
 }
 
-// layoutRegistryID reads the Layout Id value of one keyboard layout, or 0 when
-// it has none.
+// layoutRegistryID reads a layout's Layout Id value, or 0 if none.
 func layoutRegistryID(name string) uint32 {
 	layout, err := registry.OpenKey(
 		registry.LOCAL_MACHINE,
@@ -302,9 +285,8 @@ func layoutRegistryID(name string) uint32 {
 	return uint32(id)
 }
 
-// KeyboardLayouts lists the installed layouts by keyboard layout identifier,
-// as general.kb_layout_to_use takes them, and the one punctuation is named in.
-// The last result is true when kb_layout_to_use names no installed layout.
+// KeyboardLayouts returns installed layout identifiers (as kb_layout_to_use
+// takes them), the reference layout, and whether kb_layout_to_use matched none.
 func KeyboardLayouts() ([]string, string, bool) {
 	ids := installedLayoutIDs()
 
@@ -313,19 +295,16 @@ func KeyboardLayouts() ([]string, string, bool) {
 	return names, ids[referenceLayout()], forcedUnmatched.Load()
 }
 
-// layoutWatch runs the reference layout watcher SetReferenceLayoutChangeHandler
-// starts, and stops it.
+// layoutWatch holds the watcher SetReferenceLayoutChangeHandler starts.
 var layoutWatch struct {
 	mu   sync.Mutex
 	stop chan struct{}
 }
 
-// SetReferenceLayoutChangeHandler calls handler whenever the reference layout
-// changes, or stops calling the previous one for nil. RegisterHotKey keeps the
-// virtual key a hotkey resolved to, so a punctuation hotkey has to be
-// registered again when the user switches to a layout that puts the character
-// on another key. Windows tells a background process neither about that switch
-// nor about a switch inside the focused window, so the watcher polls.
+// SetReferenceLayoutChangeHandler calls handler when the reference layout
+// changes. nil stops it. Punctuation hotkeys must re-register after a switch
+// moves their character. Windows doesn't notify background processes, so this
+// polls.
 func SetReferenceLayoutChangeHandler(handler func()) {
 	layoutWatch.mu.Lock()
 	defer layoutWatch.mu.Unlock()
@@ -341,8 +320,7 @@ func SetReferenceLayoutChangeHandler(handler func()) {
 
 	layoutWatch.stop = make(chan struct{})
 
-	// The starting layout is read here rather than in the goroutine, so a
-	// switch right after this returns is seen as a change.
+	// Read the start layout here so a switch right after return counts.
 	go watchReferenceLayout(handler, referenceLayout(), layoutWatch.stop)
 }
 

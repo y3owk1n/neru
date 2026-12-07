@@ -78,8 +78,7 @@ func (s *SystemAdapter) ScreenBounds(ctx context.Context) (image.Rectangle, erro
 	return ActiveScreenBounds(), nil
 }
 
-// ScreenScale is 1 on macOS. Screen bounds are in points, which is the
-// apparent unit already.
+// ScreenScale is 1 on macOS, since screen bounds are already in points.
 func (s *SystemAdapter) ScreenScale(ctx context.Context, bounds image.Rectangle) (float64, error) {
 	return 1, nil
 }
@@ -109,11 +108,9 @@ func (s *SystemAdapter) MoveCursorToPoint(
 	return nil
 }
 
-// MoveCursorBy animates a relative cursor move when smooth cursor is enabled
-// (smooth_cursor.move_mouse_enabled). It reports handled == false when it is
-// disabled, sending the caller to its CursorPosition + MoveCursorToPoint
-// fallback, the instant warp that was always used before relative moves
-// gained animation.
+// MoveCursorBy animates a relative move when smooth_cursor.move_mouse_enabled
+// is on. Returns false when off, and the caller warps with CursorPosition and
+// MoveCursorToPoint.
 func (s *SystemAdapter) MoveCursorBy(
 	ctx context.Context,
 	delta image.Point,
@@ -129,27 +126,21 @@ func (s *SystemAdapter) MoveCursorInstantly(ctx context.Context, point image.Poi
 	return nil
 }
 
-// WaitForCursorIdle blocks until any in-flight cursor movement animation settles.
+// WaitForCursorIdle blocks until any in-flight cursor movement animation finishes.
 func (s *SystemAdapter) WaitForCursorIdle(ctx context.Context) error {
 	return cursorAnimator.wait(ctx)
 }
 
-// CursorPosition returns the current cursor position on macOS.
-//
-// This is a pure read. An in-flight animation reports its mid-animation
-// position, which is what pollers like the mode-indicator follower need.
-// Callers resolving an action's target point use SettleCursor first.
+// CursorPosition returns the current cursor position on macOS. Mid-animation it
+// returns the live position, which the mode indicator wants. Actions call
+// SettleCursor first.
 func (s *SystemAdapter) CursorPosition(ctx context.Context) (image.Point, error) {
 	return CursorPosition(), nil
 }
 
-// SettleCursor finishes any in-flight cursor animation immediately. The
-// worker is stopped and the cursor warps straight to the endpoint it was
-// animating toward. Action paths call this before resolving their target
-// point from the cursor, so an action firing mid-animation (e.g. a click
-// right after an animated relative move) acts at the point the user aimed
-// for. It does so without paying the animation's remaining duration in
-// latency, and without disturbing pollers that merely observe the cursor.
+// SettleCursor stops any cursor animation and warps to its endpoint. Actions
+// call it before reading the cursor, so a click right after an animated move
+// goes where the user aimed without waiting the animation out.
 func (s *SystemAdapter) SettleCursor(ctx context.Context) error {
 	cursorAnimator.settle()
 
@@ -175,7 +166,7 @@ func (s *SystemAdapter) CheckPermissions(ctx context.Context) error {
 	if !CheckAccessibilityPermissions() {
 		return derrors.New(
 			derrors.CodeAccessibilityDenied,
-			"accessibility permissions not granted - please enable in System Preferences > Privacy & Security > Accessibility",
+			"accessibility permissions not granted, enable them in System Preferences > Privacy & Security > Accessibility",
 		)
 	}
 
@@ -199,11 +190,8 @@ func (s *SystemAdapter) ShowAlert(ctx context.Context, title, message string) er
 	return nil
 }
 
-// ShowNotification displays a lightweight toast/banner notification on macOS.
-//
-// The UserNotifications path is fire-and-forget, so this returns as soon as
-// the request is handed to the notification center. There is no failure to
-// report at this point, so it always reports success.
+// ShowNotification displays a banner notification on macOS. Fire and forget,
+// so it always returns nil.
 func (s *SystemAdapter) ShowNotification(_ context.Context, title, message string) error {
 	ShowNotification(title, message)
 
@@ -216,7 +204,7 @@ func (s *SystemAdapter) CheckScreenCapturePermission(_ context.Context) bool {
 	return CheckScreenCapturePermissions()
 }
 
-// RequestScreenCapturePermission shows the macOS screen-recording guidance and
+// RequestScreenCapturePermission shows the macOS screen recording guidance and
 // reports the user's choice.
 func (s *SystemAdapter) RequestScreenCapturePermission(
 	_ context.Context,
@@ -234,15 +222,13 @@ func (s *SystemAdapter) RequestScreenCapturePermission(
 // Ensure SystemAdapter implements ports.SystemPort.
 var _ ports.SystemPort = (*SystemAdapter)(nil)
 
-// Ensure SystemAdapter opts into relative cursor movement (animated relative
-// moves when smooth cursor is enabled).
+// SystemAdapter animates relative moves when smooth cursor is on.
 var _ ports.RelativeCursorMover = (*SystemAdapter)(nil)
 
 // SystemAdapter posts single moves without waiting for the held-key glide.
 var _ ports.InstantCursorMover = (*SystemAdapter)(nil)
 
-// Ensure SystemAdapter opts into settling in-flight cursor animations before
-// position-dependent actions.
+// SystemAdapter finishes cursor animations before position-dependent actions.
 var _ ports.CursorSettler = (*SystemAdapter)(nil)
 
 // SystemAdapter can hide the system cursor.

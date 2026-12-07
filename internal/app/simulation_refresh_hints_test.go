@@ -12,7 +12,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
-// refreshHintsKey is where these journeys bind refresh_hints inside hints mode.
+// refreshHintsKey binds refresh_hints inside hints mode.
 const refreshHintsKey = "Ctrl+R"
 
 // refreshHintsConfig binds hintsHotkey to activation and refreshHintsKey to
@@ -33,11 +33,7 @@ func runRefreshHints(sim *simHarness) ipc.Response {
 	})
 }
 
-// TestSimulation_RefreshHintsPicksUpNewElementsAndKeepsTheFilter covers
-// refresh_hints in a session opened with --role. The rescan labels an
-// element that appeared since activation, and hands the scan the same filter
-// the session was opened with rather than the default one.
-func TestSimulation_RefreshHintsPicksUpNewElementsAndKeepsTheFilter(t *testing.T) {
+func TestSimulation_RefreshHintsNewElements(t *testing.T) {
 	save := simElement(t, "save", image.Rect(100, 100, 220, 140), "Save")
 	sim := newSimHarness(t, refreshHintsConfig("hints --role button"),
 		[]*element.Element{save})
@@ -67,8 +63,8 @@ func TestSimulation_RefreshHintsPicksUpNewElementsAndKeepsTheFilter(t *testing.T
 		t.Fatalf("refresh scanned roles %v, want the session's %v", refreshed, filtered)
 	}
 
-	// Without the flag the scan gets the configured roles, so the comparison
-	// above can tell a kept filter from a dropped one.
+	// Without the flag the scan gets the configured roles, which lets the check
+	// above tell a kept filter from a dropped one.
 	sim.press("Escape")
 	sim.waitMode(domain.ModeIdle)
 
@@ -88,12 +84,7 @@ func TestSimulation_RefreshHintsPicksUpNewElementsAndKeepsTheFilter(t *testing.T
 	}
 }
 
-// TestSimulation_RefreshHintsStaysOnTheStrategyCycleEntryInUse covers
-// refresh_hints in a session opened with a --strategy cycle. Pressing the
-// activation binding again moves to the next entry, but a refresh rescans
-// with the entry in use. Contour comes first, and only contour captures
-// the screen, so a capture per scan shows the refresh stayed on it.
-func TestSimulation_RefreshHintsStaysOnTheStrategyCycleEntryInUse(t *testing.T) {
+func TestSimulation_RefreshHintsStrategy(t *testing.T) {
 	sim := newSimHarness(t, refreshHintsConfig("hints --strategy contour,axtree"), nil)
 	sim.desktop.focusWindow(image.Rect(100, 100, 900, 700))
 
@@ -113,10 +104,7 @@ func TestSimulation_RefreshHintsStaysOnTheStrategyCycleEntryInUse(t *testing.T) 
 	}
 }
 
-// TestSimulation_RefreshHintsReportsWhatItCouldNotDo covers the refusals.
-// Outside hints mode there is no session to refresh, and a rescan that finds
-// nothing leaves the mode, and both report a failure.
-func TestSimulation_RefreshHintsReportsWhatItCouldNotDo(t *testing.T) {
+func TestSimulation_RefreshHintsErrors(t *testing.T) {
 	save := simElement(t, "save", image.Rect(100, 100, 220, 140), "Save")
 	sim := newSimHarness(t, refreshHintsConfig("hints"), []*element.Element{save})
 
@@ -137,12 +125,9 @@ func TestSimulation_RefreshHintsReportsWhatItCouldNotDo(t *testing.T) {
 	sim.waitMode(domain.ModeIdle)
 }
 
-// TestSimulation_HintsRefusesWhenItFindsNothingToLabel covers an activation
-// whose scan leaves no hints on the cursor's screen, either because nothing is
-// clickable or because every element is on another display (#1982). The
-// command fails and says why, and hints stay closed. It used to answer
-// "hints mode activated" with nothing on screen.
-func TestSimulation_HintsRefusesWhenItFindsNothingToLabel(t *testing.T) {
+// TestSimulation_HintsNothingToLabel is the regression test
+// for #1982.
+func TestSimulation_HintsNothingToLabel(t *testing.T) {
 	second := image.Rect(1920, 0, 3840, 1080)
 
 	tests := []struct {

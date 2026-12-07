@@ -20,29 +20,18 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// Windows answers this port with two native pieces: screen capture through GDI
-// (BitBlt off the desktop DC, platform/windows/screencapture.go) and text
-// recognition through Windows.Media.Ocr (platform/windows/ocr.go), the WinRT
-// engine every Windows 10 and 11 desktop ships.
+// Windows captures with GDI BitBlt (platform/windows/screencapture.go) and
+// reads text with Windows.Media.Ocr (platform/windows/ocr.go). The contour
+// detector finds rectangles in parallel (rectangles.go). The engine gives no
+// per word confidence, so every word scores 1 and the confidence floors are
+// inert here.
 //
-// macOS runs Vision's text and rectangle requests. Here Windows.Media.Ocr
-// answers the text half and the pure-Go contour detector the rectangle half,
-// both over the one captured frame and at the same time (rectangles.go). The
-// engine reports no per-word confidence, so the three confidence floors are
-// declared inert here and every word carries a score of one.
-//
-// Privacy runs through every line below. Recognized text is screen content. It
-// reaches an element's title and search text, where the hint pipeline needs it,
-// and nowhere else. Nothing here logs it, counts characters of it into a
-// message, or writes it anywhere. The debug lines carry durations and counts.
+// Recognized text is screen content. It goes to element title and search text
+// only. Never log it.
 
-// DetectElements captures screenBounds and returns the text and button shapes
-// found in it as hintable elements.
-//
-// screenBounds is where the caller wants hints, normally the focused window,
-// in global top-left-origin unscaled pixels, and it is honored rather than
-// widened, because it is what places the results, so an empty rectangle is refused
-// rather than read as "the whole screen".
+// DetectElements captures screenBounds (global unscaled pixels, usually the
+// focused window) and returns the text and button shapes in it as elements.
+// An empty rect is refused.
 func (a *Adapter) DetectElements(
 	ctx context.Context,
 	screenBounds image.Rectangle,
@@ -60,10 +49,8 @@ func (a *Adapter) DetectElements(
 		return nil, nil
 	}
 
-	// The engine is checked before the screen is read, because a machine with no OCR
-	// language pack would otherwise have its focused window captured on every
-	// activation only to be told there is nothing to read it with. After the
-	// first call this is a cached handle.
+	// Check the engine before capturing, so a machine with no OCR language
+	// pack doesn't capture for nothing. Cached after the first call.
 	if cfg.DetectText {
 		engineErr := platformwindows.OCRHealth(ctx)
 		if engineErr != nil {
@@ -94,14 +81,13 @@ func (a *Adapter) DetectElements(
 			TimeoutMS: cfg.RequestTimeoutMS,
 		})
 		if err != nil {
-			// A refusal already names what to install, and that text reaches the
-			// user as written, so it passes through unchanged.
+			// The refusal says what to install. Pass it through as is.
 			if derrors.IsNotSupported(err) {
 				return nil, err
 			}
 
-			// The cost and budget tell an early give-up from a timeout. The error
-			// never carries the recognized text.
+			// Cost and budget tell an early give up from a timeout. Never
+			// include the recognized text.
 			return nil, derrors.Wrapf(
 				err,
 				derrors.GetCode(err),
@@ -142,8 +128,7 @@ func (a *Adapter) DetectElements(
 	return elements, nil
 }
 
-// toRecognizedWords adapts the platform bridge's word type to the shared one
-// the region mapping is written against.
+// toRecognizedWords converts the bridge's words to recognizedWord.
 func toRecognizedWords(words []platformwindows.OCRWord) []recognizedWord {
 	converted := make([]recognizedWord, 0, len(words))
 
@@ -159,19 +144,19 @@ func toRecognizedWords(words []platformwindows.OCRWord) []recognizedWord {
 }
 
 // AccurateReadDiffers is true when the account lists a Chinese, Japanese or
-// Korean language the profile engine does not read in, the one thing an
-// accurate read adds here, since Windows.Media.Ocr has one level. It asks
-// what ReadLines asks, so the two never disagree.
+// Korean language the profile engine can't read. Windows.Media.Ocr has one
+// accuracy level, so the only thing an accurate read adds is that language's
+// engine. ReadLines uses the same check.
 func (a *Adapter) AccurateReadDiffers() bool {
 	return a.wideRead()
 }
 
-// wideOCRWarned keeps a missing OCR pack to one warning.
+// wideOCRWarned logs the missing OCR pack warning only once.
 var wideOCRWarned sync.Once
 
-// wideRead reports whether an accurate read also reads with the engine for
-// the account's Chinese, Japanese or Korean language. An account listing one
-// that no OCR pack reads warns once and reads without it.
+// wideRead reports whether an accurate read also uses the engine for the
+// account's Chinese, Japanese or Korean language. A missing OCR pack logs one
+// warning, and the read goes on without it.
 func (a *Adapter) wideRead() bool {
 	ready, err := platformwindows.WideOCRReady()
 	if err != nil {
@@ -183,26 +168,20 @@ func (a *Adapter) wideRead() bool {
 	return ready
 }
 
-// CaptureExcludesOwnWindows is true from Windows 10 version 2004, where each
-// capture leaves Neru's own windows out through their display affinity. On an
-// older build the BitBlt reads the overlay along with everything else on
-// screen.
+// CaptureExcludesOwnWindows is true from Windows 10 2004, where display
+// affinity keeps Neru's windows out of BitBlt. Older builds capture the
+// overlay too.
 func (a *Adapter) CaptureExcludesOwnWindows() bool {
 	return platformwindows.CaptureExcludesOwnWindows()
 }
 
-// CaptureScreen returns the pixels currently on the active screen, the
-// monitor under the cursor.
+// CaptureScreen captures the monitor under the cursor.
 func (a *Adapter) CaptureScreen(ctx context.Context) (*image.RGBA, error) {
 	return a.captureRegion(ctx, image.Rectangle{})
 }
 
-// DetectContours captures screenBounds and runs the contour detector over it.
-//
-// screenBounds is where the caller wants hints, normally the focused window,
-// in global top-left-origin unscaled pixels. It places the results as well as
-// bounding the capture, so an empty rectangle is refused rather than read as
-// "the whole screen".
+// DetectContours captures screenBounds (global unscaled pixels) and runs the
+// contour detector over it. An empty rect is refused.
 func (a *Adapter) DetectContours(
 	ctx context.Context,
 	screenBounds image.Rectangle,
@@ -223,8 +202,7 @@ func (a *Adapter) DetectContours(
 	return targetElements(frame, scaleRects(rects, dpi), element.SourceContour), nil
 }
 
-// DetectSegments captures screenBounds and runs the segment detector over it,
-// with the same region contract as DetectContours.
+// DetectSegments is DetectContours with the segment detector.
 func (a *Adapter) DetectSegments(
 	ctx context.Context,
 	screenBounds image.Rectangle,
@@ -254,11 +232,10 @@ func detectSegmentsIn(
 	return targetElements(frame, scaleRects(rects, dpi), element.SourceSegment), nil
 }
 
-// captureDetectionFrame captures just screenBounds. The process is
-// per-monitor-v2 DPI aware, so the frame is the region's own size in physical
-// pixels, which is also what Neru's coordinates are on Windows, and the scale
-// is one. The detectors' size rules are in points, so the callers hand them
-// the monitor's DPI scale and scale their boxes back up (scaleRects).
+// captureDetectionFrame captures screenBounds at scale 1. The process is per
+// monitor v2 DPI aware, so frame pixels are Neru's physical coordinates.
+// Detector sizes are in points, so callers pass the DPI scale and scale boxes
+// back up (scaleRects).
 func (a *Adapter) captureDetectionFrame(
 	ctx context.Context,
 	screenBounds image.Rectangle,
@@ -282,14 +259,10 @@ func detectionFrameOf(img *image.RGBA, region image.Rectangle) detectionFrame {
 	return detectionFrame{img: img, origin: region.Min, region: region, scale: 1}
 }
 
-// Health reports whether the vision strategy can run on this machine.
-//
-// Capture needs no probe, because every interactive Windows desktop can read its own
-// pixels, and a session without one fails at the capture rather than here.
-// The recognition half catches the failure a user can fix. The OCR language
-// pack is installed per language, separately from Windows itself, so a
-// machine that runs Neru can still have none. The error names the remedy.
-// Asking also warms the engine, and the handle is kept for the process.
+// Health reports whether the vision strategy can run. Capture needs no probe.
+// OCR language packs install separately and a machine can have none. The
+// error then says how to fix it. Also warms the engine, which is cached for
+// the process.
 func (a *Adapter) Health(ctx context.Context) error {
 	select {
 	case <-ctx.Done():
@@ -300,22 +273,16 @@ func (a *Adapter) Health(ctx context.Context) error {
 	return platformwindows.OCRHealth(ctx)
 }
 
-// captureProbe captures region for the captures that watch a region settle.
-// A Windows capture already leaves Neru's windows out, so it is captureRegion.
+// captureProbe is captureRegion. Captures already skip Neru's windows.
 func (a *Adapter) captureProbe(ctx context.Context, region image.Rectangle) (*image.RGBA, error) {
 	return a.captureRegion(ctx, region)
 }
 
-// overlayDrawnOn is nil, since the probes leave Neru's windows out.
+// overlayDrawnOn returns nil because probes skip Neru's windows.
 func (a *Adapter) overlayDrawnOn() []image.Rectangle { return nil }
 
-// captureRegion captures region, global top-left origin, Y down, unscaled
-// pixels, off the desktop. An empty rectangle means the whole active screen,
-// which is what CaptureScreen asks for.
-//
-// Nothing derived from the returned image is logged. The debug line below
-// carries a duration and the frame's dimensions, which describe the capture
-// rather than its contents.
+// captureRegion captures region (global unscaled pixels) off the desktop. An
+// empty rect means the whole active screen. Log only duration and size.
 func (a *Adapter) captureRegion(ctx context.Context, region image.Rectangle) (*image.RGBA, error) {
 	started := time.Now()
 
@@ -333,17 +300,15 @@ func (a *Adapter) captureRegion(ctx context.Context, region image.Rectangle) (*i
 	return img, nil
 }
 
-// regionCenter is the point a region's monitor is looked up by.
+// regionCenter returns region's midpoint, for monitor lookup.
 //
 //nolint:mnd // the midpoint
 func regionCenter(region image.Rectangle) image.Point {
 	return image.Pt((region.Min.X+region.Max.X)/2, (region.Min.Y+region.Max.Y)/2)
 }
 
-// scaleRects multiplies detector rectangles by factor, rounding outward. A
-// detector reports points. Where the frame's own pixels are what the caller
-// places results in (Windows, which works in physical pixels), its boxes are
-// scaled back up by the DPI scale it was given.
+// scaleRects multiplies rects by factor, rounding outward. Detectors report
+// points and Windows places results in physical pixels.
 func scaleRects(rects []image.Rectangle, factor float64) []image.Rectangle {
 	if factor == 1 {
 		return rects
@@ -362,8 +327,8 @@ func scaleRects(rects []image.Rectangle, factor float64) []image.Rectangle {
 	return out
 }
 
-// linesFromWords lays the words Windows.Media.Ocr read off img, which shows
-// region, out as ReadLines pieces, a character at a time.
+// linesFromWords turns OCR words from img (a capture of region) into ReadLines
+// pieces, one per character.
 func linesFromWords(
 	words []platformwindows.OCRWord,
 	img *image.RGBA,
@@ -386,19 +351,16 @@ func linesFromWords(
 	return piecesFromSymbols(symbols, img, region)
 }
 
-// ReadText reports CodeNotSupported. Windows.Media.Ocr already reads text
-// accurately in the detection pass, so copy_text keeps the text the hint has.
+// ReadText reports CodeNotSupported. The detection pass already reads
+// accurately, so copy_text uses the hint's text.
 func (a *Adapter) ReadText(_ context.Context, _ image.Rectangle) (string, error) {
 	return "", derrors.New(derrors.CodeNotSupported, "accurate re-reading is not needed on Windows")
 }
 
-// ReadLines captures region and has Windows.Media.Ocr read it a word at a
-// time, in the user's profile languages, and splits each word into its
-// characters by their ink (wordSymbols). An accurate read also reads it with
-// the account's Chinese, Japanese or Korean engine, as macOS reads in the
-// preferred one, since the profile engine drops a Chinese word or reads it as
-// Latin noise. The fast read, which a keystroke waits on, stays the profile
-// engine alone.
+// ReadLines captures region, reads it word by word in the profile languages,
+// and splits words into characters by ink (wordSymbols). An accurate read adds
+// the account's Chinese, Japanese or Korean engine, since the profile engine
+// drops or garbles those. The fast read uses the profile engine only.
 func (a *Adapter) ReadLines(
 	ctx context.Context,
 	region image.Rectangle,
@@ -447,8 +409,8 @@ func (a *Adapter) readFrameLines(
 		Accurate:  level == ports.TextAccurate,
 	}
 
-	// The wide engine lives on a thread of its own, so its read runs beside
-	// the profile one. Canceling on return stops it when the profile read fails.
+	// The wide engine has its own thread, so both reads run in parallel.
+	// Cancel stops it if the profile read fails.
 	readCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -513,6 +475,5 @@ func (a *Adapter) readFrameLines(
 	return lines, nil
 }
 
-// accurateReadPreparation is nil. Windows.Media.Ocr compiles nothing on first use, so
-// there is nothing to prepare.
+// accurateReadPreparation is nil. Windows.Media.Ocr compiles nothing.
 func (a *Adapter) accurateReadPreparation() func() error { return nil }

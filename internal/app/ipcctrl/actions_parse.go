@@ -40,9 +40,8 @@ type parsedActionArgs struct {
 	roles          []string
 	texts          []string
 
-	// present records every flag that appeared, keyed by its canonical
-	// spelling, so rejectUnsupportedFlags can refuse flags the action does
-	// not accept without each handler keeping its own list.
+	// present records every flag seen, by canonical name, for
+	// rejectUnsupportedFlags.
 	present map[string]bool
 }
 
@@ -58,10 +57,9 @@ func shouldClearSelectionAfterMoveMouse(parsed parsedActionArgs, targetsSelectio
 		parsed.useBare
 }
 
-// extractStringFlag extracts a string value from --flag=value or --flag value
-// form. Used by handleSleepAction, which parses its own argument because sleep
-// runs before the shared flag parsing.
-// It returns the value, the updated index, and whether the extraction succeeded.
+// extractStringFlag reads a --flag=value or --flag value argument and returns
+// the value, the updated index, and whether it succeeded. Used by sleep, which
+// runs before shared flag parsing.
 func extractStringFlag(rawArgs []string, idx int, prefix string) (string, int, bool) {
 	arg := rawArgs[idx]
 	if after, ok := strings.CutPrefix(arg, prefix+"="); ok {
@@ -79,24 +77,20 @@ func extractStringFlag(rawArgs []string, idx int, prefix string) (string, int, b
 	return "", idx, false
 }
 
-// flagSpec describes how one action flag is parsed.
-//
-// The parser is driven by actionFlagSpecs rather than a switch so that
-// recording the flag as present cannot be forgotten, because parseActionArgs marks
-// every flag it recognizes in one place. A flag that is parsed but never
-// marked would slip past rejectUnsupportedFlags and be silently ignored.
+// flagSpec describes how one action flag is parsed. parseActionArgs marks
+// every recognized flag present in one place, so none slips past
+// rejectUnsupportedFlags.
 type flagSpec struct {
-	// takesValue reports whether the flag consumes a value, written either as
-	// --flag=value or as --flag value.
+	// takesValue reports whether the flag takes a value (--flag=value or
+	// --flag value).
 	takesValue bool
 	// apply records the flag on parsed and reports whether value is acceptable.
 	// For valueless flags, value is empty.
 	apply func(parsed *parsedActionArgs, value string) bool
 }
 
-// actionFlagSpecs is the set of flags `neru action` understands. Adding an
-// entry here is all it takes to parse a new flag. Declaring which actions
-// accept it is a separate, mandatory step in actionFlagSupport.
+// actionFlagSpecs is the set of flags `neru action` parses. A new flag also
+// needs its actions declared in actionFlagSupport.
 var actionFlagSpecs = map[string]flagSpec{
 	flagX: {
 		takesValue: true,
@@ -141,8 +135,7 @@ var actionFlagSpecs = map[string]flagSpec{
 	flagStrategy: {takesValue: true, apply: intoString(func(p *parsedActionArgs, v string) {
 		p.strategy = v
 	})},
-	// --role and --text repeat, and each takes a comma-separated list, as
-	// for hints.
+	// --role and --text repeat and take comma separated lists, as in hints.
 	flagRole: {takesValue: true, apply: intoString(func(p *parsedActionArgs, v string) {
 		p.roles = append(p.roles, parseCSV(v)...)
 	})},
@@ -185,8 +178,7 @@ func intoString(set func(*parsedActionArgs, string)) func(*parsedActionArgs, str
 	}
 }
 
-// intoInt adapts an integer flag setter. Negative values are allowed because
-// coordinates and deltas can point left or up.
+// intoInt adapts an integer flag setter. Negatives are allowed for left and up.
 func intoInt(set func(*parsedActionArgs, int)) func(*parsedActionArgs, string) bool {
 	return func(parsed *parsedActionArgs, value string) bool {
 		number, err := strconv.Atoi(value)
@@ -215,9 +207,8 @@ func intoPositiveInt(set func(*parsedActionArgs, int)) func(*parsedActionArgs, s
 	}
 }
 
-// parseActionArgs parses flag arguments from an action IPC command.
-// Supports both --flag=value and --flag value forms. The second result reports
-// whether any argument was malformed.
+// parseActionArgs parses an action command's flags in --flag=value or
+// --flag value form. The bool reports a malformed argument.
 func parseActionArgs(rawArgs []string) (parsedActionArgs, bool) {
 	var parsed parsedActionArgs
 
@@ -230,8 +221,7 @@ func parseActionArgs(rawArgs []string) (parsedActionArgs, bool) {
 
 		spec, known := actionFlagSpecs[name]
 		if !known {
-			// Non-flag arguments are left for the action handlers. An
-			// unrecognized flag is an error.
+			// Non flag arguments are left for the handlers. Unknown flags fail.
 			if strings.HasPrefix(arg, "--") {
 				parseErr = true
 			}
@@ -250,8 +240,7 @@ func parseActionArgs(rawArgs []string) (parsedActionArgs, bool) {
 			}
 		case hasInlineValue:
 			value = inlineValue
-		// A following argument is the value only when it is not itself a flag,
-		// so a missing value cannot swallow the next flag.
+		// The next argument is the value only if it isn't a flag.
 		case idx+1 < len(rawArgs) && !strings.HasPrefix(rawArgs[idx+1], "--"):
 			idx++
 			value = rawArgs[idx]
@@ -273,13 +262,10 @@ func parseActionArgs(rawArgs []string) (parsedActionArgs, bool) {
 	return parsed, parseErr
 }
 
-// validateActionFlags rejects flag combinations the action cannot honor.
-// rejectUnsupportedFlags already settled whether each flag is accepted alone.
-// The refused combinations are --center with --window, --selection with --bare
-// or explicit targeting, and move_mouse with only one of --x and --y when
-// neither --center nor --window is given. --center with --x/--y is allowed,
-// since they offset from center. Coordinate flags mixed with delta flags never
-// reach here, because no action declares both.
+// validateActionFlags rejects flag combinations the action can't honor:
+// --center with --window, --selection with --bare or explicit targeting, and
+// move_mouse with only one of --x and --y. --center with --x and --y is
+// allowed, they offset from center.
 func validateActionFlags(
 	actionName string,
 	parsed parsedActionArgs,

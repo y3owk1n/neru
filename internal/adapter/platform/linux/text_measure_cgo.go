@@ -65,14 +65,14 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// NewTextMeasurer returns a cairo-backed ports.TextMeasurer. Each string is
-// measured on first use and remembered for the lifetime of the process.
+// NewTextMeasurer returns a cairo ports.TextMeasurer. Results are cached for
+// the life of the process.
 func NewTextMeasurer() ports.TextMeasurer {
 	return fontcache.NewMeasurer(measureText)
 }
 
-// measureText asks cairo on a context of its own, so it is safe on any
-// goroutine and never touches a live overlay surface.
+// measureText uses a private cairo context, so it's safe on any goroutine
+// and never touches an overlay surface.
 func measureText(text, family string, size float64, bold bool) (ports.TextMetrics, error) {
 	cText := C.CString(text)
 	defer C.free(unsafe.Pointer(cText))

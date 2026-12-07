@@ -10,9 +10,8 @@ import (
 // "macro <name> [args...]".
 const MacroCommand = "macro"
 
-// macroNamePattern is what a [macros] key may be called. Keeping names to
-// identifier characters means a call can be read by splitting on spaces. The
-// second token is the whole name, and everything after it is an argument.
+// macroNamePattern limits [macros] keys to identifier characters, so a call
+// splits on spaces into name and arguments.
 var macroNamePattern = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]*$`)
 
 // IsValidMacroName reports whether name may be used as a macro name.
@@ -20,9 +19,8 @@ func IsValidMacroName(name string) bool {
 	return macroNamePattern.MatchString(name)
 }
 
-// MacroArity returns the number of arguments a macro body expects, which is
-// the highest positional placeholder it uses. A body with no placeholders
-// takes no arguments.
+// MacroArity returns the highest positional placeholder in a macro body, or
+// 0 when it has none.
 func MacroArity(steps []string) int {
 	arity := 0
 
@@ -38,13 +36,11 @@ func MacroArity(steps []string) int {
 }
 
 // ExpandMacroSteps substitutes positional arguments into a macro body. `$1` is
-// the first argument, `$$` is a literal dollar sign, and a placeholder with no
-// matching argument expands to nothing. Validation rejects that case before it
-// can reach here.
+// the first argument and `$$` a literal dollar. A missing argument expands to
+// nothing (validation refuses it first).
 //
-// Substitution is textual and happens before the step is split into arguments,
-// so a placeholder that may contain spaces should be quoted in the body
-// (`exec say "$1"`), exactly as it would be in a shell.
+// Substitution is textual and runs before splitting, so quote placeholders
+// that may hold spaces (`exec say "$1"`), like in a shell.
 func ExpandMacroSteps(steps, args []string) []string {
 	expanded := make([]string, 0, len(steps))
 
@@ -80,9 +76,7 @@ func expandMacroStep(step string, args []string) string {
 }
 
 // eachPlaceholder calls visit for every `$N` and `$$` in step, with the
-// 1-based argument index (0 for the `$$` escape) and the byte range the
-// placeholder occupies. Having one scanner keeps arity counting and expansion
-// from disagreeing about what a placeholder is.
+// 1-based index (0 for `$$`) and byte range. Arity and expansion share it.
 func eachPlaceholder(step string, visit func(index, start, end int)) {
 	for pos := 0; pos < len(step); pos++ {
 		if step[pos] != '$' {
@@ -119,15 +113,12 @@ func eachPlaceholder(step string, visit func(index, start, end int)) {
 	}
 }
 
-// ParseMacroCall splits a step into the macro name and its arguments. The
-// second return value is false when the step does not invoke a macro at all.
+// ParseMacroCall splits a step into macro name and arguments. The bool is
+// false when the step isn't a macro call.
 func ParseMacroCall(step string) (string, []string, bool) {
 	trimmed := strings.TrimSpace(step)
 
-	// This is asked of every step of every sequence, including on the
-	// key-press path, and almost none of them are macro calls. Rejecting them
-	// on a prefix keeps the step from being tokenised twice, once here and
-	// once when it is dispatched.
+	// Hot path on every key press. A prefix check skips tokenizing non-macros.
 	if !strings.HasPrefix(trimmed, MacroCommand) {
 		return "", nil, false
 	}
@@ -144,13 +135,10 @@ func ParseMacroCall(step string) (string, []string, bool) {
 	return fields[1], fields[2:], true
 }
 
-// SplitStepArgs splits one action step into its arguments, honoring single
-// and double quotes so an argument may contain spaces. An unclosed quote ends
-// at the end of the step rather than being an error.
+// SplitStepArgs splits one action step into arguments, honoring single and
+// double quotes. An unclosed quote runs to the end of the step.
 //
-// This is the one definition of how a step is tokenised. The daemon dispatches
-// steps by it and config validation reads macro calls by it, so the two cannot
-// disagree about where an argument begins.
+// The daemon and config validation both tokenize with it.
 func SplitStepArgs(input string) []string {
 	var args []string
 

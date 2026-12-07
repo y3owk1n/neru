@@ -47,7 +47,7 @@ the same either way.`,
 			return runDoctorJSON(cmd)
 		}
 
-		cmd.Println("Neru Doctor — pre-flight checks")
+		cmd.Println("Neru Doctor - pre-flight checks")
 		cmd.Println()
 		// Client-side checks, which need no daemon.
 		loadResult := doctorConfigLoad()
@@ -56,9 +56,7 @@ the same either way.`,
 
 		printPlatformSupportCheck(cmd, loadResult)
 
-		// The endpoint is named after the user it belongs to, so on a system
-		// that will not say who that is there is no path to print, and
-		// nowhere for the daemon to listen either.
+		// The endpoint path is per user. With no known user there is no path.
 		endpointPath := ipc.SocketPath()
 		if endpointPath == "" {
 			endpointPath = "cannot be determined for this user"
@@ -72,8 +70,8 @@ the same either way.`,
 				return err
 			}
 
-			// Not every platform treats a stopped daemon as a failure, so the
-			// role check still has to be able to fail this branch.
+			// A stopped daemon doesn't fail the doctor on every platform. The
+			// role check can still fail it.
 			if !rolesUsable {
 				return &silentError{err: errClickableRolesUnusable}
 			}
@@ -109,9 +107,8 @@ the same either way.`,
 			return err
 		}
 
-		// A healthy daemon running a config that selects no roles still cannot
-		// produce a hint, so the client-side failure has to reach the exit
-		// status or a scripted health check would treat it as fine.
+		// No usable roles means no hints, so fail the exit status even with a
+		// healthy daemon.
 		if !rolesUsable {
 			return &silentError{err: errClickableRolesUnusable}
 		}
@@ -141,14 +138,14 @@ type doctorInert struct {
 	Inert []inertSetting `json:"inert"`
 }
 
-// doctorEndpoint is where the daemon listens and whether it answers there.
+// doctorEndpoint is where the daemon listens and whether it is reachable.
 type doctorEndpoint struct {
 	Path      string `json:"path"`
 	Reachable bool   `json:"reachable"`
 }
 
-// runDoctorJSON runs the checks the human form runs and prints them as one
-// object, then fails the command when the object says it is unhealthy.
+// runDoctorJSON runs the same checks, prints one JSON object, and fails when
+// it's unhealthy.
 func runDoctorJSON(cmd *cobra.Command) error {
 	loadResult := doctorConfigLoad()
 

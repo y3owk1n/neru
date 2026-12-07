@@ -14,17 +14,16 @@ const (
 	defaultLinuxSerif = "DejaVu Serif"
 )
 
-// linuxFamilies is what the generic aliases mean on Linux.
+// linuxFamilies are the Linux families for the generic aliases.
 var linuxFamilies = fontgeneric.Families{
 	Sans:  defaultLinuxSans,
 	Serif: defaultLinuxSerif,
 	Mono:  defaultLinuxMono,
 }
 
-// defaultForMapped returns the hardcoded last-resort family for a mapped
-// family, defaulting to sans. It matches the mapped family rather than
-// reclassifying the written name, so someone who writes "DejaVu Serif" without
-// DejaVu installed keeps the serif baseline instead of getting sans.
+// defaultForMapped returns the fallback baseline for a mapped family,
+// defaulting to sans. It matches the mapped name, so "DejaVu Serif" without
+// DejaVu installed still falls back to serif.
 func defaultForMapped(mapped string) string {
 	switch mapped {
 	case defaultLinuxSerif:

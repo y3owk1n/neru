@@ -53,9 +53,8 @@ func (c *Config) ValidateSmoothCursor() error {
 		)
 	}
 
-	// The animator floors every animation at motion.MinCursorAnimationDuration,
-	// so smaller values would be silently rounded up rather than honored.
-	// They are rejected instead.
+	// The animator floors durations at motion.MinCursorAnimationDuration, so
+	// refuse smaller values.
 	if c.SmoothCursor.RelativeMovementDuration < motion.MinCursorAnimationDuration {
 		return derrors.Newf(
 			derrors.CodeInvalidConfig,
@@ -87,17 +86,10 @@ func (c *Config) ValidateSmoothScroll() error {
 	return nil
 }
 
-// ValidateHeldRepeat validates held-key repeat settings, collecting into
-// warnings the ones that load and will not do anything.
-//
-// The split is ADR 0002's. A value out of range could not have run at all, so
-// it is refused. A setting that is valid on its own and inert in context, such
-// as acceleration turned on while the repeat it would scale is off, is left
-// loading and reported, because refusing it would stop someone switching
-// held-key repeat off without also unwinding every setting beneath it.
-//
-// The report goes through the sink rather than the log so it reaches
-// `neru config validate`. See [Warnings] for why the two are told apart.
+// ValidateHeldRepeat validates held key repeat settings. Out of range values
+// are refused. Settings that are inert in context, such as acceleration with
+// repeat off, only warn, so turning repeat off doesn't mean unsetting the rest
+// (ADR 0002).
 func (c *Config) ValidateHeldRepeat(warnings *Warnings) error {
 	if c.HeldRepeat.InitialDelay < 0 {
 		return derrors.New(derrors.CodeInvalidConfig, "held_repeat.initial_delay_ms must be >= 0")
@@ -111,7 +103,7 @@ func (c *Config) ValidateHeldRepeat(warnings *Warnings) error {
 		return derrors.New(derrors.CodeInvalidConfig, "held_repeat.accel_ramp_ms must be >= 0")
 	}
 
-	// Negated so NaN, which compares false to everything, is rejected too.
+	// Negated so NaN fails too.
 	if !(c.HeldRepeat.AccelMaxMultiplier >= 1 &&
 		c.HeldRepeat.AccelMaxMultiplier <= MaxHeldRepeatAccelMultiplier) {
 		return derrors.Newf(
@@ -128,8 +120,8 @@ func (c *Config) ValidateHeldRepeat(warnings *Warnings) error {
 		)
 	}
 
-	// Only move_mouse_relative accepts --dx/--dy, so anything else would
-	// validate and then accelerate nothing.
+	// Only move_mouse_relative takes --dx/--dy, so nothing else can
+	// accelerate.
 	for _, target := range c.HeldRepeat.AccelTargets {
 		if action.Name(target) != action.NameMoveMouseRelative {
 			return derrors.New(

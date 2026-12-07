@@ -2,9 +2,8 @@
 
 package platform
 
-// Non-Linux stub for linuxProfileForCurrentBackend so ProfileFor(Linux) compiles
-// on every target. It is never called at runtime off Linux.
-// It does not define Linux backend profiles.
+// linuxProfileForCurrentBackend is a stub so ProfileFor(Linux) compiles off
+// Linux. Never called there.
 func linuxProfileForCurrentBackend() Profile {
 	return linuxProfile(DisplayServerUnknown)
 }

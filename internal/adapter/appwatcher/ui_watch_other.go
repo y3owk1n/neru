@@ -4,9 +4,7 @@ package appwatcher
 
 import "github.com/y3owk1n/neru/internal/derrors"
 
-// platformWatchFocusedAppUI refuses, because only macOS, Windows and Linux
-// report an application's accessibility changes. Open hints scan again only
-// when asked.
+// platformWatchFocusedAppUI is not supported here.
 func platformWatchFocusedAppUI() error {
 	return derrors.New(
 		derrors.CodeNotSupported,
@@ -14,5 +12,5 @@ func platformWatchFocusedAppUI() error {
 	)
 }
 
-// platformStopWatchingUI has nothing to stop, since no watch ever starts.
+// platformStopWatchingUI does nothing, since no watch starts.
 func platformStopWatchingUI() {}

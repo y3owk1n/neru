@@ -2,28 +2,22 @@ package ports
 
 import "sync"
 
-// FontResolver resolves a user-supplied font family to a real, installed font
-// family on the host system. Implementations handle generic aliases
-// (e.g. "Sans", "Monospace"), may verify family availability where the
-// platform can see it, and apply platform-specific fallback chains. Results
-// may be cached internally (adapter/platform/fontcache). Caching never changes
-// an answer, so what a name resolves to depends on that name alone.
+// FontResolver maps a user font family to an installed family on the host.
+// It handles generic aliases ("Sans", "Monospace"), checks availability where
+// the platform can, and applies fallbacks. Results may be cached
+// (adapter/platform/fontcache). A name always resolves the same way.
 type FontResolver interface {
 	// Resolve returns a family name guaranteed to be usable on this platform.
 	//
-	//   - empty input maps to a sensible default sans-serif family
-	//   - generic aliases ("Sans", "Sans Serif", "Serif", "Monospace", ...) are
-	//     mapped to a known-good installed family, and every platform reads
-	//     the same spellings (adapter/platform/fontgeneric)
-	//   - other family names are returned as written, trimmed, because the answer
-	//     is the family the caller asked for, not the family the platform would
-	//     render in its place
-	//   - the one exception is a family the platform can see is not installed,
-	//     which falls back to the sans family. The fontconfig-backed Linux
-	//     resolver and the GDI-backed Windows one can see that. macOS and the
-	//     non-CGO Linux build check nothing, pass the written name on, and
-	//     leave substitution to the native text layer, which does it when the
-	//     text is drawn either way
+	//   - empty input maps to a default sans family
+	//   - generic aliases ("Sans", "Sans Serif", "Serif", "Monospace", ...) map
+	//     to an installed family, with the same spellings on every platform
+	//     (adapter/platform/fontgeneric)
+	//   - other names come back trimmed, as written
+	//   - except a family the platform knows is missing, which falls back to
+	//     sans. Only the fontconfig Linux and GDI Windows resolvers check. macOS
+	//     and the non-CGO Linux build pass the name on and let the text layer
+	//     substitute at draw time
 	Resolve(family string) string
 }
 
@@ -47,8 +41,8 @@ func SetFontResolver(resolver FontResolver) {
 	fontResolver = resolver
 }
 
-// ResolveFont is a convenience wrapper around the active FontResolver. Returns
-// the input unchanged when no resolver has been installed (e.g. in tests).
+// ResolveFont resolves family with the active FontResolver. Returns the input
+// unchanged when none is installed (in tests, say).
 func ResolveFont(family string) string {
 	fontResolverMu.RLock()
 
@@ -59,8 +53,7 @@ func ResolveFont(family string) string {
 	return r.Resolve(family)
 }
 
-// noopFontResolver is the default resolver. It returns the input unchanged so
-// that tests and unsupported platforms behave like a transparent passthrough.
+// noopFontResolver is the default. It returns the input unchanged.
 type noopFontResolver struct{}
 
 // Resolve returns the input family unchanged.

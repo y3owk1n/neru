@@ -17,9 +17,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/state"
 )
 
-// testGridCharsToSet is the coordinate character set the config-set cases
-// switch the grid to, and testGridLabelsFromChars the labels a grid built from
-// it carries.
+// testGridCharsToSet is the character set the config-set cases switch the grid
+// to, and testGridLabelsFromChars the labels a grid built from it gets.
 const (
 	testGridCharsToSet      = "asdf"
 	testGridLabelsFromChars = "ASDF"
@@ -29,9 +28,8 @@ func newTestController() *ipcctrl.Controller {
 	cfg := config.DefaultConfig()
 	appState := state.NewAppState()
 	logger, _ := zap.NewDevelopment()
-	// WithWritten is what the daemon does with the two halves of its load, and
-	// a controller without it cannot re-derive. That is the behavior under
-	// test in the config-set cases below.
+	// Without WithWritten the controller can't re-derive, which the config-set
+	// cases below test.
 	configService := loader.NewService(cfg, "", logger, nil).
 		WithWritten(config.DefaultConfigForDecoding())
 
@@ -68,10 +66,9 @@ func TestIPCController_HandleStart(t *testing.T) {
 
 	ctx := context.Background()
 
-	// Disable state first (NewAppState starts with enabled=true)
+	// NewAppState starts enabled.
 	controller.AppState.SetEnabled(false)
 
-	// First start should succeed
 	commandResponse := controller.HandleCommand(ctx, ipc.Command{Action: domain.CommandStart})
 	if !commandResponse.Success {
 		t.Errorf("Expected success=true, got %v", commandResponse.Success)
@@ -81,7 +78,7 @@ func TestIPCController_HandleStart(t *testing.T) {
 		t.Error("Expected state to be enabled after start")
 	}
 
-	// Second start should fail (already running)
+	// A second start fails while running.
 	commandResponse = controller.HandleCommand(ctx, ipc.Command{Action: domain.CommandStart})
 	if commandResponse.Success {
 		t.Error("Expected success=false when already running")
@@ -97,10 +94,9 @@ func TestIPCController_HandleStop(t *testing.T) {
 
 	ctx := context.Background()
 
-	// Disable state first (NewAppState starts with enabled=true)
+	// NewAppState starts enabled.
 	controller.AppState.SetEnabled(false)
 
-	// Stop when not running should fail
 	commandResponse := controller.HandleCommand(ctx, ipc.Command{Action: domain.CommandStop})
 	if commandResponse.Success {
 		t.Error("Expected success=false when not running")
@@ -110,7 +106,6 @@ func TestIPCController_HandleStop(t *testing.T) {
 		t.Errorf("Expected code=%s, got %s", ipc.CodeNotRunning, commandResponse.Code)
 	}
 
-	// Start then stop should succeed
 	controller.AppState.SetEnabled(true)
 
 	commandResponse = controller.HandleCommand(ctx, ipc.Command{Action: domain.CommandStop})
@@ -137,7 +132,7 @@ func TestIPCController_HandleConfig(t *testing.T) {
 		t.Error("Expected non-nil data with config struct")
 	}
 
-	// The dump uses the names config.toml does, not the Go field names.
+	// The dump uses config.toml names.
 	document := wireObject(t, commandResponse.Data)
 	for _, key := range []string{"general", "recursive_grid", "mouse_action_indicator", "hotkeys"} {
 		if _, present := document[key]; !present {
@@ -176,7 +171,7 @@ func TestIPCController_UnknownCommand(t *testing.T) {
 	}
 }
 
-func TestIPCController_HandleConfigSet_String(t *testing.T) {
+func TestIPCController_ConfigSetString(t *testing.T) {
 	controller := newTestController()
 
 	ctx := context.Background()
@@ -206,7 +201,7 @@ func TestIPCController_HandleConfigSet_String(t *testing.T) {
 	}
 }
 
-func TestIPCController_HandleConfigSet_InvalidKey(t *testing.T) {
+func TestIPCController_ConfigSetInvalidKey(t *testing.T) {
 	controller := newTestController()
 
 	ctx := context.Background()
@@ -225,7 +220,7 @@ func TestIPCController_HandleConfigSet_InvalidKey(t *testing.T) {
 	}
 }
 
-func TestIPCController_HandleConfigSet_MissingArgs(t *testing.T) {
+func TestIPCController_ConfigSetMissingArgs(t *testing.T) {
 	controller := newTestController()
 
 	ctx := context.Background()
@@ -244,15 +239,14 @@ func TestIPCController_HandleConfigSet_MissingArgs(t *testing.T) {
 	}
 }
 
-func TestIPCController_HandleConfigSet_NoReload(t *testing.T) {
+func TestIPCController_ConfigSetNoReload(t *testing.T) {
 	controller := newTestController()
 	ctx := context.Background()
 
 	// Default config: grid_cols=3, grid_rows=3, keys="rtyfghvbn" (9 chars).
 
-	// Step 1: change grid_cols to 4 with --no-reload.
-	// This creates an unbalanced state (4*3=12 != 9 chars keys).
-	// Without --no-reload this would fail validation.
+	// Step 1: grid_cols to 4 with --no-reload. 4*3=12 cells against 9 keys would
+	// fail validation without --no-reload.
 	resp := controller.HandleCommand(ctx, ipc.Command{
 		Action: domain.CommandConfigSet,
 		Args:   []string{"recursive_grid.grid_cols", "4", "--no-reload"},
@@ -272,7 +266,7 @@ func TestIPCController_HandleConfigSet_NoReload(t *testing.T) {
 			resp.Message)
 	}
 
-	// Step 2: fix keys to match (4*3=12 chars).
+	// Step 2: fix keys to 12 chars.
 	resp = controller.HandleCommand(ctx, ipc.Command{
 		Action: domain.CommandConfigSet,
 		Args:   []string{"recursive_grid.keys", "abcdefghijkl", "--no-reload"},
@@ -282,9 +276,8 @@ func TestIPCController_HandleConfigSet_NoReload(t *testing.T) {
 			resp.Success, resp.Message)
 	}
 
-	// Step 3: set an unrelated field without --no-reload.
-	// This exercises that prior --no-reload changes are visible to the
-	// full validation path (deep copies from service, sees 4*3=12=keys).
+	// Step 3: an unrelated set without --no-reload. Full validation must see the
+	// earlier --no-reload changes.
 	resp = controller.HandleCommand(ctx, ipc.Command{
 		Action: domain.CommandConfigSet,
 		Args:   []string{"recursive_grid.min_size_width", "2"},
@@ -340,13 +333,7 @@ func TestIPCController_UpdateConfig(t *testing.T) {
 	}
 }
 
-// TestIPCController_HandleConfigSet_GridLabelsStayResolved pins that a runtime
-// change to the grid labels leaves the config holding the labels in use rather
-// than the string as typed. The config carries the resolved form since the
-// option stopped being inferred by its consumers, and a raw value slipped in
-// here reads as a change on every subsequent reload, rebuilding the grid and
-// discarding whatever coordinate the user was part-way through typing.
-func TestIPCController_HandleConfigSet_GridLabelsStayResolved(t *testing.T) {
+func TestIPCController_ConfigSetUppercase(t *testing.T) {
 	controller := newTestController()
 
 	ctx := context.Background()
@@ -370,11 +357,8 @@ func TestIPCController_HandleConfigSet_GridLabelsStayResolved(t *testing.T) {
 	}
 }
 
-// dumpedConfig decodes the config a `config` reply dumps into a Config, for the
-// fields a test checks. It encodes the reply's data as it is, since JSON would
-// turn every integer into a float on the way. The typed decode skips the hotkey
-// tables, so TestLoadWithValidation_ReadsBackADumpedConfig in the loader is
-// what shows those survive a dump.
+// dumpedConfig decodes a `config` reply into a Config without a JSON round
+// trip, which would turn integers into floats. It skips the hotkey tables.
 func dumpedConfig(t *testing.T, resp ipc.Response) *config.Config {
 	t.Helper()
 
@@ -400,8 +384,8 @@ func dumpedConfig(t *testing.T, resp ipc.Response) *config.Config {
 	return &cfg
 }
 
-// setConfigField runs one `neru config set` through the controller and hands
-// back the config the daemon is left holding.
+// setConfigField runs one `neru config set` and returns the config the daemon
+// holds after it.
 func setConfigField(t *testing.T, controller *ipcctrl.Controller, args ...string) *config.Config {
 	t.Helper()
 
@@ -422,13 +406,7 @@ func setConfigField(t *testing.T, controller *ipcctrl.Controller, args ...string
 	return cfg
 }
 
-// TestIPCController_HandleConfigSet_RelabelsGridFromNewCharacters is the
-// acceptance for a derived value whose *source* changed. The labels are
-// inferred from the characters when nobody wrote them, and a settled label
-// reads exactly like one somebody typed, so applying the change to the
-// resolved config found the labels filled in and left the grid drawing an
-// alphabet from a character set it no longer uses.
-func TestIPCController_HandleConfigSet_RelabelsGridFromNewCharacters(t *testing.T) {
+func TestIPCController_ConfigSetGridChars(t *testing.T) {
 	cfg := setConfigField(t, newTestController(), "grid.characters", testGridCharsToSet)
 
 	if cfg.Grid.RowLabels != testGridLabelsFromChars {
@@ -440,10 +418,7 @@ func TestIPCController_HandleConfigSet_RelabelsGridFromNewCharacters(t *testing.
 	}
 }
 
-// TestIPCController_HandleConfigSet_RecoloursFromTheme is the same class one
-// derived value over. The component colors are derived from [theme], so a
-// theme change has to reach them.
-func TestIPCController_HandleConfigSet_RecoloursFromTheme(t *testing.T) {
+func TestIPCController_ConfigSetTheme(t *testing.T) {
 	cfg := setConfigField(t, newTestController(), "theme.light.surface", "#123456")
 
 	if got := cfg.Hints.UI.BackgroundColor.Light; got != "#F2123456" {
@@ -451,11 +426,7 @@ func TestIPCController_HandleConfigSet_RecoloursFromTheme(t *testing.T) {
 	}
 }
 
-// TestIPCController_HandleConfigSet_NoReloadRelabelsGrid covers the batching
-// path, which persists without reconfiguring. Each change in a batch derives
-// from the last one's written half, so the second set below has to see the
-// first one's characters and not the labels it produced.
-func TestIPCController_HandleConfigSet_NoReloadRelabelsGrid(t *testing.T) {
+func TestIPCController_ConfigSetNoReloadGrid(t *testing.T) {
 	controller := newTestController()
 
 	setConfigField(t, controller, "grid.characters", testGridCharsToSet, "--no-reload")
@@ -467,10 +438,7 @@ func TestIPCController_HandleConfigSet_NoReloadRelabelsGrid(t *testing.T) {
 	}
 }
 
-// TestIPCController_HandleConfigSet_KeepsWrittenGridLabels guards the other
-// direction. Re-deriving fills the option in, it does not take it back from a
-// user who set it.
-func TestIPCController_HandleConfigSet_KeepsWrittenGridLabels(t *testing.T) {
+func TestIPCController_ConfigSetOwnLabels(t *testing.T) {
 	controller := newTestController()
 
 	setConfigField(t, controller, "grid.row_labels", "xy")
@@ -486,11 +454,7 @@ func TestIPCController_HandleConfigSet_KeepsWrittenGridLabels(t *testing.T) {
 	}
 }
 
-// TestIPCController_HandleConfigSet_RekeysSubgridFromNewCharacters covers the
-// third derived value. The subgrid keys are the characters the grid is labeled
-// with when nobody wrote them, so changing the characters has to move the
-// subgrid with the grid rather than leave it on the set the grid no longer uses.
-func TestIPCController_HandleConfigSet_RekeysSubgridFromNewCharacters(t *testing.T) {
+func TestIPCController_ConfigSetSubgridChars(t *testing.T) {
 	controller := newTestController()
 
 	setConfigField(t, controller, "grid.sublayer_keys", "")
@@ -505,10 +469,7 @@ func TestIPCController_HandleConfigSet_RekeysSubgridFromNewCharacters(t *testing
 	}
 }
 
-// TestIPCController_HandleConfigSet_KeepsWrittenSublayerKeys guards the other
-// direction, the way the grid labels are guarded. Keys the user set stay set
-// when the characters they would otherwise be inferred from change.
-func TestIPCController_HandleConfigSet_KeepsWrittenSublayerKeys(t *testing.T) {
+func TestIPCController_ConfigSetOwnKeys(t *testing.T) {
 	controller := newTestController()
 
 	setConfigField(t, controller, "grid.sublayer_keys", "uiop")
@@ -520,11 +481,7 @@ func TestIPCController_HandleConfigSet_KeepsWrittenSublayerKeys(t *testing.T) {
 	}
 }
 
-// TestIPCController_HandleCommand_RefusesWhilePaused pins the promise `neru
-// stop` makes. Every navigation mode and action is off until `neru start`.
-// The hotkey and macro executors send each step through this same entry, so
-// one refusal here covers a bound hotkey as well as the CLI.
-func TestIPCController_HandleCommand_RefusesWhilePaused(t *testing.T) {
+func TestIPCController_PausedRefuses(t *testing.T) {
 	controller := newTestController()
 	controller.AppState.SetEnabled(false)
 
@@ -550,10 +507,8 @@ func TestIPCController_HandleCommand_RefusesWhilePaused(t *testing.T) {
 	}
 }
 
-// TestIPCController_HandleCommand_AnswersStateWhilePaused pins that a paused
-// daemon still answers status commands and queries, and can be resumed.
-func TestIPCController_HandleCommand_AnswersStateWhilePaused(t *testing.T) {
-	// The queries need an action service, which this controller wires.
+func TestIPCController_PausedState(t *testing.T) {
+	// The queries need the action service this controller wires.
 	controller := newToggleTestController(state.NewAppState(), nil)
 	controller.AppState.SetEnabled(false)
 
@@ -578,10 +533,7 @@ func TestIPCController_HandleCommand_AnswersStateWhilePaused(t *testing.T) {
 	}
 }
 
-// TestIPCController_HandleStop_PausesThroughTheApplication pins that stop and
-// start call the application's SetEnabled rather than flipping the flag, since
-// only the application can unregister and restore the hotkeys.
-func TestIPCController_HandleStop_PausesThroughTheApplication(t *testing.T) {
+func TestIPCController_StopPausesApp(t *testing.T) {
 	appState := state.NewAppState()
 
 	var applied []bool

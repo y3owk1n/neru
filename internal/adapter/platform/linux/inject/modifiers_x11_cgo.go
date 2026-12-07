@@ -13,11 +13,9 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-// x11ModifierKeysyms is every keysym Neru treats as a modifier, canonical key
-// first for each. Both sides are listed because either presents the modifier,
-// so suppressing one alone suppresses nothing. Meta comes last because
-// XKeysymToKeycode usually answers it with a keycode another entry claimed,
-// and the plan reads a keycode once, under the first modifier naming it.
+// x11ModifierKeysyms lists every modifier keysym, canonical key first. Both
+// sides are listed since either presents the modifier. Meta goes last because
+// it usually shares a keycode with Super, and the plan reads each keycode once.
 var x11ModifierKeysyms = []struct {
 	keysym    C.KeySym
 	modifier  action.Modifiers
@@ -35,45 +33,31 @@ var x11ModifierKeysyms = []struct {
 	{C.XK_Meta_R, action.ModCmd, false},
 }
 
-// x11ModifierHold is one injection's worth of falsified modifier state: what it
-// released so the injection would not carry it, and what it pressed so the
-// injection would.
+// x11ModifierHold is the modifier state faked for one injection: keys
+// released and keys pressed.
 type x11ModifierHold struct {
 	display *C.Display
 	plan    modifierstate.Plan
 
-	// unannounced skips telling the event tap about each key, for a caller
-	// whose keys the tap never reads (x11FeedKey).
+	// unannounced skips announcing keys to the tap (x11FeedKey).
 	unannounced bool
 }
 
-// x11HoldModifiers makes the X server present exactly modifiers, and returns
-// the hold that undoes it.
+// x11HoldModifiers makes the X server present exactly modifiers and returns
+// the hold that undoes it. X button events carry the live modifier state, so
+// a scroll bound to Ctrl+J would otherwise arrive as ctrl+scroll (zoom).
 //
-// An X11 button event carries the server's live modifier state, so a modifier
-// the user physically holds goes out with the event. A plain scroll_down bound to Ctrl+J
-// arrives as ctrl+scroll, which most apps read as zoom. With no equivalent of
-// macOS's CGEventSetFlags, the keyboard has to actually hold the set.
+// Caller must release the hold on every path, including failure.
 //
-// The caller must release the hold on every path, including failure. A
-// modifier left released while the user holds it drops out of everything they
-// do next.
-//
-// A requested modifier the keymap has no key for (cmd with no Super key) is
-// silently not presented. The refusal scroll_modifier_stub_contract_test.go
-// pins is for a backend that cannot present a modifier at all.
-//
-// Two costs are accepted. Reading the keymap is a server round trip on the
-// dispatch goroutine, not the grab goroutine, once per injection plus once at
-// release if something was suppressed. And the suppression is real X key
-// events. With a mode active they reach the tap's XGrabKeyboard, but an action
-// fired with no grab presents them to the focused window.
+// A modifier with no key in the keymap (cmd with no Super) is skipped
+// silently. Each hold costs a keymap round trip, plus one at release if
+// anything was suppressed. With no grab active the key events reach the
+// focused window.
 func x11HoldModifiers(display *C.Display, modifiers action.Modifiers) x11ModifierHold {
 	return x11HoldModifiersFor(display, modifiers, false)
 }
 
-// x11HoldModifiersFor is x11HoldModifiers, with unannounced for a caller
-// whose keys never reach the event tap.
+// x11HoldModifiersFor is x11HoldModifiers with an unannounced option.
 func x11HoldModifiersFor(
 	display *C.Display,
 	modifiers action.Modifiers,
@@ -96,15 +80,11 @@ func x11HoldModifiersFor(
 	return hold
 }
 
-// inject presses or releases one of the plan's keys after announcing it to the
-// wired sink. It is this file's only key-event call site. It announces first
-// because the reader is a keyboard grab on another goroutine that could see the
-// event before a late announcement. XTest reports nothing back, so the tap
-// expires announcements for dropped events itself.
-//
-// A registration names a modifier and direction, not an event, so a user press
-// of the same modifier in the one-cgo-call gap here is matched instead of ours.
-// XTest has no way to tag the event, which is why this channel exists.
+// inject presses or releases one plan key. It announces first, since the
+// grab on another goroutine may see the event before a late announcement.
+// XTest can't tag events, so an announcement matches by modifier and
+// direction, and a user press in the gap can match it. The tap expires
+// stale announcements.
 func (h x11ModifierHold) inject(edit modifierstate.Edit, pressed bool) {
 	if !h.unannounced {
 		recordSyntheticModifier(edit.Modifier, pressed)
@@ -118,11 +98,8 @@ func (h x11ModifierHold) inject(edit modifierstate.Edit, pressed bool) {
 	C.neru_ax_key_event(h.display, C.uint(edit.Keycode), state)
 }
 
-// release lets go of what the hold pressed and presses back what it
-// suppressed, against the keyboard as it reads now, since the user may have
-// changed keys mid-injection. Releasing what it pressed is unconditional,
-// because a key this hold pressed reads down either way and there is nothing
-// to check against. Restoring what it suppressed is checked.
+// release lets go of pressed keys and presses back suppressed ones that
+// don't read held now. The user may have changed keys meanwhile.
 func (h x11ModifierHold) release() {
 	for _, edit := range h.plan.Press {
 		h.inject(edit, false)
@@ -137,33 +114,20 @@ func (h x11ModifierHold) release() {
 	}
 }
 
-// x11DragModifiers is the hold a mouse-down took, kept for the mouse-up that
-// ends the drag. Press and release each open their own display, and an X
-// keycode names a key on the server rather than the connection that read it,
-// so the plan replays on the next connection.
+// x11DragModifiers keeps a mouse down's hold for the mouse up. X keycodes
+// belong to the server, so the plan replays on the release's own connection.
 var x11DragModifiers modifierstate.Stash
 
-// keepForRelease keeps this hold for the release of button (the X11 button
-// number the press injected) instead of undoing it when the press returns.
-// The drag carries the modifiers, so releasing them at the end of the press
-// would make a shift+drag unmodified from the first pixel.
-//
-// That stretches the window to a whole drag. A suppressed key the user lets go
-// of mid-drag is still pressed back at the end and reads as held until pressed
-// once more. Restoring is still the safer bias, since the opposite drops a
-// modifier the user holds out of everything they do next.
-//
-// The release replays the press's plan rather than re-reading the keyboard,
-// because deciding a drag's modifiers twice is the one thing a drag cannot
-// have.
+// keepForRelease keeps this hold until button (the X11 button number) is
+// released, so a shift+drag stays shifted. The release replays this plan so
+// the drag's modifiers are decided once. A suppressed key let go during the
+// drag is still pressed back at the end.
 func (h x11ModifierHold) keepForRelease(button C.uint) {
 	x11DragModifiers.Put(uint32(button), h.plan)
 }
 
-// x11ResumeModifierHold picks up the hold the press of button kept, so this
-// connection can undo what another did. With no such press (a bare mouse-up,
-// or one whose press this process never made) it takes a fresh hold of
-// modifiers for the release event alone.
+// x11ResumeModifierHold returns the hold the press of button kept. With no
+// such press (a bare mouse up) it takes a fresh hold of modifiers.
 func x11ResumeModifierHold(
 	display *C.Display,
 	button C.uint,
@@ -199,8 +163,7 @@ func x11ModifierKeys(display *C.Display) []modifierstate.Key {
 	return keys
 }
 
-// x11HeldModifierKeycodes reports which modifier keycodes the keyboard has down
-// right now.
+// x11HeldModifierKeycodes reports which modifier keycodes are down now.
 func x11HeldModifierKeycodes(display *C.Display) []uint32 {
 	var held []uint32
 

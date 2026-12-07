@@ -8,7 +8,7 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform/fontcache"
 )
 
-func TestResolver_ResolvesOncePerWrittenName(t *testing.T) {
+func TestResolver_OncePerName(t *testing.T) {
 	calls := 0
 	resolver := fontcache.New(func(family string) string {
 		calls++
@@ -27,12 +27,9 @@ func TestResolver_ResolvesOncePerWrittenName(t *testing.T) {
 	}
 }
 
-func TestResolver_AnswerNeverDependsOnWhatWasAskedBefore(t *testing.T) {
-	// The rule this package exists for is that an answer is a function of the
-	// name asked for and nothing else. Remembering an answer under a normalised
-	// name while storing the written one would hand the second caller the
-	// first caller's spelling, which is the order-dependent behavior #1293
-	// removed.
+func TestResolver_OrderIndependent(t *testing.T) {
+	// An answer depends only on the name asked for. Caching under a normalised name
+	// would hand the second caller the first caller's spelling (#1293).
 	spellings := []string{"Arial", "ARIAL", "arial", "  Arial  "}
 
 	for _, first := range spellings {
@@ -58,7 +55,7 @@ func TestResolver_AnswerNeverDependsOnWhatWasAskedBefore(t *testing.T) {
 	}
 }
 
-func TestResolver_ConcurrentResolveIsSafe(t *testing.T) {
+func TestResolver_Concurrent(t *testing.T) {
 	var mu sync.Mutex
 
 	resolver := fontcache.New(func(family string) string {

@@ -26,8 +26,7 @@ func (h *ActionsHandler) handleFeedAction(
 		}
 	}
 
-	// Check for --mode flag passed via IPC (from hotkey action strings).
-	// When coming from the CLI, cobra strips the flag before it reaches this handler.
+	// --mode arrives here from hotkey action strings. Cobra strips it on the CLI.
 	if args[0] == "--mode" {
 		return h.handleFeedToModeAction(args[1:])
 	}
@@ -56,8 +55,8 @@ func (h *ActionsHandler) handleFeedAction(
 				code = ipc.CodeInvalidInput
 			}
 
-			// Fed keys are a keystream, so the log carries neither the key nor
-			// the error, which can quote it. The response carries both.
+			// Fed keys are a keystream. Log neither the key nor the error, which
+			// can quote it.
 			h.logger.Debug("Failed to feed key", zap.Int("index", index))
 
 			return ipc.Response{
@@ -261,7 +260,7 @@ func (h *ActionsHandler) handleCycleHintAction(
 	}
 }
 
-// handleRefreshHintsAction rescans the open hints session with its own flags.
+// handleRefreshHintsAction rescans the open hints session with its flags.
 func (h *ActionsHandler) handleRefreshHintsAction() ipc.Response {
 	if h.modesHandler == nil {
 		return ipc.Response{
@@ -290,8 +289,7 @@ func (h *ActionsHandler) handleRefreshHintsAction() ipc.Response {
 }
 
 // handleSessionAction runs the open hints session's --action at the cursor. In
-// a copy_text session the mode handler returns the hint's text instead, and
-// this writes it to the clipboard the way copy_text does.
+// a copy_text session it copies the hint's text like copy_text.
 func (h *ActionsHandler) handleSessionAction(ctx context.Context) ipc.Response {
 	if h.modesHandler == nil {
 		return ipc.Response{
@@ -323,9 +321,9 @@ func (h *ActionsHandler) handleSessionAction(ctx context.Context) ipc.Response {
 	}
 }
 
-// handleCopyTextAction copies the text of the hint most recently selected to
-// the clipboard. The text is read under the mode handler's lock and written
-// after it is released, so a slow clipboard tool never holds up key handling.
+// handleCopyTextAction copies the last selected hint's text. It writes the
+// clipboard after the mode handler's lock is released, so a slow clipboard
+// tool doesn't block key handling.
 func (h *ActionsHandler) handleCopyTextAction(ctx context.Context) ipc.Response {
 	if h.modesHandler == nil {
 		return ipc.Response{

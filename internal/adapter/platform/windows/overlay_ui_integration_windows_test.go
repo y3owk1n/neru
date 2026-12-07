@@ -10,13 +10,13 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func TestOverlayUI_RespondsToSentMessagesWhileIdle(t *testing.T) {
+func TestOverlayUI_IdleSentMessages(t *testing.T) {
 	hwnd := newIdleOverlayTestWindow(t)
 
 	var result uintptr
 
-	// SMTO_ABORTIFHUNG bounds the probe without sending keyboard input or
-	// queueing an overlay callback that would mask an idle message-pump bug.
+	// SMTO_ABORTIFHUNG bounds the probe without keyboard input or an overlay
+	// callback that would hide an idle message pump bug.
 	const abortIfHung = 0x0002
 
 	ret, _, err := user32.NewProc("SendMessageTimeoutW").Call(
@@ -27,7 +27,7 @@ func TestOverlayUI_RespondsToSentMessagesWhileIdle(t *testing.T) {
 	}
 }
 
-func TestOverlayUI_DispatchesQueuedMessagesWhileIdle(t *testing.T) {
+func TestOverlayUI_IdleQueuedMessages(t *testing.T) {
 	hwnd := newIdleOverlayTestWindow(t)
 
 	const closeMessage = 0x0010
@@ -57,12 +57,12 @@ func TestOverlayUI_DispatchesQueuedMessagesWhileIdle(t *testing.T) {
 	}
 }
 
-func TestOverlayUI_PostedCallbackWakesIdleThread(t *testing.T) {
+func TestOverlayUI_IdlePostedCallback(t *testing.T) {
 	_ = newIdleOverlayTestWindow(t)
 	done := make(chan struct{})
 
 	postOnOverlayUI(func() {
-		// Reentrant UI work must still run inline rather than wait on itself.
+		// Reentrant UI work still runs inline so it can't wait on itself.
 		runOnOverlayUI(func() { close(done) })
 	})
 
@@ -85,7 +85,7 @@ func newIdleOverlayTestWindow(t *testing.T) uintptr {
 
 	var createErr error
 	runOnOverlayUI(func() {
-		// Hidden, non-activating window: no desktop input or visible overlay.
+		// Hidden, non-activating window, so no desktop input or visible overlay.
 		hwnd, _, createErr = procCreateWindowExW.Call(
 			wsExToolWindow|wsExNoActivate, uintptr(unsafe.Pointer(className)),
 			0, wsPopup, 0, 0, 1, 1, 0, 0, moduleHandle(), 0,
@@ -105,8 +105,8 @@ func newIdleOverlayTestWindow(t *testing.T) uintptr {
 		})
 	})
 
-	// Let the creation callback's final pump finish before sending a probe.
-	// No further Go callbacks may wake the UI thread during the assertion.
+	// Let the creation callback's final pump finish first. No further Go
+	// callbacks may wake the UI thread during the assertion.
 	time.Sleep(50 * time.Millisecond)
 
 	return hwnd

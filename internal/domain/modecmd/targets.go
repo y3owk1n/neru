@@ -4,10 +4,9 @@ import (
 	"encoding/json"
 )
 
-// Target is one place a caller supplies for hints mode to label, in place of
-// the elements a scan would find. Its fields and keys are the ones `neru
-// query hints` reports, so a query's answer can be filtered and handed back.
-// Only the bounds are required, in the coordinates move_mouse takes.
+// Target is one place a caller gives hints mode to label, skipping the scan.
+// Keys match `neru query hints` output, so a query's answer can be filtered
+// and passed back. Only the bounds are required, in move_mouse coordinates.
 type Target struct {
 	X           int    `json:"x"`
 	Y           int    `json:"y"`
@@ -24,8 +23,8 @@ type targetsDocument struct {
 	Hints []Target `json:"hints"`
 }
 
-// writtenTarget is a target as written, where a bound left out is nil rather
-// than a zero that would read as a real coordinate.
+// writtenTarget is a target as written. A missing bound is nil, so it can't
+// pass as a zero coordinate.
 type writtenTarget struct {
 	X           *int   `json:"x"`
 	Y           *int   `json:"y"`
@@ -37,10 +36,9 @@ type writtenTarget struct {
 	Value       string `json:"value"`
 }
 
-// parseTargets reads --targets: at least one target, each with all four
-// bounds and a positive width and height. Keys it does not know, such as the
-// label a query reports, are ignored, so a query's answer reads back even
-// after the query gains a key.
+// parseTargets reads --targets. It needs at least one target, each with all
+// four bounds and positive size. Unknown keys such as the query's label are
+// ignored.
 func parseTargets(value string) ([]Target, error) {
 	var document struct {
 		Hints []writtenTarget `json:"hints"`

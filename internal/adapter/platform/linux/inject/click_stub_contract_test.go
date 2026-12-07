@@ -12,17 +12,13 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-// TestMouseActions_RefuseWithoutABackend pins that a click or drag with no
-// display server to inject through says so. Each one answered nil, so a hint
-// selection or `neru action left_click` reported success while nothing was
-// clicked.
-func TestMouseActions_RefuseWithoutABackend(t *testing.T) {
+func TestMouseActions_NoBackend(t *testing.T) {
 	t.Setenv("XDG_CURRENT_DESKTOP", "")
 	t.Setenv("WAYLAND_DISPLAY", "")
 	t.Setenv("DISPLAY", "")
 
-	// The backend is detected once per process and cached, so a session that
-	// has a display server makes this branch unreachable rather than wrong.
+	// The backend is detected once per process and cached, so this branch can't
+	// run on a session with a display server.
 	if platform.DetectLinuxBackend() != platform.BackendUnknown {
 		t.Skip("a display server backend was detected; the no-backend branch is unreachable here")
 	}

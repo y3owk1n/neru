@@ -12,19 +12,15 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Diagnostics for a frame scan, so a scan that finds nothing can say why.
-//
-// atspiScanDiag rides on the scan context so the leaf D-Bus helpers can report
-// a scan-fatal failure (a per-call timeout, a closed connection, the app
-// leaving the bus) without threading a parameter through the walk. An empty
-// scan then surfaces an actionable error. Benign per-node errors are ignored.
+// atspiScanDiag rides on the scan context so D-Bus helpers can record a fatal
+// failure (call timeout, closed connection, app left the bus). An empty scan
+// then reports why. Per-node errors are ignored.
 type atspiScanDiag struct {
 	mu  sync.Mutex
 	err error
 }
 
-// note records the first scan-fatal error. Safe for concurrent use by the
-// materialize/walk goroutines.
+// note records the first fatal error. Safe for concurrent use.
 func (d *atspiScanDiag) note(err error) {
 	d.mu.Lock()
 	if d.err == nil {
@@ -33,8 +29,8 @@ func (d *atspiScanDiag) note(err error) {
 	d.mu.Unlock()
 }
 
-// fatalErr returns the first scan-fatal error, or nil. Call after the scan's
-// goroutines have joined.
+// fatalErr returns the first fatal error, or nil. Call after the scan's
+// goroutines join.
 func (d *atspiScanDiag) fatalErr() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -45,9 +41,8 @@ func (d *atspiScanDiag) fatalErr() error {
 // atspiScanDiagKey is the context key for the active scan's *atspiScanDiag.
 type atspiScanDiagKey struct{}
 
-// isScanFatalErr reports whether err means the whole scan is failing rather than
-// a single benign node: a per-call context deadline, a closed connection, or the
-// application having disappeared from the bus.
+// isScanFatalErr reports whether err fails the whole scan: a call deadline, a
+// closed connection, or the app gone from the bus.
 func isScanFatalErr(err error) bool {
 	if err == nil {
 		return false
@@ -67,8 +62,7 @@ func isScanFatalErr(err error) bool {
 	return false
 }
 
-// noteCallErr records a scan-fatal error on ctx's diagnostic, if one is
-// attached. Benign errors are ignored.
+// noteCallErr records a fatal error on ctx's diagnostic, if attached.
 func (c *Client) noteCallErr(ctx context.Context, err error) {
 	if !isScanFatalErr(err) {
 		return
@@ -79,16 +73,16 @@ func (c *Client) noteCallErr(ctx context.Context, err error) {
 	}
 }
 
-// scanFailureError turns a scan-fatal error into a user-facing hints error,
-// distinguishing an unresponsive app (per-call deadline) from one that has gone.
+// scanFailureError turns a fatal scan error into a user-facing error, telling
+// a slow app from one that's gone.
 func scanFailureError(err error) error {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return derrors.New(derrors.CodeTimeout,
-			"AT-SPI element scan timed out; the app may be slow or "+
-				"unresponsive to accessibility queries")
+			"AT-SPI element scan timed out (the app may be slow or "+
+				"unresponsive to accessibility queries)")
 	}
 
 	return derrors.Wrap(err, derrors.CodeAccessibilityFailed,
-		"AT-SPI element scan failed; the app may have exited or lost its "+
-			"accessibility connection")
+		"AT-SPI element scan failed (the app may have exited or lost its "+
+			"accessibility connection)")
 }

@@ -9,13 +9,13 @@ func DocsURL(path, version string) string {
 	return "https://github.com/y3owk1n/neru/blob/" + Ref(version) + "/" + path
 }
 
-// RawURL returns the URL of a repository file's contents for a given path and
-// version, from the same tree DocsURL links to.
+// RawURL returns the raw file URL for a path and version, from the same tree
+// as DocsURL.
 func RawURL(path, version string) string {
 	return "https://raw.githubusercontent.com/y3owk1n/neru/" + Ref(version) + "/" + path
 }
 
-// Ref is the git ref a version's links point into: its release tag, or main.
+// Ref returns the git ref a version's links use, its release tag or main.
 func Ref(version string) string {
 	tag := extractDocsTag(version)
 	if tag == "" {
@@ -30,8 +30,8 @@ func extractDocsTag(version string) string {
 		return ""
 	}
 
-	// A build with commits past its tag, such as v1.2.3-4-gabcdef, links to
-	// main. The tag may lack docs this build links to.
+	// A build past its tag (v1.2.3-4-gabcdef) links to main, since the tag may
+	// lack docs it links to.
 	version = strings.TrimSuffix(version, "-dirty")
 	if strings.Contains(version, "-") {
 		return ""

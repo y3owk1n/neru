@@ -112,7 +112,7 @@ func TestForTheme_OnlyDarkSet(t *testing.T) {
 	}
 }
 
-func TestForThemeWithOverride_BothOverridesSet(t *testing.T) {
+func TestForThemeWithOverride_BothSet(t *testing.T) {
 	// When both per-mode overrides are set, they take precedence over
 	// shared UI defaults and hardcoded defaults.
 	_config := config.Color{Light: testOverrideLight, Dark: testOverrideDark}
@@ -134,7 +134,7 @@ func TestForThemeWithOverride_BothOverridesSet(t *testing.T) {
 	}
 }
 
-func TestForThemeWithOverride_OnlyLightOverrideSet(t *testing.T) {
+func TestForThemeWithOverride_OnlyLightSet(t *testing.T) {
 	// When only the light per-mode override is set, dark mode should
 	// fall back to the shared UI dark value (not the hardcoded default).
 	_config := config.Color{Light: testOverrideLight}
@@ -156,7 +156,7 @@ func TestForThemeWithOverride_OnlyLightOverrideSet(t *testing.T) {
 	}
 }
 
-func TestForThemeWithOverride_OnlyDarkOverrideSet(t *testing.T) {
+func TestForThemeWithOverride_OnlyDarkSet(t *testing.T) {
 	// When only the dark per-mode override is set, light mode should
 	// fall back to the shared UI light value (not the hardcoded default).
 	_config := config.Color{Dark: testOverrideDark}
@@ -221,7 +221,7 @@ func TestForThemeWithOverride_NoOverridesNoUI(t *testing.T) {
 	}
 }
 
-func TestLoadWithValidation_ThemePaletteDrivesDefaults(t *testing.T) {
+func TestLoadWithValidation_ThemePalette(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "config.toml")
 
@@ -306,7 +306,7 @@ text = "#F2FBFF"
 	}
 }
 
-func TestLoadWithValidation_ExplicitColorOverrideBeatsTheme(t *testing.T) {
+func TestLoadWithValidation_ColorOverride(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "config.toml")
 

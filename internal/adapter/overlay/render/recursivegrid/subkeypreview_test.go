@@ -8,15 +8,8 @@ import (
 	domainrecursivegrid "github.com/y3owk1n/neru/internal/domain/recursivegrid"
 )
 
-// TestStyle_PreviewsNextDepth pins the per-draw gate on the sub-key preview:
-// the option is on, the next depth has keys, and it has a shape to divide a cell
-// into.
-//
-// The zero next layout is the case that matters. The mode leaves it zero when
-// the region can no longer be divided, and the deepest level of a recursive grid
-// must draw no preview at all. A mini-grid of keys nothing can select is worse
-// than a bare cell. The Cairo and GDI backends both ask this, so the cases run
-// in every job rather than only where a particular backend is built.
+// The key case is a zero next layout. The mode leaves it zero at the deepest
+// level, where keys select nothing.
 func TestStyle_PreviewsNextDepth(t *testing.T) {
 	enabled := NewStyle(StyleOptions{SubKeyPreview: true})
 	disabled := NewStyle(StyleOptions{SubKeyPreview: false})
@@ -92,17 +85,9 @@ func TestStyle_PreviewsNextDepth(t *testing.T) {
 	}
 }
 
-// TestStyle_SubKeyPreviewFontSizeIn_NeverShrinkAnswersAsTheOldAutohideRule pins
-// what min_font_size at the preview's size promises. The preview hides exactly
-// where the old autohide rule hid it. That rule compared
-// sub_key_preview_autohide_multiplier x the preview font size against a
-// *sub-cell* on both axes, and a non-positive multiplier meant "always show".
-// The cases are that rule's own.
-//
-// Several cases turn on the sub-cell. A cell can clear the threshold while the
-// sub-cells it divides into do not, and the GDI backend kept drawing in that
-// shape until #1297.
-func TestStyle_SubKeyPreviewFontSizeIn_NeverShrinkAnswersAsTheOldAutohideRule(t *testing.T) {
+// The cases come from the old autohide rule. A cell can clear the threshold
+// while its sub-cells don't (#1297).
+func TestStyle_SubKeyPreviewFontSizeIn(t *testing.T) {
 	tests := []struct {
 		name       string
 		enabled    bool
@@ -233,14 +218,7 @@ func TestStyle_SubKeyPreviewFontSizeIn_NeverShrinkAnswersAsTheOldAutohideRule(t 
 	}
 }
 
-// TestStyle_SubKeyPreviewCells_PlacesEachKeyOnTheCellItSelects is the whole point
-// of the mini-grid. A previewed key has to sit where the cell it selects will be
-// drawn, or it tells the user the wrong thing.
-//
-// So the expectation is not a hand-written rectangle list but the subdivision the
-// next depth is actually drawn with, which is what makes this a pin rather than a
-// restatement.
-func TestStyle_SubKeyPreviewCells_PlacesEachKeyOnTheCellItSelects(t *testing.T) {
+func TestStyle_SubKeyPreviewCellsPlacement(t *testing.T) {
 	style := NewStyle(StyleOptions{SubKeyPreview: true})
 	cell := image.Rect(100, 200, 190, 260)
 	nextDims := domain.GridDimensions{Rows: 2, Cols: 3}
@@ -267,10 +245,8 @@ func TestStyle_SubKeyPreviewCells_PlacesEachKeyOnTheCellItSelects(t *testing.T) 
 	}
 }
 
-// TestStyle_SubKeyPreviewCells_LeavesTheCenterOfAnOddDivisionBlank pins the one
-// sub-cell that carries no key. The cell's own label is drawn dead center, so a
-// preview key there would be drawn under it.
-func TestStyle_SubKeyPreviewCells_LeavesTheCenterOfAnOddDivisionBlank(t *testing.T) {
+// The cell's label goes in the center sub-cell.
+func TestStyle_SubKeyPreviewCellsOddCenter(t *testing.T) {
 	style := NewStyle(StyleOptions{SubKeyPreview: true})
 	cell := image.Rect(0, 0, 90, 90)
 	nextDims := domain.GridDimensions{Rows: 3, Cols: 3}
@@ -299,10 +275,7 @@ func TestStyle_SubKeyPreviewCells_LeavesTheCenterOfAnOddDivisionBlank(t *testing
 	}
 }
 
-// TestStyle_SubKeyPreviewCells_EvenDivisionsLabelEverySubCell is the other half
-// of the rule above. An even dimension has no center sub-cell for the cell's own
-// label to collide with, so every key is drawn.
-func TestStyle_SubKeyPreviewCells_EvenDivisionsLabelEverySubCell(t *testing.T) {
+func TestStyle_SubKeyPreviewCellsEven(t *testing.T) {
 	style := NewStyle(StyleOptions{SubKeyPreview: true})
 
 	tests := []struct {
@@ -330,11 +303,7 @@ func TestStyle_SubKeyPreviewCells_EvenDivisionsLabelEverySubCell(t *testing.T) {
 	}
 }
 
-// TestStyle_SubKeyPreviewCells_LabelCharOverridesEveryKey pins what
-// sub_key_preview_label_char asks for: one character on every sub-cell instead of
-// the key that selects it, for a user who wants the shape of the next level
-// without its keys.
-func TestStyle_SubKeyPreviewCells_LabelCharOverridesEveryKey(t *testing.T) {
+func TestStyle_SubKeyPreviewCellsLabelChar(t *testing.T) {
 	style := NewStyle(StyleOptions{SubKeyPreview: true, SubKeyPreviewLabelChar: "."})
 
 	preview := style.SubKeyPreviewCells(
@@ -350,10 +319,9 @@ func TestStyle_SubKeyPreviewCells_LabelCharOverridesEveryKey(t *testing.T) {
 	}
 }
 
-// TestStyle_SubKeyPreviewCells_DrawsNothingWithoutANextDepth holds the layout to
-// the same gate PreviewsNextDepth answers, so a backend that forgets to ask it
-// draws nothing rather than dividing a cell by zero.
-func TestStyle_SubKeyPreviewCells_DrawsNothingWithoutANextDepth(t *testing.T) {
+// A backend that skips the PreviewsNextDepth gate must draw nothing and not
+// divide by zero.
+func TestStyle_SubKeyPreviewCellsNoNextDepth(t *testing.T) {
 	tests := []struct {
 		name  string
 		style Style
@@ -392,10 +360,7 @@ func TestStyle_SubKeyPreviewCells_DrawsNothingWithoutANextDepth(t *testing.T) {
 	}
 }
 
-// TestStyle_SubKeyPreviewCells_FewerKeysThanSubCellsLeavesTheRestBlank pins the
-// degenerate configuration rather than leaving it to panic. A key mapping shorter
-// than the division labels what it can and stops.
-func TestStyle_SubKeyPreviewCells_FewerKeysThanSubCellsLeavesTheRestBlank(t *testing.T) {
+func TestStyle_SubKeyPreviewCellsFewerKeys(t *testing.T) {
 	style := NewStyle(StyleOptions{SubKeyPreview: true})
 
 	preview := style.SubKeyPreviewCells(

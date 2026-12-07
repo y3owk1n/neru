@@ -17,14 +17,12 @@ var docURLSources = []string{
 	"scripts/install.ps1",
 }
 
-// docURLSourceDirs are checked file by file too. They hold the example
-// configs, which `neru config init` copies into users' config files, the
-// published schemas, whose descriptions editors show, the issue forms and the
-// agent skills.
+// docURLSourceDirs hold the example configs, the published schemas, the issue
+// forms and the agent skills. Every file in them is checked.
 var docURLSourceDirs = []string{"configs/", "schemas/", ".github/", ".agents/skills/"}
 
-// mainDocURLPattern matches a URL to a file on main. A URL pinned to a tag
-// points at a tree other than this checkout, and is not judged here.
+// mainDocURLPattern matches a URL to a file on main. URLs to a tag are
+// skipped.
 var mainDocURLPattern = regexp.MustCompile(
 	`https://(?:github\.com/y3owk1n/neru/(?:blob|tree)/main|` +
 		`raw\.githubusercontent\.com/y3owk1n/neru/main)/([A-Za-z0-9_./-]+)(#[A-Za-z0-9_-]+)?`,
@@ -36,11 +34,8 @@ var markdownLinkPattern = regexp.MustCompile(`\]\(([^)\s]+)\)`)
 // explicitAnchorPattern matches an HTML anchor a doc declares by hand.
 var explicitAnchorPattern = regexp.MustCompile(`<a\s+(?:id|name)="([^"]+)"`)
 
-// A link between docs that lands on a missing page or a missing heading reads
-// as fine in review and fails only when a reader follows it. Renaming a doc or
-// rewording a heading breaks every link to it at once, and nothing else
-// notices (ADR 0011).
-func TestDocLinks_ResolveToAPageAndHeading(t *testing.T) {
+// A renamed doc or reworded heading breaks links silently (ADR 0011).
+func TestDocLinks_Resolve(t *testing.T) {
 	repoRoot := findRepoRoot(t)
 	anchors := newAnchorIndex(repoRoot)
 
@@ -74,10 +69,7 @@ func TestDocLinks_ResolveToAPageAndHeading(t *testing.T) {
 	}
 }
 
-// The default config, the install scripts, the issue forms and the skills
-// link to docs on main. Users see these links in a config file or a terminal
-// long after a doc moves, so they get the same check as links between docs.
-func TestDocURLs_ShippedOutsideTheDocsResolve(t *testing.T) {
+func TestDocURLs_Resolve(t *testing.T) {
 	repoRoot := findRepoRoot(t)
 	anchors := newAnchorIndex(repoRoot)
 
@@ -113,10 +105,7 @@ func TestDocURLs_ShippedOutsideTheDocsResolve(t *testing.T) {
 // form buildinfo.DocsURL takes.
 var codeDocPathPattern = regexp.MustCompile(`"(docs/[A-Za-z0-9_./-]+\.md)(#[A-Za-z0-9_-]+)?"`)
 
-// The binary opens doc URLs from the systray menu, `neru docs`, `neru config
-// init` and the Linux service messages. A path that no longer exists sends the
-// user to a 404 from inside the product.
-func TestDocPaths_InCodeResolve(t *testing.T) {
+func TestDocPaths_InCode(t *testing.T) {
 	repoRoot := findRepoRoot(t)
 	anchors := newAnchorIndex(repoRoot)
 	found := 0
@@ -243,8 +232,8 @@ var (
 )
 
 // githubHeadingSlug returns GitHub's anchor for a heading. GitHub lowercases
-// the rendered text, keeps letters, digits, underscores, hyphens and spaces,
-// and turns each space into a hyphen.
+// the text, keeps letters, digits, underscores, hyphens and spaces, and turns
+// spaces into hyphens.
 func githubHeadingSlug(heading string) string {
 	text := headingLinkPattern.ReplaceAllString(heading, "$1")
 	text = headingHTMLPattern.ReplaceAllString(text, "")
@@ -263,9 +252,8 @@ func githubHeadingSlug(heading string) string {
 	return slug.String()
 }
 
-// proseOnly blanks fenced code blocks, so a `# comment` in a shell example is
-// not read as a heading and a link inside an example is not checked. It keeps
-// the line count unchanged.
+// proseOnly blanks fenced code blocks and keeps the line count. A `# comment`
+// in a shell example is not a heading, and links in examples aren't checked.
 func proseOnly(content string) string {
 	lines := strings.Split(content, "\n")
 	fence := ""

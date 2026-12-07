@@ -1,17 +1,16 @@
 package client
 
-// StatusData is the payload of `neru status`, and the status a `watch` stream
-// opens with. Its fields are declared in key order, so it encodes byte for byte
-// as the map it replaced.
+// StatusData is the payload of `neru status` and the first line of a `watch`
+// stream. Fields stay in key order so the JSON matches the old map byte for
+// byte.
 //
-// Capabilities and Profile gain entries as Neru adds subsystems, which is why
-// docs/reference/ipc.md leaves their contents out of the contract.
+// Capabilities and Profile grow with new subsystems. Their contents are not
+// part of the docs/reference/ipc.md contract.
 type StatusData struct {
 	BisectEnabled bool           `json:"bisect_enabled"` //nolint:tagliatelle // snake_case like the status keys.
 	Capabilities  map[string]any `json:"capabilities"`
 	Config        string         `json:"config"`
-	// CursorFollowSelection is null when no mode carries the preference, which
-	// is a different answer from a running mode not following the selection.
+	// CursorFollowSelection is null when no mode has the preference.
 	CursorFollowSelection *bool                     `json:"cursor_follow_selection"` //nolint:tagliatelle // snake_case like the status keys.
 	Enabled               bool                      `json:"enabled"`
 	GridEnabled           bool                      `json:"grid_enabled"`            //nolint:tagliatelle // snake_case like the status keys.
@@ -46,9 +45,9 @@ type FollowSelectionData struct {
 	Following bool `json:"following"`
 }
 
-// WatchLine is one line of a `watch` stream after its first reply: the status
-// snapshot it opens with, or one event. A line sets only the fields its event
-// carries, and a snapshot that replaces missed events counts them in Dropped.
+// WatchLine is one line of a `watch` stream: a status snapshot or an event. A
+// line sets only its event's fields. A snapshot that replaces missed events
+// counts them in Dropped.
 type WatchLine struct {
 	Seq       uint64      `json:"seq"`
 	Event     string      `json:"event"`

@@ -11,10 +11,9 @@ import (
 	"github.com/y3owk1n/neru/internal/ipcendpoint"
 )
 
-// TestLaunchCommand_RefusesWhileAnotherDaemonHoldsTheLock pins that a launch
-// during another daemon's startup, before it answers on the socket, reports it
-// as running and starts nothing.
-func TestLaunchCommand_RefusesWhileAnotherDaemonHoldsTheLock(t *testing.T) {
+// A launch during another daemon's startup, before it answers on the socket,
+// reports it as running and starts nothing.
+func TestLaunchCommand_LockHeld(t *testing.T) {
 	isolateEndpoint(t)
 
 	release, lockErr := ipcendpoint.AcquireInstanceLock()

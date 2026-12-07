@@ -10,10 +10,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// TestScrollCapability_UinputUnwritableNamesTheFix pins what `neru doctor`
-// prints when the uinput wheel cannot be opened: a downgrade rather than a
-// green row, carrying the open error and the device to make writable.
-func TestScrollCapability_UinputUnwritableNamesTheFix(t *testing.T) {
+func TestScrollCapability_UinputUnwritable(t *testing.T) {
 	declared := ports.FeatureCapability{Status: ports.FeatureStatusSupported, Detail: "declared"}
 
 	tests := []struct {

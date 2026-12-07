@@ -38,16 +38,14 @@ func NewStyleCache() *StyleCache {
 	return &StyleCache{}
 }
 
-// Get returns the cached style, calling updater if the cache is invalid (nil FontFamily).
-// The updater function should populate the CachedStyle fields with new C strings.
-// Existing strings are freed before calling updater.
+// Get returns the cached style. When FontFamily is nil it frees the old
+// strings and calls updater to fill in new ones.
 func (c *StyleCache) Get(updater func(*CachedStyle)) CachedStyle {
 	c.mu.RLock()
 
 	if c.style.FontFamily == nil {
 		c.mu.RUnlock()
 		c.mu.Lock()
-		// Double-check
 		if c.style.FontFamily == nil {
 			c.freeLocked()
 			updater(&c.style)

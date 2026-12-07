@@ -85,8 +85,8 @@ func TestLinuxAppWatcherTickDispatch(t *testing.T) {
 			expected: []watchEvent{{kindDeactivate, appKonsole, appKonsole}},
 		},
 		{
-			// A stray id beside ok=false is still no focus, and the regain
-			// step below would see it as a deactivate if it were remembered.
+			// A stray id with ok=false is still no focus. Remembering it would make the
+			// regain step below emit a deactivate.
 			name: "not ok with a stray id emits nothing",
 			id:   "stale", ok: false,
 			expected: nil,
@@ -115,7 +115,7 @@ func TestLinuxAppWatcherTickDispatch(t *testing.T) {
 	}
 }
 
-func TestLinuxAppWatcherStartStopLifecycle(t *testing.T) {
+func TestLinuxAppWatcherStartStop(t *testing.T) {
 	watcher, _ := newRecordingWatcher()
 
 	var callMu sync.Mutex
@@ -134,15 +134,15 @@ func TestLinuxAppWatcherStartStopLifecycle(t *testing.T) {
 		watcher:  watcher,
 	}
 
-	// stop before start must be safe.
+	// Stop before start is safe.
 	poller.stop()
 
 	poller.start()
 
-	// start is idempotent while running.
+	// Start is idempotent while running.
 	poller.start()
 
-	// Give the poll loop time to run a few ticks.
+	// Let the poll loop run a few ticks.
 	time.Sleep(20 * time.Millisecond)
 
 	poller.stop()
@@ -155,15 +155,11 @@ func TestLinuxAppWatcherStartStopLifecycle(t *testing.T) {
 		t.Fatal("expected the poll loop to sample identity at least once")
 	}
 
-	// stop is idempotent.
+	// Stop is idempotent.
 	poller.stop()
 }
 
-// TestLinuxAppWatcherEventLoopWakesOnFD proves the event-driven path dispatches
-// an activation when the focus-change fd becomes readable, rather than waiting
-// for a poll interval. A real non-blocking pipe stands in for the platform
-// focus fd, and writing a byte simulates a compositor/X11 focus-change signal.
-func TestLinuxAppWatcherEventLoopWakesOnFD(t *testing.T) {
+func TestLinuxAppWatcherWakesOnFD(t *testing.T) {
 	watcher := NewWatcher(nil)
 
 	activated := make(chan string, 4)
@@ -202,8 +198,8 @@ func TestLinuxAppWatcherEventLoopWakesOnFD(t *testing.T) {
 
 			return cur, true
 		},
-		// A large interval ensures a passing test exercises the fd wake, not the
-		// safety-net re-sample.
+		// A large interval makes sure a pass comes from the fd wake and not the safety
+		// resample.
 		subscribe: func(string) (int, bool) { return pipeFDs[0], true },
 		interval:  time.Hour,
 		watcher:   watcher,
@@ -212,7 +208,7 @@ func TestLinuxAppWatcherEventLoopWakesOnFD(t *testing.T) {
 	poller.start()
 	t.Cleanup(poller.stop)
 
-	// Change focus, then signal via the fd.
+	// Change focus, then signal through the fd.
 	curMu.Lock()
 	cur = appFirefox
 	curMu.Unlock()
@@ -232,7 +228,7 @@ func TestLinuxAppWatcherEventLoopWakesOnFD(t *testing.T) {
 	}
 }
 
-func TestLinuxAppWatcherStartWithoutWatcherIsNoop(t *testing.T) {
+func TestLinuxAppWatcherNoWatcher(t *testing.T) {
 	poller := &linuxAppWatcher{
 		identity: func(string) (string, bool) { return "app", true },
 		interval: time.Millisecond,

@@ -2,50 +2,25 @@
 
 package kwin
 
-// The KWin script, kept apart from the Go that receives what it sends.
-
 // geometryScript is loaded into KWin. It reports the focused window's client
-// geometry (content rect, excluding the titlebar so it aligns 1:1 with the
-// AT-SPI content origin) and its identity.
+// geometry (content rect without the titlebar, matching the AT-SPI content
+// origin) and identity.
 //
-// It is driven by three families of signal:
+// Drags (c.move, c.resize) aren't reported, since KWin emits a signal per
+// frame. The final rect comes on interactiveMoveResizeFinished.
 //
-//   - activation (workspace.windowActivated) says which window to report on.
-//   - geometry (clientGeometryChanged / frameGeometryChanged, and
-//     interactiveMoveResizeFinished) covers a window moved, resized, tiled or
-//     maximized without losing focus.
-//   - disappearance (workspace.windowRemoved, minimizedChanged, and activation
-//     going to nothing) lets the cache empty, so a closed window's rectangle
-//     is not reported after it is gone.
+// Easy to break by accident:
 //
-// Geometry handlers connect once per window at windowAdded, and windows open
-// at load are picked up from workspace.stackingOrder. The handler is cheap for
-// inactive windows and never holds a reference to a window being destroyed.
+//  1. Test the desktop before neruTransient. KDE's desktop is a plasmashell
+//     window, so neruTransient would swallow it and never clear.
+//  2. Pass every payload property through neruStr. Absent properties
+//     stringify as "undefined" and the Go side rejects the identity.
+//  3. neruRefocus re-reads the active window. Minimizing a background window
+//     must not clear the cache.
 //
-// A drag in progress (c.move / c.resize) is not reported, because KWin emits a
-// geometry signal per frame and each would be a D-Bus message off the
-// compositor thread. The final rectangle arrives on
-// interactiveMoveResizeFinished. A push identical to the last is dropped,
-// which covers client/frame signals arriving in pairs.
-//
-// Three details are load-bearing and easy to undo by accident:
-//
-//   - **The desktop is tested before neruTransient, not after.** KDE's desktop
-//     is a plasmashell window and isSpecialWindow() includes isDesktop(), so
-//     neruTransient would swallow it and the clear would never fire.
-//   - **Every property reaching the payload goes through neruStr.** An absent
-//     KWin property concatenates as "undefined", which the Go side would read
-//     as a disagreeing identity and reject this window's origin all session.
-//   - **A window that stops being reportable re-reads who is active** rather
-//     than clearing outright (neruRefocus). Minimizing a background window must
-//     not empty a cache that still describes the focused one.
-//
-// neruTransient filters surfaces that briefly take activation but are never
-// hint targets: KWin's non-application window types plus a few transient
-// classes (the XWayland video bridge, plasmashell, the portal consent dialog).
-// Focus landing on one keeps the last real window cached, or hint clicks would
-// mis-offset. Absent KWin properties and signals are undefined, so the extra
-// type flags and guarded connects are safe across KWin versions.
+// neruTransient skips surfaces that take focus but are never hint targets,
+// keeping the last real window cached. Missing properties are undefined, so
+// the guards work across KWin versions.
 const geometryScript = `
 function neruStr(v) {
     return (v === undefined || v === null) ? "" : "" + v;

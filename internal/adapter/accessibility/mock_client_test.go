@@ -56,9 +56,8 @@ func (m *MockAXClient) FrontmostWindow(_ context.Context) (ax.Window, error) {
 	return m.MockFrontmostWindow, m.MockFrontmostWindowErr
 }
 
-// FrontmostAndPopoverWindows returns configured hint windows or falls back to
-// the frontmost window. When neither is configured, returns empty to match
-// production semantics (focused window + popover siblings, not arbitrary windows).
+// FrontmostAndPopoverWindows returns the configured hint windows, else the
+// frontmost window, else nothing, as production does.
 func (m *MockAXClient) FrontmostAndPopoverWindows(_ context.Context) ([]ax.Window, error) {
 	if m.MockHintWindows != nil || m.MockHintWindowsErr != nil {
 		return m.MockHintWindows, m.MockHintWindowsErr
@@ -168,8 +167,8 @@ func (m *MockAXClient) IsMissionControlActive() bool {
 	return m.MockMissionControlActive
 }
 
-// SupportsSupplementaryElements returns true so tests exercise the Dock/menu
-// bar/Stage Manager/PIP/screen-capture collectors regardless of host platform.
+// SupportsSupplementaryElements returns true so tests run the supplementary
+// collectors (Dock, menu bar, Stage Manager, PIP, screen capture) on any host.
 func (m *MockAXClient) SupportsSupplementaryElements() bool { return true }
 
 // Close is a no-op for the mock.

@@ -7,11 +7,7 @@ import (
 	"github.com/y3owk1n/neru/internal/cli"
 )
 
-// main starts the CLI.
-//
-// It lives in a per-platform file because macOS must pin the OS thread before
-// any goroutine starts, and nothing here needs to. main.go holds the shared
-// daemon logic.
+// main starts the CLI. See main_darwin.go for why it's per platform.
 func main() {
 	cli.LaunchFunc = LaunchDaemon
 	cli.ReadTextLinesFunc = visionAdapter.ServeTextLines

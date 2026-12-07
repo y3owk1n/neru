@@ -6,31 +6,25 @@ import (
 	pixels "github.com/y3owk1n/neru/internal/adapter/vision/frame"
 )
 
-// Texture. A frosted panel over a photo, a dithered fill or a grainy
-// background steps by a few units on every pixel, enough to clear inkStep
-// and fill a region with stray blobs that each become a target. Each tile's
-// floor (the step a quarter of its pixels stay under) says how textured it
-// is. Flat UI, even dense text, leaves a quarter of a tile flat and has a
-// floor of zero, while texture has no flat quarter. A textured tile only
-// counts steps well above its floor as ink, so its noise drops out while text
-// and controls drawn on it, which step by far more, stay.
+// Texture (frosted panels, dithered fills, grain) clears inkStep on every
+// pixel and turns into stray targets. A tile's floor is the step a quarter of
+// its pixels stay under. Flat UI has a floor of zero. A textured tile counts
+// only steps well above its floor as ink, which keeps text and controls.
 const (
 	// noiseTile is the side of a texture tile, in frame pixels.
 	noiseTile = 16
-	// noiseQuantile: the floor is the step under which 1/noiseQuantile of a
-	// tile's pixels fall.
+	// noiseQuantile sets the floor at the step 1/noiseQuantile of a tile's
+	// pixels fall under.
 	noiseQuantile = 4
 	// noiseFactor is how far above its floor a step must be to count as ink.
 	noiseFactor = 3
-	// noiseBins caps the floor's histogram. A floor past it is texture either
-	// way, and the threshold stops at overlayStep below it.
+	// noiseBins caps the floor's histogram. The threshold caps at overlayStep
+	// anyway.
 	noiseBins = 64
 )
 
-// stepValues returns, for each pixel, the largest channel difference to its
-// right or lower neighbor, the one number every mask here is drawn from.
-// Comparing channels rather than luma keeps the edge between two colors of
-// equal brightness, which a grayscale pass erases.
+// stepValues returns each pixel's largest channel difference to its right or
+// lower neighbor. Per channel so two colors of equal luma still make an edge.
 //
 //nolint:varnamelen // pixel kernel: coordinates read as the algorithm writes them
 func stepValues(img *image.RGBA, width, height int) []uint8 {
@@ -84,10 +78,9 @@ func stepMask(steps []uint8) []bool {
 	return mask
 }
 
-// noiseMask marks a pixel when it steps by at least its tile's threshold, the
-// tile's floor times noiseFactor, never under inkStep and never over
-// overlayStep. It reports whether any tile's threshold rose above inkStep. A
-// frame with none gets exactly stepMask's mask, and the caller keeps that.
+// noiseMask marks pixels stepping by at least their tile's threshold, floor
+// times noiseFactor clamped to [inkStep, overlayStep]. It reports whether any
+// tile went above inkStep. If none did the mask equals stepMask's.
 //
 //nolint:varnamelen // pixel kernel: coordinates read as the algorithm writes them
 func noiseMask(steps []uint8, width, height int) ([]bool, bool) {
@@ -145,8 +138,8 @@ func noiseMask(steps []uint8, width, height int) ([]bool, bool) {
 	return mask, false
 }
 
-// densePictures returns the boxes, in mask coordinates, of blobs dense enough
-// to be pictures and small enough to be one target: an avatar, a thumbnail.
+// densePictures returns boxes of dense blobs small enough to be one target,
+// such as avatars and thumbnails. Mask coordinates.
 //
 //nolint:varnamelen // blob sides read as the geometry writes them
 func densePictures(blobs []blob, lim limits) []image.Rectangle {
@@ -166,8 +159,7 @@ func densePictures(blobs []blob, lim limits) []image.Rectangle {
 	return regions
 }
 
-// keepWithin copies src into dst over each region, so a picture texture
-// would otherwise break up stays whole.
+// keepWithin copies src into dst over each region so pictures stay whole.
 func keepWithin(dst, src []bool, width int, regions []image.Rectangle) {
 	for _, region := range regions {
 		for y := region.Min.Y; y < region.Max.Y; y++ {

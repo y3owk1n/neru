@@ -93,9 +93,8 @@ func newTestHandler() *Handler {
 	})
 }
 
-// awaitDebounce blocks until the debounce timer callback signals completion.
-// It must be called WITHOUT holding h.mu (the timer callback needs the lock).
-// Times out after 1s to prevent tests from hanging.
+// awaitDebounce blocks until the debounce timer callback finishes, failing
+// after 1s. Caller must not hold h.mu, the callback takes it.
 func awaitDebounce(t *testing.T, h *Handler) {
 	t.Helper()
 
@@ -107,7 +106,7 @@ func awaitDebounce(t *testing.T, h *Handler) {
 	}
 }
 
-func TestHandleModifierToggle_SingleModifier(t *testing.T) {
+func TestHandleModifierToggle_Single(t *testing.T) {
 	testHandler := newTestHandler()
 	// Shift down then Shift up should toggle Shift on.
 	testHandler.mu.Lock()
@@ -131,7 +130,7 @@ func TestHandleModifierToggle_SingleModifier(t *testing.T) {
 	}
 }
 
-func TestHandleModifierToggle_SimultaneousFourModifiers(t *testing.T) {
+func TestHandleModifierToggle_FourAtOnce(t *testing.T) {
 	testHandler := newTestHandler()
 	// Simulate pressing all four modifiers simultaneously:
 	// Cmd, Shift, Alt and Ctrl down, then Cmd, Shift, Alt and Ctrl up.
@@ -162,7 +161,7 @@ func TestHandleModifierToggle_SimultaneousFourModifiers(t *testing.T) {
 	}
 }
 
-func TestHandleModifierToggle_SimultaneousReleaseOrderReversed(t *testing.T) {
+func TestHandleModifierToggle_ReverseRelease(t *testing.T) {
 	testHandler := newTestHandler()
 	// Release order reversed from press order:
 	// Cmd down, Shift down, Alt down, Alt up, Shift up, Cmd up.
@@ -190,7 +189,7 @@ func TestHandleModifierToggle_SimultaneousReleaseOrderReversed(t *testing.T) {
 	}
 }
 
-func TestHandleModifierToggle_RegularKeyCancelsAllPending(t *testing.T) {
+func TestHandleModifierToggle_RegularKey(t *testing.T) {
 	testHandler := newTestHandler()
 	// Cmd down, Shift down, a regular key that cancels, Cmd up, Shift up.
 	// Neither should toggle because a regular key intervened.
@@ -207,11 +206,9 @@ func TestHandleModifierToggle_RegularKeyCancelsAllPending(t *testing.T) {
 	}
 }
 
-// TestHandleModifierToggle_ModifierUsedInChordDoesNotToggleOnRelease drives the
-// release with the down still pending, so the chord mark alone has to stop the
-// tap. A cancel would clear the pending down first and the release would never
-// reach the chord check.
-func TestHandleModifierToggle_ModifierUsedInChordDoesNotToggleOnRelease(t *testing.T) {
+// The release comes with the press still pending, so only the chord mark
+// stops the toggle.
+func TestHandleModifierToggle_UsedInChord(t *testing.T) {
 	testHandler := newTestHandler()
 
 	testHandler.mu.Lock()
@@ -235,7 +232,7 @@ func TestHandleModifierToggle_ModifierUsedInChordDoesNotToggleOnRelease(t *testi
 	}
 }
 
-func TestHandleModifierToggle_ModifierCanToggleAgainAfterChordUse(t *testing.T) {
+func TestHandleModifierToggle_AfterChord(t *testing.T) {
 	testHandler := newTestHandler()
 
 	testHandler.mu.Lock()
@@ -280,7 +277,7 @@ func TestHandleModifierToggle_SuppressedActivationModifierDoesNotToggleUntilRepr
 	}
 }
 
-func TestHandleModifierToggle_SuppressionExpiresWithoutRelease(t *testing.T) {
+func TestHandleModifierToggle_SuppressExpiry(t *testing.T) {
 	testHandler := newTestHandler()
 
 	testHandler.SuppressModifiersUntilReleased(action.ModCmd)
@@ -297,7 +294,7 @@ func TestHandleModifierToggle_SuppressionExpiresWithoutRelease(t *testing.T) {
 	}
 }
 
-func TestHandleModifierToggle_DisabledConfig(t *testing.T) {
+func TestHandleModifierToggle_Disabled(t *testing.T) {
 	testHandler := newTestHandler()
 	testHandler.config.StickyModifiers.Enabled = false
 
@@ -310,7 +307,7 @@ func TestHandleModifierToggle_DisabledConfig(t *testing.T) {
 func TestHandleModifierToggle_HeldTooLong(t *testing.T) {
 	testHandler := newTestHandler()
 	testHandler.config.StickyModifiers.TapMaxDuration = 100 // 100ms threshold
-	// Simulate key down, then manually backdate the timestamp to simulate a long hold.
+	// Key down, then backdate the timestamp to fake a long hold.
 	testHandler.mu.Lock()
 	testHandler.handleModifierToggle("__modifier_shift_down")
 	// Overwrite the recorded time to 200ms ago (exceeds 100ms threshold).
@@ -323,7 +320,7 @@ func TestHandleModifierToggle_HeldTooLong(t *testing.T) {
 	}
 }
 
-func TestHandleModifierToggle_ZeroThresholdAlwaysToggles(t *testing.T) {
+func TestHandleModifierToggle_ZeroThreshold(t *testing.T) {
 	testHandler := newTestHandler()
 	testHandler.config.StickyModifiers.TapMaxDuration = 0 // disabled
 	// Even a "long hold" should toggle when threshold is 0.
@@ -339,20 +336,16 @@ func TestHandleModifierToggle_ZeroThresholdAlwaysToggles(t *testing.T) {
 	}
 }
 
-// TestHandleModifierToggle_DebounceTimerCancelledByRegularKey verifies that a
-// regular key press arriving during the debounce window prevents the toggle,
-// even though the modifier down/up sequence was clean. This is the sequence
-// Karabiner sends when it remaps Option+h to Left Arrow (#625). The modifier
-// goes down and up, and the remapped key arrives after the release.
-func TestHandleModifierToggle_DebounceTimerCancelledByRegularKey(t *testing.T) {
+// Karabiner sends this when it remaps Option+h to Left Arrow (#625).
+func TestHandleModifierToggle_DebounceCancel(t *testing.T) {
 	testHandler := newTestHandler()
 
 	testHandler.mu.Lock()
 	testHandler.handleModifierToggle("__modifier_shift_down")
 	testHandler.handleModifierToggle("__modifier_shift_up")
 
-	// Simulate a regular key press arriving during the debounce window.
-	// This should cancel both the pending key map entry and the timer.
+	// A regular key in the debounce window cancels the pending entry and the
+	// timer.
 	testHandler.cancelPendingModifierToggle()
 	testHandler.mu.Unlock()
 

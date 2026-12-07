@@ -19,8 +19,7 @@ func NewFontResolver() ports.FontResolver {
 	return nil
 }
 
-// NewTextMeasurer returns nil on unsupported platforms, which leaves the
-// default in place. It reports CodeNotSupported and callers estimate.
+// NewTextMeasurer returns nil, so the default stays and callers estimate.
 func NewTextMeasurer() ports.TextMeasurer {
 	return nil
 }

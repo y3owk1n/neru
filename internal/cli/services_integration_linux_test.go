@@ -12,8 +12,8 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// requireSystemdMachine skips unless systemd booted this machine, which is the
-// only configuration `neru services` claims on Linux.
+// requireSystemdMachine skips unless systemd booted this machine, the only
+// Linux setup `neru services` supports.
 func requireSystemdMachine(t *testing.T) {
 	t.Helper()
 
@@ -32,26 +32,17 @@ func requireNoExistingUnit(t *testing.T, unitPath string) {
 	}
 }
 
-// TestRenderServiceUnit_IsAcceptedBySystemdAnalyze parses the unit Neru writes
-// with systemd's own parser.
-//
-// Every other test here can pass while the unit is subtly wrong. A directive
-// spelled the way the documentation spells the concept rather than the way
-// systemd spells the key is accepted by every string comparison and ignored by
-// systemd. `systemd-analyze verify` is the only reader whose opinion counts,
-// and it reports an unparsed directive on stderr while still exiting 0, so the
-// diagnostics are the assertion rather than the exit status. The test counts
-// only the lines that name Neru's unit. The verifier also reads the units the
-// machine ships, and a newer systemd warns about directives in those, such as
-// CPUAccounting= on GitHub's Ubuntu runners.
-func TestRenderServiceUnit_IsAcceptedBySystemdAnalyze(t *testing.T) {
+// TestRenderServiceUnit_SystemdAnalyze reads stderr lines naming
+// Neru's unit. `systemd-analyze verify` exits 0 on an unknown directive and
+// only warns. Other lines are about system units (CPUAccounting= on GitHub's
+// Ubuntu runners).
+func TestRenderServiceUnit_SystemdAnalyze(t *testing.T) {
 	analyze, err := exec.LookPath("systemd-analyze")
 	if err != nil {
 		t.Skip("skipping: systemd-analyze is not installed")
 	}
 
-	// The verifier resolves ExecStart, so the unit points at a binary that
-	// really exists: the test binary itself.
+	// The verifier resolves ExecStart, so point it at the test binary.
 	binary, err := os.Executable()
 	if err != nil {
 		t.Fatalf("os.Executable() error = %v", err)
@@ -85,10 +76,7 @@ func TestRenderServiceUnit_IsAcceptedBySystemdAnalyze(t *testing.T) {
 	}
 }
 
-// TestStatusService_ReportsNotInstalledWhenTheUnitIsAbsent pins the acceptance
-// criterion that matters most on a fresh machine. Asking about a service nobody
-// installed is answered, not refused.
-func TestStatusService_ReportsNotInstalledWhenTheUnitIsAbsent(t *testing.T) {
+func TestStatusService_NotInstalled(t *testing.T) {
 	requireSystemdMachine(t)
 
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -110,15 +98,9 @@ func TestStatusService_ReportsNotInstalledWhenTheUnitIsAbsent(t *testing.T) {
 	}
 }
 
-// shadowSystemctl puts a systemctl on PATH ahead of the real one, failing for
-// the verb named in failVerb (or for every verb when that is empty), and
-// succeeding silently otherwise.
-//
-// It is what lets an unreachable or uncooperative user manager be tested
-// without one, because the failures that matter here (a stale session bus, a manager
-// that never started) cannot be provoked on a working machine. The
-// alternative, driving the real manager into a failure, is exactly what a
-// test must not do to a developer's session.
+// shadowSystemctl puts a fake systemctl first on PATH to simulate a broken user
+// manager. It fails for failVerb (or every verb when empty) and succeeds
+// silently otherwise.
 func shadowSystemctl(t *testing.T, failVerb string) {
 	t.Helper()
 
@@ -143,11 +125,7 @@ exit 0
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-// TestStopService_RefusesAUnitTheManagerLoadsFromElsewhere pins that stop
-// leaves a unit alone when this shell finds Neru's own unit file but the user
-// manager loads neru.service from another one, such as a home-manager link.
-// Disabling that unit would remove the link.
-func TestStopService_RefusesAUnitTheManagerLoadsFromElsewhere(t *testing.T) {
+func TestStopService_ForeignUnit(t *testing.T) {
 	requireSystemdMachine(t)
 
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -197,14 +175,7 @@ exit 0
 	}
 }
 
-// TestUninstallService_ReportsSystemdFailures pins that an uninstall which did
-// not finish says so.
-//
-// A discarded `disable --now` error is an uninstall that prints success while
-// the daemon keeps running and the unit stays enabled for the next login, which
-// is the worst of the three outcomes, because the user believes the machine is in a
-// state it is not in.
-func TestUninstallService_ReportsSystemdFailures(t *testing.T) {
+func TestUninstallService_SystemdFailure(t *testing.T) {
 	requireSystemdMachine(t)
 
 	testCases := []struct {
@@ -228,8 +199,7 @@ func TestUninstallService_ReportsSystemdFailures(t *testing.T) {
 			wantErr:   true,
 		},
 		{
-			// Nothing installed anywhere: an uninstall with nothing to do stays
-			// a no-op rather than becoming an error now that failures surface.
+			// Nothing installed. An uninstall with nothing to do stays a no-op.
 			name: "no unit installed, and systemd unreachable besides",
 		},
 	}
@@ -278,23 +248,17 @@ func TestUninstallService_ReportsSystemdFailures(t *testing.T) {
 	}
 }
 
-// TestInstallService_RoundTripsThroughSystemd is the end-to-end claim that the unit
-// Neru writes is one systemd accepts, enables and forgets again.
-//
-// It installs a real user unit and starts it, so it belongs to the tier that is
-// allowed to take the machine over. The unit it installs points at the test
-// binary, which exits immediately. The round trip is about systemd accepting
-// and enabling the unit, not about the daemon staying up.
-func TestInstallService_RoundTripsThroughSystemd(t *testing.T) {
+// TestInstallService_Systemd installs and starts a real user
+// unit.
+func TestInstallService_Systemd(t *testing.T) {
 	if os.Getenv("NERU_DESKTOP_TESTS") == "" {
 		t.Skip("skipping machine-modifying test; run `just test-desktop` to include it")
 	}
 
 	requireSystemdMachine(t)
 
-	// A machine systemd booted still need not have a *user* manager reachable
-	// from this session (CI runners routinely do not), and every step below
-	// talks to one.
+	// The steps below need a user manager, which this session may not reach
+	// even on a systemd machine (CI runners often can't).
 	_, reachErr := systemctl("list-units", "--type=service")
 	if reachErr != nil {
 		t.Skip("skipping: no systemd user manager is reachable from this session")
@@ -356,9 +320,8 @@ func TestInstallService_RoundTripsThroughSystemd(t *testing.T) {
 		t.Error("installService() on top of an existing unit succeeded, want a refusal")
 	}
 
-	// The unit runs the test binary, which exits at once. So this checks that
-	// systemd accepts each job and whether the unit is enabled at login after
-	// each verb. It does not check a run state.
+	// The test binary exits at once, so only accepted jobs and the login
+	// enablement are checked after each verb.
 	err = stopService()
 	if err != nil {
 		t.Fatalf("stopService() error = %v", err)

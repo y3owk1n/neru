@@ -11,9 +11,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// testPointer is a resolved virtual-pointer appearance for the notifications
-// these tests send. Its values are arbitrary. What they stand for is that a
-// caller always has every one of them settled by the time it notifies.
+// testPointer is an arbitrary resolved pointer appearance.
 var testPointer = manager.PointerAppearance{
 	FillColor:  "#ffffff",
 	FontFamily: "Test Sans",
@@ -26,12 +24,7 @@ type lightTheme struct{}
 
 func (lightTheme) IsDarkMode() bool { return false }
 
-// TestBase_BuildComponents_BuildsNothingWhenHeadless pins the guard that used
-// to live in the app's component factory. A manager with no surface builds no
-// render components, because every draw through one reaches a native API
-// (CGo, X11) that was never opened. Headlessness is stated by the backend, not
-// inferred here from a window handle that happens to be visible.
-func TestBase_BuildComponents_BuildsNothingWhenHeadless(t *testing.T) {
+func TestBase_BuildHeadless(t *testing.T) {
 	t.Parallel()
 
 	base := manager.NewBase(nil)
@@ -50,8 +43,7 @@ func TestBase_BuildComponents_BuildsNothingWhenHeadless(t *testing.T) {
 		t.Errorf("BuildComponents() = %+v, want nothing built for a headless manager", built)
 	}
 
-	// Nothing was registered either, so an indicator call still finds no
-	// surface rather than a half-built one.
+	// Nothing was registered either, so indicator calls still find no surface.
 	for _, indicator := range []ports.Indicator{
 		ports.ModeIndicator,
 		ports.StickyModifiersIndicator,
@@ -61,18 +53,15 @@ func TestBase_BuildComponents_BuildsNothingWhenHeadless(t *testing.T) {
 	}
 }
 
-// TestBase_ConfigureComponents_LeavesDisabledOverlaysAlone pins the gate the
-// per-component reload path used to carry. A disabled overlay draws nothing,
-// so reconfiguring it would only invalidate caches nobody reads.
-func TestBase_ConfigureComponents_LeavesDisabledOverlaysAlone(t *testing.T) {
+func TestBase_ConfigureSkipsDisabled(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.DefaultConfig()
 	cfg.Hints.Enabled = true
 	cfg.Hints.UI.FontSize = 11
 
-	// Built directly rather than through BuildComponents. The hints overlay
-	// shares the manager's window, so it needs no surface of its own.
+	// Built directly. The hints overlay shares the manager's window and needs
+	// no surface.
 	hintOverlay, err := renderhints.NewOverlayWithWindow(cfg.Hints, zap.NewNop(), nil)
 	if err != nil {
 		t.Fatalf("NewOverlayWithWindow() error = %v", err)
@@ -102,11 +91,7 @@ func TestBase_ConfigureComponents_LeavesDisabledOverlaysAlone(t *testing.T) {
 	}
 }
 
-// TestBase_ConfigureComponents_WithoutComponents pins that the notification is
-// silent before anything is built. A headless start and a failed build both
-// leave the registry empty, and the config reload path runs regardless. It
-// must neither panic nor conjure a component to configure.
-func TestBase_ConfigureComponents_WithoutComponents(t *testing.T) {
+func TestBase_ConfigureNoComponents(t *testing.T) {
 	t.Parallel()
 
 	base := manager.NewBase(nil)

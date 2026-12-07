@@ -17,49 +17,45 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// libeiConnectTimeoutMs bounds how long a lazy (mid-action) input op waits for
-// the libei/RemoteDesktop session. It MUST stay short, because mid-action calls
-// run on the eventtap goroutine holding the keyboard grab, and the overlay
-// hides the consent dialog anyway. Establishing the session is warm-up's job.
+// libeiConnectTimeoutMs caps how long a mid-action input call waits for the
+// libei session. Keep it short. These calls run on the eventtap goroutine
+// holding the keyboard grab. Warm-up sets the session up.
 const libeiConnectTimeoutMs = 1500
 
-// libeiWarmupTimeoutMs bounds the startup warm-up wait. It is long because the
-// one-time "Remote Control" consent dialog appears here with no overlay up.
-// Warm-up presents the stored restore token, so a restart normally needs no
-// dialog, and only the first grant on a machine costs the long wait.
+// libeiWarmupTimeoutMs caps the startup warm-up. It's long because the one
+// time "Remote Control" consent dialog shows here. Later starts use the stored
+// restore token.
 const libeiWarmupTimeoutMs = 120000
 
-// libeiModifierReportTimeout bounds the wait for the compositor to report
-// modifiers just pressed, and libeiModifierReportPoll is how often the wait
-// reads. Mutter answered within 7 ms with every core busy.
+// libeiModifierReportTimeout caps the wait for the compositor to report
+// pressed modifiers, polled every libeiModifierReportPoll. Mutter reports
+// within 7 ms under load.
 const (
 	libeiModifierReportTimeout = 25 * time.Millisecond
 	libeiModifierReportPoll    = 500 * time.Microsecond
 )
 
-// libeiState owns the libei/RemoteDesktop session used for input injection on
-// compositors without zwlr_virtual_pointer_v1 (KWin/KDE). It is established on
-// first input, so read-only probes never trigger the consent prompt.
+// libeiState holds the libei RemoteDesktop session for input on compositors
+// without zwlr_virtual_pointer_v1 (KWin). It's set up on first input, so
+// probes never trigger the consent prompt.
 type libeiState struct {
 	mu     sync.Mutex
 	client *C.NeruEiClient
-	// closePortal ends the RemoteDesktop session and its bus connection. It is
-	// nil for the liboeffis fallback, whose C client owns its session and ends
-	// it in neru_ei_disconnect.
+	// closePortal ends the RemoteDesktop session and its bus connection. nil
+	// for the liboeffis fallback, which neru_ei_disconnect ends.
 	closePortal func()
 	ready       bool
 }
 
 var globalLibeiState = &libeiState{}
 
-// ensureLocked establishes the portal session on first use. The caller holds mu.
+// ensureLocked sets up the portal session on first use. Caller holds mu.
 func (s *libeiState) ensureLocked() error {
 	return s.ensureLockedTimeout(libeiConnectTimeoutMs)
 }
 
-// ensureLockedTimeout establishes the portal session with an explicit connect
-// timeout. The caller holds mu. Both attempts share one deadline, so an
-// unresponsive portal never costs more than the caller allowed.
+// ensureLockedTimeout sets up the portal session within timeoutMs. Caller
+// holds mu. Both attempts share the deadline.
 func (s *libeiState) ensureLockedTimeout(timeoutMs int) error {
 	if s.ready {
 		return nil
@@ -74,13 +70,12 @@ func (s *libeiState) ensureLockedTimeout(timeoutMs int) error {
 		return nil
 	}
 
-	// A user's own refusal is final. The fallback would show the dialog again.
+	// A user refusal is final. The fallback would prompt again.
 	if !promptingFallbackAllowed(portalErr) {
 		return libeiSessionError(portalErr)
 	}
 
-	// Fall back to the C client's liboeffis handshake. It cannot reuse a
-	// grant, so it prompts, but that beats no session.
+	// Fall back to liboeffis. It can't reuse a grant, so it prompts.
 	remainingMs := int(time.Until(deadline).Milliseconds())
 	if remainingMs <= 0 {
 		return libeiSessionError(portalErr)
@@ -96,10 +91,9 @@ func (s *libeiState) ensureLockedTimeout(timeoutMs int) error {
 	return nil
 }
 
-// connectViaPortal runs Neru's own RemoteDesktop handshake, which can present
-// a stored restore token, and attaches libei to the EIS socket it yields. It
-// returns the C client and the function that ends the session. The EIS fd
-// passes to neru_ei_connect_fd, which closes it on every path.
+// connectViaPortal runs the RemoteDesktop handshake (with any stored restore
+// token) and attaches libei to the EIS socket. It returns the client and a
+// func that ends the session. neru_ei_connect_fd always closes the fd.
 func connectViaPortal(deadline time.Time) (*C.NeruEiClient, func(), error) {
 	store, err := newFileRestoreTokenStore(remoteDesktopTokenBase)
 	if err != nil {
@@ -118,9 +112,8 @@ func connectViaPortal(deadline time.Time) (*C.NeruEiClient, func(), error) {
 		return nil, nil, err
 	}
 
-	// Always hand the socket over, even with no budget left, because only
-	// neru_ei_connect_fd closes it. The floor is 1 because the C side reads a
-	// non-positive timeout as its 30 second default.
+	// Always pass the fd, since only neru_ei_connect_fd closes it. Floor of 1
+	// because C treats <= 0 as its 30 second default.
 	remainingMs := max(int(time.Until(deadline).Milliseconds()), 1)
 
 	client := C.neru_ei_connect_fd(C.int(grant.eisFD), C.int(remainingMs))
@@ -138,31 +131,24 @@ func connectViaPortal(deadline time.Time) (*C.NeruEiClient, func(), error) {
 	return client, grant.close, nil
 }
 
-// libeiSessionError phrases the failure for the user, carrying the portal's
-// reason as the cause. The restore token never reaches an error value
-// (portal_restore_token.go).
+// libeiSessionError wraps the portal's failure for the user. The restore token
+// never appears in an error (portal_restore_token.go).
 func libeiSessionError(cause error) error {
 	return derrors.Wrap(
 		cause,
 		derrors.CodeActionFailed,
 		"could not establish a libei input session via the RemoteDesktop "+
-			"portal; approve the one-time \"Remote Control\" consent prompt "+
+			"portal. Approve the one-time \"Remote Control\" consent prompt "+
 			"(KDE Plasma and COSMIC route input through xdg-desktop-portal because "+
-			"KWin and cosmic-comp do not implement zwlr_virtual_pointer_v1; COSMIC "+
+			"KWin and cosmic-comp do not implement zwlr_virtual_pointer_v1, and COSMIC "+
 			"needs xdg-desktop-portal-cosmic 1.7 or later for its RemoteDesktop portal)",
 	)
 }
 
-// libeiEnsure establishes the portal session without injecting input. The
-// daemon calls it at startup (via WarmWaylandInput), before any keyboard grab
-// exists, so the consent prompt and grant restore never block an action. It is
-// the only path allowed to hold mu across the long consent wait. Mid-action
-// input uses tryAcquire and the short budget, for example after a
-// suspend/resume reset.
-//
-// This file is the KDE input slot, sibling to the wlroots one. libei_client.c
-// is desktop-agnostic, so factor shared pieces out rather than copying them
-// for another compositor. Runtime selection is in system_wayland_input.go.
+// libeiEnsure sets up the portal session without injecting input. The daemon
+// calls it at startup (WarmWaylandInput) before any keyboard grab. It's the
+// only path allowed to hold mu through the consent wait. Mid-action input uses
+// tryAcquire. Runtime selection is in system_wayland_input.go.
 func libeiEnsure() error {
 	globalLibeiState.mu.Lock()
 	defer globalLibeiState.mu.Unlock()
@@ -170,15 +156,14 @@ func libeiEnsure() error {
 	return globalLibeiState.ensureLockedTimeout(libeiWarmupTimeoutMs)
 }
 
-// tryAcquire grabs mu without blocking and guarantees the session is ready, so
-// mid-action input never stalls the eventtap goroutine behind warm-up's lock.
-// On success the caller owns mu and must Unlock. On error mu is released.
+// tryAcquire takes mu without blocking and makes sure the session is ready.
+// On success the caller holds mu and must Unlock. On error mu is released.
 func (s *libeiState) tryAcquire() error {
 	if !s.mu.TryLock() {
 		return derrors.New(
 			derrors.CodeActionFailed,
-			"libei input session busy (RemoteDesktop warm-up in progress); "+
-				"approve the one-time \"Remote Control\" consent prompt, then retry",
+			"libei input session busy (RemoteDesktop warm-up in progress). "+
+				"Approve the one-time \"Remote Control\" consent prompt, then retry",
 		)
 	}
 
@@ -192,9 +177,8 @@ func (s *libeiState) tryAcquire() error {
 	return nil
 }
 
-// execute runs an input action against the active libei client. If the action
-// fails (e.g. because the portal session went stale across system sleep), it
-// resets the session, re-acquires a fresh session, and retries once.
+// execute runs an input action on the libei client. On failure (e.g. a stale
+// session after sleep) it resets the session and retries once.
 func (s *libeiState) execute(
 	clientFn func(client *C.NeruEiClient) bool,
 	errorProvider func() error,
@@ -255,9 +239,9 @@ func libeiButton(button int, pressed bool) error {
 	)
 }
 
-// libeiScrollContinuous emits one scroll of an arbitrary pixel distance. KWin
-// forwards ei_device_scroll_delta with a zero v120 step count, so a fraction
-// of a notch reaches the client at once, which the smooth-scroll animator needs.
+// libeiScrollContinuous emits one scroll of any pixel distance. KWin forwards
+// ei_device_scroll_delta with zero v120, so fractions of a notch arrive at
+// once for smooth scroll.
 func libeiScrollContinuous(axis int, delta float64) error {
 	return globalLibeiState.execute(
 		func(c *C.NeruEiClient) bool {
@@ -292,9 +276,9 @@ func libeiKey(keycode int, pressed bool) error {
 		func() error {
 			return derrors.New(
 				derrors.CodeNotSupported,
-				"libei keyboard injection unavailable; the RemoteDesktop portal "+
+				"libei keyboard injection unavailable because the RemoteDesktop portal "+
 					"session did not grant a keyboard device. Restart neru and "+
-					"check \"Enable keyboard\" in the consent prompt; if the prompt "+
+					"check \"Enable keyboard\" in the consent prompt. If the prompt "+
 					"does not appear, run `flatpak permission-remove kde-authorized "+
 					"remote-desktop \"\"` first to clear the saved grant",
 			)
@@ -302,10 +286,8 @@ func libeiKey(keycode int, pressed bool) error {
 	)
 }
 
-// libeiModifiersRisen reads the session's count of modifier bits turned on,
-// for libeiAwaitModifiersRisen. With no session yet it reports 0, since the
-// session the next press opens counts from 0. The bool is false only while
-// another call holds the session.
+// libeiModifiersRisen returns the session's count of modifier bits turned on,
+// or 0 with no session. The bool is false while another call holds mu.
 func libeiModifiersRisen() (uint32, bool) {
 	if !globalLibeiState.mu.TryLock() {
 		return 0, false
@@ -320,11 +302,10 @@ func libeiModifiersRisen() (uint32, bool) {
 	return uint32(C.neru_ei_modifiers_risen(globalLibeiState.client)), true
 }
 
-// libeiAwaitModifiersRisen waits, up to libeiModifierReportTimeout, until the
-// compositor reports count more modifier bits on than it had at since. It
-// polls rather than holding the session, because the other input calls give up
-// at once when they find it held. A modifier already down turns no bit on, so
-// it costs the timeout.
+// libeiAwaitModifiersRisen polls until the compositor reports count more
+// modifier bits on than since, up to libeiModifierReportTimeout. Holding mu
+// would make other input calls fail. A modifier already down costs the full
+// timeout.
 func libeiAwaitModifiersRisen(since, count uint32) {
 	deadline := time.Now().Add(libeiModifierReportTimeout)
 
@@ -338,10 +319,9 @@ func libeiAwaitModifiersRisen(since, count uint32) {
 	}
 }
 
-// libeiHasKeyboard reports whether the granted session includes a keyboard,
-// which the portal often omits, so callers fail fast rather than mid-sequence.
-// It uses TryLock so `action feed` never blocks behind warm-up. When busy is
-// true the caller should return a retriable error, not unsupported.
+// libeiHasKeyboard reports whether the session has a keyboard, which the
+// portal often omits. TryLock keeps `action feed` from blocking behind
+// warm-up. When busy, return a retriable error.
 func libeiHasKeyboard() (bool, bool) {
 	if !globalLibeiState.mu.TryLock() {
 		return false, true
@@ -356,9 +336,8 @@ func libeiHasKeyboard() (bool, bool) {
 	return C.neru_ei_has_keyboard(globalLibeiState.client) != 0, false
 }
 
-// LibeiReset tears down the libei/RemoteDesktop portal session, which the next
-// input re-establishes. Call it after sleep/wake and after an evdev failure, so
-// a stale portal connection cannot silently block injection.
+// LibeiReset tears down the libei portal session. The next input sets it up
+// again. Call it after wake and after an evdev failure.
 func LibeiReset() {
 	globalLibeiState.mu.Lock()
 	defer globalLibeiState.mu.Unlock()
@@ -367,8 +346,7 @@ func LibeiReset() {
 		return
 	}
 
-	// libei first, because it owns the EIS socket and would otherwise emit
-	// into a dead transport during teardown.
+	// libei first, since it holds the EIS socket.
 	if globalLibeiState.client != nil {
 		C.neru_ei_disconnect(globalLibeiState.client)
 		globalLibeiState.client = nil

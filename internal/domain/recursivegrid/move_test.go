@@ -22,8 +22,7 @@ func newMoveGrid() *recursivegrid.RecursiveGrid {
 	)
 }
 
-// descend selects the given cells in order, failing the test if the grid
-// bottoms out early.
+// descend selects cells in order, failing if the grid bottoms out early.
 func descend(t *testing.T, grid *recursivegrid.RecursiveGrid, cells ...recursivegrid.Cell) {
 	t.Helper()
 
@@ -33,10 +32,10 @@ func descend(t *testing.T, grid *recursivegrid.RecursiveGrid, cells ...recursive
 	}
 }
 
-func TestRecursiveGrid_MoveDirection_RebuildsAncestors(t *testing.T) {
+func TestRecursiveGrid_MoveAncestors(t *testing.T) {
 	grid := newMoveGrid()
-	// Depth 1 top-left cell, then its top-right: (200,0)-(300,100).
-	// The next cell to the right lives under a different depth-1 parent.
+	// Depth 1 top left, then its top right, (200,0)-(300,100). The cell to the
+	// right sits under another depth 1 parent.
 	descend(t, grid, 0, 2)
 	require.Equal(t, image.Rect(200, 0, 300, 100), grid.CurrentBounds())
 
@@ -46,9 +45,8 @@ func TestRecursiveGrid_MoveDirection_RebuildsAncestors(t *testing.T) {
 	assert.Equal(t, image.Point{X: 350, Y: 50}, center)
 	assert.Equal(t, 2, grid.CurrentDepth())
 
-	// The ancestor chain must follow the selection into the new parent,
-	// otherwise backtracking would surface a region that no longer contains
-	// the current bounds.
+	// The ancestor chain follows into the new parent, or backtracking would show
+	// a region that no longer holds the current bounds.
 	require.True(t, grid.Backtrack(), "history should still be intact after a move")
 	assert.Equal(t, image.Rect(300, 0, 600, 300), grid.CurrentBounds())
 	assert.Equal(t, 1, grid.CurrentDepth())
@@ -58,11 +56,11 @@ func TestRecursiveGrid_MoveDirection_RebuildsAncestors(t *testing.T) {
 	assert.Equal(t, 0, grid.CurrentDepth())
 }
 
-func TestRecursiveGrid_MoveDirection_NoOpAtDepthZero(t *testing.T) {
+func TestRecursiveGrid_MoveAtDepthZero(t *testing.T) {
 	grid := newMoveGrid()
 
-	// Nothing is selected yet at depth 0. The selection is the whole screen,
-	// so a step of one screen width always lands outside.
+	// At depth 0 the selection is the whole screen, so one screen width is
+	// always outside.
 	for _, dir := range []domain.Direction{
 		domain.DirectionLeft,
 		domain.DirectionRight,
@@ -76,7 +74,7 @@ func TestRecursiveGrid_MoveDirection_NoOpAtDepthZero(t *testing.T) {
 	}
 }
 
-func TestRecursiveGrid_MoveDirection_Count(t *testing.T) {
+func TestRecursiveGrid_MoveCount(t *testing.T) {
 	tests := []struct {
 		name      string
 		direction domain.Direction
@@ -128,12 +126,11 @@ func TestRecursiveGrid_MoveDirection_Count(t *testing.T) {
 	}
 }
 
-func TestRecursiveGrid_MoveDirection_PartialCountStopsAtEdge(t *testing.T) {
+func TestRecursiveGrid_MovePartialCount(t *testing.T) {
 	grid := newMoveGrid()
 	descend(t, grid, 0, 0)
 
-	// The 900px row holds nine 100px cells, so only eight of the twenty
-	// requested steps fit. The rest are dropped at the edge.
+	// Nine 100px cells per row, so only eight of twenty steps fit.
 	_, moved := grid.MoveDirection(domain.DirectionRight, 20)
 
 	assert.True(t, moved, "a partially applied move still counts as movement")
@@ -141,9 +138,9 @@ func TestRecursiveGrid_MoveDirection_PartialCountStopsAtEdge(t *testing.T) {
 		"movement should stop on the last cell inside the screen")
 }
 
-func TestRecursiveGrid_MoveDirection_PerDepthLayouts(t *testing.T) {
-	// Depth 1 splits 2x2 rather than the default 3x3, so a depth-2 cell is
-	// 150px wide, so movement has to read the layout of each depth it walks.
+func TestRecursiveGrid_MovePerDepthLayouts(t *testing.T) {
+	// Depth 1 splits 2x2, so a depth 2 cell is 150px. Movement must read the
+	// layout of each depth it walks.
 	grid := recursivegrid.NewRecursiveGridWithLayers(
 		image.Rect(0, 0, 900, 900),
 		1, 1, 10, domain.GridDimensions{Rows: 3, Cols: 3},
@@ -160,9 +157,9 @@ func TestRecursiveGrid_MoveDirection_PerDepthLayouts(t *testing.T) {
 	assert.Equal(t, 2, grid.CurrentDepth())
 }
 
-func TestRecursiveGrid_MoveDirection_MovesFinalCellAfterBottomingOut(t *testing.T) {
-	// minSize 200 lets depth 0 divide (300px cells) but not depth 1 (100px),
-	// so the depth-1 selection is a final cell that never becomes the bounds.
+func TestRecursiveGrid_MoveFinalCell(t *testing.T) {
+	// minSize 200 lets depth 0 divide (300px cells) but not depth 1 (100px), so
+	// the depth 1 selection is a final cell that never becomes the bounds.
 	grid := recursivegrid.NewRecursiveGridWithLayers(
 		image.Rect(0, 0, 900, 900),
 		200, 200, 10, domain.GridDimensions{Rows: 3, Cols: 3},
@@ -172,14 +169,14 @@ func TestRecursiveGrid_MoveDirection_MovesFinalCellAfterBottomingOut(t *testing.
 	_, complete := grid.SelectCell(0)
 	require.False(t, complete)
 
-	// Cell 4 is the middle of the depth-1 grid: (100,100)-(200,200).
+	// Cell 4 is the middle of depth 1, (100,100)-(200,200).
 	center, complete := grid.SelectCell(4)
 	require.True(t, complete, "the grid should have bottomed out at depth 1")
 	require.Equal(t, image.Point{X: 150, Y: 150}, center)
 	require.True(t, grid.HasFinalCell())
 	require.Equal(t, image.Rect(100, 100, 200, 200), grid.EffectiveBounds())
 
-	// The move must step by the final cell, not by the much larger bounds.
+	// Step by the final cell. The bounds are much larger.
 	center, moved := grid.MoveDirection(domain.DirectionRight, 1)
 
 	assert.True(t, moved)
@@ -188,7 +185,7 @@ func TestRecursiveGrid_MoveDirection_MovesFinalCellAfterBottomingOut(t *testing.
 	assert.Equal(t, 1, grid.CurrentDepth())
 }
 
-func TestRecursiveGrid_MoveDirection_FinalCellCrossesIntoNeighbouringParent(t *testing.T) {
+func TestRecursiveGrid_MoveCrossParent(t *testing.T) {
 	grid := recursivegrid.NewRecursiveGridWithLayers(
 		image.Rect(0, 0, 900, 900),
 		200, 200, 10, domain.GridDimensions{Rows: 3, Cols: 3},
@@ -198,8 +195,8 @@ func TestRecursiveGrid_MoveDirection_FinalCellCrossesIntoNeighbouringParent(t *t
 	_, complete := grid.SelectCell(0)
 	require.False(t, complete)
 
-	// Cell 5 is the middle-right of the depth-1 grid: (200,100)-(300,200),
-	// flush against the right edge of its parent.
+	// Cell 5 is middle right of depth 1, (200,100)-(300,200), flush with its
+	// parent's right edge.
 	_, complete = grid.SelectCell(5)
 	require.True(t, complete)
 
@@ -212,10 +209,10 @@ func TestRecursiveGrid_MoveDirection_FinalCellCrossesIntoNeighbouringParent(t *t
 	assert.Equal(t, image.Point{X: 350, Y: 150}, center)
 }
 
-func TestRecursiveGrid_MoveDirection_RefusesWhenTargetDepthIsUnreachable(t *testing.T) {
-	// A 106px row split into three gives cells of 36, 35 and 35 pixels. With a
-	// minimum of 12, only the 36px parent can divide again (36/3 == 12), so a
-	// depth-2 selection cannot exist under the 35px neighbors.
+func TestRecursiveGrid_MoveUnreachableDepth(t *testing.T) {
+	// 106px split three ways gives 36, 35 and 35. With a minimum of 12 only the
+	// 36px parent divides again (36/3 == 12), so no depth 2 selection exists under
+	// the 35px neighbors.
 	grid := recursivegrid.NewRecursiveGridWithLayers(
 		image.Rect(0, 0, 106, 100),
 		12, 1, 10, domain.GridDimensions{Rows: 1, Cols: 3},
@@ -234,12 +231,12 @@ func TestRecursiveGrid_MoveDirection_RefusesWhenTargetDepthIsUnreachable(t *test
 	assert.Equal(t, beforeBounds, grid.CurrentBounds(), "state must be rolled back intact")
 	assert.Equal(t, beforeDepth, grid.CurrentDepth())
 
-	// History survived the rolled-back re-walk.
+	// History survived the rolled back walk.
 	require.True(t, grid.Backtrack())
 	assert.Equal(t, image.Rect(0, 0, 36, 100), grid.CurrentBounds())
 }
 
-func TestManager_MoveDirection_NotifiesOnlyWhenSomethingMoved(t *testing.T) {
+func TestManager_MoveDirectionNotify(t *testing.T) {
 	updates := 0
 	manager := recursivegrid.NewManagerWithLayers(
 		image.Rect(0, 0, 900, 900),
@@ -253,7 +250,7 @@ func TestManager_MoveDirection_NotifiesOnlyWhenSomethingMoved(t *testing.T) {
 		zap.NewNop(),
 	)
 
-	// Drill to the top-left 100x100 cell. Each selection fires its own update.
+	// Drill to the top left 100x100 cell. Each selection fires an update.
 	manager.HandleInput("r")
 	manager.HandleInput("r")
 
@@ -265,14 +262,14 @@ func TestManager_MoveDirection_NotifiesOnlyWhenSomethingMoved(t *testing.T) {
 	assert.Equal(t, image.Point{X: 150, Y: 50}, center)
 	assert.Equal(t, updatesAfterSetup+1, updates, "a move should refresh the overlay")
 
-	// Against the left edge nothing moves, so nothing should be redrawn.
+	// Nothing moves against the edge, so nothing redraws.
 	_, moved = manager.MoveDirection(domain.DirectionUp, 1)
 
 	assert.False(t, moved)
 	assert.Equal(t, updatesAfterSetup+1, updates, "a refused move should not redraw")
 }
 
-func TestRecursiveGrid_Backtrack_ClearsFinalCell(t *testing.T) {
+func TestRecursiveGrid_BacktrackFinalCell(t *testing.T) {
 	grid := recursivegrid.NewRecursiveGridWithLayers(
 		image.Rect(0, 0, 900, 900),
 		200, 200, 10, domain.GridDimensions{Rows: 3, Cols: 3},
@@ -292,7 +289,7 @@ func TestRecursiveGrid_Backtrack_ClearsFinalCell(t *testing.T) {
 	assert.Equal(t, image.Rect(0, 0, 900, 900), grid.EffectiveBounds())
 }
 
-func TestRecursiveGrid_Reset_ClearsFinalCell(t *testing.T) {
+func TestRecursiveGrid_ResetFinalCell(t *testing.T) {
 	grid := recursivegrid.NewRecursiveGridWithLayers(
 		image.Rect(0, 0, 900, 900),
 		200, 200, 10, domain.GridDimensions{Rows: 3, Cols: 3},
@@ -312,10 +309,9 @@ func TestRecursiveGrid_Reset_ClearsFinalCell(t *testing.T) {
 	assert.Equal(t, 0, grid.CurrentDepth())
 }
 
-func TestRecursiveGrid_MoveDirection_SinglePixelCells(t *testing.T) {
-	// A 9px row split 3x3 twice bottoms out at one-pixel cells. rectCenter
-	// rounds up, so the center of a 1px cell sits outside it. Probing from
-	// there used to skip a cell and drift diagonally.
+func TestRecursiveGrid_MoveSinglePixel(t *testing.T) {
+	// 9px split 3x3 twice gives 1px cells. An unclamped center falls outside a
+	// 1px cell, and probing from there would skip a cell.
 	grid := recursivegrid.NewRecursiveGridWithLayers(
 		image.Rect(0, 0, 9, 9),
 		1, 1, 10, domain.GridDimensions{Rows: 3, Cols: 3},
@@ -328,7 +324,7 @@ func TestRecursiveGrid_MoveDirection_SinglePixelCells(t *testing.T) {
 	want := []image.Rectangle{
 		image.Rect(1, 0, 2, 1),
 		image.Rect(2, 0, 3, 1),
-		// Crossing into the neighboring parent at x=3.
+		// Crosses into the next parent at x=3.
 		image.Rect(3, 0, 4, 1),
 		image.Rect(4, 0, 5, 1),
 	}
@@ -343,10 +339,9 @@ func TestRecursiveGrid_MoveDirection_SinglePixelCells(t *testing.T) {
 	}
 }
 
-func TestRecursiveGrid_MoveDirection_AfterScreenChange(t *testing.T) {
-	// A monitor switch or resolution change remaps the grid proportionally.
-	// The final cell has to survive that and still move by one cell on the
-	// new geometry.
+func TestRecursiveGrid_MoveScreenChange(t *testing.T) {
+	// A monitor or resolution change remaps the grid. The final cell must survive
+	// and still move one cell on the new geometry.
 	grid := recursivegrid.NewRecursiveGridWithLayers(
 		image.Rect(0, 0, 900, 900),
 		200, 200, 10, domain.GridDimensions{Rows: 3, Cols: 3},
@@ -373,11 +368,7 @@ func TestRecursiveGrid_MoveDirection_AfterScreenChange(t *testing.T) {
 		"movement should step by the remapped cell size")
 }
 
-// TestRecursiveGrid_SelectionCenter_StaysInsideOnePixelCells pins the invariant
-// every cursor target depends on. The reported center of a selection must lie
-// inside that selection. Rounding to nearest breaks it for a one-pixel cell,
-// which puts the cursor, and any action targeting it, on the cell next door.
-func TestRecursiveGrid_SelectionCenter_StaysInsideOnePixelCells(t *testing.T) {
+func TestRecursiveGrid_CenterOnePixel(t *testing.T) {
 	t.Run("after a directional move", func(t *testing.T) {
 		grid := recursivegrid.NewRecursiveGridWithLayers(
 			image.Rect(0, 0, 9, 9),
@@ -399,8 +390,7 @@ func TestRecursiveGrid_SelectionCenter_StaysInsideOnePixelCells(t *testing.T) {
 	})
 
 	t.Run("after selecting a final cell", func(t *testing.T) {
-		// A minimum size of 2 stops subdivision while the cells drawn at that
-		// depth are still one pixel, so the final cell is one pixel.
+		// Minimum size 2 stops subdivision while cells are still 1px.
 		grid := recursivegrid.NewRecursiveGridWithLayers(
 			image.Rect(0, 0, 9, 9),
 			2, 2, 10, domain.GridDimensions{Rows: 3, Cols: 3},

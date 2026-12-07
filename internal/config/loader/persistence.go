@@ -13,9 +13,8 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// OverridePath returns the path to the override file derived from the given
-// config path. For "config.toml" the override is "config.override.toml" in the
-// same directory, and for "my-neru.toml" it is "my-neru.override.toml".
+// OverridePath returns the override file for a config path, e.g.
+// "config.toml" gives "config.override.toml" in the same directory.
 func OverridePath(path string) string {
 	if path == "" {
 		return ""
@@ -24,8 +23,9 @@ func OverridePath(path string) string {
 	return strings.TrimSuffix(path, filepath.Ext(path)) + config.OverrideSuffix
 }
 
-// SaveOverride persists a nested map of overrides to a TOML file at the given
-// path. The map should mirror the TOML section structure (e.g. {"hints": {"hint_characters": "abc"}}).
+// SaveOverride writes a nested override map to a TOML file at path. The map
+// mirrors the TOML sections (e.g. {"hints": {"hint_characters": "abc"}}). An
+// empty map removes the file.
 func SaveOverride(path string, overrides map[string]any) error {
 	if len(overrides) == 0 {
 		_, statErr := os.Stat(path)
@@ -128,15 +128,15 @@ func setNestedMapValue(data map[string]any, path string, value any) {
 	}
 }
 
-// deleteNestedMapValue removes a dotted-path key from a nested map. Empty
-// ancestor maps are pruned so the serialized override file stays clean.
+// deleteNestedMapValue removes a dotted path key from a nested map and prunes
+// empty parents.
 func deleteNestedMapValue(data map[string]any, path string) {
 	parts := strings.Split(path, ".")
 	if len(parts) == 0 || parts[0] == "" {
 		return
 	}
 
-	// Walk down, collecting each level so we can prune on the way back up.
+	// Collect each level to prune on the way back up.
 	stack := make([]map[string]any, 0, len(parts))
 	stack = append(stack, data)
 

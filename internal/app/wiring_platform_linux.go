@@ -13,8 +13,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// The Linux tap is the only tap the factory builds, so a build where it does
-// not implement the sink must not link.
+// The factory only builds the Linux tap, so it must implement both.
 var (
 	_ tap.SyntheticModifierSink = (*eventtaplinux.EventTap)(nil)
 	_ tap.KeyboardYielder       = (*eventtaplinux.EventTap)(nil)
@@ -23,15 +22,10 @@ var (
 // initializePlatformLogger is a no-op on Linux.
 func initializePlatformLogger(_ *zap.Logger) {}
 
-// registerSyntheticModifierSink hands the live tap to the X11 injection
-// backend, so a modifier key Neru presses is announced to the tap before it
-// goes out. Otherwise the tap reads the press and release as a user tap and
-// latches a sticky modifier nobody pressed (#1484). A nil tap releases the
-// slot, which a destroyed tap's teardown owes. It is wired here because the
-// injection backend is package-level functions with nowhere to pass it.
-//
-// It is wired on Wayland too, where it is inert because only the X11 backend
-// announces anything. That avoids asking the compositor question twice.
+// registerSyntheticModifierSink hands the tap to the X11 injection backend so
+// it announces modifiers Neru presses. Otherwise the tap reads them as a user
+// tap and latches a sticky modifier (#1484). A nil tap releases the slot, and
+// a destroyed tap's teardown must pass one. Inert on Wayland.
 func registerSyntheticModifierSink(built tap.Tap, logger *zap.Logger) {
 	if built == nil {
 		inject.SetSyntheticModifierSink(nil)
@@ -39,8 +33,7 @@ func registerSyntheticModifierSink(built tap.Tap, logger *zap.Logger) {
 		return
 	}
 
-	// The var above pins the Linux tap's method. This pins that the factory's
-	// cross-platform tap.Tap is that tap, which no compile-time check can.
+	// Runtime check that the factory's tap.Tap is the Linux tap.
 	sink, ok := built.(tap.SyntheticModifierSink)
 	if !ok {
 		logger.Warn(
@@ -54,11 +47,10 @@ func registerSyntheticModifierSink(built tap.Tap, logger *zap.Logger) {
 	inject.SetSyntheticModifierSink(sink)
 }
 
-// registerKeyboardYielder hands the live tap's yield to key feeding, so a key
-// Neru types while a mode holds the keyboard reaches the focused window instead
-// of coming back to the tap. On X11 the tap steps aside for it, and on the
-// Wayland overlay-keyboard fallback, where it cannot, a typed key is refused.
-// A nil tap releases the slot.
+// registerKeyboardYielder hands the tap's yield to key feeding, so keys Neru
+// types during a mode reach the focused window. On X11 the tap steps aside. On
+// the Wayland overlay keyboard fallback a typed key is refused. A nil tap
+// releases the slot.
 func registerKeyboardYielder(built tap.Tap, logger *zap.Logger) {
 	if built == nil {
 		inject.SetKeyboardYielder(nil)
@@ -79,11 +71,9 @@ func registerKeyboardYielder(built tap.Tap, logger *zap.Logger) {
 	inject.SetKeyboardYielder(yielder)
 }
 
-// connectUIChangeSource hands the AT-SPI client to the app watcher, which
-// hints auto-refresh watches through. The client records which application
-// each hints scan read, so it is the one that can watch it. An injected
-// accessibility port or app watcher leaves the watch refused. The client's
-// side is pinned at compile time in the atspi package.
+// connectUIChangeSource hands the AT-SPI client to the app watcher for hints
+// auto-refresh. The client knows which app each scan read. An injected
+// accessibility port or app watcher leaves the watch refused.
 func connectUIChangeSource(app *App) {
 	watcher, isWatcher := app.appWatcher.(*appwatcher.Watcher)
 	if !isWatcher || app.axClient == nil {
@@ -107,6 +97,6 @@ func platformQuit() {
 	infrasystray.Quit()
 }
 
-// platformDismissAlert has nothing to dismiss. A Linux alert is a desktop
-// notification, and nothing waits on it.
+// platformDismissAlert is a no-op. A Linux alert is a desktop notification
+// and nothing waits on it.
 func platformDismissAlert() {}

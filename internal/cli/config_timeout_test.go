@@ -12,8 +12,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain"
 )
 
-// slowDaemon serves this user's endpoint from a directory the test owns,
-// answering ping at once and everything else only after delay.
+// slowDaemon serves this user's endpoint from a test directory. It replies to
+// ping at once and to everything else after delay.
 func slowDaemon(t *testing.T, delay time.Duration) {
 	t.Helper()
 
@@ -51,10 +51,7 @@ func slowDaemon(t *testing.T, delay time.Duration) {
 	t.Cleanup(func() { _ = server.Stop() })
 }
 
-// TestConfigCommands_HonourTheTimeout pins that config set, config reset and
-// config dump give up after --timeout, as every other command does, rather
-// than after a fixed wait of their own.
-func TestConfigCommands_HonourTheTimeout(t *testing.T) {
+func TestConfigCommands_Timeout(t *testing.T) {
 	slowDaemon(t, 3*time.Second)
 
 	for _, args := range [][]string{

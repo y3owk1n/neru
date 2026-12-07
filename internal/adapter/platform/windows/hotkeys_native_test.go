@@ -9,10 +9,9 @@ import (
 	"go.uber.org/zap"
 )
 
-// A held hotkey reaches the binder as one press and one release, which is what
-// lets it repeat the binding while the key is down. RegisterHotKey reports the
-// press only, so the release is read from the key's state after it.
-func TestHotkeyRegistry_AHeldHotkeyIsOnePressAndOneRelease(t *testing.T) {
+// TestHotkeyRegistry_HeldHotkey fakes key state
+// because RegisterHotKey reports only the press.
+func TestHotkeyRegistry_HeldHotkey(t *testing.T) {
 	t.Parallel()
 
 	const (

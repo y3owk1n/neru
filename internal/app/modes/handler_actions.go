@@ -39,12 +39,9 @@ func (h *Handler) BackspaceCurrentMode() {
 }
 
 // MoveCellCurrentMode slides the active mode's selection count cells in dir
-// without changing the active layer.
-//
-// Grid mode moves an open subgrid to the neighboring cell. Recursive-grid
-// mode slides the highlighted region at the current depth, crossing into a
-// neighboring parent when it runs off the edge of its own. Modes with no cell
-// selection ignore it, as does a move that would leave the screen.
+// without changing layer. Grid moves an open subgrid, recursive grid slides the
+// region at the current depth and may cross into the next parent. Other modes
+// and moves off screen are ignored.
 func (h *Handler) MoveCellCurrentMode(dir domain.Direction, count int) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -81,10 +78,9 @@ func (h *Handler) StartHintSearch(confirmOnLabel bool) error {
 	return h.startHintSearch(confirmOnLabel)
 }
 
-// CycleHint cycles through visible hints in hints mode, selecting the next or previous one.
-// When executeAction is true, any pending action is performed on the selected hint
-// (used by search confirmation). When false, only the cursor moves (used by the
-// cycle_hint IPC action so users can browse results without triggering clicks).
+// CycleHint selects the next or previous visible hint. executeAction runs the
+// pending action on it (search confirm). Without it only the cursor moves
+// (cycle_hint IPC).
 func (h *Handler) CycleHint(ctx context.Context, backward bool, executeAction bool) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -92,13 +88,9 @@ func (h *Handler) CycleHint(ctx context.Context, backward bool, executeAction bo
 	return h.cycleHint(ctx, backward, executeAction)
 }
 
-// RefreshHints rescans the open hints session with the flags it was activated
-// with, so a strategy or capture-scope cycle stays on the entry in use and the
-// filters, action and on-exit steps carry over. It bypasses ActivateMode, which
-// would advance the cycle or, with --toggle, exit.
-//
-// It refuses supplied targets, because there is nothing to scan again and
-// relabeling them would look like a refresh that found the same elements.
+// RefreshHints rescans the open hints session with its activation flags. It
+// skips ActivateMode, which would advance a strategy cycle or exit on --toggle.
+// Supplied targets are refused since there is nothing to rescan.
 func (h *Handler) RefreshHints() error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -121,8 +113,7 @@ func (h *Handler) RefreshHints() error {
 	h.activationRefusal = nil
 	h.refreshHintSession()
 
-	// A refresh that cannot draw leaves the mode rather than keep labels
-	// pointing at elements that may be gone, and the caller hears why.
+	// A refresh that can't draw exits the mode and tells the caller why.
 	if h.appState.CurrentMode() != domain.ModeHints {
 		if h.activationRefusal != nil {
 			return h.activationRefusal
@@ -137,18 +128,13 @@ func (h *Handler) RefreshHints() error {
 	return nil
 }
 
-// SessionAction runs the open hints session's --action, with its --modifier
-// and any sticky modifiers, at the cursor. It leaves the mode as it is, which
-// is what lets a select_with entry run the session's action and then decide
-// what follows. A session opened without --action has nothing to run.
+// SessionAction runs the hints session's --action (with --modifier and sticky
+// modifiers) at the cursor and leaves the mode open, for select_with. No
+// --action means nothing runs. A copy_text session returns the selected hint's
+// text and true, and the caller writes the clipboard off h.mu.
 //
-// In a copy_text session it runs nothing. It returns the selected hint's
-// text, read the way copy_text reads it, and true. The caller writes the
-// clipboard, because that must not happen under h.mu.
-//
-// The cursor is read before the lock is taken, because on Wayland reading it
-// for an action can wait on the compositor, and h.mu serializes key handling.
-// A copy does not use it, so a failed read fails only the other actions.
+// The cursor is read before locking because on Wayland it can wait on the
+// compositor.
 func (h *Handler) SessionAction(ctx context.Context) (string, bool, error) {
 	point, cursorErr := h.actionService.CursorPositionForAction(ctx)
 
@@ -170,11 +156,8 @@ func (h *Handler) lockedSessionAction(point image.Point, cursorErr error) (hintC
 	return h.sessionAction(point, cursorErr)
 }
 
-// sessionAction is the body of SessionAction. For a copy_text session it
-// returns the selected hint, read while h.mu is still held, so the session
-// cannot change before the hint is read.
-//
-// Caller must hold h.mu.
+// sessionAction is the body of SessionAction. For copy_text it returns the
+// selected hint, read under h.mu. Caller must hold h.mu.
 func (h *handlerState) sessionAction(point image.Point, cursorErr error) (hintCopy, bool, error) {
 	if h.appState.CurrentMode() != domain.ModeHints {
 		return hintCopy{}, false, derrors.New(
@@ -218,9 +201,7 @@ func (h *handlerState) sessionAction(point image.Point, cursorErr error) (hintCo
 	return hintCopy{}, false, nil
 }
 
-// cycleHint is the body of CycleHint.
-//
-// Caller must hold h.mu.
+// cycleHint is the body of CycleHint. Caller must hold h.mu.
 func (h *handlerState) cycleHint(ctx context.Context, backward bool, executeAction bool) error {
 	if h.appState.CurrentMode() != domain.ModeHints {
 		return derrors.New(derrors.CodeInvalidInput, "cycle_hint requires hints mode")
@@ -230,8 +211,7 @@ func (h *handlerState) cycleHint(ctx context.Context, backward bool, executeActi
 		return derrors.New(derrors.CodeActionFailed, "hints component not available")
 	}
 
-	// The hints on screen still belong to a selection whose steps are running,
-	// so moving the selection now would change what those steps act on.
+	// A selection's steps are still running on these hints.
 	if h.selectWithPending() {
 		return derrors.New(derrors.CodeInvalidInput, "a selection is still running")
 	}
@@ -307,8 +287,7 @@ func (h *handlerState) cycleHint(ctx context.Context, backward bool, executeActi
 		h.executeActionAtPoint(pendingAction, pendingModifier, center, repeat, func() {
 			h.activateHintModeInternal(session)
 
-			// Restore the state so later cycles keep executing the action, but
-			// only when repeat was set and the mode is still hints.
+			// With repeat, restore the session so later cycles keep running the action.
 			if repeat && h.appState.CurrentMode() == domain.ModeHints &&
 				h.hints != nil && h.hints.Context != nil {
 				h.hints.Context.SetPendingAction(pendingAction)
@@ -353,8 +332,7 @@ func (h *handlerState) startHintSearch(confirmOnLabel bool) error {
 	h.hints.Context.SetSearchConfirmOnLabel(confirmOnLabel)
 
 	if h.hints.Context.HideOnEmptySearch() {
-		// When hide-on-empty-search is active, hide all hints initially.
-		// Hints will appear as the user types a query.
+		// Hide everything until the user types.
 		setHintsErr := h.hints.Context.ClearVisibleHints()
 		if setHintsErr != nil {
 			return setHintsErr

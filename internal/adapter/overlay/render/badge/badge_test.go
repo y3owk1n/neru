@@ -91,7 +91,7 @@ func TestAutoPadding_ExplicitAndAuto(t *testing.T) {
 	}
 }
 
-func TestEstimateTextWidth_RuneCountHeuristic(t *testing.T) {
+func TestEstimateTextWidth_RuneCount(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -124,7 +124,7 @@ func TestEstimateTextWidth_RuneCountHeuristic(t *testing.T) {
 	}
 }
 
-func TestEstimateTextHeight_LineHeightHeuristic(t *testing.T) {
+func TestEstimateTextHeight_LineHeight(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {

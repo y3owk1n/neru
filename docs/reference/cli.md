@@ -18,7 +18,8 @@ lists the flags and actions this applies to.
 Every command exits 0 on success and 1 on any failure. When the daemon
 refuses a request, the error line on stderr ends with its
 [response code](ipc.md#response-codes), as in `(code: ERR_NOT_RUNNING)`.
-Scripts read that code, since the exit status is the same for every failure.
+The exit status is the same for every failure, so scripts should read that
+code.
 
 ## Global flags
 
@@ -38,7 +39,7 @@ It works on `neru` itself, not after a subcommand.
 neru launch [-c <path>] [--timeout <seconds>]
 ```
 
-Start the daemon that owns the event tap, overlays and IPC server. Takes only
+Start the daemon that runs the event tap, overlays and IPC server. Takes only
 the [global flags](#global-flags). With a daemon already running, it prints
 `Neru is already running` and exits 0.
 
@@ -61,7 +62,7 @@ neru stop
 Disable mode switching and overlay rendering, and exit the active mode. The
 daemon keeps running and keeps its socket open. Until `neru start`, the mode
 commands, `action`, `run` and `macro` fail with `ERR_NOT_RUNNING`. The
-[IPC Commands table](ipc.md#commands) lists what still answers.
+[IPC Commands table](ipc.md#commands) lists the commands that still work.
 
 Errors: `ERR_NOT_RUNNING` when Neru is already stopped.
 
@@ -135,9 +136,9 @@ event `mode_enter`.
 
 The `snapshot` line comes first, with `status` holding the object
 [`neru status --json`](#neru-status) prints (shortened above). Every line after
-it is an event, except when the reader falls behind. Then the daemon replaces the
-events it missed with a fresh `snapshot` carrying a `dropped` count, so take each
-snapshot as the whole state and each event as a change to it.
+it is an event, except when the reader falls behind. Then the daemon replaces
+the events it missed with a fresh `snapshot` that has a `dropped` count. Treat
+each snapshot as the whole state and each event as a change to it.
 
 | Key         | Present on                     | Value                                                                 |
 | ----------- | ------------------------------ | --------------------------------------------------------------------- |
@@ -156,12 +157,11 @@ snapshot as the whole state and each event as a change to it.
 | `monitor`   | `monitor_move`                 | The display moved to, as `move_monitor --name` takes it               |
 | `dropped`   | a snapshot after missed events | How many events this snapshot replaces. With `--event`, only the events named count, and the rest can never fill the reader's buffer. |
 
-The daemon disconnects a reader once a line has
-waited 5 seconds to send. At most 16 watches can be open at once, and the next
-one fails with `ERR_BUSY`.
+The daemon disconnects a reader once a line has waited 5 seconds to send. At
+most 16 watches can be open at once, and the next one fails with `ERR_BUSY`.
 
-The command runs while Neru is stopped too, and exits 0 when the daemon exits.
-`--timeout` bounds connecting only, never the stream.
+The command also runs while Neru is stopped, and exits 0 when the daemon
+exits. `--timeout` applies only to connecting. It does not limit the stream.
 
 Errors: `ERR_INVALID_INPUT` for an unknown event name, `ERR_BUSY` when 16
 watches are open. Every key is stable.
@@ -178,7 +178,7 @@ neru query hints [--role ...] [--text ...] [--strategy ...] [--capture-scope ...
 
 Print what the daemon sees right now. Positions and sizes use the coordinates
 [`move_mouse`](#neru-action-move_mouse) takes, with a global top-left origin
-and Y growing down. Queries answer while Neru is stopped, as `neru status`
+and Y growing down. Queries work while Neru is stopped, as `neru status`
 does, except `query hints`.
 
 | Flag     | Type | Default | Description |
@@ -204,9 +204,8 @@ platform enumerates them.
 | `scale`                     | number | Physical pixels per apparent unit. The display's DPI scale on Windows and X11, and `1` on macOS and Wayland, whose bounds are already logical. |
 
 `neru query cursor` prints the cursor position and the display holding it.
-Where Neru caches the position, as on Wayland, it refreshes it first, and
-fails with `ERR_ACTION_FAILED` rather than report a position it could not
-refresh.
+Where Neru caches the position, as on Wayland, it refreshes it first. If the
+refresh fails, the query fails with `ERR_ACTION_FAILED`.
 
 ```json
 {"x":812,"y":440,"display":"Built-in Retina Display","display_index":0}
@@ -266,10 +265,10 @@ It takes the `hints` flags that decide which elements it collects, and
 | `--split-word`      | bool                | `false`                 | One element per word of detected text. Needs `vision`. |
 | `--label-direction` | string              | `hints.label_direction` | Label order. |
 
-Unlike the other queries, it does not answer while Neru is stopped, because
-the `vision`, `contour` and `segment` strategies capture the screen. It fails with
-`ERR_NOT_RUNNING` then. When one of those scans fails, the query fails with
-its error, where hints mode would open on what else it found.
+Unlike the other queries, it fails with `ERR_NOT_RUNNING` while Neru is
+stopped, because the `vision`, `contour` and `segment` strategies capture the
+screen. When one of those scans fails, the query fails with its error. Hints
+mode would open on what else it found.
 
 ```json
 {"hints":[{"label":"A","role":"ax:AXButton","title":"","description":"Back","value":"","source":"axtree","identifier":"back-button","focused":false,"x":100,"y":38,"width":44,"height":52}]}
@@ -329,7 +328,7 @@ state.
   [Platform support per word](platform-support.md#platform-support-per-word).
 - The check fails when the config fails to load or selects no role that
   applies here, when the daemon reports an unhealthy component, or when no
-  daemon is running. A daemon paused by `neru stop` still answers and does not
+  daemon is running. A daemon paused by `neru stop` still responds and does not
   fail it. On Windows a daemon that is not running does not fail it, and the
   command prints its client-side checks instead.
 
@@ -502,16 +501,16 @@ Whether the real cursor follows the selection (follow) or stays put (hold).
 
 ### What a mode command answers
 
-A mode command succeeds once the daemon accepts the activation, which does not
-mean the mode opened. `--toggle` on the open mode leaves it, and
-`monitor_select` with one display opens nothing, and both still succeed. To
+A mode command succeeds once the daemon accepts the activation. That does not
+mean the mode opened. For example, `--toggle` on the open mode leaves it, and
+`monitor_select` with one display opens nothing. Both still succeed. To
 confirm a mode opened, read `mode` from [`neru status --json`](#neru-status),
 or wait for the `mode_enter` line of `neru watch --event mode_enter`.
 
 Errors: `ERR_MODE_DISABLED` when the config sets `enabled = false` for the
 mode, which hints, grid, recursive_grid, bisect, monitor_select and vim can do.
 `ERR_NOT_RUNNING` after `neru stop`. A flag the mode refuses fails too. The CLI
-refuses it before sending, and the daemon answers `ERR_INVALID_INPUT`.
+refuses it before sending, and the daemon returns `ERR_INVALID_INPUT`.
 
 ### neru hints
 
@@ -536,8 +535,8 @@ neru hints --action left_click --role button --text submit
 
 #### Supplying your own targets
 
-Where no strategy finds what you need to click, another tool can supply the
-targets instead. `--targets` takes JSON in the shape
+When no strategy finds what you need to click, another tool can supply the
+targets. `--targets` takes JSON in the shape
 [`neru query hints --json`](#neru-query) prints, and hints mode labels those
 targets in place of a scan. Each target needs `x`, `y`, `width` and `height`
 in the coordinates `move_mouse` takes. `role`, `title`, `description` and
@@ -555,7 +554,7 @@ neru query hints --json | jq '.hints |= map(select(.width > 20))' \
   coordinates, as it does on what the `vision` strategy finds.
 - `--targets` refuses `--role`, `--text`, `--strategy`, `--capture-scope`,
   `--split-word` and `--repeat`. Filter the targets before sending them.
-- A screen change or a monitor move exits hints mode, since nothing can scan
+- A screen change or a monitor move exits hints mode, because Neru cannot scan
   the targets again.
 - The [request size cap](ipc.md#request) holds several hundred targets.
 
@@ -634,12 +633,12 @@ neru monitor_select [flags]
 ```
 
 Show a labeled panel on every other display, and move the cursor to the one
-whose label you type. The mode is off by default, so set
+whose label you type. The mode is off by default. Set
 `monitor_select.enabled = true` first, or it fails with `ERR_MODE_DISABLED`.
 It needs more than one display. With one, the command succeeds and opens
-nothing. Labels come from
-`monitor_select.characters`, default `123456789`, and `Escape` cancels. Takes
-the `monitor_select` flags in the [mode flag reference](#mode-flag-reference).
+nothing. Labels come from `monitor_select.characters`, default `123456789`,
+and `Escape` cancels. Takes the `monitor_select` flags in the
+[mode flag reference](#mode-flag-reference).
 
 ### neru vim
 
@@ -649,19 +648,22 @@ neru vim [flags]
 
 Read the text in the focused window, or the whole screen with
 `--capture-scope screen`, and move a cursor over it with vim's keys. Motions,
-counts, text objects, search, registers, macros and `.` work as in vim. `j`
-and `k` keep the cursor's place on screen, not its count of characters. They
-go to the character straight below or above it, in any font. A `Ctrl+V` block
-takes the characters between its corners on screen, so it shows as a
-rectangle. A gap between two words is one space, so `h` and `l` cross it in
-one step. Marks do not work, because every scroll and edit reads the screen
-again and a mark would point at other text. For the same reason a read of
-the screen ends visual mode, as when `j` past the last line scrolls the app.
-Vim mode makes each edit in the app under the cursor, by clicking the caret
-into place, selecting with Shift+Right and typing, then reads the screen
-again.
+counts, text objects, search, registers, macros and `.` work as in vim.
 
-Vim mode's own keys in the table below, such as `s`, `gc` and `Ctrl+D`, are
+`j` and `k` move by position on screen, not by character count. They go to
+the character straight below or above the cursor, in any font. A `Ctrl+V`
+block takes the characters between its corners on screen, so it shows as a
+rectangle. A gap between two words is one space, so `h` and `l` cross it in
+one step.
+
+Marks do not work, because every scroll and edit reads the screen again and a
+mark would point at other text. For the same reason a read of the screen ends
+visual mode, as when `j` past the last line scrolls the app.
+
+Vim mode makes each edit in the app under the cursor. It clicks the caret into
+place, selects with Shift+Right and types, then reads the screen again.
+
+The vim mode keys in the table below, such as `s`, `gc` and `Ctrl+D`, are
 mappings that [`[vim.keymaps]`](configuration.md#vim-keymaps) can move or
 turn off.
 
@@ -692,53 +694,61 @@ turn off.
 | `Tab`, `Shift+Tab` | On the `:` line, cycle forward or back through the commands that start with the name typed. The status bar lists them, and after the last the name typed comes back |
 | `Escape` | Cancel what is pending, then leave |
 
-Vim mode groups the words of a column, a sidebar or a card into a container,
-using the gaps between words, the color behind them and the borders between
-them, such as a card's edge or an input's outline. It lays each container out
-as its own block, so `j`, `k`, `w` and search stay inside the one you are
-reading, and it outlines the one the cursor is in. Containers nest, cut apart
-at the gaps that run all the way across the screen, so a card sits in a column
-and the column in the page. The block around the cursor's container is
-outlined fainter.
+Vim mode groups the words of a column, a sidebar or a card into a container.
+It uses the gaps between words, the color behind them and the borders between
+them, such as a card's edge or an input's outline. Each container is laid out
+as a separate block, so `j`, `k`, `w` and search stay inside the one you are
+reading. Vim mode outlines the container the cursor is in.
+
+Containers nest. They are cut apart at the gaps that run all the way across
+the screen, so a card sits in a column and the column in the page. The block
+around the cursor's container has a fainter outline.
 
 Vim mode reads the screen twice. A fast read opens the mode at once, and an
 accurate read replaces it when it finishes. The status bar says `reading…`
 until then. The accurate read also finds icons and pictures with no text,
-such as an icon-only button, and puts a `□` where each one is, so `w`, `j` and
+such as an icon-only button. It puts a `□` where each one is, so `w`, `j` and
 `s` reach it and `Return` clicks it. A yank leaves the `□` out. The box beside
-the cursor shows the word under it as read. The counts in one command, such
-as both in `99d99j`, multiply to at most 9999, and vim mode drops a digit
-past that. One command changes at most 64 places and sends the app at most
-2000 keys, a Shift+Right for each character it selects and a key for each it
-types.
+the cursor shows the word under it as read.
+
+The counts in one command, such as both in `99d99j`, multiply to at most 9999.
+Vim mode drops a digit past that. One command changes at most 64 places and
+sends the app at most 2000 keys. That is a Shift+Right for each character it
+selects and a key for each it types.
 
 The fast read knows Latin script only. The accurate read finds each line's
 script, so it reads Chinese, Japanese, Korean, Thai, Russian and the other
 languages macOS knows. It reads each line in one script. When your macOS
 languages include Chinese, Japanese or Korean, it also reads with that
 language, so a word of it in an English line is read correctly. Linux and
-Windows read fewer scripts, which [platform support](platform-support.md#notes) lists. Until the
-accurate read finishes, a line in another script shows as noise. A wide character such as 中
-takes two columns, and a character the app moves over in one step, such as
-a Thai consonant with its vowel sign, is one character to vim. Arabic and
-Hebrew are read and moved over, but laid out left to right, so an edit in
-them selects the wrong text. Japanese and Korean on one line can be read as
-one of the two. After an install or a macOS update, macOS compiles the
-accurate read's models once, which takes about a minute. Neru starts that as
-it launches when a hotkey, hook or macro opens vim mode, and otherwise at the
-first `neru vim`. It runs in a separate process, so moving around keeps
-working meanwhile, and a card says what the wait is when vim mode opens
-before it finishes.
+Windows read fewer scripts, which [platform support](platform-support.md#notes)
+lists. Until the accurate read finishes, a line in another script shows as
+noise.
+
+A wide character such as 中 takes two columns. A character the app moves over
+in one step, such as a Thai consonant with its vowel sign, is one character to
+vim. Arabic and Hebrew are read and moved over, but laid out left to right, so
+an edit in them selects the wrong text. Japanese and Korean on one line can be
+read as one of the two.
+
+After an install or a macOS update, macOS compiles the accurate read's models
+once, which takes about a minute. Neru starts that at launch when a hotkey,
+hook or macro opens vim mode, and otherwise at the first `neru vim`. It runs
+in a separate process, so moving around keeps working meanwhile. If vim mode
+opens before it finishes, a card says what the wait is.
 
 Typing into the app re-sends each key, so an input method's composition does
-not work there, and `i` over text that cannot be edited sends the keys to the
-app as shortcuts. Vim mode types every edit key by key too, so it refuses
-an edit whose text has a character no key types, such as a letter outside
-ASCII, and the status bar says why. A drag and every edit change the app's
-own selection. Vim mode also reads the window's title and toolbar as text,
-so an edit there, such as `A` on the title line, renames or types into it. Takes the `vim` flags in
-the [mode flag reference](#mode-flag-reference). The scope and appearance are
-under [`[vim]`](configuration.md#vim).
+not work there. `i` over text that cannot be edited sends the keys to the app
+as shortcuts. Vim mode also types every edit key by key, so it refuses an edit
+whose text has a character no key types, such as a letter outside ASCII. The
+status bar says why.
+
+A drag and every edit change the app's selection. Vim mode also reads the
+window's title and toolbar as text, so an edit there, such as `A` on the title
+line, renames or types into it.
+
+Takes the `vim` flags in the [mode flag reference](#mode-flag-reference). The
+scope and appearance are under [`[vim]`](configuration.md#vim).
 
 ### neru mode
 
@@ -747,7 +757,7 @@ neru mode <name> [flags]
 ```
 
 Enter a mode declared under [`[modes.<name>]`](configuration.md#modes). It
-captures the keyboard, shows its indicator, and answers keys from its own
+captures the keyboard, shows its indicator, and handles keys from its
 `[modes.<name>.hotkeys]` table. `Escape` returns to idle unless the table
 rebinds it. The only flag is `--toggle`. An undeclared name is refused with
 `ERR_INVALID_INPUT`. In a binding the step is `"mode <name>"`.
@@ -759,8 +769,8 @@ neru action <subcommand> [flags]
 ```
 
 One-shot input that runs without entering a mode. A subcommand refuses any
-flag not listed in its own section with `ERR_INVALID_INPUT`, and the message
-names the actions that accept it.
+flag not listed in its section with `ERR_INVALID_INPUT`, and the message names
+the actions that accept it.
 
 ### Targeting
 
@@ -798,10 +808,10 @@ flags. For one-shot scrolling use the directional names below.
 
 A mode `--action` accepts only the click, press, release and toggle names,
 `move_mouse`, and the deprecated `mouse_down` and `mouse_up`. Hints also
-accepts [`copy_text`](#neru-action-copy_text) on its own, without a chain or
-`--modifier`. `move_mouse`
-leaves the cursor on the selection and presses nothing, so a mode refuses
-`--modifier` when every action in the chain is `move_mouse`. A chain with a
+accepts [`copy_text`](#neru-action-copy_text) alone, without a chain or
+`--modifier`. `move_mouse` leaves the cursor on the selection and presses
+nothing, so a mode refuses `--modifier` when every action in the chain is
+`move_mouse`. A chain with a
 button keeps it, as in `move_mouse,left_click --modifier cmd`. A mode refuses
 every other name with `ERR_INVALID_INPUT`.
 
@@ -898,7 +908,7 @@ neru action snap [--direction <dir>] [--role <roles>] [--text <terms>]
 
 Move the cursor onto the nearest element hints would label, or with
 `--direction` onto the next one that way, without drawing labels or entering a
-mode. It prints where the cursor landed and the element's role.
+mode. It prints the cursor's new position and the element's role.
 
 | Flag          | Type   | Default | Description                                                        |
 | ------------- | ------ | ------- | ------------------------------------------------------------------ |
@@ -913,42 +923,42 @@ mode. It prints where the cursor landed and the element's role.
   searches the active screen from the cursor.
 - Once grid has a subgrid open, recursive_grid has zoomed in, or bisect has
   cut, it searches that region from the selection. The cursor moves onto the
-  element and the mode's selection moves with it, as with `move_mouse`, so the
-  next click aims at the element's exact point rather than wherever the system
-  last reported the cursor. The mode stays open.
+  element and the mode's selection moves with it, as with `move_mouse`. The
+  next click then aims at the element's exact point, not at wherever the
+  system last reported the cursor. The mode stays open.
 - Without `--direction`, the element containing the starting point wins, the
   smallest first, so a button beats the row it sits in. Otherwise the nearest
-  one wins. Vertical distance counts more than horizontal, by the region's
-  width over its height and between one and three times, so an element in the
-  same row beats a slightly nearer one in the next. Pressing it again stays on
-  the same element.
+  one wins. Vertical distance counts more than horizontal, weighted by the
+  region's width over its height and kept between one and three times. So an
+  element in the same row beats a slightly nearer one in the next row.
+  Pressing it again stays on the same element.
 - An element that holds others, such as a row, a list or a web page's
   container, wins only when nothing smaller is in range. Clipped to a zoomed
   cell it covers, its center is the cell's center, where the selection
   already is.
 - With `--direction`, it steps from the element under the cursor to the next
-  one that way. An element only counts when its center lies past the current
-  element's edge, and never one around the cursor, such as the toolbar the
-  button sits in. From an element that holds others, such as a toolbar's
+  one that way. An element counts only when its center lies past the current
+  element's edge. An element around the cursor, such as the toolbar the button
+  sits in, never counts. From an element that holds others, such as a toolbar's
   empty space, it steps from the cursor itself. The gap across the direction
   costs more than the gap along it, much more for left and right, so it keeps
   to the same row or column over a nearer element beside it. Under
   [`[held_repeat]`](configuration.md#held_repeat) a held key keeps walking.
-- The cursor lands on the center of the part of the element inside the region,
-  and moves the way `move_mouse` does under [`[smooth_cursor]`](configuration.md#smooth_cursor).
+- The cursor moves to the center of the part of the element inside the region.
+  It moves the way `move_mouse` does under [`[smooth_cursor]`](configuration.md#smooth_cursor).
   A [`select`](#neru-watch) event with the action `snap` reports where.
-- Finding nothing leaves the cursor where it was and answers
+- Finding nothing leaves the cursor where it was and returns
   `ERR_ACTION_FAILED`, and the rest of a binding still runs. In
-  `["action snap", "action left_click"]` inside a grid mode the click lands on
+  `["action snap", "action left_click"]` inside a grid mode the click goes to
   the grid's selection, so a grid keeps working when detection finds nothing.
   Write `action snap --bail-on-error` to stop instead, as
   [Failure policy](#failure-policy) describes.
 - If you leave the mode, press a mode key, or run a cursor action such as
-  `move_mouse_relative` in the mode while it scans, the snap answers
+  `move_mouse_relative` in the mode while it scans, the snap returns
   `ERR_CHAIN_BAIL`, whether or not it found anything. That stops the binding,
   since you aimed the rest of it at a target you have left.
 - On Windows before Windows 10 version 2004 the screen capture includes Neru's
-  own overlay, so snap refuses `vision`, `contour` and `segment` with
+  overlay, so snap refuses `vision`, `contour` and `segment` with
   `ERR_NOT_SUPPORTED` while a mode is open. On Linux the overlay disappears for
   the moment of the capture. [Platform support](platform-support.md#notes) has
   the detail. `axtree` works everywhere.
@@ -1095,11 +1105,11 @@ neru action session_action
 ```
 
 Run the action the hints session was opened with, holding its `--modifier`
-and any sticky modifiers, at the cursor. The mode stays open. Use it as a step in a
-[`[hints.select_with]`](configuration.md#select-with-modifiers) entry. The
+and any sticky modifiers, at the cursor. The mode stays open. Use it as a step
+in a [`[hints.select_with]`](configuration.md#select-with-modifiers) entry. The
 entry runs once the cursor is on the selected hint, so it can do what the
-session does and then something more. Hints mode only. A session
-opened without `--action` has nothing to run, so it does nothing there.
+session does and then something more. Hints mode only. In a session opened
+without `--action` it does nothing.
 
 ```toml
 [hints.select_with]
@@ -1112,9 +1122,9 @@ ctrl = ["action session_action", "idle"]
 neru action copy_text
 ```
 
-Copy the text of the hint most recently selected to the clipboard. That is its
-value, such as a field's contents, else its title, such as a button's or link's
-name, else its description. For a hint found by reading the screen, with the
+Copy the text of the hint most recently selected to the clipboard. The text is
+the hint's value, such as a field's contents. Without a value it is the title,
+such as a button's or link's name, and then the description. For a hint found by reading the screen, with the
 `vision`, `contour` or `segment` strategy, it is the text recognized there. See
 [Platform support](platform-support.md#capability-matrix) for how each
 platform reads it.
@@ -1186,7 +1196,7 @@ macOS only, and Linux and Windows refuse them with `ERR_NOT_SUPPORTED`.
 - A slot name starts with a letter, then letters, digits, underscores and
   dashes.
 - Restoring consumes the slot. A second restore succeeds and moves nothing.
-- Give a macro its own slot so it does not overwrite the caller's saved
+- Give a macro a separate slot so it does not overwrite the caller's saved
   position.
 - `neru status --json` reports occupied slots under `saved_cursor_slots`.
 
@@ -1205,7 +1215,7 @@ peek = ["action save_cursor_pos --slot peek", "action move_mouse --x 0 --y 0",
 Pause between steps of a hotkey action array. `<duration>` is seconds as a
 plain number (`0.2`), or takes a `ms` or `s` unit. There is no
 `neru action sleep`, and the shell refuses it with `ERR_INVALID_INPUT`.
-`sleep` must be its own array entry, and config validation refuses it in a
+`sleep` must be a separate array entry, and config validation refuses it in a
 comma chain such as `action left_click,sleep`.
 
 ```toml
@@ -1261,7 +1271,7 @@ the step. It works in hotkey arrays, `--on-exit` and `neru run`.
 
 - Text that only looks like the directive, as in
   `exec sh -c "echo --bail-on-error"`, passes through to the shell.
-- A nested `run` or `macro` keeps its own policy inside, and its failure
+- A nested `run` or `macro` keeps its policy inside, and its failure
   counts as one failed step to the caller.
 - The error names the step that stopped the sequence, and says whether later
   steps ran.
@@ -1311,10 +1321,11 @@ Check a config file for syntax errors and invalid values, including the mode
 flags in your bindings. Exits successfully when no config file exists.
 
 A setting that loads but will not take effect is a warning. So is a
-deprecated setting, which works until it is removed. The command still
-succeeds. Examples are `grid --search`, a clickable role this platform has no
-name for, or `hints.on_mission_control_activated`. [Global hotkeys](configuration.md#global-hotkeys)
-lists which mistakes warn and which refuse the file.
+deprecated setting, which works until it is removed. Examples are
+`grid --search`, a clickable role this platform has no name for, or
+`hints.on_mission_control_activated`. The command still succeeds.
+[Global hotkeys](configuration.md#global-hotkeys) lists which mistakes warn
+and which refuse the file.
 
 ```
 Configuration is valid, with warnings:
@@ -1344,8 +1355,8 @@ Values: a string `"asdfghjkl"`, integer `14`, boolean `true`, float `0.5`,
 color `"#FF0000AA"` or `{"light":"#000","dark":"#FFF"}`, or array
 `"button,link"` or `'["button","link"]'`.
 
-A list of steps, such as a hook, is never split at commas, because a step can
-contain one. Give one step as is, `'exec echo a,b'`, or several as a TOML
+Neru does not split a list of steps, such as a hook, at commas, because a step
+can contain one. Give one step as is, `'exec echo a,b'`, or several as a TOML
 array, `'["exec echo a,b", "idle"]'`.
 
 Setting several dependent values with `--no-reload` is shown in
@@ -1394,8 +1405,8 @@ daemon restart.
 
 ## Runtime toggles
 
-Each toggle lasts until the daemon restarts, and answers while Neru is
-stopped. All three take one flag.
+Each toggle lasts until the daemon restarts, and works while Neru is stopped.
+All three take one flag.
 
 | Flag      | Type   | Default  | Description |
 | --------- | ------ | -------- | ----------- |
@@ -1403,11 +1414,11 @@ stopped. All three take one flag.
 
 Scripts should use `on` or `off`, and read the result from
 `neru status --json`. The CLI prints the reply as a line of text. Over IPC the
-reply also carries the new state in `data`, whose keys are in the
+reply also has the new state in `data`, whose keys are in the
 [IPC Commands table](ipc.md#commands).
 
 Errors: a `--state` value other than these three fails. The CLI refuses it
-before sending, and the daemon answers `ERR_INVALID_INPUT`.
+before sending, and the daemon returns `ERR_INVALID_INPUT`.
 
 ### neru toggle-scroll-invert
 
@@ -1440,8 +1451,7 @@ Hide overlays from screen sharing while keeping them visible locally.
 hide the overlay from a screen share. On Linux the command fails with
 `ERR_NOT_SUPPORTED` and changes nothing. On Windows it needs Windows 10 version
 2004 or later, and it also leaves the overlay out of screenshots and
-recordings. On
-macOS Neru uses the deprecated `NSWindow.sharingType` API:
+recordings. On macOS Neru uses the deprecated `NSWindow.sharingType` API:
 
 | macOS version  | Behavior                              |
 | -------------- | -------------------------------------- |
@@ -1499,8 +1509,8 @@ neru describe [--json]
 
 List every mode, mode flag, action, config option, event and hook variable
 this build reads, with the platforms each one does something on. It describes
-the binary, so it needs no daemon and no config. The daemon answers the same
-object to the IPC command `describe`.
+the binary, so it needs no daemon and no config. The IPC command `describe`
+returns the same object.
 
 Without `--json` it prints the counts and each word that does nothing on this
 platform, with the reason. With `--json` it prints the whole object, which
@@ -1522,12 +1532,16 @@ platform, with the reason. With `--json` it prints the whole object, which
 | `events`     | array   | One object per event, as [`neru watch`](#neru-watch) names it: the `hook` that runs on it, a `description`, and the `variables` its hook sees. |
 | `variables`  | array   | One object per hook variable, with its `name` and the `value` it holds. |
 
-Every object in `mode_flags`, `actions`, `options` and `events` also carries
-`platforms`, the platforms it does something on, `here`, whether it does on
-this machine, and `note`, which says why `platforms` is short and is empty when
-it is not. `mode_flags` and `options` carry `values` too, listing each value
-that works on fewer platforms than the word itself. The text of `usage`,
-`description`, `value` and `note` may change in any release.
+Every object in `mode_flags`, `actions`, `options` and `events` also has these
+keys:
+
+- `platforms` lists the platforms it does something on.
+- `here` says whether it does something on this machine.
+- `note` says why `platforms` is short, and is empty when it is not.
+
+`mode_flags` and `options` also have `values`, listing each value that works
+on fewer platforms than the word itself. The text of `usage`, `description`,
+`value` and `note` may change in any release.
 
 ```bash
 neru describe --json | jq -r '.actions[] | select(.here) | .name'
@@ -1580,8 +1594,8 @@ installed and running.
 | Windows  | Task Scheduler task `\Neru`, logon trigger | Runs `neru launch` as you with an interactive token, restarts on failure, no time limit, no admin rights. `status` reads the task state (running, ready, queued, disabled). `stop` works like `schtasks /Change /DISABLE` followed by `schtasks /End`. |
 
 On Linux and Windows, every subcommand but `status` refuses to touch a unit or
-task Neru did not write. `status` on a machine without the service reports that
-rather than failing.
+task Neru did not write. On a machine without the service, `status` reports
+that and does not fail.
 
 | Flag     | Type | Default | Description |
 | -------- | ---- | ------- | ----------- |
@@ -1606,5 +1620,5 @@ neru docs config|cli
 ```
 
 Open the configuration reference (`config`, or its alias `configuration`) or
-this page (`cli`) with the desktop's default handler. URLs point at the tag of the installed version, or
-`main` for development builds.
+this page (`cli`) with the desktop's default handler. URLs point at the tag of
+the installed version, or `main` for development builds.

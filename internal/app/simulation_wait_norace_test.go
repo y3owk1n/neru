@@ -3,6 +3,5 @@
 package app_test
 
 // simRaceDetectorEnabled reports whether this test binary was built with
-// -race. See the //go:build race half of this pair for why it is a build
-// constraint rather than a measurement.
+// -race. See simulation_wait_race_test.go.
 const simRaceDetectorEnabled = false

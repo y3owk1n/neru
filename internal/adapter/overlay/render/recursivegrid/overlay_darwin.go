@@ -21,8 +21,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/overlayutil"
-	// The overlay.h included above only declares its symbols. Importing the
-	// bridge is what links the Objective-C that defines them (ADR 0009).
+	// Links the Objective-C behind overlay.h. See ADR 0009.
 	_ "github.com/y3owk1n/neru/internal/adapter/platform/darwin"
 	"github.com/y3owk1n/neru/internal/config"
 	"github.com/y3owk1n/neru/internal/domain"
@@ -37,9 +36,9 @@ func recursiveGridResizeCompletionCallback(context unsafe.Pointer) {
 }
 
 const (
-	// NSWindowSharingNone represents NSWindowSharingNone (0), which hides the window from screen sharing.
+	// NSWindowSharingNone hides the window from screen sharing.
 	NSWindowSharingNone = 0
-	// NSWindowSharingReadOnly represents NSWindowSharingReadOnly (1), which shows the window in screen sharing.
+	// NSWindowSharingReadOnly shows the window in screen sharing.
 	NSWindowSharingReadOnly = 1
 	// millisecondsPerSecond converts config milliseconds into native seconds.
 	millisecondsPerSecond = 1000.0
@@ -50,8 +49,7 @@ type Overlay struct {
 	window C.OverlayWindow
 	config config.RecursiveGridConfig
 	logger *zap.Logger
-	// keysMismatch warns once per key mapping that does not fit the grid,
-	// rather than on every keystroke's redraw.
+	// keysMismatch warns once per key mapping that doesn't fit the grid.
 	keysMismatch overlayutil.WarnLatch
 	lastBounds   image.Rectangle
 	lastDims     domain.GridDimensions
@@ -117,8 +115,8 @@ func (o *Overlay) SetConfig(cfg config.RecursiveGridConfig) {
 	o.freeAllCaches()
 }
 
-// SetVirtualPointerConfig stores the virtual pointer UI config for char rendering.
-// color is the resolved text color hex string (already resolved for the active theme).
+// SetVirtualPointerConfig stores the virtual pointer UI config. color is the
+// text color hex, already resolved for the active theme.
 func (o *Overlay) SetVirtualPointerConfig(cfg config.VirtualPointerUI, color string) {
 	o.configMu.Lock()
 	o.virtualPointerCfg = cfg
@@ -166,9 +164,8 @@ func (o *Overlay) HideVirtualPointer() {
 	C.NeruHideCursorIndicator(o.window)
 }
 
-// Cleanup frees Go-side resources (callbackManager, styleCache, labels)
-// without destroying the native window. Use this for overlays that share a
-// window managed by the overlay Manager.
+// Cleanup frees the Go side resources but keeps the native window. Use it for
+// overlays sharing the Manager's window.
 func (o *Overlay) Cleanup() {
 	if o.callbackManager != nil {
 		o.callbackManager.Cleanup()
@@ -195,8 +192,6 @@ func (o *Overlay) ResizeToMainScreen() {
 // Falls back to a non-callback resize if the callback ID pool is exhausted.
 func (o *Overlay) ResizeToActiveScreen() {
 	started := o.callbackManager.StartResizeOperation(func(callbackID uint64, generation uint64) {
-		// Pass callback ID and generation as opaque pointer context for C callback.
-		// Uses CallbackIDToPointer to convert in a way that go vet accepts.
 		contextPtr := overlayutil.CallbackIDToPointer(callbackID, generation)
 		C.NeruResizeOverlayToActiveScreenWithCallback(
 			o.window,
@@ -205,20 +200,14 @@ func (o *Overlay) ResizeToActiveScreen() {
 		)
 	})
 	if !started {
-		// Pool exhausted, so fall back to non-callback resize so the overlay
-		// is still moved to the correct screen.
 		C.NeruResizeOverlayToActiveScreen(o.window)
 	}
 }
 
-// DrawRecursiveGrid renders the recursive_grid with current bounds, depth, keys
-// and the dimensions the region is divided into.
-// nextKeys/nextDims describe the *next* depth's layout and are used
-// for the sub-key preview mini-grid inside each cell.
-//
-// The dimensions arrive as domain.GridDimensions rather than as a column count
-// beside a row count so that this backend has no pair to transpose on its way
-// to ComputeGridCells (#1313).
+// DrawRecursiveGrid draws the recursive grid for bounds, depth, keys and dims.
+// nextKeys and nextDims describe the next depth, shown as the sub-key preview
+// in each cell. Dims is a GridDimensions so cols and rows can't be swapped
+// (#1313).
 func (o *Overlay) DrawRecursiveGrid(
 	bounds image.Rectangle,
 	depth int,
@@ -248,11 +237,8 @@ func (o *Overlay) DrawRecursiveGrid(
 		)
 	}
 
-	// A shape that cannot narrow anything is replaced with the default one.
-	// recursivegrid.UsableDimensions owns that rule for the manager and for
-	// this draw alike. The key mapping goes with it, because the one handed
-	// over was cut for the shape being replaced, so it is the wrong length for the
-	// fallback and would leave cells unlabelled.
+	// An unusable shape falls back to the default, and so do the keys, which
+	// were cut for the replaced shape. See recursivegrid.UsableDimensions.
 	usableDims, asGiven := recursivegrid.UsableDimensions(dims)
 	if !asGiven {
 		keys = recursivegrid.DefaultKeys
@@ -270,8 +256,8 @@ func (o *Overlay) DrawRecursiveGrid(
 		)
 	}
 
-	// Hold drawMu.RLock for the entire span from label lookup through the C
-	// draw call so that freeAllCaches cannot free labels mid-draw.
+	// Hold drawMu from label lookup through the C draw so freeAllCaches can't
+	// free labels mid draw.
 	o.drawMu.RLock()
 
 	cellRects := recursivegrid.ComputeGridCells(bounds, dims)
@@ -319,8 +305,8 @@ func (o *Overlay) DrawRecursiveGrid(
 	shouldAnimate := o.Config().Animation.Enabled && o.hasLast && depth != o.lastDepth &&
 		!o.lastBounds.Empty()
 
-	// Points and pixels are one unit here, so the scale is 1. The animation's
-	// frames never return to Go, so what a transition holds is settled now.
+	// Points and pixels match here, so scale is 1. Animation frames never come
+	// back to Go, so the transition sizes are fitted now.
 	fitted := style.FitDraw(1, cellRects, nextDims)
 	held := fitted
 
@@ -416,8 +402,8 @@ func (o *Overlay) rectToCRect(rect image.Rectangle) C.CGRect {
 	}
 }
 
-// freeAllCaches frees both the style cache and the label cache under drawMu
-// so that no in-flight draw can reference freed C pointers.
+// freeAllCaches frees the style and label caches under drawMu, so no draw in
+// flight sees a freed pointer.
 func (o *Overlay) freeAllCaches() {
 	o.drawMu.Lock()
 	defer o.drawMu.Unlock()
@@ -434,12 +420,10 @@ func boolToInt(v bool) int {
 	return 0
 }
 
-// transitionOrigins answers the cells a transition's first frame can be drawn
-// in, so a label can be fitted to them before the animation starts. The native
-// view builds that frame itself in startGridTransitionToCells. It starts from
-// the cells it last drew when the count is unchanged, and otherwise from the
-// new shape laid over the bounds they covered. Both are cuts of the last
-// bounds, so both are answered here and the smaller decides.
+// transitionOrigins returns the cells a transition's first frame may use, so
+// labels can be fitted before it starts. The native view picks the last cells
+// or the new shape over the last bounds (startGridTransitionToCells), so both
+// are returned.
 func (o *Overlay) transitionOrigins(dims domain.GridDimensions) []image.Rectangle {
 	origins := recursivegrid.ComputeGridCells(o.lastBounds, dims)
 

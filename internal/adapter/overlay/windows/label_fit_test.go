@@ -27,12 +27,9 @@ func (w *recordingWindow) sizeOf(text string) (float64, bool) {
 	return 0, false
 }
 
-// TestWinOverlay_DrawRecursiveGrid_FitsTheLabelToItsCell is #1691 on this
-// backend. A label shrinks with its cell rather than vanishing, every label of
-// a draw shares the size, and a dense display is fitted in font units, which
-// the rule this replaced got wrong by comparing a logical size with a
-// device-pixel cell.
-func TestWinOverlay_DrawRecursiveGrid_FitsTheLabelToItsCell(t *testing.T) {
+// TestWinOverlay_RecursiveGridFit is #1691 on this
+// backend.
+func TestWinOverlay_RecursiveGridFit(t *testing.T) {
 	t.Parallel()
 
 	style := recursivegridcomponent.NewStyle(recursivegridcomponent.StyleOptions{
@@ -124,10 +121,7 @@ func TestWinOverlay_DrawRecursiveGrid_FitsTheLabelToItsCell(t *testing.T) {
 	}
 }
 
-// TestWindowsOverlayManager_DrawGrid_FitsAnOversizedLabelToItsCell pins that a
-// font_size too large for the grid's cells is drawn smaller, at one size for
-// the whole grid, while the default size is drawn as configured.
-func TestWindowsOverlayManager_DrawGrid_FitsAnOversizedLabelToItsCell(t *testing.T) {
+func TestWindowsOverlayManager_GridLabelFit(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {

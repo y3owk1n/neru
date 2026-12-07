@@ -41,10 +41,8 @@ type StateChange struct {
 	next Mode
 }
 
-// newStateChange records a transition from prev to next.
-//
-// The fields stay unexported so a subscriber cannot rewrite the transition it
-// was handed. Base.SwitchTo constructs one through here.
+// newStateChange records a transition from prev to next. Fields stay
+// unexported so subscribers can't rewrite it.
 func newStateChange(prev, next Mode) StateChange {
 	return StateChange{prev: prev, next: next}
 }
@@ -59,35 +57,23 @@ func (sc StateChange) Next() Mode {
 	return sc.next
 }
 
-// CapabilityReporter is the contract a Manager implements to report its own
-// runtime support state. It aliases ports.OverlayCapabilityReporter, which is
-// where the contract is declared, so overlay capability reporting shares one
-// vocabulary with the rest of the platform surface.
+// CapabilityReporter reports a manager's runtime support state. Alias of
+// ports.OverlayCapabilityReporter.
 type CapabilityReporter = ports.OverlayCapabilityReporter
 
-// HeadlessReporter is the optional extension a manager implements when it can
-// state that it has no surface to draw on, such as a no-op manager or a
-// backend that found no display server to attach to.
-//
-// It exists because the render overlays are built against a native surface. On
-// a headless manager there is nothing to build them on, and the caller has to
-// know that before it tries. Reach it by type assertion and treat a manager
-// that does not implement it as able to render, the same way every other
-// optional overlay capability works.
+// HeadlessReporter is an optional extension for a manager with no surface to
+// draw on, such as a no-op manager or a backend with no display server. Reach
+// it by type assertion. A manager without it can render.
 type HeadlessReporter interface {
 	// Headless reports whether this manager has no surface to render on.
 	Headless() bool
 }
 
-// KeyboardCaptureController is the optional extension a backend implements
-// when its overlay surface can hold or release the keyboard.
-//
-// Only the Linux backends can, and only the Linux event tap calls it. The tap
-// holds the keyboard while the overlay is its only key source. It releases the
-// keyboard when an evdev proxy owns the keys, because a layer-surface grab
-// deactivates the focused toplevel. Reach it by type assertion and skip the
-// behavior when the assertion fails, the same way every other optional platform
-// capability works.
+// KeyboardCaptureController is an optional extension for an overlay surface
+// that can hold or release the keyboard. Linux only. The Linux tap holds it
+// while the overlay is the only key source and releases it when an evdev proxy
+// has the keys, since a layer surface grab deactivates the focused toplevel.
+// Reach it by type assertion.
 type KeyboardCaptureController interface {
 	SetKeyboardCaptureEnabled(enabled bool)
 }
@@ -102,30 +88,23 @@ type MonitorSelectTarget struct {
 	MatchedPrefixLen int
 }
 
-// PointerAppearance is the part of the virtual pointer's look that a render
-// component cannot take from the configuration it is handed as written: the
-// fill color resolved against the active theme, the font family settled
-// through the shared font resolver, and the char and font size settled against
-// their documented defaults. All of them are resolved once per configuration
-// or theme change and travel with that notification, so no component resolves
-// per draw, and the pointer redraws on every cursor move.
+// PointerAppearance is the resolved part of the virtual pointer's look:
+// themed fill, settled font family, and char and size with defaults applied.
+// Resolved once per config or theme change, since the pointer redraws on every
+// cursor move.
 type PointerAppearance struct {
 	// FillColor is the themed fill, as a hex string.
 	FillColor string
-	// FontFamily is the family the platform will actually find, with generic
-	// aliases already settled.
+	// FontFamily is the family the platform will find, aliases settled.
 	FontFamily string
-	// Char is the glyph to draw, with an empty configured value already
-	// replaced by the documented default.
+	// Char is the glyph to draw. Empty means the default.
 	Char string
-	// FontSize is the glyph's point size, with a configured value below 1
-	// already replaced by the documented default.
+	// FontSize is the glyph's point size. Below 1 means the default.
 	FontSize int
 }
 
-// MonitorSelectStyle carries the resolved (theme-applied) appearance for the
-// monitor_select overlay. Colors are hex strings, parsed by the backend, to
-// mirror how the hints/grid styles are threaded.
+// MonitorSelectStyle is the themed look of the monitor_select overlay. Colors
+// are hex strings the backend parses.
 type MonitorSelectStyle struct {
 	FontSize           int
 	SubtitleFontSize   int
@@ -153,8 +132,7 @@ type MonitorSelector interface {
 }
 
 // VimStyle is how the vim surface draws, resolved from [vim.ui], the hint
-// badge and the theme. It holds every value a backend draws with, so the
-// macOS bridge and LayoutVim only lay it out.
+// badge and the theme.
 type VimStyle struct {
 	// FontSize and FontFamily set the status bar and the notice.
 	FontSize              int
@@ -168,10 +146,9 @@ type VimStyle struct {
 	// Badge styles the jump labels, the lens and the notice, which draw as
 	// hint badges.
 	Badge VimBadge
-	// ModeColor fills the status bar's mode chip in normal mode, and
-	// VisualModeColor fills it in visual mode. OnModeColor is the text on
-	// both, and on the cursor's character in the lens. Any other mode draws
-	// an outlined chip.
+	// ModeColor and VisualModeColor fill the mode chip in normal and visual
+	// mode. OnModeColor is the text on both and on the lens cursor. Other
+	// modes draw an outlined chip.
 	ModeColor       string
 	VisualModeColor string
 	OnModeColor     string
@@ -213,11 +190,9 @@ type VimScene struct {
 	Current   int
 	Container image.Rectangle
 	Block     image.Rectangle
-	// Mode is the status bar's chip and ModeKind how it draws. Status is the
-	// text after it and StatusRight the text at the bar's right end. An
-	// empty Mode draws no bar. StatusTyped cuts a Status too long for the
-	// bar from its start, since it is being typed, and otherwise from its
-	// end.
+	// Mode is the status bar's chip and ModeKind how it draws. Status follows
+	// it and StatusRight sits at the right end. Empty Mode draws no bar. A
+	// too long Status is cut from its start if StatusTyped, else its end.
 	Mode        string
 	ModeKind    VimModeKind
 	Status      string
@@ -244,10 +219,9 @@ type VimDrawer interface {
 	DrawVim(scene VimScene, style VimStyle) error
 }
 
-// VimScaler is the optional extension a backend implements when it draws the
-// vim surface's fonts scaled, as Windows does by the monitor's DPI factor. It
-// answers the factor for region, so the strip vim leaves for its status bar
-// is as tall as the bar drawn.
+// VimScaler is an optional extension for a backend that scales vim fonts
+// (Windows, by monitor DPI). It returns the factor for region so the status
+// bar strip matches the drawn bar.
 type VimScaler interface {
 	VimScale(region image.Rectangle) float64
 }
@@ -273,12 +247,9 @@ type Interface interface {
 	Clear()
 	ClearCache()
 	ResizeToActiveScreen()
-	// SetActiveScreenOrigin informs the overlay of the active screen's
-	// top-left origin in global coordinates. Backends whose overlay surfaces
-	// span the whole desktop (Linux X11 / Wayland) use it to translate the
-	// screen-local coordinates of grid, recursive-grid and hint content onto
-	// the correct monitor. It is a no-op where each screen has its own overlay
-	// window positioned at the screen origin (macOS).
+	// SetActiveScreenOrigin sets the active screen's top left in global
+	// coordinates. Linux uses it to place screen local content on a desktop
+	// spanning surface. A no-op on macOS, where each screen has its own window.
 	SetActiveScreenOrigin(origin image.Point)
 	SwitchTo(next Mode)
 	Subscribe(fn func(StateChange)) uint64
@@ -286,32 +257,26 @@ type Interface interface {
 	Destroy()
 	Mode() Mode
 
-	// BuildComponents constructs the render components this manager draws
-	// through, from the configuration and theme it is handed and on the
-	// surface it owns. The set is returned as well as kept, because a few
-	// app-layer call sites still talk to a render component directly.
+	// BuildComponents constructs the render components on this manager's
+	// surface. It also returns them for the few app layer callers that use
+	// one directly.
 	BuildComponents(cfg *config.Config, theme config.ThemeProvider) (Components, error)
-	// ConfigureComponents hands a new configuration to those components. It is
-	// the notification a config reload or a theme change needs. The resolved
-	// virtual pointer appearance comes with it because appearance is resolved
-	// above this and never here.
+	// ConfigureComponents hands a new config to those components, on reload
+	// or theme change, with the already resolved pointer appearance.
 	ConfigureComponents(cfg *config.Config, pointer PointerAppearance)
 
 	DrawHintsWithStyle(hs []*hints.Hint, style hints.StyleMode) error
 	// DrawHintSearchInput draws the query and result count over the hints
-	// surface. A backend that draws no such badge reports CodeNotSupported.
-	// A nil error means it is on screen, and a backend that answers nil without drawing
-	// leaves the mode handler with no way to know (#1328).
+	// surface. A backend without the badge returns CodeNotSupported. Return
+	// nil only if it's on screen (#1328).
 	DrawHintSearchInput(
 		query string,
 		resultCount int,
 		frame hints.SearchInputFrame,
 		style hints.SearchInputStyle,
 	) error
-	// HideHintSearchInput takes that badge off the surface. It reports nothing
-	// on purpose. A backend that never drew one has nothing left on screen, so
-	// there is no failure for it to report, and no caller could act on one from
-	// a call that runs at teardown (#1328).
+	// HideHintSearchInput removes that badge. Returns nothing, since it runs
+	// at teardown and nothing could act on a failure (#1328).
 	HideHintSearchInput()
 	DrawModeIndicator(x, y int)
 	DrawStickyModifiersIndicator(x, y int, symbols string)
@@ -326,10 +291,8 @@ type Interface interface {
 	// DrawRecursiveGrid draws one depth of the recursive grid, with the
 	// preview of the depth a keystroke would produce.
 	//
-	// dims and nextDims carry each depth's cell counts whole rather than as a
-	// column count beside a row count. This contract used to spell both pairs
-	// as adjacent ints, and every backend re-paired them itself right before
-	// dividing the region (#1313).
+	// dims and nextDims carry each depth's column and row counts as one
+	// value (#1313).
 	DrawRecursiveGrid(
 		bounds image.Rectangle,
 		depth int,
@@ -340,9 +303,8 @@ type Interface interface {
 		style recursivegrid.Style,
 		virtualPointer recursivegrid.VirtualPointerState,
 	) error
-	// DrawBisect draws the bisect region divided in four, on a region-grid
-	// component of its own so its transition state and configuration are
-	// separate from the recursive grid's.
+	// DrawBisect draws the bisect region divided in four, on a separate region
+	// grid component with its own config and transition state.
 	DrawBisect(
 		bounds image.Rectangle,
 		depth int,
@@ -354,11 +316,8 @@ type Interface interface {
 	// ShowSubgrid replaces the cells on the grid surface with the finer grid
 	// inside one cell.
 	//
-	// It takes the pointer stand-in the way DrawRecursiveGrid does, and for the
-	// same reason (#1492). A backend that paints both onto one surface repaints
-	// that surface once per call, and the keystroke that opens a subgrid is the
-	// keystroke that moves the pointer. A backend whose pointer is a layer of
-	// its own applies it after the open and pays nothing for the pairing.
+	// It takes the pointer stand-in like DrawRecursiveGrid, so a backend that
+	// paints both on one surface repaints once per keystroke (#1492).
 	ShowSubgrid(
 		cell *domainGrid.Cell,
 		style grid.Style,
@@ -366,17 +325,11 @@ type Interface interface {
 	)
 	SetHideUnmatched(hide bool)
 
-	// DrawGridPointer and HideGridPointer drive the pointer stand-in drawn on
-	// a grid mode's own surface, which is not one of the cursor-following
-	// Indicators. It belongs to the mode's drawing, and the mode names it by
-	// mode rather than by render component.
+	// DrawGridPointer and HideGridPointer drive the pointer stand-in on a grid
+	// mode's surface. It isn't one of the cursor following Indicators.
 	//
-	// The whole resolved appearance travels with the position, not the size
-	// and fill alone. A backend that paints the glyph on its own surface, as
-	// every Linux one does, holds no render component with the pointer's
-	// configuration in it, so the char and the family have nowhere else to
-	// come from. The darwin components read them from the configuration
-	// ConfigureComponents hands them and ignore these two.
+	// Linux paints the glyph itself and needs the whole appearance. Darwin
+	// components ignore char and family here and use ConfigureComponents.
 	DrawGridPointer(mode Mode, point image.Point, appearance PointerAppearance)
 	HideGridPointer(mode Mode)
 	Flush()

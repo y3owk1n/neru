@@ -34,9 +34,9 @@ type Client interface {
 		readState bool,
 	) ([]Node, error)
 	MenuBarClickableElements(ctx context.Context, maxDepth int) ([]Node, error)
-	// MissionControlClickableNodes returns what Mission Control draws that a
-	// hint can land on while it is up: the current desktop's windows, and the
-	// Spaces bar while it is expanded. CodeNotSupported off macOS.
+	// MissionControlClickableNodes returns the hintable nodes Mission Control
+	// shows: the current desktop's windows, and the Spaces bar while expanded.
+	// CodeNotSupported off macOS.
 	MissionControlClickableNodes(ctx context.Context, maxDepth int) ([]Node, error)
 	ClickableElementsFromBundleID(
 		ctx context.Context,
@@ -50,14 +50,13 @@ type Client interface {
 	SetClickableRoles(roles []string)
 	ClickableRoles() []string
 	IsMissionControlActive() bool
-	// SupportsSupplementaryElements reports whether the platform exposes the
-	// macOS-specific auxiliary surfaces hints can also scan (Dock, menu bar,
-	// Notification Center, Stage Manager, Picture-in-Picture, screen-capture
-	// UI). False on Linux/Windows so those collectors are skipped.
+	// SupportsSupplementaryElements reports whether the macOS surfaces hints
+	// also scan exist (Dock, menu bar, Notification Center, Stage Manager,
+	// Picture-in-Picture, screen-capture UI). False on Linux and Windows.
 	SupportsSupplementaryElements() bool
 
-	// Close releases any resources held by the client (e.g. D-Bus connections
-	// or AT-SPI accessibility status).
+	// Close releases the client's resources, such as D-Bus connections or
+	// AT-SPI accessibility status.
 	Close() error
 }
 

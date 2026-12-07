@@ -13,9 +13,9 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-// recordingManager stands a Manager up over a live recording surface, in the
-// X11 shape. The two backends share every drawing method, so which one carries
-// the surface changes nothing about what is painted.
+// recordingManager builds a Manager over a live recording surface, X11 style.
+// Both backends share every drawing method, so the choice doesn't change what's
+// painted.
 func recordingManager() (*Manager, *recordingSurface) {
 	surface := &recordingSurface{scale: 1}
 	overlay := &x11Overlay{}
@@ -24,13 +24,13 @@ func recordingManager() (*Manager, *recordingSurface) {
 	return &Manager{backend: linuxOverlayBackendX11, x11: overlay}, surface
 }
 
-// fixedTheme is a ThemeProvider that answers one mode.
+// fixedTheme is a ThemeProvider that always reports the same mode.
 type fixedTheme bool
 
 func (t fixedTheme) IsDarkMode() bool { return bool(t) }
 
-// searchStyle resolves a hint-search style the way the overlay's StyleResolver
-// does, so the colors a theme picks are the ones these tests read back.
+// searchStyle resolves a hint search style like the overlay's StyleResolver, so
+// these tests read back the colors a theme picks.
 func searchStyle(dark bool) hints.SearchInputStyle {
 	cfg := config.DefaultConfig()
 	cfg.Hints.SearchInputUI.BackgroundColor = config.Color{Light: "#112233", Dark: "#445566"}
@@ -40,12 +40,7 @@ func searchStyle(dark bool) hints.SearchInputStyle {
 	return hints.BuildSearchInputStyle(cfg.Hints, fixedTheme(dark))
 }
 
-// TestLinuxOverlayManager_DrawHintSearchInput_PaintsTheQueryOnTheActiveScreen
-// pins what the badge is: a display of the query the mode handler already
-// holds, painted where the overlay placed it and translated onto the monitor
-// the hints are on. Nothing here reads a key. The query arrives as an
-// argument, the same one macOS and Windows are handed.
-func TestLinuxOverlayManager_DrawHintSearchInput_PaintsTheQueryOnTheActiveScreen(t *testing.T) {
+func TestLinuxOverlayManager_SearchScreen(t *testing.T) {
 	t.Parallel()
 
 	manager, surface := recordingManager()
@@ -82,8 +77,7 @@ func TestLinuxOverlayManager_DrawHintSearchInput_PaintsTheQueryOnTheActiveScreen
 			"so its configured radius reaches nothing")
 	}
 
-	// The resolved Style is what reaches the surface. This backend resolves no
-	// theme of its own, so the colors are the ones the style carries.
+	// This backend resolves no theme, so the colors come from the resolved Style.
 	if painted.fill != 0xFF112233 {
 		t.Errorf("badge fill = %#08x, want the light background the style carries", painted.fill)
 	}
@@ -105,13 +99,7 @@ func TestLinuxOverlayManager_DrawHintSearchInput_PaintsTheQueryOnTheActiveScreen
 	}
 }
 
-// TestLinuxOverlayManager_HideHintSearchInput_TakesTheBadgeOffTheSurface pins
-// the other direction. A Linux badge is painted onto the one shared surface
-// rather than into a window of its own, so hiding it means putting back what it
-// covered. The hints are repainted where there are hints, and the rectangle is
-// erased where there are none. Erasing unconditionally would punch a hole
-// through the labels the user is about to type.
-func TestLinuxOverlayManager_HideHintSearchInput_TakesTheBadgeOffTheSurface(t *testing.T) {
+func TestLinuxOverlayManager_HideSearch(t *testing.T) {
 	t.Parallel()
 
 	t.Run("with hints on the surface", func(t *testing.T) {
@@ -191,11 +179,8 @@ func TestLinuxOverlayManager_HideHintSearchInput_TakesTheBadgeOffTheSurface(t *t
 	})
 }
 
-// silentSurface is a live overlaySurface that records nothing. The race test
-// below uses it rather than recordingSurface deliberately. A recorder needs a
-// lock of its own to be driven from two goroutines, and that lock would order
-// every draw against every other one, hiding the unsynchronized access
-// the detector is there to find.
+// silentSurface is a live overlaySurface that records nothing. recordingSurface
+// would need a lock for the race test, and that lock would hide the race.
 type silentSurface struct{}
 
 func (s *silentSurface) alive() bool                      { return true }
@@ -228,14 +213,8 @@ func (s *silentSurface) badgePrim(int, image.Point, badgeLook) badgeOutcome {
 
 func (s *silentSurface) hideBadgePrim(int) {}
 
-// TestLinuxOverlayManager_HintSearchInputIsSerializedWithTheHintsDraw is the
-// -race regression for the screen state this feature added. searchBadgeRect on
-// the manager and the lastHints trio on the surface are written by the badge
-// draw, by the hints draw that erases it and by the hide that puts it back,
-// which reach the manager from the mode handler and from an indicator tick
-// alike, so all three have to stay inside renderMu. It only runs on the Linux
-// leg, `go test -race ./internal/adapter/overlay/linux/` there.
-func TestLinuxOverlayManager_HintSearchInputIsSerializedWithTheHintsDraw(t *testing.T) {
+// Run `go test -race ./internal/adapter/overlay/linux/` on Linux.
+func TestLinuxOverlayManager_SearchRace(t *testing.T) {
 	t.Parallel()
 
 	overlay := &x11Overlay{}
@@ -246,8 +225,7 @@ func TestLinuxOverlayManager_HintSearchInputIsSerializedWithTheHintsDraw(t *test
 	frame := hints.NewSearchInputFrame(image.Pt(10, 20), 300)
 	style := searchStyle(false)
 
-	// Enough rounds that the two loops genuinely overlap, since at 200 an unlocked
-	// write escaped the detector on a run more often than not.
+	// At 200 rounds an unlocked write usually escaped the detector.
 	const rounds = 5000
 
 	var (
@@ -285,10 +263,8 @@ func TestLinuxOverlayManager_HintSearchInputIsSerializedWithTheHintsDraw(t *test
 		t.Errorf("%d of %d draws were refused against a live surface", got, rounds*2)
 	}
 
-	// Both loops end on a call that forgets the badge, the hide and the hints
-	// draw that erases it, so whichever landed last, nothing is recorded as
-	// being on screen. A non-empty rectangle here is a write that escaped the
-	// lock, not a timing difference.
+	// Both loops end on a call that forgets the badge, so nothing should be
+	// recorded on screen. A non-empty rectangle means a write escaped the lock.
 	manager.renderMu.Lock()
 	defer manager.renderMu.Unlock()
 
@@ -298,11 +274,7 @@ func TestLinuxOverlayManager_HintSearchInputIsSerializedWithTheHintsDraw(t *test
 	}
 }
 
-// TestLinuxOverlayManager_DrawHintSearchInput_PaintsTheThemeItsStyleCarries
-// pins the second half of "the same style resolution as every other badge". The
-// resolved Style is what reaches the surface, so a dark theme paints the dark
-// colors without this backend resolving anything itself.
-func TestLinuxOverlayManager_DrawHintSearchInput_PaintsTheThemeItsStyleCarries(t *testing.T) {
+func TestLinuxOverlayManager_SearchTheme(t *testing.T) {
 	t.Parallel()
 
 	manager, surface := recordingManager()

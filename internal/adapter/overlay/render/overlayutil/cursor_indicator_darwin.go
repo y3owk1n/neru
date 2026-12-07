@@ -15,9 +15,8 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-// ShowCursorIndicator draws the virtual pointer a grid mode shows on its own
-// overlay window at point. appearance and textColor are what the manager
-// handed the overlay through SetVirtualPointerConfig, already settled.
+// ShowCursorIndicator draws a grid mode's virtual pointer at point in window.
+// appearance and textColor come from SetVirtualPointerConfig.
 func ShowCursorIndicator(
 	window unsafe.Pointer,
 	point image.Point,

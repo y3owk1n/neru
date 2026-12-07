@@ -2,16 +2,15 @@ package fontcache
 
 import "sync"
 
-// Resolver answers what family a written font family name resolves to,
-// remembering each answer so the platform's font system is asked once per
-// name. It is safe for concurrent use.
+// Resolver caches what each font family name resolves to. Safe for
+// concurrent use.
 type Resolver struct {
 	mu      sync.RWMutex
 	entries map[string]string
 	resolve func(family string) string
 }
 
-// New returns a Resolver that remembers what resolve answers.
+// New returns a Resolver that remembers what resolve returns.
 func New(resolve func(family string) string) *Resolver {
 	return &Resolver{
 		entries: make(map[string]string),
@@ -19,13 +18,9 @@ func New(resolve func(family string) string) *Resolver {
 	}
 }
 
-// Resolve returns the family that family resolves to, asking the wrapped
-// resolution on the first request for that name and remembering its answer for
-// later ones.
-//
-// A name is remembered exactly as it was written, so a caller is always
-// answered from its own spelling. Resolving "Arial" and then "ARIAL" resolves
-// both, rather than answering the second from the first one's entry.
+// Resolve returns what family resolves to, calling the wrapped resolver on the
+// first request for that name. Keys are case sensitive, so "Arial" and "ARIAL"
+// are resolved separately.
 func (r *Resolver) Resolve(family string) string {
 	r.mu.RLock()
 	cached, ok := r.entries[family]

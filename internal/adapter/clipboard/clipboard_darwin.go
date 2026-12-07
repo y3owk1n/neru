@@ -4,12 +4,12 @@ package clipboard
 
 import "context"
 
-// pbcopyPath is pbcopy's fixed location, which every macOS install has.
+// pbcopyPath is where pbcopy lives on every macOS install.
 const pbcopyPath = "/usr/bin/pbcopy"
 
-// writeText sets the clipboard through pbcopy. pbcopy reads its input in the
-// encoding LANG names, and a daemon started at login may have none, so UTF-8
-// is named explicitly or anything past ASCII would be mangled.
+// writeText sets the clipboard through pbcopy. pbcopy decodes input per LANG,
+// which a login daemon may lack, so LANG is set to UTF-8 to keep non-ASCII
+// text intact.
 func writeText(ctx context.Context, text string) error {
 	return runCopier(ctx, []string{pbcopyPath}, []string{"LANG=en_US.UTF-8"}, text)
 }

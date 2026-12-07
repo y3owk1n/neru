@@ -15,12 +15,11 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// unimplementedBackend is a backend name no dispatch branch recognizes, so
-// every method falls through to its stub.
+// unimplementedBackend matches no dispatch branch. Each method falls through
+// to its stub.
 const unimplementedBackend = "test-unimplemented-backend"
 
-// The backend labels the adapter is built with, spelled as
-// platform.LinuxBackend.String() produces them.
+// Backend labels as platform.LinuxBackend.String() spells them.
 const (
 	x11Backend     = "x11"
 	wlrootsBackend = "wayland-wlroots"
@@ -29,8 +28,8 @@ const (
 	gnomeBackend   = "wayland-gnome"
 )
 
-// stubCall names a SystemAdapter method and invokes it, discarding any
-// non-error results so only the error contract is under test.
+// stubCall is a SystemAdapter method name and a call to it that keeps only the
+// error.
 type stubCall struct {
 	name string
 	call func(context.Context, *linux.SystemAdapter) error
@@ -89,15 +88,9 @@ func stubCalls() []stubCall {
 	}
 }
 
-// TestSystemAdapter_UnimplementedBackendReportsNotSupported pins the stub
-// contract. On a backend with no implementation, every method reports
-// CodeNotSupported. Callers branch on IsNotSupported to degrade. A bare error
-// would surface as a real failure, and a nil error with a zero value would
-// have hints placed at (0,0) on a 0x0 screen. The adapter is built with an
-// unrecognized backend name, exactly what a new compositor produces, so
-// nothing needs to be running. Implementing a method should fail its case
-// here and prompt a capability-matrix update.
-func TestSystemAdapter_UnimplementedBackendReportsNotSupported(t *testing.T) {
+// TestSystemAdapter_UnimplementedBackend fails a case when
+// its method gets implemented. Update the capability matrix then.
+func TestSystemAdapter_UnimplementedBackend(t *testing.T) {
 	adapter := linux.NewSystemAdapter(unimplementedBackend)
 	ctx := context.Background()
 
@@ -123,11 +116,7 @@ func TestSystemAdapter_UnimplementedBackendReportsNotSupported(t *testing.T) {
 	}
 }
 
-// TestSystemAdapter_NotSupportedErrorNamesTheBackend checks the message carries
-// the backend name. This is the string a user sees in `neru doctor` output and
-// in logs. Without it, "not yet implemented on linux backend" gives no clue
-// which compositor was detected, which is the first thing needed to act on it.
-func TestSystemAdapter_NotSupportedErrorNamesTheBackend(t *testing.T) {
+func TestSystemAdapter_ErrorNamesBackend(t *testing.T) {
 	adapter := linux.NewSystemAdapter(unimplementedBackend)
 	ctx := context.Background()
 
@@ -146,11 +135,7 @@ func TestSystemAdapter_NotSupportedErrorNamesTheBackend(t *testing.T) {
 	}
 }
 
-// TestSystemAdapter_StubsDoNotPanicOnACanceledContext makes sure the stub path
-// is reached without touching the context in a way that panics. Config reload
-// and shutdown both cancel mid-flight, so these are called with dead contexts
-// in practice.
-func TestSystemAdapter_StubsDoNotPanicOnACanceledContext(t *testing.T) {
+func TestSystemAdapter_CanceledContext(t *testing.T) {
 	adapter := linux.NewSystemAdapter(unimplementedBackend)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -158,8 +143,7 @@ func TestSystemAdapter_StubsDoNotPanicOnACanceledContext(t *testing.T) {
 
 	for _, testCase := range stubCalls() {
 		t.Run(testCase.name, func(t *testing.T) {
-			// A panic here fails the subtest. The assertion is that some error
-			// comes back rather than a zero value with nil.
+			// A panic fails the subtest. Some error must come back.
 			err := testCase.call(ctx, adapter)
 			if err == nil {
 				t.Errorf("%s with a canceled context returned nil", testCase.name)
@@ -168,9 +152,7 @@ func TestSystemAdapter_StubsDoNotPanicOnACanceledContext(t *testing.T) {
 	}
 }
 
-// TestSystemAdapter_PlatformLabelReflectsTheBackend pins the label used in
-// startup notices and diagnostics, including the empty-backend fallback.
-func TestSystemAdapter_PlatformLabelReflectsTheBackend(t *testing.T) {
+func TestSystemAdapter_PlatformLabel(t *testing.T) {
 	tests := []struct {
 		backend string
 		want    string
@@ -192,10 +174,7 @@ func TestSystemAdapter_PlatformLabelReflectsTheBackend(t *testing.T) {
 	}
 }
 
-// TestSystemAdapter_CapabilitiesCarryTheBackendSuffix checks the capability
-// surface reports which backend is live, since that is what makes `neru doctor`
-// actionable on Linux.
-func TestSystemAdapter_CapabilitiesCarryTheBackendSuffix(t *testing.T) {
+func TestSystemAdapter_CapabilitySuffix(t *testing.T) {
 	capabilities := linux.NewSystemAdapter(unimplementedBackend).Capabilities()
 
 	want := "linux/" + unimplementedBackend
@@ -203,36 +182,21 @@ func TestSystemAdapter_CapabilitiesCarryTheBackendSuffix(t *testing.T) {
 		t.Errorf("Capabilities().Platform = %q, want %q", capabilities.Platform, want)
 	}
 
-	// An adapter with no detected backend still reports the bare platform
-	// rather than a dangling separator.
+	// No detected backend reports the bare platform with no trailing separator.
 	if got := linux.NewSystemAdapter("").Capabilities().Platform; got != "linux" {
 		t.Errorf("Capabilities().Platform with no backend = %q, want %q", got, "linux")
 	}
 }
 
-// TestSystemAdapter_CannotHideTheCursor checks that the Linux adapter leaves
-// ports.SystemCursorHider out, built directly so it runs with no display while
-// the platform-level check skips headless. The modes handler finds that
-// ability by type assertion, so no-op versions of the methods would turn
-// hide_cursor, which the platform column declares macOS only, into a success
-// that does nothing.
-func TestSystemAdapter_CannotHideTheCursor(t *testing.T) {
+func TestSystemAdapter_NoHideCursor(t *testing.T) {
 	if _, hides := any(linux.NewSystemAdapter(x11Backend)).(ports.SystemCursorHider); hides {
 		t.Fatal("linux.SystemAdapter implements ports.SystemCursorHider, " +
 			"but hide_cursor is declared macOS only")
 	}
 }
 
-// TestSystemAdapter_CapabilitiesMatchBackendBehavior is the Linux half of the
-// capability cross-check, built directly for a named backend so it runs with
-// no display or compositor, while the platform-level test skips headless. The
-// two directions are asymmetric because capabilities downgrade on any probe
-// failure. Supported must not answer CodeNotSupported, and stub must return
-// some non-nil error. A runtime failure on an implemented backend counts,
-// since only a nil-error zero value would break the surface.
-func TestSystemAdapter_CapabilitiesMatchBackendBehavior(t *testing.T) {
-	// Every backend name that reaches the dispatch, including ones with no
-	// implementation, so both sides of the contract are exercised.
+func TestSystemAdapter_CapabilitiesMatch(t *testing.T) {
+	// Every backend name the dispatch sees, implemented or not.
 	backends := []string{
 		unimplementedBackend,
 		"",
@@ -253,9 +217,8 @@ func TestSystemAdapter_CapabilitiesMatchBackendBehavior(t *testing.T) {
 
 		t.Run(name, func(t *testing.T) {
 			// On GNOME the process capability is the extension bridge's live
-			// state, and the bridge connects off the request path, so a probe
-			// and a call milliseconds apart can straddle its first answer on
-			// a machine where the extension is running.
+			// state. The bridge connects asynchronously, so a probe and a call
+			// can disagree when the extension is running.
 			if backend == gnomeBackend {
 				skipWhenGNOMEExtensionIsLive(t)
 			}
@@ -310,11 +273,8 @@ func TestSystemAdapter_CapabilitiesMatchBackendBehavior(t *testing.T) {
 					)
 
 				case !check.declared() && err == nil:
-					// A stubbed capability that silently succeeds breaks caller
-					// fallback, because the caller acts on a zero value it believes
-					// is real. A stub may report CodeNotSupported (unimplemented) or
-					// a live failure (an implemented backend wedged at runtime).
-					// Both are honest, but it must never return nil.
+					// A stub that returns nil breaks caller fallback. It may report
+					// CodeNotSupported or a live runtime failure, never nil.
 					t.Errorf(
 						"backend %q declares %q stubbed but the adapter succeeded; "+
 							"a stub must return an error rather than a zero value with nil",
@@ -326,11 +286,7 @@ func TestSystemAdapter_CapabilitiesMatchBackendBehavior(t *testing.T) {
 	}
 }
 
-// TestSystemAdapter_DowngradedCapabilitiesExplainWhy checks that when a
-// capability is downgraded from the static Linux preset, the detail says what
-// to do about it. "stub" alone tells a user their feature is missing but not
-// whether a CGO build, a different compositor, or nothing at all would fix it.
-func TestSystemAdapter_DowngradedCapabilitiesExplainWhy(t *testing.T) {
+func TestSystemAdapter_DowngradedExplained(t *testing.T) {
 	capabilities := linux.NewSystemAdapter(unimplementedBackend).Capabilities()
 
 	downgraded := []struct {
@@ -369,8 +325,7 @@ func TestSystemAdapter_DowngradedCapabilitiesExplainWhy(t *testing.T) {
 			continue
 		}
 
-		// The detail must name the backend or the missing prerequisite, not
-		// merely restate that the feature is unavailable.
+		// The detail must mention the backend or the missing prerequisite.
 		if !strings.Contains(detail, unimplementedBackend) &&
 			!strings.Contains(detail, "CGO") {
 			t.Errorf(
@@ -382,18 +337,8 @@ func TestSystemAdapter_DowngradedCapabilitiesExplainWhy(t *testing.T) {
 	}
 }
 
-// TestSystemAdapter_FocusedWindowBoundsRefusesWithNoGeometrySource extends the
-// stub contract to a backend that is otherwise implemented.
-//
-// River and Wayfire are wlroots compositors with no IPC Neru can query, and
-// answering "no focused window" there is indistinguishable from a desktop with
-// nothing focused, so every caller silently scoped itself to the whole active
-// screen and nothing said why. Refusing is what lets a caller tell the two
-// apart, and the message has to name the backend for the same reason every
-// other refusal here does.
-func TestSystemAdapter_FocusedWindowBoundsRefusesWithNoGeometrySource(t *testing.T) {
-	// A compositor socket inherited from another session must not stand in for
-	// a source this one has.
+func TestSystemAdapter_NoGeometrySource(t *testing.T) {
+	// An inherited compositor socket from another session must not count.
 	for _, name := range []string{"NIRI_SOCKET", "SWAYSOCK", "HYPRLAND_INSTANCE_SIGNATURE"} {
 		t.Setenv(name, "")
 	}
@@ -416,12 +361,8 @@ func TestSystemAdapter_FocusedWindowBoundsRefusesWithNoGeometrySource(t *testing
 	}
 }
 
-// TestSystemAdapter_StartsNoCompositorBridgeOffKDE pins the other half of
-// #1430 for the platform adapter. Building an adapter for a session KWin does
-// not run must touch nothing outside the process. The KDE adapter installs a
-// KWin script at construction so the first caller is not answered from a cold
-// cache. Every other backend must leave $XDG_RUNTIME_DIR alone.
-func TestSystemAdapter_StartsNoCompositorBridgeOffKDE(t *testing.T) {
+// TestSystemAdapter_NoBridgeOffKDE is the other half of #1430.
+func TestSystemAdapter_NoBridgeOffKDE(t *testing.T) {
 	for _, backend := range []string{x11Backend, wlrootsBackend, cosmicBackend, gnomeBackend, unimplementedBackend} {
 		t.Run(backend, func(t *testing.T) {
 			runtimeDir := t.TempDir()
@@ -445,11 +386,7 @@ func TestSystemAdapter_StartsNoCompositorBridgeOffKDE(t *testing.T) {
 	}
 }
 
-// TestSystemAdapter_MoveCursorToPointReportsNotSupported covers the two mutating
-// methods worth pinning here (its sibling below is the second). They are safe on
-// an unimplemented backend because nothing is wired up to move, which is the
-// behavior being asserted.
-func TestSystemAdapter_MoveCursorToPointReportsNotSupported(t *testing.T) {
+func TestSystemAdapter_MoveCursorToPoint(t *testing.T) {
 	adapter := linux.NewSystemAdapter(unimplementedBackend)
 
 	err := adapter.MoveCursorToPoint(context.Background(), image.Point{X: 10, Y: 10}, true)
@@ -463,7 +400,7 @@ func TestSystemAdapter_MoveCursorToPointReportsNotSupported(t *testing.T) {
 	}
 }
 
-func TestSystemAdapter_MoveCursorInstantlyReportsNotSupported(t *testing.T) {
+func TestSystemAdapter_MoveCursorInstantly(t *testing.T) {
 	adapter := linux.NewSystemAdapter(unimplementedBackend)
 
 	err := adapter.MoveCursorInstantly(context.Background(), image.Point{X: 10, Y: 10})
@@ -477,11 +414,7 @@ func TestSystemAdapter_MoveCursorInstantlyReportsNotSupported(t *testing.T) {
 	}
 }
 
-// TestSystemAdapter_FocusedApplicationPIDOnGNOMENamesTheMissingSource pins
-// that GNOME does not borrow the wlr client's "nothing focused" answer. That
-// sentence promises a PID once a window takes focus, and Mutter offers no
-// protocol that could ever deliver one.
-func TestSystemAdapter_FocusedApplicationPIDOnGNOMENamesTheMissingSource(t *testing.T) {
+func TestSystemAdapter_FocusedPIDOnGNOME(t *testing.T) {
 	skipWhenGNOMEExtensionIsLive(t)
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 
@@ -504,11 +437,7 @@ func TestSystemAdapter_FocusedApplicationPIDOnGNOMENamesTheMissingSource(t *test
 	}
 }
 
-// TestSystemAdapter_AppWatcherIsAStubOnGNOMEWithoutTheExtension pins that the
-// capability matrix does not advertise a watcher that cannot fire. With the
-// shell extension not running, GNOME has no focused-app source, and doctor
-// must name the fix rather than promise per-app config.
-func TestSystemAdapter_AppWatcherIsAStubOnGNOMEWithoutTheExtension(t *testing.T) {
+func TestSystemAdapter_AppWatcherGNOME(t *testing.T) {
 	skipWhenGNOMEExtensionIsLive(t)
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 
@@ -530,16 +459,13 @@ func TestSystemAdapter_AppWatcherIsAStubOnGNOMEWithoutTheExtension(t *testing.T)
 	}
 }
 
-// gnomeExtensionProbeTimeout bounds the session-bus dial that asks whether the
-// Neru GNOME Shell extension is running. A bus that does not answer in time
-// counts as no extension.
+// gnomeExtensionProbeTimeout bounds the session bus check for the Neru GNOME
+// Shell extension. No answer in time counts as no extension.
 const gnomeExtensionProbeTimeout = 2 * time.Second
 
-// skipWhenGNOMEExtensionIsLive skips a test that pins the answer for a
-// session without the Neru GNOME Shell extension, on the one kind of machine
-// where that answer is untrue, a GNOME session running it. The bridge is
-// process-wide and asks the real session bus, so the test cannot fake the
-// extension away.
+// skipWhenGNOMEExtensionIsLive skips a test that assumes no Neru GNOME Shell
+// extension when the extension is running. The bridge is process wide and
+// queries the real session bus. A test can't fake it.
 func skipWhenGNOMEExtensionIsLive(t *testing.T) {
 	t.Helper()
 

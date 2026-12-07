@@ -25,10 +25,9 @@ const (
 	HintTimeout = 5 * time.Second
 )
 
-// filterHintsForScreen returns only the hints whose element center falls within
-// screenBounds, and deduplicates by position so that downstream code (overlay
-// incremental updates, Objective-C NeruDrawIncrementHints) can safely use
-// position as a unique key without silently dropping entries.
+// filterHintsForScreen keeps hints whose element center is inside screenBounds
+// and drops duplicate centers, since the overlay's incremental updates
+// (NeruDrawIncrementHints) key on position.
 func filterHintsForScreen(
 	allHints []*domainHint.Interface,
 	screenBounds image.Rectangle,
@@ -59,8 +58,7 @@ func filterHintsForScreen(
 	return filtered
 }
 
-// activateHintModeWithAction activates hint mode with the flags the activation
-// carries.
+// activateHintModeWithAction activates hints mode with the activation's flags.
 func (h *handlerState) activateHintModeWithAction(activation modecmd.Activation) {
 	h.activateHintModeInternal(activation)
 
@@ -73,26 +71,23 @@ func (h *handlerState) activateHintModeWithAction(activation modecmd.Activation)
 // activateHintModeInternal validates the activation, collects and labels the
 // elements, and puts the hints on screen.
 func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
-	// Detect refresh before validation so we can clean up on failure
+	// Read before validation so a failed refresh can clean up.
 	isRefresh := h.appState.CurrentMode() == domain.ModeHints
 
-	// An activation that gets here replaces the hints on screen, so a label
-	// owed after a search confirm is no longer owed.
+	// The hints are being replaced, so no label is pending after a search.
 	h.hintLabelSelectionPending = false
 
-	// Reset cycle index on refresh since the hint list is regenerated
 	if isRefresh {
 		h.cycleHintIndex = -1
 	}
 
-	// On refresh, close an open search first, since its query and box belong
-	// to the hints being replaced.
+	// An open search belongs to the hints being replaced.
 	if isRefresh && h.hints != nil && h.hints.Context != nil && h.hints.Context.SearchActive() {
 		h.cancelHintSearch()
 	}
 
-	// Defer bundle ID fetch until after validation (secure input check) to avoid
-	// unnecessary AX calls when a password field is focused.
+	// The bundle ID is fetched after validation so a focused password field
+	// costs no AX calls.
 	actionEnum, activated := h.activateModeBase(
 		domain.ModeNameHints,
 		h.config.Hints.Enabled,
@@ -108,18 +103,12 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 	actionString := domain.ActionString(actionEnum)
 
 	if isRefresh {
-		// Keep the mode, event tap, and overlay in place for an in-place refresh, so
-		// the existing labels stay visible until the fresh scan draws the new set over
-		// them. Only indicator polling stops. Skipping SetModeHints on the success path
-		// avoids leaving the app idle with the event tap disabled if hint generation
-		// fails.
+		// A refresh keeps the mode, tap and overlay so the old labels stay up
+		// until the new set draws. Only indicator polling stops.
 		h.stopIndicatorPolling()
 	} else {
-		// Coming from another mode, the keyboard is handed over rather than
-		// given back. Exit now, release at return if nothing is entered. Hints
-		// has more ways to give up than any other mode. The deferred release
-		// covers every abandonHintActivation below and the permission dialog
-		// that suspends the activation.
+		// Keep the keyboard across the switch. The deferred release also runs on
+		// each early return below, including the permission dialog path.
 		defer h.exitModeForTransition()()
 	}
 
@@ -131,8 +120,8 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 		return
 	}
 
-	// Read the active screen (where the mouse is) before collecting elements.
-	// Otherwise the overlay lands on the display the mouse just left.
+	// Read the screen under the mouse first, or the overlay opens on the one it
+	// just left.
 	var activeScreenBounds image.Rectangle
 
 	if h.system != nil {
@@ -145,11 +134,8 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 	}
 
 	h.setScreenBounds(activeScreenBounds)
-	// On a fresh activation, take whatever frame is on screen off it (e.g.
-	// scroll highlights) before drawing hints. Entering from another mode has
-	// already done this through exitMode above. Entering from idle has not,
-	// and that is the case this covers. A refresh keeps its frame so the
-	// existing labels persist until the redraw draws the new set over them.
+	// Entering from idle, clear any leftover frame. A mode switch already did
+	// and a refresh keeps its labels until the redraw.
 	if !isRefresh {
 		h.clearOverlayFrame()
 	}
@@ -158,9 +144,7 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 		applyHintFlags(h.hints.Context, activation, isRefresh)
 	}
 
-	// Fetch bundle ID for hint generation. Validation already passed (secure input check,
-	// exclusion check), so this is the only call. Use a dedicated short timeout so slow
-	// AX doesn't erode the hint generation budget.
+	// A separate short timeout so slow AX doesn't eat the generation budget.
 	bundleCtx, bundleCancel := context.WithTimeout(h.ctx, 1*time.Second)
 	bundleID, bundleIDErr := h.actionService.FocusedAppBundleID(bundleCtx)
 
@@ -171,8 +155,7 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 			zap.Error(bundleIDErr))
 	}
 
-	// Get hints from service. Drawing is intentionally deferred until after
-	// active-screen filtering so activation performs one full overlay render.
+	// Draw once, after screen filtering.
 	ctx, cancel := context.WithTimeout(h.ctx, HintTimeout)
 	defer cancel()
 
@@ -186,10 +169,8 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 	}
 
 	if activation.Targets == nil && h.needsScreenCapturePermission(strategy) {
-		// The permission request blocks on a modal dialog and h.mu must not be
-		// held across it (see the SystemPort contract). The activation is
-		// suspended here and re-entered through the outer locked surface once
-		// the user decides.
+		// The dialog is modal and can't run under h.mu (SystemPort contract).
+		// The activation resumes through outer once the user responds.
 		h.requestScreenCapturePermissionAndResume(activation)
 
 		return
@@ -209,10 +190,8 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 		domainHintsErr error
 	)
 
-	// A refresh leaves the old labels up until it draws the new set. A capture
-	// that includes Neru's windows would read them as targets, so they come off
-	// first. A failed scan exits the mode, so no running mode is left without
-	// labels.
+	// A capture that sees Neru's windows would read the old labels as targets,
+	// so clear them first. A failed scan exits the mode.
 	if isRefresh && activation.Targets == nil && readsScreen(strategy) &&
 		h.hintService.CaptureShowsOwnWindows() {
 		h.clearOverlayFrameForRedraw()
@@ -242,9 +221,8 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 			zap.String("action", actionString),
 		)
 
-		// A failed automatic scan keeps the hints it had, and the next change
-		// tries again. The watch still moves to the focused app, so that app's
-		// next change can refresh the hints.
+		// A failed auto refresh keeps the old hints. The watch still follows
+		// the focused app so its next change retries.
 		if h.autoRefreshScanning {
 			h.watchUIForHints()
 			h.startIndicatorPolling(domain.ModeHints)
@@ -272,10 +250,8 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 	if len(domainHints) == 0 {
 		h.logger.Warn("No hints generated for action", zap.String("action", actionString))
 
-		// An automatic scan that finds nothing, as on a page mid-load, keeps
-		// the session, and the next change fills it again. The watch still
-		// moves to the focused app, so that app's next change can refresh the
-		// hints.
+		// An empty auto refresh (a page mid-load) keeps the session. The watch
+		// follows the focused app so its next change fills it.
 		if h.autoRefreshScanning {
 			h.publishEmptyHints()
 			h.watchUIForHints()
@@ -283,8 +259,7 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 			return
 		}
 
-		// Refuse, so the caller learns that nothing opened. Without this the
-		// activation reported success with nothing on screen.
+		// Tell the caller nothing opened.
 		message := "no hints found on this screen"
 		if isRefresh {
 			message += ", hints mode exited"
@@ -298,38 +273,29 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 
 	hintCollection := domainHint.NewCollection(domainHints)
 
-	// The manager is created once and reused across activations, because it
-	// holds mutable state. The router is rebuilt each activation below so it
-	// reads fresh exit keys from the config.
+	// The manager is created once and reused. The router is rebuilt each time
+	// to pick up exit keys from config.
 	if h.hints.Context.Manager() == nil {
 		manager := domainHint.NewManager(h.logger, &h.outer.mu)
 		manager.SetUpdateCallback(h.drawHints)
 		h.hints.Context.SetManager(manager)
 	}
 
-	// Only set the mode and enable the event tap on the first activation.
-	// During a refresh these are already in the correct state. The overlay is
-	// not switched here, because hints hands over a Frame, and switching the
-	// overlay belongs to the one place that realizes it.
+	// A refresh is already in the mode with the tap on. The overlay switches
+	// when the Frame is drawn.
 	if !isRefresh {
 		h.enterMode(domain.ModeHints)
 	} else {
-		// During a refresh (e.g., after Cmd+Tab passthrough) the focused app
-		// may have changed. Re-sync the modifier passthrough blacklist so
-		// app-specific hotkey overrides for the new app are correctly
-		// intercepted instead of being passed through to macOS.
+		// The focused app may have changed (Cmd+Tab passthrough), so resync the
+		// passthrough blacklist for its hotkey overrides.
 		h.syncModifierPassthrough(domain.ModeHints)
 	}
 
 	h.hints.Context.SetRouter(domainHint.NewRouter(h.hints.Context.Manager(), h.logger))
 
-	// Every activation puts the hints Frame on screen again, fresh or
-	// in place. The refresh path runs after a passthrough or a space change,
-	// where the overlay has to be re-shown on the display the user is now on.
-	//
-	// This sits immediately before SetHints on purpose. Clearing the flag says
-	// "the next draw performs the window sequence", and SetHints below makes
-	// that draw.
+	// Every activation, refresh included, re-shows the overlay (the user may be
+	// on another display). Clearing the flag right before SetHints makes its
+	// draw a full show.
 	h.hintsFrameOnScreen = false
 
 	setHintsErr := h.hints.Context.SetHints(hintCollection)
@@ -358,15 +324,14 @@ func (h *handlerState) activateHintModeInternal(activation modecmd.Activation) {
 		}
 	}
 
-	// This runs on every activation, so the observer follows focus after a refresh.
+	// Every activation, so the observer follows focus after a refresh.
 	h.watchUIForHints()
 
 	h.startIndicatorPolling(domain.ModeHints)
 }
 
-// needsScreenCapturePermission reports whether a screen-capture strategy is
-// blocked on the screen-recording permission. Vision, contour and segment all
-// read the window's pixels, so all pay the gate. Axtree never touches the screen.
+// needsScreenCapturePermission reports whether strategy reads the screen and
+// the screen recording permission is missing.
 func (h *handlerState) needsScreenCapturePermission(strategy string) bool {
 	return readsScreen(strategy) && h.system != nil && !h.system.CheckScreenCapturePermission(h.ctx)
 }
@@ -382,10 +347,8 @@ func readsScreen(strategy string) bool {
 }
 
 // requestScreenCapturePermissionAndResume shows the blocking permission dialog
-// on its own goroutine and re-enters the handler through the outer locked
-// surface once the user decides. The mode-session token captured here lets the
-// resume detect any state change that happened while the dialog was open and
-// drop the stale consent.
+// on a goroutine and re-enters through outer when answered. The mode session
+// token lets the resume drop a consent that went stale meanwhile.
 func (h *handlerState) requestScreenCapturePermissionAndResume(
 	activation modecmd.Activation,
 ) {
@@ -400,11 +363,9 @@ func (h *handlerState) requestScreenCapturePermissionAndResume(
 	}()
 }
 
-// resumeHintActivationAfterPermission re-enters the handler once the
-// screen-capture permission dialog is answered. A granted consent re-runs the
-// activation from the top, which re-reads the screen bounds, focused app and
-// strategy that may have changed while the dialog was open. A consent whose
-// mode session moved on is dropped.
+// resumeHintActivationAfterPermission handles the permission dialog's answer.
+// Granted re-runs the whole activation, re-reading bounds, app and strategy.
+// A consent from a stale mode session is dropped.
 func (h *Handler) resumeHintActivationAfterPermission(
 	consent ports.ScreenCaptureConsent,
 	session uint64,
@@ -425,17 +386,13 @@ func (h *Handler) resumeHintActivationAfterPermission(
 	case ports.ScreenCaptureQuit:
 		h.shutdown()
 	case ports.ScreenCaptureCanceled:
-		// Canceled is the platform's answer for "the user said no" *and* for a
-		// permission gate that could not be reached at all, such as a stopped
-		// xdg-desktop-portal on KDE, because the consent vocabulary has no third
-		// word for it. Leaving the mode without a line would make the two
-		// indistinguishable from a hint activation that silently did nothing.
+		// Canceled is also returned when the gate is unreachable (a stopped
+		// xdg-desktop-portal on KDE), so log it.
 		h.logger.Warn("Screen capture was not permitted, leaving hints mode")
 		h.exitMode()
 	case ports.ScreenCaptureGranted:
-		// A Granted consent implies the check now passes (the SystemPort
-		// contract). If it does not, re-running the activation would show the
-		// dialog again in an unbounded loop, so drop the consent instead.
+		// Granted should mean the check passes (SystemPort contract). If not,
+		// retrying would loop on the dialog.
 		if h.system != nil && !h.system.CheckScreenCapturePermission(h.ctx) {
 			h.logger.Warn(
 				"Screen-capture consent granted but the permission check still fails; not retrying",

@@ -7,9 +7,8 @@ static Display *neru_x11_error_trap_display;
 static XErrorHandler neru_x11_error_trap_previous;
 static int neru_x11_error_trap_seen;
 
-// neru_x11_error_trap_handler records errors from the trapped display and hands
-// every other display's back to whoever was handling them, so a trapped section
-// neither swallows another subsystem's error nor fails itself over one.
+// Records errors from the trapped display and forwards every other display's
+// to the previous handler.
 static int neru_x11_error_trap_handler(Display *display, XErrorEvent *event) {
 	if (display != neru_x11_error_trap_display) {
 		if (neru_x11_error_trap_previous) {
@@ -33,8 +32,7 @@ void neru_x11_error_trap_begin(Display *display) {
 }
 
 int neru_x11_error_trap_end(Display *display) {
-	// Errors arrive asynchronously. Sync so the handler has run before it is
-	// swapped back out.
+	// Errors arrive async. Sync so the handler runs before it's swapped out.
 	XSync(display, False);
 	XSetErrorHandler(neru_x11_error_trap_previous);
 

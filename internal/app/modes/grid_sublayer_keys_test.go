@@ -8,18 +8,9 @@ import (
 	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
 )
 
-// TestInitializeGridManager_AcceptsTheKeysTheOverlayDraws is the acceptance for
-// #1269. The overlay decides which keys are *drawn* and the mode layer decides
-// which keys are *accepted*, from separate reads of the configuration. The
-// overlay is handed GridConfig alone, so it cannot even see the hint characters
-// the rest of the chain fell back to. Four consumers inferred the blank case
-// for themselves and nothing made their answers agree.
-//
-// So this asserts both sides against one value. grid.SubgridKeys over the
-// resolved grid.sublayer_keys is what every overlay backend draws
-// (render/grid/overlay_darwin.go, linux/overlay_shared_cgo.go,
-// windows/overlay.go), and the manager built here is what accepts.
-func TestInitializeGridManager_AcceptsTheKeysTheOverlayDraws(t *testing.T) {
+// Acceptance for #1269. The overlay and the mode layer read the subgrid keys
+// from config separately.
+func TestInitializeGridManager_OverlayKeys(t *testing.T) {
 	testCases := []struct {
 		name           string
 		sublayerKeys   string
@@ -48,9 +39,8 @@ func TestInitializeGridManager_AcceptsTheKeysTheOverlayDraws(t *testing.T) {
 			hintCharacters: gridLabelHintChars,
 		},
 		{
-			// The floor. Nothing is configured anywhere, so the grid labels
-			// itself from the default alphabet and the subgrid has to follow it
-			// there rather than be drawn with nothing.
+			// Nothing configured, so the grid uses the default alphabet and the subgrid
+			// must follow it.
 			name: "no keys, no grid characters and no hint characters",
 		},
 	}
@@ -64,7 +54,7 @@ func TestInitializeGridManager_AcceptsTheKeysTheOverlayDraws(t *testing.T) {
 			cfg.Hints.HintCharacters = testCase.hintCharacters
 			cfg.ResolveDerived()
 
-			// What the overlay is handed, read the way an overlay reads it.
+			// What the overlay draws, read the way an overlay reads it.
 			drawn := domainGrid.SubgridKeys(
 				cfg.Grid.SublayerKeys,
 				domain.SubgridRows*domain.SubgridCols,
@@ -90,10 +80,9 @@ func TestInitializeGridManager_AcceptsTheKeysTheOverlayDraws(t *testing.T) {
 	}
 }
 
-// openSubgridForKeys builds the grid mode's manager from cfg and types a cell
-// coordinate into it, so the next key it is handed is a subgrid selection.
-// Selecting inside a subgrid leaves it open, so one opening answers for every
-// key the caller probes.
+// openSubgridForKeys builds the grid manager from cfg and types a cell
+// coordinate, so the next key is a subgrid selection. Selecting keeps the
+// subgrid open.
 func openSubgridForKeys(t *testing.T, cfg *config.Config) *domainGrid.Manager {
 	t.Helper()
 
@@ -119,9 +108,8 @@ func openSubgridForKeys(t *testing.T, cfg *config.Config) *domainGrid.Manager {
 	return manager
 }
 
-// notDrawn returns the letters the overlay would not put on the subgrid, so a
-// test can assert the manager refuses them rather than only that it accepts the
-// rest, because accepting everything would satisfy the first half on its own.
+// notDrawn returns the letters the overlay wouldn't draw on the subgrid, so a
+// test can check the manager refuses them.
 func notDrawn(drawn []rune) []rune {
 	isDrawn := make(map[rune]bool, len(drawn))
 	for _, key := range drawn {

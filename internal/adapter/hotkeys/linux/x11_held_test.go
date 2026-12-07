@@ -7,7 +7,7 @@ import "testing"
 // A held hotkey reaches the binder as one press and one release. The server
 // reports the hold as repeated KeyPress events (detectable autorepeat), and
 // the release may arrive after the chord's modifier has come up.
-func TestX11HeldHotkeys_AHoldIsOnePressAndOneRelease(t *testing.T) {
+func TestX11HeldHotkeys_PressRelease(t *testing.T) {
 	t.Parallel()
 
 	const keycode = 47

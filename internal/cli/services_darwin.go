@@ -22,15 +22,9 @@ const (
 	plistFile       = launchAgentsDir + "/" + serviceLabel + ".plist"
 )
 
-// daemonStderrFileName is the file the login agent's standard error is
-// redirected to, inside the per-user log directory the logger already owns.
-//
-// Standard output is deliberately not redirected. The logger's console core
-// writes every log line there. With file logging on, app.log holds the same
-// lines, so a redirect would keep a second, unrotated copy. File logging is
-// off by default. Standard error carries what app.log cannot (a
-// panic, a native crash, or a startup failure raised before the file sink
-// exists), so it is the half worth keeping.
+// daemonStderrFileName is where the login agent's stderr goes, in the
+// per-user log directory. Stderr catches panics, native crashes and early
+// startup failures. Stdout isn't redirected, since it only duplicates app.log.
 const daemonStderrFileName = "daemon.err.log"
 
 const plistTemplate = `<?xml version="1.0" encoding="UTF-8"?>
@@ -71,39 +65,38 @@ const plistTemplate = `<?xml version="1.0" encoding="UTF-8"?>
 
 var (
 	errServiceAlreadyLoaded = errors.New(
-		"service is already loaded; check for existing installations (e.g., nix-darwin, home-manager) and uninstall them first",
+		"service is already loaded, check for existing installations (e.g., nix-darwin, home-manager) and uninstall them first",
 	)
 	errPlistAlreadyExists  = errors.New("plist file already exists")
 	errServiceNotInstalled = derrors.New(
 		derrors.CodeInvalidInput,
-		"no service is installed; run `neru services install` first",
+		"no service is installed, run `neru services install` first",
 	)
 	errServiceStopped = derrors.New(
 		derrors.CodeInvalidInput,
-		"the service is stopped; run `neru services start` to start it",
+		"the service is stopped, run `neru services start` to start it",
 	)
 )
 
 // serviceDomain is the per-user launchd domain the agent loads into.
-// serviceTarget names the agent inside it, in the form enable, disable,
-// bootout and kickstart take.
 func serviceDomain() string {
 	return "gui/" + strconv.Itoa(os.Getuid())
 }
 
+// serviceTarget is the agent's name in the form that enable, disable, bootout
+// and kickstart take.
 func serviceTarget() string {
 	return serviceDomain() + "/" + serviceLabel
 }
 
-// launchctl runs a launchctl subcommand, folding launchctl's own explanation
-// into the error rather than leaving only an exit status.
+// launchctl runs a launchctl subcommand and puts its output in the error.
 func launchctl(args ...string) error {
 	_, err := launchctlOutput(args...)
 
 	return err
 }
 
-// launchctlOutput is launchctl for a subcommand whose output is the answer.
+// launchctlOutput is like launchctl but also returns the output.
 func launchctlOutput(args ...string) (string, error) {
 	output, err := exec.CommandContext(context.Background(), "launchctl", args...).
 		CombinedOutput()
@@ -120,7 +113,7 @@ func launchctlOutput(args ...string) (string, error) {
 	return string(output), nil
 }
 
-// plistPath is where the agent's plist lives, expanded.
+// plistPath returns the agent's expanded plist path.
 func plistPath() (string, error) {
 	path, err := expandPath(plistFile)
 	if err != nil {
@@ -130,17 +123,16 @@ func plistPath() (string, error) {
 	return path, nil
 }
 
-// plistInstalled reports whether anything is at the plist path. It tells a
-// stopped service, installed but not loaded, apart from one never installed.
+// plistInstalled reports whether anything is at the plist path, to tell a
+// stopped service from one never installed.
 func plistInstalled(path string) bool {
 	_, err := os.Lstat(path)
 
 	return err == nil
 }
 
-// daemonStderrPath returns the absolute file the login agent's stderr is
-// redirected to. The plist is read by launchd, which expands nothing, so this
-// resolves the home directory rather than writing a "~" into it.
+// daemonStderrPath returns the absolute path for the agent's stderr. launchd
+// doesn't expand "~", so the home directory is resolved here.
 func daemonStderrPath() (string, error) {
 	logDir, err := logger.DefaultLogDir()
 	if err != nil {
@@ -150,16 +142,12 @@ func daemonStderrPath() (string, error) {
 	return filepath.Join(logDir, daemonStderrFileName), nil
 }
 
-// plistTextEscaper escapes what cannot appear literally inside a plist
-// <string> element. A filesystem path is arbitrary text as far as XML is
-// concerned, and a directory called "A&B" is legal on macOS. An
-// unescaped one produces a plist launchctl refuses to load, leaving a file
-// behind that the next install then refuses to write over.
+// plistTextEscaper escapes XML text for a plist <string>. A path like "A&B"
+// would otherwise make a plist launchctl refuses to load.
 var plistTextEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 
-// renderPlist fills the launchd agent template in with the two absolute paths
-// launchd cannot work out for itself: the binary to run, and the file its
-// standard error is appended to.
+// renderPlist fills the agent template with the binary path and the stderr
+// file path.
 func renderPlist(binPath, stderrPath string) string {
 	return strings.NewReplacer(
 		"NERU_BINARY_PATH", plistTextEscaper.Replace(binPath),
@@ -176,9 +164,8 @@ func getBinaryPath() (string, error) {
 	return filepath.EvalSymlinks(execPath)
 }
 
-// isServiceLoaded asks the gui domain every other call targets. A plain
-// launchctl list answers for the caller's own session, which over SSH is not
-// the one the agent runs in.
+// isServiceLoaded checks the gui domain. A plain launchctl list reports on the
+// caller's session, which over SSH isn't the agent's session.
 func isServiceLoaded() bool {
 	return launchctl("print", serviceTarget()) == nil
 }
@@ -193,10 +180,8 @@ func installService() error {
 		return fmt.Errorf("failed to get binary path: %w", err)
 	}
 
-	// launchd opens the redirect itself, before neru runs, and it creates the
-	// file but never the directory holding it. So the directory has to exist
-	// by the time the agent is bootstrapped or the first launch's stderr, which
-	// is the launch most likely to fail, goes nowhere.
+	// launchd creates the stderr file but not its directory, so make it before
+	// bootstrap or the first launch's stderr is lost.
 	stderrPath, err := daemonStderrPath()
 	if err != nil {
 		return fmt.Errorf("failed to resolve the log directory: %w", err)
@@ -219,7 +204,7 @@ func installService() error {
 	_, statErr := os.Stat(expandedPlist)
 	if statErr == nil {
 		return fmt.Errorf(
-			"%w at %s; remove it manually or uninstall first",
+			"%w at %s, remove it manually or uninstall first",
 			errPlistAlreadyExists,
 			expandedPlist,
 		)
@@ -261,8 +246,7 @@ func uninstallService() error {
 
 	_ = launchctl("bootout", serviceTarget()) // Ignore error if not loaded
 
-	// Clear the disable that a stop leaves behind, or a later plist under this
-	// label fails to load.
+	// Clear a stop's disable, or a later plist with this label won't load.
 	_ = launchctl("enable", serviceTarget())
 
 	err = os.Remove(expandedPlist)
@@ -273,10 +257,8 @@ func uninstallService() error {
 	return nil
 }
 
-// startService undoes stopService. It enables the agent again, so launchd
-// loads it at login too, and starts neru now. A stopped agent is not loaded,
-// so startService loads the plist and RunAtLoad starts neru. A loaded agent
-// gets a kickstart instead.
+// startService undoes stopService. It enables the agent for login, then loads
+// the plist (RunAtLoad starts neru) or kickstarts an already loaded agent.
 func startService() error {
 	path, err := plistPath()
 	if err != nil {
@@ -310,11 +292,8 @@ func startService() error {
 	return nil
 }
 
-// stopService stops the agent until startService, across logins too.
-//
-// A plain launchctl stop would last only until the next login. Disabling the
-// agent keeps launchd from loading it at the next login, and unloading it
-// stops neru now. The plist stays, so startService can load it again.
+// stopService stops the agent until startService, across logins. It disables
+// the agent and unloads it. The plist stays.
 func stopService() error {
 	path, err := plistPath()
 	if err != nil {
@@ -343,8 +322,7 @@ func stopService() error {
 	return nil
 }
 
-// restartService restarts the loaded agent with one kickstart -k, which kills
-// whatever runs under it and spawns it again.
+// restartService restarts the loaded agent with kickstart -k.
 func restartService() error {
 	if !isServiceLoaded() {
 		path, err := plistPath()
@@ -363,15 +341,13 @@ func restartService() error {
 	return nil
 }
 
-// statusService reads the agent from launchd. launchd loads an installed
-// plist at login unless the agent is disabled, which stopService does.
+// statusService reads the agent's state from launchd.
 func statusService() serviceStatus {
 	path, err := plistPath()
 	installed := err == nil && plistInstalled(path)
 
-	// print-disabled reads the same domain as print. When launchd cannot read
-	// that domain, the error comes from here, so a script does not mistake it
-	// for a missing agent.
+	// If launchd can't read the domain, fail here so a script doesn't read it
+	// as a missing agent.
 	disabled, err := launchctlOutput("print-disabled", serviceDomain())
 	startsAtLogin := installed && err == nil && !launchdDisabled(disabled)
 
@@ -405,8 +381,8 @@ func statusService() serviceStatus {
 	return serviceStatus{Supported: true, Message: "Service not loaded", Error: readErr}
 }
 
-// launchdDisabled reads the agent's entry out of `launchctl print-disabled`.
-// Older macOS releases write true for disabled, newer ones write disabled.
+// launchdDisabled reads the agent's entry from `launchctl print-disabled`.
+// Older macOS writes true, newer writes disabled.
 func launchdDisabled(printed string) bool {
 	for line := range strings.SplitSeq(printed, "\n") {
 		label, value, found := strings.Cut(strings.TrimSpace(line), " => ")
@@ -418,9 +394,8 @@ func launchdDisabled(printed string) bool {
 	return false
 }
 
-// launchdRunning reads the agent's state out of `launchctl print`, which
-// indents the agent's own properties by one tab and the state lines of nested
-// blocks, such as its endpoints, further.
+// launchdRunning reads the agent's state from `launchctl print`. The agent's
+// own properties are indented one tab, nested blocks further.
 func launchdRunning(printed string) bool {
 	for line := range strings.SplitSeq(printed, "\n") {
 		if line == "\tstate = running" {

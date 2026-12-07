@@ -10,7 +10,7 @@ import (
 	"github.com/y3owk1n/neru/internal/supportref"
 )
 
-func TestTable_NamesEveryNarrowWord(t *testing.T) {
+func TestTable_NarrowWords(t *testing.T) {
 	t.Parallel()
 
 	table := supportref.Table()
@@ -21,16 +21,14 @@ func TestTable_NamesEveryNarrowWord(t *testing.T) {
 	}
 
 	for _, word := range limited {
-		// Named in full, so a word copied from a load-time warning finds its row.
+		// Named in full, so a word copied from a load warning finds its row.
 		if !strings.Contains(table, "`"+word.Written()+"`") {
 			t.Errorf("the table does not name %q", word.Written())
 		}
 	}
 }
 
-// TestTable_RendersOneRowPerReason is what keeps the table short. Words that
-// share a platform column and a reason share a row, so the reason is read once.
-func TestTable_RendersOneRowPerReason(t *testing.T) {
+func TestTable_RowPerReason(t *testing.T) {
 	t.Parallel()
 
 	table := supportref.Table()
@@ -67,10 +65,7 @@ func TestTable_RendersOneRowPerReason(t *testing.T) {
 	}
 }
 
-// TestTable_LeavesOutTheWordsThatWorkEverywhere is the whole reason the table is
-// readable. The declarations name several hundred words, and a table of all of
-// them would bury the dozen a reader is actually looking for.
-func TestTable_LeavesOutTheWordsThatWorkEverywhere(t *testing.T) {
+func TestTable_OmitsUniversalWords(t *testing.T) {
 	t.Parallel()
 
 	table := supportref.Table()
@@ -86,10 +81,8 @@ func TestTable_LeavesOutTheWordsThatWorkEverywhere(t *testing.T) {
 	}
 }
 
-// TestTable_MarksEveryPlatformColumn pins that the column is a column. A table
-// that rendered one mark would be the darwin-only boolean ADR 0013 rejected,
-// wearing a header row.
-func TestTable_MarksEveryPlatformColumn(t *testing.T) {
+// A single mark would be the darwin-only boolean ADR 0013 rejected.
+func TestTable_PlatformColumns(t *testing.T) {
 	t.Parallel()
 
 	table := supportref.Table()
@@ -107,10 +100,7 @@ func TestTable_MarksEveryPlatformColumn(t *testing.T) {
 	}
 }
 
-// TestDeclaration_CoversEveryVocabulary keeps the page a projection of all
-// three declarations. A kind that stopped being joined here would go silently
-// undocumented, which is the failure the whole declaration exists to end.
-func TestDeclaration_CoversEveryVocabulary(t *testing.T) {
+func TestDeclaration_AllVocabularies(t *testing.T) {
 	t.Parallel()
 
 	declaration := supportref.Declaration()

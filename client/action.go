@@ -1,11 +1,9 @@
 package client
 
-// SnapData is the payload of `neru action snap`: where the cursor landed and
-// the element it landed on. X and Y are the landing point, in the coordinates
-// `neru action move_mouse` takes. Role is the native role spelled as --role
-// takes it, such as ax:AXButton, and Source is what found the element, as
-// --strategy names it. Bounds is the element's whole extent, which can reach
-// past the region the snap searched.
+// SnapData is the payload of `neru action snap`. X and Y are the landing
+// point, in `neru action move_mouse` coordinates. Role is the native role as
+// --role takes it (ax:AXButton). Source is the --strategy that found the
+// element. Bounds is the whole element and can reach past the searched region.
 type SnapData struct {
 	X      int        `json:"x"`
 	Y      int        `json:"y"`

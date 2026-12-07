@@ -16,13 +16,9 @@ import (
 	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
 )
 
-// TestSharedOverlay_DrawRecursiveGrid_FitsTheLabelToItsCell is #1691 on this
-// backend. A label shrinks with its cell rather than vanishing, every label of
-// a draw shares the size, and a dense display is fitted in font units, which
-// the rule this replaced got wrong by comparing a logical size with a
-// device-pixel cell. textPrim is handed the device size, the fitted size times
-// the surface scale.
-func TestSharedOverlay_DrawRecursiveGrid_FitsTheLabelToItsCell(t *testing.T) {
+// #1691. textPrim gets the device size, which is the fitted size times the
+// surface scale.
+func TestSharedOverlay_RecursiveGridFit(t *testing.T) {
 	t.Parallel()
 
 	style := recursivegridcomponent.NewStyle(recursivegridcomponent.StyleOptions{
@@ -110,10 +106,7 @@ func TestSharedOverlay_DrawRecursiveGrid_FitsTheLabelToItsCell(t *testing.T) {
 	}
 }
 
-// TestLinuxOverlayManager_DrawGrid_FitsAnOversizedLabelToItsCell pins that a
-// font_size too large for the grid's cells is drawn smaller, at one size for
-// the whole grid, while the default size is drawn as configured.
-func TestLinuxOverlayManager_DrawGrid_FitsAnOversizedLabelToItsCell(t *testing.T) {
+func TestLinuxOverlayManager_GridLabelFit(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -163,11 +156,9 @@ func TestLinuxOverlayManager_DrawGrid_FitsAnOversizedLabelToItsCell(t *testing.T
 	}
 }
 
-// TestSharedOverlay_DrawMonitorSelect_FitsTheTextToItsPanel pins that the text
-// of a picker panel is fitted like the panel is. The panel was capped at a
-// fraction of the monitor and the text was not, so the default 96 point label
-// ran out past it on a small monitor.
-func TestSharedOverlay_DrawMonitorSelect_FitsTheTextToItsPanel(t *testing.T) {
+// Only the panel used to be capped, and the default 96 point label overflowed on
+// a small monitor.
+func TestSharedOverlay_MonitorSelectFit(t *testing.T) {
 	t.Parallel()
 
 	style := manager.MonitorSelectStyle{
@@ -213,8 +204,8 @@ func TestSharedOverlay_DrawMonitorSelect_FitsTheTextToItsPanel(t *testing.T) {
 				)
 			}
 
-			// The panel is the first rounded rectangle, and the label's line
-			// has to sit inside it.
+			// The panel is the first rounded rectangle, and the label line must sit inside
+			// it.
 			for _, rect := range surface.rects {
 				if rect.rounded && float64(rect.bounds.Dy()) < label.fontSize {
 					t.Fatalf(

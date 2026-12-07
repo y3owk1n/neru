@@ -10,9 +10,8 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform"
 )
 
-// x11HotkeyHold is how long the test keeps the activating hotkey down after the
-// tap starts. It is longer than the second after which the tap logs that it is
-// still waiting, so the tap has to keep waiting past that point.
+// x11HotkeyHold is how long the test holds the activating hotkey after the tap
+// starts, past the one second before the tap logs that it's still waiting.
 const x11HotkeyHold = 1500 * time.Millisecond
 
 // x11GrabSettle is how long the tap gets to take the keyboard once the hotkey
@@ -22,13 +21,7 @@ const x11GrabSettle = 200 * time.Millisecond
 // x11KeysWait bounds how long the test waits for the tap to dispatch a key.
 const x11KeysWait = 2 * time.Second
 
-// TestEventTap_X11_GrabsTheKeyboardOnceTheActivatingHotkeyIsReleased pins that
-// a mode started by a hotkey receives its keys on X11. The hotkey is still held
-// when the tap asks for the keyboard, and the server refuses the grab while
-// another client's passive grab on that key is active. A tap that gave up on
-// the first refusal, or after a fixed wait the user outlasted, left every key
-// the user then typed with the focused window.
-func TestEventTap_X11_GrabsTheKeyboardOnceTheActivatingHotkeyIsReleased(t *testing.T) {
+func TestEventTap_X11GrabAfterRelease(t *testing.T) {
 	if os.Getenv("NERU_DESKTOP_TESTS") == "" {
 		t.Skip("skipping desktop-driving test; run `just test-desktop` to include it")
 	}
@@ -73,18 +66,17 @@ func TestEventTap_X11_GrabsTheKeyboardOnceTheActivatingHotkeyIsReleased(t *testi
 	}
 }
 
-// x11NoKeyWait is how long the test waits to be sure the tap dispatched
-// nothing, and x11YieldedKeys how many keys it types with the tap aside.
+// x11NoKeyWait is how long the test waits to be sure the tap dispatched nothing.
+// x11YieldedKeys is how many keys it types with the tap aside.
 const (
 	x11NoKeyWait   = 300 * time.Millisecond
 	x11YieldedKeys = 40
 )
 
-// TestEventTap_X11_YieldKeyboard_SendsTypedKeysToTheFocusedWindow pins that a
-// key Neru types while a mode holds the keyboard reaches the app. X11 cannot
-// tag a key as Neru's, so under the grab it came straight back to the tap,
-// and vim mode's edits and typing never reached the window and looped.
-func TestEventTap_X11_YieldKeyboard_SendsTypedKeysToTheFocusedWindow(t *testing.T) {
+// TestEventTap_X11YieldKeyboard checks a key Neru types during a mode gets to
+// the app. X11 can't tag a key as Neru's, so under the grab it came back to
+// the tap and vim mode's typing looped.
+func TestEventTap_X11YieldKeyboard(t *testing.T) {
 	if os.Getenv("NERU_DESKTOP_TESTS") == "" {
 		t.Skip("skipping desktop-driving test; run `just test-desktop` to include it")
 	}
@@ -118,7 +110,7 @@ func TestEventTap_X11_YieldKeyboard_SendsTypedKeysToTheFocusedWindow(t *testing.
 		t.Fatal("the tap dispatched no key, so it never held the keyboard")
 	}
 
-	// The release follows as a key-up event.
+	// The release follows as a key up.
 	time.Sleep(x11NoKeyWait)
 
 	for len(keys) > 0 {
@@ -127,8 +119,8 @@ func TestEventTap_X11_YieldKeyboard_SendsTypedKeysToTheFocusedWindow(t *testing.
 
 	window.keyPresses()
 
-	// Back to back, as vim mode types a word, so a key can arrive while the
-	// tap takes the keyboard back from the one before.
+	// Back to back, as vim mode types a word, so a key can arrive while the tap
+	// regrabs after the previous one.
 	for range x11YieldedKeys {
 		err = eventTap.YieldKeyboard(func() error { return pressX11Keys(x11KeyQ) })
 		if err != nil {
@@ -163,16 +155,10 @@ func TestEventTap_X11_YieldKeyboard_SendsTypedKeysToTheFocusedWindow(t *testing.
 	}
 }
 
-// x11YieldWait bounds how long a yield may wait for the tap to answer.
+// x11YieldWait bounds how long a yield may wait for the tap to respond.
 const x11YieldWait = time.Second
 
-// TestEventTap_X11_YieldKeyboard_AnswersWhileAnotherClientHoldsTheKeyboard
-// pins that a yield returns while the tap cannot take the keyboard back. Vim
-// mode types each key in a yield of its own while it holds the mode
-// handler's lock, and a key it typed can open a menu that grabs the keyboard.
-// A tap that waited for its grab before answering the next yield held that
-// lock, Escape included, until the menu closed.
-func TestEventTap_X11_YieldKeyboard_AnswersWhileAnotherClientHoldsTheKeyboard(t *testing.T) {
+func TestEventTap_X11YieldWhileHeld(t *testing.T) {
 	if os.Getenv("NERU_DESKTOP_TESTS") == "" {
 		t.Skip("skipping desktop-driving test; run `just test-desktop` to include it")
 	}
@@ -189,8 +175,7 @@ func TestEventTap_X11_YieldKeyboard_AnswersWhileAnotherClientHoldsTheKeyboard(t 
 
 	time.Sleep(x11GrabSettle)
 
-	// The first key's app answers by grabbing the keyboard, so the tap
-	// cannot take it back.
+	// The first key's app grabs the keyboard, so the tap can't take it back.
 	var release func()
 
 	err := eventTap.YieldKeyboard(func() error {

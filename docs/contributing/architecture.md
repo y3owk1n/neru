@@ -14,24 +14,27 @@ dial a Unix domain socket or a Windows named pipe. The endpoint lookup is in
 `internal/adapter/ipc`, and the command handlers in `internal/app/ipcctrl`.
 `client` is the public Go client, and it reaches the endpoint through the
 same lookup. It may import only the standard library, `internal/derrors`,
-`internal/ipcendpoint` and the Windows pipe libraries, which
+`internal/ipcendpoint` and the Windows pipe libraries.
 [client_package_test.go](../../internal/architecture/client_package_test.go)
-pins. The wire protocol carries a protocol number and breaks only at a major release
+checks this. The wire protocol has a protocol number and breaks only at a
+major release
 ([ADR 0015](../adr/0015-the-wire-protocol-breaks-only-at-a-major.md)).
 
-The endpoint is scoped to one user by where it lives and by what the daemon
+The endpoint is scoped to one user by its location and by what the daemon
 checks before it serves a connection. Its paths are in
 [IPC protocol](../reference/ipc.md#endpoint).
 
 - **Unix socket**: mode 0600 inside a 0700 directory the daemon creates and
   owns. The daemon reads the connecting process's uid from the kernel and
-  serves only its own.
+  serves only its own user.
 - **Named pipe**: created with a protected DACL naming the user's SID alone, so
   the kernel checks ownership before it accepts the connection.
 
-On every platform the client also confirms that the process serving the
+On all platforms the client also checks that the process serving the
 endpoint runs as the same user before sending anything. `neru doctor` prints
-the endpoint in use. New user-facing behavior usually needs a CLI command
+the endpoint in use.
+
+New user-facing behavior usually needs a CLI command
 (`internal/cli/`, registered in an `init()`), an IPC handler, and the service
 or mode work behind it.
 
@@ -47,7 +50,7 @@ with the steps in [startup_phases.go](../../internal/app/startup_phases.go):
 
 Each phase that allocates something appends a cleanup closure. On failure the
 app records `failurePhase` and runs the closures in reverse
-(`slices.Backward`), so a half-built daemon never keeps running.
+(`slices.Backward`), so a half-built daemon does not keep running.
 
 ## Design principles
 
@@ -56,7 +59,7 @@ Neru uses **hexagonal architecture (ports and adapters)**:
 1. Domain logic and services are pure Go (`internal/domain`,
    `internal/app/services`).
 2. Every system capability is an interface in `internal/ports`, implemented in
-   `internal/adapter`. OS-specific files carry build tags.
+   `internal/adapter`. OS-specific files have build tags.
 3. Shared code names platform roles ("primary modifier", "display server"),
    never `Cmd` or one display stack.
 4. CGO is a per-backend decision
@@ -71,9 +74,9 @@ Neru uses **hexagonal architecture (ports and adapters)**:
 
 [dependency_boundary_test.go](../../internal/architecture/dependency_boundary_test.go)
 is the primary enforcement, and `depguard` in `.golangci.yml` gives fast
-feedback. `depguard` matches directories, so its exemption holds only while
-every file in a darwin-only directory carries the darwin tag, which
-`TestPlatformPackagesTagEveryFile` checks
+feedback. `depguard` matches directories. So its exemption holds only while
+every file in a darwin-only directory has the darwin tag, which
+`TestPlatformPackageTags` checks
 ([ADR 0011](../adr/0011-a-contract-earns-a-guardrail-when-its-breach-is-silent.md)).
 Both exempt three shapes: any file under a directory named `darwin`, any
 `*_darwin.go`, and any `*integration_darwin_test.go`. A new darwin backend
@@ -98,12 +101,12 @@ graph TD
   dependencies, such as [hint.go](../../internal/domain/hint/hint.go).
 - **Ports** (`internal/ports`): capability contracts, such as
   [accessibility.go](../../internal/ports/accessibility.go).
-- **Application** (`internal/app`): orchestrates domain and services, and owns
-  lifecycle and navigation modes.
+- **Application** (`internal/app`): orchestrates domain and services, and
+  holds lifecycle and navigation modes.
 - **Adapters** (`internal/adapter`): port implementations on platform APIs.
 - **Overlay** (`internal/adapter/overlay`): the adapter behind
   `ports.OverlayPort`. It resolves styles, builds its own render components and
-  runs the sequence a mode transition needs. Pure coordinate math lives in
+  runs the sequence a mode transition needs. Pure coordinate math is in
   `internal/domain/geometry`.
 - **CLI** (`internal/cli`): user commands, config loading, IPC to the daemon.
 
@@ -130,10 +133,10 @@ Follow one event from the OS to the user-visible action:
    them, and [handler.go](../../internal/app/modes/handler.go) routes each key
    to the active [Mode](../../internal/app/modes/base.go), which calls
    [hint_service.go](../../internal/app/services/hint_service.go) and its
-   siblings. The exception is a held direction key in the held-key glide. The
+   siblings. A held direction key in the held-key glide is the exception. The
    handler and the global hotkey binder pass it to
-   [heldmotion](../../internal/app/heldmotion/controller.go), whose fixed-rate
-   loop posts cursor moves straight to the system port.
+   [heldmotion](../../internal/app/heldmotion/controller.go). Its fixed-rate
+   loop posts cursor moves directly to the system port.
 5. **Keyboard layout changes**: on macOS the mode-level CGEventTap rebuilds its
    key-name tables on a layout switch (`NeruSetKeymapLayoutChangeCallback` in
    [keymap_darwin.m](../../internal/adapter/platform/darwin/keymap_darwin.m)).
@@ -156,31 +159,32 @@ The daemon publishes what happens on the event bus (`internal/domain/event`):
 - **The app** publishes focus, pause, reload, screen change, Mission Control,
   ready and quit events.
 
-Publishing never blocks, so it is safe under the handler's lock and on the
+Publishing does not block, so it is safe under the handler's lock and on the
 macOS main queue.
 
-Each subscriber reads a channel of its own. The hook runner
+Each subscriber reads its own channel. The hook runner
 (`internal/app/hooks.go`) runs the `[hooks]` steps through the sequence
-executor on its own goroutines, apart from key handling. It skips the quit
+executor on separate goroutines, away from key handling. It skips the quit
 event. Shutdown runs the quit hook itself, with a one-second bound, before it
-cancels the root context. The IPC watch stream
-(`internal/app/ipcctrl/watch.go`) serves `neru watch`. It subscribes through
-`event.Bus.SubscribeTo`, so the bus offers it only the events its client named
-with `--event`, or every event when the client named none.
+cancels the root context.
+
+The IPC watch stream (`internal/app/ipcctrl/watch.go`) serves `neru watch`. It
+subscribes through `event.Bus.SubscribeTo`. The bus sends it only the events
+its client named with `--event`, or all events when the client named none.
 
 ### Overlay rendering
 
-A mode hands the overlay adapter a `ports.Frame` of domain values and nothing
-else. The adapter resolves styles and runs the show, switch and draw sequence
-([ADR 0003](../adr/0003-overlay-frame-port.md),
-`internal/adapter/overlay/AGENTS.md`). Services never touch the overlay. On
-macOS each component owns its own NSPanel and calls the Objective-C bridge. On
-Linux and Windows the overlay manager draws everything into one shared surface,
-and the per-component files are style-only stubs.
+A mode passes the overlay adapter a `ports.Frame` of domain values and
+nothing else. The adapter resolves styles and runs the show, switch and draw
+sequence ([ADR 0003](../adr/0003-overlay-frame-port.md),
+`internal/adapter/overlay/AGENTS.md`). Services do not touch the overlay. On
+macOS each component has its own NSPanel and calls the Objective-C bridge. On
+Linux and Windows the overlay manager draws everything into one shared
+surface, and the per-component files are style-only stubs.
 
 ### The CGo bridge (macOS)
 
-The Objective-C lives in `internal/adapter/platform/darwin/`, with `bridge.go`,
+The Objective-C is in `internal/adapter/platform/darwin/`, with `bridge.go`,
 `overlay_darwin.m` and `accessibility_element_darwin.m` as the key files. A
 bridge's interface is its headers
 ([ADR 0009](../adr/0009-a-bridge-interface-is-its-headers.md)). Style and
@@ -206,9 +210,9 @@ All shared code uses one global coordinate system:
 
 Each darwin adapter site that needs it inverts Cocoa's bottom-left origin, as
 [accessibility_screen_darwin.m](../../internal/adapter/platform/darwin/accessibility_screen_darwin.m)
-does, and the flip never reaches shared Go. `internal/domain/geometry` holds no flip. It
-translates origins, rescales and clamps, preserves the sign of Y, and Linux
-imports it too.
+does. The flip does not reach shared Go. `internal/domain/geometry` has no
+flip. It translates origins, rescales and clamps, and keeps the sign of Y.
+Linux imports it too.
 
 ## Error handling and graceful degradation
 
@@ -251,7 +255,7 @@ and today's values are in the
   starts the daemon), `root_windows.go` (detects Explorer or Start Menu
   launches) and `root_other.go` (returns false).
 - **Main-thread locking**: [main_darwin.go](../../cmd/neru/main_darwin.go)
-  calls `runtime.LockOSThread()` first, as Cocoa requires. Never add
+  calls `runtime.LockOSThread()` first, as Cocoa requires. Do not add
   `LockOSThread` to shared code.
 
 ## Application identifier terminology
@@ -274,8 +278,9 @@ The code says "bundle ID" for whatever identifier the platform uses, which
    ([style_cache_darwin.go](../../internal/adapter/overlay/render/overlayutil/style_cache_darwin.go)).
 4. **Native rendering**: CoreAnimation on macOS, Cairo on Linux, Direct2D on a
    DirectComposition swapchain on Windows (GDI on a layered window as the
-   fallback). Windows paints on a dedicated UI thread that coalesces frames, so
-   no keystroke waits for a paint, and queued Go callbacks wake it.
+   fallback). Windows paints on a dedicated UI thread that coalesces frames,
+   so a keystroke does not wait for a paint. Queued Go callbacks wake the
+   thread.
 
 ## Security architecture
 

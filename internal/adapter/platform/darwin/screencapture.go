@@ -7,12 +7,10 @@ package darwin
 */
 import "C"
 
-// Return values of ShowScreenCapturePermissionAlert, matching the button
-// indices the native NSAlert reports. SystemAdapter.RequestScreenCapturePermission
-// maps them onto ports.ScreenCaptureConsent, matching Quit and Cancel and
-// treating everything else as granted. screenCaptureAlertGranted therefore has
-// no call site and is kept to document the native button order the other two
-// index into.
+// Return values of ShowScreenCapturePermissionAlert, in native NSAlert button
+// order. SystemAdapter.RequestScreenCapturePermission checks Quit and Cancel
+// and treats the rest as granted, so screenCaptureAlertGranted is unused and
+// only documents the order.
 const (
 	screenCaptureAlertGranted = 1
 	screenCaptureAlertCancel  = 2

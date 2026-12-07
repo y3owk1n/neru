@@ -9,10 +9,10 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
 )
 
-// measureEightPerRune stands in for a font eight points wide per character.
+// measureEightPerRune measures each character as eight points wide.
 func measureEightPerRune(text, _ string, _ float64, _ bool) int { return 8 * len([]rune(text)) }
 
-func TestLayoutVim_PutsTheStatusBarAlongTheRegionsBottomEdge(t *testing.T) {
+func TestLayoutVim_StatusBarBottom(t *testing.T) {
 	ops := manager.LayoutVim(manager.VimScene{
 		Region: image.Rect(100, 100, 900, 700),
 		Mode:   "NORMAL",
@@ -34,10 +34,7 @@ func TestLayoutVim_PutsTheStatusBarAlongTheRegionsBottomEdge(t *testing.T) {
 	}
 }
 
-// TestLayoutVim_ShowsTheModeAsAChipThatSaysWhichKind pins the chip's look
-// per kind of mode. Normal and visual each fill it in their own color with
-// OnModeColor text, and a mode waiting on input outlines it.
-func TestLayoutVim_ShowsTheModeAsAChipThatSaysWhichKind(t *testing.T) {
+func TestLayoutVim_ModeChip(t *testing.T) {
 	style := manager.VimStyle{
 		FontSize:        10,
 		StatusTextColor: "#111111",
@@ -82,11 +79,7 @@ func TestLayoutVim_ShowsTheModeAsAChipThatSaysWhichKind(t *testing.T) {
 	}
 }
 
-// TestLayoutVim_CutsTheStatusShortOfTheRightStatus pins that a long status
-// never runs into the match count at the bar's right end. A message is cut at
-// its end, and a command line being typed at its start, so what is typed next
-// stays in view.
-func TestLayoutVim_CutsTheStatusShortOfTheRightStatus(t *testing.T) {
+func TestLayoutVim_StatusClipsRight(t *testing.T) {
 	long := strings.Repeat("substitute ", 10) + "end"
 
 	for _, scenario := range []struct {
@@ -134,10 +127,7 @@ func TestLayoutVim_CutsTheStatusShortOfTheRightStatus(t *testing.T) {
 	}
 }
 
-// TestLayoutVim_DrawsJumpLabelsAsHintBadges pins that an s jump's labels look
-// like hint labels, in the hint badge's colors, font and padding, centered on
-// the character each names, rather than in colors of their own.
-func TestLayoutVim_DrawsJumpLabelsAsHintBadges(t *testing.T) {
+func TestLayoutVim_JumpLabels(t *testing.T) {
 	char := image.Rect(300, 200, 308, 216)
 	ops := manager.LayoutVim(manager.VimScene{
 		Labels: []manager.VimLabel{{Text: "a", Bounds: char}},
@@ -184,7 +174,7 @@ func TestLayoutVim_DrawsJumpLabelsAsHintBadges(t *testing.T) {
 	}
 }
 
-func TestLayoutVim_PutsTheLensAboveTheCursorOrBelowWithNoRoom(t *testing.T) {
+func TestLayoutVim_LensPlacement(t *testing.T) {
 	for _, scenario := range []struct {
 		name   string
 		cursor image.Rectangle
@@ -226,7 +216,7 @@ func TestLayoutVim_PutsTheLensAboveTheCursorOrBelowWithNoRoom(t *testing.T) {
 	}
 }
 
-func TestLayoutVim_SplitsTheNoticeIntoATitleAndADetail(t *testing.T) {
+func TestLayoutVim_NoticeTitleDetail(t *testing.T) {
 	ops := manager.LayoutVim(manager.VimScene{
 		Region: image.Rect(0, 0, 1000, 800),
 		Notice: "Preparing\nFirst time only",
@@ -249,11 +239,7 @@ func TestLayoutVim_SplitsTheNoticeIntoATitleAndADetail(t *testing.T) {
 	}
 }
 
-// TestLayoutVim_TurnsTheNoticeSpinnerWithItsStep pins that the waiting notice
-// moves. A backend redraws it with the next step on a timer, so what the
-// spinner draws has to change from one step to the next and come back after a
-// full turn.
-func TestLayoutVim_TurnsTheNoticeSpinnerWithItsStep(t *testing.T) {
+func TestLayoutVim_NoticeSpinner(t *testing.T) {
 	const maxTurn = 64
 
 	spinner := func(step int) []image.Rectangle {

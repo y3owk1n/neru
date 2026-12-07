@@ -6,10 +6,9 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
 )
 
-// What every backend sizes a monitor-select panel by. The Objective-C overlay
-// (monitor_select_overlay_darwin.m) and the Linux and Windows layouts each
-// carry these numbers for the panel itself. They are repeated here because the
-// text has to be fitted to the panel before any of them lays it out.
+// Monitor select panel sizing. Repeated from the backend layouts
+// (monitor_select_overlay_darwin.m, Linux, Windows) since text is fitted before
+// layout.
 const (
 	monitorSelectDefaultFontSize         = 96
 	monitorSelectDefaultSubtitleFontSize = 18
@@ -21,16 +20,9 @@ const (
 	monitorSelectMaxFraction             = 0.8
 )
 
-// FittedTo returns the style with its two font sizes fitted to one target.
-// These are the sizes at which the label and the subtitle stay inside the
-// panel, which every backend caps at a fraction of the monitor
-// (badge.MonitorSelectText.FitIn).
-// The panel was clamped and the text was not, so the default 96 point label,
-// or a long monitor name, ran out past the panel's edge on a small monitor.
-//
-// scale is device pixels per font unit for target.Bounds, 1 where the two are
-// the same. The sizes come back whole, as the configuration writes them, so a
-// backend lays the panel out and draws the text from the style it was handed.
+// FittedTo returns the style with label and subtitle sizes shrunk to fit the
+// target's panel (badge.MonitorSelectText.FitIn). scale is device pixels per
+// font unit for target.Bounds. Sizes come back as whole numbers.
 func (s MonitorSelectStyle) FittedTo(target MonitorSelectTarget, scale float64) MonitorSelectStyle {
 	labelSize := float64(s.FontSize)
 	if s.FontSize <= 0 {

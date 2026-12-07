@@ -14,10 +14,8 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform/procattr"
 )
 
-// Native Windows alert dialogs using MessageBoxW.
-//
-// Alert choice constants that mirror the platform/factory.go values.
-// These must match exactly so factory_windows.go can pass them through.
+// Alert choices. Values match platform/factory.go so factory_windows.go can
+// pass them through.
 const (
 	ConfigOnboardingCreate   = 1
 	ConfigOnboardingDefaults = 2
@@ -56,7 +54,7 @@ func showMessageBox(title, message string, mbType uintptr) int {
 		return 0
 	}
 
-	// MB_TOPMOST | MB_SETFOREGROUND ensures the dialog appears above other windows.
+	// Keep the dialog above other windows.
 	flags := mbType | mbTopmost | mbSetForeground
 
 	ret, _, _ := procMessageBox.Call(

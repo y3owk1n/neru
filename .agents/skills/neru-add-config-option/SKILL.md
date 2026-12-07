@@ -5,99 +5,102 @@ description: "Add or change a Neru config.toml option end to end: struct field, 
 
 # Adding a config option to Neru
 
-Config changes fail in review when one link of the chain is missing, such as a default
-that exists on macOS but not Linux, a validator that never runs, or an example
-file that still shows the old key. `internal/config/AGENTS.md` states the
-contract and which test fails per link. This skill gives the order to do it in.
+A config change fails review when one link of the chain is missing. Typical
+gaps are a default that exists on macOS but not Linux, a validator that never
+runs, or an example file that still shows the old key.
+`internal/config/AGENTS.md` states the contract and which test fails for each
+link. This skill gives the order.
 
-Five steps are universal. Then check the conditional four, the ones that turn
-a one-line option into a ten-file one, and that no guide used to name.
+Five steps apply to every option. Four more apply only sometimes. Those four
+turn a one-line option into a ten-file change.
 
 ## The universal five
 
 1. **Schema.** Add the struct field in `internal/config/config.go` with a
-   `toml:"snake_case_name"` tag matching the surrounding section. Follow the
-   existing nesting. Options live in their feature's sub-struct, not at root.
-   Then run `just genschema`, which renders the field into
+   `toml:"snake_case_name"` tag that matches the surrounding section. Follow
+   the existing nesting. Options go in their feature's sub-struct, not at root.
+   Then run `just genschema` to render the field into
    `schemas/config.schema.json` for editors.
-   `TestConfigSchema_IsGeneratedFromTheConfigStructs` fails until you do.
+   `TestConfigSchema_Generated` fails until you do.
 2. **Shared default.** Set it in `newDefaultConfig()` in
-   `internal/config/config_defaults.go`. Assign the field by name even when the
-   value you assign is the zero value, and say in a comment what the zero
-   means, because a zero nobody wrote cannot be told from a forgotten one.
-   `TestEverySchemaFieldHasAnExplicitDefault` fails on an omission.
-3. **Example.** Add the line to `configs/default-config.toml`, which is the file
-   a user copies. Comment it out if the option has no default, because an uncommented
-   empty value asserts a default that does not exist.
-   `TestConfigOptionsAppearInTheDefaultExample` fails when the line is missing.
+   `internal/config/config_defaults.go`. Assign the field by name even when
+   the value is the zero value, and add a comment saying what the zero means.
+   An unwritten zero looks the same as a forgotten one.
+   `TestSchemaFieldDefaults` fails on an omission.
+3. **Example.** Add the line to `configs/default-config.toml`. This is the
+   file a user copies. Comment the line out if the option has no default. An
+   uncommented empty value claims a default that does not exist.
+   `TestConfigExampleOptions` fails when the line is missing.
    Update the mode-specific examples (`grid-only-config.toml`,
    `hints-only-config.toml`, `recursive-grid-only-config.toml`) only if they
-   show the affected section. They are deliberately partial, and only their
-   *keys* are checked, by `TestRender_AcceptsEveryShippedExample`. Those four
-   are the whole shipped set. `configs/embed.go` lists them, and anything else
-   in `configs/` is a working file rather than a project artifact. Only
-   `default-config.toml` is embedded, and the rest are read from disk by the tests
-   that check them.
-4. **Docs.** Add the row to `docs/reference/configuration.md`. That file is the single
+   show the affected section. They are partial on purpose, and
+   `TestRender_ShippedExamples` checks only their *keys*. These four files
+   are the full shipped set, and `configs/embed.go` lists them. Any other file
+   in `configs/` is a working file, not a project artifact. Only
+   `default-config.toml` is embedded. The tests read the rest from disk.
+4. **Docs.** Add the row to `docs/reference/configuration.md`. It is the one
    home for config reference facts. Do not also describe the option in
-   `docs/contributing/architecture.md` or README. **No test catches a missing row.** This is the one
-   universal link a reviewer has to check by eye.
+   `docs/contributing/architecture.md` or README.
+   **No test catches a missing row.** A reviewer has to check this link by eye.
 5. **Platform column.** Add the option's path to `PlatformSupport()` in
-   `internal/config/platform_support.go`, saying which of macOS, Linux and
-   Windows writing it actually does something on. Say so even when the answer
-   is all three, because a column nobody wrote cannot be told from a forgotten one, and
-   `TestEveryConfigOptionDeclaresItsPlatformSupport` fails on an option that is
-   neither. A narrower column needs a note saying why, in the words the user
-   reads, because it reaches the load-time warning, the `neru doctor`
-   `platform_support` row and the published table, which you regenerate with
-   `just gensupportref`. A `config.Color` is declared at the field, not at its
-   `light` and `dark` leaves
-   (`docs/adr/0013-parity-is-measured-in-words-not-subsystems.md`).
+   `internal/config/platform_support.go`. Say which of macOS, Linux and
+   Windows the option does something on. Declare it even when the answer is
+   all three, since an unwritten column looks the same as a forgotten one.
+   `TestConfigOptionPlatforms` fails on an option with no declaration.
+   A narrower column needs a note in words the user can read. The note shows
+   up in the load-time warning, the `neru doctor` `platform_support` row and
+   the published table. Regenerate the table with `just gensupportref`. A
+   `config.Color` is declared at the field, not at its `light` and `dark`
+   leaves (`docs/adr/0013-parity-is-measured-in-words-not-subsystems.md`).
 
-Steps 2 and 3 exempt three shapes, and an option with one of them passes both
-tests whether or not you do the work: the `light`/`dark` leaves under a `Color`,
-a collection that ships empty, and any field of a repeated table nobody ships
-entries for (`app_configs`, `layers`). Do the work anyway. See
-`internal/config/AGENTS.md`.
+Steps 2 and 3 exempt three shapes. An option with one of them passes both
+tests even if you skip the work:
+
+- the `light`/`dark` leaves under a `Color`
+- a collection that ships empty
+- any field of a repeated table that ships no entries (`app_configs`, `layers`)
+
+Do the work anyway. See `internal/config/AGENTS.md`.
 
 ## The conditional four
 
-Each is skippable, and each is a whole file when it is not.
+Each one can be skipped. When it applies, it adds a file.
 
 - **Platform override.** If a platform needs a different default, set it in
   `applyPlatformDefaults()` in the matching `config_<os>.go`
   (`config_darwin.go`, `config_linux.go`, `config_windows.go`,
-  `config_other.go`). Both layers are reached via `DefaultConfig()` in
-  `config_platform.go`, so never call `newDefaultConfig()` directly from feature
-  code. Nothing checks this, so pin the difference in a test.
+  `config_other.go`). `DefaultConfig()` in `config_platform.go` applies both
+  layers, so never call `newDefaultConfig()` directly from feature code.
+  Nothing checks this, so cover the difference with a test.
 - **Validator.** Add checks to the relevant `Validate*` method on `*Config` in
   `internal/config/validators_*.go` (hints, grid, style, hotkeys, macros,
-  pointer, appconfig, …). Invalid values must fail validation with a clear
-  message, not get silently clamped. New enum-ish strings get an allowlist. A
-  brand-new `Validate*` method must be called from `ValidateWithWarnings` in
-  `validate.go`, or `TestEveryConfigValidatorRunsInTheLadder` fails.
-- **Derivation helper.** If the value the daemon runs on is not the value the
-  user writes, resolve it once after the configuration is assembled rather than
-  in each consumer. `internal/config/grid_labels.go` and `held_repeat.go` are
-  the worked examples. The declared default stays what a user would type.
-- **Cross-field rule.** If the option only makes sense alongside another, and a
-  user could act on the mismatch, collect it into `Warnings` so it rides out on
-  `LoadResult` and reaches `neru config validate`. `logger.Warn` reaches nobody
-  (ADR 0002, `docs/adr/0002-severity-tiered-config-validation.md`).
+  pointer, appconfig, …). An invalid value must fail validation with a clear
+  message. Do not clamp it silently. New enum-like strings get an allowlist.
+  A new `Validate*` method must be called from `ValidateWithWarnings` in
+  `validate.go`, or `TestValidatorLadder` fails.
+- **Derivation helper.** If the daemon uses a different value from the one
+  the user writes, resolve it once after the config is assembled. Do not
+  resolve it in each consumer. `internal/config/grid_labels.go` and
+  `held_repeat.go` are the worked examples. The declared default stays what a
+  user would type.
+- **Cross-field rule.** If the option only makes sense with another one, and
+  a user could fix the mismatch, add it to `Warnings`. It then travels on
+  `LoadResult` and shows in `neru config validate`. A `logger.Warn` reaches
+  no user (ADR 0002, `docs/adr/0002-severity-tiered-config-validation.md`).
 
 ## Hot reload
 
-Config is hot-reloadable via `internal/config/loader` (load/watch/persist/
+`internal/config/loader` handles hot reload (load/watch/persist/
 set-field). If the option should be settable at runtime with `neru config set`,
-confirm the field path resolves through the loader's set-field lookup. If it
-intentionally requires a restart, say so in the docs.
+check that the field path resolves through the loader's set-field lookup. If
+the option needs a restart on purpose, say so in the docs.
 
 ## Tests
 
 - Table-driven validator tests next to the validator you touched
-  (`validators_*_test.go`), covering the default, a valid custom value, and at
+  (`validators_*_test.go`). Cover the default, a valid custom value, and at
   least one rejected value.
-- If the default differs per platform, pin it in `config_defaults_test.go` or
+- If the default differs per platform, test it in `config_defaults_test.go` or
   the platform-tagged config test.
 
 ## Verify
@@ -106,7 +109,7 @@ intentionally requires a restart, say so in the docs.
 just test-foundation    # the fast cross-platform-safe slice
 ```
 
-That one recipe now runs every package this skill's guardrails live in: the
-config package, its loader, and `internal/architecture`.
+That recipe runs every package that holds this skill's guardrails: the config
+package, its loader, and `internal/architecture`.
 
-Then the standard pre-commit gate from AGENTS.md.
+Then run the standard pre-commit gate from AGENTS.md.

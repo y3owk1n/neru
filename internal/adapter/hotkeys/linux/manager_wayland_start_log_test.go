@@ -13,18 +13,14 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// The manager is the only caller of the evdev listener's Start, and it is where
-// a refusal becomes advice the user reads. Two different failures arrive on the
-// same error return: "this build has no evdev reader compiled in"
-// (CodeNotSupported, from the no-cgo stub) and "the reader exists but could not
-// read /dev/input" (anything else). Only the second is fixable by joining the
-// `input` group, so only the second may say so.
+// The manager turns a refused listener Start into user advice. CodeNotSupported
+// (the no-cgo stub, no evdev reader built in) and any other error (the reader
+// can't read /dev/input) share one return. Only the second is fixed by joining
+// the `input` group, so only it may say so.
 //
-// The count matters as much as the wording. Registration calls
-// ensureWaylandStarted once per hotkey, and the Linux sleep/reload recovery in
-// `internal/app/sleep_handler_linux.go` retries registration up to ten times, so
-// an unlatched warning repeats dozens of times for an answer that cannot change
-// before the next build.
+// The warning is latched. Registration calls ensureWaylandStarted once per
+// hotkey, and recovery in `internal/app/sleep_handler_linux.go` retries up to ten
+// times, so an unlatched warning repeats dozens of times.
 
 const inputGroupAdvice = "`input` group"
 
@@ -48,7 +44,7 @@ func warnMessages(logs *observer.ObservedLogs) []string {
 	return messages
 }
 
-func TestManager_LogWaylandStartFailure_NotSupportedDropsInputGroupAdvice(t *testing.T) {
+func TestManager_LogWaylandNotSupported(t *testing.T) {
 	mgr, logs := newObservedManager(t)
 
 	err := derrors.New(
@@ -81,7 +77,7 @@ func TestManager_LogWaylandStartFailure_NotSupportedDropsInputGroupAdvice(t *tes
 	}
 }
 
-func TestManager_LogWaylandStartFailure_RecoverableKeepsInputGroupAdvice(t *testing.T) {
+func TestManager_LogWaylandRecoverable(t *testing.T) {
 	mgr, logs := newObservedManager(t)
 
 	err := derrors.New(

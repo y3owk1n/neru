@@ -12,13 +12,9 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/modecmd"
 )
 
-// ModesHandler activates and exits the navigation modes on request.
-//
-// It holds no mode state of its own. The mode handler owns that, and this
-// hands it the activation the grammar parsed, unaltered. It holds no rules
-// either. What a mode command may say is the grammar's business, in
-// internal/domain/modecmd, which the CLI and the configuration validator read
-// the same command with.
+// ModesHandler activates and exits modes on request. It passes the parsed
+// activation to the mode handler unchanged. The grammar lives in
+// internal/domain/modecmd, shared with the CLI and config validator.
 type ModesHandler struct {
 	modes  *modes.Handler
 	logger *zap.Logger
@@ -44,10 +40,9 @@ func (h *ModesHandler) RegisterHandlers(
 	handlers[domain.CommandToggleCursorFollowSelection] = h.handleToggleCursorFollowSelection
 }
 
-// activationMessages is what each mode answers with once it is entered, and
-// what `neru <mode>` prints. It is spelled out per mode so the printed wording
-// stays the same for shell scripts reading the CLI's output. IPC clients branch on
-// the response code instead, per docs/reference/ipc.md (Compatibility).
+// activationMessages is what `neru <mode>` prints once the mode is entered.
+// Kept stable for shell scripts. IPC clients branch on the response code
+// (docs/reference/ipc.md, Compatibility).
 var activationMessages = map[domain.Mode]string{
 	domain.ModeHints:         "hints mode activated",
 	domain.ModeGrid:          "grid mode activated",
@@ -60,11 +55,8 @@ var activationMessages = map[domain.Mode]string{
 	domain.ModeVim:           "vim mode activated",
 }
 
-// activationHandler answers a mode command by entering the mode it names.
-//
-// Every mode is served by this one handler. The flags a mode accepts, and the
-// rules between them, are the grammar's to know, so there is nothing left here
-// for a mode to be an exception to.
+// activationHandler enters the mode a command names. One handler serves every
+// mode, since flag rules live in the grammar.
 func (h *ModesHandler) activationHandler(
 	mode domain.Mode,
 	activated string,
@@ -79,9 +71,8 @@ func (h *ModesHandler) activationHandler(
 			return refusalFor(err)
 		}
 
-		// The grammar reads the declared name. Whether anything declares it
-		// is the configuration's answer, and a caller is told here rather
-		// than by an activation that cannot report back.
+		// Check the config declares the name here, since the activation can't
+		// report back.
 		if mode == domain.ModeCustom && !h.modes.DeclaresMode(activation.Name) {
 			return refusalFor(modecmd.NotDeclared(activation.Name))
 		}
@@ -103,11 +94,8 @@ func (h *ModesHandler) activationHandler(
 	}
 }
 
-// refusalFor answers a grammar error.
-//
-// The message a user sees is the grammar's own sentence, without the code the
-// domain error carries for callers. The code travels in the response's own
-// field instead, which is what a script branches on.
+// refusalFor builds the reply to a grammar error. The message leaves out the
+// domain code, which goes in the response's Code field.
 func refusalFor(err error) ipc.Response {
 	message := derrors.Message(err)
 
@@ -123,7 +111,7 @@ func refusalFor(err error) ipc.Response {
 	return ipc.Response{Success: false, Message: message, Code: code}
 }
 
-// modesUnavailableResponse returns a standardized response when modes handler is not available.
+// modesUnavailableResponse is the reply when the modes handler isn't wired.
 func (h *ModesHandler) modesUnavailableResponse() ipc.Response {
 	return ipc.Response{
 		Success: false,
@@ -148,9 +136,8 @@ func (h *ModesHandler) handleToggleCursorFollowSelection(
 		return *errResponse
 	}
 
-	// The preference belongs to the active mode's session rather than to the
-	// daemon, so unlike the other two toggles this one has nothing to set when
-	// no mode is running, including when --state named the state it wants.
+	// The setting belongs to the mode session, so with no mode running there's
+	// nothing to set, even with --state.
 	enabled, ok := applyToggleStateWithResult(
 		desired,
 		h.modes.ToggleCursorFollowSelection,

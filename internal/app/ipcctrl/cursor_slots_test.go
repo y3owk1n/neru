@@ -14,12 +14,12 @@ import (
 )
 
 // cursorSlotHarness drives the two cursor actions against a fake pointer, so a
-// test can say where the cursor is and see where a restore put it.
+// test sets the cursor and sees where a restore put it.
 type cursorSlotHarness struct {
 	handler *ActionsHandler
 	// position is what the next save captures.
 	position image.Point
-	// moves records every point a restore moved the cursor to.
+	// moves records every point a restore moved to.
 	moves []image.Point
 }
 
@@ -59,7 +59,7 @@ func newCursorSlotHarness(t *testing.T) *cursorSlotHarness {
 	return harness
 }
 
-// save captures the given position into the slot the args name.
+// save captures at into the slot args name.
 func (h *cursorSlotHarness) save(t *testing.T, at image.Point, args ...string) ipc.Response {
 	t.Helper()
 
@@ -78,10 +78,7 @@ func (h *cursorSlotHarness) restore(t *testing.T, args ...string) ipc.Response {
 	})
 }
 
-// The reason named slots exist. A sequence that saves the cursor and then
-// invokes one that also saves used to lose the outer save silently, and the
-// outer restore then moved the cursor somewhere it never asked for.
-func TestCursorSlots_NamedSlotDoesNotClobberTheDefault(t *testing.T) {
+func TestCursorSlots_NamedVsDefault(t *testing.T) {
 	t.Parallel()
 
 	harness := newCursorSlotHarness(t)
@@ -107,10 +104,7 @@ func TestCursorSlots_NamedSlotDoesNotClobberTheDefault(t *testing.T) {
 	}
 }
 
-// Restoring consumes the slot. A second restore is not an error. It has
-// nothing to move to, which keeps a sequence that restores twice from being a
-// failure a caller has to special-case.
-func TestCursorSlots_RestoreConsumesTheSlot(t *testing.T) {
+func TestCursorSlots_RestoreConsumes(t *testing.T) {
 	t.Parallel()
 
 	harness := newCursorSlotHarness(t)
@@ -128,10 +122,7 @@ func TestCursorSlots_RestoreConsumesTheSlot(t *testing.T) {
 	}
 }
 
-// "default" is an ordinary slot name, not a reserved word. Naming it and
-// passing no flag have to be the same request, or a config author would have
-// two ways to mean one slot and no way to tell which they used.
-func TestCursorSlots_DefaultSlotIsAnOrdinaryName(t *testing.T) {
+func TestCursorSlots_DefaultName(t *testing.T) {
 	t.Parallel()
 
 	harness := newCursorSlotHarness(t)
@@ -149,7 +140,7 @@ func TestCursorSlots_DefaultSlotIsAnOrdinaryName(t *testing.T) {
 	}
 }
 
-func TestCursorSlots_RejectsInvalidSlotNames(t *testing.T) {
+func TestCursorSlots_InvalidNames(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {

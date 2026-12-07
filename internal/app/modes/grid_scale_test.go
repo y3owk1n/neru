@@ -15,8 +15,8 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// newScaledGridHandler is a handler on a screen of the given size whose system
-// reports the given display scale, the shape Windows and X11 have.
+// newScaledGridHandler builds a handler on a screen of the given size whose
+// system reports scale, as on Windows and X11.
 func newScaledGridHandler(cfg *config.Config, screen image.Rectangle, scale float64) *Handler {
 	var gridInstance *domainGrid.Grid
 
@@ -40,12 +40,7 @@ func newScaledGridHandler(cfg *config.Config, screen image.Rectangle, scale floa
 	})
 }
 
-// TestCreateGridInstance_PlansTheGridInApparentUnits pins the mode-to-domain
-// wiring for the display scale. A 4K monitor at 150% gets as many cells as a
-// 2560x1440 monitor at 100%, each cell covering the same apparent size.
-// Before this was wired, raising Windows display scaling made the cells
-// smaller and denser.
-func TestCreateGridInstance_PlansTheGridInApparentUnits(t *testing.T) {
+func TestCreateGridInstance_ApparentUnits(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Grid.Enabled = true
 	cfg.ResolveGridLabels()
@@ -66,11 +61,7 @@ func TestCreateGridInstance_PlansTheGridInApparentUnits(t *testing.T) {
 	}
 }
 
-// TestRefreshGridForMonitorMove_PlansTheTargetScreenInApparentUnits pins the
-// same wiring on the monitor-move path, which rebuilds the grid from the target
-// screen's bounds without going through createGridInstance. A grid moved from
-// a 100% monitor to a 150% one has to be planned for the 150% one.
-func TestRefreshGridForMonitorMove_PlansTheTargetScreenInApparentUnits(t *testing.T) {
+func TestRefreshGridForMonitorMove_ApparentUnits(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Grid.Enabled = true
 	cfg.ResolveGridLabels()

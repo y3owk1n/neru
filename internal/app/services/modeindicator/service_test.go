@@ -7,9 +7,7 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// TestService_UpdateIndicatorPositionForwardsToOverlay pins the draw call, the
-// half of the indicator's life this service adds to the shared one.
-func TestService_UpdateIndicatorPositionForwardsToOverlay(t *testing.T) {
+func TestService_UpdateIndicatorPosition(t *testing.T) {
 	t.Parallel()
 
 	overlay := &portmocks.MockOverlayPort{}
@@ -23,10 +21,7 @@ func TestService_UpdateIndicatorPositionForwardsToOverlay(t *testing.T) {
 	}
 }
 
-// TestService_WithoutOverlayDrawsNothing pins that a service built for an
-// indicator that was never constructed is silent rather than a panic. Mode
-// logic calls it unconditionally.
-func TestService_WithoutOverlayDrawsNothing(t *testing.T) {
+func TestService_NilOverlay(t *testing.T) {
 	t.Parallel()
 
 	service := modeindicator.NewService(nil, nil)

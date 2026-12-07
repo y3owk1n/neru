@@ -13,10 +13,7 @@ import (
 // sharedBorder is a color both themes use.
 const sharedBorder = "#222222"
 
-// TestDocument_PassesTheConfigSchema pins `neru config dump` to the schema
-// editors check a config file against, so the dump is a config file in the
-// published sense too.
-func TestDocument_PassesTheConfigSchema(t *testing.T) {
+func TestDocument_Schema(t *testing.T) {
 	scrollStep := 7
 
 	cfg := config.DefaultConfig()
@@ -53,10 +50,7 @@ func TestDocument_PassesTheConfigSchema(t *testing.T) {
 	}
 }
 
-// TestDocument_WritesWhatTheFileWrites pins the shapes a dump shares with
-// config.toml: its key names, a color per theme only when the themes differ,
-// a hotkey table of bindings, and no entry for an optional value left unset.
-func TestDocument_WritesWhatTheFileWrites(t *testing.T) {
+func TestDocument_MatchesFile(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.ModeIndicator.UI.TextColor = config.Color{Light: testUserLight, Dark: testUserDark}
 	cfg.ModeIndicator.UI.BorderColor = config.Color{Light: sharedBorder, Dark: sharedBorder}

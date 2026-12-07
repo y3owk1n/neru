@@ -4,11 +4,10 @@ package systray
 
 import "github.com/y3owk1n/neru/internal/adapter/systray/linux"
 
-// menuItem aliases the backend's menu item so the shared adapter in adapter.go
-// can name it without knowing which platform it came from.
+// menuItem aliases the backend's menu item for the shared adapter.go.
 type menuItem = linux.MenuItem
 
-// The rest forwards the backend's process-wide tray API.
+// Forwards to the backend's process-wide tray API.
 var (
 	setTitle        = linux.SetTitle
 	setTemplateIcon = linux.SetTemplateIcon

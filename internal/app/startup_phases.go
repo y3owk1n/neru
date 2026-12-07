@@ -30,8 +30,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// initializeInfrastructure sets up the core infrastructure components
-// that are needed by other parts of the application.
+// initializeInfrastructure builds the core platform adapters.
 func initializeInfrastructure(app *App) error {
 	logger := app.logger
 
@@ -44,10 +43,7 @@ func initializeInfrastructure(app *App) error {
 		app.systemPort = systemPort
 	}
 
-	// Initialize the overlay backend unless a port was injected in its place.
-	// A caller that brought its own ports.OverlayPort brought its own screen
-	// with it, and building a native backend behind it would put a second one
-	// there.
+	// No native backend when an overlay port was injected.
 	if app.overlayPort == nil {
 		app.overlayManager = initializeOverlayManager(logger)
 	}
@@ -72,16 +68,12 @@ func initializeInfrastructure(app *App) error {
 		app.clipboard = clipboard.NewAdapter(logger)
 	}
 
-	// Install the platform font resolver. SetFontResolver makes the
-	// resolver available globally to every call site that builds an
-	// overlay style, so they do not have to thread the port through
-	// their own signatures.
+	// Global, so style builders needn't thread the resolver through.
 	if resolver := platform.NewFontResolver(); resolver != nil {
 		ports.SetFontResolver(resolver)
 	}
 
-	// Install the platform text measurer beside it, for the same reason. A
-	// style fits its labels where it is built.
+	// Same for the text measurer.
 	if measurer := platform.NewTextMeasurer(); measurer != nil {
 		ports.SetTextMeasurer(measurer)
 	}
@@ -89,8 +81,7 @@ func initializeInfrastructure(app *App) error {
 	return nil
 }
 
-// initializeServicesAndAdapters sets up all the service layer components
-// and their required adapters.
+// initializeServicesAndAdapters builds the services and their adapters.
 func initializeServicesAndAdapters(app *App) error {
 	cfg := app.config
 	logger := app.logger
@@ -98,8 +89,7 @@ func initializeServicesAndAdapters(app *App) error {
 	cfgService := app.newConfigService(logger)
 	configurePlatformRuntimeConfigProviders(cfgService, logger)
 
-	// accAdapter is retained on the App because the focus-change path calls
-	// PrimeApplication directly, outside any service.
+	// Kept on the App, since focus changes call PrimeApplication directly.
 	accAdapter, overlayAdapter := initializeAdapters(
 		app,
 		cfg,
@@ -113,8 +103,7 @@ func initializeServicesAndAdapters(app *App) error {
 	app.applyClickableRoles(cfg)
 	connectUIChangeSource(app)
 
-	// Vim mode reads the screen through the same port, so it is built here
-	// rather than inside the hint service's wiring.
+	// Built here since vim mode shares it with the hint service.
 	if app.vision == nil {
 		app.vision = visionAdapter.NewAdapter(
 			logger,
@@ -135,9 +124,6 @@ func initializeServicesAndAdapters(app *App) error {
 		return err
 	}
 
-	// Pre-build a generator for the opposite label direction so the
-	// per-activation `hints --label-direction <opposite>` path resolves to
-	// a real generator instead of silently falling back to the default.
 	registerOppositeLabelDirectionGenerator(app, hintService, cfg)
 
 	app.hintService = hintService
@@ -150,10 +136,9 @@ func initializeServicesAndAdapters(app *App) error {
 	return nil
 }
 
-// registerOppositeLabelDirectionGenerator builds and registers a generator for
-// the label direction opposite to the configured one, so the per-activation
-// `hints --label-direction <opposite>` override resolves to a real generator
-// instead of silently falling back to the default.
+// registerOppositeLabelDirectionGenerator registers a generator for the
+// opposite label direction, so `hints --label-direction <opposite>` doesn't
+// silently fall back to the default.
 func registerOppositeLabelDirectionGenerator(
 	app *App,
 	hintService *services.HintService,
@@ -187,8 +172,7 @@ func registerOppositeLabelDirectionGenerator(
 	hintService.UpdateGenerator(app.ctx, oppositeGen)
 }
 
-// newHintGenerator builds the hint label generator for one label direction
-// from the hints config.
+// newHintGenerator builds the hint label generator for direction.
 func newHintGenerator(
 	cfg *config.Config,
 	direction domainHint.LabelDirection,
@@ -205,7 +189,8 @@ func newHintGenerator(
 	return generator, nil
 }
 
-// initializeApplicationState sets up the core application state objects.
+// initializeApplicationState creates the app state, cursor state and event
+// bus.
 func initializeApplicationState(app *App) {
 	app.appState = state.NewAppState()
 	app.cursorState = state.NewCursorState()
@@ -213,16 +198,10 @@ func initializeApplicationState(app *App) {
 	app.appState.PublishTo(app.events)
 }
 
-// initializeUIComponents asks the overlay to build the components it draws
-// through, then assembles the per-mode components around them.
-//
-// The overlay is handed the configuration and a theme provider and nothing
-// else. The surface those components attach to is the overlay's own, and
-// nothing built there comes back. Since #1213 no app-layer component holds a
-// render object. Most components that fail to build are logged and left nil.
-// The virtual pointer is the one whose failure still fails this phase, as it
-// always has. A session running on an injected port has no backend to ask, and
-// nothing to build against.
+// initializeUIComponents has the overlay build its render components, then
+// builds the per-mode components. No app component holds a render object
+// (#1213). Only a virtual pointer failure fails this phase. Others are logged
+// and left nil. An injected port skips the overlay step.
 func initializeUIComponents(app *App) error {
 	if app.overlayManager != nil {
 		_, err := app.overlayManager.BuildComponents(
@@ -230,10 +209,8 @@ func initializeUIComponents(app *App) error {
 			newThemeProvider(app.systemPort),
 		)
 		if err != nil {
-			// The overlay may have built components before it failed, and some
-			// of them own native windows. This phase's cleanup closure is only
-			// registered once the phase succeeds, so releasing them is this
-			// call's job rather than the unwind's.
+			// Release any partly built native windows here. The unwind only
+			// runs for phases that succeeded.
 			app.overlayManager.Destroy()
 
 			return err
@@ -271,20 +248,16 @@ func initializeSystrayComponent(app *App) {
 	app.systrayComponent = systrayComponent
 }
 
-// configureRenderComponents gives the render components their first
-// configuration, by resolving the Style once now that they exist.
+// configureRenderComponents configures the render components the same way a
+// reload does, so the first draw takes the same path as later ones.
 func configureRenderComponents(app *App) {
-	// The render components exist now, so the overlay can hand them their
-	// configuration the same way a later reload or theme change does. Without
-	// this they would only ever be configured by their constructors, and the
-	// first draw would take a different path from every draw after it.
 	if app.overlayPort != nil {
 		app.overlayPort.RefreshStyles()
 	}
 }
 
-// initializeModeHandler creates and configures the mode handler that
-// coordinates different interaction modes.
+// initializeModeHandler creates the held motion controller and the mode
+// handler.
 func initializeModeHandler(app *App) {
 	cfg := app.config
 	logger := app.logger
@@ -393,11 +366,9 @@ func initializeModeHandler(app *App) {
 	})
 }
 
-// initializeIPCController sets up the IPC controller for external communication.
-// eventTap and ipcServer are nil at this point. They are set later
-// via SetInfrastructure in initializeEventTapAndIPC (Phase 8). The
-// SetConfigField callback is set after creation so the constructor's
-// signature stays stable for test callers.
+// initializeIPCController creates the IPC controller, the sequence executor
+// and the hotkey binder. The event tap and IPC server come later through
+// SetInfrastructure (phase 8).
 func initializeIPCController(app *App) {
 	app.ipcController = ipcctrl.New(ipcctrl.Deps{
 		HintService:   app.hintService,
@@ -410,8 +381,7 @@ func initializeIPCController(app *App) {
 		Modes:         app.modes,
 		System:        app.systemPort,
 		Overlay:       app.overlayPort,
-		// EventTap and IPCServer stay zero here. Phase 8 fills them in
-		// through SetInfrastructure.
+		// EventTap and IPCServer come in phase 8.
 		KeyFeed:         app.keyFeed,
 		Clipboard:       app.clipboard,
 		Hotkeys:         app.hotkeyManager,
@@ -423,36 +393,28 @@ func initializeIPCController(app *App) {
 		Logger:          app.logger,
 	})
 
-	// Build the sequence executor now that the controller it dispatches
-	// through exists. Until this point the App falls back to constructing one
-	// per call, which is correct but pays for it on every key press.
+	// Now that the controller exists. Before this, sequences() builds one per
+	// call.
 	app.sequenceExecutor = app.newSequenceExecutor()
 
-	// The binder needs the executor, so it is built here rather than with the
-	// rest of the infrastructure.
+	// The binder needs the executor.
 	app.hotkeys = keybinding.New(hotkeyBinderDeps(app))
 
-	// Set the config-set callback so runtime field changes propagate to
-	// app components (services, overlays, hotkeys, etc.). Uses the setter
-	// method so it also propagates to the info handler (which was created
-	// during construction before the callback was available).
+	// The setter also sets it on the info handler built in New.
 	app.ipcController.SetConfigFieldCallback(app.SetConfigField)
 }
 
-// setupScreenShareStateSubscription sets up a callback to update overlay when screen share state changes.
+// setupScreenShareStateSubscription keeps the overlay in sync with the
+// screen share state.
 func setupScreenShareStateSubscription(app *App) {
-	// Apply initial config value to overlay if set to hide in screen share.
-	// The OnScreenShareStateChanged callback fires immediately with the current
-	// state, so no direct SetSharingType call is needed here.
+	// The callback below fires right away with the current state.
 	if app.config != nil && app.config.General.HideOverlayInScreenShare &&
 		config.HidesFromScreenShareHere() {
 		app.appState.SetHiddenForScreenShare(true)
 	}
 
-	// AppState notifies each change on a goroutine of its own, so callbacks can
-	// run out of order. Each applies the state as it is once it holds applyMu,
-	// rather than the value it was handed, so the last one to run applies the
-	// latest change.
+	// Callbacks run on separate goroutines and can arrive out of order. Each
+	// reads the current state under applyMu, so the last one wins.
 	var applyMu sync.Mutex
 
 	app.screenShareSubscriptionID = app.appState.OnScreenShareStateChanged(func(bool) {
@@ -467,7 +429,7 @@ func setupScreenShareStateSubscription(app *App) {
 	})
 }
 
-// cleanupScreenShareStateSubscription cleans up the screen share state subscription.
+// cleanupScreenShareStateSubscription drops the screen share subscription.
 func cleanupScreenShareStateSubscription(app *App) {
 	if app.screenShareSubscriptionID != 0 {
 		app.appState.OffScreenShareStateChanged(app.screenShareSubscriptionID)
@@ -475,14 +437,10 @@ func cleanupScreenShareStateSubscription(app *App) {
 	}
 }
 
-// hotkeyBinderDeps is what the hotkey binder is built from.
-//
-// It is a function rather than a literal at the call site so the one thing about
-// it that is easy to get wrong can be tested. This phase runs before the phase
-// that builds the event tap, so every dependency here has to tolerate a field
-// that is still nil. Reading one *now* to hand over a method value panics on the
-// spot, which is a crash before the daemon has logged anything it could be
-// diagnosed from (TestHotkeyBinderDeps_PublishSurvivesAnEventTapThatDoesNotExistYet).
+// hotkeyBinderDeps returns the hotkey binder's dependencies. This runs
+// before the event tap exists, so dependencies must read fields late. A
+// method value on a nil field panics at startup
+// (TestHotkeyBinderDeps_EarlyPublish).
 func hotkeyBinderDeps(app *App) keybinding.Deps {
 	return keybinding.Deps{
 		Manager:     app.hotkeyManager,
@@ -491,11 +449,8 @@ func hotkeyBinderDeps(app *App) keybinding.Deps {
 		FocusedApp:  app.actionService,
 		Config:      app.configSnapshot,
 		RunSequence: app.runActionSequence,
-		// The taps hand a registered chord back to the mechanism that owns it, so
-		// they are told what registration actually took rather than what the
-		// configuration asked for. Late-bound for the reason above. The field is
-		// filled by phase 8 and the nil check keeps a startup that never reaches
-		// it harmless.
+		// Tell the taps what registration actually took. Late bound, since
+		// phase 8 sets the tap.
 		PublishRegisteredHotkeys: func(keys []string) {
 			if app.eventTap != nil {
 				app.eventTap.SetHotkeys(keys)
@@ -507,8 +462,7 @@ func hotkeyBinderDeps(app *App) keybinding.Deps {
 	}
 }
 
-// initializeEventTapAndIPC sets up the event tap for key capture and
-// the IPC server for external communication.
+// initializeEventTapAndIPC builds the event tap and the IPC server.
 func initializeEventTapAndIPC(app *App) error {
 	cfg := app.config
 	logger := app.logger
@@ -518,10 +472,9 @@ func initializeEventTapAndIPC(app *App) error {
 		if tap != nil {
 			app.eventTap = eventtapadapter.NewAdapter(tap, logger)
 
-			// A backend that presents an action's modifiers by pressing real
-			// keys has to say so, or the tap reads its own injection as the
-			// user pressing that modifier. Which backends need it is a
-			// per-platform answer, and the concrete tap is only in reach here.
+			// Backends that press real modifier keys for an action must tell
+			// the tap, or it reads them as the user's. Per platform, and only
+			// the concrete tap is in reach here.
 			registerSyntheticModifierSink(tap, logger)
 			registerKeyboardYielder(tap, logger)
 		}
@@ -535,8 +488,6 @@ func initializeEventTapAndIPC(app *App) error {
 		app.configureEventTapHotkeys(cfg, logger)
 	}
 
-	// Register Go-level keyboard layout change handler so CGEventTap hotkeys
-	// (registered with raw keycodes) are re-registered when the layout changes.
 	app.registerLayoutChangeHandler()
 
 	if app.ipcServer == nil {
@@ -556,14 +507,12 @@ func initializeEventTapAndIPC(app *App) error {
 		app.ipcServer = ipcadapter.NewAdapter(server, logger)
 	}
 
-	// Update the IPC controller with the now-initialized infrastructure
-	// references so the health handler can query their state.
+	// For the health handler.
 	if app.ipcController != nil {
 		app.ipcController.SetInfrastructure(app.eventTap, app.ipcServer)
 	}
 
-	// The mode handler is built in phase 7, before the event tap exists, so it
-	// receives the port here rather than through its constructor.
+	// The mode handler predates the tap, so it gets it here.
 	if app.modes != nil {
 		app.modes.SetEventTap(app.eventTap)
 	}
@@ -576,14 +525,11 @@ func initializeShutdownChannel(app *App) {
 	app.stopChan = make(chan struct{})
 }
 
-// cleanupInfrastructure cleans up resources allocated during infrastructure initialization.
+// cleanupInfrastructure undoes initializeInfrastructure.
 func cleanupInfrastructure(app *App) {
-	// Unregister layout change handler so a stale callback cannot fire
-	// after the App is torn down.
 	app.unregisterLayoutChangeHandler()
 
-	// initializeIPCController builds the binder in phase 7, so a startup that
-	// failed earlier has no hotkeys registered to release.
+	// Nil if startup failed before phase 7.
 	if app.hotkeys != nil {
 		app.hotkeys.Unregister()
 	}
@@ -595,14 +541,12 @@ func cleanupInfrastructure(app *App) {
 		app.appWatcher = nil
 	}
 
-	// Note: overlayManager doesn't need explicit cleanup here as it's handled
-	// by the main Cleanup() method.
+	// Cleanup handles overlayManager.
 }
 
-// cleanupServicesAndAdapters cleans up resources allocated during services initialization.
+// cleanupServicesAndAdapters undoes initializeServicesAndAdapters.
 func cleanupServicesAndAdapters(app *App) {
-	// Services are cleaned up by their respective Close methods when the app is properly initialized
-	// For partial cleanup, we just nil out the references
+	// A partial startup only drops the references.
 	app.hintService = nil
 	app.gridService = nil
 	app.actionService = nil
@@ -611,10 +555,9 @@ func cleanupServicesAndAdapters(app *App) {
 	app.configService = nil
 }
 
-// cleanupUIComponents cleans up resources allocated during UI components initialization.
+// cleanupUIComponents undoes initializeUIComponents.
 func cleanupUIComponents(app *App) {
-	// UI components are cleaned up by the overlay manager when overlays are destroyed
-	// For partial cleanup, we just nil out the references
+	// The overlay frees them. A partial startup only drops the references.
 	app.hintsComponent = nil
 	app.gridComponent = nil
 	app.scrollComponent = nil
@@ -622,11 +565,10 @@ func cleanupUIComponents(app *App) {
 	app.bisectComponent = nil
 }
 
-// cleanupEventTapAndIPC cleans up resources allocated during event tap and IPC initialization.
+// cleanupEventTapAndIPC undoes initializeEventTapAndIPC.
 func cleanupEventTapAndIPC(app *App) {
 	if app.ipcServer != nil {
-		// Try to stop the server gracefully.
-		// Use a fresh context since app.ctx may already be canceled.
+		// Fresh context, since app.ctx may be canceled.
 		stopCtx, stopCancel := context.WithTimeout(context.Background(), StopTimeout)
 
 		stopErr := app.ipcServer.Stop(stopCtx)
@@ -644,8 +586,8 @@ func cleanupEventTapAndIPC(app *App) {
 		app.eventTap.Destroy()
 		app.eventTap = nil
 
-		// The injection backend holds the tap in a slot of its own, which
-		// outlives this App unless it is let go of here.
+		// The injection backend holds the tap in a package slot that outlives
+		// the App.
 		registerSyntheticModifierSink(nil, app.logger)
 		registerKeyboardYielder(nil, app.logger)
 	}

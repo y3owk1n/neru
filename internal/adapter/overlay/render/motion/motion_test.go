@@ -7,7 +7,7 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/motion"
 )
 
-func TestEaseInOut_ClampsAndIsSymmetric(t *testing.T) {
+func TestEaseInOut_ClampSymmetric(t *testing.T) {
 	t.Parallel()
 
 	const eps = 1e-9
@@ -58,7 +58,7 @@ func TestLerpRects_EndpointsAndMidpoint(t *testing.T) {
 	}
 }
 
-func TestEased_ContinuingTransitionStaysLinear(t *testing.T) {
+func TestEased_ContinuingLinear(t *testing.T) {
 	t.Parallel()
 
 	if got := motion.Eased(0.25, false); got != motion.EaseInOut(0.25) {
@@ -74,7 +74,7 @@ func TestEased_ContinuingTransitionStaysLinear(t *testing.T) {
 	}
 }
 
-func TestPointerOrigin_NoPointerBeforeAppearsInPlace(t *testing.T) {
+func TestPointerOrigin_NoPriorPointer(t *testing.T) {
 	t.Parallel()
 
 	target, settled, interrupted := image.Pt(1, 1), image.Pt(2, 2), image.Pt(3, 3)
@@ -92,7 +92,7 @@ func TestPointerOrigin_NoPointerBeforeAppearsInPlace(t *testing.T) {
 	}
 }
 
-func TestLerpPoint_LandsOnTheNearestPixel(t *testing.T) {
+func TestLerpPoint_NearestPixel(t *testing.T) {
 	t.Parallel()
 
 	// 0 -> 3 at a third is 1.0 exactly for X, and 0 -> 5 at a third is 1.67,
@@ -103,7 +103,7 @@ func TestLerpPoint_LandsOnTheNearestPixel(t *testing.T) {
 	}
 }
 
-func TestLerpRects_MissingOriginIsAlreadyArrived(t *testing.T) {
+func TestLerpRects_MissingOrigin(t *testing.T) {
 	t.Parallel()
 
 	target := []image.Rectangle{image.Rect(0, 0, 10, 10), image.Rect(10, 0, 20, 10)}
@@ -114,7 +114,7 @@ func TestLerpRects_MissingOriginIsAlreadyArrived(t *testing.T) {
 	}
 }
 
-func TestTransitionOrigins_PrefersInterruptedThenLastThenGeometry(t *testing.T) {
+func TestTransitionOrigins_Precedence(t *testing.T) {
 	t.Parallel()
 
 	bounds := image.Rect(0, 0, 200, 200)

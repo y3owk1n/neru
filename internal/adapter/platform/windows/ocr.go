@@ -16,73 +16,60 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Text recognition through Windows.Media.Ocr, the first-party WinRT engine
-// every Windows 10 and 11 desktop ships. It answers the *text* half of the
-// vision strategy the way tesseract does on Linux. macOS runs three Vision
-// requests and an OCR engine answers the first, so the rectangle request stays
-// macOS-only (docs/contributing/platform-internals.md, the Vision footnote).
+// Text recognition through Windows.Media.Ocr, the WinRT engine shipped with
+// Windows 10 and 11. It is the text half of the vision strategy, like
+// tesseract on Linux. The rectangle request stays macOS only
+// (docs/contributing/platform-internals.md, the Vision footnote).
 //
-// The engine is created from the user's profile languages and needs the OCR
-// language pack for at least one of them, which Windows installs with a
-// language's "Basic typing" feature. A machine without one gets
-// CodeNotSupported naming that remedy, from OCRHealth and from RecognizeText,
-// rather than a strategy that silently finds nothing.
+// The engine needs an OCR language pack for a profile language, installed
+// with the language's "Basic typing" feature. Without one, OCRHealth and
+// RecognizeText return CodeNotSupported naming that fix.
 //
-// That engine reads in the first profile language with a pack, so a Chinese
-// account language below English goes unread. A second engine, for the first
-// Chinese, Japanese or Korean language the account lists, reads beside it
-// when asked (OCRParams.Wide), as macOS reads its preferred Chinese, Japanese
-// or Korean language beside script detection.
+// The profile engine reads the first profile language with a pack. A second
+// engine reads the first Chinese, Japanese or Korean language when asked
+// (OCRParams.Wide), like macOS.
 //
-// Each engine lives on an OS thread of its own that the process keeps in the
-// WinRT multithreaded apartment for its lifetime, so it can be created once
-// and reused, because RoUninitialize on the last thread in an apartment tears
-// it down together with every object in it, and the daemon activates hints
-// far more often than it starts. Requests are serialized through that thread,
-// which also serializes the engine, and Windows.Media.Ocr is not reentrant
-// anyway. An accurate read runs on threads of its own (OCRParams.Accurate),
-// so a fast read never waits behind one.
+// Each engine lives on a dedicated OS thread kept in the WinRT multithreaded
+// apartment for the process lifetime, since RoUninitialize on the last thread
+// tears down every object. That thread serializes requests, and
+// Windows.Media.Ocr isn't reentrant. Accurate reads get their own thread
+// (OCRParams.Accurate) so fast reads never wait on one.
 //
-// Privacy: the frame and the text read from it are screen content. Both
-// reach the caller and nowhere else. Nothing here logs. OCRStats carries the
-// duration a caller may log, and nothing that derives from what was read.
+// Privacy: frames and recognized text are screen content and only reach the
+// caller. Nothing here logs. OCRStats holds durations only.
 
-// OCRWord is one run of recognized text, in the coordinate space of the image
-// it was read from, with origin (0, 0) at the top-left of that buffer, not of
-// the screen.
+// OCRWord is one run of recognized text in image coordinates, origin at the
+// buffer's top left.
 //
-// Text is screen content and carries the same rules the capture buffer does.
-// It is never logged, never written to disk, and never held past the detection
-// that asked for it.
+// Text is screen content. Never log it, write it to disk, or keep it past the
+// detection that asked for it.
 type OCRWord struct {
 	Text   string
 	Bounds image.Rectangle
-	// Confidence is 0..1. Windows.Media.Ocr reports no per-word score, so
-	// every word carries 1. The engine has already dropped what it could not
-	// read, and a floor a caller compares against keeps everything.
+	// Confidence is 0..1. Windows.Media.Ocr has no per word score, so it's
+	// always 1.
 	Confidence float64
-	// Line counts the engine's lines from 0, in the order it read them, so
-	// the words of one line share it.
+	// Line is the 0 based engine line index, shared by its words.
 	Line int
 }
 
-// OCRStats describes the work one recognition did, so a caller can log it.
-// It holds durations only, and nothing here derives from what was on the screen.
+// OCRStats holds loggable durations for one recognition, nothing from the
+// screen.
 type OCRStats struct {
-	// Recognition is how long the engine spent on the frame.
+	// Recognition is the engine time on the frame.
 	Recognition time.Duration
 }
 
-// OCRParams is what one recognition needs beyond the pixels.
+// OCRParams configures one recognition.
 type OCRParams struct {
-	// WordLevel asks for per-word boxes instead of per-line ones, which is
-	// what `neru hints --split-word` means.
+	// WordLevel asks for word boxes, not line boxes
+	// (`neru hints --split-word`).
 	WordLevel bool
-	// Wide reads with the engine for the account's Chinese, Japanese or
-	// Korean language instead of the profile engine. Ask WideOCRReady first.
+	// Wide uses the Chinese, Japanese or Korean engine. Check WideOCRReady
+	// first.
 	Wide bool
-	// Accurate reads with a profile engine of the accurate read's own, on a
-	// thread no fast read uses.
+	// Accurate uses a separate profile engine on a thread fast reads don't
+	// use.
 	Accurate bool
 	// TimeoutMS bounds the recognition. Zero or less means no deadline.
 	TimeoutMS int
@@ -95,8 +82,8 @@ const (
 	languageClass           = "Windows.Globalization.Language"
 	globalizationPrefsClass = "Windows.System.UserProfile.GlobalizationPreferences"
 
-	// bitmapPixelFormatBgra8 is BitmapPixelFormat.Bgra8, the layout the DIB
-	// capture already produces before it swaps into image.RGBA order.
+	// bitmapPixelFormatBgra8 is BitmapPixelFormat.Bgra8, the DIB capture's
+	// native layout.
 	bitmapPixelFormatBgra8 = 87
 
 	// Vtable slots past the IInspectable prefix, in header order.
@@ -135,10 +122,8 @@ const (
 	// roundHalf turns a float edge into the nearest whole pixel.
 	roundHalf = 0.5
 
-	// ocrPollInterval is how often a recognition in flight is checked. The
-	// engine takes tens of milliseconds on a window, so a millisecond of
-	// granularity costs nothing a user can feel and needs no COM callback
-	// object implemented in Go.
+	// ocrPollInterval is how often an in flight recognition is checked.
+	// Recognition takes tens of ms, and polling avoids a Go COM callback.
 	ocrPollInterval = time.Millisecond
 )
 
@@ -153,8 +138,8 @@ var (
 	iidGlobalizationPrefs    = mustGUID("{01BF4326-ED37-4E96-B0E9-C1340D1EA158}")
 )
 
-// winrtRect is Windows.Foundation.Rect: four floats, the shape OcrWord's
-// BoundingRect writes into.
+// winrtRect is Windows.Foundation.Rect, four floats, as OcrWord's
+// BoundingRect writes it.
 type winrtRect struct {
 	X, Y, Width, Height float32
 }
@@ -162,36 +147,33 @@ type winrtRect struct {
 // ocrWorker is the thread one engine lives on.
 type ocrWorker struct {
 	// create makes the engine from the OcrEngine statics, or returns
-	// errNoEngine when there is none to make.
+	// errNoEngine.
 	create func(statics unsafe.Pointer) (unsafe.Pointer, error)
 
 	once     sync.Once
 	requests chan func()
-	// initErr is why the worker could not start, read after start has
-	// happened. nil means it is serving.
+	// initErr is why the worker failed to start. Read after start. nil means
+	// serving.
 	initErr error
 
-	// made is set once create has answered without an error. engine and
-	// maxImage are written before it and never after, so a caller that sees
-	// it set may read them from any thread.
+	// made is set once create succeeds. engine and maxImage are written
+	// before it and never after, so any thread may read them once it's set.
 	made atomic.Bool
 
-	// The fields below are written only from the worker goroutine.
+	// Written only from the worker goroutine.
 	engine   unsafe.Pointer
 	maxImage int
 }
 
-// errNoEngine is create's answer when the account gives it no engine to
-// make, which is not a failure.
+// errNoEngine means the account has no engine to make. Not a failure.
 var errNoEngine = errors.New("no engine to make")
 
 var (
-	// profileOCR reads in the account's profile languages, for hints and
-	// every fast read.
+	// profileOCR reads the profile languages, for hints and fast reads.
 	profileOCR = &ocrWorker{create: createProfileEngine}
-	// accurateOCR reads as profileOCR does, for the accurate read.
+	// accurateOCR is profileOCR for accurate reads.
 	accurateOCR = &ocrWorker{create: createProfileEngine}
-	// wideOCR reads in the account's Chinese, Japanese or Korean language.
+	// wideOCR reads the account's Chinese, Japanese or Korean language.
 	wideOCR = &ocrWorker{create: createWideEngine}
 )
 
@@ -209,9 +191,8 @@ func (w *ocrWorker) start() *ocrWorker {
 	return w
 }
 
-// run is the worker goroutine: locked to its OS thread, joined to the
-// multithreaded apartment, serving one request at a time until the process
-// ends.
+// run is the worker goroutine. It locks its OS thread, joins the
+// multithreaded apartment, and serves one request at a time until exit.
 func (w *ocrWorker) run(started chan<- struct{}) {
 	runtime.LockOSThread()
 
@@ -228,11 +209,9 @@ func (w *ocrWorker) run(started chan<- struct{}) {
 	}
 }
 
-// do runs request on the worker thread and waits for it. The wait for the
-// worker to take the request ends with ctx. The read ahead of it may hold the
-// worker for its whole budget, and a fast read is made under the mode handler's
-// lock. Once the worker takes the request it runs to its end. A request that
-// reads ctx stops early by itself, so the wait for its answer ignores ctx.
+// do runs request on the worker thread and waits. ctx bounds only the wait
+// for the worker to take it, since fast reads happen under the mode handler's
+// lock. Once taken, the request runs to the end and checks ctx itself.
 func (w *ocrWorker) do(ctx context.Context, request func() error) error {
 	if w.initErr != nil {
 		return derrors.Wrap(w.initErr, derrors.CodeInternal,
@@ -259,8 +238,8 @@ func (w *ocrWorker) ensureEngine() error {
 
 	statics, err := activationFactory(ocrEngineClass, &iidOcrEngineStatics)
 	if err != nil {
-		// Every Windows build Neru ships for carries this class, so its
-		// absence is a broken install rather than an unsupported platform.
+		// Every supported build has this class. Missing means a broken
+		// install.
 		return derrors.Wrap(err, derrors.CodeInternal,
 			"Windows.Media.Ocr could not be reached on this Windows install")
 	}
@@ -306,12 +285,11 @@ func createProfileEngine(statics unsafe.Pointer) (unsafe.Pointer, error) {
 			derrors.CodeInternal, "could not create the OCR engine")
 	}
 
-	// A null engine with S_OK is the documented answer for "none of the
-	// profile languages has an OCR pack installed".
+	// Null with S_OK means no profile language has an OCR pack.
 	if engine == nil {
 		return nil, derrors.New(derrors.CodeNotSupported,
-			"no OCR language pack is installed for any of this account's languages; "+
-				"in Settings > Time & language > Language & region, open a language's "+
+			"no OCR language pack is installed for any of this account's languages. "+
+				"In Settings > Time & language > Language & region, open a language's "+
 				"options and install Basic typing, or run "+
 				`Add-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0"`)
 	}
@@ -319,10 +297,9 @@ func createProfileEngine(statics unsafe.Pointer) (unsafe.Pointer, error) {
 	return engine, nil
 }
 
-// createWideEngine makes the engine for the first Chinese, Japanese or
-// Korean language in the account's list. It returns errNoEngine when the
-// list has no such language, or when the profile engine already reads it
-// because no language above it has an OCR pack.
+// createWideEngine makes the engine for the account's first Chinese, Japanese
+// or Korean language. errNoEngine when there is none or the profile engine
+// already reads it.
 func createWideEngine(statics unsafe.Pointer) (unsafe.Pointer, error) {
 	tags, err := profileLanguages()
 	if err != nil {
@@ -352,7 +329,7 @@ func createWideEngine(statics unsafe.Pointer) (unsafe.Pointer, error) {
 		if engine == nil {
 			return nil, derrors.Newf(derrors.CodeNotSupported,
 				"the account lists %s, but no OCR language pack reads it, so vim mode "+
-					"cannot read it; in Settings > Time & language > Language & region, "+
+					"cannot read it. In Settings > Time & language > Language & region, "+
 					"open its options and install Basic typing, or install its "+
 					"Language.OCR capability (Get-WindowsCapability -Online -Name 'Language.OCR*')",
 				tag)
@@ -370,11 +347,9 @@ func createWideEngine(statics unsafe.Pointer) (unsafe.Pointer, error) {
 	return nil, errNoEngine
 }
 
-// wideOCRTag is the language to build a wide engine from for the account
-// language tag, or "" when tag is not Chinese, Japanese or Korean. It
-// returns the tag unchanged, since the engine matches a pack by script, so a
-// zh-Hant-HK tag gets the zh-TW pack. Cantonese has no pack of its own and
-// reads as Traditional Chinese, as on macOS.
+// wideOCRTag returns tag if it's Chinese, Japanese or Korean, else "". The
+// engine matches packs by script, so zh-Hant-HK gets zh-TW. Cantonese reads
+// as Traditional Chinese, as on macOS.
 func wideOCRTag(tag string) string {
 	primary, _, _ := strings.Cut(strings.ToLower(tag), "-")
 
@@ -516,11 +491,10 @@ func ocrEngineFor(statics unsafe.Pointer, tag string) (unsafe.Pointer, error) {
 	return engine, nil
 }
 
-// WideOCRReady reports whether the account lists a Chinese, Japanese or
-// Korean language that a wide read would add, meaning an OCR pack reads it
-// and the profile engine does not already read in it. It errors, with what
-// to install, when the account lists one that no pack reads. After one call
-// succeeds, later calls return without queuing behind a wide read.
+// WideOCRReady reports whether a wide read would add a Chinese, Japanese or
+// Korean language the profile engine doesn't read. Errors with what to install
+// when no pack reads it. After one success, later calls don't queue behind a
+// wide read.
 func WideOCRReady() (bool, error) {
 	bridge := wideOCR.start()
 
@@ -534,14 +508,13 @@ func WideOCRReady() (bool, error) {
 	return bridge.engine != nil, nil
 }
 
-// OCRHealth reports whether text recognition can run on this machine, meaning
-// the runtime is up and an OCR language pack is installed for one of the
-// account's languages. A caller that asks is also warming the engine. The
-// handle is kept for the process, and a later recognition finds it made.
+// OCRHealth reports whether recognition can run, meaning the runtime is up
+// and a pack is installed for an account language. It also warms the engine
+// for the process.
 //
-// Hints and vim call this before every read, under the mode handler's lock.
-// Once the engine is made it answers without queuing behind a read on the
-// worker. Before that, the wait for the worker ends with ctx.
+// Hints and vim call it before every read under the mode handler's lock. Once
+// the engine exists it doesn't queue on the worker. Before that, ctx bounds
+// the wait.
 func OCRHealth(ctx context.Context) error {
 	bridge := profileOCR.start()
 	if bridge.made.Load() {
@@ -551,18 +524,15 @@ func OCRHealth(ctx context.Context) error {
 	return bridge.do(ctx, bridge.ensureEngine)
 }
 
-// RecognizeText reads the text in img and returns each run with its box, in
-// img's own pixel space. WordLevel asks for one run per word. Otherwise a run
-// is a line, and its box is the union of its words'.
+// RecognizeText returns each text run in img with its box in img's pixels.
+// Runs are words with WordLevel, else lines with the union of word boxes.
 //
-// ctx is read while the engine works. A hint activation that is canceled or
-// runs past its own deadline cancels the recognition rather than waiting on
-// params.TimeoutMS, which is the user's budget for the engine alone.
+// Canceling ctx cancels the recognition. params.TimeoutMS bounds the engine
+// alone.
 //
-// The engine caps both image dimensions (MaxImageDimension, 2600 on current
-// builds), which a 4K monitor exceeds. A frame past the cap is box-averaged
-// down by the smallest whole factor that fits, and the boxes are scaled back
-// up before they are returned, so the caller never sees the resampling.
+// The engine caps each dimension (MaxImageDimension, 2600 today), which 4K
+// exceeds. Larger frames are box averaged down by the smallest whole factor
+// and boxes scaled back up.
 func RecognizeText(
 	ctx context.Context,
 	img *image.RGBA,
@@ -590,8 +560,7 @@ func RecognizeText(
 	bridge.start()
 
 	err := bridge.do(ctx, func() error {
-		// A read canceled after the worker took it is dropped before it
-		// converts the frame or starts the engine.
+		// Canceled after the worker took it. Skip the work.
 		ctxErr := ctx.Err()
 		if ctxErr != nil {
 			return derrors.Wrap(ctxErr, derrors.CodeContextCanceled, "text recognition canceled")
@@ -658,9 +627,8 @@ func (w *ocrWorker) recognize(
 	return words, stats, nil
 }
 
-// recognizeBitmap runs the engine over bitmap and waits for the result,
-// polling the operation's status rather than registering a completion
-// handler. Worker thread only.
+// recognizeBitmap runs the engine over bitmap and polls for the result.
+// Worker thread only.
 func (w *ocrWorker) recognizeBitmap(
 	ctx context.Context,
 	bitmap unsafe.Pointer,
@@ -742,7 +710,7 @@ func (w *ocrWorker) recognizeBitmap(
 			winrtCall(info, asyncInfoCancel)
 
 			return nil, derrors.New(derrors.CodeActionFailed,
-				"text recognition ran past hints.vision.request_timeout_ms; raise it, or "+
+				"text recognition ran past hints.vision.request_timeout_ms, so raise it or "+
 					"narrow what is being read by hinting a smaller window")
 		}
 
@@ -750,9 +718,9 @@ func (w *ocrWorker) recognizeBitmap(
 	}
 }
 
-// softwareBitmapFrom copies img into a Bgra8 SoftwareBitmap the engine reads.
-// The pixels go through a Windows.Storage.Streams.Buffer because that is the
-// one input SoftwareBitmap takes without locking its own planes.
+// softwareBitmapFrom copies img into a Bgra8 SoftwareBitmap. Pixels go through
+// a Windows.Storage.Streams.Buffer, the one input SoftwareBitmap takes without
+// locking its planes.
 func softwareBitmapFrom(img *image.RGBA) (unsafe.Pointer, error) {
 	width, height := img.Rect.Dx(), img.Rect.Dy()
 	byteCount := width * height * bytesPerPixel
@@ -842,15 +810,14 @@ func softwareBitmapFrom(img *image.RGBA) (unsafe.Pointer, error) {
 			derrors.CodeInternal, "could not copy the frame into its bitmap")
 	}
 
-	// The buffer's bytes are screen content. The bitmap now holds the only
-	// copy that matters, so this one is wiped before it is released.
+	// Wipe the screen content before release. The bitmap has its own copy.
 	clear(dst)
 
 	return bitmap, nil
 }
 
-// collectWords walks the result's lines and words into OCRWords, scaling each
-// box by factor to undo the downsample the frame went through.
+// collectWords converts the result's lines and words to OCRWords, scaling
+// boxes by factor to undo the downsample.
 func collectWords(result unsafe.Pointer, wordLevel bool, factor int) ([]OCRWord, error) {
 	var linesPtr unsafe.Pointer
 
@@ -891,8 +858,8 @@ func collectWords(result unsafe.Pointer, wordLevel bool, factor int) ([]OCRWord,
 	return words, nil
 }
 
-// appendLine appends line's words, or the line as one run, to words, each
-// numbered index.
+// appendLine appends line's words, or the whole line as one run, numbered
+// index.
 func appendLine(
 	words []OCRWord,
 	line unsafe.Pointer,
@@ -971,8 +938,8 @@ func appendLine(
 	return words, nil
 }
 
-// inspectableText reads the HSTRING property at slot on this and returns a
-// trimmed copy. A read that fails is an empty run, which the caller drops.
+// inspectableText reads the HSTRING property at slot and trims it. A failed
+// read gives "", which the caller drops.
 func inspectableText(this unsafe.Pointer, slot int) string {
 	var text hstring
 
@@ -985,9 +952,8 @@ func inspectableText(this unsafe.Pointer, slot int) string {
 	return strings.TrimSpace(text.String())
 }
 
-// downsample box-averages img by a whole factor. The last partial row and
-// column are dropped rather than padded, so every output pixel averages a
-// full block.
+// downsample box averages img by a whole factor. Partial trailing rows and
+// columns are dropped so every output pixel averages a full block.
 func downsample(img *image.RGBA, factor int) *image.RGBA {
 	width, height := img.Rect.Dx()/factor, img.Rect.Dy()/factor
 	out := image.NewRGBA(image.Rect(0, 0, width, height))

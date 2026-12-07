@@ -1,16 +1,14 @@
 on:
     pull_request:
         branches: ["*"]
-        # Release-please PRs only bump versions in CHANGELOG/manifest files.
-        # The underlying code was already validated when the feature PRs merged
-        # to main, so running the full CI matrix again is pure waste.
+        # Release-please PRs only bump versions in CHANGELOG/manifest files, and the
+        # code was tested when the feature PRs merged.
         paths-ignore:
             - "CHANGELOG.md"
             - ".release-please-manifest.json"
             - "release-please-config.json"
-    # Re-verify main after every merge. Two individually green PRs can merge
-    # into a semantically broken combination, and nightly.yml publishes
-    # artifacts from main without running any tests of its own.
+    # Re-check main after every merge. Two green PRs can still combine badly, and
+    # nightly.yml publishes from main without running tests.
     push:
         branches: ["main"]
         paths-ignore:
@@ -21,9 +19,8 @@ name: CI
 permissions:
     contents: read
     pull-requests: read
-# A force-push to a PR branch obsoletes the in-flight run. Without a
-# concurrency group each push stacks another full 17-job matrix behind it.
-# Runs on main are never canceled, so every merge commit gets a full verdict.
+# A force-push makes the running PR job obsolete, so cancel it instead of
+# queueing another 17-job matrix. Runs on main are not canceled.
 concurrency:
     group: ci-${{ github.workflow }}-${{ github.ref }}
     cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -31,40 +28,32 @@ jobs:
     checks:
         name: ${{ matrix.check }} (${{ matrix.os }})
         strategy:
-            # One failing check must not cancel the other twelve. With fail-fast
-            # a single Linux lint error cancelled every macOS job mid-install,
-            # and the run reported thirteen failures for one real problem.
-            # That is worse than no signal, because it hides which platforms
-            # were fine.
+            # One failing check shouldn't cancel the rest. With fail-fast one Linux lint
+            # error cancelled the macOS jobs and the run showed thirteen failures for one
+            # problem.
             fail-fast: false
             matrix:
                 os: [macos-latest, ubuntu-latest, windows-latest]
-                # vuln runs on every OS. govulncheck is build-tag aware, so a
-                # vulnerable Windows-only dependency is invisible from a macOS run.
+                # vuln runs on every OS. govulncheck follows build tags, so a Windows-only
+                # dependency is invisible from a macOS run.
                 check: [lint, vet, test, build, vuln]
                 include:
                     # Formatting check only on macOS (Objective-C clang-format)
                     - os: macos-latest
                       check: formatting
-                    # Coverage only on macOS, the reference platform. Running it
-                    # on all three would triple the test time to produce three
-                    # numbers that differ only by which build tags were active.
+                    # Coverage only on macOS, the reference platform. The other platforms would
+                    # only differ by build tags.
                     - os: macos-latest
                       check: coverage
-                    # The desktop-driving test tier, once per Linux display
-                    # stack. `desktop` is the blessed stack of ADR 0013, sway
-                    # on the wlroots headless backend, where parity is a
-                    # behavioral claim. `desktop-x11` is the same tier under
-                    # Xvfb, where ADR 0013 asks for capability parity instead.
-                    # That is a lower bar than behavior, but not the zero bar
-                    # it had while nothing observed X11 at all.
+                    # The desktop test tier, once per Linux display stack. `desktop` is sway on
+                    # the wlroots headless backend, the blessed stack of ADR 0013 (behavioral
+                    # parity). `desktop-x11` runs under Xvfb, where ADR 0013 asks for capability
+                    # parity.
                     #
-                    # Every step below is shared between the two legs except
-                    # the one that starts the display server and the one that
-                    # asserts it. `session_packages` is that difference in apt
-                    # form, and `session` is the name the job summary prints.
-                    # What each leg covers and what it does not is stated in
-                    # docs/contributing/development.md, with the rest of the test tiers.
+                    # The legs share every step except starting and checking the display server.
+                    # `session_packages` is that difference as apt packages, and `session` is the
+                    # name in the job summary. Coverage is described in
+                    # docs/contributing/development.md.
                     - os: ubuntu-latest
                       check: desktop
                       session: headless sway (wlroots Wayland)
@@ -74,30 +63,21 @@ jobs:
                       session: Xvfb with openbox (X11)
                       session_packages: xvfb x11-utils x11-xkb-utils openbox
         runs-on: ${{ matrix.os }}
-        # Both desktop legs block. They are the only jobs that observe Linux
-        # behavior at all. Neru is developed on macOS, where none of it can
-        # run, so ADR 0013's promises are worth exactly as much as the jobs
-        # that check them, and an advisory job nobody has to read is not a
-        # check. The two legs owe different bars (behavioral parity on the
-        # blessed stack, capability parity on X11), which is a statement about
-        # what the tests assert, not about whether a suite that passes today may
-        # start failing unnoticed.
+        # Both desktop legs block. They are the only jobs that test Linux behavior,
+        # and Neru is developed on macOS. Advisory jobs let Linux regressions merge.
         #
-        # They earned it with 40 runs each across pull requests and main
-        # with no failing step. Job-level
-        # `continue-on-error` reports a failed job as successful, so that was
-        # counted from step conclusions. docs/contributing/development.md carries the detail.
+        # They went 40 runs each on PRs and main with no failing step (counted from
+        # step conclusions, since job-level continue-on-error reports success). Detail
+        # in docs/contributing/development.md.
         steps:
-            # Default checkout: on pull_request events this tests the merge
-            # commit (PR + main combined), which is what will land.
-            # Overriding repository/ref to the branch head skips that and is
-            # wrong for fork PRs. On push events it checks out the pushed ref.
+            # Default checkout. On pull_request this is the merge commit (PR + main).
+            # Overriding repository/ref to the branch head skips that and breaks fork PRs.
+            # On push it checks out the pushed ref.
             - uses: actions/checkout@v7
 
-            # Install Linux system dependencies (Wayland, X11, Cairo, etc.) via apt
-            # so the runner exercises the distro packages users build against.
-            # libxtst-dev depends on libxi-dev, which XTest.h includes, so Xi is
-            # not listed explicitly.
+            # Linux system dependencies (Wayland, X11, Cairo, etc.) from apt, the distro
+            # packages users build against. libxtst-dev pulls in libxi-dev (XTest.h
+            # includes Xi), so it isn't listed.
             - name: Install Linux system dependencies
               if: runner.os == 'Linux'
               run: |
@@ -122,9 +102,9 @@ jobs:
                     tesseract-ocr-rus \
                     libpipewire-0.3-dev
 
-            # oku installs go, golangci-lint, just, clang-format and clang-tidy
-            # at the versions oku.lock pins, on every OS. The action installs
-            # the oku release of its own tag.
+            # oku installs go, golangci-lint, just, clang-format and clang-tidy at the
+            # versions in oku.lock, on every OS. The action installs the oku release that
+            # matches its tag.
             - name: Setup the toolchain
               uses: y3owk1n/oku@v0.18.5
               env:
@@ -204,15 +184,10 @@ jobs:
               shell: bash
 
             # ---------------------------------------------------------------
-            # The desktop legs: everything below runs only for a matrix.check
-            # starting with 'desktop'. It stands up the session the desktop
-            # tier needs and runs the tier against it. That session is a
-            # display server, a session bus, and AT-SPI on it. Only the two
-            # display-server steps differ between the wlroots and X11 legs.
-            # The bus, AT-SPI, the
-            # CGO and a11y assertions, the tier itself, the reporting and the
-            # log artifact are one copy each. What the legs cover and what they
-            # do not is in docs/contributing/development.md.
+            # Desktop legs: the steps below run only when matrix.check starts with
+            # 'desktop'. They start a display server, a session bus and AT-SPI, then run
+            # the desktop tier. Only the two display-server steps differ between the
+            # wlroots and X11 legs. See docs/contributing/development.md.
             # ---------------------------------------------------------------
 
             - name: Install the desktop session
@@ -220,8 +195,7 @@ jobs:
               env:
                   SESSION_PACKAGES: ${{ matrix.session_packages }}
               run: |
-                  # Word-splitting SESSION_PACKAGES is deliberate, because it is
-                  # the one per-leg difference in an otherwise shared install.
+                  # SESSION_PACKAGES is word-split on purpose (the per-leg packages).
                   # shellcheck disable=SC2086
                   sudo apt-get install -y \
                     dbus-x11 \
@@ -234,17 +208,15 @@ jobs:
               run: |
                   set -euo pipefail
 
-                  # A Wayland compositor puts its socket in XDG_RUNTIME_DIR and
-                  # refuses a world-readable one. The runner has neither. X11
-                  # does not need it, but a session without one is not a session
-                  # either stack should be tested in.
+                  # Wayland compositors put their socket in XDG_RUNTIME_DIR and refuse a
+                  # world-readable one. The runner has none. X11 doesn't need it, but a real
+                  # session has one.
                   runtime_dir="${RUNNER_TEMP}/xdg-runtime"
                   mkdir -p "$runtime_dir"
                   chmod 700 "$runtime_dir"
 
-                  # The session bus starts first, because AT-SPI's bus launcher
-                  # is activated on it. Every later step inherits the address
-                  # through GITHUB_ENV.
+                  # The session bus starts first since AT-SPI's bus launcher is activated on
+                  # it. Later steps get the address through GITHUB_ENV.
                   eval "$(dbus-launch --sh-syntax)"
 
                   {
@@ -259,10 +231,8 @@ jobs:
                   set -euo pipefail
 
                   cat > "${RUNNER_TEMP}/sway.conf" <<'SWAYCONF'
-                  # Xwayland is off deliberately. It would set DISPLAY, and
-                  # neru's Linux backend detection would then have an X11 answer
-                  # available on the one job whose purpose is the wlroots
-                  # Wayland stack. X11 gets its own leg instead.
+                  # No Xwayland. It would set DISPLAY and give backend detection an X11 option
+                  # on the wlroots leg. X11 has its own leg.
                   xwayland disable
                   output HEADLESS-1 resolution 1920x1080 position 0 0
                   SWAYCONF
@@ -290,9 +260,8 @@ jobs:
                     exit 1
                   fi
 
-                  # The IPC socket lands alongside the Wayland one, but "lands
-                  # alongside" is an assumption rather than an ordering sway
-                  # promises, so it gets the same wait and the same diagnostic.
+                  # The IPC socket should appear next to the Wayland one, but sway doesn't
+                  # guarantee the order, so wait for it the same way.
                   swaysock=""
                   for _ in $(seq 1 50); do
                     swaysock=$(find "$XDG_RUNTIME_DIR" -maxdepth 1 \
@@ -313,16 +282,12 @@ jobs:
                     echo "XDG_CURRENT_DESKTOP=sway"
                   } >> "$GITHUB_ENV"
 
-            # Xvfb is a bare X server. It serves the extensions neru's X11
-            # paths call (XTEST for injection, XFIXES for the click-through
-            # overlay shape, RANDR for screen enumeration) but it is not a
-            # window manager, and EWMH properties are a window manager's job.
-            # Without one the root window has no _NET_SUPPORTED at all, so
-            # x11_system.c and x11_accessibility.c, which both read
-            # _NET_ACTIVE_WINDOW to answer "what is focused", would find
-            # nothing and the leg would report a session no user runs. openbox
-            # is the smallest EWMH-aware window manager in the archive. The
-            # verify step below turns that reasoning into an assertion.
+            # Xvfb is a bare X server. It has the extensions neru uses (XTEST for
+            # injection, XFIXES for the click-through overlay shape, RANDR for screens)
+            # but no window manager, so no EWMH properties. x11_system.c and
+            # x11_accessibility.c read _NET_ACTIVE_WINDOW for focus and would find
+            # nothing. openbox is the smallest EWMH-aware window manager in the archive.
+            # The verify step checks this.
             - name: Start Xvfb and a window manager
               if: matrix.check == 'desktop-x11'
               shell: bash
@@ -331,9 +296,8 @@ jobs:
 
                   display=":99"
 
-                  # 1920x1080x24 mirrors the sway leg's output so both legs
-                  # answer the same screen geometry to XRandR and to
-                  # wlr-output-management.
+                  # 1920x1080x24 matches the sway leg's output, so both report the same
+                  # geometry to XRandR and wlr-output-management.
                   setsid Xvfb "$display" -screen 0 1920x1080x24 -nolisten tcp \
                     +extension RANDR +extension XTEST +extension XFIXES \
                     > "${RUNNER_TEMP}/xvfb.log" 2>&1 &
@@ -353,9 +317,8 @@ jobs:
                   DISPLAY="$display" setsid openbox \
                     > "${RUNNER_TEMP}/openbox.log" 2>&1 &
 
-                  # The window manager owns _NET_SUPPORTED, so its appearance on
-                  # the root window is the readiness signal. openbox having
-                  # been exec'd is not the same thing.
+                  # _NET_SUPPORTED on the root window means the window manager is ready.
+                  # openbox having started isn't enough.
                   for attempt in $(seq 1 100); do
                     if DISPLAY="$display" xprop -root _NET_SUPPORTED 2>/dev/null \
                       | grep -q _NET_ACTIVE_WINDOW; then
@@ -381,8 +344,8 @@ jobs:
               run: |
                   set -euo pipefail
 
-                  # at-spi2-core ships its launcher in libexec, and the
-                  # directory moved between releases, so ask rather than assume.
+                  # at-spi2-core's launcher is in libexec, and the directory moved between
+                  # releases, so ask instead of assuming.
                   launcher=""
                   for candidate in \
                     /usr/libexec/at-spi-bus-launcher \
@@ -400,11 +363,9 @@ jobs:
                   setsid "$launcher" --launch-immediately \
                     > "${RUNNER_TEMP}/at-spi.log" 2>&1 &
 
-            # The tier is only worth its runtime if the session really is the
-            # blessed stack, so this asserts the two globals neru's wlroots
-            # paths bind (overlay_wayland.c, wlroots_client.h). A missing one
-            # fails here, where it reads as a broken environment rather than as
-            # test failures.
+            # Check the session really is the blessed stack: the two globals neru's
+            # wlroots paths bind (overlay_wayland.c, wlroots_client.h). A missing one
+            # fails here as a broken environment, not as test failures.
             - name: Verify the session is the blessed stack
               if: matrix.check == 'desktop'
               shell: bash
@@ -420,21 +381,16 @@ jobs:
                     echo "advertised: $global"
                   done
 
-            # The X11 counterpart of the step above: the extensions neru's X11
-            # code calls, and the EWMH property that decides whether a window
-            # manager was needed here. It was. A bare Xvfb has no
-            # _NET_SUPPORTED, so this assertion fails without openbox running,
-            # which is the evidence that the previous step needs its window
-            # manager.
+            # X11 counterpart of the step above: the extensions neru's X11 code calls,
+            # and _NET_SUPPORTED. A bare Xvfb has none, so this fails without openbox.
             - name: Verify the session is a usable X11 stack
               if: matrix.check == 'desktop-x11'
               shell: bash
               run: |
                   set -euo pipefail
                   xdpyinfo > "${RUNNER_TEMP}/xdpyinfo.log"
-                  # The extension list is the block between those two headings.
-                  # Matching the whole file would let "RANDR" in a screen's
-                  # description stand in for the extension itself.
+                  # The extension list is the block between those two headings. Matching the
+                  # whole file would let "RANDR" in a screen description count.
                   offered=$(sed -n '/number of extensions:/,/^default screen number/p' \
                     "${RUNNER_TEMP}/xdpyinfo.log")
                   for extension in XTEST XFIXES RANDR; do
@@ -461,16 +417,16 @@ jobs:
               run: |
                   set -euo pipefail
 
-                  # ADR 0013 blesses the CGO build. The CGO-off Linux build is a
-                  # near-total stub, and a green run of it would prove nothing.
+                  # ADR 0013 targets the CGO build. The CGO-off Linux build is mostly stubs, so
+                  # a green run of it proves nothing.
                   cgo=$(go env CGO_ENABLED)
                   if [ "$cgo" != "1" ]; then
                     echo "CGO_ENABLED=$cgo; the blessed stack is the CGO build" >&2
                     exit 1
                   fi
 
-                  # at-spi-bus-launcher was backgrounded a step ago and the bus
-                  # is D-Bus-activated, so the first ask can arrive early.
+                  # at-spi-bus-launcher was started in the background a step ago and the bus is
+                  # D-Bus-activated, so the first query can come too early.
                   for attempt in $(seq 1 25); do
                     if dbus-send --session --print-reply --dest=org.a11y.Bus \
                       /org/a11y/bus org.a11y.Bus.GetAddress; then
@@ -484,13 +440,10 @@ jobs:
                     sleep 0.4
                   done
 
-            # Both legs run this tier on a desktop with nothing focused, which
-            # is a state no other job here reaches. The X11 leg found a real
-            # defect in it on its first run (#1495, the X11 sibling of #1493),
-            # fixed before this leg landed. Capability status is
-            # docs/reference/platform-support.md's to state, and
-            # docs/contributing/development.md says what these legs cover and
-            # what they do not.
+            # Both legs run the tier on a desktop with nothing focused, a state no other
+            # job reaches. The X11 leg found #1495 (X11 sibling of #1493) on its first
+            # run. Capability status is in docs/reference/platform-support.md, leg
+            # coverage in docs/contributing/development.md.
             - name: Run just test-desktop
               if: startsWith(matrix.check, 'desktop')
               shell: bash
@@ -499,15 +452,11 @@ jobs:
                   set -euo pipefail
                   just test-desktop 2>&1 | tee "${RUNNER_TEMP}/test-desktop.log"
 
-            # A skip in this tier is a claim that Linux behavior went unchecked,
-            # which is the thing the job exists to make visible, so executions,
-            # skips and failures are counted into the job summary rather than
-            # left in 20,000 lines of -v output nobody opens.
+            # A skip here means Linux behavior went unchecked, so executed, skipped and
+            # failed counts go to the job summary instead of 20,000 lines of -v output.
             #
-            # The counts are also a floor. A leg that skips its way to green
-            # is worth less than no leg at all, so this step fails
-            # when nothing executed, and when a test skipped because it could
-            # not see the display server this job exists to provide.
+            # The step also fails when nothing executed, or when a test skipped because
+            # it couldn't see the display server this job starts.
             - name: Report what ran, skipped and failed
               if: always() && startsWith(matrix.check, 'desktop')
               shell: bash
@@ -525,22 +474,17 @@ jobs:
                   passes=$(grep -c -- '--- PASS: ' "$log" || true)
                   skips=$(grep -c -- '--- SKIP: ' "$log" || true)
                   fails=$(grep -c -- '--- FAIL: ' "$log" || true)
-                  # Executed means started, so a failure counts. Passes alone
-                  # would report "this leg ran nothing" for a run where
-                  # everything ran and everything broke, which is the opposite
-                  # of the truth and the opposite of what the floor is for.
+                  # Executed means started, so failures count. Counting passes alone would
+                  # report "ran nothing" for a run where everything ran and failed.
                   executed=$((passes + fails))
                   # A package that fails to build reports FAIL with no failing
                   # test in it, so the per-test count alone would read as green.
                   badpkgs=$(grep -c '^FAIL[[:space:]]' "$log" || true)
-                  # The skip reason a test gives when neither DISPLAY nor
-                  # WAYLAND_DISPLAY reached it, which
-                  # screencapture_integration_linux_test.go owns. On this job
-                  # that is never a property of the test. It means the session steps
-                  # above built a display server the test process never saw.
-                  # Anchored to the file:line a t.Skip reason carries, so the
-                  # phrase appearing anywhere else in 20,000 lines of -v output
-                  # is not mistaken for one.
+                  # The skip reason a test gives when neither DISPLAY nor WAYLAND_DISPLAY
+                  # reached it (from screencapture_integration_linux_test.go). Here it means the
+                  # session steps started a display server the tests never saw. Anchored to the
+                  # file:line of a t.Skip reason so the phrase elsewhere in the output doesn't
+                  # match.
                   blind=$(grep -c -E '_test\.go:[0-9]+: no display server' "$log" || true)
                   {
                     echo "### Linux desktop tier — ${SESSION}"
@@ -576,10 +520,8 @@ jobs:
                       echo "#### Skips, with the reason each gave"
                       echo ""
                       echo '```'
-                      # go test -v prints what t.Skip logged *before* the
-                      # result line, so the reason is the line already gone
-                      # past. That is why this looks one line back rather than
-                      # calling getline.
+                      # go test -v prints the t.Skip log *before* the result line, so look one
+                      # line back instead of calling getline.
                       awk '
                         /--- SKIP: /{
                           name = $0
@@ -618,9 +560,8 @@ jobs:
               if: always() && startsWith(matrix.check, 'desktop')
               uses: actions/upload-artifact@v7
               with:
-                  # linux-desktop-logs for the sway leg, linux-desktop-x11-logs
-                  # for the X11 one. Artifact names are unique per run, so the
-                  # two legs cannot share one.
+                  # linux-desktop-logs for the sway leg, linux-desktop-x11-logs for X11.
+                  # Artifact names must be unique per run.
                   name: linux-${{ matrix.check }}-logs
                   path: |
                       ${{ runner.temp }}/test-desktop.log

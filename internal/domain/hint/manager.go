@@ -18,13 +18,12 @@ type Manager struct {
 	onUpdate func([]*Interface) // Callback when filtered hints change
 	mu       sync.Mutex         // Protects onUpdate
 
-	// externalMu is an optional mutex the caller holds around every method
-	// that invokes onUpdate. The callback runs synchronously in the caller's
-	// goroutine, so it can read and write the caller's shared state (e.g.,
-	// screen bounds, overlay manager) without locking inside the callback.
+	// externalMu, when set, is held by the caller around every method that
+	// calls onUpdate. The callback runs synchronously in the caller's
+	// goroutine, so it can touch the caller's state without locking.
 	externalMu *sync.Mutex
 
-	// Performance optimization: reuse slice buffer for filtered hints
+	// Reused buffer for filtered hints.
 	cachedFilteredHints []*Interface
 
 	// exitOnUnmatched keeps the input and skips the redraw on an unmatched
@@ -50,8 +49,8 @@ func (m *Manager) SetUpdateCallback(callback func([]*Interface)) {
 	m.onUpdate = callback
 }
 
-// SetExitOnUnmatched sets whether HandleInput reports an unmatched key
-// instead of resetting the input.
+// SetExitOnUnmatched makes HandleInput report an unmatched key. Otherwise it
+// resets the input.
 func (m *Manager) SetExitOnUnmatched(exit bool) {
 	m.exitOnUnmatched = exit
 }
@@ -107,10 +106,9 @@ func (m *Manager) Reset() error {
 	return nil
 }
 
-// Clear releases session-scoped hint state without invoking the update
-// callback. It is intended for mode teardown, where the overlay has already
-// been cleared by the caller and retaining the previous collection would keep
-// every generated hint and domain element alive until the next activation.
+// Clear resets the session hint state without calling onUpdate. It is for mode
+// teardown after the caller clears the overlay, so old hints and elements can
+// be freed.
 func (m *Manager) Clear() error {
 	err := m.requireExternalMuHeld("Clear")
 	if err != nil {
@@ -125,11 +123,9 @@ func (m *Manager) Clear() error {
 	return nil
 }
 
-// HandleInput processes an input character and returns the matched hint if an exact match is found.
-// It filters hints by prefix and detects exact matches.
-// It returns the hint and exactMatch=true on an exact match, and unmatched=true
-// when no hint matches the input and exitOnUnmatched is enabled.
-// Maintains input state and triggers overlay updates for filtered hints.
+// HandleInput appends key to the input and filters hints by prefix. It returns
+// the hint and exactMatch=true on an exact match, and unmatched=true when
+// nothing matches and exitOnUnmatched is set. Otherwise it redraws.
 func (m *Manager) HandleInput(key string) (*Interface, bool, bool, error) {
 	if m.hints == nil {
 		return nil, false, false, nil
@@ -234,13 +230,9 @@ func (m *Manager) HandleBackspace() error {
 	return m.Reset()
 }
 
-// requireExternalMuHeld verifies that the caller holds externalMu (when set).
-// Methods that invoke the onUpdate callback synchronously (SetHints, Reset,
-// immediateUpdate) must be called while the caller holds externalMu to protect
-// shared state (e.g., screen bounds, overlay manager) accessed by the callback.
-//
-// TryLock succeeds only if the mutex is NOT held, which means the caller forgot
-// to lock it and would race on shared state.
+// requireExternalMuHeld returns ErrExternalMuNotHeld when externalMu is set
+// but not held. SetHints, Reset, Clear and immediateUpdate check it. A
+// successful TryLock means the caller forgot to lock.
 func (m *Manager) requireExternalMuHeld(caller string) error {
 	if m.externalMu == nil {
 		return nil
@@ -255,11 +247,9 @@ func (m *Manager) requireExternalMuHeld(caller string) error {
 	return nil
 }
 
-// immediateUpdate runs the update callback synchronously, so a keystroke's
-// redraw reaches the overlay before HandleInput returns. The caller must hold
-// externalMu when set, because this runs in the caller's goroutine. There is
-// no defensive copy of hints because the callback consumes the slice before
-// returning. Add one if that contract ever changes.
+// immediateUpdate runs onUpdate synchronously, so a key's redraw happens
+// before HandleInput returns. Caller holds externalMu when set. No defensive
+// copy, since the callback is done with hints when it returns.
 func (m *Manager) immediateUpdate(hints []*Interface) error {
 	err := m.requireExternalMuHeld("immediateUpdate")
 	if err != nil {

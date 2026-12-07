@@ -13,12 +13,9 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// TestWindowsOverlayManager_HideIndicator_TakesTheBadgeWindowDown pins that
-// hiding an indicator through the port takes its badge window off the screen.
-// The render components are stubs on Windows, and the badge windows belong to
-// this manager, so the hide the poller sends when a sticky modifier is released
-// used to reach nothing, and the badge stayed up until the mode exited.
-func TestWindowsOverlayManager_HideIndicator_TakesTheBadgeWindowDown(t *testing.T) {
+// TestWindowsOverlayManager_HideIndicator goes through
+// the manager because the render components are stubs on Windows.
+func TestWindowsOverlayManager_HideIndicator(t *testing.T) {
 	overlayManager := &Manager{Base: manager.NewBase(zap.NewNop()), logger: zap.NewNop()}
 
 	cfg := config.DefaultConfig()

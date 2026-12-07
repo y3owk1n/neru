@@ -11,7 +11,6 @@ import (
 )
 
 // GlobalHotkeyListener is the stub for builds without cgo, which evdev needs.
-// It watches nothing and exists so the hotkey manager compiles.
 type GlobalHotkeyListener struct{}
 
 // NewGlobalHotkeyListener returns a stub listener.
@@ -19,14 +18,14 @@ func NewGlobalHotkeyListener(_ *zap.Logger) *GlobalHotkeyListener {
 	return &GlobalHotkeyListener{}
 }
 
-// SetBinding is a no-op without cgo.
+// SetBinding does nothing without cgo.
 func (l *GlobalHotkeyListener) SetBinding(_ string, _, _ func()) {}
 
-// ClearBindings is a no-op without cgo.
+// ClearBindings does nothing without cgo.
 func (l *GlobalHotkeyListener) ClearBindings() {}
 
-// Start reports CodeNotSupported without cgo. Answering nil would tell the
-// hotkey manager the config keybindings are live while nothing watches.
+// Start returns CodeNotSupported without cgo, so the hotkey manager doesn't
+// think bindings are live.
 func (l *GlobalHotkeyListener) Start() error {
 	return derrors.New(
 		derrors.CodeNotSupported,
@@ -34,11 +33,11 @@ func (l *GlobalHotkeyListener) Start() error {
 	)
 }
 
-// Stop is a no-op without cgo.
+// Stop does nothing without cgo.
 func (l *GlobalHotkeyListener) Stop() {}
 
-// StopWithTimeout is a no-op stub without cgo.
+// StopWithTimeout does nothing without cgo.
 func (l *GlobalHotkeyListener) StopWithTimeout(_ time.Duration) bool { return true }
 
-// IsRunning returns false without cgo (evdev is unavailable).
+// IsRunning returns false without cgo.
 func (l *GlobalHotkeyListener) IsRunning() bool { return false }

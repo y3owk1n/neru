@@ -22,9 +22,8 @@ const (
 	idWideFlatLink = "wide-flat-link"
 )
 
-// filterTestNodes is the fixed cast of AX nodes every filter case runs against.
-// Each node is chosen so that at least one filter field can single it out, and
-// so that role, size and text constraints are independent of one another.
+// filterTestNodes is the AX node set the filter cases run against. Each filter
+// field singles out some node, and the constraints vary independently.
 func filterTestNodes() []ax.Node {
 	return []ax.Node{
 		&accessibility.MockNode{
@@ -60,8 +59,8 @@ func filterTestNodes() []ax.Node {
 }
 
 // newFilterAdapter builds an adapter whose frontmost window yields
-// filterTestNodes, so ClickableElements exercises the real collection and
-// filtering path against a known, non-empty element set.
+// filterTestNodes, so ClickableElements runs the real collection and filter
+// path.
 func newFilterAdapter(t *testing.T) *accessibility.Adapter {
 	t.Helper()
 
@@ -87,12 +86,7 @@ func idsOf(elements []*element.Element) []string {
 	return ids
 }
 
-// TestAdapter_ClickableElements_FilterContract pins what ClickableElements
-// actually returns for a given filter, not merely which roles it forwarded to
-// the client. The existing role-plumbing tests discard the result slice, so
-// without this a regression that collected the right nodes and then dropped or
-// mis-filtered them would go unnoticed.
-func TestAdapter_ClickableElements_FilterContract(t *testing.T) {
+func TestAdapter_ClickableFilter(t *testing.T) {
 	tests := []struct {
 		name    string
 		filter  ports.ElementFilter
@@ -113,9 +107,8 @@ func TestAdapter_ClickableElements_FilterContract(t *testing.T) {
 		{
 			name: "MinSize compares both axes, not area",
 			filter: ports.ElementFilter{
-				// wide-flat-link is 300x4, far larger in area than the
-				// 10x10 minimum, but too short. An implementation that
-				// compared areas would wrongly keep it.
+				// wide-flat-link is 300x4. Its area beats 10x10 but it's
+				// too short, so comparing areas would wrongly keep it.
 				MinSize: image.Point{X: 10, Y: 10},
 			},
 			wantIDs: []string{idBigButton, idBigLink},
@@ -182,15 +175,12 @@ func TestAdapter_ClickableElements_FilterContract(t *testing.T) {
 	}
 }
 
-// TestAdapter_ClickableElements_PreservesNodeAttributes checks that the
-// ax.Node -> element.Element conversion carries every attribute across. A
-// dropped bounds or role here would silently misplace every hint.
-func TestAdapter_ClickableElements_PreservesNodeAttributes(t *testing.T) {
+func TestAdapter_ClickableAttributes(t *testing.T) {
 	adapter := newFilterAdapter(t)
 
 	got, err := adapter.ClickableElements(context.Background(), ports.ElementFilter{
 		Roles: []element.Role{element.RoleButton},
-		// Single out exactly one node so the assertions below are unambiguous.
+		// Match exactly one node.
 		MinSize: image.Point{X: 10, Y: 10},
 	})
 	if err != nil {
@@ -219,16 +209,13 @@ func TestAdapter_ClickableElements_PreservesNodeAttributes(t *testing.T) {
 		t.Errorf("Title() = %q, want %q", found.Title(), "Save")
 	}
 
-	// Center is what every click action ultimately targets.
+	// Clicks target Center.
 	if want := (image.Point{X: 50, Y: 20}); found.Center() != want {
 		t.Errorf("Center() = %v, want %v", found.Center(), want)
 	}
 }
 
-// TestAdapter_ClickableElements_PropagatesClientError makes sure a failure from
-// the underlying AX client surfaces instead of being reported as an empty but
-// successful result, which would look to a caller like "nothing on screen".
-func TestAdapter_ClickableElements_PropagatesClientError(t *testing.T) {
+func TestAdapter_ClickableClientError(t *testing.T) {
 	window := &accessibility.MockWindow{}
 	client := &accessibility.MockAXClient{
 		MockPermissions:       true,

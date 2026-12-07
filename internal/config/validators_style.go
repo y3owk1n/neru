@@ -6,9 +6,8 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// maxFontSize is the maximum font size accepted by the config validator.
-// Values above this can overflow C.int (int32) on Darwin or platform int on
-// Windows when passed to native overlay renderers.
+// maxFontSize is the largest accepted font size. Larger values overflow C.int
+// (int32) on Darwin or int on Windows in the native renderers.
 const maxFontSize = math.MaxInt32
 
 type colorField struct {

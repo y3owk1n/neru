@@ -9,14 +9,12 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/eventtap/tap"
 )
 
-// NewEventTap returns the Linux event tap. It captures through X11 or through
-// evdev on Wayland. The package picks between them at runtime from the
-// detected backend, so there is nothing to choose here.
+// NewEventTap returns the Linux event tap, X11 or evdev on Wayland, picked at
+// runtime.
 func NewEventTap(callback tap.Callback, logger *zap.Logger) tap.Tap {
 	built := linux.NewEventTap(callback, logger)
 	if built == nil {
-		// Returning the typed nil would hand back a non-nil interface holding a
-		// nil pointer, and every caller's `tap != nil` check would pass.
+		// Return an untyped nil so callers' `tap != nil` check works.
 		return nil
 	}
 

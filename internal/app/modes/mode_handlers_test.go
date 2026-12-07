@@ -18,8 +18,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/state"
 )
 
-// stepExecFoo is the on-exit step these cases pass around. What it says does
-// not matter, only that it survives the trip.
+// stepExecFoo is an on-exit step for these cases. Its content doesn't matter.
 const stepExecFoo = "exec foo"
 
 // activationRecordingMode is a minimal Mode used to capture the activation an
@@ -51,14 +50,7 @@ func newHandlerWithRecordingMode(mode domain.Mode) (*Handler, *activationRecordi
 	return handler, recorder
 }
 
-// TestActivateMode_HandsTheWholeActivationToTheMode pins that the handler
-// forwards the activation rather than rebuilding it. A field-by-field copy is
-// what used to drop flags between being read and being applied, so this
-// compares the whole value.
-//
-// Each case carries every flag its mode accepts and nothing it does not, so
-// what is asserted is an activation the grammar can actually produce.
-func TestActivateMode_HandsTheWholeActivationToTheMode(t *testing.T) {
+func TestActivateMode_Delegates(t *testing.T) {
 	act := actionLeftClick
 	modifier := keyPartCmd
 	strategy := strategyVision
@@ -119,15 +111,11 @@ func TestActivateMode_HandsTheWholeActivationToTheMode(t *testing.T) {
 	}
 }
 
-// TestActivateMode_OnExitAbsentClearsStaleSteps covers the sharpest edge of the
-// --on-exit contract as an external command sees it. A fresh command that says
-// nothing about --on-exit must not inherit the steps a previous activation
-// stored, or a later completed action runs a command the user never asked for.
-func TestActivateMode_OnExitAbsentClearsStaleSteps(t *testing.T) {
+func TestActivateMode_StaleOnExit(t *testing.T) {
 	handler, recorder := newHandlerWithRecordingMode(domain.ModeGrid)
 
-	// Absent: normalized to a non-nil, empty value so the mode clears what it
-	// stored rather than preserving it.
+	// Absent: normalized to a non-nil empty value so the mode clears its stored
+	// steps.
 	handler.ActivateMode(modecmd.Activation{Mode: domain.ModeGrid})
 
 	if recorder.last.OnExit == nil {

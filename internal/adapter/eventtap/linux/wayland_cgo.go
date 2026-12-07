@@ -32,9 +32,8 @@ func (et *EventTap) runWayland() {
 		return
 	}
 
-	// Falling back from evdev (no readable /dev/input or writable
-	// /dev/uinput), so ask the compositor for keyboard focus. Only the Linux
-	// backends can, so it is an optional extension.
+	// No usable evdev, so ask the compositor for keyboard focus. Only Linux
+	// overlays support it, hence the optional interface.
 	if capture, ok := mgr.(overlaymanager.KeyboardCaptureController); ok {
 		capture.SetKeyboardCaptureEnabled(true)
 		defer capture.SetKeyboardCaptureEnabled(false)
@@ -60,9 +59,8 @@ func (et *EventTap) runWayland() {
 			if strings.HasPrefix(key, "__modifier_") && !et.stickyToggleEnabled() {
 				continue
 			}
-			// consumeSyntheticModifierEvent is deliberately not called here.
-			// zwp_virtual_keyboard_v1_modifiers sets modifier state without
-			// wl_keyboard.key events, so synthetic modifiers never reach keyCh.
+			// No consumeSyntheticModifierEvent here. Virtual keyboard modifiers
+			// send no wl_keyboard.key events, so they never reach keyCh.
 
 			et.dispatchKey(key)
 		}

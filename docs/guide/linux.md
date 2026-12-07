@@ -45,34 +45,36 @@ names a compositor in the first row, or contains `wlroots`, as labwc's
    until you do. Then check that `id` lists `input`, and that
    `ls -l /dev/uinput` shows group `input` and mode `crw-rw----`. If
    `/dev/uinput` is missing, run `sudo modprobe uinput`.
-5. Run `neru doctor`. Every row should be healthy.
+5. Run `neru doctor`. All rows should be healthy.
 
 The install script offers step 2 for you. If you skip steps 2 and 3, Neru
 still runs with fewer features. See [Running without the permissions](#running-without-the-permissions).
 
 ## Runtime libraries
 
-The binary links these dynamically, and the daemon stops before any Neru code
-runs if one is missing. The install script lists each missing library first,
-and on apt, dnf and pacman prints the command that finds its package.
+The binary links these dynamically. If one is missing, the daemon stops
+before any Neru code runs. The install script lists each missing library
+first. On apt, dnf and pacman it also prints the command that finds the
+package.
 
 - **tesseract** reads screen text for `hints.strategy = "vision"`, and is
   required whatever the strategy is.
 - **tesseract English language data** is a separate package. Without it the
   `vision` strategy reports that `eng.traineddata` is missing. Set
   `TESSDATA_PREFIX` to use language data from elsewhere, such as `tessdata_fast`.
+
   Vim mode also reads the languages in other scripts your locale names, such
   as Chinese or Russian, when their data is installed. For Chinese that is
   `tesseract-langpack-chi_sim` on Fedora, `tesseract-ocr-chi-sim` on Debian and
   Ubuntu, or `tesseract-data-chi_sim` on Arch.
-- **pipewire** carries screen capture on KDE, but a missing
-  `libpipewire-0.3.so` stops the daemon on every desktop.
+- **pipewire** handles screen capture on KDE. A missing
+  `libpipewire-0.3.so` stops the daemon on all desktops.
 - **libei** injects input on KDE, COSMIC and GNOME.
 - **cairo**, **fontconfig**, **xkbcommon**, the Wayland client library and
   `libX11`, `libXtst`, `libXrandr`, `libXrender`, `libXext`, `libXfixes` draw
   overlays and talk to the display server.
-- **DejaVu fonts** are the overlay fonts when `font_family` is unset, and
-  carry the sticky modifier symbols `❖⇧⌥⌃`.
+- **DejaVu fonts** are the overlay fonts when `font_family` is unset. They
+  include the sticky modifier symbols `❖⇧⌥⌃`.
 
 [`copy_text`](../reference/cli.md#neru-action-copy_text) also needs a
 clipboard tool. Install `wl-copy` (package `wl-clipboard`) on Wayland, or
@@ -113,11 +115,12 @@ once, the first time a hint strategy needs a screen capture.
 ## Wayland keyboard capture permissions
 
 On Wayland, Neru grabs every keyboard with `EVIOCGRAB` and re-emits keys
-through its own uinput keyboard, `neru-keyboard-proxy`. A mode captures keys
-the instant it opens, a hotkey chord never reaches the focused app, and keys
-pass straight through between modes. This needs [steps 2 and 3](#setup-steps).
-The `input` group can read every keyboard on the system, so use a tighter
-distro `udev` or ACL setup if that is too broad.
+through its uinput keyboard, `neru-keyboard-proxy`. A mode captures keys the
+instant it opens. A hotkey chord never reaches the focused app. Between
+modes, keys pass straight through. This needs [steps 2 and 3](#setup-steps).
+
+The `input` group can read every keyboard on the system. If that is too broad,
+use a tighter distro `udev` or ACL setup.
 
 On success Neru logs `Evdev keyboard proxy running` at startup and
 `Using Wayland evdev keyboard capture` when a mode opens.
@@ -169,8 +172,9 @@ With either one:
 
 On Hyprland, Neru scrolls through a virtual wheel on `/dev/uinput`, because
 Chromium and Electron apps there ignore a scroll sent through the compositor.
-Elsewhere it scrolls through the compositor. Most distros make `/dev/uinput`
-root-only. The udev rule in [step 3](#setup-steps) opens it to the `input`
+Elsewhere it scrolls through the compositor.
+
+Most distros make `/dev/uinput` root-only. The udev rule in [step 3](#setup-steps) opens it to the `input`
 group. The same device lets the keyboard proxy re-emit keys and gives
 `neru key` its fast path. Restart the daemon after adding the rule.
 
@@ -269,8 +273,8 @@ When the error comes from the systemd service, see [Systemd user service](#syste
 
 ### "failed to connect to Wayland compositor"
 
-Check `echo $WAYLAND_DISPLAY` and that `wayland-info` (package `wayland-utils`)
-answers.
+Check `echo $WAYLAND_DISPLAY`, and check that `wayland-info` (package
+`wayland-utils`) connects.
 
 ### "Wayland evdev capture unavailable; falling back to overlay keyboard focus"
 

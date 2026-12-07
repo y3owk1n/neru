@@ -188,15 +188,13 @@ func TestComponent_OnReady(t *testing.T) {
 
 	component.OnReady()
 
-	// Before ports.SystrayPort existed this test could only assert "did not
-	// panic", because the menu was built against a process-global tray. The
-	// mock lets it assert what the user actually sees.
+	// The mock lets this assert the visible menu.
 	items := tray.Items()
 	if len(items) == 0 {
 		t.Fatal("OnReady() created no menu items")
 	}
 
-	// Spot-check entries the menu must always carry, whatever else changes.
+	// Spot-check entries the menu always has.
 	for _, want := range []string{"Help", "Config", "Activate Modes"} {
 		if tray.FindItem(want) == nil {
 			var titles []string
@@ -211,8 +209,8 @@ func TestComponent_OnReady(t *testing.T) {
 	}
 }
 
-// trayIconAtReady builds the menu for one enabled state and returns the icon
-// the tray was left showing.
+// trayIconAtReady builds the menu for one enabled state and returns the
+// tray's icon.
 func trayIconAtReady(t *testing.T, enabled bool) []byte {
 	t.Helper()
 
@@ -233,12 +231,7 @@ func trayIconAtReady(t *testing.T, enabled bool) []byte {
 	return icon
 }
 
-// TestComponent_OnReady_ShowsADistinctIconWhilePaused pins the one place a
-// user can see that Neru is paused without pressing a key. Every platform owes
-// two tray icons. macOS gets a second template glyph, and the tray hosts that
-// render bytes literally get a greyed tile. Showing one icon for both states
-// makes the state invisible.
-func TestComponent_OnReady_ShowsADistinctIconWhilePaused(t *testing.T) {
+func TestComponent_OnReadyPausedIcon(t *testing.T) {
 	running := trayIconAtReady(t, true)
 	paused := trayIconAtReady(t, false)
 
@@ -264,9 +257,8 @@ func TestComponent_OnExit(t *testing.T) {
 
 	component.OnReady()
 
-	// Shutdown runs OnExit and Close on paths that can overlap, so both must
-	// tolerate being called more than once. A panic or a double-close here
-	// fails the test.
+	// Shutdown can call OnExit and Close more than once on overlapping paths. A
+	// panic or double close fails the test.
 	component.OnExit()
 	component.OnExit()
 	component.Close()
@@ -298,7 +290,7 @@ func modeChild(
 }
 
 // eventually fails the test unless cond holds within a second. The menu loop
-// applies state changes on its own goroutine.
+// applies state changes on a separate goroutine.
 func eventually(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 
@@ -312,10 +304,7 @@ func eventually(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-// TestComponent_ConfigChanged_ModeItemsFollowTheConfig pins that the tray
-// updates its mode items when a reload or `neru config set` enables or
-// disables a mode.
-func TestComponent_ConfigChanged_ModeItemsFollowTheConfig(t *testing.T) {
+func TestComponent_ConfigChangedModeItems(t *testing.T) {
 	app := &mockApp{isEnabled: true}
 	app.setModeDisabled(domain.ModeBisect, true)
 
@@ -348,10 +337,7 @@ func TestComponent_ConfigChanged_ModeItemsFollowTheConfig(t *testing.T) {
 	})
 }
 
-// TestComponent_OnEnabledStateChanged_GreysOutModesWhilePaused pins that the
-// modes submenu cannot be opened while Neru is paused, since paused Neru
-// ignores every activation.
-func TestComponent_OnEnabledStateChanged_GreysOutModesWhilePaused(t *testing.T) {
+func TestComponent_PausedGreysModes(t *testing.T) {
 	app := &mockApp{isEnabled: false}
 	tray := &portmocks.MockSystrayPort{}
 	component := systray.NewComponent(app, tray, nil, zaptest.NewLogger(t))
@@ -375,9 +361,7 @@ func TestComponent_OnEnabledStateChanged_GreysOutModesWhilePaused(t *testing.T) 
 	eventually(t, "Activate Modes to be greyed out on pause", modes.Disabled)
 }
 
-// TestComponent_OnReady_VimEntryActivatesVim pins that clicking the tray's Vim
-// entry activates vim mode.
-func TestComponent_OnReady_VimEntryActivatesVim(t *testing.T) {
+func TestComponent_VimEntry(t *testing.T) {
 	app := &mockApp{isEnabled: true}
 	tray := &portmocks.MockSystrayPort{}
 	component := systray.NewComponent(app, tray, nil, zaptest.NewLogger(t))
@@ -392,10 +376,7 @@ func TestComponent_OnReady_VimEntryActivatesVim(t *testing.T) {
 	})
 }
 
-// TestComponent_Toggles_ShowTheirStateAsACheckmark pins that the screen share
-// and scroll invert items show their state as a checkmark, at startup and after
-// each click.
-func TestComponent_Toggles_ShowTheirStateAsACheckmark(t *testing.T) {
+func TestComponent_ToggleCheckmarks(t *testing.T) {
 	tests := []struct {
 		name  string
 		title string
@@ -441,13 +422,7 @@ func TestComponent_Toggles_ShowTheirStateAsACheckmark(t *testing.T) {
 	}
 }
 
-// TestComponent_StateNotifications_ShowTheAppsStateNotAStaleValue pins that
-// the tray shows each state as the app holds it, not the value the last
-// notification carried. The app notifies each change on a goroutine of its
-// own, so the notification of an earlier state can arrive after a later one.
-// In this test the state changes, and the only notification after it carries
-// the old value. The tray used to show that old value until the next change.
-func TestComponent_StateNotifications_ShowTheAppsStateNotAStaleValue(t *testing.T) {
+func TestComponent_StateNotifications(t *testing.T) {
 	tests := []struct {
 		name   string
 		change func(app *mockApp) func(bool)
@@ -536,9 +511,7 @@ func (n *notifications) shown() []string {
 	return append([]string(nil), n.messages...)
 }
 
-// TestComponent_ModeClick_NotifiesWhyTheModeRefused pins that the tray shows
-// the refusal in a notification when a clicked mode refuses to open.
-func TestComponent_ModeClick_NotifiesWhyTheModeRefused(t *testing.T) {
+func TestComponent_ModeClickRefusal(t *testing.T) {
 	app := &mockApp{
 		isEnabled: true,
 		activationErr: derrors.New(derrors.CodeActionFailed,
@@ -560,16 +533,9 @@ func TestComponent_ModeClick_NotifiesWhyTheModeRefused(t *testing.T) {
 	})
 }
 
-// TestComponent_ReloadClick_NotifiesOnlyOnSuccess pins that the tray notifies
-// after a successful reload and shows no notification after a failed one,
-// because the loader's alert already reports the failure.
-//
-// On a failed reload, the tray's event goroutine logs a warning after the reload
-// returns. The failure case waits for that warning instead of for the reload.
-// Once the warning appears, the handler has finished without notifying, so the
-// test can check for notifications and end. When the test ended before the
-// warning, the late write to the test log was a data race.
-func TestComponent_ReloadClick_NotifiesOnlyOnSuccess(t *testing.T) {
+// The failure case waits for the warning because the tray logs it after the
+// reload returns, and ending earlier raced with the log write.
+func TestComponent_ReloadClick(t *testing.T) {
 	tests := []struct {
 		name      string
 		reloadErr error
@@ -585,8 +551,8 @@ func TestComponent_ReloadClick_NotifiesOnlyOnSuccess(t *testing.T) {
 			shown := &notifications{}
 			tray := &portmocks.MockSystrayPort{}
 
-			// The tee writes to the observer core second, so any entry the
-			// observer has is already in the test's log.
+			// The tee writes to the observer second, so anything the observer has is
+			// already in the test log.
 			observed, logs := observer.New(zapcore.WarnLevel)
 			logger := zap.New(zapcore.NewTee(zaptest.NewLogger(t).Core(), observed))
 			component := systray.NewComponent(app, tray, shown.port(), logger)
@@ -629,10 +595,7 @@ func TestComponent_ReloadClick_NotifiesOnlyOnSuccess(t *testing.T) {
 	}
 }
 
-// TestComponent_ModeClick_LeavesSecureInputToTheHandler pins that the tray
-// shows no notification for a secure input refusal, because the mode handler
-// already shows one.
-func TestComponent_ModeClick_LeavesSecureInputToTheHandler(t *testing.T) {
+func TestComponent_ModeClickSecureInput(t *testing.T) {
 	app := &mockApp{
 		isEnabled: true,
 		activationErr: derrors.New(derrors.CodeSecureInputEnabled,

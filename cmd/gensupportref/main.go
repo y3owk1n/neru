@@ -1,10 +1,6 @@
-// Package main is the entry point for the gensupportref command, which writes
-// the platform-support table into a documentation page from the declarations
-// that own the words.
-//
-// It is the writing half of the same contract the guardrail test in
-// internal/architecture reads. The test fails when a page is out of date, and
-// this is what brings it back.
+// Package main is the gensupportref command. It writes the platform-support
+// table into a doc page from the platform declarations. Run it when the
+// internal/architecture guardrail says the page is stale.
 package main
 
 import (

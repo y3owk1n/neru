@@ -22,8 +22,8 @@ func Manifest() ipc.DescribeData {
 	return Build(platform)
 }
 
-// Build describes this binary as seen from platform. An empty platform, a
-// build Neru declares nothing about, reports every word as not working here.
+// Build describes this binary as seen from platform. An empty platform
+// reports every word as not working here.
 func Build(platform parity.Platform) ipc.DescribeData {
 	words := newIndex(supportref.Declaration(), platform)
 
@@ -47,8 +47,8 @@ type support struct {
 	note      string
 }
 
-// index is the platform declarations keyed by kind and name, with the narrow
-// values of each word gathered under it.
+// index holds the platform declarations keyed by kind and name, with each
+// word's narrow values gathered under it.
 type index struct {
 	words  map[parity.Kind]map[string]support
 	values map[parity.Kind]map[string][]ipc.DescribeValue
@@ -96,8 +96,8 @@ func newIndex(declaration parity.Declaration, platform parity.Platform) index {
 	return idx
 }
 
-// word returns the column declared for a word. A word nothing declares works
-// nowhere, which is what the guardrails on each vocabulary refuse to let ship.
+// word returns the column declared for a word. An undeclared word gets no
+// platforms. Guardrail tests in each vocabulary stop that from shipping.
 func (idx index) word(kind parity.Kind, name string) support {
 	column, ok := idx.words[kind][name]
 	if !ok {
@@ -187,8 +187,8 @@ func options(idx index) []ipc.DescribeOption {
 	return described
 }
 
-// events takes each event's platforms from its hook key, which is where the
-// platform column for an event is declared.
+// events takes each event's platforms from its hook key, where an event's
+// platform column is declared.
 func events(idx index) []ipc.DescribeEvent {
 	specs := event.Catalog()
 	described := make([]ipc.DescribeEvent, 0, len(specs))
@@ -231,9 +231,9 @@ func variables() []ipc.DescribeVariable {
 	return described
 }
 
-// actionModes returns the modes whose --action accepts name, asked of the
-// grammar that validates a binding, so the manifest cannot accept what a
-// binding refuses.
+// actionModes returns the modes whose --action accepts name. It asks the
+// parser that validates bindings, so the manifest can't accept what a binding
+// refuses.
 func actionModes(name string) []string {
 	modes := []string{}
 
@@ -261,9 +261,8 @@ func shape(kind modecmd.Kind) string {
 	return "unknown"
 }
 
-// builtInModes names every mode a mode command can open, as status and
-// NERU_MODE name them. It leaves out the declared-mode command, since its
-// word is not the name of any mode.
+// builtInModes returns the modes a mode command can open, spelled as status
+// and NERU_MODE spell them. It skips the declared-mode command (ModeCustom).
 func builtInModes() []string {
 	modes := modecmd.Modes()
 

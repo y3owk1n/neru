@@ -6,20 +6,10 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// WarmBadgeTextWidths measures, ahead of any draw, the characters of every face
-// a backend sizes a box around with badge.TextWidth: hint labels, the hint
-// search badge, recursive-grid and bisect label plates, the mode and
-// sticky-modifier indicators, and the monitor picker's badge.
-//
-// A backend that sizes boxes that way calls it when it is handed a
-// configuration. Hint narrowing and the search badge redraw on every
-// keystroke, and the first draw in a face would otherwise ask the platform's
-// text layer once per new character with a key waiting on it. macOS measures
-// its boxes natively and has no use for it.
-//
-// Each face is warmed at the weight its text is drawn at. Families are
-// resolved the way the draws resolve them, so the table warmed is the table
-// read.
+// WarmBadgeTextWidths premeasures every face a backend sizes boxes with via
+// badge.TextWidth, so per keystroke redraws don't hit the text layer. Call on
+// each new config. macOS measures natively and doesn't need it. Faces warm at
+// their drawn weight and resolved family.
 func WarmBadgeTextWidths(cfg *config.Config) {
 	if cfg == nil {
 		return

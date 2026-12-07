@@ -32,11 +32,9 @@ int NeruShowConfigOnboardingAlert(const char *configPath);
 /// @return 1 if permission is granted, 2 if the user chose Quit.
 int NeruShowAccessibilityPermissionStartupAlert(void);
 
-/// Show a macOS notification with a title and message.
-/// Uses UNUserNotificationCenter when running as an app bundle, logs to console otherwise.
-/// @note This function is asynchronous. It returns immediately before the
-///       notification is delivered. Callers must not depend on the notification
-///       being visible when this function returns.
+/// Show a macOS notification. Uses UNUserNotificationCenter in an app bundle,
+/// writes to stderr otherwise.
+/// @note Asynchronous. Returns before the notification is shown.
 /// @param title The notification title
 /// @param message The notification message
 void NeruShowNotification(const char *title, const char *message);

@@ -2,7 +2,7 @@ package loader_test
 
 import "testing"
 
-func TestLoadWithValidation_ReadsTheHintsAutoRefreshSection(t *testing.T) {
+func TestLoadWithValidation_AutoRefresh(t *testing.T) {
 	tests := []struct {
 		name        string
 		body        string

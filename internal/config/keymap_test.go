@@ -1,13 +1,7 @@
 package config_test
 
-// The keymap is the bindings in force for one mode with one focused app's
-// overrides applied, and these are the merge rules stated as behavior: what an
-// override replaces, what the disabled sentinel removes, and what an empty
-// focused app leaves alone.
-//
-// They are the cases that used to be written against the per-mode-and-app
-// hotkey lookup, moved here because resolving a keymap is now the call that
-// answers "what is bound right now" and the one the mode handler consults.
+// Keymap merge rules: what an override replaces, what the disabled sentinel
+// removes, and what an empty focused app leaves alone.
 
 import (
 	"testing"
@@ -25,8 +19,7 @@ const (
 	keymapCmdL      = "Cmd+L"
 )
 
-// hintsKeymapConfig is a hints configuration with base bindings and one
-// application's overrides on top of them.
+// hintsKeymapConfig returns hints base bindings plus one app's overrides.
 func hintsKeymapConfig(t *testing.T) *config.Config {
 	t.Helper()
 
@@ -49,7 +42,7 @@ func hintsKeymapConfig(t *testing.T) *config.Config {
 	return cfg
 }
 
-func TestConfig_ResolveKeymap_AppliesFocusedAppOverrides(t *testing.T) {
+func TestConfig_ResolveKeymapAppOverride(t *testing.T) {
 	t.Parallel()
 
 	keymap := hintsKeymapConfig(t).ResolveKeymap(config.ModeNameHints, keymapTestApp)
@@ -78,7 +71,7 @@ func TestConfig_ResolveKeymap_AppliesFocusedAppOverrides(t *testing.T) {
 	}
 }
 
-func TestConfig_ResolveKeymap_UnknownAppKeepsBaseBindings(t *testing.T) {
+func TestConfig_ResolveKeymapUnknownApp(t *testing.T) {
 	t.Parallel()
 
 	cfg := hintsKeymapConfig(t)
@@ -103,10 +96,7 @@ func TestConfig_ResolveKeymap_UnknownAppKeepsBaseBindings(t *testing.T) {
 	}
 }
 
-// A keymap resolved for one application must not leave that application's
-// overrides behind in the configuration, or the next mode to be entered
-// somewhere else inherits them.
-func TestConfig_ResolveKeymap_LeavesTheConfigurationAlone(t *testing.T) {
+func TestConfig_ResolveKeymapNoMutation(t *testing.T) {
 	t.Parallel()
 
 	cfg := hintsKeymapConfig(t)
@@ -119,11 +109,7 @@ func TestConfig_ResolveKeymap_LeavesTheConfigurationAlone(t *testing.T) {
 	}
 }
 
-// Configuration is written by hand, so the same key reaches a keymap in
-// whatever spelling its writer preferred. Matching is on the normalized form,
-// which is what makes an override in one spelling replace a base binding in
-// another.
-func TestConfig_ResolveKeymap_MatchesDifferentlySpelledKeys(t *testing.T) {
+func TestConfig_ResolveKeymapSpellings(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.DefaultConfig()
@@ -155,16 +141,12 @@ func TestConfig_ResolveKeymap_MatchesDifferentlySpelledKeys(t *testing.T) {
 		t.Errorf("Return runs %v, want the override written as \"enter\"", binding.Steps)
 	}
 
-	// What the user wrote is what a log line and a running sequence are named
-	// after, so the spelling survives the normalized index.
+	// The written spelling is kept for logs and sequence names.
 	if binding.Key != "enter" {
 		t.Errorf("binding is named %q, want the spelling it was written in", binding.Key)
 	}
 }
 
-// Two-letter sequences complete against the concatenation of what was typed,
-// and a named key whose normalized form happens to be two letters ("Up") is not
-// one of them.
 func TestKeymap_SequenceBindings(t *testing.T) {
 	t.Parallel()
 
@@ -197,9 +179,7 @@ func TestKeymap_SequenceBindings(t *testing.T) {
 	}
 }
 
-// A mode with no bindings at all resolves to an empty keymap rather than to
-// nothing a caller has to nil-check, and the zero keymap answers the same way.
-func TestKeymap_EmptyIsUsable(t *testing.T) {
+func TestKeymap_Empty(t *testing.T) {
 	t.Parallel()
 
 	keymaps := map[string]config.Keymap{
@@ -231,9 +211,7 @@ func TestKeymap_EmptyIsUsable(t *testing.T) {
 	}
 }
 
-// Keys is what the modifier-passthrough lists are built from: every key the
-// keymap answers to, in the spelling it was written in.
-func TestKeymap_KeysAreTheSpellingsWritten(t *testing.T) {
+func TestKeymap_WrittenSpellings(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.DefaultConfig()
@@ -258,10 +236,7 @@ func TestKeymap_KeysAreTheSpellingsWritten(t *testing.T) {
 	}
 }
 
-// The global keymap is the other table a keystroke can resolve against. The
-// mode handler falls back to it for a chord the active mode does not bind, so it
-// has to answer the same merge rules the mode tables do.
-func TestConfig_ResolveGlobalKeymap_AppliesFocusedAppOverrides(t *testing.T) {
+func TestConfig_ResolveGlobalKeymap(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.DefaultConfig()
@@ -295,7 +270,7 @@ func TestConfig_ResolveGlobalKeymap_AppliesFocusedAppOverrides(t *testing.T) {
 		t.Error("Cmd+G is still bound; the disabled sentinel removed no global binding")
 	}
 
-	// The base table stands for an application with no entry of its own.
+	// An app with no entry gets the base table.
 	base := cfg.ResolveGlobalKeymap(keymapOtherApp)
 
 	baseBinding, bound := base.Lookup(keyvocab.NormalizeKeyForComparison(keymapCmdL))
@@ -305,9 +280,7 @@ func TestConfig_ResolveGlobalKeymap_AppliesFocusedAppOverrides(t *testing.T) {
 	}
 }
 
-// ModifierChords is what keeps the global table from shadowing what a mode reads
-// as input. Only a chord carrying Ctrl, Alt or Cmd survives it.
-func TestKeymap_ModifierChordsKeepsOnlyShortcuts(t *testing.T) {
+func TestKeymap_ModifierChords(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.DefaultConfig()
@@ -328,15 +301,14 @@ func TestKeymap_ModifierChordsKeepsOnlyShortcuts(t *testing.T) {
 		}
 	}
 
-	// Shift-only combos and bare keys are a mode's own input, so they may not
-	// reach a table consulted while a mode is open.
+	// Shift-only combos and bare keys are mode input and must be dropped.
 	for _, key := range []string{"Shift+M", "g", "gg"} {
 		if _, bound := chords.Lookup(keyvocab.NormalizeKeyForComparison(key)); bound {
 			t.Errorf("%s is bound; it is input a mode reads, not a shortcut", key)
 		}
 	}
 
-	// A sequence cannot be spelled with a modifier, so nothing here starts one.
+	// Sequences can't carry a modifier, so none start here.
 	if chords.IsSequenceStart("g") {
 		t.Error("g starts a sequence in the modifier chords")
 	}

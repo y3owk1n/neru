@@ -24,28 +24,19 @@ func (h *handlerState) startInteractiveScroll() {
 
 	h.enterMode(domain.ModeScroll)
 
-	// Scroll draws nothing of its own, but entering it is still a transition.
-	// The frame takes the previous mode's drawing off the shared surface and
-	// tells the overlay which mode the indicators are naming.
+	// Scroll draws nothing, but the frame clears the previous mode's drawing
+	// and tells the overlay which mode the indicators name.
 	h.showFrame(ports.ScrollFrame{}, "show scroll overlay")
 
 	h.logger.Info("Scroll mode activated")
 }
 
-// cleanupForKeymapModeTransition cleans up the current mode on the way into a
-// mode that draws nothing and answers every key from its own table: scroll,
-// and every declared mode. The event tap stays enabled, for the reason
-// exitModeForTransition states. This is where that dead window was first
-// found, in the shape of missed scrolling keys when activating from grid mode.
-//
-// It is a cleanup of its own rather than a call to that helper, and the three
-// differences are all deliberate: it does not clear the overlay frame (the
-// frame shown next replaces it, and clearing first is a wasted round trip on
-// the backend where these modes are entered most), it does not pass through
-// idle (nothing here can abandon the activation, so there is no state to be
-// caught in), and it *does* reset the suppressed modifiers that
-// performCommonCleanup deliberately keeps. Unify them only with an answer for
-// that third one.
+// cleanupForKeymapModeTransition cleans up the current mode on the way into
+// scroll or a declared mode. The event tap stays enabled, as in
+// exitModeForTransition. Unlike that path it doesn't clear the frame (the next
+// one replaces it), doesn't pass through idle, and does reset the suppressed
+// modifiers performCommonCleanup keeps. Don't merge the two without handling
+// that last difference.
 //
 // Caller must hold h.mu.
 func (h *handlerState) cleanupForKeymapModeTransition() {
@@ -78,6 +69,5 @@ func (h *handlerState) cleanupForKeymapModeTransition() {
 	}
 }
 
-// handleGenericScrollKey intentionally does nothing.
-// Scroll key behavior is fully driven by hotkeys.
+// handleGenericScrollKey does nothing. Scroll keys are all hotkeys.
 func (h *handlerState) handleGenericScrollKey(_ string) {}

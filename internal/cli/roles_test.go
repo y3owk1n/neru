@@ -19,9 +19,8 @@ import (
 // cliTestRoles is the roles command name as registered on RootCmd.
 const cliTestRoles = "roles"
 
-// runRolesCmd executes `neru roles` through RootCmd so that flags are parsed
-// the way they are in real use, and returns everything it wrote. A config path
-// is always supplied so the test never reads the developer's own config.
+// runRolesCmd runs `neru roles` through RootCmd and returns its output. It
+// passes a config path so the developer's config isn't read.
 func runRolesCmd(t *testing.T, configPath string, args ...string) string {
 	t.Helper()
 
@@ -35,10 +34,9 @@ func runRolesCmd(t *testing.T, configPath string, args ...string) string {
 	return stdout
 }
 
-// executeRoot runs args through RootCmd and returns what it wrote to stdout
-// and stderr. Like cli.Execute, it prints no usage on a failure. It puts the
-// command's flags back to their defaults afterwards, since RootCmd keeps them
-// between runs.
+// executeRoot runs args through RootCmd and returns stdout and stderr. Like
+// cli.Execute, it prints no usage on failure. It resets flags afterwards since
+// RootCmd keeps them between runs.
 func executeRoot(t *testing.T, args ...string) (string, string, error) {
 	t.Helper()
 
@@ -98,10 +96,7 @@ clickable_roles = ` + roles + `
 	return path
 }
 
-// TestRolesCmd_ListsEverySemanticRole keeps the command in step with the
-// vocabulary. It is how a user discovers what they may write, so a role
-// missing from the listing is effectively missing from the product.
-func TestRolesCmd_ListsEverySemanticRole(t *testing.T) {
+func TestRolesCmd_List(t *testing.T) {
 	output := runRolesCmd(t, writeRolesConfig(t, `["button"]`))
 
 	for _, mapping := range element.RoleVocabulary {
@@ -119,8 +114,8 @@ func TestRolesCmd_ListsEverySemanticRole(t *testing.T) {
 		return
 	}
 
-	// Roles that apply here must show their native expansion. Roles that do
-	// not must say so rather than render an empty column.
+	// Roles that apply here show their native expansion. Others say they
+	// don't apply.
 	for _, mapping := range element.RoleVocabulary {
 		native := mapping.Native(vocabulary)
 		if len(native) == 0 {
@@ -136,11 +131,7 @@ func TestRolesCmd_ListsEverySemanticRole(t *testing.T) {
 	}
 }
 
-// TestRolesCmd_MarksAXSubroleNames checks that the listing tells a macOS user
-// which AX names are subroles. AppKit delivers those names in AXSubrole while
-// AXRole stays generic, so the mark is how the expansion column stays an
-// honest description of what an element reports.
-func TestRolesCmd_MarksAXSubroleNames(t *testing.T) {
+func TestRolesCmd_AXSubroles(t *testing.T) {
 	vocabulary, supported := element.CurrentVocabulary()
 	if !supported || vocabulary != element.VocabularyAX {
 		t.Skipf("AX names are only listed on macOS, not %s", runtime.GOOS)
@@ -155,10 +146,7 @@ func TestRolesCmd_MarksAXSubroleNames(t *testing.T) {
 	}
 }
 
-// TestRolesCmd_ExplainReportsEveryEntry covers the --explain path, including
-// the entries that do not apply on this platform, the case the command exists
-// to make visible.
-func TestRolesCmd_ExplainReportsEveryEntry(t *testing.T) {
+func TestRolesCmd_Explain(t *testing.T) {
 	entries := []string{"button", "ax:AXGenericElement", "atspi:page tab list", "uia:Custom"}
 	path := writeRolesConfig(
 		t,
@@ -183,9 +171,7 @@ func TestRolesCmd_ExplainReportsEveryEntry(t *testing.T) {
 	}
 }
 
-// TestRolesCmd_ExplainRejectsRetiredVocabulary checks that --explain surfaces a
-// stale config as an error rather than rendering a misleading empty result.
-func TestRolesCmd_ExplainRejectsRetiredVocabulary(t *testing.T) {
+func TestRolesCmd_ExplainRetired(t *testing.T) {
 	path := writeRolesConfig(t, `["AXButton"]`)
 
 	_, stderr, err := executeRoot(t, cliTestRoles, "--config", path, "--explain")
@@ -198,9 +184,7 @@ func TestRolesCmd_ExplainRejectsRetiredVocabulary(t *testing.T) {
 	}
 }
 
-// TestRolesCmd_JSONListsEverySemanticRole pins `neru roles --json`: one entry
-// per semantic role, with the native roles it expands to here.
-func TestRolesCmd_JSONListsEverySemanticRole(t *testing.T) {
+func TestRolesCmd_ListJSON(t *testing.T) {
 	output := runRolesCmd(t, writeRolesConfig(t, `["button"]`), "--json")
 
 	var listing struct {
@@ -245,10 +229,7 @@ func TestRolesCmd_JSONListsEverySemanticRole(t *testing.T) {
 	}
 }
 
-// TestRolesCmd_ExplainJSONReportsEveryEntry pins `neru roles --explain --json`:
-// every configured entry in order, and the reason for each one that does not
-// apply here.
-func TestRolesCmd_ExplainJSONReportsEveryEntry(t *testing.T) {
+func TestRolesCmd_ExplainJSON(t *testing.T) {
 	entries := []string{"button", "ax:AXGenericElement", "atspi:page tab list", "uia:Custom"}
 	path := writeRolesConfig(
 		t,

@@ -13,10 +13,9 @@ import (
 	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
 )
 
-// Overlay is the non-darwin grid overlay. Drawing happens in the overlay
-// manager's native surface (Cairo on Linux, GDI on Windows), so what is
-// held here is the configuration and the window handle the manager draws
-// into.
+// Overlay is the non-darwin grid overlay. The overlay manager draws on its
+// native surface (Cairo on Linux, GDI on Windows), so this only holds config
+// and the window handle.
 type Overlay struct {
 	window unsafe.Pointer
 	config config.GridConfig
@@ -36,8 +35,8 @@ func NewOverlayWithWindow(
 	}
 }
 
-// DrawGrid reports CodeNotSupported. Off darwin this type owns no surface, so
-// there is nothing here that can paint a grid. The manager's backend draws it.
+// DrawGrid returns CodeNotSupported. Off darwin the manager's backend draws
+// the grid.
 func (o *Overlay) DrawGrid(_ *domainGrid.Grid) error {
 	return derrors.New(
 		derrors.CodeNotSupported,

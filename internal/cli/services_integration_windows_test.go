@@ -11,16 +11,16 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// testTaskPath is a task name no real install uses, so the round trip below
-// never touches a \Neru task the machine already has.
+// testTaskPath is a task name no real install uses, so the round trip never
+// touches an existing \Neru task.
 func testTaskPath(t *testing.T) string {
 	t.Helper()
 
 	return fmt.Sprintf(`\NeruTest-%d`, os.Getpid())
 }
 
-// requireTaskScheduler skips when the scheduler cannot be reached at all,
-// which a locked-down session reports as an error on the very first call.
+// requireTaskScheduler skips when the scheduler can't be reached, as in a
+// locked down session.
 func requireTaskScheduler(t *testing.T, path string) {
 	t.Helper()
 
@@ -30,13 +30,9 @@ func requireTaskScheduler(t *testing.T, path string) {
 	}
 }
 
-// TestServiceTask_RoundTrip registers, inspects, drives and deletes a task on
-// the real scheduler, which is the only reader whose opinion of the XML counts.
-//
-// The action is this test binary with `launch` as its argument. TestMain exits
-// at once on that argument, so the task's state after Run may already be back
-// to ready. The assertion is that Run was accepted, and that status reports an
-// installed task, not that a daemon stays up.
+// TestServiceTask_RoundTrip uses the real scheduler. The task runs this binary
+// with `launch`, and TestMain then exits at once. The test only asserts that
+// Run was accepted.
 func TestServiceTask_RoundTrip(t *testing.T) {
 	path := testTaskPath(t)
 	requireTaskScheduler(t, path)
@@ -107,9 +103,7 @@ func TestServiceTask_RoundTrip(t *testing.T) {
 	}
 }
 
-// TestDriveServiceTask_RefusesWhenNothingIsInstalled pins that start, stop and
-// restart on a machine with no task say so rather than reporting success.
-func TestDriveServiceTask_RefusesWhenNothingIsInstalled(t *testing.T) {
+func TestDriveServiceTask_NotInstalled(t *testing.T) {
 	path := testTaskPath(t)
 	requireTaskScheduler(t, path)
 

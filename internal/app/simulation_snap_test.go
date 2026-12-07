@@ -65,9 +65,7 @@ func rectCenter(rect image.Rectangle) image.Point {
 	return image.Point{X: rect.Min.X + rect.Dx()/2, Y: rect.Min.Y + rect.Dy()/2}
 }
 
-// TestSimulation_SnapMovesTheCursorOntoTheNearestElement covers a snap from
-// idle. It lands on the element nearest the cursor and enters no mode.
-func TestSimulation_SnapMovesTheCursorOntoTheNearestElement(t *testing.T) {
+func TestSimulation_SnapNearestElement(t *testing.T) {
 	near := image.Rect(100, 100, 140, 140)
 	sim := newSimHarness(t, simConfig(), []*element.Element{
 		simElement(t, "near", near, "Near"),
@@ -89,11 +87,7 @@ func TestSimulation_SnapMovesTheCursorOntoTheNearestElement(t *testing.T) {
 	}
 }
 
-// TestSimulation_SnapInsideAZoomedRecursiveGridStaysInTheRegion covers a snap
-// once recursive grid has zoomed in. It ignores an element outside the region
-// even when that one is nearer, moves the cursor, keeps the mode open, and the
-// next click lands where the cursor went.
-func TestSimulation_SnapInsideAZoomedRecursiveGridStaysInTheRegion(t *testing.T) {
+func TestSimulation_SnapZoomedRegion(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
 	region := sim.zoomRecursiveGrid()
@@ -143,11 +137,7 @@ func TestSimulation_SnapInsideAZoomedRecursiveGridStaysInTheRegion(t *testing.T)
 	}
 }
 
-// TestSimulation_SnapWithNothingToSnapToLeavesTheGridClickWorking covers a
-// snap that finds nothing inside a zoomed recursive grid. It fails without
-// moving the cursor, the click after it in a binding still runs and lands on
-// the grid's selection, and --bail-on-error skips the click instead.
-func TestSimulation_SnapWithNothingToSnapToLeavesTheGridClickWorking(t *testing.T) {
+func TestSimulation_SnapNoTarget(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 	region := sim.zoomRecursiveGrid()
 	moves := sim.cursor.moveCount()
@@ -185,10 +175,7 @@ func TestSimulation_SnapWithNothingToSnapToLeavesTheGridClickWorking(t *testing.
 	}
 }
 
-// TestSimulation_SnapIsDroppedWhenTheSelectionMovesDuringTheScan covers a key
-// typed while a snap scans. The mode takes the key, and the snap that started
-// before it moves nothing.
-func TestSimulation_SnapIsDroppedWhenTheSelectionMovesDuringTheScan(t *testing.T) {
+func TestSimulation_SnapMovedDuringScan(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
 	region := sim.zoomRecursiveGrid()
@@ -227,11 +214,7 @@ func TestSimulation_SnapIsDroppedWhenTheSelectionMovesDuringTheScan(t *testing.T
 	}
 }
 
-// TestSimulation_SnapIsDroppedWhenTheSelectionMovesDuringTheAppLookup covers
-// a key typed while a snap asks which app is focused, before it scans. The
-// snap reads the mode's selection before that lookup, so the move still drops
-// it.
-func TestSimulation_SnapIsDroppedWhenTheSelectionMovesDuringTheAppLookup(t *testing.T) {
+func TestSimulation_SnapMovedDuringLookup(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
 	region := sim.zoomRecursiveGrid()
@@ -270,11 +253,7 @@ func TestSimulation_SnapIsDroppedWhenTheSelectionMovesDuringTheAppLookup(t *test
 	}
 }
 
-// TestSimulation_SnapInsideASelectedGridCellStaysInTheCell covers grid. Once a
-// full label has picked a cell, whether it opened a subgrid there or completed
-// on the label with --no-subgrid, a snap searches that cell and ignores a
-// nearer element outside it.
-func TestSimulation_SnapInsideASelectedGridCellStaysInTheCell(t *testing.T) {
+func TestSimulation_SnapSelectedCell(t *testing.T) {
 	tests := []struct {
 		binding  string
 		subgrids int
@@ -297,8 +276,8 @@ func TestSimulation_SnapInsideASelectedGridCellStaysInTheCell(t *testing.T) {
 			cell := cells[len(cells)/2]
 
 			sim.typeLabel(cell.Coordinate())
-			// The cursor follows the selection by default, so it lands on the
-			// cell center once the label picks the cell.
+			// By default the cursor follows the selection and moves to the cell
+			// center once the label picks the cell.
 			sim.waitFor("cell selected", func() bool {
 				return sim.cursor.position() == cell.Center()
 			})
@@ -334,11 +313,7 @@ func TestSimulation_SnapInsideASelectedGridCellStaysInTheCell(t *testing.T) {
 	}
 }
 
-// TestSimulation_SnapIsDroppedWhenTheSubgridClosesDuringTheScan covers a
-// backspace out of a grid subgrid while a snap scans. It clears the selection
-// without writing a new one, and the snap that started inside the cell still
-// moves nothing.
-func TestSimulation_SnapIsDroppedWhenTheSubgridClosesDuringTheScan(t *testing.T) {
+func TestSimulation_SnapSubgridClosed(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
 	sim.pressHotkey(gridHotkey)
@@ -387,11 +362,7 @@ func TestSimulation_SnapIsDroppedWhenTheSubgridClosesDuringTheScan(t *testing.T)
 	}
 }
 
-// TestSimulation_SnapWithADirectionWalksFromElementToElement covers stepping.
-// Each press moves on to the next element that way, past the toolbar the
-// buttons sit in, and the end of the row fails and leaves the cursor on the
-// last button.
-func TestSimulation_SnapWithADirectionWalksFromElementToElement(t *testing.T) {
+func TestSimulation_SnapDirection(t *testing.T) {
 	first := image.Rect(10, 10, 50, 50)
 	second := image.Rect(60, 10, 100, 50)
 	third := image.Rect(400, 10, 440, 50)
@@ -430,10 +401,7 @@ func TestSimulation_SnapWithADirectionWalksFromElementToElement(t *testing.T) {
 	}
 }
 
-// TestSimulation_SnapReportsWhereItLanded covers what a snap tells a script
-// and a watcher: the landing point, role and bounds in the reply, and a select
-// event naming snap.
-func TestSimulation_SnapReportsWhereItLanded(t *testing.T) {
+func TestSimulation_SnapLandingPoint(t *testing.T) {
 	bounds := image.Rect(100, 100, 140, 140)
 	button := simElement(t, "button", bounds, "Button")
 	sim := newSimHarness(t, simConfig(), []*element.Element{button})
@@ -467,10 +435,7 @@ func TestSimulation_SnapReportsWhereItLanded(t *testing.T) {
 	})
 }
 
-// TestSimulation_SnapNarrowsTheScanAsHintsDoes covers --role and --text. The
-// scan a snap asks for is the one `neru query hints` asks for with the same
-// filters.
-func TestSimulation_SnapNarrowsTheScanAsHintsDoes(t *testing.T) {
+func TestSimulation_SnapNarrowsScan(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), []*element.Element{
 		simElement(t, "save", image.Rect(100, 100, 140, 140), "Save"),
 	})
@@ -504,9 +469,7 @@ func TestSimulation_SnapNarrowsTheScanAsHintsDoes(t *testing.T) {
 	}
 }
 
-// TestSimulation_SnapRefusesWhatItCannotUse covers the flags snap refuses
-// before it scans anything.
-func TestSimulation_SnapRefusesWhatItCannotUse(t *testing.T) {
+func TestSimulation_SnapInvalidArgs(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), []*element.Element{
 		simElement(t, "button", image.Rect(100, 100, 140, 140), "Button"),
 	})
@@ -527,10 +490,8 @@ func TestSimulation_SnapRefusesWhatItCannotUse(t *testing.T) {
 	}
 }
 
-// TestSimulation_OverlappingSnapsEachTakeAStep covers a held directed snap,
-// whose first press and first repeat can be in flight together. The second
-// starts from where the first landed, so two presses are two steps.
-func TestSimulation_OverlappingSnapsEachTakeAStep(t *testing.T) {
+// A held directed snap can run its first press and first repeat at once.
+func TestSimulation_OverlappingSnaps(t *testing.T) {
 	first := image.Rect(10, 10, 50, 50)
 	third := image.Rect(110, 10, 150, 50)
 	sim := newSimHarness(t, simConfig(), []*element.Element{
@@ -568,9 +529,8 @@ func TestSimulation_OverlappingSnapsEachTakeAStep(t *testing.T) {
 
 	go func() { answers <- sim.snap("--direction=right") }()
 
-	// Room for a second snap that did not wait to reach its scan, start from
-	// the same cursor and land first. The assertion below holds however long
-	// a waiting one takes.
+	// Give a second snap that skipped the wait time to start from the same cursor
+	// and land first.
 	time.Sleep(20 * time.Millisecond)
 	close(release)
 
@@ -586,13 +546,8 @@ func TestSimulation_OverlappingSnapsEachTakeAStep(t *testing.T) {
 	}
 }
 
-// TestSimulation_SnapWithAPixelStrategyReadsPastTheZoomedRegion covers a
-// capture strategy inside a zoomed recursive grid. The capture covers the
-// whole window, as hints would read it, because a detector sees a control by
-// its whole outline and a capture cropped to the cell would cut through it. A
-// control larger than the cell is still found, and the cursor lands on its
-// part inside the cell.
-func TestSimulation_SnapWithAPixelStrategyReadsPastTheZoomedRegion(t *testing.T) {
+// The capture is the whole window, since a crop would cut a control's outline.
+func TestSimulation_SnapPixelStrategy(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 	region := sim.zoomRecursiveGrid()
 
@@ -639,11 +594,7 @@ func TestSimulation_SnapWithAPixelStrategyReadsPastTheZoomedRegion(t *testing.T)
 	}
 }
 
-// TestSimulation_SnapWithACaptureStrategyAsksForScreenRecordingFirst covers a
-// segment snap before screen recording is granted. The snap fails without
-// capturing or moving the cursor and opens one permission dialog, even when it
-// repeats. Once the user grants the permission, the next snap scans and lands.
-func TestSimulation_SnapWithACaptureStrategyAsksForScreenRecordingFirst(t *testing.T) {
+func TestSimulation_SnapCapturePermission(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 	sim.screenCapture.denied.Store(true)
 
@@ -709,12 +660,7 @@ func TestSimulation_SnapWithACaptureStrategyAsksForScreenRecordingFirst(t *testi
 	}
 }
 
-// TestSimulation_AClickAfterASnapAimsAtTheElement covers a click right after a
-// snap inside a grid mode, on a platform that has not caught up with the move
-// yet and still reports the cursor where it was. The click aims at the point
-// the snap chose, as one after move_mouse does, rather than at the stale
-// cursor read.
-func TestSimulation_AClickAfterASnapAimsAtTheElement(t *testing.T) {
+func TestSimulation_ClickAfterSnap(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 	region := sim.zoomRecursiveGrid()
 
@@ -728,7 +674,7 @@ func TestSimulation_AClickAfterASnapAimsAtTheElement(t *testing.T) {
 		t.Fatalf("snap failed: %s (%s)", resp.Message, resp.Code)
 	}
 
-	// The platform still answers with the position before the snap.
+	// The platform still reports the position before the snap.
 	sim.cursor.moveTo(before)
 
 	click := sim.leftClick()
@@ -745,11 +691,9 @@ func TestSimulation_AClickAfterASnapAimsAtTheElement(t *testing.T) {
 	}
 }
 
-// TestSimulation_SnapInsideAZoomedCellSkipsTheRowCoveringIt covers a zoomed
-// cell that a clickable row covers whole. The row, clipped to the cell, would
-// land on the cell's center, where the selection already is, so the snap goes
-// to the button inside the row instead and the cursor moves.
-func TestSimulation_SnapInsideAZoomedCellSkipsTheRowCoveringIt(t *testing.T) {
+// A row covering the cell would clip to the cell center, where the selection
+// already is.
+func TestSimulation_SnapZoomedCellRow(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 	region := sim.zoomRecursiveGrid()
 
@@ -795,11 +739,7 @@ func (h *simHarness) holdScan() (<-chan struct{}, func()) {
 	return scanning, func() { close(release) }
 }
 
-// TestSimulation_SnapThatFindsNothingIsDroppedWhenTheModeExitsDuringTheScan
-// covers Escape pressed while a snap that will find nothing scans. The snap
-// answers with a chain bail rather than a plain failure, so the click after
-// it in a binding does not run on a mode the user left.
-func TestSimulation_SnapThatFindsNothingIsDroppedWhenTheModeExitsDuringTheScan(t *testing.T) {
+func TestSimulation_SnapNoTargetModeExit(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 	sim.zoomRecursiveGrid()
 
@@ -819,11 +759,7 @@ func TestSimulation_SnapThatFindsNothingIsDroppedWhenTheModeExitsDuringTheScan(t
 	}
 }
 
-// TestSimulation_SnapIsDroppedWhenTheSelectionIsClearedDuringTheScan covers a
-// selection cleared while a snap scans, as a relative cursor move or the start
-// of a held glide clears it. A clear writes no selection, and the snap still
-// moves nothing, so it cannot put back a selection the user let go of.
-func TestSimulation_SnapIsDroppedWhenTheSelectionIsClearedDuringTheScan(t *testing.T) {
+func TestSimulation_SnapClearedDuringScan(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 	region := sim.zoomRecursiveGrid()
 
@@ -852,11 +788,7 @@ func TestSimulation_SnapIsDroppedWhenTheSelectionIsClearedDuringTheScan(t *testi
 	}
 }
 
-// TestSimulation_SnapInABottomedOutRecursiveGridSearchesTheFinalCell covers a
-// recursive grid that can divide no further. The last pick selects a cell
-// without zooming into it, and the mode stays open while the cursor holds
-// still. A snap then searches that cell, not the region around it.
-func TestSimulation_SnapInABottomedOutRecursiveGridSearchesTheFinalCell(t *testing.T) {
+func TestSimulation_SnapBottomedOutGrid(t *testing.T) {
 	cfg := simConfig()
 	cfg.RecursiveGrid.MaxDepth = 1
 
@@ -894,9 +826,8 @@ func TestSimulation_SnapInABottomedOutRecursiveGridSearchesTheFinalCell(t *testi
 	})
 
 	finalCenter := rectCenter(final)
-	// In the final cell's corner, and just past its right edge, nearer its
-	// center. A few pixels clear of the edge, since a third of the region
-	// rounds either way.
+	// The final cell's corner, and just past its right edge. A few pixels
+	// clear since a third of the region rounds either way.
 	inside := image.Rect(final.Min.X, final.Min.Y, final.Min.X+4, final.Min.Y+4)
 	outside := image.Rect(final.Max.X+3, finalCenter.Y-2, final.Max.X+7, finalCenter.Y+2)
 	sim.ax.setElements([]*element.Element{

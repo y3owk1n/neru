@@ -9,8 +9,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-// platformBackend reports that this platform has no mouse-injection path. No
-// shipped target lands here.
+// platformBackend returns CodeNotSupported for everything. No shipped target
+// builds this.
 func platformBackend() backend {
 	refuse := func(image.Point, action.MouseButton, action.Modifiers) error {
 		return errNotSupported()

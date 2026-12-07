@@ -6,15 +6,13 @@ import (
 	"image"
 )
 
-// The ax.Window and ax.Node implementations backed by AT-SPI object references.
-//
 // atspiWindow implements ax.Window for an AT-SPI frame.
 type atspiWindow struct {
 	ref   accRef
 	valid bool
-	// focusedAppID and focusedTitle are the focused identity captured at
-	// selection (empty on X11/GNOME). ClickableNodes compares them with the live
-	// values so a focus change, even to a sibling window, skips the stale frame.
+	// focusedAppID and focusedTitle are the focus at selection (empty on X11
+	// and GNOME). ClickableNodes skips the frame if focus moved since, even to
+	// a sibling window.
 	focusedAppID string
 	focusedTitle string
 }

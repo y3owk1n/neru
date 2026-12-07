@@ -16,26 +16,23 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/keyvocab"
 )
 
-// dispatchChBufferSize bounds how many events the hook thread can queue ahead
-// of the dispatcher. The Linux tap uses the same figure.
+// dispatchChBufferSize bounds the hook thread's queue. Same as Linux.
 const dispatchChBufferSize = 256
 
-// dispatchEvent is one item on the dispatcher's queue: a key for the handler,
-// or a passthrough notification, which rides the same queue so it lands after
-// the keys that preceded it.
+// dispatchEvent is a key for the handler or a passthrough notification.
+// Both share one queue to keep their order.
 type dispatchEvent struct {
 	key         string
 	passthrough tap.PassthroughCallback
 	epoch       uint64
-	// read is when the hook read the key. It is zero when the key is not timed.
+	// read is when the hook read the key, zero if untimed.
 	read time.Duration
 }
 
 // EventTap is a keyboard event interceptor on Windows.
 type EventTap struct {
 	logger *zap.Logger
-	// keyTimer logs each key's time from the hook to the end of its handling
-	// when debug logging is on.
+	// keyTimer logs per-key handling time at debug level.
 	keyTimer tap.KeyTimer
 
 	mu                   sync.RWMutex
@@ -45,46 +42,36 @@ type EventTap struct {
 	stickyModifierToggle bool
 	enabled              bool
 
-	// Modifier passthrough state, populated by SetModifierPassthrough and
-	// SetInterceptedModifierKeys and read by handleKey. Chords are stored
-	// canonicalized via tap.CanonicalChord so the form the hook assembles a
-	// chord in matches the form the user wrote a hotkey in.
+	// Modifier passthrough state, read by handleKey. Chords are canonical
+	// (tap.CanonicalChord).
 	passthroughEnabled   bool
 	passthroughBlacklist map[string]struct{}
 	interceptedChords    map[string]struct{}
 
-	// postedModifiers are the sticky modifiers PostModifierEvent is holding
-	// down. The hook reads them into every chord like a physical hold.
-	// heldModifiers are the ones the user's hands hold, from the hook's own
-	// modifier events, so a modifier both posted and held stays in the chord.
-	// A set rather than a count. A held key autorepeats its key-down, and the
-	// left and right keys of one modifier are not told apart here.
+	// postedModifiers are sticky modifiers PostModifierEvent holds down, which
+	// the hook reads into every chord. heldModifiers are the ones the user
+	// holds, so a modifier both posted and held stays in the chord. Sets, since
+	// key down autorepeats and left and right keys aren't told apart.
 	postedModifiers map[string]struct{}
 	heldModifiers   map[string]struct{}
 
 	hook *winplatform.KeyboardHook
 
-	// dispatchCh carries events from the hook thread to dispatchLoop, the one
-	// goroutine that calls the handler. Windows silently removes a
-	// WH_KEYBOARD_LL hook whose procedure overruns LowLevelHooksTimeout, and
-	// the handler holds the mode lock across a click, a mode exit or a hint
-	// refresh, so the hook procedure only classifies the event and enqueues.
-	// The channel and loop live for the tap's lifetime, like the Linux tap's.
-	// stopDispatch ends them from Destroy, and the channel is never closed,
-	// so a key the hook delivers during teardown is dropped rather than sent
-	// on a closed channel.
+	// dispatchCh sends events from the hook thread to dispatchLoop, the only
+	// goroutine calling the handler. Windows silently removes a WH_KEYBOARD_LL
+	// hook that overruns LowLevelHooksTimeout, so the hook only enqueues.
+	// Destroy closes stopDispatch. dispatchCh is never closed, so a key during
+	// teardown gets dropped and can't panic.
 	dispatchCh   chan dispatchEvent
 	stopDispatch chan struct{}
 	stopOnce     sync.Once
 	dispatchWg   sync.WaitGroup
 
-	// dispatchEpoch is stamped on every event as it is queued and bumped on
-	// every Disable. dispatchLoop drops an event stamped with an earlier
-	// epoch, so a key the hook read while the mode was exiting is not
-	// delivered to whatever mode comes next.
+	// dispatchEpoch is stamped on each queued event and bumped on Disable.
+	// dispatchLoop drops events from an older epoch.
 	dispatchEpoch atomic.Uint64
 
-	// dropWarned limits a full dispatch queue to one warning until it drains.
+	// dropWarned limits a full dispatch queue to one warning per overflow.
 	dropWarned atomic.Bool
 }
 
@@ -156,11 +143,9 @@ func (et *EventTap) Disable() {
 		hook.Stop()
 	}
 
-	// Anything still queued was read by the hook before it stopped and belongs
-	// to the mode that just exited. The bump covers an event dispatchLoop has
-	// already taken off the channel, and the drain empties the rest. Disable runs
-	// on the dispatcher itself when a key exits the mode, which is why neither
-	// step may wait on it.
+	// Anything queued belongs to the mode that just exited. The bump handles an
+	// event dispatchLoop already took, and the drain empties the rest. Disable
+	// can run on the dispatcher, so neither step may wait on it.
 	et.dispatchEpoch.Add(1)
 
 	for {
@@ -172,8 +157,8 @@ func (et *EventTap) Disable() {
 	}
 }
 
-// Destroy disables the tap and stops its dispatcher, waiting for a key that
-// is being delivered to finish. Safe to call more than once.
+// Destroy disables the tap and stops its dispatcher, waiting for an in-flight
+// key. Safe to call more than once.
 func (et *EventTap) Destroy() {
 	et.Disable()
 
@@ -184,9 +169,8 @@ func (et *EventTap) Destroy() {
 	et.dispatchWg.Wait()
 }
 
-// SetHotkeys sets the hotkeys. These are the global [hotkeys] chords the
-// platform backend registered, which handleKey leaves to RegisterHotKey rather
-// than dispatching itself.
+// SetHotkeys sets the global [hotkeys] chords registered with RegisterHotKey.
+// handleKey hands these back to Windows.
 func (et *EventTap) SetHotkeys(hotkeys []string) {
 	et.mu.Lock()
 	defer et.mu.Unlock()
@@ -194,9 +178,8 @@ func (et *EventTap) SetHotkeys(hotkeys []string) {
 	et.hotkeys = append([]string(nil), hotkeys...)
 }
 
-// SetModifierPassthrough enables or disables modifier passthrough and records
-// the blacklist of chords Neru must keep consuming even when they are otherwise
-// unbound (the mode layer folds the active mode's own hotkeys into this list).
+// SetModifierPassthrough toggles modifier passthrough and records the chords
+// Neru keeps consuming even when unbound.
 func (et *EventTap) SetModifierPassthrough(enabled bool, blacklist []string) {
 	set := tap.CanonicalChordSet(blacklist)
 
@@ -234,10 +217,8 @@ func (et *EventTap) SetStickyModifierToggle(enabled bool) {
 	et.stickyModifierToggle = enabled
 }
 
-// PostModifierEvent simulates a physical modifier key press or release. The
-// key goes out tagged as Neru's own, so the hook hands it on without reading
-// it as a modifier toggle. Nothing has to be remembered here the way the X11
-// tap remembers its XTest events.
+// PostModifierEvent injects a modifier press or release. Injected keys are
+// tagged, so the hook passes them on without reading a toggle.
 func (et *EventTap) PostModifierEvent(modifier string, isDown bool) {
 	modifier = keyvocab.CanonicalModifier(modifier)
 	if modifier == "" {
@@ -254,9 +235,8 @@ func (et *EventTap) PostModifierEvent(modifier string, isDown bool) {
 	et.notePostedModifier(modifier, isDown)
 }
 
-// SetKeyboardLayout forces the layout punctuation is named and parsed in, by
-// its keyboard layout identifier, or returns to the automatic choice for "".
-// It reports false when no installed layout has that identifier.
+// SetKeyboardLayout forces the layout keys are named in by its identifier, or
+// goes back to automatic for "". Returns false if no installed layout matches.
 func (et *EventTap) SetKeyboardLayout(layoutID string) bool {
 	return winplatform.SetReferenceKeyboardLayout(layoutID)
 }
@@ -291,8 +271,7 @@ func (et *EventTap) DisableWithContext(_ context.Context) error {
 	return nil
 }
 
-// notePostedModifier records a modifier this tap holds down (or released) on
-// the handler's behalf.
+// notePostedModifier records a modifier the tap posted down or up.
 func (et *EventTap) notePostedModifier(modifier string, isDown bool) {
 	et.mu.Lock()
 	defer et.mu.Unlock()
@@ -328,8 +307,7 @@ func (et *EventTap) noteHeldModifier(modifier string, isDown bool) {
 	et.heldModifiers[modifier] = struct{}{}
 }
 
-// physicalChord returns chord without the modifiers only this tap holds, as
-// the user's hands pressed it.
+// physicalChord returns chord without modifiers only the tap holds.
 func (et *EventTap) physicalChord(chord string) string {
 	et.mu.RLock()
 	defer et.mu.RUnlock()
@@ -358,9 +336,8 @@ func (et *EventTap) physicalChord(chord string) string {
 	return strings.Join(kept, "+")
 }
 
-// isRegisteredHotkey reports whether key is one of the chords registered as a
-// global hotkey, compared in the normalized form both sides are matched in so a
-// binding written "Primary+G" answers for the "Ctrl+G" the hook reads.
+// isRegisteredHotkey reports whether key is a registered global hotkey,
+// compared normalized so "Primary+G" matches "Ctrl+G".
 func (et *EventTap) isRegisteredHotkey(key string) bool {
 	normalized := keyvocab.NormalizeKeyForComparison(key)
 	if normalized == "" {
@@ -404,36 +381,22 @@ func (et *EventTap) handleKey(key string, isUp bool) bool {
 
 	normalized := keyvocab.NormalizeKey(key)
 
-	// A chord carrying a system-level modifier (ctrl, alt, cmd) is either the
-	// application's or Neru's, never both. Handing the event on and dispatching
-	// it too would run a mode binding and type into the window behind the
-	// overlay at once.
+	// A Ctrl, Alt or Cmd chord goes to the app or to Neru, never both.
 	if keyvocab.HasPassthroughModifier(normalized) {
-		// A chord RegisterHotKey owns is handed back. That mechanism keeps
-		// firing while a mode is active and this hook runs ahead of it, so
-		// passing the key on without dispatching leaves exactly one of the two
-		// to run the binding. Dispatching as well would run it twice, because
-		// the mode handler falls back to the global table for a chord the mode
-		// does not bind (internal/app/modes/keymap.go, settledKeymaps),
-		// and a double-run of "recursive_grid --toggle" exits the mode and
-		// re-enters it. macOS answers the same question the same way, in its own
-		// tap's hotkey check (platform/darwin/eventtap_darwin.m).
+		// Hand back chords registered with RegisterHotKey. It still fires during a mode,
+		// and dispatching too would run the binding twice, since the handler
+		// falls back to global hotkeys (settledKeymaps in
+		// internal/app/modes/keymap.go). Same as platform/darwin/eventtap_darwin.m.
 		//
-		// Only the chord the user physically pressed qualifies. A sticky
-		// modifier is held by this tap, so with Shift sticky a Ctrl+J press
-		// reads as Ctrl+Shift+J. Handing that back would fire a Ctrl+Shift+J
-		// global hotkey the user never pressed. Sticky modifiers are for the
-		// next action, not for hotkeys, so the chord is consumed and dispatched
-		// instead, and the handler strips the sticky part before resolving it.
+		// Only a physically pressed chord counts. With Shift sticky, Ctrl+J
+		// reads as Ctrl+Shift+J and must not fire that hotkey. It's dispatched,
+		// and the handler strips the sticky part.
 		if et.physicalChord(normalized) == normalized && et.isRegisteredHotkey(normalized) {
 			return false
 		}
 
-		// An unbound chord the user asked to have passed through reaches the
-		// application as the real key event it is. Unlike an evdev grab, a
-		// low-level hook forwards or blocks each event on its own, so nothing
-		// has to be replayed. The modifiers were forwarded when they went
-		// down, and the app reads them off the same keyboard state Neru does.
+		// Pass an unbound chord through as the real event. The hook forwards
+		// per event, so nothing is replayed. Modifiers already went through.
 		if et.shouldPassthroughChord(normalized) {
 			et.firePassthroughCallback()
 
@@ -445,21 +408,15 @@ func (et *EventTap) handleKey(key string, isUp bool) bool {
 		return true
 	}
 
-	// A non-modifier key-down, such as a single character, Shift+letter, or a
-	// named key like Return, Space or an arrow, is consumed so it does not
-	// reach the application behind the overlay. The macOS tap consumes every
-	// non-modifier key the same way.
+	// Consume every other key down, as on macOS.
 	et.dispatchKey(normalized)
 
 	return true
 }
 
-// shouldPassthroughChord reports whether an unbound modifier chord should be
-// passed through to the focused application instead of consumed by Neru. It
-// mirrors the macOS event-tap decision. Passthrough must be enabled and the
-// chord must be neither blacklisted nor in the mode's intercepted set. The
-// caller has already established that the chord carries Ctrl, Alt or Cmd.
-// Shift-only chords never reach it and stay usable inside modes.
+// shouldPassthroughChord reports whether an unbound modifier chord goes to
+// the focused app, as on macOS. Needs passthrough on and the chord neither
+// blacklisted nor intercepted. Caller checked it has Ctrl, Alt or Cmd.
 func (et *EventTap) shouldPassthroughChord(chord string) bool {
 	et.mu.RLock()
 	defer et.mu.RUnlock()
@@ -481,9 +438,8 @@ func (et *EventTap) shouldPassthroughChord(chord string) bool {
 	return true
 }
 
-// firePassthroughCallback queues the registered passthrough callback (if any)
-// for the dispatcher, so it runs off the hook thread and after the keys that
-// preceded it.
+// firePassthroughCallback queues the passthrough callback, if any, behind
+// earlier keys.
 func (et *EventTap) firePassthroughCallback() {
 	et.mu.RLock()
 	callback := et.passthroughCallback
@@ -494,9 +450,8 @@ func (et *EventTap) firePassthroughCallback() {
 	}
 }
 
-// dispatchKey queues a key for the dispatcher. It never blocks, because the
-// hook procedure calls it on the hook thread, which has to return before Windows
-// gives up on it.
+// dispatchKey queues a key for the dispatcher. Never blocks, since it runs on
+// the hook thread.
 func (et *EventTap) dispatchKey(key string) {
 	if key != "" {
 		et.enqueue(dispatchEvent{key: key, read: et.keyTimer.Stamp(key)})
@@ -516,8 +471,7 @@ func (et *EventTap) enqueue(event dispatchEvent) {
 	}
 }
 
-// dispatchLoop delivers queued events to the handler, in order, on this one
-// goroutine.
+// dispatchLoop delivers queued events to the handler in order.
 func (et *EventTap) dispatchLoop() {
 	for {
 		select {

@@ -1,10 +1,11 @@
 # Scripting
 
-Every hotkey step is also a shell command, so anything a binding does, a
-script, a launcher or another hotkey daemon can do too. Each `neru` command
-prints its reply, writes errors to stderr, and exits non-zero on failure.
-Commands are in the [CLI reference](../reference/cli.md), and the
-`neru status --json` fields under
+Each hotkey step is also a shell command. A script, a launcher or another
+hotkey daemon can do anything a binding does.
+
+Each `neru` command prints its reply, writes errors to stderr, and exits
+non-zero on failure. Commands are in the [CLI reference](../reference/cli.md).
+The `neru status --json` fields are under
 [`neru status`](../reference/cli.md#neru-status).
 
 ## Pause and resume Neru
@@ -21,9 +22,9 @@ neru status &>/dev/null && echo "Running" || echo "Not running"
 
 ## Check Neru's health
 
-[`neru doctor --json`](../reference/cli.md#neru-doctor) prints every check as
-one object, and the reference says what each key means. This notifies when
-the check fails:
+[`neru doctor --json`](../reference/cli.md#neru-doctor) prints all checks as
+one object. The reference explains each key. This notifies when the check
+fails:
 
 ```bash
 neru doctor --json | jq -e .healthy >/dev/null || notify-send "Neru is unhealthy"
@@ -46,10 +47,10 @@ ctrl - r : neru hints --action right_click
 ## Run several steps as one unit
 
 Use [`neru run`](../reference/cli.md#neru-run) instead of chaining `neru`
-calls with `&&`. It sends the whole sequence in one request, under hotkey
+calls with `&&`. It sends all the steps in one request, under hotkey
 binding rules.
 
-To leave every global hotkey to the other daemon, see
+To leave all global hotkeys to the other daemon, see
 [Recipes](recipes.md#leave-global-hotkeys-to-another-tool).
 
 ## React to what Neru does
@@ -72,7 +73,7 @@ leave the bar showing idle.
 
 Hooks also fire on each selection a mode makes, sticky modifiers, cursor
 slots, display changes, and the daemon starting and quitting. The reference
-lists every event and what each one passes.
+lists all events and what each one passes.
 
 ## Hand the picked point to a script
 
@@ -89,12 +90,13 @@ macOS:
 
 ## Keep a status bar in sync
 
-A hook starts a process per event. A bar that runs its own long-lived command,
-such as Waybar's `exec` or an Eww `deflisten`, can read
-[`neru watch`](../reference/cli.md#neru-watch) instead. The script below prints
-the current mode, then a new line each time the mode changes. `--event` leaves
-out every other event, and a `mode_exit` with reason `switched` prints nothing,
-because the next mode's `mode_enter` follows.
+A hook starts a process per event. A bar that runs a long-lived command, such
+as Waybar's `exec` or an Eww `deflisten`, can read
+[`neru watch`](../reference/cli.md#neru-watch) instead.
+
+The script below prints the current mode, then a new line each time the mode
+changes. `--event` drops the other events. A `mode_exit` with reason
+`switched` prints nothing, because the next mode's `mode_enter` follows.
 
 ```bash
 neru watch --event mode_enter,mode_exit | jq --unbuffered -r '
@@ -139,14 +141,14 @@ neru action feed --mode $(echo "$label" | fold -w1)
 ```
 
 Save it as an executable script, for example `~/.local/bin/neru-click`, and
-run `neru-click --text Save`. It passes the same flags to both commands,
-because Neru assigns labels afresh on every scan and a label holds only for
-the same flags. `fold -w1` splits a label such as `AS` into one key per
+run `neru-click --text Save`. It passes the same flags to both commands.
+Neru assigns new labels on each scan, and a label is valid only for the same
+flags. `fold -w1` splits a label such as `AS` into one key per
 argument.
 
 ## Click what another tool found
 
-When an app hides its controls from every strategy, a tool that knows where
+When an app hides its controls from all strategies, a tool that knows where
 they are can pass them to hints mode. `--targets` takes the JSON `neru query
 hints --json` prints, so you can filter a query and feed it back. Any tool
 that writes the same shape works too:

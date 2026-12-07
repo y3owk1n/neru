@@ -19,11 +19,7 @@ func TestValidateMouseAction(t *testing.T) {
 	}
 }
 
-// TestValidateMouseAction_RejectsInvalidFields pins the refusals, and that they
-// hold while the indicator is disabled too. The validator has no early return
-// on Enabled, so an invalid value cannot sit dormant until someone turns the
-// indicator on.
-func TestValidateMouseAction_RejectsInvalidFields(t *testing.T) {
+func TestValidateMouseAction_InvalidFields(t *testing.T) {
 	tests := []struct {
 		name  string
 		setup func(*config.Config)

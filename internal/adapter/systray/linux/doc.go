@@ -1,7 +1,4 @@
-// Package linux drives the linux system tray.
-//
-// The whole directory is linux-only, so the directory carries the platform and
-// the filenames do not repeat it. The API is package-level functions rather
-// than methods because the backend wraps a single process-wide native tray.
-// The parent package's Adapter turns that into an injectable port.
+// Package linux drives the linux system tray. The API is package-level functions
+// since it wraps one process-wide native tray. The parent Adapter wraps it as
+// a port.
 package linux

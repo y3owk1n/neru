@@ -15,14 +15,10 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// TestManager_Register_GrabsTheKeyOfTheForcedX11Layout pins that a forced
-// general.kb_layout_to_use decides which physical key an X11 [hotkeys] grab
-// takes, as it decides which key a mode binding answers. With Dvorak forced, a
-// hotkey written q grabs the key that types q in Dvorak.
-//
-// It loads keymaps into the running X server with setxkbmap and restores the
-// original afterwards, so it runs only in the desktop tier.
-func TestManager_Register_GrabsTheKeyOfTheForcedX11Layout(t *testing.T) {
+// TestManager_RegisterForcedX11Layout loads keymaps into the
+// running X server with setxkbmap and restores the original after, so it runs
+// only in the desktop tier.
+func TestManager_RegisterForcedX11Layout(t *testing.T) {
 	if os.Getenv("NERU_DESKTOP_TESTS") == "" {
 		t.Skip("skipping desktop-driving test; run `just test-desktop` to include it")
 	}
@@ -96,8 +92,8 @@ func grabbedX11Keycode(t *testing.T, manager *Manager, hotkeyID ports.HotkeyID) 
 	return int(state.bindings[hotkeyID].keycode)
 }
 
-// x11KeycodeNamed reads the keycode of an XKB key name from the server's
-// keymap, as xkbcomp prints it: a line like "<AB02> = 53;".
+// x11KeycodeNamed reads the keycode for an XKB key name from xkbcomp's dump of
+// the server keymap, for example `<AB02> = 53;`.
 func x11KeycodeNamed(t *testing.T, name string) int {
 	t.Helper()
 
@@ -121,7 +117,7 @@ func x11KeycodeNamed(t *testing.T, name string) int {
 	return 0
 }
 
-// restoreX11Keymap puts the server's keymap back the way the test found it.
+// restoreX11Keymap puts the server's keymap back as the test found it.
 func restoreX11Keymap(t *testing.T) {
 	t.Helper()
 

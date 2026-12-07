@@ -9,10 +9,8 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Unit tests for the hint badge/arrow placement math every overlay that draws a
-// hint badge shares. They live beside the math rather than in a backend so they
-// run on every CI leg. The Windows backend that also calls it is behind a build
-// tag no test run here can reach.
+// Badge and arrow placement math shared by every hint overlay. Tested here so
+// it runs on every CI leg. The Windows caller is behind a build tag.
 
 func TestPlaceHint_CenterHasNoArrow(t *testing.T) {
 	t.Parallel()
@@ -135,7 +133,7 @@ func TestPlaceHint_Top(t *testing.T) {
 	assertArrowSymmetry(t, arrow, target.X)
 }
 
-func TestPlaceHint_OddBadgeSizeKeepsItsSize(t *testing.T) {
+func TestPlaceHint_OddBadgeSize(t *testing.T) {
 	t.Parallel()
 
 	target := image.Pt(100, 100)
@@ -161,7 +159,7 @@ func TestHintRadius_ReservesArrowFlatEdge(t *testing.T) {
 
 	// A radius large enough to consume the whole flat edge is capped so the
 	// connector arrow still has somewhere to attach.
-	// halfW = 20, so max = 20 - HintArrowMinHalfBase.
+	// halfW = 20, so max = `20 - HintArrowMinHalfBase`.
 	if got, want := badge.HintRadius(
 		1000,
 		40,
@@ -179,10 +177,9 @@ func TestHintRadius_ReservesArrowFlatEdge(t *testing.T) {
 func TestPlaceHint_FullPillKeepsArrow(t *testing.T) {
 	t.Parallel()
 
-	// Regression: a full-pill border radius on a top/bottom hint must still
-	// produce a visible arrow once the radius is capped to reserve a flat edge.
-	// Previously the base expanded to the full badge width and both native
-	// renderers collapsed it to a point, dropping the arrow.
+	// A full-pill radius on a top or bottom hint must still draw an arrow once
+	// the radius is capped. Uncapped, the base spans the whole badge and both
+	// native renderers collapse it to a point.
 	target := image.Pt(200, 150)
 	badgeWidth, badgeHeight := 40, 24
 
@@ -232,12 +229,7 @@ func assertArrowSymmetry(t *testing.T, arrow badge.HintArrow, centerX int) {
 	}
 }
 
-// TestResolveHintOffset_EveryPlacementInTheVocabulary pins the Linux and
-// Windows overlays to config's declaration of the vocabulary. Every value
-// `hints.ui.placement` accepts has to resolve to an offset. A placement added
-// to config.HintPlacements() without a branch fails this test rather than
-// drawing a badge in a placement nobody chose.
-func TestResolveHintOffset_EveryPlacementInTheVocabulary(t *testing.T) {
+func TestResolveHintOffset_AllPlacements(t *testing.T) {
 	t.Parallel()
 
 	want := map[string]badge.HintOffset{
@@ -270,12 +262,9 @@ func TestResolveHintOffset_EveryPlacementInTheVocabulary(t *testing.T) {
 	}
 }
 
-// TestResolveHintOffset_UnsetDrawsTheDefault pins the empty string to the
-// offset the declared default resolves to, matching what the macOS renderer
-// answers it (TestHintPlacementValue_UnsetDrawsTheDefault). A style can reach
-// an overlay before a configuration settles it, and a hint that draws on macOS
-// and vanishes on Linux or Windows would be the backends disagreeing.
-func TestResolveHintOffset_UnsetDrawsTheDefault(t *testing.T) {
+// Matches macOS (TestHintPlacementValue_Unset). A style can get
+// to an overlay before config is applied.
+func TestResolveHintOffset_Unset(t *testing.T) {
 	t.Parallel()
 
 	unset, err := badge.ResolveHintOffset("")
@@ -294,11 +283,7 @@ func TestResolveHintOffset_UnsetDrawsTheDefault(t *testing.T) {
 	}
 }
 
-// TestResolveHintOffset_UnknownPlacementIsNotSupported pins that a value
-// outside the vocabulary is refused, not drawn. Linux used to draw it
-// centered and Windows at some placement, so a placement with no branch looked
-// like a working one.
-func TestResolveHintOffset_UnknownPlacementIsNotSupported(t *testing.T) {
+func TestResolveHintOffset_UnknownPlacement(t *testing.T) {
 	t.Parallel()
 
 	offset, err := badge.ResolveHintOffset("floating")

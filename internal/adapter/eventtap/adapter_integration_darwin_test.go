@@ -13,21 +13,19 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform/darwin" // Link CGO implementations
 )
 
-// Pin the main thread during package init so TestMain still runs on it.
+// Lock the main thread during init so TestMain runs on it.
 func init() {
 	runtime.LockOSThread()
 }
 
-// TestMain services the macOS main run loop while the tests run. Resolving
-// hotkey strings to key codes happens on the main queue, which nothing drains
-// in a plain `go test` binary.
+// TestMain services the macOS main run loop. Hotkey string to key code
+// resolution runs on the main queue, which a plain `go test` binary never drains.
 func TestMain(m *testing.M) {
 	os.Exit(darwin.RunMainLoopForTesting(m.Run))
 }
 
-// requireDesktop skips unless this run opted into tests that drive the real
-// desktop (cursor, keyboard, overlays). `just test-desktop` sets the variable,
-// and plain `just test` leaves the machine alone.
+// requireDesktop skips unless the run opted into tests that drive the real
+// desktop. `just test-desktop` sets the variable.
 func requireDesktop(t *testing.T) {
 	t.Helper()
 
@@ -36,8 +34,8 @@ func requireDesktop(t *testing.T) {
 	}
 }
 
-// TestEventTapAdapterIntegration tests the event tap adapter.
-// It needs accessibility permissions and can fail in headless CI.
+// TestEventTapAdapterIntegration needs accessibility permission and can fail
+// in headless CI.
 func TestEventTapAdapterIntegration(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping integration test in short mode")
@@ -77,10 +75,8 @@ func TestEventTapAdapterIntegration(t *testing.T) {
 	})
 
 	t.Run("SetHandler is inert and leaves the tap usable", func(t *testing.T) {
-		// On darwin the key handler is fixed when NewEventTap is called.
-		// Adapter.SetHandler is a deliberate no-op that only warns. Pin both
-		// halves of that contract: the replacement handler never runs, and
-		// calling it does not disturb the tap's enable state.
+		// On darwin the key handler is fixed at NewEventTap. Adapter.SetHandler only
+		// warns. Check the replacement never runs and the tap's enable state holds.
 		err := adapter.Enable(ctx)
 		if err != nil {
 			t.Fatalf("Enable() error = %v, want nil", err)
@@ -109,9 +105,8 @@ func TestEventTapAdapterIntegration(t *testing.T) {
 
 		t.Cleanup(func() { _ = adapter.Disable(ctx) })
 
-		// An empty slice is documented as valid (it clears monitoring), so
-		// cycling through populated -> empty -> populated must leave the tap
-		// enabled and usable rather than tearing it down.
+		// An empty slice clears monitoring, so populated, empty, populated must leave
+		// the tap enabled and usable.
 		for _, hotkeys := range [][]string{
 			{"cmd+shift+k", "cmd+shift+l"},
 			{},
@@ -127,9 +122,8 @@ func TestEventTapAdapterIntegration(t *testing.T) {
 	})
 
 	t.Run("SetKeyboardLayout reports whether the layout resolved", func(t *testing.T) {
-		// SetKeyboardLayout returns a bool precisely so callers can fall back
-		// when a configured layout does not exist. A backend that always
-		// returned true would silently accept typos in user config.
+		// SetKeyboardLayout returns false for an unknown layout so callers can fall back
+		// on a config typo.
 		if adapter.SetKeyboardLayout("com.apple.keylayout.NotARealLayout") {
 			t.Error("SetKeyboardLayout(bogus layout) = true, want false")
 		}
@@ -150,7 +144,6 @@ func TestEventTapAdapterIntegration(t *testing.T) {
 
 		_ = testAdapter.Enable(ctx)
 
-		// Destroy must not panic.
 		testAdapter.Destroy()
 	})
 }

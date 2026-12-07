@@ -12,8 +12,8 @@ import (
 type stuckListener struct {
 	release chan struct{}
 
-	// closed reports that Close was entered, so a case can tell "gave up
-	// waiting" apart from "never tried".
+	// closed is closed when Close starts. It tells "gave up waiting" apart
+	// from "never tried".
 	closed chan struct{}
 }
 
@@ -56,16 +56,9 @@ func (l *promptListener) Close() error {
 
 func (*promptListener) Addr() net.Addr { return nil }
 
-// A listener whose Close never returns is not hypothetical. The Windows
-// named-pipe listener reaches that state when its close signal is consumed by an
-// accept that is aborting a connection, and the retry that follows waits for a
-// second signal nobody sends. The failure it produced was a daemon that could
-// not exit.
-//
-// The state is reachable only on Windows, but nothing about waiting on Close is
-// platform-specific, so it is reproduced here with a listener that simply never
-// returns from it.
-func TestServer_Stop_GivesUpOnAListenerThatWillNotClose(t *testing.T) {
+// The Windows pipe listener can hang in Close when an aborting accept eats its
+// close signal.
+func TestServer_StopStuckListener(t *testing.T) {
 	listener := newStuckListener()
 	defer close(listener.release)
 
@@ -83,8 +76,7 @@ func TestServer_Stop_GivesUpOnAListenerThatWillNotClose(t *testing.T) {
 		t.Fatal("Stop never tried to close the listener")
 	}
 
-	// Generous, so a slow machine cannot fail this. The point is that Stop
-	// returns at all, not exactly when.
+	// Generous for slow machines. Only checks that Stop returns at all.
 	limit := listenerCloseTimeout + 10*time.Second
 
 	select {
@@ -97,10 +89,7 @@ func TestServer_Stop_GivesUpOnAListenerThatWillNotClose(t *testing.T) {
 	}
 }
 
-// TestServer_Stop_ReportsARealCloseFailure pins that giving up on a hung close did not
-// also swallow the errors a close genuinely reports, and that a close which
-// succeeds is not reported as one.
-func TestServer_Stop_ReportsARealCloseFailure(t *testing.T) {
+func TestServer_StopCloseFailure(t *testing.T) {
 	tests := []struct {
 		name     string
 		closeErr error
@@ -130,9 +119,8 @@ func TestServer_Stop_ReportsARealCloseFailure(t *testing.T) {
 	}
 }
 
-// TestServer_Stop_WithoutAListenerIsHarmless covers the server that failed before it
-// ever listened, which shutdown still calls Stop on.
-func TestServer_Stop_WithoutAListenerIsHarmless(t *testing.T) {
+// Shutdown calls Stop even on a server that failed before listening.
+func TestServer_StopNoListener(t *testing.T) {
 	server := &Server{logger: zap.NewNop()}
 
 	stopErr := server.Stop()

@@ -2,6 +2,5 @@
 
 package app
 
-// cgoEnabled reports whether this binary was built with cgo. See the cgo twin
-// of this file.
+// cgoEnabled reports whether this binary was built with cgo.
 const cgoEnabled = false

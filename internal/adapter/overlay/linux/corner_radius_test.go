@@ -14,10 +14,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain"
 )
 
-// recordedRect is one rectangle a shared draw handed to its backend. rounded
-// tells the two primitives apart. A shape drawn through rectPrim has no radius
-// to report, and that is the bug these tests pin, a corner radius the
-// configuration accepts but the draw never passes on.
+// recordedRect is one rectangle a shared draw passed to its backend. rounded
+// tells the two primitives apart (rectPrim has no radius).
 type recordedRect struct {
 	bounds  image.Rectangle
 	radius  float64
@@ -26,13 +24,11 @@ type recordedRect struct {
 	rounded bool
 }
 
-// recordingSurface is an overlaySurface that draws nothing and remembers what
-// it was asked to draw. It stands in for Cairo so these tests need no display,
-// and it observes the shared drawing code at the one boundary the backends see.
+// recordingSurface is an overlaySurface that records draws and paints nothing,
+// so these tests need no display.
 //
-// A hint badge is deliberately not recorded in rects. The radius tests below
-// count the shapes a draw produced, and the badge beside each label would tell
-// them nothing they assert.
+// Hint badges aren't recorded in rects. The radius tests count shapes, and the
+// badge beside each label would only add noise.
 type recordingSurface struct {
 	scale        float64
 	rects        []recordedRect
@@ -42,16 +38,15 @@ type recordingSurface struct {
 	flushes      int
 	badges       map[int]badgeLook
 
-	// frameOps is the order the frame-lifecycle primitives were called in.
-	// Which buffer a Wayland draw lands in depends on it. beginFrame selects
-	// the writable one, so a clear before it wipes the buffer on screen and
-	// leaves the one about to be shown stale, and no counter can see that.
+	// frameOps is the order of frame lifecycle calls. beginFrame picks the writable
+	// Wayland buffer, so a clear before it wipes the buffer on screen and leaves the
+	// next one stale. No counter can see that.
 	frameOps []string
 }
 
-// recordedText is one string the surface was asked to paint, with everything
-// that decides how it looks. Most of these tests read only the string. A glyph
-// whose position, size and color are the point needs the rest.
+// recordedText is one painted string with everything that decides its look.
+// Most tests read only the string. Glyph position, size and color tests need the
+// rest.
 type recordedText struct {
 	text       string
 	fontFamily string
@@ -128,8 +123,8 @@ func (s *recordingSurface) textPrim(
 	})
 }
 
-// badgePrim keeps the look each slot was last given, so a test can tell a
-// badge on a surface of its own from one painted onto the overlay.
+// badgePrim keeps each slot's last look, so a test can tell a separate badge
+// surface from one painted on the overlay.
 func (s *recordingSurface) badgePrim(slot int, _ image.Point, look badgeLook) badgeOutcome {
 	if s.badges == nil {
 		s.badges = map[int]badgeLook{}
@@ -160,8 +155,8 @@ func (s *recordingSurface) findText(text string) (recordedText, bool) {
 	return recordedText{}, false
 }
 
-// paintedStrings is what was painted, as the strings alone. Failure messages
-// read it, and assertions that care how a glyph looks use findText.
+// paintedStrings returns just the painted strings, for failure messages. Use
+// findText to check how a glyph looks.
 func (s *recordingSurface) paintedStrings() []string {
 	painted := make([]string, len(s.texts))
 	for index, recorded := range s.texts {
@@ -171,8 +166,8 @@ func (s *recordingSurface) paintedStrings() []string {
 	return painted
 }
 
-// forget drops everything recorded so far, so a test can assert on what one
-// call painted rather than on everything that led up to it.
+// forget drops everything recorded so far, so a test can check what one call
+// painted.
 func (s *recordingSurface) forget() {
 	s.rects = nil
 	s.texts = nil
@@ -182,17 +177,13 @@ func (s *recordingSurface) forget() {
 	s.flushes = 0
 }
 
-// TestSharedOverlay_DrawHints_BoundaryHighlightHonoursItsBorderRadius pins
-// hints.boundary_highlight.border_radius to the shape Linux draws. The expected
-// radii are the ones macOS (overlay_darwin.m, auto = 4 clamped to half the
-// shorter side) and Windows (winAutoRadiusBoundaryCap) resolve the same
-// configuration to. A boundary that is a rounded pill on two platforms and a
-// square box on the third is the same config producing two different screens.
-func TestSharedOverlay_DrawHints_BoundaryHighlightHonoursItsBorderRadius(t *testing.T) {
+// The expected radii match macOS (overlay_darwin.m, auto = 4 clamped to half
+// the shorter side) and Windows (winAutoRadiusBoundaryCap).
+func TestSharedOverlay_HintsBoundaryRadius(t *testing.T) {
 	t.Parallel()
 
-	// For a 100x40 element, half its shorter side is 20, so the auto radius caps at
-	// 4 and an oversized configured radius clamps to 20.
+	// A 100x40 element has a half shorter side of 20, so auto caps at 4 and an
+	// oversized radius clamps to 20.
 	const (
 		elementWidth  = 100
 		elementHeight = 40
@@ -254,18 +245,13 @@ func TestSharedOverlay_DrawHints_BoundaryHighlightHonoursItsBorderRadius(t *test
 	}
 }
 
-// TestSharedOverlay_DrawFrame_LabelBackgroundHonoursItsBorderRadius pins
-// recursive_grid.ui.label_background_border_radius the same way. The auto value
-// is a full pill here rather than a capped corner. That is what the shared
-// resolver documents for a label background and what Windows draws with it.
-// macOS resolves the same -1 to MIN(height/2, 6) in drawGridLabel:. These
-// cases assert the resolver Linux now shares with Windows, not agreement with
-// that third copy.
-func TestSharedOverlay_DrawFrame_LabelBackgroundHonoursItsBorderRadius(t *testing.T) {
+// Auto is a full pill here and on Windows. macOS resolves -1 to
+// MIN(height/2, 6) in drawGridLabel:.
+func TestSharedOverlay_FrameLabelRadius(t *testing.T) {
 	t.Parallel()
 
-	// Font 20 with explicit padding gives a 20x32 plate. Half its shorter side
-	// is 10, which is both the full-pill radius and the clamp ceiling.
+	// Font 20 with explicit padding gives a 20x32 plate. Half its shorter side is
+	// 10, both the full pill radius and the clamp ceiling.
 	const (
 		labelFontSize = 20
 		paddingX      = 3
@@ -311,7 +297,7 @@ func TestSharedOverlay_DrawFrame_LabelBackgroundHonoursItsBorderRadius(t *testin
 				recursivegridcomponent.VirtualPointerState{},
 			)
 
-			// The cell itself is drawn first, the label plate on top of it.
+			// The cell first, then the label plate on top.
 			if len(surface.rects) != 2 {
 				t.Fatalf("drew %d rectangles, want 2 (the cell and its label plate)",
 					len(surface.rects))

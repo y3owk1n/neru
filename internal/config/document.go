@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// hotkeysKey names every hotkey table.
+// hotkeysKey is the TOML key of each hotkey table.
 const hotkeysKey = "hotkeys"
 
 var (
@@ -13,11 +13,9 @@ var (
 	hotkeysCfgType = reflect.TypeFor[HotkeysConfig]()
 )
 
-// TOMLKey reports how a field of a config struct appears in config.toml: its
-// key, whether it is a hotkey table the loader reads from the raw map rather
-// than through the field's own tag, and false when the field is not a key.
-// The published schema and the dump both use it, so the two cannot disagree
-// about what a config file contains.
+// TOMLKey returns a config field's key in config.toml, whether it's a hotkey
+// table the loader reads from the raw map, and false when the field isn't a
+// key. The schema and the dump both use it.
 func TOMLKey(field reflect.StructField) (string, bool, bool) {
 	name, _, _ := strings.Cut(field.Tag.Get("toml"), ",")
 
@@ -36,16 +34,15 @@ func TOMLKey(field reflect.StructField) (string, bool, bool) {
 	}
 }
 
-// Document returns cfg as config.toml writes it: keyed by the file's names, a
-// color as one string when both themes share it, and a hotkey table as the
-// file's table of bindings. It leaves out an unset optional value, as a file
-// would. `neru config dump` prints it.
+// Document returns cfg shaped like config.toml, for `neru config dump`. A
+// color shared by both themes is one string. Unset optional values are left
+// out.
 func Document(cfg *Config) map[string]any {
 	return documentTable(reflect.ValueOf(cfg).Elem())
 }
 
-// documentValue returns value as the file writes it, and false for an unset
-// optional value, which the file has no way to write.
+// documentValue returns value as the file writes it, and false when it's an
+// unset optional.
 func documentValue(value reflect.Value) (any, bool) {
 	if value.Type() == colorType {
 		color, _ := reflect.TypeAssert[Color](value)

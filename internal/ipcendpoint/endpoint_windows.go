@@ -15,44 +15,33 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Named-pipe transport for IPC on Windows via go-winio.
-// Does not implement Unix-domain socket cleanup or permissions.
-//
-// The pipe namespace is machine-wide, so the name carries the owner's SID and
-// the pipe carries a security descriptor naming that SID alone. Without both,
-// one fixed name is shared by every account on the machine and a nil PipeConfig
-// leaves the default descriptor on it.
+// Named pipe transport on Windows via go-winio. The pipe namespace is
+// machine-wide, so the name includes the owner's SID and the pipe's security
+// descriptor allows only that SID.
 const (
 	// pipePrefix is the stem every neru endpoint name is built from.
 	pipePrefix = `\\.\pipe\neru`
 
-	// legacyPipePath is the machine-wide name neru used before the endpoint was
-	// scoped to one user.
-	//
-	// It is still dialed, but only when nothing answers on this user's own name,
-	// and the process serving it has to pass verifyPipeServer like any other.
-	// That is enough for an upgraded CLI to reach a daemon started by the older
-	// binary, so the version handshake can tell the user to restart it instead
-	// of the CLI reporting that nothing is running. Drop it once daemons
-	// predating the move are no longer a realistic thing to meet.
+	// legacyPipePath is the old machine-wide name. Dial tries it only when the
+	// per-user name has no server, and it must pass verifyPipeServer too. Lets
+	// an upgraded CLI reach an old daemon so the version handshake can ask for a
+	// restart. Drop once old daemons are gone.
 	legacyPipePath = pipePrefix
 
 	// pipeBufferBytes is the buffer quota on each side of the pipe. With none,
-	// a command of certain lengths, such as 513 bytes, never reached the daemon
-	// and the client gave up at its deadline. 64 KiB matches the largest
-	// command the daemon accepts (ipc.MaxCommandBytes).
+	// some command lengths (513 bytes, say) never reached the daemon. 64 KiB
+	// matches ipc.MaxCommandBytes.
 	pipeBufferBytes = 64 << 10
 )
 
-// pipeHandle is the part of a go-winio pipe connection the server check needs:
-// the raw handle, to ask the kernel which process is on the other end.
+// pipeHandle exposes the raw handle of a go-winio pipe so the server check can
+// ask which process is on the other end.
 type pipeHandle interface {
 	Fd() uintptr
 }
 
-// pipeIdentity resolves this process's user SID once. It reads the current
-// process token, so it neither blocks nor depends on anything outside the
-// process, but it is the one part of the endpoint name that can fail.
+// pipeIdentity resolves this process's user SID once, from the process token.
+// It never blocks but can fail.
 var pipeIdentity = sync.OnceValues(currentUserSID) //nolint:gochecknoglobals
 
 // currentUserSID returns the string form of the SID owning this process.
@@ -69,17 +58,14 @@ func currentUserSID() (string, error) {
 	return user.User.Sid.String(), nil
 }
 
-// pipeSecurityDescriptor grants the endpoint to its owner and to nobody else:
-// a protected DACL (no inherited entries) holding a single generic-all allow
-// ACE for sid.
+// pipeSecurityDescriptor is a protected DACL (no inherited entries) with one
+// generic-all allow ACE for sid.
 func pipeSecurityDescriptor(sid string) string {
 	return "D:P(A;;GA;;;" + sid + ")"
 }
 
-// DaemonPath is where the daemon listens. It is empty when the user's SID
-// cannot be read. The alternative would be to fall back to the machine-wide
-// name, which is the thing being scoped away. Listen and Dial report the
-// reason instead.
+// DaemonPath is where the daemon listens. Empty when the user's SID can't be
+// read. Listen and Dial report why.
 func DaemonPath() string {
 	sid, sidErr := pipeIdentity()
 	if sidErr != nil {
@@ -89,16 +75,14 @@ func DaemonPath() string {
 	return pipePrefix + "-" + sid
 }
 
-// ClientPath returns the endpoint a client should dial. Unlike the Unix
-// transport there is no search here. A named pipe cannot be inspected
-// without opening it, so the fallback to the previous name lives in
-// Dial, where the open has already happened.
+// ClientPath returns the endpoint a client should dial. A named pipe can't be
+// inspected without opening it, so the legacy fallback lives in Dial.
 func ClientPath() string {
 	return DaemonPath()
 }
 
-// Hint returns extra guidance for a failed connection. The Windows client
-// falls back to the previous name on its own, so there is nothing to add.
+// Hint returns extra guidance for a failed connection. None on Windows, since
+// Dial already falls back to the legacy name.
 func Hint() string {
 	return ""
 }
@@ -124,7 +108,7 @@ func Listen(ctx context.Context, path string) (net.Listener, error) {
 		return nil, derrors.Wrapf(
 			listenErr,
 			derrors.CodeIPCFailed,
-			"cannot create the IPC endpoint %s; another process may already hold that name",
+			"cannot create the IPC endpoint %s (another process may already hold that name)",
 			path,
 		)
 	}
@@ -132,15 +116,11 @@ func Listen(ctx context.Context, path string) (net.Listener, error) {
 	return listener, nil
 }
 
-// Dial opens path and hands back a connection only once the process serving
-// it is known to run as this user.
-//
-// Opening is safe to do first, because go-winio dials at SECURITY_ANONYMOUS, so
-// whatever holds the name cannot impersonate the caller, and nothing is written
-// until verifyPipeServer has passed. When this user's own name has no server,
-// the previous machine-wide name is tried under the same check, so an old
-// daemon is reached and answers with the version mismatch rather than being
-// reported as absent.
+// Dial opens path and returns the connection only if the serving process runs
+// as this user. go-winio dials at SECURITY_ANONYMOUS, so the server can't
+// impersonate the caller, and nothing is written before verifyPipeServer
+// passes. If the per-user name has no server, the legacy name is tried under
+// the same check so an old daemon can report the version mismatch.
 func Dial(ctx context.Context, dialer net.Dialer, path string) (net.Conn, error) {
 	sid, sidErr := pipeIdentity()
 	if sidErr != nil {
@@ -161,8 +141,8 @@ func Dial(ctx context.Context, dialer net.Dialer, path string) (net.Conn, error)
 			return legacyConn, nil
 		}
 
-		// The failure reported is the one on the name the daemon should be
-		// on. A missing legacy pipe is the ordinary case, not news.
+		// Report the error from the per-user name. A missing legacy pipe is
+		// normal.
 	}
 
 	return conn, dialErr
@@ -185,10 +165,9 @@ func dialVerifiedPipe(ctx context.Context, path string, owner string) (net.Conn,
 	return conn, nil
 }
 
-// verifyPipeServer reports whether the process on the server end of conn runs
-// as owner. Anything that stops the question being answered is a refusal,
-// because the pipe name is the only thing the client chose, and a name is what
-// another account can take first.
+// verifyPipeServer reports whether the process serving conn runs as owner.
+// Any failure to tell is a refusal, since another account can take the name
+// first.
 func verifyPipeServer(conn net.Conn, path string, owner string) error {
 	pipe, ok := conn.(pipeHandle)
 	if !ok {
@@ -244,14 +223,13 @@ func pipeServerSID(handle windows.Handle) (string, error) {
 	return user.User.Sid.String(), nil
 }
 
-// Cleanup does nothing, because a named pipe goes away with its last handle.
+// Cleanup does nothing. A named pipe goes away with its last handle.
 func Cleanup(_ string) error {
 	return nil
 }
 
-// AcquireInstanceLock takes no lock on Windows. Listen creates the pipe's first
-// instance, and Windows refuses a second process that asks for the same. A
-// second daemon therefore fails at bind and cannot take over the endpoint.
+// AcquireInstanceLock takes no lock on Windows. Windows refuses a second
+// process creating the same pipe, so a second daemon fails in Listen.
 func AcquireInstanceLock() (func(), error) {
 	return func() {}, nil
 }

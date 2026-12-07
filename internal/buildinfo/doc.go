@@ -1,11 +1,6 @@
-// Package buildinfo holds the build-stamped identity of the binary.
+// Package buildinfo holds the binary's build-stamped identity, so `--version`,
+// the man page generator and the tray needn't import internal/cli.
 //
-// It exists so that code needing the version (the CLI's `--version`, the man
-// page generator, the tray's "Version:" entry) does not have to import
-// internal/cli to get it. The tray menu used to do exactly that, which pointed
-// an application component at the outermost command layer.
-//
-// Version, GitCommit and BuildDate are set with -ldflags -X at build time. See
-// LDFLAGS in the justfile and nix/package.nix. They keep working with their
-// defaults in `go build` and `go test` runs that pass no ldflags.
+// Version, GitCommit and BuildDate are set with -ldflags -X (LDFLAGS in the
+// justfile and nix/package.nix). Without ldflags they keep their defaults.
 package buildinfo

@@ -11,21 +11,20 @@ import (
 // presses and releases at a point, and scrolls at the cursor. Implementations
 // live in internal/adapter/mouse.
 //
-// The mode handler calls it while holding its lock, so an implementation takes
-// only its own leaf locks and never calls back into the app.
+// The mode handler calls it under its lock, so implementations take only leaf
+// locks and never call back into the app.
 //
 // A platform with no injection path refuses every call, and the mouse_buttons
-// and scroll entries in PlatformCapabilities must agree.
+// and scroll capability entries must agree.
 type MousePort interface {
 	// PerformActionAtPoint executes a mouse action at the specified point.
 	//
-	// A left click while the left button is held ends that drag at the point,
-	// as a left release would. Any other click first releases every held
-	// button. A toggle releases a held button and presses a free one, going
-	// by the buttons this process holds. move_mouse and
-	// move_mouse_relative move the cursor there. A scroll action is refused,
-	// because scrolls go through Scroll. Every failure, a platform without
-	// injection included, comes back as CodeActionFailed wrapping the reason.
+	// A left click while left is held ends that drag at the point. Any other
+	// click first releases every held button. A toggle releases a held button
+	// or presses a free one, by what this process holds. move_mouse and
+	// move_mouse_relative move the cursor there. Scroll actions are refused,
+	// use Scroll. Every failure comes back as CodeActionFailed wrapping the
+	// reason.
 	PerformActionAtPoint(
 		ctx context.Context,
 		actionType action.Type,
@@ -33,25 +32,16 @@ type MousePort interface {
 		modifiers action.Modifiers,
 	) error
 
-	// Scroll performs a scroll action at the current cursor position,
-	// presenting modifiers as held while the scroll is emitted. A ctrl-modified
-	// scroll zooms where an unmodified one pans. Every held button is released
-	// first.
-	//
-	// A backend that cannot present a non-zero modifier set returns
-	// derrors.CodeNotSupported rather than scrolling without it, because a scroll
-	// that silently drops its ctrl looks to the user like a broken binding.
+	// Scroll scrolls at the cursor with modifiers held, so ctrl zooms where
+	// plain pans. Releases every held button first. A backend that can't hold
+	// modifiers returns derrors.CodeNotSupported for a non-empty set, since a
+	// scroll that drops ctrl looks like a broken binding.
 	Scroll(ctx context.Context, deltaX, deltaY int, modifiers action.Modifiers) error
 
-	// ReleaseHeldButtons releases any mouse button this process is still
-	// holding down.
+	// ReleaseHeldButtons releases any button this process still holds, as when
+	// a mode exit, pause or bailed chain interrupts a drag.
 	//
-	// Neru can leave a button held when a drag-style action is interrupted:
-	// the mode exits, the daemon is paused, or a chain bails between the
-	// press and the release. Without this the button stays down at the OS
-	// level and the desktop behaves as if the user were mid-drag.
-	//
-	// Implementations must be idempotent and safe to call when nothing is
-	// held, because it runs on every mode-exit path.
+	// Must be idempotent and safe with nothing held. It runs on every mode
+	// exit.
 	ReleaseHeldButtons(ctx context.Context) error
 }

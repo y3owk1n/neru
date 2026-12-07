@@ -13,20 +13,17 @@
 
 #pragma mark - Secure Input Detection
 
-/// Check if macOS secure input mode is currently enabled.
-/// Uses IsSecureEventInputEnabled() from HIToolbox.
+/// Whether secure input is on.
 /// @return 1 if secure input is enabled, 0 otherwise
 int NeruIsSecureInputEnabled(void) {
-	// IsSecureEventInputEnabled() returns true when any application has enabled
-	// secure event input, typically occurring when password fields are focused.
+	// True when any app turned it on, usually for a focused password field.
 	return IsSecureEventInputEnabled() ? 1 : 0;
 }
 
 #pragma mark - Secure Input Notification
 
-/// Show a notification informing the user that secure input is active.
-/// Reuses the NeruShowNotification function from alert.m which handles
-/// UNUserNotificationCenter for app bundles and logs to console otherwise.
+/// Tell the user secure input is active, through NeruShowNotification in
+/// alert.m.
 void NeruShowSecureInputNotification(void) {
 	NeruShowNotification(
 	    "Neru: Secure Input Detected", "Mode activation blocked. A password field or secure input is active.");

@@ -19,8 +19,7 @@ import (
 var (
 	menuItems     = make(map[int]*MenuItem)
 	menuItemsLock sync.RWMutex
-	// nextID must start at 1. 0 is reserved as the sentinel for the main menu
-	// in the Objective-C NeruAddSeparator function (parentId == 0 means root menu).
+	// nextID starts at 1. NeruAddSeparator treats parentId 0 as the root menu.
 	nextID  = 1
 	onReady func()
 	onExit  func()

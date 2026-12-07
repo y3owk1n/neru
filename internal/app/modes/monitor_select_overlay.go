@@ -6,13 +6,9 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// monitorSelectFrame describes the monitor picker as it should be on screen
-// for the active session: one target per selectable display, each carrying how
-// far the user's input has matched its label.
-//
-// It carries domain values only. Whether this backend can draw the picker at
-// all is an optional capability the overlay answers for itself, so no mode
-// asks a backend what it supports before describing what it wants.
+// monitorSelectFrame builds the picker frame: one target per display, with
+// how much of its label the input matches. The overlay decides whether it can
+// draw it.
 func (h *handlerState) monitorSelectFrame() ports.MonitorSelectFrame {
 	input := h.monitorSelect.Input()
 
@@ -37,8 +33,8 @@ func (h *handlerState) monitorSelectFrame() ports.MonitorSelectFrame {
 	return ports.MonitorSelectFrame{Targets: targets}
 }
 
-// matchedPrefixLength returns how many leading runes of label are matched by
-// the current (case-insensitive) input, or 0 when it is not a prefix.
+// matchedPrefixLength returns how many leading runes of label input matches,
+// ignoring case, or 0 if it isn't a prefix.
 func matchedPrefixLength(label, input string) int {
 	if input == "" {
 		return 0
@@ -61,9 +57,7 @@ func matchedPrefixLength(label, input string) int {
 	return len(inputRunes)
 }
 
-// redrawMonitorSelect repaints the picker over the panels already on screen.
-// The picker has no incremental path, so every keystroke redraws the whole
-// surface by handing over a frame, as recursive grid does.
+// redrawMonitorSelect redraws the whole picker. There's no incremental path.
 func (h *handlerState) redrawMonitorSelect() {
 	if h.monitorSelect == nil {
 		return

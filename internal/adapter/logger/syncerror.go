@@ -9,27 +9,17 @@ import (
 	"go.uber.org/multierr"
 )
 
-// syncOp is the Op an *fs.PathError carries when a flush to the sink failed.
+// syncOp is the Op of an *fs.PathError from a failed flush to the sink.
 const syncOp = "sync"
 
-// genuineSyncFailure returns the part of a zap Sync error that is a real sink
-// failure, or nil when there is none.
-//
-// Flushing the process's standard streams is expected to fail whenever they are
-// not a flushable destination, such as a pipe, a terminal, or a descriptor
-// already torn down by an exiting test binary. That is the long-standing
-// zap-on-stdout/stderr caveat (uber-go/zap#328, #370), not a lost log line, so
-// those errors are dropped here. Every other error, above all a log file that
-// failed to flush, is returned unchanged so callers still report it.
-//
-// zap combines the per-sink errors of a tee core with multierr, so each error is
-// classified individually and only the survivors are returned.
+// genuineSyncFailure drops sync errors from stdout or stderr when they point at
+// a pipe, terminal or closed descriptor (uber-go/zap#328, #370) and returns
+// the rest, or nil. Each multierr part is checked separately.
 func genuineSyncFailure(err error) error {
 	return genuineSyncFailureFor(err, os.Stdout, os.Stderr)
 }
 
-// genuineSyncFailureFor is genuineSyncFailure against an explicit set of
-// standard streams, so tests can supply streams they control.
+// genuineSyncFailureFor is genuineSyncFailure with injectable streams.
 func genuineSyncFailureFor(err error, streams ...*os.File) error {
 	if err == nil {
 		return nil
@@ -48,9 +38,8 @@ func genuineSyncFailureFor(err error, streams ...*os.File) error {
 	return failures
 }
 
-// isUnflushableStreamError reports whether err is a failed flush of one of the
-// given streams, with one of the errnos a stream raises when it cannot be
-// flushed at all, on a destination that could never have been flushed anyway.
+// isUnflushableStreamError reports whether err is a sync of one of streams
+// that failed with an unflushable errno on an unflushable destination.
 func isUnflushableStreamError(err error, streams []*os.File) bool {
 	var pathErr *fs.PathError
 
@@ -58,8 +47,8 @@ func isUnflushableStreamError(err error, streams []*os.File) bool {
 		return false
 	}
 
-	// EINVAL: pipes on Linux. ENOTTY: terminals and pipes on macOS.
-	// EBADF: the descriptor is already gone, as during process teardown.
+	// EINVAL is a Linux pipe. ENOTTY is a macOS terminal or pipe. EBADF is a
+	// closed descriptor.
 	unflushableErrno := errors.Is(pathErr, syscall.EINVAL) ||
 		errors.Is(pathErr, syscall.ENOTTY) ||
 		errors.Is(pathErr, syscall.EBADF)
@@ -76,12 +65,9 @@ func isUnflushableStreamError(err error, streams []*os.File) bool {
 	return false
 }
 
-// isUnflushable reports whether a flush of stream could never have succeeded.
-// The standard streams keep their name (/dev/stdout, /dev/stderr) when they are
-// redirected, so the name alone says nothing. A redirect to a regular file is
-// flushable, and a failure there is real and must be reported. A stream whose
-// descriptor is already gone counts as unflushable, since there is nothing left
-// to flush it to.
+// isUnflushable reports whether stream is anything but a regular file. The
+// name stays /dev/stdout under redirection, so stat it. A failed stat counts
+// as unflushable.
 func isUnflushable(stream *os.File) bool {
 	info, err := stream.Stat()
 	if err != nil {

@@ -10,14 +10,13 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-// recordedModifier is one announcement the sink was given.
+// recordedModifier is one announcement the sink received.
 type recordedModifier struct {
 	modifier action.Modifiers
 	isDown   bool
 }
 
-// fakeSink stands in for the event tap. The injection path only ever tells it
-// what is about to go out.
+// fakeSink fakes the event tap, recording what injection announces.
 type fakeSink struct {
 	mu       sync.Mutex
 	recorded []recordedModifier
@@ -37,9 +36,8 @@ func (f *fakeSink) events() []recordedModifier {
 	return append([]recordedModifier(nil), f.recorded...)
 }
 
-// wireSink points the package at sink for the length of one test, and puts back
-// whatever was there. The slot is process-global, like the config provider
-// beside it.
+// wireSink installs sink for one test and restores the previous one. The slot
+// is process global.
 func wireSink(t *testing.T, sink tap.SyntheticModifierSink) {
 	t.Helper()
 
@@ -52,12 +50,9 @@ func wireSink(t *testing.T, sink tap.SyntheticModifierSink) {
 	t.Cleanup(func() { SetSyntheticModifierSink(previous) })
 }
 
-// TestRecordSyntheticModifier_AnnouncesEachInjectionToTheWiredSink is the
-// injection side of #1484. An X11 modifier key event Neru injects re-enters its
-// own event tap indistinguishable from the user's, and a press followed by a
-// release latches a sticky modifier nobody pressed. Announcing both halves is
-// what lets the tap disown them.
-func TestRecordSyntheticModifier_AnnouncesEachInjectionToTheWiredSink(t *testing.T) {
+// TestRecordSyntheticModifier_ToSink is the
+// injection side of #1484.
+func TestRecordSyntheticModifier_ToSink(t *testing.T) {
 	sink := &fakeSink{}
 	wireSink(t, sink)
 
@@ -80,8 +75,8 @@ func TestRecordSyntheticModifier_AnnouncesEachInjectionToTheWiredSink(t *testing
 		}
 	}
 
-	// Unwiring has to release the sink, or a torn-down tap keeps being told
-	// about injections. Injecting with no sink stays a working injection.
+	// Unwiring releases the sink so a torn down tap stops hearing about
+	// injections. Injecting with no sink still works.
 	SetSyntheticModifierSink(nil)
 	recordSyntheticModifier(action.ModShift, true)
 

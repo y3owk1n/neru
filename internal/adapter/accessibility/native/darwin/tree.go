@@ -31,7 +31,7 @@ const defaultChildrenCapacity = 8
 // Pre-allocated common errors.
 var errRootElementNil = derrors.New(derrors.CodeAccessibilityFailed, "root element is nil")
 
-// rectFromInfo converts an ElementInfo's position and size into an image.Rectangle.
+// rectFromInfo returns info's frame as a rectangle.
 func rectFromInfo(info *ElementInfo) image.Rectangle {
 	pos := info.Position()
 	size := info.Size()
@@ -44,10 +44,8 @@ func rectFromInfo(info *ElementInfo) image.Rectangle {
 	)
 }
 
-// screenBoundsOrRect returns the active screen bounds when the provided rect is
-// empty, and otherwise returns the rect unchanged. This ensures that tree builders
-// for all sources (main window, supplementary) always have meaningful clip
-// bounds even when the root element has no position/size (e.g. an AXApplication).
+// screenBoundsOrRect returns r, or the active screen bounds when r is empty
+// (an AXApplication root has no frame).
 func screenBoundsOrRect(r image.Rectangle) image.Rectangle {
 	if r.Empty() {
 		return PlatformActiveScreenBounds()
@@ -56,18 +54,16 @@ func screenBoundsOrRect(r image.Rectangle) image.Rectangle {
 	return r
 }
 
-// treeNodePool is a pool of TreeNode structs to reduce GC pressure during
-// tree building. Hundreds of nodes are allocated per activation and released
-// shortly after processClickableNodes extracts the kept elements.
+// treeNodePool recycles TreeNodes. An activation allocates hundreds and frees
+// them right after the clickable ones are picked.
 var treeNodePool = sync.Pool{
 	New: func() any {
 		return &TreeNode{}
 	},
 }
 
-// getTreeNode retrieves a TreeNode from the pool and initializes its fields.
-// The children slice is reused from a previous lifecycle when available,
-// otherwise a fresh slice with the requested capacity is allocated.
+// getTreeNode takes a TreeNode from the pool and fills it in, reusing the
+// children array when it's big enough.
 func getTreeNode(elem *Element, info *ElementInfo, parent *TreeNode, childrenCap int) *TreeNode {
 	_node, ok := treeNodePool.Get().(*TreeNode)
 	if !ok {
@@ -76,11 +72,7 @@ func getTreeNode(elem *Element, info *ElementInfo, parent *TreeNode, childrenCap
 	_node.element = elem
 	_node.info = info
 	_node.parent = parent
-	// Reuse the pooled backing array when it is large enough for the
-	// requested capacity, and otherwise allocate a fresh slice.
-	// When childrenCap == 0 the children slice is still explicitly reset
-	// to [:0], from nil too, so the node is always in a clean state and
-	// callers are not required to overwrite children before use.
+	// Always reset to [:0], even for childrenCap 0, so the node starts clean.
 	if cap(_node.children) >= childrenCap {
 		_node.children = _node.children[:0]
 	} else {
@@ -90,22 +82,17 @@ func getTreeNode(elem *Element, info *ElementInfo, parent *TreeNode, childrenCap
 	return _node
 }
 
-// maxPooledChildrenCap is the maximum children slice capacity retained when a
-// TreeNode is returned to the pool. Nodes that once held more children than
-// this threshold have their backing array discarded to avoid holding
-// disproportionately large allocations in the pool indefinitely.
+// maxPooledChildrenCap is the largest children array kept when a node returns
+// to the pool. Bigger ones are dropped.
 const maxPooledChildrenCap = 64
 
 // putTreeNode clears all references in the node and returns it to the pool.
 func putTreeNode(node *TreeNode) {
-	// Nil out pointer fields to avoid retaining references to released
-	// elements / info structs while the node sits in the pool.
+	// Don't keep released elements alive from the pool.
 	node.element = nil
 	node.info = nil
 	node.parent = nil
-	// Clear child pointers but keep the backing array for reuse, unless it
-	// exceeds the cap threshold, in which case discard it entirely so the
-	// pool does not retain oversized allocations from pathological trees.
+	// Keep the backing array unless it's oversized.
 	if cap(node.children) > maxPooledChildrenCap {
 		node.children = nil
 	} else {
@@ -117,13 +104,9 @@ func putTreeNode(node *TreeNode) {
 	treeNodePool.Put(node)
 }
 
-// TreeNode is a node in the accessibility element hierarchy.
-//
-// After Release is called on the tree, non-kept nodes are recycled into
-// treeNodePool. Kept nodes (those in the keep set) have their children and
-// parent fields cleared to prevent dangling references to recycled nodes.
-// Callers holding kept nodes (e.g. via InfraNode) must only access Element()
-// and Info() after Release.
+// TreeNode is a node in the accessibility tree. Release recycles the nodes not
+// kept and clears children and parent on kept ones. After Release, callers may
+// only use Element() and Info() on a kept node.
 type TreeNode struct {
 	element  *Element
 	info     *ElementInfo
@@ -183,12 +166,11 @@ func (o *TreeOptions) SetFilterFunc(fn func(*ElementInfo) bool) {
 	o.filterFunc = fn
 }
 
-// SetRoles is a no-op on macOS. The AX tree is walked with its own filters and
-// role selection happens in FindClickableElements.
+// SetRoles does nothing on macOS. FindClickableElements filters by role.
 func (o *TreeOptions) SetRoles(_ map[string]struct{}) {}
 
-// SetReadState does nothing on macOS. The identifier and focused state come in
-// the batched attribute read every element gets anyway.
+// SetReadState does nothing on macOS. Every element's batched read already
+// includes identifier and focus.
 func (o *TreeOptions) SetReadState(_ bool) {}
 
 // SetMaxDepth sets the max depth for tree traversal.
@@ -205,8 +187,7 @@ func DefaultTreeOptions(logger *zap.Logger) TreeOptions {
 	}
 }
 
-// treeStats collects aggregate counters during tree traversal.
-// All fields use atomic operations for goroutine safety.
+// treeStats counts what a tree walk did. Fields are atomic.
 type treeStats struct {
 	nodesVisited          atomic.Int64
 	skippedNonInteractive atomic.Int64
@@ -234,7 +215,7 @@ func (s *treeStats) recordDepth(depth int) {
 	}
 }
 
-// BuildTree constructs an accessibility tree starting from the specified root element.
+// BuildTree builds the accessibility tree under root.
 func BuildTree(ctx context.Context, root *Element, opts TreeOptions) (*TreeNode, error) {
 	select {
 	case <-ctx.Done():
@@ -268,17 +249,14 @@ func BuildTree(ctx context.Context, root *Element, opts TreeOptions) (*TreeNode,
 
 	buildStart := time.Now()
 
-	// Calculate window bounds for spatial filtering.
-	// Fall back to active screen bounds when the root element has no
-	// position/size (e.g. an AXApplication for supplementary sources).
-	// For AXMenuBar, always use screen bounds since dropdown menus
-	// render below the bar itself and would be clipped otherwise.
+	// Bounds for spatial filtering. AXMenuBar uses the screen, since its menus
+	// drop below the bar.
 	windowBounds := screenBoundsOrRect(rectFromInfo(info))
 	if info.Role() == string(element.RoleMenuBar) {
 		windowBounds = PlatformActiveScreenBounds()
 	}
 
-	// Auto-detect Chromium/Electron from root element's bundle ID for strict filtering.
+	// Chromium and Electron get strict filtering.
 	bundleID := root.BundleIdentifier()
 	opts.bundleType = DetectBundleType(bundleID)
 
@@ -326,13 +304,13 @@ func BuildTree(ctx context.Context, root *Element, opts TreeOptions) (*TreeNode,
 	return node, nil
 }
 
-// Roles that typically don't contain interactive elements.
+// nonInteractiveRoles rarely contain interactive elements.
 var nonInteractiveRoles = map[element.Role]bool{
 	element.RoleStaticText: true,
 	element.RoleImage:      true,
 }
 
-// Roles that are themselves interactive (leaf nodes).
+// interactiveLeafRoles are interactive themselves, so the walk stops there.
 var interactiveLeafRoles = map[element.Role]bool{
 	element.RoleButton:             true,
 	element.RoleMenuButton:         true,
@@ -350,10 +328,8 @@ var interactiveLeafRoles = map[element.Role]bool{
 	element.RoleRadioButton:        true,
 }
 
-// Roles that can contain important interactive children even when their
-// parent is an interactive leaf (e.g., a button that opens a popover).
-// This set is checked to ensure we don't stop traversal at buttons/menus
-// that trigger popovers, sheets, or menus.
+// importantContainerRoles, found under an interactive leaf, keep the walk
+// going (a button that opens a popover, sheet or menu).
 var importantContainerRoles = map[element.Role]bool{
 	element.RolePopover: true,
 	element.RoleSheet:   true,
@@ -364,10 +340,8 @@ var importantContainerRoles = map[element.Role]bool{
 	element.RoleButton:  true,
 }
 
-// Roles that commonly spawn important container children (popovers, sheets, menus).
-// Only for these parent roles do we fetch children to check for important containers
-// when the parent is itself an interactive leaf. This avoids wasting Info() calls
-// on children of leaf roles that never contain important containers.
+// leafRolesWithImportantChildren are the leaf roles whose children get checked
+// for important containers. Other leaves skip the read.
 var leafRolesWithImportantChildren = map[element.Role]bool{
 	element.RoleButton:             true,
 	element.RoleMenuButton:         true,
@@ -376,8 +350,8 @@ var leafRolesWithImportantChildren = map[element.Role]bool{
 	element.RoleComboBox:           true, // dropdown AXMenu
 	element.RoleDisclosureTriangle: true, // reveals children when expanded
 	element.RoleGenericElement:     true, // catch-all, could contain anything
-	element.RoleTextArea:           true, // in notes.app, link field in note needs to be clickable...
-	element.RoleRadioButton:        true, // in safari, url bar is radio button, but has nested button in it...
+	element.RoleTextArea:           true, // Notes link fields
+	element.RoleRadioButton:        true, // Safari URL bar has a nested button
 }
 
 func buildTreeRecursive(
@@ -399,7 +373,7 @@ func buildTreeRecursive(
 		opts.stats.recordDepth(depth)
 	}
 
-	// Safety limit for recursion depth
+	// Depth limit.
 	if opts.maxDepth > 0 && depth > opts.maxDepth {
 		if opts.stats != nil {
 			opts.stats.maxDepthHits.Add(1)
@@ -408,7 +382,7 @@ func buildTreeRecursive(
 		return
 	}
 
-	// Early exit for roles that can't have interactive children
+	// Roles with no interactive children.
 	if nonInteractiveRoles[element.Role(parent.info.Role())] {
 		if opts.stats != nil {
 			opts.stats.skippedNonInteractive.Add(1)
@@ -417,24 +391,15 @@ func buildTreeRecursive(
 		return
 	}
 
-	// Don't traverse children of AX-hidden parents. This handles
-	// CSS visibility:hidden / opacity:0 inheritance in web content
-	// where the parent is marked hidden but children are not
-	// individually flagged. Also skip AXVisible=false elements.
+	// Skip under hidden or AXVisible=false parents. Web content marks only the
+	// parent for CSS visibility:hidden and opacity:0.
 	if parent.info != nil && (parent.info.IsHidden() || !parent.info.IsVisible()) {
 		return
 	}
 
-	// Early exit if element is out of window bounds.
-	// Targeted at Chromium/Electron apps (noisy DOM trees with many off-screen
-	// elements) and WebKit-based apps (e.g. Safari, where skipping off-screen
-	// subtrees avoids expensive AXAPI round-trips).
-	//
-	// This check is intentionally placed before the Children() call to avoid
-	// expensive AXAPI round-trips for off-screen subtrees. The majority of
-	// noise on long Chromium pages comes from elements outside the viewport.
-	//
-	// Example, try this site: https://nix-darwin.github.io/nix-darwin/manual/
+	// Skip offscreen subtrees in Chromium, Electron and WebKit before reading
+	// children. Long pages are mostly offscreen elements. Try
+	// https://nix-darwin.github.io/nix-darwin/manual/
 	elementRect := rectFromInfo(parent.info)
 	if !elementRect.Overlaps(windowBounds) &&
 		(opts.bundleType == "chromium" || opts.bundleType == "electron" || opts.bundleType == "webkit") {
@@ -445,9 +410,8 @@ func buildTreeRecursive(
 		return
 	}
 
-	// Don't traverse deeper into interactive leaf elements,
-	// unless they have important container children (e.g., popovers, sheets, menus).
-	// This handles cases like a toolbar button that opens a popover.
+	// Stop at interactive leaves unless a child is an important container,
+	// like a toolbar button's popover.
 	var children []*Element
 	if interactiveLeafRoles[element.Role(parent.info.Role())] {
 		if !leafRolesWithImportantChildren[element.Role(parent.info.Role())] {
@@ -462,8 +426,7 @@ func buildTreeRecursive(
 		children, childrenErr = parent.element.Children(parent.info.Role())
 		hasImportantContainer := false
 		if childrenErr == nil && len(children) > 0 {
-			// Only the role decides, so read just the role. The app answers
-			// that in about a quarter of the time a full Info() batch takes.
+			// Read only the role, about 4x faster than Info().
 			for _, child := range children {
 				role, roleErr := child.Attribute("AXRole")
 				if roleErr != nil {
@@ -493,7 +456,7 @@ func buildTreeRecursive(
 
 			return
 		}
-		// Reuse children slice for traversal below, skip the second Children() call.
+		// Reuse children below.
 	} else {
 		var err error
 		children, err = parent.element.Children(parent.info.Role())
@@ -510,9 +473,7 @@ func buildTreeRecursive(
 		}
 	}
 
-	// Process children sequentially to avoid goroutine/thread explosion
-	// from nested parallel tree building. Concurrency is controlled at
-	// the ClickableElements level (maxConcurrentWindows = 4).
+	// Sequential. Concurrency is per window (maxConcurrentWindows).
 	buildChildrenSequential(ctx, parent, children, depth, opts, clipBounds, windowBounds)
 }
 
@@ -525,7 +486,7 @@ func buildChildrenSequential(
 	clipBounds image.Rectangle,
 	windowBounds image.Rectangle,
 ) {
-	// First pass: count valid children and collect their info
+	// First pass: read info and filter.
 	type childData struct {
 		element *Element
 		info    *ElementInfo
@@ -575,7 +536,7 @@ func buildChildrenSequential(
 		parent.children = make([]*TreeNode, 0, len(validChildren))
 	}
 
-	// Second pass: create nodes and recurse
+	// Second pass: create nodes and recurse.
 	for _, data := range validChildren {
 		childNode := getTreeNode(data.element, data.info, parent, 0)
 
@@ -597,15 +558,11 @@ func buildChildrenSequential(
 	}
 }
 
-// minElementSize is the minimum size threshold for elements.
-// Elements smaller than this are filtered out as noise (especially in Chromium DOM trees).
+// minElementSize is the smallest side, in points, a Chromium element keeps.
 const minElementSize = 10
 
-// shouldIncludeElement combines all filtering logic into one function.
-//
-// The clip-bounds overlap check is always applied so that ALL tree sources,
-// including supplementary ones (dock, menubar, PIP, etc.), benefit from
-// spatial filtering against their respective clip bounds.
+// shouldIncludeElement applies every element filter. The clip bounds check
+// runs for all sources, supplementary ones included.
 func shouldIncludeElement(
 	info *ElementInfo,
 	opts TreeOptions,
@@ -613,41 +570,31 @@ func shouldIncludeElement(
 ) bool {
 	elementRect := rectFromInfo(info)
 
-	// Clip bounds check: always filter elements completely outside the
-	// visible area. This handles both window-level clipping (main window
-	// tree) and scroll-container clipping (AXScrollArea viewport), as well
-	// as screen-level clipping for supplementary sources where clip bounds
-	// fall back to the active screen bounds when the root rect is empty.
+	// Drop elements fully outside the window, scroll area or screen clip.
 	if elementRect.Dx() > 0 && elementRect.Dy() > 0 {
 		if !elementRect.Overlaps(clipBounds) {
 			return false
 		}
 	}
 
-	// Filter out zero-sized interactive elements (they're broken/invalid)
+	// Empty interactive elements are broken.
 	if elementRect.Dx() == 0 || elementRect.Dy() == 0 {
 		if interactiveLeafRoles[element.Role(info.Role())] {
 			return false
 		}
 	}
 
-	// Strict filtering: auto-enabled for Chromium/Electron apps with noisy DOM trees
-	// WebKit-based apps (Safari) have clean trees that don't need this aggressive filtering
+	// Strict filtering for Chromium and Electron. WebKit trees are clean.
 	if (opts.bundleType == "chromium" || opts.bundleType == "electron") && elementRect.Dx() > 0 &&
 		elementRect.Dy() > 0 {
-		// Filter out tiny elements that are likely noise in Chromium DOM trees.
-		// This is especially important for web content where the DOM can have
-		// thousands of tiny placeholder/structure elements.
-		// Filter if either dimension is too small (not just both)
+		// Drop tiny non interactive elements, small in either dimension.
 		if elementRect.Dx() < minElementSize || elementRect.Dy() < minElementSize {
-			// Only filter if it's not a known important role
 			if !interactiveLeafRoles[element.Role(info.Role())] {
 				return false
 			}
 		}
 
-		// Filter elements whose center is outside clip bounds (overflowing/scroll-clipped elements)
-		// But keep interactive roles (buttons, links, etc.) even if at edges
+		// Drop non interactive elements whose center is clipped.
 		halfWidth := elementRect.Dx() / 2  //nolint:mnd
 		halfHeight := elementRect.Dy() / 2 //nolint:mnd
 		centerX := elementRect.Min.X + halfWidth
@@ -667,8 +614,8 @@ func shouldIncludeElement(
 	return true
 }
 
-// FindClickableElements finds all clickable elements in the tree.
-// Search text is already accumulated during tree building via accumulateSearchText.
+// FindClickableElements returns every clickable node in the tree. BuildTree
+// already filled search text.
 func (n *TreeNode) FindClickableElements(
 	allowedRoles map[string]struct{},
 	settingsSource ax.SettingsSource,
@@ -714,10 +661,8 @@ func appendSearchText(builder *strings.Builder, seen map[string]struct{}, text s
 	seen[text] = struct{}{}
 }
 
-// accumulateSearchText performs a single post-order walk over the tree to
-// collect text from each node's subtree. This replaces the previous approach
-// where collectSearchText was called separately for each clickable element,
-// which resulted in O(n*m) descendant walks.
+// accumulateSearchText collects each node's subtree text in one post order
+// walk.
 func accumulateSearchText(root *TreeNode) {
 	root.walkTreePostOrder(func(node *TreeNode) {
 		if node.info == nil {
@@ -747,12 +692,11 @@ func accumulateSearchText(root *TreeNode) {
 		var builder strings.Builder
 		seen := make(map[string]struct{})
 
-		// Collect text from this node itself
 		appendSearchText(&builder, seen, node.info.Title())
 		appendSearchText(&builder, seen, node.info.Description())
 		appendSearchText(&builder, seen, node.info.Value())
 
-		// Merge text from children (already computed since this is post-order)
+		// Children are already done.
 		for _, child := range node.children {
 			if child.info != nil && child.info.searchText != "" {
 				appendSearchText(&builder, seen, child.info.searchText)
@@ -763,24 +707,14 @@ func accumulateSearchText(root *TreeNode) {
 	})
 }
 
-// Release releases the AXUIElementRef for every node in the subtree except
-// those whose elements appear in the provided keep set. Nodes in the keep set
-// are left untouched so callers can continue using them. The root element is
-// always skipped because it is owned by the caller (e.g., the frontmost window).
-//
-// All non-root, non-kept TreeNode structs are returned to treeNodePool for
-// reuse. Kept nodes only have their tree pointers cleared. The root node is
-// never pooled. It is owned by the caller and must remain valid after Release
-// so that callers can still safely (if accidentally) read Element()/Info().
-// A post-order walk is used so that children are processed before their parent,
-// which is required because putTreeNode clears the children slice.
+// Release releases every node's AXUIElementRef except those in keep and the
+// caller owned root. Other nodes go back to treeNodePool. Kept nodes and the
+// root only lose their tree pointers. Post order, since putTreeNode clears
+// children.
 func (n *TreeNode) Release(keep map[*Element]struct{}) {
 	n.walkTreePostOrder(func(node *TreeNode) {
 		if node == n {
-			// Root element is owned by the caller, so do not release it.
-			// Never pool the root node, because the caller holds a reference to it
-			// (the `tree` variable) and may still read Element()/Info().
-			// Only clear tree pointers to avoid dangling references.
+			// The root belongs to the caller, which may still read it. Don't pool it.
 			node.children = nil
 			node.parent = nil
 
@@ -792,9 +726,8 @@ func (n *TreeNode) Release(keep map[*Element]struct{}) {
 			return
 		}
 		if _, kept := keep[node.element]; kept {
-			// Clear tree pointers so the kept node does not retain
-			// references to recycled pool nodes. InfraNode only uses
-			// Element() and Info(), so children/parent are not needed.
+			// Drop pointers to recycled nodes. InfraNode needs only Element()
+			// and Info().
 			node.children = nil
 			node.parent = nil
 
@@ -806,7 +739,7 @@ func (n *TreeNode) Release(keep map[*Element]struct{}) {
 	})
 }
 
-// walkTree walks the tree in pre-order and calls the visitor function for each node.
+// walkTree visits each node in pre order.
 func (n *TreeNode) walkTree(visit func(*TreeNode) bool) {
 	if !visit(n) {
 		return
@@ -817,9 +750,8 @@ func (n *TreeNode) walkTree(visit func(*TreeNode) bool) {
 	}
 }
 
-// walkTreePostOrder walks the tree in post-order (children before parent).
-// This is safe for operations that modify or recycle the visited node because
-// all descendants have already been visited by the time the parent callback runs.
+// walkTreePostOrder visits children before their parent, so visit may recycle
+// the node.
 func (n *TreeNode) walkTreePostOrder(visit func(*TreeNode)) {
 	for _, child := range n.children {
 		child.walkTreePostOrder(visit)
@@ -827,10 +759,8 @@ func (n *TreeNode) walkTreePostOrder(visit func(*TreeNode)) {
 	visit(n)
 }
 
-// ReleaseTreeExcept releases all AXUIElementRefs in the tree except those
-// belonging to the keep list. This prevents leaking CFRetain'd refs from
-// native child lookups that are stored in tree nodes but never returned
-// to callers.
+// ReleaseTreeExcept releases every AXUIElementRef in tree except keep, so refs
+// never returned don't leak.
 func ReleaseTreeExcept(tree *TreeNode, keep []*TreeNode) {
 	keepSet := make(map[*Element]struct{}, len(keep))
 	for _, node := range keep {

@@ -107,9 +107,8 @@ func (p MousePhase) String() string {
 	}
 }
 
-// ParsePhase parses the value of the --state flag into a mouse phase.
-// Only the down and up phases are expressible as --state values. Click is the
-// absence of the flag, and toggle has its own --toggle flag.
+// ParsePhase parses a --state value, down or up. Click is no flag, and toggle
+// has its own --toggle flag.
 func ParsePhase(phaseString string) (MousePhase, error) {
 	switch phaseString {
 	case "down":
@@ -125,9 +124,8 @@ func ParsePhase(phaseString string) (MousePhase, error) {
 	}
 }
 
-// MouseButtonPhase decomposes a mouse button action type into the button it
-// acts on and the phase it performs. The second return value is false for
-// action types that are not mouse button actions.
+// MouseButtonPhase splits a mouse button action into its button and phase.
+// The bool is false for other action types.
 func (t Type) MouseButtonPhase() (MouseButton, MousePhase, bool) {
 	switch t {
 	case TypeLeftClick:
@@ -161,9 +159,8 @@ func (t Type) MouseButtonPhase() (MouseButton, MousePhase, bool) {
 	}
 }
 
-// MouseButtonName returns the action name that performs the given phase on the
-// given button. The second return value is false for combinations that have no
-// name (there is no phase outside the four defined ones).
+// MouseButtonName returns the action name for phase on button. The bool is
+// false for an unknown phase or button.
 func MouseButtonName(button MouseButton, phase MousePhase) (Name, bool) {
 	switch phase {
 	case PhaseClick:
@@ -254,9 +251,8 @@ func ParseType(actionString string) (Type, error) {
 		return TypeRightClick, nil
 	case "middle_click":
 		return TypeMiddleClick, nil
-	// mouse_down / mouse_up are the original left-button spellings, from
-	// before the right and middle buttons could be pressed and released. They
-	// stay accepted so existing configs keep working.
+	// mouse_down and mouse_up are legacy left-button spellings, kept for old
+	// configs.
 	case "left_mouse_down", "mouse_down":
 		return TypeLeftMouseDown, nil
 	case "left_mouse_up", "mouse_up":
@@ -293,15 +289,15 @@ func (t Type) IsMouseButton() bool {
 	return ok
 }
 
-// IsModeAction reports whether a mode can perform the action on its selection:
-// a mouse button, or move_mouse, which leaves the cursor on the selection and
-// does nothing else.
+// IsModeAction reports whether a mode can perform the action on its
+// selection. That's any mouse button action, or move_mouse, which only leaves
+// the cursor there.
 func (t Type) IsModeAction() bool {
 	return t.IsMouseButton() || t == TypeMoveMouse
 }
 
-// Name is a named action that can be performed by the application.
-// This is used for configuration and user input, while Type is used for execution.
+// Name is an action name as config and user input spell it. Type is what
+// executes.
 type Name string
 
 const (
@@ -315,14 +311,12 @@ const (
 	NameLeftMouseDown Name = "left_mouse_down"
 	// NameLeftMouseUp is the left mouse button up action.
 	NameLeftMouseUp Name = "left_mouse_up"
-	// NameMouseDown is the original spelling of NameLeftMouseDown, from before
-	// the right and middle buttons could be pressed and released.
+	// NameMouseDown is the legacy spelling of NameLeftMouseDown.
 	//
 	// Deprecated: use NameLeftMouseDown. Configs and IPC callers may still
 	// send "mouse_down".
 	NameMouseDown Name = "mouse_down"
-	// NameMouseUp is the original spelling of NameLeftMouseUp, from before the
-	// right and middle buttons could be pressed and released.
+	// NameMouseUp is the legacy spelling of NameLeftMouseUp.
 	//
 	// Deprecated: use NameLeftMouseUp. Configs and IPC callers may still send
 	// "mouse_up".
@@ -413,10 +407,9 @@ func IsExecStep(step string) bool {
 	return step == PrefixExec || strings.HasPrefix(step, PrefixExec+" ")
 }
 
-// knownNames lists the action names that can be used as pending mode actions
-// (e.g. --action flag on hints/grid commands). Scroll sub-actions (scroll_up,
-// page_down, etc.) are left out because they are IPC/CLI-only.
-// IsScrollSubAction and IsKnownName recognize them separately.
+// knownNames lists the action names the invalid-action error shows. A mode's
+// --action takes the ones IsModeAction accepts. Scroll sub-actions (scroll_up,
+// page_down) are left out since they're IPC and CLI only.
 var knownNames = []Name{
 	NameLeftClick,
 	NameRightClick,
@@ -435,7 +428,7 @@ var knownNames = []Name{
 	NameScroll,
 }
 
-// KnownNames returns the mode-compatible action names (excludes scroll sub-actions).
+// KnownNames returns a copy of knownNames.
 func KnownNames() []Name {
 	result := make([]Name, len(knownNames))
 	copy(result, knownNames)
@@ -443,7 +436,7 @@ func KnownNames() []Name {
 	return result
 }
 
-// SupportedNamesString returns a comma-separated string of mode-compatible action names for user messages.
+// SupportedNamesString returns knownNames comma-separated, for user messages.
 func SupportedNamesString() string {
 	names := KnownNames()
 
@@ -455,11 +448,9 @@ func SupportedNamesString() string {
 	return strings.Join(strs, ", ")
 }
 
-// ModeActionNamesString returns the comma-separated action names accepted by a
-// mode's --action flag, for use in help text.
-//
-// The set is derived from the same IsModeAction predicate the CLI validates
-// against, so help text cannot drift from what is actually accepted.
+// ModeActionNamesString returns the comma-separated action names a mode's
+// --action flag accepts, for help text. Filters on IsModeAction, the same check
+// the CLI validates with.
 func ModeActionNamesString() string {
 	var names []string
 
@@ -510,10 +501,8 @@ func IsRestoreCursorPosAction(name string) bool {
 	return Name(name) == NameRestoreCursorPos
 }
 
-// cursorSlotNamePattern is what a --slot value may be called. The rule matches
-// the one for macro names, so the two kinds of name a config author writes look
-// the same, and it keeps a mistyped flag (`--slot --center`) from quietly
-// becoming a slot rather than an error.
+// cursorSlotNamePattern matches a valid --slot value. Same rule as macro
+// names. It also makes a mistyped flag (`--slot --center`) an error.
 var cursorSlotNamePattern = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]*$`)
 
 // IsValidCursorSlotName reports whether name may be used as a cursor slot.
@@ -566,10 +555,8 @@ func IsSearchHintsAction(name string) bool {
 	return Name(name) == NameSearchHints
 }
 
-// IsKnownName determines whether the specified action name is recognized by the
-// application. This is a superset of knownNames. It also includes the
-// IPC/CLI-only scroll sub-actions (scroll_up, page_down, etc.).
-// Use IsScrollSubAction to distinguish scroll sub-actions from mode-compatible names.
+// IsKnownName reports whether name is any recognized action, a superset of
+// knownNames that includes the scroll sub-actions.
 func IsKnownName(name Name) bool {
 	switch name {
 	case NameLeftClick,
@@ -630,11 +617,9 @@ func IsScrollSubAction(name string) bool {
 	}
 }
 
-// IsHeldRepeatAction reports whether the action name supports held-key repeat
-// (fires repeatedly while the key is held, with no initial delay).
-// Currently applies to scroll, page, relative mouse move, cell move and snap
-// actions. A held snap with --direction walks from element to element, and
-// one without stays on the element it found, so repeating it is harmless.
+// IsHeldRepeatAction reports whether the action repeats while its key is held,
+// with no initial delay. A held snap with --direction walks element to
+// element. Without it, snap stays put.
 func IsHeldRepeatAction(name Name) bool {
 	switch name { //nolint:exhaustive
 	case NameScrollUp, NameScrollDown, NameScrollLeft, NameScrollRight,
@@ -679,9 +664,8 @@ func (n Name) ToType() (Type, error) {
 		return TypeMoveMouse, nil
 	case NameMoveMouseRelative:
 		return TypeMoveMouseRelative, nil
-	// NOTE: scroll sub-actions map to the generic TypeScroll, which loses
-	// directional information. In practice these names are intercepted by
-	// IsScrollSubAction in the IPC handler before ToType is called.
+	// Scroll sub-actions lose their direction here. The IPC handler catches
+	// them with IsScrollSubAction before ToType runs.
 	case NameScroll,
 		NameScrollUp, NameScrollDown, NameScrollLeft, NameScrollRight,
 		NameGoTop, NameGoBottom, NamePageUp, NamePageDown:

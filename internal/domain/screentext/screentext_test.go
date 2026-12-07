@@ -25,14 +25,14 @@ func screen() []screentext.Word {
 	}
 }
 
-func TestNew_PutsOneSpaceBetweenWords(t *testing.T) {
+func TestNew_WordSpacing(t *testing.T) {
 	got := screentext.New(screen()).String()
 	if want := "File Edit View\nOpen Save"; got != want {
 		t.Fatalf("text = %q, want %q", got, want)
 	}
 }
 
-func TestNew_KeepsIndentationAndParagraphs(t *testing.T) {
+func TestNew_Indentation(t *testing.T) {
 	got := screentext.New([]screentext.Word{
 		{Text: "if", Bounds: image.Rect(0, 0, 20, 10)},
 		{Text: "go", Bounds: image.Rect(40, 12, 60, 22)},
@@ -44,7 +44,7 @@ func TestNew_KeepsIndentationAndParagraphs(t *testing.T) {
 	}
 }
 
-func TestHost_J_KeepsTheScreenColumn(t *testing.T) {
+func TestHost_J_ScreenColumn(t *testing.T) {
 	text := screentext.New([]screentext.Word{
 		{Text: "abcdef", Bounds: image.Rect(0, 0, 60, 10)},
 		{Text: "xyz", Bounds: image.Rect(30, 12, 60, 22)},
@@ -62,9 +62,9 @@ func TestHost_J_KeepsTheScreenColumn(t *testing.T) {
 	}
 }
 
-func TestHost_J_GoesStraightDownOverProportionalText(t *testing.T) {
-	// Ten narrow i sit over a short word, over ten wide m. The tenth i is
-	// above the third m, not the tenth m, and the third m is below the ninth i.
+func TestHost_J_ProportionalText(t *testing.T) {
+	// Ten narrow i over a short word over ten wide m. The tenth i sits above the
+	// third m, and the third m below the ninth i.
 	words := []screentext.Word{
 		{Text: "iiiiiiiiii", Bounds: image.Rect(0, 0, 30, 10)},
 		{Text: "ab", Bounds: image.Rect(0, 12, 12, 22)},
@@ -98,7 +98,7 @@ func TestHost_J_GoesStraightDownOverProportionalText(t *testing.T) {
 	}
 }
 
-func TestHost_Marks_AreNeverKeptAcrossAReadOrByLetter(t *testing.T) {
+func TestHost_Marks_NotKept(t *testing.T) {
 	text := screentext.New(screen())
 	host := screentext.NewHost(text, 0, nil)
 	machine := screentext.NewMachine(host)
@@ -111,7 +111,7 @@ func TestHost_Marks_AreNeverKeptAcrossAReadOrByLetter(t *testing.T) {
 		t.Fatalf("'a after ma says %q, want mark not set", got)
 	}
 
-	// G sets '', which a read of the screen drops.
+	// G sets '', which a screen read drops.
 	_ = machine.Feed("G")
 
 	host.Replace(text, 0)
@@ -125,7 +125,7 @@ func TestHost_Marks_AreNeverKeptAcrossAReadOrByLetter(t *testing.T) {
 	}
 }
 
-func TestHost_Keys_MoveTheCursorOverTheScreen(t *testing.T) {
+func TestHost_Keys(t *testing.T) {
 	tests := []struct {
 		name  string
 		keys  string
@@ -160,7 +160,7 @@ func TestHost_Keys_MoveTheCursorOverTheScreen(t *testing.T) {
 	}
 }
 
-func TestText_Nearest_FindsTheByteUnderAPoint(t *testing.T) {
+func TestText_Nearest(t *testing.T) {
 	text := screentext.New(screen())
 
 	if got := text.Slice(
@@ -171,7 +171,7 @@ func TestText_Nearest_FindsTheByteUnderAPoint(t *testing.T) {
 	}
 }
 
-func TestKey_TranslatesTapKeysToVimNotation(t *testing.T) {
+func TestKey_VimNotation(t *testing.T) {
 	tests := []struct {
 		key  string
 		want vim.Key
@@ -201,7 +201,7 @@ func TestKey_TranslatesTapKeysToVimNotation(t *testing.T) {
 	}
 }
 
-func TestFeedKeys_SpellsTextAsKeys(t *testing.T) {
+func TestFeedKeys(t *testing.T) {
 	got, ok := screentext.FeedKeys("Hi $x\n")
 	want := []string{"H", "i", "Space", "Shift+4", "x", "Return"}
 
@@ -214,7 +214,7 @@ func TestFeedKeys_SpellsTextAsKeys(t *testing.T) {
 	}
 }
 
-func TestNew_UsesTheBoxEachRuneWasReadFrom(t *testing.T) {
+func TestNew_RuneBoxes(t *testing.T) {
 	text := screentext.New([]screentext.Word{{
 		Text:   "ab",
 		Bounds: image.Rect(0, 0, 30, 10),
@@ -226,7 +226,7 @@ func TestNew_UsesTheBoxEachRuneWasReadFrom(t *testing.T) {
 	}
 }
 
-func TestHost_Delete_HandsTheEditOverAndKeepsTheTextInStep(t *testing.T) {
+func TestHost_Delete(t *testing.T) {
 	var got []vim.Edit
 
 	text := screentext.New(screen())
@@ -254,7 +254,7 @@ func TestHost_Delete_HandsTheEditOverAndKeepsTheTextInStep(t *testing.T) {
 	}
 }
 
-func TestNew_PaddingFillsTheGapOnScreen(t *testing.T) {
+func TestNew_PaddingFillsGap(t *testing.T) {
 	text := screentext.New([]screentext.Word{
 		{Text: "ab", Bounds: image.Rect(0, 0, 20, 10)},
 		{Text: "cd", Bounds: image.Rect(60, 0, 80, 10)},
@@ -268,7 +268,7 @@ func TestNew_PaddingFillsTheGapOnScreen(t *testing.T) {
 	}
 }
 
-func TestText_AppChars_LeavesOutWhereALineStarts(t *testing.T) {
+func TestText_AppChars_LineStart(t *testing.T) {
 	text := screentext.New([]screentext.Word{
 		{Text: "if", Bounds: image.Rect(0, 0, 20, 10)},
 		{Text: "go", Bounds: image.Rect(40, 12, 60, 22)},
@@ -279,9 +279,9 @@ func TestText_AppChars_LeavesOutWhereALineStarts(t *testing.T) {
 	}
 }
 
-func TestText_AppChars_LeavesOutTheIconALineStartsWith(t *testing.T) {
-	// The app has no text for the icon or the gap after it, so a selection
-	// from where the app's text starts takes Save and its line break only.
+func TestText_AppChars_LeadingIcon(t *testing.T) {
+	// The app has no text for the icon or the gap after it, so a selection from
+	// where its text starts takes only Save and the line break.
 	text := screentext.New([]screentext.Word{
 		screentext.Icon(image.Rect(0, 0, 10, 10)),
 		{Text: "Save", Bounds: image.Rect(20, 0, 60, 10)},
@@ -294,10 +294,9 @@ func TestText_AppChars_LeavesOutTheIconALineStartsWith(t *testing.T) {
 	}
 }
 
-func TestText_Edit_KeepsTheSpacingAndTheIcons(t *testing.T) {
-	// An edited text stands in for the screen until it is read again, so
-	// the gap after the edit still counts as the one space the app has, and
-	// the icon is still no text of the app's.
+func TestText_Edit(t *testing.T) {
+	// An edited text is used in place of the screen until the next read. The
+	// gap after the edit is still one app space and the icon still isn't app text.
 	text := screentext.New([]screentext.Word{
 		screentext.Icon(image.Rect(0, 0, 10, 10)),
 		{Text: "save", Bounds: image.Rect(20, 0, 60, 10)},
@@ -316,10 +315,9 @@ func TestText_Edit_KeepsTheSpacingAndTheIcons(t *testing.T) {
 	}
 }
 
-func TestText_AppChars_CountsAGapAsTheSpacesItHolds(t *testing.T) {
-	// Characters 10.4 pixels apart read as 10 wide, so by the third word the
-	// columns from the left edge have drifted a character, and the layout
-	// pads with a space the app does not have.
+func TestText_AppChars_Gap(t *testing.T) {
+	// Characters 10.4px apart read as 10 wide, so by the third word the columns
+	// drift a character and the layout pads with a space the app lacks.
 	text := screentext.New([]screentext.Word{
 		{Text: "aaaaaaaaaa", Bounds: image.Rect(0, 0, 104, 10)},
 		{Text: "bbbbbbbbbb", Bounds: image.Rect(114, 0, 218, 10)},
@@ -336,8 +334,8 @@ func TestText_AppChars_CountsAGapAsTheSpacesItHolds(t *testing.T) {
 	}
 }
 
-// columns is two columns side by side, a gutter apart, and a footer below
-// both on another background.
+// columns is two columns a gutter apart, with a footer below both on another
+// background.
 func columns() []screentext.Word {
 	const page, footer = 0xF0F0F0, 0x303030
 
@@ -356,8 +354,8 @@ func columns() []screentext.Word {
 // wordFour is a four-character word the row tests lay out.
 const wordFour = "aaaa"
 
-// row is words of reader line line, each five pixels a character and ten
-// tall, starting at the x positions given, on the top row.
+// row is words on reader line line, 5px per character and 10px tall, at the
+// given x positions on the top row.
 func row(line int, xs ...int) []screentext.Word {
 	words := make([]screentext.Word, 0, len(xs))
 	for _, x := range xs {
@@ -372,7 +370,7 @@ func row(line int, xs ...int) []screentext.Word {
 // wordTodo is a task line's first word in the border cases.
 const wordTodo = "todo"
 
-func TestNew_GroupsWordsIntoContainers(t *testing.T) {
+func TestNew_Containers(t *testing.T) {
 	const page, other = 0xF0F0F0, 0x303030
 
 	word := func(text string, bounds image.Rectangle, background uint32) screentext.Word {
@@ -460,8 +458,8 @@ func TestNew_GroupsWordsIntoContainers(t *testing.T) {
 			want: 2,
 		},
 		{
-			// A reader that measures ink, as Windows's does, gives a row of
-			// short words a short box. A table's rows are still one column.
+			// A reader that measures ink, as Windows's does, gives short words short
+			// boxes. Table rows still form one column.
 			name: "rows a reader measured at their ink join as rows of full lines do",
 			words: []screentext.Word{
 				{Text: wordFour, Bounds: image.Rect(0, 0, 20, 9), Line: 1},
@@ -471,8 +469,8 @@ func TestNew_GroupsWordsIntoContainers(t *testing.T) {
 			want: 1,
 		},
 		{
-			// A reader can split a widely justified line into short ones,
-			// which have no spacing of their own to measure.
+			// A reader can split a widely justified line into short ones with no spacing
+			// to measure.
 			name:  "a short line on the row of an evenly spaced one stays apart across a gutter",
 			words: slices.Concat(row(1, 0, 25, 50, 75), row(2, 110)),
 			want:  2,
@@ -555,15 +553,15 @@ func TestNew_GroupsWordsIntoContainers(t *testing.T) {
 	}
 }
 
-func TestNew_LaysEachContainerOutAsItsOwnBlock(t *testing.T) {
+func TestNew_ContainerBlocks(t *testing.T) {
 	got := screentext.New(columns()).String()
 	if want := "Menu\nHome\n\nArticle\nbody\n\nFooter about terms privacy"; got != want {
 		t.Fatalf("text = %q, want %q", got, want)
 	}
 }
 
-// numberedLines is an editor's text beside its line numbers, a few
-// characters from it, on one background.
+// numberedLines is editor text beside its line numbers, a few characters
+// away, on one background.
 func numberedLines(numbers ...string) []screentext.Word {
 	texts := []string{"Why do", "It is", "content"}
 	words := make([]screentext.Word, 0, len(numbers)*2)
@@ -579,16 +577,15 @@ func numberedLines(numbers ...string) []screentext.Word {
 	return words
 }
 
-func TestNew_KeepsALineNumberGutterOutOfTheText(t *testing.T) {
+func TestNew_LineNumberGutter(t *testing.T) {
 	got := screentext.New(numberedLines("1", "2", "3")).String()
 	if want := "1\n2\n3\n\nWhy do\nIt is\ncontent"; got != want {
 		t.Fatalf("text = %q, want the gutter apart from the text, %q", got, want)
 	}
 }
 
-func TestNew_KeepsTheOneReadableLineNumberOutOfTheText(t *testing.T) {
-	// An editor dims every number but the current line's, which is all that
-	// was read.
+func TestNew_LoneLineNumber(t *testing.T) {
+	// Editors dim every number but the current line's, so only that one is read.
 	words := numberedLines("", "2", "")
 	words = slices.DeleteFunc(words, func(word screentext.Word) bool { return word.Text == "" })
 
@@ -598,7 +595,7 @@ func TestNew_KeepsTheOneReadableLineNumberOutOfTheText(t *testing.T) {
 	}
 }
 
-func TestNew_KeepsANumberThatStartsAShortGap(t *testing.T) {
+func TestNew_NumberBeforeShortGap(t *testing.T) {
 	got := screentext.New([]screentext.Word{
 		{Text: "3", Bounds: image.Rect(0, 0, 7, 10)},
 		{Text: "apples", Bounds: image.Rect(14, 0, 56, 10)},
@@ -611,7 +608,7 @@ func TestNew_KeepsANumberThatStartsAShortGap(t *testing.T) {
 	}
 }
 
-func TestHost_CtrlW_MovesBetweenContainers(t *testing.T) {
+func TestHost_CtrlW(t *testing.T) {
 	tests := []struct {
 		name  string
 		keys  string
@@ -647,9 +644,9 @@ func TestHost_CtrlW_MovesBetweenContainers(t *testing.T) {
 	}
 }
 
-func TestHost_CtrlW_ReachesAContainerInsideTheBoundsOfAnother(t *testing.T) {
-	// The line under the left column runs on under the right one, so the
-	// left container's bounds take in the right one's.
+func TestHost_CtrlW_NestedContainer(t *testing.T) {
+	// The line under the left column runs on under the right, so the left
+	// container's bounds include the right one.
 	text := screentext.New([]screentext.Word{
 		{Text: "Left", Bounds: image.Rect(0, 0, 40, 10)},
 		{Text: "item", Bounds: image.Rect(0, 12, 40, 22)},
@@ -683,8 +680,8 @@ const (
 	keysDownW = "<C-w>j"
 )
 
-// sections is two columns of two sections each, the right column's a little
-// lower, so by height alone their sections interleave.
+// sections is two columns of two sections each, the right one a little lower,
+// so by height alone the sections interleave.
 func sections() []screentext.Word {
 	return []screentext.Word{
 		{Text: wordLone, Bounds: image.Rect(0, 0, 40, 10)},
@@ -694,7 +691,7 @@ func sections() []screentext.Word {
 	}
 }
 
-func TestHost_CtrlW_StaysInTheColumnUntilItEnds(t *testing.T) {
+func TestHost_CtrlW_Column(t *testing.T) {
 	tests := []struct {
 		name    string
 		from    string
@@ -748,7 +745,7 @@ func TestHost_CtrlW_StaysInTheColumnUntilItEnds(t *testing.T) {
 	}
 }
 
-func TestHost_YankInsideContainer_ACountTakesTheBlockAround(t *testing.T) {
+func TestHost_YankInsideContainer_Count(t *testing.T) {
 	tests := []struct {
 		keys string
 		want string
@@ -780,7 +777,7 @@ func TestHost_YankInsideContainer_ACountTakesTheBlockAround(t *testing.T) {
 	}
 }
 
-func TestHost_YankInsideContainer_CopiesItsText(t *testing.T) {
+func TestHost_YankInsideContainer(t *testing.T) {
 	var copied string
 
 	text := screentext.New(columns())
@@ -803,7 +800,7 @@ func TestHost_YankInsideContainer_CopiesItsText(t *testing.T) {
 	}
 }
 
-func TestText_WideCharacters_TakeTwoCells(t *testing.T) {
+func TestText_WideCharacters(t *testing.T) {
 	// Each narrow character is 10 wide, so 语 and 言 are 20 each.
 	text := screentext.New([]screentext.Word{
 		{Text: "Go语言", Bounds: image.Rect(100, 100, 160, 130)}, //nolint:gosmopolitan
@@ -822,7 +819,7 @@ func TestText_WideCharacters_TakeTwoCells(t *testing.T) {
 	}
 }
 
-func TestText_AppChars_CountsAVowelSignWithItsConsonant(t *testing.T) {
+func TestText_AppChars_VowelSign(t *testing.T) {
 	text := screentext.New([]screentext.Word{{Text: "กิน", Bounds: image.Rect(100, 100, 130, 130)}})
 
 	if got := text.AppChars(0, text.Len()); got != 2 {
@@ -834,7 +831,7 @@ func TestText_AppChars_CountsAVowelSignWithItsConsonant(t *testing.T) {
 	}
 }
 
-func TestText_RightToLeftWord_StartsAtTheRight(t *testing.T) {
+func TestText_RightToLeft(t *testing.T) {
 	text := screentext.New(
 		[]screentext.Word{{Text: "שלום", Bounds: image.Rect(100, 100, 140, 130)}},
 	)
@@ -845,7 +842,7 @@ func TestText_RightToLeftWord_StartsAtTheRight(t *testing.T) {
 	}
 }
 
-func TestText_AppStart_SkipsPaddingAndIcons(t *testing.T) {
+func TestText_AppStart(t *testing.T) {
 	text := screentext.New([]screentext.Word{
 		{Text: "Title", Bounds: image.Rect(100, 100, 175, 130)},
 		screentext.Icon(image.Rect(160, 140, 175, 170)),
@@ -876,7 +873,7 @@ func TestText_AppStart_SkipsPaddingAndIcons(t *testing.T) {
 	}
 }
 
-func TestText_Icons_AreReachedButNotCopied(t *testing.T) {
+func TestText_Icons(t *testing.T) {
 	text := screentext.New([]screentext.Word{
 		{Text: wordSave, Bounds: image.Rect(0, 0, 40, 10)},
 		screentext.Icon(image.Rect(50, 0, 60, 10)),
@@ -905,7 +902,7 @@ func TestText_Icons_AreReachedButNotCopied(t *testing.T) {
 	}
 }
 
-func TestHost_BracketI_MovesBetweenIcons(t *testing.T) {
+func TestHost_BracketI(t *testing.T) {
 	tests := []struct {
 		name  string
 		keys  string

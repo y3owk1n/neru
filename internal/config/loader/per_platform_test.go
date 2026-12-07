@@ -10,9 +10,7 @@ import (
 	"github.com/y3owk1n/neru/internal/config/loader"
 )
 
-// TestLoadWithValidation_PerPlatformTableKeepsUnwrittenEntries pins that a
-// table naming one platform leaves the other two at their defaults.
-func TestLoadWithValidation_PerPlatformTableKeepsUnwrittenEntries(t *testing.T) {
+func TestLoadWithValidation_PerPlatformMerge(t *testing.T) {
 	result, _ := loadWithObservedLogger(t, `
 [general.shell]
 linux = ["/bin/zsh", "-c"]
@@ -33,10 +31,7 @@ linux = ["/bin/zsh", "-c"]
 	}
 }
 
-// TestLoadWithValidation_PerPlatformSingleValueAppliesEverywhere pins the
-// single-value form, which is also what an existing kb_layout_to_use line
-// written before the option became per-platform loads as.
-func TestLoadWithValidation_PerPlatformSingleValueAppliesEverywhere(t *testing.T) {
+func TestLoadWithValidation_PerPlatformSingle(t *testing.T) {
 	result, _ := loadWithObservedLogger(t, `
 [general]
 kb_layout_to_use = "com.apple.keylayout.Dvorak"
@@ -56,10 +51,7 @@ kb_layout_to_use = "com.apple.keylayout.Dvorak"
 	}
 }
 
-// TestLoadWithValidation_PerPlatformRefusesAKeyThatIsNoPlatform pins that a
-// misspelled platform is refused rather than dropped, since the decoder hands
-// the table over whole and cannot report the key as unknown.
-func TestLoadWithValidation_PerPlatformRefusesAKeyThatIsNoPlatform(t *testing.T) {
+func TestLoadWithValidation_PerPlatformBadKey(t *testing.T) {
 	result, _ := loadWithObservedLogger(t, `
 [general.kb_layout_to_use]
 macos = "com.apple.keylayout.Dvorak"
@@ -71,10 +63,7 @@ macos = "com.apple.keylayout.Dvorak"
 	}
 }
 
-// TestLoadWithValidation_OneShellValueLoadsOnThisPlatform pins that one shell
-// for every platform loads, though it cannot be a valid path on all three.
-// Only the entry this machine reads has to be.
-func TestLoadWithValidation_OneShellValueLoadsOnThisPlatform(t *testing.T) {
+func TestLoadWithValidation_SingleShell(t *testing.T) {
 	shell := hostAbsoluteShell()
 
 	result, _ := loadWithObservedLogger(t, `
@@ -92,10 +81,7 @@ shell = ['`+shell+`', "-c"]
 	}
 }
 
-// TestLoadWithValidation_DeprecatedShellKeysStillApply pins that a config
-// written before general.shell keeps running its shell until v2, and is told
-// to move the line.
-func TestLoadWithValidation_DeprecatedShellKeysStillApply(t *testing.T) {
+func TestLoadWithValidation_DeprecatedShell(t *testing.T) {
 	shell := hostAbsoluteShell()
 
 	result, _ := loadWithObservedLogger(t, `
@@ -121,10 +107,7 @@ exec_shell_args = ["-c"]
 	}
 }
 
-// TestSetField_ReachesPerPlatformEntriesAndDeprecatedShellKeys pins the paths
-// `neru config set` takes for these options: one platform's entry, the whole
-// option, and the deprecated keys until v2.
-func TestSetField_ReachesPerPlatformEntriesAndDeprecatedShellKeys(t *testing.T) {
+func TestSetField_PerPlatformAndShell(t *testing.T) {
 	const layout = "00010409"
 
 	cfg := config.DefaultConfig()
@@ -144,18 +127,15 @@ func TestSetField_ReachesPerPlatformEntriesAndDeprecatedShellKeys(t *testing.T) 
 		t.Errorf("ShellCommand(linux) = %q, want the deprecated shell over the entry's -c", got)
 	}
 
-	// The whole option takes one value for every platform, as the file's
-	// single-value form does, so a `config set general.kb_layout_to_use` written
-	// before the option became per-platform still works.
+	// Setting the whole option applies one value to every platform, like the
+	// file's single value form.
 	want := config.PerPlatform[string]{Darwin: layout, Linux: layout, Windows: layout}
 	if got := cfg.General.KBLayoutToUse; got != want {
 		t.Errorf("kb_layout_to_use = %+v, want %+v", got, want)
 	}
 }
 
-// hostAbsoluteShell is an absolute path on the machine running the test, which
-// is what the running platform's shell entry and the deprecated exec_shell are
-// checked against.
+// hostAbsoluteShell returns an absolute shell path valid on the host.
 func hostAbsoluteShell() string {
 	if runtime.GOOS == "windows" {
 		return `C:\Windows\System32\cmd.exe`

@@ -4,18 +4,14 @@ import "github.com/y3owk1n/neru/internal/domain/parity"
 
 // Why an action's platform column is narrower than every platform.
 const (
-	noteCursorVisibility = "a Wayland client may not hide another client's cursor, " +
-		"and the blessed Linux stack is Wayland; Windows has no equivalent either"
+	noteCursorVisibility = "Windows has no equivalent, and a Wayland client may not hide another " +
+		"client's cursor (Wayland is the main Linux stack)"
 )
 
-// PlatformSupport declares, for every action name, the platforms on which
-// writing it in a binding does something.
-//
-// It is exhaustive. An action supported everywhere says so rather than
-// inheriting it by omission, which is what lets
-// TestEveryActionDeclaresItsPlatformSupport fail the build on an action added
-// without the decision being made
-// (docs/adr/0013-parity-is-measured-in-words-not-subsystems.md).
+// PlatformSupport declares, for every action name, the platforms where it does
+// something in a binding. Actions supported everywhere are listed too, and
+// TestActionPlatforms checks that. See
+// docs/adr/0013-parity-is-measured-in-words-not-subsystems.md.
 func PlatformSupport() parity.Declaration {
 	return parity.Join(
 		parity.On(parity.KindAction, parity.Platforms{parity.Darwin}, noteCursorVisibility,

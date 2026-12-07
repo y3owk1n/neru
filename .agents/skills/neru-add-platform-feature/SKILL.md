@@ -5,23 +5,23 @@ description: "Implement or stub Neru functionality for a specific OS/backend: po
 
 # Platform work in Neru
 
-Platform code carries Neru's strictest guardrails, and this is where agents
-most often guess. A change that lands cleanly sits in an existing file slot,
-crosses the boundary through a port, returns `CodeNotSupported` wherever it is
-unimplemented, and reports itself honestly in the capability matrix.
+Platform code has Neru's strictest guardrails, and agents guess here most
+often. A good change goes in an existing file slot and crosses the boundary
+through a port. It returns `CodeNotSupported` wherever it is unimplemented,
+and the capability matrix reports it honestly.
 
 ## Before writing code
 
-1. Read `internal/adapter/platform/AGENTS.md`, the single home for the rules
-   this skill obeys: the One Rule, file slots, the factory and Linux's runtime
-   compositor axis, loud stubs, capability honesty, coordinates, generated
-   Wayland bindings. Add the `darwin/` or `linux/` guide for the native
-   boundary you touch.
+1. Read `internal/adapter/platform/AGENTS.md`. It is the one home for the
+   rules this skill follows: the One Rule, file slots, the factory and Linux's
+   runtime compositor axis, loud stubs, capability honesty, coordinates, and
+   generated Wayland bindings. Also read the `darwin/` or `linux/` guide for
+   the native boundary you touch.
 2. Read `internal/adapter/platform/profile.go`. It is the source of truth for
    each subsystem's backend family, primary-modifier expectations, and whether
-   a backend needs CGO. CGO is a **per-backend** decision, not a per-OS one.
+   a backend needs CGO. CGO is decided **per backend**, not per OS.
 3. Read the port you're implementing in `internal/ports/`. If the capability
-   doesn't have a port yet, define the interface there first and add a mock in
+   has no port yet, define the interface there first and add a mock in
    `internal/ports/mocks`.
 
 ## Tests
@@ -29,20 +29,20 @@ unimplemented, and reports itself honestly in the capability matrix.
 - Unit tests with port mocks stay platform-neutral.
 - Real-OS behavior goes in `*_integration_<os>_test.go` tagged
   `//go:build integration && <os>`.
-- Contract tests pin `CodeNotSupported` per subsystem, not per stub. Update the
-  subsystem's existing one if it has one, and write a new one when a caller
-  could read the stub's `nil` as success, so a later "implementation" that
-  silently no-ops fails a test. `internal/adapter/platform/AGENTS.md` names the
-  ones that exist.
+- Contract tests check `CodeNotSupported` per subsystem, not per stub. Update
+  the subsystem's existing one if there is one. Write a new one when a caller
+  could read the stub's `nil` as success, so that a later "implementation"
+  that silently does nothing fails a test.
+  `internal/adapter/platform/AGENTS.md` names the ones that exist.
 
 ## Docs (same change, not a follow-up)
 
-`docs/contributing/porting.md` has the ownership table ("Documentation Checklist"),
-and each fact has exactly one home. Capability status goes in
-`docs/reference/platform-support.md`, the API or protocol behind it in
-`docs/contributing/platform-internals.md`, and never either in
+`docs/contributing/porting.md` has the ownership table ("Documentation
+Checklist"), and each fact has exactly one home. Capability status goes in
+`docs/reference/platform-support.md`. The API or protocol behind it goes in
+`docs/contributing/platform-internals.md`. Neither goes in
 `docs/contributing/architecture.md` (shape only).
-Linux setup specifics go in `docs/guide/linux.md` / `docs/guide/linux-desktops.md`.
+Linux setup details go in `docs/guide/linux.md` / `docs/guide/linux-desktops.md`.
 
 ## Verify
 
@@ -53,6 +53,6 @@ just test-foundation
 ```
 
 Cross-compile the platforms you touched (`just build-linux`,
-`just build-windows`) even when you can't run them, because build tags hide breakage
-from a darwin-only `just build`. Then the standard pre-commit gate, and ask a
-maintainer to run integration tests on the target OS if you can't.
+`just build-windows`) even when you can't run them. Build tags hide breakage
+from a darwin-only `just build`. Then run the standard pre-commit gate. If you
+can't run integration tests on the target OS, ask a maintainer to.

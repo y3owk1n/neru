@@ -78,9 +78,8 @@ func x11MouseUp(button action.MouseButton, modifiers action.Modifiers) error {
 	)
 }
 
-// x11ScrollBackendAvailable refuses before the animator starts. The backend
-// is detected from the environment, not cgo, so otherwise a CGO_ENABLED=0
-// build would answer "scrolled" and move nothing.
+// x11ScrollBackendAvailable refuses before the animator starts, so a
+// CGO_ENABLED=0 build doesn't report a scroll that moved nothing.
 func x11ScrollBackendAvailable() error {
 	return derrors.New(
 		derrors.CodeNotSupported,

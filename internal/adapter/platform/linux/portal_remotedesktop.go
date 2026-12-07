@@ -8,16 +8,14 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// The org.freedesktop.portal.RemoteDesktop handshake over the session bus.
-// portal_bus.go owns the transport (dial, Request/Response, teardown).
+// The org.freedesktop.portal.RemoteDesktop handshake. Transport is in
+// portal_bus.go.
 //
-// liboeffis wraps this handshake but exposes no restore token
-// (oeffis_create_session takes only a device mask), so every daemon start would
-// show KDE's "Remote Control" dialog. The token lives in SelectDevices and
-// Start, so this file owns the four D-Bus calls. Everything past the EIS
-// socket is still libei's.
+// liboeffis wraps this but doesn't expose a restore token, so KDE would show
+// its "Remote Control" dialog on every start. So the four D-Bus calls live
+// here, and libei takes over at the EIS socket.
 
-// The four RemoteDesktop methods one session needs, in the order they run.
+// RemoteDesktop methods in call order.
 const (
 	remoteDesktopCreateSession = "org.freedesktop.portal.RemoteDesktop.CreateSession"
 	remoteDesktopSelectDevices = "org.freedesktop.portal.RemoteDesktop.SelectDevices"
@@ -25,18 +23,16 @@ const (
 	remoteDesktopConnectToEIS  = "org.freedesktop.portal.RemoteDesktop.ConnectToEIS"
 )
 
-// Device types from the RemoteDesktop specification's `types` bitmask.
+// Device types for the RemoteDesktop `types` bitmask.
 const (
 	portalDeviceKeyboard uint32 = 1
 	portalDevicePointer  uint32 = 2
 )
 
-// openRemoteDesktopSession runs the RemoteDesktop handshake and returns the EIS
-// socket libei injects through. A non-empty restoreToken asks the portal to
-// restore that grant without a dialog. The spec says an unrestorable token is
-// ignored and the user prompted, and the caller handles backends that refuse
-// instead. Every step, including the bus dial, is bounded by ctx (see
-// dialPortalBus).
+// openRemoteDesktopSession runs the RemoteDesktop handshake and returns the
+// EIS socket for libei. A non-empty restoreToken restores that grant without a
+// dialog. Per spec a bad token just prompts, and the caller handles backends
+// that refuse it. ctx bounds every step, including the dial.
 func openRemoteDesktopSession(ctx context.Context, restoreToken string) (portalGrant, error) {
 	conn, err := dialPortalBus(ctx)
 	if err != nil {
@@ -54,14 +50,13 @@ func openRemoteDesktopSession(ctx context.Context, restoreToken string) (portalG
 }
 
 // negotiateRemoteDesktop runs CreateSession, SelectDevices, Start and
-// ConnectToEIS on conn, in that order, and returns the grant they produced.
+// ConnectToEIS on conn and returns the grant.
 func negotiateRemoteDesktop(
 	ctx context.Context,
 	conn *dbus.Conn,
 	restoreToken string,
 ) (portalGrant, error) {
-	// Everything through CreateSession runs before the token is presented, so
-	// these failures cannot be blamed on the stored grant.
+	// Failures up to CreateSession happen before the token is sent.
 	requester, release, err := newPortalRequester(ctx, conn, portalNameRemoteDesktop)
 	if err != nil {
 		return portalGrant{}, unrelatedToStoredGrant(err)
@@ -74,8 +69,8 @@ func negotiateRemoteDesktop(
 		return portalGrant{}, unrelatedToStoredGrant(err)
 	}
 
-	// SelectDevices carries the token and Start consumes it, so their errors go
-	// back unmarked as the one signal that the stored grant is dead.
+	// SelectDevices sends the token and Start consumes it, so their errors stay
+	// unmarked and count against the stored grant.
 	err = selectRemoteDesktopDevices(ctx, requester, session, restoreToken)
 	if err != nil {
 		closePortalSession(conn, session)
@@ -90,7 +85,7 @@ func negotiateRemoteDesktop(
 		return portalGrant{}, err
 	}
 
-	// Past Start the grant is complete, so this failure is not the token's.
+	// The grant is complete after Start, so the token isn't at fault.
 	eisFD, err := connectToEIS(ctx, requester, session)
 	if err != nil {
 		closePortalSession(conn, session)
@@ -109,8 +104,8 @@ func negotiateRemoteDesktop(
 	}, nil
 }
 
-// selectRemoteDesktopDevices performs step 2, which is where the restore token
-// is presented and where persistence is asked for.
+// selectRemoteDesktopDevices is step 2. It sends the restore token and asks
+// for persistence.
 func selectRemoteDesktopDevices(
 	ctx context.Context,
 	requester *portalRequester,
@@ -123,9 +118,9 @@ func selectRemoteDesktopDevices(
 	return err
 }
 
-// startRemoteDesktopSession performs step 3, the call that shows the consent
-// dialog when there is nothing to restore, and returns the restore token for
-// next time, which is empty when the portal declined to persist the grant.
+// startRemoteDesktopSession is step 3, which shows the consent dialog when
+// nothing is restored. It returns the next restore token, empty if the portal
+// didn't persist the grant.
 func startRemoteDesktopSession(
 	ctx context.Context,
 	requester *portalRequester,
@@ -138,15 +133,14 @@ func startRemoteDesktopSession(
 		return "", err
 	}
 
-	// A grant without persistence returns no token. That is supported, and the
-	// next start prompts again.
+	// No token means no persistence, and the next start prompts again.
 	token, _ := results[portalRestoreTokenKey].Value().(string)
 
 	return token, nil
 }
 
-// connectToEIS performs step 4, a plain method call that returns the socket
-// directly rather than via a Request. The caller owns the returned fd.
+// connectToEIS is step 4, a plain call returning the socket directly. The
+// caller owns the fd.
 func connectToEIS(
 	ctx context.Context,
 	requester *portalRequester,
@@ -173,8 +167,8 @@ func connectToEIS(
 }
 
 // portalSelectDevicesOptions builds the SelectDevices options. portalRequester
-// adds the handle token. The restore token is omitted rather than sent empty,
-// so a backend that validates it does not refuse the ordinary first run.
+// adds the handle token. An empty restore token is left out, since some
+// backends reject an empty one.
 func portalSelectDevicesOptions(restoreToken string) map[string]dbus.Variant {
 	options := map[string]dbus.Variant{
 		"types":        dbus.MakeVariant(portalDeviceKeyboard | portalDevicePointer),
@@ -188,6 +182,6 @@ func portalSelectDevicesOptions(restoreToken string) map[string]dbus.Variant {
 	return options
 }
 
-// Without this check a signature drift would silently take this grant off
-// establishPortalGrant and prompt on every start.
+// Compile check, so a signature drift can't drop this grant from
+// establishPortalGrant.
 var _ portalRestorableGrant = portalGrant{}

@@ -1,5 +1,5 @@
 # Neru build system
-# Version information (can be overridden)
+# Version info (can be overridden)
 
 VERSION := `git describe --tags --always --dirty 2>/dev/null || echo "dev"`
 GIT_COMMIT := `git rev-parse --short HEAD 2>/dev/null || echo "unknown"`
@@ -8,16 +8,13 @@ BUILD_DATE := `date -u +"%Y-%m-%dT%H:%M:%SZ"`
 # macOS deployment target (used in CGO CFLAGS and as an env var for clang/ld).
 MACOSX_DEPLOYMENT_TARGET := "14.0"
 
-# pipewire's libspa-0.2.pc carries -fno-strict-overflow on newer distros
-# (Ubuntu 26.04), and cgo refuses a pkg-config flag it does not know, so every
-# Linux build fails there without this. The flag does nothing on other systems.
+# pipewire's libspa-0.2.pc adds -fno-strict-overflow on newer distros (Ubuntu
+# 26.04) and cgo rejects pkg-config flags it doesn't know. Harmless elsewhere.
 export CGO_CFLAGS_ALLOW := "-fno-strict-overflow"
 
-# Ldflags for version injection. Windows deliberately builds for the console
-# subsystem (no -H windowsgui) so a single neru.exe is both the CLI and the
-# daemon. Subcommands can write to the terminal they were typed into, and
-# the daemon frees the console the shell allocated for it (see
-# internal/cli/console_windows.go).
+# Ldflags for version injection. Windows builds for the console subsystem (no
+# -H windowsgui) so one neru.exe is both CLI and daemon. The daemon frees the
+# console it was started from (internal/cli/console_windows.go).
 
 LDFLAGS := "-s -w -X github.com/y3owk1n/neru/internal/buildinfo.Version=" + VERSION + " -X github.com/y3owk1n/neru/internal/buildinfo.GitCommit=" + GIT_COMMIT + " -X github.com/y3owk1n/neru/internal/buildinfo.BuildDate=" + BUILD_DATE
 
@@ -25,10 +22,8 @@ LDFLAGS := "-s -w -X github.com/y3owk1n/neru/internal/buildinfo.Version=" + VERS
 [doc('Build the development binary, which plain `just` with no recipe runs.')]
 default: build
 
-# Build the application (development)
-# Uses CGO on macOS (required for Objective-C bridge) and Linux (required for
-
-# X11/Wayland native backends). Windows currently builds with CGO disabled.
+# Dev build. CGO on for macOS (Objective-C bridge) and Linux (X11/Wayland
+# backends), off on Windows.
 [doc('Build the development binary into bin/neru, CGO on except on Windows.')]
 build:
     @echo "Building Neru..."
@@ -38,23 +33,18 @@ build:
 
 # Build a Linux binary. Needs a C compiler that targets linux/ARCH.
 #
-# The Linux build turns CGO on for the X11 and Wayland backends, which also
-# drags in Go's own cgo runtime (linux_syscall.c, gcc_amd64.S). A macOS clang
-# compiles those against the macOS SDK and dies in a wall of assembler errors,
-# so this recipe asks the compiler what it targets before starting, and names
-# the supported alternatives when the answer is not Linux. Point CC at a
-# Linux-targeting cross compiler and the build runs.
+# CGO pulls in Go's cgo runtime, which a macOS clang can't build (assembler
+# errors against the macOS SDK). So check what CC targets first and list the
+# alternatives if it isn't Linux.
 #
-# Two deliberate soft spots: the arch half of the triple is only checked for the
-# arches Neru ships (amd64, arm64), and a compiler that cannot answer
-# -dumpmachine gets the benefit of the doubt. Both fail open, so the guard never
-# blocks a build that would have worked.
+# Fails open: only amd64 and arm64 are checked, and a compiler that can't
+# answer -dumpmachine is let through.
 [doc('Build a Linux binary with CGO, using a Linux-targeting C compiler.')]
 build-linux ARCH="amd64":
     #!/usr/bin/env bash
     set -euo pipefail
-    # CC is what cgo actually runs, and it may carry flags ("clang --target=...",
-    # "ccache gcc"), so it stays unquoted on the -dumpmachine call.
+    # CC may include flags ("clang --target=...", "ccache gcc"), so leave it
+    # unquoted on the -dumpmachine call.
     cc=${CC:-$(go env CC)}
     triple=$($cc -dumpmachine 2>/dev/null || true)
     case "{{ ARCH }}" in
@@ -82,10 +72,8 @@ build-linux ARCH="amd64":
     CGO_ENABLED=1 GOOS=linux GOARCH={{ ARCH }} go build -ldflags="{{ LDFLAGS }}" -o bin/neru-linux-{{ ARCH }} ./cmd/neru
     echo "✓ Build complete: bin/neru-linux-{{ ARCH }}"
 
-# Generate Windows resource files (.syso) for embedding the app icon and manifest.
-#
-# Must be run before go build on/for Windows.  The .syso files are written into
-# cmd/neru/ so go build picks them up automatically.
+# Generate Windows resource files (.syso) for the app icon and manifest.
+# Run before building for Windows. go build picks them up from cmd/neru/.
 [doc('Generate the Windows icon and manifest .syso files into cmd/neru/.')]
 generate-winres ARCH="amd64":
     #!/usr/bin/env bash
@@ -101,9 +89,8 @@ generate-winres ARCH="amd64":
         --original-filename "neru.exe"
     echo "✓ Windows resources generated"
 
-# Build a Windows binary from any host.
-# This produces a binary with grid, recursive grid, scroll, global hotkeys,
-# mouse injection, IPC, and initial UIA accessibility.
+# Build a Windows binary from any host. Grid, recursive grid, scroll, global
+# hotkeys, mouse injection, IPC and initial UIA accessibility.
 [doc('Build a Windows binary from any host, with CGO off.')]
 build-windows ARCH="amd64":
     @echo "Building Neru for windows/{{ ARCH }}..."
@@ -112,9 +99,7 @@ build-windows ARCH="amd64":
     CGO_ENABLED=0 GOOS=windows GOARCH={{ ARCH }} go build -ldflags="{{ LDFLAGS }}" -o bin/neru-windows-{{ ARCH }}.exe ./cmd/neru
     @echo "✓ Build complete: bin/neru-windows-{{ ARCH }}.exe"
 
-# Build a macOS binary for the current host.
-
-# macOS requires CGO because the native bridge is part of the real product.
+# Build a macOS binary for this host. Needs CGO for the native bridge.
 [doc('Build a macOS binary for this host, native bridge included.')]
 build-darwin:
     @echo "Building Neru for macOS..."
@@ -180,11 +165,11 @@ release-ci-windows ARCH VERSION_OVERRIDE:
     @echo "✓ Release artifact for windows/{{ ARCH }} built successfully"
 
 # Assemble the release layout: bin/neru, share/man/man1 and, on macOS, an
-# ad-hoc signed Neru.app. It is the exact tree a release zip unpacks to, so the
-# installer and CI's publish jobs both consume it. BIN defaults to `just build`
-# output. CI passes its cross-built binary plus the Info.plist versions. The
-# bodies live in scripts/dist.sh and scripts/dist.ps1 rather than a shebang
-# recipe, which needs cygpath on Windows. The Windows variant needs no Bash.
+# ad-hoc signed Neru.app. Same tree a release zip unpacks to, used by the
+# installer and CI. BIN defaults to `just build` output, CI passes its
+# cross-built binary and the Info.plist versions. The bodies are in
+# scripts/dist.sh and scripts/dist.ps1 (a shebang recipe would need cygpath on
+# Windows).
 # Usage: just dist [BIN] [OUT] [BUNDLE_VERSION] [SHORT_VERSION] [BUILD_ID]
 [unix]
 [doc('Assemble the release layout (bin, man, Neru.app on macOS) under build/dist.')]
@@ -196,10 +181,9 @@ dist BIN="" OUT="build/dist" BUNDLE_VERSION="" SHORT_VERSION="" BUILD_ID="":
 dist BIN="" OUT="build/dist" BUNDLE_VERSION="" SHORT_VERSION="" BUILD_ID="":
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dist.ps1 -Bin "{{ BIN }}" -Out "{{ OUT }}" -Version "{{ VERSION }}"
 
-# Build, assemble the release layout, and install it with the same script a
-# `curl | bash` user runs (scripts/install.sh, or install.ps1 on Windows), so
-# a source install lands in the same places as a release. Pass -y to accept
-# every prompt (`just install -y`). Other flags are the installer's own.
+# Build, assemble and install with the release installer (scripts/install.sh,
+# install.ps1 on Windows), so a source install goes where a release does.
+# -y accepts all prompts. Other flags go to the installer.
 [unix]
 [doc('Build and install from source via the release installer; -y auto-accepts.')]
 install *ARGS: build dist
@@ -210,9 +194,8 @@ install *ARGS: build dist
 install *ARGS: build dist
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1 -From build/dist {{ ARGS }}
 
-# Remove whatever `just install` or the curl installer put in place. Pass -y to
-# accept every prompt, and --purge to also remove your config and logs (they
-# are kept otherwise, so -y alone can never delete your config.toml).
+# Remove what `just install` or the curl installer put in place. -y accepts
+# the prompts. --purge also removes config and logs (kept otherwise).
 [unix]
 [doc('Undo `just install`. Your config survives unless you pass --purge.')]
 uninstall *ARGS:
@@ -225,49 +208,31 @@ uninstall *ARGS:
 
 # Run tests
 
-# Run all tests (unit + integration). Desktop-safe: tests that would drive the
-# real cursor, keyboard or overlays skip themselves here. Run `just
-# test-desktop` to include them when you can hand the machine over.
+# Unit + integration tests. Tests that drive the real cursor, keyboard or
+# overlays skip here. `just test-desktop` includes them.
 [doc('Run the unit and integration tests, leaving the desktop alone.')]
 test: test-unit test-integration
     @echo "Running all tests..."
 
 # Run unit tests
 #
-# No -v here or on test-race-unit, and test-foundation has never carried one,
-# while test-integration, test-desktop and test-race-integration below keep
-# theirs (test-integration-ci has never had one either). The asymmetry is
-# deliberate. ADR 0012 (docs/adr/0012-the-first-hour-must-not-lie.md) decided
-# it, so read that before "fixing" the inconsistency.
-#
-# `go test` prints a failing test's name and its full output without -v, so on
-# the unit suites the flag adds the passing lines and nothing else. That is one
-# line per test where a green run needs one per package, and noise around the
-# part that matters when it is red. The three recipes that keep it are the ones
-# where that per-test line is progress. They run -p 1 serialized, skip
-# heavily on headless runners, and have hung.
-#
-# The intuitive split, quiet locally and verbose in CI, is not available.
-# test-ci is a composition of other recipes and never invokes `go test`
-# itself, so there is no seam between the two audiences to hang a switch on.
+# No -v here, on test-race-unit, test-foundation or test-integration-ci. The
+# other integration recipes keep it. Read ADR 0012
+# (docs/adr/0012-the-first-hour-must-not-lie.md) before changing that.
+# Without -v go test still prints failures in full, so the flag only adds
+# passing lines. Where it stays, the runs are serialized, skip a lot headless
+# and have hung, so per-test lines show progress.
 [doc('Run the unit tests.')]
 test-unit:
     @echo "Running unit tests..."
     go test ./...
 
-# Run the cross-platform-safe test slice: every package that contains no
-# platform-tagged source at all, so its behavior is identical on macOS, Linux
-# and Windows. Useful as a fast confidence check before or during Linux/Windows
-# work. A failure here is a real cross-platform regression, not a
-# host-specific one.
+# Run the packages with no platform-tagged source, so behavior is the same on
+# macOS, Linux and Windows. A failure here is a cross-platform regression.
 #
-# This list is kept by hand, and TestFoundationSliceMatchesTheRecipe in
-# internal/architecture parses it and fails when it stops matching the
-# packages that qualify, naming each one. `just list-foundation-packages` prints
-# the corrected list to paste back in.
-#
-# CI runs this recipe too, via test-ci, so a list that no longer resolves fails
-# the build rather than only the next person to type it.
+# The list is kept by hand. TestFoundationSliceRecipe (internal/architecture)
+# fails when it drifts, and `just list-foundation-packages` prints the fixed
+# list. CI runs this via test-ci.
 [doc('Run the test slice whose behavior is identical on all three platforms.')]
 test-foundation:
     @echo "Running cross-platform foundation tests..."
@@ -314,45 +279,34 @@ test-foundation:
         ./internal/domain/geometry
     @echo "✓ Cross-platform foundation tests passed"
 
-# Print the packages test-foundation should be running. Use it to fix the recipe
-# after TestFoundationSliceMatchesTheRecipe reports drift.
-#
-# The rule this applies lives in that test and only there. A package qualifies
-# when it compiles to the same files on darwin, linux and windows, and has
-# tests. Deciding it a
-# second time here is what let the old version of this recipe report packages
-# that were platform-specific by directory or by a //go:build line no filename
-# check could see.
+# Print the packages test-foundation should run, to fix the recipe after
+# TestFoundationSliceRecipe reports drift. The rule lives in that test only (a
+# package qualifies when it builds the same files on darwin, linux and windows
+# and has tests).
 [doc('Print the package list the test-foundation recipe should be running.')]
 list-foundation-packages:
     @NERU_LIST_FOUNDATION=1 go test -count=1 -v \
-        -run TestFoundationSliceMatchesTheRecipe ./internal/architecture | grep '^\./'
+        -run TestFoundationSliceRecipe ./internal/architecture | grep '^\./'
 
 # Run integration tests (desktop-safe subset)
-# Tests that drive the real cursor, keyboard or overlays gate themselves on
-# NERU_DESKTOP_TESTS (see requireDesktop in the test files) and skip here, so
-# this target never takes over the machine. `just test-desktop` opts in.
+# Tests that drive the cursor, keyboard or overlays check NERU_DESKTOP_TESTS
+# (requireDesktop) and skip here. `just test-desktop` opts in.
 #
-# -p 1 runs one package binary at a time. The desktop-driving tests share one
-# physical input device, and even the passive half shares daemon sockets and
-# log files, and concurrent package binaries fight over them.
+# -p 1 runs one package binary at a time, since the tests share the input
+# device, daemon sockets and log files.
 #
-# -count=1 disables the test cache. Go keys that cache on the inputs it can
-# see, which are sources, env and files read. None of those change when the
-# thing an integration test depends on does: whether Accessibility permission is
-# granted, whether a daemon holds the socket, whether the screen is locked. A
-# result cached from a run under different conditions is then replayed as a
-# pass. That is worse than no result at all, because it reports green for a run
-# that never happened.
+# -count=1 turns off the test cache. The cache can't see what these tests
+# depend on (Accessibility grant, socket owner, locked screen), so a cached
+# pass may come from a run under other conditions.
 [doc('Run the integration tests, minus the ones that drive the desktop.')]
 test-integration:
     @echo "Running integration tests (desktop-safe)..."
     go test -tags=integration -p 1 -count=1 -v ./...
 
-# Run the full integration suite INCLUDING the tests that drive the real
-# desktop: the cursor moves, real clicks and scrolls land, overlays flash, and
-# an event tap briefly intercepts the keyboard. Hand the machine over while it
-# runs. Needs Accessibility permission (System Settings > Privacy & Security).
+# Run the full integration suite, including tests that drive the desktop
+# (cursor, clicks, scrolls, overlays, an event tap on the keyboard). Leave the
+# machine alone while it runs. Needs Accessibility permission (System
+# Settings, Privacy & Security).
 [doc('Run every integration test, including the ones that drive the desktop.')]
 test-desktop:
     @echo "Running integration tests (including desktop-driving tests)..."
@@ -364,75 +318,58 @@ test-race: test-race-unit test-race-integration
     @echo "Running tests with race detection..."
 
 # Run unit tests with race detection
-# See test-unit for why this recipe carries no -v and the integration ones do.
+# No -v, see test-unit.
 [doc('Run the unit tests under the race detector.')]
 test-race-unit:
     @echo "Running unit tests with race detection..."
     go test -race ./...
 
 # Run integration tests with race detection
-# See test-integration for why -p 1 and -count=1 are required here.
+# -p 1 and -count=1 as in test-integration.
 [doc('Run the integration tests under the race detector.')]
 test-race-integration:
     @echo "Running integration tests with race detection..."
     go test -tags=integration -race -p 1 -count=1 -v ./...
 
-# The full test suite at maximum depth: everything plain and again under
-# -race (four passes: unit, integration, race-unit, race-integration),
-# including the desktop-driving tests. This is the deep local bar for a real
-# desktop session with Accessibility granted. It takes over the cursor and
-# keyboard while it runs. CI gates on test-ci below, which is the same minus
-# the passes that are meaningless on a headless runner.
+# Every suite, plain and under -race (unit, integration, race-unit,
+# race-integration), desktop tests included. Needs a real desktop with
+# Accessibility granted and takes over the cursor and keyboard. CI runs
+# test-ci, which drops the passes that mean nothing headless.
 [doc('Run every suite, plain and under -race, desktop-driving tests included.')]
 test-all:
     NERU_DESKTOP_TESTS=1 just test test-race
 
-# Integration tests as CI runs them: -short makes tests that drive the real
-# cursor/keyboard or need OS permissions skip *explicitly* (via their
-# testing.Short guards) instead of passing for reasons nobody wrote down.
-# GitHub runners have no Accessibility grant and no interactive session.
-# Tests that touch real input or permissions must guard themselves with
-# testing.Short(). Permission-free integration tests (config, logger, IPC,
-# CLI) still run fully.
+# Integration tests as CI runs them. -short makes tests that need the real
+# cursor, keyboard or OS permissions skip explicitly via testing.Short().
+# GitHub runners have no Accessibility grant or interactive session.
+# Permission-free tests (config, logger, IPC, CLI) still run.
 [doc('Run the integration tests the way CI does, under -short.')]
 test-integration-ci:
     @echo "Running integration tests (CI profile: -short)..."
     go test -tags=integration -short -p 1 -count=1 ./...
 
-# Everything CI's test job runs: the foundation slice, unit, unit under -race,
-# and the CI profile of the integration suite. Race coverage on the integration
-# half is left to test-all on real machines. On a permission-less runner it
-# doubles the runtime of the least meaningful pass.
+# What CI's test job runs: foundation, unit, unit -race and the CI integration
+# profile. Integration under -race is left to test-all, since on a runner with
+# no permissions it doubles the time of the weakest pass.
 #
-# test-foundation runs first and is otherwise pure duplication. Every package it
-# names, test-unit runs again seconds later. It is here for the recipe itself.
-# Nothing gated on it until #1267, and it spent weeks aborting before it ran a
-# single test. A package deleted in #1221 stayed in its list, so every
-# invocation died on "directory not found" and reported that to nobody.
-# TestFoundationSliceRunsInCI keeps it reachable from here. The workflow invokes
-# this recipe on macOS, Linux and Windows alike, which is where a slice claiming
-# to be cross-platform-safe should be proven.
+# test-foundation repeats packages test-unit runs. It is here to check the
+# recipe itself (a stale list once broke it for weeks unnoticed, #1221 and
+# #1267). TestFoundationSliceInCI keeps it here. CI runs this on all three
+# platforms.
 [doc('Run every test suite CI runs: foundation, unit, unit -race, integration.')]
 test-ci: test-foundation test-unit test-race-unit test-integration-ci
 
-# Run the set of checks CI gates a pull request on, in the same order, on this
-# host. CI runs the same recipes on macOS, Linux and Windows, so a green run
-# here is one leg of three. This is the real pre-push bar, and `just test`
-# alone is a subset of it. For the deepest local verification (full integration +
-# race passes on a real desktop session) run `just test-all` as well.
+# Run the checks CI gates a pull request on, in the same order, on this host.
+# CI runs them on macOS, Linux and Windows, so this is one leg of three. This
+# is the pre-push bar. `just test-all` adds the desktop and race passes.
 #
-# check-cross narrows the gap that leaves rather than closing it. go vet and
-# golangci-lint both honour the host's build tags, so a build break in a linux-
-# or windows-tagged file is invisible to every other recipe here and first
-# appears as a red CI job on a leg this host never ran. It sits after build so
-# a plain compile error surfaces before the test suites do. What the check
-# reaches, and what it cannot, is stated in docs/contributing/development.md.
+# check-cross covers part of the other legs. go vet and golangci-lint follow
+# the host's build tags, so a break in a linux- or windows-tagged file shows up
+# nowhere else here. It runs after build so compile errors come first. Its
+# limits are in docs/contributing/development.md.
 #
-# lint-cross and test-linux stay out on purpose. Both need a running Docker
-# daemon, and a documented pre-push gate that fails on absent infrastructure is
-# precisely the first-hour failure docs/adr/0012-the-first-hour-must-not-lie.md
-# is about. CI remains the check for the cgo-only Linux paths, and a real Linux
-# lint or test run is `just lint-cross` / `just test-linux`, on demand.
+# lint-cross and test-linux are left out because they need Docker (see
+# docs/adr/0012-the-first-hour-must-not-lie.md). Run them on demand.
 [doc('Run the checks CI gates a pull request on, on this host only.')]
 ci: fmt-check lint vet build check-cross test-ci vuln
     @echo "✓ All CI checks passed"
@@ -471,33 +408,31 @@ genman OUTPUT_DIR="build/man":
     @echo "✓ Man pages generated in {{ OUTPUT_DIR }}/"
 
 # Rewrite the mode-flag reference from the grammar's descriptor table.
-# Run after adding, removing or re-wording a mode flag. The architecture
-# guardrail fails while the page is out of date.
+# Run after changing a mode flag. A guardrail test fails while it is stale.
 [doc('Rewrite the mode-flag reference in docs/reference/cli.md from the grammar.')]
 genflagref:
     @echo "Generating the mode-flag reference..."
     go run ./cmd/genflagref docs/reference/cli.md
 
 # Rewrite the hooks and hook-variable tables from the event catalog. Run after
-# adding an event or changing what one carries. The architecture guardrail
-# fails while the page is out of date.
+# adding an event or changing its variables. A guardrail test fails while the
+# page is stale.
 [doc('Rewrite the hooks tables in docs/reference/configuration.md.')]
 genhookref:
     @echo "Generating the hooks reference..."
     go run ./cmd/genhookref docs/reference/configuration.md
 
-# Rewrite the published schemas: the one editors read for config.toml, from
-# the config structs, and the IPC one, from the wire types. Run after changing
-# either. The architecture guardrails fail while a committed schema is out of
-# date.
+# Rewrite the published schemas: config.toml's from the config structs, IPC's
+# from the wire types. Run after changing either. Guardrail tests fail while a
+# committed schema is stale.
 [doc('Rewrite the schemas in schemas/ from the config structs and the IPC wire types.')]
 genschema:
     @echo "Generating the schemas..."
     go run ./cmd/genschema .
 
 # Rewrite the platform-support table from the per-vocabulary declarations.
-# Run after changing a platform column in any platform_support.go. The
-# architecture guardrail fails while the page is out of date.
+# Run after changing a platform column in a platform_support.go. A guardrail
+# test fails while the page is stale.
 [doc('Rewrite the platform-support table in docs/reference/platform-support.md.')]
 gensupportref:
     @echo "Generating the platform-support table..."
@@ -514,21 +449,13 @@ clean:
     rm -rf "{{ GOLANGCI_LINT_CACHE }}"
     @echo "✓ Clean complete"
 
-# Where golangci-lint keeps its cache, scoped to this checkout.
+# golangci-lint cache, one per checkout.
 #
-# Its default is one host-level directory shared by every checkout on the
-# machine, and the agent worktrees parked under .claude/worktrees/ are separate
-# checkouts of this repository. They all wrote to that one cache, so removing a
-# worktree left entries behind naming files under a directory that no longer
-# exists, and the next `just fmt` in another checkout reported them as a lint
-# failure against a real-looking path. Nothing was wrong with the code, and the
-# message gave no hint that the cache was the problem.
-#
-# Keeping the cache in the checkout gives each one its own, keeps repeat lints
-# warm (it persists between runs, and `just clean` is what removes it), and lets
-# a removed checkout take its cache with it rather than leaving one behind to go
-# stale. It is gitignored. The containerized lint-cross recipe passes its own
-# value to the container and is unaffected.
+# The default is one shared host directory. Agent worktrees under
+# .claude/worktrees/ wrote to it too, and a removed worktree left stale entries
+# that the next `just fmt` elsewhere reported as lint failures on paths that no
+# longer existed. A per-checkout cache stays warm, goes away with the checkout
+# or `just clean`, and is gitignored. lint-cross sets its own.
 export GOLANGCI_LINT_CACHE := justfile_directory() / ".golangci-cache"
 
 # Format code
@@ -552,17 +479,15 @@ lint-go:
     golangci-lint run
     @echo "✓ Go lint complete"
 
-# Lint Objective-C with the clang static analyzer (via clang-tidy, which
-# oku.toml provides). macOS only, since the .m files need the macOS SDK.
+# Lint Objective-C with the clang static analyzer (clang-tidy, from oku.toml).
+# macOS only, since the .m files need the macOS SDK.
 #
-# Excluded checks, each for a reason:
-#  - optin.osx.cocoa.localizability: Neru is not localized, so user-facing
-#    strings are plain literals.
-#  - deadcode.DeadStores: the eventtap bridge deliberately copies old table
-#    refs to locals and nils them after unlocking so ARC releases the old
-#    tables outside the lock. The analyzer sees those stores as dead.
+# Excluded checks:
+#  - optin.osx.cocoa.localizability: Neru is not localized.
+#  - deadcode.DeadStores: the eventtap bridge copies old table refs to locals
+#    and nils them after unlocking so ARC frees the tables outside the lock.
 #  - optin.performance.GCDAntipattern: permission prompts are called from Go
-#    through a synchronous bridge, so blocking on a semaphore is the contract.
+#    through a synchronous bridge, so blocking on a semaphore is intended.
 [doc('Lint the Objective-C sources with the clang analyzer, on macOS only.')]
 lint-objc:
     #!/usr/bin/env bash
@@ -597,14 +522,10 @@ vet:
     go vet ./...
     @echo "✓ Vet complete"
 
-# Vet the code as the other platforms see it.
+# Vet the Linux and Windows builds, tests included.
 #
-# `just vet` only type-checks the host's build tags, so a change to shared code
-# that breaks the Linux or Windows build is invisible locally and only fails in
-# CI. This compiles every package *and its tests* for both other targets.
-#
-# CGO is off, so this covers the pure-Go and no-cgo backends. The cgo-only Linux
-# backends (X11, wlroots) still need a cross toolchain or CI to type-check.
+# `just vet` only checks the host's build tags. CGO is off here, so the
+# cgo-only Linux backends (X11, wlroots) still need a cross toolchain or CI.
 [doc('Run go vet over the Linux and Windows builds too, with CGO off.')]
 vet-cross:
     @echo "Vetting for linux/amd64 (CGO off)..."
@@ -613,9 +534,8 @@ vet-cross:
     GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet ./...
     @echo "✓ Cross-platform vet complete"
 
-# The libraries a CGO build links against come from the distro, not from oku.
-# oku.toml provides the toolchain only. The package lists are the ones in
-# docs/contributing/development.md#build-dependencies, which says what each is for.
+# CGO libraries come from the distro, not oku (oku.toml is the toolchain only).
+# Package lists match docs/contributing/development.md#build-dependencies.
 [linux]
 [doc('Install the system libraries a Linux build links against, with sudo.')]
 linux-deps:
@@ -650,17 +570,13 @@ linux-deps:
         exit 1
     fi
 
-# Actually run the Linux test suite locally, in a container.
+# Run the Linux test suite locally in a container.
 #
-# This is the strongest cross-platform check available without pushing. It
-# executes the linux-tagged tests rather than only type-checking them: the stub
-# contracts, the backend dispatch, the linux-only packages.
+# Runs the linux-tagged tests instead of only type-checking them. The image
+# matches the Linux CI job (same dev packages, CGO on, no DISPLAY or
+# WAYLAND_DISPLAY). Docker caches it after the first run.
 #
-# The image mirrors the Linux CI job: same native dev packages, CGO enabled, and
-# headless (no DISPLAY / WAYLAND_DISPLAY), so what passes here is what CI sees.
-# Docker caches the image after the first run.
-#
-# Requires a running Docker daemon.
+# Needs a running Docker daemon.
 [doc('Run the Linux test suite in a CI-equivalent Docker container.')]
 test-linux:
     #!/usr/bin/env bash
@@ -681,9 +597,9 @@ test-linux:
         neru-linux-ci go test -count=1 -timeout 900s ./...
     echo "✓ Linux test suite passed"
 
-# Runs the tests with CGO off on a Linux host. The no-cgo Linux backends and
-# their *_nocgo_test.go files build only this way, so CI runs this recipe on
-# its Linux test leg. test-linux-nocgo runs the same tests in Docker.
+# Run the tests with CGO off on a Linux host. The no-cgo backends and their
+# *_nocgo_test.go files only build this way. CI's Linux leg runs it.
+# test-linux-nocgo does the same in Docker.
 [linux]
 [doc('Run the test suite with CGO off, which builds the no-cgo Linux backends.')]
 test-nocgo:
@@ -698,11 +614,10 @@ test-linux-nocgo:
         golang:1.27 go test -count=1 -timeout 600s ./...
     @echo "✓ Linux no-cgo test suite passed"
 
-# Compile every package *and its test binary* for Windows.
+# Compile every package and its test binary for Windows.
 #
-# Windows cannot be executed from a macOS or Linux host, so this is the
-# strongest available check. It catches everything `go vet` does plus anything
-# that only fails when the test binary is linked.
+# Windows tests can't run from macOS or Linux, so this is the best check
+# here. It catches what `go vet` does plus link-time failures.
 [doc('Compile every package and its test binary for Windows.')]
 test-windows-compile:
     #!/usr/bin/env bash
@@ -719,15 +634,12 @@ test-windows-compile:
     [ "$failed" = "0" ] || exit 1
     echo "✓ Windows test binaries compile"
 
-# Lint the code as the other platforms see it.
+# Lint the Linux and Windows builds.
 #
-# `just lint` only lints the host's build tags, so a linter complaint in
-# linux- or windows-tagged source is invisible locally and first appears as a
-# red CI job. Reproducing it needs the Linux toolchain (CGO on, native dev
-# headers), so this runs in the same container image the Linux CI job uses, with
-# the golangci-lint version that oku.lock pins.
+# `just lint` only covers the host's build tags. This runs in the Linux CI
+# image (CGO on, native headers) with the golangci-lint version from oku.lock.
 #
-# Requires a running Docker daemon.
+# Needs a running Docker daemon.
 [doc('Lint the Linux and Windows builds in a Docker container.')]
 lint-cross:
     #!/usr/bin/env bash
@@ -757,25 +669,18 @@ lint-cross:
         neru-linux-lint golangci-lint run
     echo "✓ Cross-platform lint complete"
 
-# Everything that can be checked for other platforms without pushing.
+# Every check for other platforms that runs without pushing.
 #
-# Deliberately excludes lint-cross and test-linux, which need Docker. Run those
-# separately for a real Linux lint and execution rather than a type-check.
+# Leaves out lint-cross and test-linux, which need Docker.
 [doc('Type-check the Linux and Windows builds without Docker or a cross toolchain.')]
 check-cross: vet-cross test-windows-compile
     @echo "✓ Cross-platform checks complete (run 'just lint-cross' and 'just test-linux' for real Linux runs)"
 
 # Scan dependencies for known vulnerabilities.
 #
-# govulncheck is call-graph aware. It only reports a CVE when the vulnerable
-# symbol is actually reachable from this module, so a finding here is a finding
-# that ships. It respects GOOS/GOARCH, which matters for a tree this
-# build-tagged. A vulnerable Windows-only dependency is invisible from a macOS
-# run, so CI runs this natively on all three platforms.
-#
-# Pinning the tool makes a run reproducible. It still reports vulnerabilities
-# published after the pin, because it fetches the vulnerability database at run
-# time.
+# govulncheck only reports a CVE when the vulnerable symbol is reachable, and
+# follows GOOS/GOARCH, so CI runs it on all three platforms. The tool version
+# is fixed but the vulnerability database is fetched at run time.
 [doc('Scan the dependencies for known vulnerabilities with govulncheck.')]
 vuln:
     @echo "Scanning for known vulnerabilities..."
@@ -784,15 +689,11 @@ vuln:
 
 # Run unit tests with coverage and print the total.
 #
-# Unit tests only, because integration tests need real permissions, a real screen and a
-# free socket, so including them would make the number depend on the machine
-# rather than on the code.
+# Unit tests only. Integration results depend on permissions, the screen and
+# the socket, not the code.
 #
-# -coverpkg=./... is what makes the number honest. Without it Go credits a
-# package only for the statements its own tests execute, so code that is
-# thoroughly exercised from a neighbouring package reads as zero. The action
-# sequence executor measured 0% that way and 77% this way. Nothing about the
-# tests changed, only which package was asked.
+# -coverpkg=./... credits code exercised from other packages too. Without it
+# the action sequence executor read 0% instead of 77%.
 [doc('Run the unit tests with coverage and print the total.')]
 coverage:
     #!/usr/bin/env bash
@@ -808,16 +709,14 @@ coverage-html: coverage
     go tool cover -html=coverage.txt -o coverage.html
     @echo "✓ Coverage report written to coverage.html"
 
-# Count the non-blank lines of the Go, Objective-C and C files git tracks,
-# by the layers of AGENTS.md (Architecture). The macOS, Linux and Windows
-# rows take every OS-specific file in the tree, so the layer rows above them
-# count only what all three platforms share. A file is OS-specific when a
-# path segment or filename suffix names the OS, or when its //go:build line
-# joins terms with && and builds on only one of the three. Objective-C files
-# are macOS, and the atspi, kwin and gnomeshell packages are Linux. A
-# comment line starts with //, and in native files also /* or *. Tests are
-# _test.go files, testdata, the port mocks and internal/schematest. The
-# native column is the part of the code written in Objective-C or C. The
+# Count non-blank lines of tracked Go, Objective-C and C by the layers in
+# AGENTS.md (Architecture). The macOS, Linux and Windows rows take the
+# OS-specific files, so layer rows count only shared code. A file is
+# OS-specific when a path segment or filename suffix names the OS, or its
+# //go:build line uses && and builds on one OS only. Objective-C is macOS,
+# and atspi, kwin and gnomeshell are Linux. Comments start with //, and in
+# native files also /* or *. Tests are _test.go, testdata, the port mocks and
+# internal/schematest. The native column is Objective-C and C.
 # wayland-scanner output gets its own line.
 [doc('Count lines of code by layer and platform, then docs.')]
 loc:
@@ -941,7 +840,6 @@ generate-icns SOURCE:
 
 # Generate systray tray icon PNGs from source PNGs
 # Resizes to 44x44 pixels (22pt @2x retina for macOS menu bar)
-
 # Usage: just generate-tray-icons active.png disabled.png
 [doc('Generate the two 44x44 systray icons from source PNGs.')]
 generate-tray-icons ACTIVE DISABLED:
@@ -967,8 +865,8 @@ generate-icons APP_ICON TRAY_ACTIVE TRAY_DISABLED:
 # =============================================================================
 # Wayland Protocol Generation
 # =============================================================================
-# Downloads Wayland protocol XMLs from upstream repositories and generates
-# wayland-scanner header/private code files.
+# Downloads Wayland protocol XMLs from upstream and generates wayland-scanner
+# headers and private code.
 #
 # Protocols are sourced from:
 # - wlroots: https://gitlab.freedesktop.org/wlroots/wlroots/-/tree/master/protocol
@@ -1065,9 +963,9 @@ generate-protocols:
 generate-all-protocols: fetch-protocols generate-protocols
     @echo "✓ All Wayland protocols downloaded and generated"
 
-# The docs site in website/ renders docs/ and never copies it. Nightly is the
+# The docs site in website/ renders docs/ without copying it. Nightly is this
 # checkout's docs/, latest is the newest v* tag's (website/scripts/build.sh).
-# Node comes from website/oku.toml, so the Go toolchain stays without it.
+# Node comes from website/oku.toml, not the root one.
 [doc('Install the docs site dependencies from website/package-lock.json.')]
 website-install:
     website/scripts/with-node.sh npm ci

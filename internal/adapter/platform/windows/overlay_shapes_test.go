@@ -7,21 +7,12 @@ import (
 	"testing"
 )
 
-// alphaAt returns the alpha channel of the pixel at (x, y) in a buffer of the
-// given width, as the rasterizer wrote it.
+// alphaAt returns the alpha of the pixel at (x, y) in a buffer bufW wide.
 func alphaAt(pixels []byte, bufW, x, y int) byte {
 	return pixels[(y*bufW+x)*bytesPerPixel+3]
 }
 
-// TestFillRoundedRect_QueuesTheUnclippedRectangle pins that a rounded fill
-// hanging off the surface keeps its own geometry.
-//
-// The distance field is derived from the rectangle's center and half-extents,
-// so queueing the visible part instead would round the corners of that part and
-// redraw the shape smaller, while the stroke and the label, which are not
-// clipped on the way in, stayed where the real one was. A hint label placed
-// below an element near the bottom of the screen is exactly that rectangle.
-func TestFillRoundedRect_QueuesTheUnclippedRectangle(t *testing.T) {
+func TestFillRoundedRect_Unclipped(t *testing.T) {
 	t.Parallel()
 
 	window := &OverlayWindow{width: 100, height: 100}
@@ -38,9 +29,7 @@ func TestFillRoundedRect_QueuesTheUnclippedRectangle(t *testing.T) {
 	}
 }
 
-// TestFillRoundedRect_DropsAFullyOffscreenRectangle pins the other half. The
-// surface bounds still decide whether there is anything to draw at all.
-func TestFillRoundedRect_DropsAFullyOffscreenRectangle(t *testing.T) {
+func TestFillRoundedRect_Offscreen(t *testing.T) {
 	t.Parallel()
 
 	window := &OverlayWindow{width: 100, height: 100}
@@ -51,11 +40,7 @@ func TestFillRoundedRect_DropsAFullyOffscreenRectangle(t *testing.T) {
 	}
 }
 
-// TestClear_DrainsEveryCommandQueue pins that nothing queued before a Clear
-// survives it, and that the clear itself is what the next frame carries. A
-// shape queued before the Clear painted onto a surface the Clear emptied would
-// be a shape with whatever it belonged to gone.
-func TestClear_DrainsEveryCommandQueue(t *testing.T) {
+func TestClear_DrainsQueues(t *testing.T) {
 	t.Parallel()
 
 	window := &OverlayWindow{width: 100, height: 100}
@@ -77,10 +62,7 @@ func TestClear_DrainsEveryCommandQueue(t *testing.T) {
 	}
 }
 
-// TestAlphaFillTriangle_CoversTheInteriorAndNotTheOutside is the shape check
-// the hint connector arrow depends on. A solid triangle paints its middle,
-// leaves the corners of its bounding box alone, and stays inside the buffer.
-func TestAlphaFillTriangle_CoversTheInteriorAndNotTheOutside(t *testing.T) {
+func TestAlphaFillTriangle_Coverage(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -99,7 +81,7 @@ func TestAlphaFillTriangle_CoversTheInteriorAndNotTheOutside(t *testing.T) {
 		t.Errorf("interior alpha = %#x, want a fully covered pixel", got)
 	}
 
-	// The bottom-left corner of the bounding box is well outside the triangle.
+	// The bottom-left corner of the bounding box is outside the triangle.
 	if got := alphaAt(pixels, bufW, 6, 13); got != 0 {
 		t.Errorf("outside-the-triangle alpha = %#x, want 0", got)
 	}
@@ -110,11 +92,7 @@ func TestAlphaFillTriangle_CoversTheInteriorAndNotTheOutside(t *testing.T) {
 	}
 }
 
-// TestAlphaFillTriangle_AntiAliasesItsSlantedEdges pins the reason this is
-// sampled rather than filled by scanline. The diagonal edges have to come out
-// partially covered, or the arrow reads as a staircase next to the
-// anti-aliased badge it hangs off.
-func TestAlphaFillTriangle_AntiAliasesItsSlantedEdges(t *testing.T) {
+func TestAlphaFillTriangle_AntiAlias(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -143,10 +121,7 @@ func TestAlphaFillTriangle_AntiAliasesItsSlantedEdges(t *testing.T) {
 	}
 }
 
-// TestAlphaFillTriangle_DegenerateAndTransparentDrawNothing pins the two inputs
-// that would otherwise paint the whole bounding box: three collinear points,
-// where every coverage test reads as inside, and a fully transparent color.
-func TestAlphaFillTriangle_DegenerateAndTransparentDrawNothing(t *testing.T) {
+func TestAlphaFillTriangle_Degenerate(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -191,11 +166,7 @@ func TestAlphaFillTriangle_DegenerateAndTransparentDrawNothing(t *testing.T) {
 	}
 }
 
-// TestAlphaFillTriangle_ClipsToTheBuffer pins that a triangle hanging off the
-// edge of the surface is clipped rather than skipped or indexed past the pixel
-// slice. A hint against the top or bottom row of the screen puts one there.
-// The run itself is half the assertion, because an unclipped write panics.
-func TestAlphaFillTriangle_ClipsToTheBuffer(t *testing.T) {
+func TestAlphaFillTriangle_Clips(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -243,10 +214,7 @@ func TestAlphaFillTriangle_ClipsToTheBuffer(t *testing.T) {
 	}
 }
 
-// TestDrawPointerGlyph_CentersTheGlyphOnThePoint pins the primitive the grid
-// and recursive-grid pointer stand-ins share: one text command, boxed around
-// the selection point, drawn with the configured char and color.
-func TestDrawPointerGlyph_CentersTheGlyphOnThePoint(t *testing.T) {
+func TestDrawPointerGlyph_Centered(t *testing.T) {
 	t.Parallel()
 
 	window := &OverlayWindow{width: 100, height: 100}
@@ -267,10 +235,7 @@ func TestDrawPointerGlyph_CentersTheGlyphOnThePoint(t *testing.T) {
 	}
 }
 
-// TestDrawPointerGlyph_TinySizeStillDraws pins the floor on the box. A pointer
-// configured to size 0 or 1 keeps a rectangle rather than vanishing into an
-// empty one, and an empty char falls back to the default disc.
-func TestDrawPointerGlyph_TinySizeStillDraws(t *testing.T) {
+func TestDrawPointerGlyph_TinySize(t *testing.T) {
 	t.Parallel()
 
 	for _, size := range []int{0, 1} {

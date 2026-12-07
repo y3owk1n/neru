@@ -9,11 +9,10 @@ import (
 )
 
 // stoppedDaemonFailsDoctor is whether `neru doctor` fails while the daemon is
-// stopped. Here it does, since there are no client-side probes to run instead.
+// stopped. True here, with no client-side probes to fall back on.
 const stoppedDaemonFailsDoctor = true
 
-// Non-Windows fallback when the daemon IPC socket is missing.
-// Does not run client-side platform probes.
+// errDaemonNotRunning is returned when the daemon socket is missing.
 var errDaemonNotRunning = errors.New("daemon not running")
 
 func printClientDoctorWithoutDaemon(cmd *cobra.Command) error {

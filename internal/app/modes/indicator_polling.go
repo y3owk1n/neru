@@ -14,22 +14,18 @@ const (
 	indicatorPollTimeout  = 100 * time.Millisecond
 )
 
-// startIndicatorPolling starts a goroutine that polls the cursor position and
-// updates the mode indicator and sticky modifiers indicator overlays.
-// It is shared by all navigation modes.
+// startIndicatorPolling starts the goroutine that follows the cursor with the
+// mode, sticky modifier and virtual pointer indicators. Caller holds h.mu.
 func (h *handlerState) startIndicatorPolling(mode domain.Mode) {
-	// If polling is already active, do not start another goroutine.
 	if h.indicatorTicker != nil || h.indicatorStopCh != nil {
 		return
 	}
 
-	// All callers hold h.mu, so handlerState methods are callable directly.
 	if h.config == nil || !h.shouldPollCursorOverlays(mode) {
 		return
 	}
-	// Size the indicators before the goroutine draws. Grid and recursive-grid
-	// manage their own windows and skip the manager's resize, so these could
-	// still be sized for a different monitor.
+	// Grid modes skip the manager's resize, so the indicators may still be
+	// sized for another monitor.
 	h.resizeIndicators()
 
 	stopCh := make(chan struct{})
@@ -54,7 +50,7 @@ func (h *Handler) runIndicatorPolling(
 	ctx, cancel := context.WithCancel(h.ctx)
 	defer cancel()
 
-	// Cancel the context as soon as stop is signaled so a hung call unblocks.
+	// Cancel on stop so a hung call unblocks.
 	go func() {
 		select {
 		case <-stopCh:
@@ -68,8 +64,7 @@ func (h *Handler) runIndicatorPolling(
 		case <-stopCh:
 			return
 		case <-ticker.C:
-			// Re-check stopCh before doing any work to shrink the window
-			// where a draw can be dispatched after stop is signaled.
+			// Narrows the window for a draw after stop.
 			select {
 			case <-stopCh:
 				return
@@ -91,21 +86,18 @@ type indicatorSnapshot struct {
 	stickyPoint        image.Point
 }
 
-// indicatorTickPlan is what one tick decided to do. It is computed under h.mu
-// and executed by pollIndicatorsOnce after the lock is released, so a draw is
-// never made while the handler's lock is held.
+// indicatorTickPlan is one tick's decision, made under h.mu and run by
+// pollIndicatorsOnce after release.
 type indicatorTickPlan struct {
-	// resizeIndicators means the screen bounds changed under the cursor.
-	// Resize the indicator overlays instead of drawing, and let the next tick
-	// work from the updated bounds.
+	// resizeIndicators means the screen bounds changed. Resize and skip the
+	// draw this tick.
 	resizeIndicators bool
 
 	snap indicatorSnapshot
 }
 
-// pollIndicatorsOnce runs one tick. It reads the cursor, computes a plan under the
-// lock, then executes it with the lock released. Skipped entirely when the lock
-// is contended.
+// pollIndicatorsOnce runs one tick. It reads the cursor, plans under h.mu and
+// draws after release. A contended lock skips the tick.
 func (h *Handler) pollIndicatorsOnce(ctx context.Context) {
 	reqCtx, reqCancel := context.WithTimeout(ctx, indicatorPollTimeout)
 	cursorX, cursorY, err := h.modeIndicatorService.GetCursorPosition(reqCtx)
@@ -129,22 +121,19 @@ func (h *Handler) pollIndicatorsOnce(ctx context.Context) {
 
 	h.drawIndicators(plan.snap, cursorX, cursorY)
 
-	// Re-hide the system cursor if macOS revealed it (e.g. right-click menu,
-	// Mission Control). Rate-limited to ~2 Hz.
+	// macOS can reveal the cursor (right-click menu, Mission Control).
+	// Rate limited to about 2 Hz.
 	h.rehideSystemCursor()
 
-	// Flush atomically so no intermediate state shows between overlay updates.
+	// One flush so partial updates never show.
 	if h.overlayPort != nil {
 		h.overlayPort.Flush()
 	}
 }
 
-// planIndicatorTick computes what this tick should do. It takes and releases
-// h.mu itself. The caller executes the returned plan with the lock free.
-//
-// TryLock, not Lock, because stopIndicatorPolling runs while h.mu is held and blocks
-// on indicatorDoneCh, so waiting here would deadlock. A contended tick is just
-// skipped, reported as ok == false.
+// planIndicatorTick takes h.mu and returns this tick's plan. It uses TryLock
+// because stopIndicatorPolling holds h.mu while waiting on indicatorDoneCh. A
+// contended tick returns ok == false.
 func (h *Handler) planIndicatorTick(
 	ctx context.Context,
 	cursorX, cursorY int,
@@ -171,8 +160,7 @@ func (h *handlerState) snapshotIndicators(cursorX, cursorY int) indicatorSnapsho
 		showVirtualPointer: h.shouldShowCursorFollowingVirtualPointer(),
 	}
 
-	// Active means there is something to show: modifiers held, and symbols to
-	// draw for them. Deciding it here keeps the draw reading one flag.
+	// Active means modifiers are held and have symbols to draw.
 	if mods := h.stickyModifiers(); mods != 0 {
 		snap.stickySymbols = stickyindicator.ModifierSymbolsString(mods)
 		snap.stickyActive = snap.stickySymbols != ""
@@ -183,9 +171,8 @@ func (h *handlerState) snapshotIndicators(cursorX, cursorY int) indicatorSnapsho
 	return snap
 }
 
-// adoptChangedScreenBounds re-reads the screen bounds and records them when
-// they changed, reporting whether they did. Caller must hold h.mu. The overlay
-// resize that must follow happens after the lock is released.
+// adoptChangedScreenBounds re-reads the screen bounds and reports whether they
+// changed. Caller must hold h.mu. The caller resizes after release.
 func (h *handlerState) adoptChangedScreenBounds(ctx context.Context) bool {
 	boundsCtx, boundsCancel := context.WithTimeout(ctx, indicatorPollTimeout)
 	newBounds, boundsErr := h.system.ScreenBounds(boundsCtx)
@@ -201,23 +188,17 @@ func (h *handlerState) adoptChangedScreenBounds(ctx context.Context) bool {
 	return true
 }
 
-// resizeIndicators sizes each indicator to the active screen.
-//
-// The polling goroutine calls it with h.mu released, from the plan a tick
-// computed. startIndicatorPolling calls it once before the goroutine starts,
-// under the lock every mode activation already holds, as it always has. The
-// resize dispatches to the main queue on macOS and is a no-op where an
-// indicator has no window of its own.
+// resizeIndicators sizes each indicator to the active screen. The poller calls
+// it off h.mu, startIndicatorPolling under it. On macOS it dispatches to the
+// main queue.
 func (h *handlerState) resizeIndicators() {
 	h.modeIndicatorService.ResizeToActiveScreen()
 	h.stickyIndicatorService.ResizeToActiveScreen()
 	h.virtualPointerService.ResizeToActiveScreen()
 }
 
-// drawIndicators shows, draws or hides each indicator from one snapshot. It
-// runs with h.mu released, because everything it needs is in the snapshot.
-// The indicators take absolute global coordinates. The backend clamps them to
-// the active display.
+// drawIndicators shows, moves or hides each indicator from one snapshot, off
+// h.mu. Coordinates are global, and the backend clamps them to the display.
 func (h *Handler) drawIndicators(snap indicatorSnapshot, cursorX, cursorY int) {
 	if snap.showModeIndicator {
 		h.modeIndicatorService.Show()
@@ -247,32 +228,27 @@ func (h *Handler) drawIndicators(snap indicatorSnapshot, cursorX, cursorY int) {
 	}
 }
 
-// stopIndicatorPolling stops the indicator polling goroutine and cleans up
-// both mode indicator and sticky modifiers indicator overlays.
+// stopIndicatorPolling stops the poller and hides the indicators.
 func (h *handlerState) stopIndicatorPolling() {
-	// Signal stop first.
 	if h.indicatorStopCh != nil {
 		close(h.indicatorStopCh)
 		h.indicatorStopCh = nil
 	}
-	// Wait for polling goroutine to finish to avoid race conditions where
-	// the indicator is drawn after cleanup.
+
 	if h.indicatorDoneCh != nil {
 		<-h.indicatorDoneCh
 		h.indicatorDoneCh = nil
 	}
-	// Hide the indicators AFTER the goroutine has fully stopped, so a late
-	// draw dispatched by the last tick cannot put one back on screen.
+	// Hide only after the goroutine exits, so a late tick can't redraw.
 	h.modeIndicatorService.Hide()
 	h.stickyIndicatorService.Hide()
 
-	// The virtual pointer stands in for the system cursor rather than for a
-	// mode, so it outlives polling whenever the cursor is still hidden.
-	// All callers hold h.mu, so handlerState methods are callable directly.
+	// The virtual pointer replaces the hidden system cursor, so it stays
+	// while the cursor is hidden.
 	if !h.shouldShowCursorFollowingVirtualPointer() {
 		h.hideCursorFollowingVirtualPointer()
 	}
-	// Clean up resources after loop has exited.
+
 	if h.indicatorTicker != nil {
 		h.indicatorTicker.Stop()
 		h.indicatorTicker = nil
@@ -302,19 +278,15 @@ func (h *handlerState) modeIndicatorEnabled(mode domain.Mode) bool {
 	case domain.ModeVim:
 		return h.config.ModeIndicator.Vim.Enabled
 	case domain.ModeCustom:
-		// A declared mode has no enabled flag. Its indicator is shown when it
-		// was given text, and an undeclared name reads the zero value.
+		// Declared modes show an indicator when given text.
 		return h.config.Modes[h.appState.CustomModeName()].Indicator != ""
 	default:
 		return false
 	}
 }
 
-// stickyIndicatorAnchor reports where the sticky-modifier indicator should
-// sit. A mode that tracks a selection anchors it there rather than to the
-// cursor, so the indicator follows what the user is aiming at. Every other
-// mode, and a mode whose cursor is already on its selection, anchors to the
-// cursor.
+// stickyIndicatorAnchor returns where the sticky modifier indicator sits. A
+// mode tracking a selection anchors it there, others at the cursor.
 func (h *handlerState) stickyIndicatorAnchor(cursorPoint image.Point) image.Point {
 	tracker, ok := activeModeExtension[selectionTracker](h)
 	if !ok {

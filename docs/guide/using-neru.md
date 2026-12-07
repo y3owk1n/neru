@@ -1,6 +1,6 @@
 # Using Neru
 
-A tour of every mode, from moving the cursor to clicking, dragging and
+A tour of each mode, from moving the cursor to clicking, dragging and
 scrolling. It takes about ten minutes. Neru should be running with its
 permissions granted. See [Getting started](getting-started.md).
 
@@ -11,7 +11,7 @@ run the command shown next to each one, such as `neru hints`.
 
 ## Every mode works the same way
 
-1. Press a hotkey. An overlay appears, and Neru reads every key until you leave.
+1. Press a hotkey. An overlay appears, and Neru captures keys until you leave.
 2. Type keys to pick a point. The cursor moves there.
 3. Act on it. `Shift+L` left-clicks, `Shift+R` right-clicks, `Shift+M`
    middle-clicks.
@@ -33,24 +33,25 @@ so you can correct a near miss before you click.
    you can pick again.
 3. Press `Shift+L` to click it.
 
-If you mistype, press `Backspace`. To find an element by its text instead of
-its label, press `/` and type. The
+If you mistype, press `Backspace`. To find an element by its text, press `/`
+and type. The
 [`[hints]` default hotkeys](../reference/configuration.md#hints-default-hotkeys) list
-every key hints mode answers.
+all the keys hints mode handles.
 
 Hints read the app's accessibility tree, so they suit native apps, browsers
 and Electron. If an app shows few or no hints, use a grid mode, or try another
-[hint strategy](../reference/configuration.md#hints). `neru roles --explain`
-shows which native roles your `clickable_roles` select here, and
-[Troubleshooting](troubleshooting.md#hints-and-grids)
+[hint strategy](../reference/configuration.md#hints).
+
+`neru roles --explain` shows which native roles your `clickable_roles` select
+here. [Troubleshooting](troubleshooting.md#hints-and-grids)
 covers the common causes. A tool that knows where the controls are can also
 [supply the targets](../reference/cli.md#supplying-your-own-targets).
 
 **Click on select.** Most people want hints to click as soon as the label is
 typed, like Vimium. Bind `hints --action left_click`, as in
-[Recipes](recipes.md#click-as-soon-as-a-hint-is-typed). To hand the picked
-point to a script instead, add `--on-exit` steps, which read it from `NERU_X`
-and `NERU_Y`. See [Scripting](scripting.md#hand-the-picked-point-to-a-script).
+[Recipes](recipes.md#click-as-soon-as-a-hint-is-typed). To pass the picked
+point to a script, add `--on-exit` steps. They read it from `NERU_X` and
+`NERU_Y`. See [Scripting](scripting.md#hand-the-picked-point-to-a-script).
 
 ## Recursive grid
 
@@ -75,8 +76,7 @@ nothing from the app, so it works in canvases, games and remote desktops.
 
 ![Animated demo of bisect mode](https://github.com/user-attachments/assets/6b18396a-9bb8-4d1b-a8f8-270c19c0f727)
 
-Bisect halves the screen instead of splitting it into cells, so there are no
-labels to read.
+Bisect cuts the screen in half with each key. There are no labels to read.
 
 1. Press the hotkey. Neru splits the screen into four quadrants.
 2. Press `h`, `j`, `k` or `l` to keep the left, bottom, top or right half, or
@@ -133,31 +133,34 @@ Vim mode has no default hotkey, so bind one:
    mode and the command being typed.
 2. Move with vim's keys, such as `w`, `b`, `j`, `k`, `f`, `/` and counts. To
    jump anywhere, press `s`, type a few characters of the target, then the
-   label that appears on it. The jump and search find text in another
-   script by its romanization, so `shenzhen` finds 深圳 and `boris` finds
-   Борис. This works once Neru has read that script, and on Linux that
-   needs the script's tesseract data [installed](linux.md). The jump also
-   finds the initials of words, so `sas` jumps to "Save As". Labels appear
-   once Neru has finished reading the screen, and until then every key adds
-   to the text.
+   label that appears on it. Labels appear once Neru has finished reading
+   the screen. Until then each key adds to the text.
+
+   The jump and search find text in another script by its romanization, so
+   `shenzhen` finds 深圳 and `boris` finds Борис. This works once Neru has
+   read that script. On Linux, reading it needs the script's tesseract data
+   [installed](linux.md). The jump also finds the initials of words, so `sas`
+   jumps to "Save As".
 3. Act on it. `Return` clicks the character under the cursor, `y` and a
    motion copy the text as read, and `i`, `c` or `d` edit the app's text in
    place.
 4. Press `Escape` to leave. With a command half typed, the first `Escape`
    cancels it.
 
-Vim mode keeps every key for vim, so it does not bind the shared keys in
-the next section, such as `Shift+L`. `gc`, `gr` and `gm` click, and
-`:leftdown` and `:leftup` around a motion drag. On macOS it needs the Screen
-Recording permission, see [Getting started](getting-started.md#macos).
-[`neru vim`](../reference/cli.md#neru-vim) lists every key and what an edit
-does to the app, and [`[vim.keymaps]`](../reference/configuration.md#vim-keymaps)
+Vim mode uses all keys for vim, so it does not bind the shared keys in the
+next section, such as `Shift+L`. `gc`, `gr` and `gm` click. Put `:leftdown`
+and `:leftup` around a motion to drag.
+
+On macOS vim mode needs the Screen Recording permission. See
+[Getting started](getting-started.md#macos).
+[`neru vim`](../reference/cli.md#neru-vim) lists all keys and what an edit
+does to the app. [`[vim.keymaps]`](../reference/configuration.md#vim-keymaps)
 remaps them.
 
 ## More than a left click
 
-These work in every mode except monitor select, which only picks a display,
-and vim, which has its own keys for them.
+These work in all modes except two. Monitor select only picks a display, and
+vim uses its own keys for them.
 
 **Double and triple click.** Bind a chain, such as
 `"Ctrl+Enter" = "action left_click,left_click"`. See
@@ -168,14 +171,14 @@ move to the end point with the same mode or the arrow keys, then press
 `Shift+U` to release. Leaving the mode releases any held button. Right and
 middle drag are in [Recipes](recipes.md#drag-with-any-mouse-button).
 
-**Sticky modifiers.** Tap `Cmd`, `Ctrl`, `Alt` or `Shift` on its own inside a
-mode. It stays held, shown next to the cursor, for every following click and
-scroll, so `Cmd` then `Shift+L` is a Cmd-click. Tap it again to release it. See
+**Sticky modifiers.** Tap `Cmd`, `Ctrl`, `Alt` or `Shift` by itself inside a
+mode. It stays held for the following clicks and scrolls, and shows next to
+the cursor. So `Cmd` then `Shift+L` is a Cmd-click. Tap it again to release it. See
 [`[sticky_modifiers]`](../reference/configuration.md#sticky_modifiers).
 
 **Glide.** With `[held_repeat] enabled = true`, holding an arrow key glides
-the cursor instead of stepping, and `accel_enabled = true` speeds it
-up the longer you hold. See
+the cursor smoothly. With `accel_enabled = true` it speeds up the longer you
+hold. See
 [`[held_repeat]`](../reference/configuration.md#held_repeat).
 
 ## Several monitors

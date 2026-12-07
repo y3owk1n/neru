@@ -43,7 +43,6 @@ func NewRouter(m *Manager, logger *zap.Logger) *Router {
 func (r *Router) RouteKey(key string) KeyResult {
 	var routeKeyResult KeyResult
 
-	// Delegate coordinate input to the grid manager
 	if point, complete := r.manager.HandleInput(key); complete {
 		if r.Logger != nil {
 			r.Logger.Debug("Grid coordinate selection complete",

@@ -82,10 +82,9 @@ func TestConfigValidateHeldRepeat_AccelInvalid(t *testing.T) {
 	}
 }
 
-// TestConfigValidateHeldRepeat_AccelWithRepeatIsSilent is the other half of
-// TestLoadWithValidation_ReportsAnInertAccelSetting. The warning names a
-// combination, so it must not fire on the one that works.
-func TestConfigValidateHeldRepeat_AccelWithRepeatIsSilent(t *testing.T) {
+// TestConfigValidateHeldRepeat_AccelValid is the counterpart of
+// TestLoadWithValidation_InertAccel.
+func TestConfigValidateHeldRepeat_AccelValid(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.HeldRepeat.Enabled = true
 	cfg.HeldRepeat.AccelEnabled = true

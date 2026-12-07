@@ -14,10 +14,7 @@ import (
 	"unicode"
 )
 
-// TestServeTextLines_ReadsTheRequestedImage pins the helper the daemon reads
-// text lines accurately with. A request carrying a fixture's pixels comes
-// back as its lines, at the global rect the request says the pixels show.
-func TestServeTextLines_ReadsTheRequestedImage(t *testing.T) {
+func TestServeTextLines_RequestedImage(t *testing.T) {
 	frame := loadFixtureFrame(
 		t,
 		filepath.Join("..", "platform", "testdata", "scripts", "cjk-16pt-2x.png"),
@@ -68,10 +65,7 @@ func TestServeTextLines_ReadsTheRequestedImage(t *testing.T) {
 	}
 }
 
-// TestServeTextLines_RefusesAnotherBuildsRequest pins that a helper from a
-// binary replaced under a running daemon refuses its request rather than
-// misread it.
-func TestServeTextLines_RefusesAnotherBuildsRequest(t *testing.T) {
+func TestServeTextLines_OtherBuild(t *testing.T) {
 	frame := image.NewRGBA(image.Rect(0, 0, 4, 4))
 
 	request, err := encodeLinesRequest(frame, image.Rect(0, 0, 2, 2), readLinesTestTimeoutMS, "")
@@ -88,12 +82,9 @@ func TestServeTextLines_RefusesAnotherBuildsRequest(t *testing.T) {
 	}
 }
 
-// TestServeTextLines_ReadsAWideWordInALatinLine pins the second read in the
-// user's Chinese, Japanese or Korean language. Detection reads a line with one
-// model, so a Chinese word in an English line read as Latin noise. That line
-// has to come back with the word, while a Korean and a Russian line, which the
-// Chinese model would garble, keep detection's read.
-func TestServeTextLines_ReadsAWideWordInALatinLine(t *testing.T) {
+// TestServeTextLines_WideWordInLatin expects the Korean and Russian
+// lines to keep detection's read, because the Chinese model garbles them.
+func TestServeTextLines_WideWordInLatin(t *testing.T) {
 	frame := loadFixtureFrame(
 		t,
 		filepath.Join("..", "platform", "testdata", "scripts", "mixed-line-16pt-2x.png"),
@@ -146,14 +137,10 @@ func TestServeTextLines_ReadsAWideWordInALatinLine(t *testing.T) {
 	}
 }
 
-// TestReadTextSample_ReadsEveryScriptWithAModelOfItsOwn pins the sample the
-// daemon reads to have Vision compile its models before the first vim
-// session. Arabic and Devanagari each have a model compiled only once a read
-// meets them, so a sample that drew either as missing glyphs would leave its
-// compile to a later read. A script whose language this macOS's recognizer
-// does not list has no model to compile, so the test leaves it out. macOS 26
-// lists no Hindi, for one.
-func TestReadTextSample_ReadsEveryScriptWithAModelOfItsOwn(t *testing.T) {
+// TestReadTextSample_EveryScript reads the warm-up sample. Arabic and
+// Devanagari models compile on first read, so the sample needs real glyphs for
+// both. macOS 26 reads no Hindi.
+func TestReadTextSample_EveryScript(t *testing.T) {
 	img, err := textSample()
 	if err != nil {
 		t.Fatalf("draw the sample: %v", err)

@@ -141,10 +141,9 @@ func (c *baseContext) StrategyOverride() string {
 	return c.strategyOverride
 }
 
-// SetActiveScan records the strategy and capture scope the session's scan
-// used, after configuration, the focused app and the overrides were resolved.
-// An override is empty when the configuration chose the value, so a cycle list
-// reads these instead to find the value in use.
+// SetActiveScan records the resolved strategy and capture scope the session's
+// scan used. A cycle list reads these, since an override is empty when config
+// chose the value.
 func (c *baseContext) SetActiveScan(strategy, captureScope string) {
 	c.activeStrategy = strategy
 	c.activeCaptureScope = captureScope
@@ -198,8 +197,7 @@ func (c *baseContext) SetTargets(targets []modecmd.Target) {
 }
 
 // Targets returns the targets the session labels, nil when it scans. A
-// re-activation inside the session carries them, so it labels them again
-// rather than scanning.
+// reactivation inside the session labels them again without scanning.
 func (c *baseContext) Targets() []modecmd.Target {
 	return c.targets
 }
@@ -280,8 +278,7 @@ func (c *Context) SetVisibleHints(hints *domainHint.Collection) error {
 	return nil
 }
 
-// ClearVisibleHints replaces the visible hints with an empty collection,
-// effectively hiding all hints while preserving the source collection for
+// ClearVisibleHints hides all hints but keeps the source collection for
 // search cancellation.
 func (c *Context) ClearVisibleHints() error {
 	hints := domainHint.NewCollection(nil)

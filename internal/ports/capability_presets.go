@@ -59,7 +59,7 @@ func LinuxCapabilities() PlatformCapabilities {
 		Platform: "linux",
 		Process: supportedCapability(
 			"focused app inspection available via X11 _NET_WM_PID and Wayland " +
-				"wlr-foreign-toplevel or ext-foreign-toplevel-list app_id (wlroots/KDE/COSMIC; PID best-effort via /proc)",
+				"wlr-foreign-toplevel or ext-foreign-toplevel-list app_id (wlroots/KDE/COSMIC, PID best-effort via /proc)",
 		),
 		Screen: supportedCapability(
 			"screen enumeration available via XRandR and Wayland xdg-output",
@@ -67,9 +67,8 @@ func LinuxCapabilities() PlatformCapabilities {
 		Cursor: supportedCapability(
 			"cursor movement/tracking available via XTest, Wayland virtual-pointer, or libei (KDE/COSMIC)",
 		),
-		// Live-probed by the Linux SystemAdapter on Hyprland, which downgrades
-		// this to a stub when /dev/uinput is not writable. The virtual-pointer
-		// fallback there misses Chromium and Electron. See
+		// On Hyprland, downgraded to a stub when /dev/uinput isn't writable,
+		// since the virtual pointer misses Chromium and Electron. See
 		// linux.SystemAdapter.scrollCapability.
 		Scroll: supportedCapability(
 			"scroll injection via XTest (X11), the wlroots virtual pointer, or " +
@@ -82,34 +81,33 @@ func LinuxCapabilities() PlatformCapabilities {
 		),
 		Accessibility: supportedCapability(
 			"clickable-element discovery via AT-SPI (D-Bus) tree walk. Coverage " +
-				"depends on the app's AT-SPI support; hints.strategy = vision is the " +
+				"depends on the app's AT-SPI support, and hints.strategy = vision is the " +
 				"OCR fallback where it is thin",
 		),
 		Overlay: supportedCapability(
 			"native overlays available via X11 windows or Wayland layer-shell + Cairo",
 		),
-		// Live-probed by the Linux SystemAdapter, which downgrades this to a
-		// stub when nothing owns the notification name on the session bus.
-		// See linux.SystemAdapter.notificationCapability.
+		// Downgraded to a stub when nothing owns the notification name on the
+		// session bus. See linux.SystemAdapter.notificationCapability.
 		Notifications: supportedCapability(
 			"notifications and alerts delivered to the session's freedesktop " +
-				"notification daemon over D-Bus (org.freedesktop.Notifications); " +
-				"an alert is a critical-urgency notification that stays until " +
+				"notification daemon over D-Bus (org.freedesktop.Notifications). " +
+				"An alert is a critical-urgency notification that stays until " +
 				"dismissed, not a modal dialog",
 		),
 		GlobalHotkeys: supportedCapability(
-			"global hotkeys available via X11 XGrabKey; on Wayland via the evdev " +
+			"global hotkeys available via X11 XGrabKey, and on Wayland via the evdev " +
 				"keyboard proxy on /dev/input that honors neru's own keybindings " +
-				"(needs input-group access and a cgo build; with /dev/uinput " +
+				"(needs input-group access and a cgo build, and with /dev/uinput " +
 				"writable a matched chord is consumed before the focused app sees " +
 				"it), falling back to compositor keybindings otherwise",
 		),
 		KeyboardEventTap: supportedCapability(
 			"keyboard event tap available via X11 grab and, on Wayland, the evdev " +
 				"keyboard proxy (every keyboard held and re-emitted through a uinput " +
-				"device, so a mode captures keys the instant it opens; needs input-group " +
+				"device, so a mode captures keys the instant it opens. Needs input-group " +
 				"access and a writable /dev/uinput) with layer-shell keyboard " +
-				"interactivity as the fallback; modifier passthrough of unbound " +
+				"interactivity as the fallback. Modifier passthrough of unbound " +
 				"shortcuts is supported on the proxy only (X11's exclusive grab and " +
 				"the wl-keyboard fallback cannot re-inject selectively)",
 		),
@@ -117,45 +115,39 @@ func LinuxCapabilities() PlatformCapabilities {
 			"focused-app change detection keyed on the WM_CLASS (X11) or " +
 				"foreign-toplevel app_id (Wayland wlroots/KDE/COSMIC), event-driven " +
 				"where the compositor/X11 exposes a focus-change signal and polling " +
-				"otherwise; on GNOME/Mutter the Neru GNOME Shell extension is the source; " +
-				"the focused app's structural UI changes from AT-SPI events while hints " +
+				"otherwise. On GNOME/Mutter the Neru GNOME Shell extension is the source. " +
+				"The focused app's structural UI changes come from AT-SPI events while hints " +
 				"auto-refresh watches",
 		),
-		// Default placeholder. The Linux SystemAdapter overrides this with
-		// the live-probed state (current color-scheme + source) on each
-		// Capabilities() call. See linux.SystemAdapter.Capabilities.
+		// Placeholder. linux.SystemAdapter.Capabilities replaces it with the
+		// probed color scheme and source.
 		DarkModeDetection: supportedCapability(
 			"dark mode detection via freedesktop appearance portal (Settings.Read), with kdeglobals fallback",
 		),
-		// Both halves are implemented on every backend: capture through
-		// wlr-screencopy, XGetImage or the portal's ScreenCast session,
-		// recognition through tesseract. The detail names the three things that
-		// can still be missing on a given machine, because this preset is static
-		// and `neru doctor` reports it without probing. KDE's screen-sharing
-		// consent has to be approved once, the tesseract language data is a
-		// separate distribution package from the library Neru links, and the
-		// CGO-off build has no engine. VisionPort.Health answers the same
-		// question for the live session, and names which one it is.
+		// Static, so the detail lists what a machine can still lack: KDE's
+		// one-time screen sharing consent, the tesseract language data (a
+		// separate package) and an engine in the CGO-off build.
+		// VisionPort.Health checks the live session.
 		Vision: supportedCapability(
 			"vision element detection via tesseract OCR over a screen capture " +
 				"(wlr-screencopy on wlroots, XGetImage on X11, the xdg-desktop-portal " +
 				"ScreenCast session on KDE and COSMIC, which asks for screen-sharing consent " +
 				"once), with button shapes from the contour detector over the same " +
-				"frame; text needs a cgo build and the tesseract eng language data installed, " +
+				"frame. Text needs a cgo build and the tesseract eng language data installed, " +
 				"which vim mode also reads a character at a time, with a second read in the " +
 				"languages of other scripts the locale names when their data is installed",
 		),
 		KeyFeed: supportedCapability(
 			"key injection via XTest on X11, and on Wayland a uinput virtual keyboard " +
 				"when /dev/uinput is writable (wlroots, KWin, and cosmic-comp), falling back to " +
-				"zwp_virtual_keyboard_v1 on wlroots compositors and cosmic-comp; refused while a " +
+				"zwp_virtual_keyboard_v1 on wlroots compositors and cosmic-comp. Refused while a " +
 				"mode holds the keyboard through the overlay, where the key would come back to Neru",
 		),
 		Systray: supportedCapability(
 			"tray icon available via the D-Bus StatusNotifierItem + dbusmenu protocols",
 		),
-		// The copier is a separate program the user installs, looked up on each
-		// copy, so this static preset names it as what may be missing.
+		// The copier is a separate program looked up on each copy, so the
+		// detail includes its name.
 		Clipboard: supportedCapability(
 			"clipboard writes via wl-copy on Wayland, or xclip or xsel on X11, " +
 				"one of which has to be installed",
@@ -187,26 +179,26 @@ func WindowsCapabilities() PlatformCapabilities {
 		),
 		Overlay: supportedCapability(
 			"native overlays via DirectComposition + Direct2D, or a layered GDI " +
-				"window when that fails; neru doctor with the daemon running " +
+				"window when that fails, and neru doctor with the daemon running " +
 				"names the one drawing",
 		),
 		Notifications: supportedCapability(
 			"notifications shown as balloon tips on the tray icon (Shell_NotifyIcon " +
-				"NIF_INFO), rendered as toasts on Windows 10 and 11; they need " +
+				"NIF_INFO), rendered as toasts on Windows 10 and 11. They need " +
 				"systray.enabled, and alerts use MessageBoxW",
 		),
 		GlobalHotkeys: supportedCapability(
 			"global hotkeys available via RegisterHotKey",
 		),
 		KeyboardEventTap: supportedCapability(
-			"keyboard event tap available via WH_KEYBOARD_LL hook; unbound modifier " +
+			"keyboard event tap available via WH_KEYBOARD_LL hook, and unbound modifier " +
 				"shortcuts pass through to the focused application when asked to",
 		),
 		AppWatcher: supportedCapability(
 			"focused-app change detection keyed on the executable path, pushed by a " +
-				"SetWinEventHook EVENT_SYSTEM_FOREGROUND hook; display changes pushed by " +
-				"WM_DISPLAYCHANGE on a hidden window; the focused app's structural UI " +
-				"changes pushed by WinEvent hooks while hints auto-refresh watches",
+				"SetWinEventHook EVENT_SYSTEM_FOREGROUND hook. Display changes are pushed by " +
+				"WM_DISPLAYCHANGE on a hidden window. The focused app's structural UI " +
+				"changes are pushed by WinEvent hooks while hints auto-refresh watches",
 		),
 		DarkModeDetection: supportedCapability(
 			"dark mode detection available via the Windows personalization registry " +
@@ -215,7 +207,7 @@ func WindowsCapabilities() PlatformCapabilities {
 		Vision: supportedCapability(
 			"vision element detection via Windows.Media.Ocr over a BitBlt screen " +
 				"capture, with button shapes from the contour detector over the same " +
-				"frame; text needs an OCR language pack for one of the account's languages, " +
+				"frame. Text needs an OCR language pack for one of the account's languages, " +
 				"and vim mode splits each word it reads into characters by their ink",
 		),
 		KeyFeed: supportedCapability("key injection available via SendInput"),

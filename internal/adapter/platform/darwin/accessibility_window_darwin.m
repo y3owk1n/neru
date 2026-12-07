@@ -28,9 +28,8 @@ int NeruSetFocus(void *element) {
 
 #pragma mark - Window Functions
 
-/// Get focused window plus popover windows of the focused application.
-/// This keeps hint activation on one focused-app lookup and avoids asking Go
-/// to fetch each window role separately just to discover AXPopover siblings.
+/// Get the focused window plus the focused app's AXPopover windows in one
+/// lookup, so Go doesn't fetch each window's role.
 void **NeruGetFrontmostAndPopoverWindows(int *count) {
 	if (!count)
 		return NULL;

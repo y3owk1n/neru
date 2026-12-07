@@ -30,7 +30,7 @@
 	self = [super init];
 	if (self) {
 		_showArrow = YES;
-		_placement = 3;  // Bottom, default placement, overwritten by buildHintItems
+		_placement = 3;  // Bottom. buildHintItems sets the real one.
 	}
 	return self;
 }
@@ -46,7 +46,6 @@
 }
 
 - (NSUInteger)hash {
-	// Combine x and y into a single hash using bit manipulation
 	NSUInteger hx = [[NSNumber numberWithDouble:self.position.x] hash];
 	NSUInteger hy = [[NSNumber numberWithDouble:self.position.y] hash];
 	return hx ^ (hy * 31);
@@ -97,7 +96,6 @@
 }
 
 - (NSUInteger)hash {
-	// Combine bounds components into a single hash
 	NSUInteger hx = [[NSNumber numberWithDouble:self.bounds.origin.x] hash];
 	NSUInteger hy = [[NSNumber numberWithDouble:self.bounds.origin.y] hash];
 	NSUInteger hw = [[NSNumber numberWithDouble:self.bounds.size.width] hash];
@@ -107,20 +105,20 @@
 
 @end
 
-/// Default font size for hint overlays (bold system font).
+/// Default hint font size (bold system font).
 static const CGFloat kDefaultHintFontSize = 10.0;
-/// Default font size for grid overlays (regular system font).
+/// Default grid font size (system font).
 static const CGFloat kDefaultGridFontSize = 10.0;
 
-/// Height of the downward-pointing arrow on hint tooltips (0 when arrow is hidden).
+/// Hint arrow height, 0 when hidden.
 static const CGFloat kHintArrowHeight = 1.0;
-/// Width multiplier for the arrow base relative to its height.
+/// Arrow base width over its height.
 static const CGFloat kHintArrowWidthMultiplier = 3.5;
-/// Vertical gap between the arrow tip and the target element.
+/// Gap between the arrow tip and the element.
 static const CGFloat kHintArrowGap = 1.0;
 
-/// Where a hint badge sits relative to its element. The values are the
-/// HINT_PLACEMENT_* macros in overlay.h, which is what Go passes in.
+/// Where a badge sits relative to its element. Values match the
+/// HINT_PLACEMENT_* macros in overlay.h that Go passes in.
 typedef NS_ENUM(NSInteger, HintPlacement) {
 	HintPlacementTop = HINT_PLACEMENT_TOP,
 	HintPlacementCenter = HINT_PLACEMENT_CENTER,
@@ -131,16 +129,16 @@ typedef NS_ENUM(NSInteger, HintPlacement) {
 
 @class OverlayView;
 
-/// What an item layer draws. OverlayView draws every kind in view
-/// coordinates, and the layer only sets which pixels it covers.
+/// What an item layer draws. OverlayView draws every kind in view coordinates.
+/// The layer only sets which pixels it covers.
 typedef NS_ENUM(NSInteger, NeruItemKind) {
 	NeruItemKindHint,
 	NeruItemKindText,
 	NeruItemKindSearchInput,
 };
 
-/// A layer sized to one drawn item. Its backing store covers that item alone,
-/// so overlay memory grows with what is on screen, not with the screen's size.
+/// A layer sized to one drawn item, so overlay memory scales with what's on
+/// screen and not with screen size.
 @interface NeruItemLayer : CALayer
 @property(nonatomic, assign) NeruItemKind kind;
 @property(nonatomic, strong) id item;                     ///< HintItem or SearchInputItem drawn
@@ -159,8 +157,8 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 @implementation NeruItemLayer
 @end
 
-/// One character in one font and color at one scale, drawn once and shared
-/// by every label that shows it.
+/// One character in one font, color and scale, drawn once and shared by every
+/// label showing it.
 @interface NeruGlyph : NSObject
 @property(nonatomic, strong) id image;     ///< CGImageRef
 @property(nonatomic, assign) CGSize size;  ///< Image size in points, padding included
@@ -169,7 +167,7 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 @implementation NeruGlyph
 @end
 
-/// How a text lays out in one font: its characters and where each starts.
+/// A text's pieces in one font and where each starts.
 @interface NeruTextLayout : NSObject
 @property(nonatomic, assign) NSSize size;
 @property(nonatomic, strong) NSArray<NSString *> *characters;  ///< The text in pieces the font draws apart
@@ -180,9 +178,8 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 @implementation NeruTextLayout
 @end
 
-/// The glyph images of one font and color at one scale, and the layouts of
-/// texts in that font. Building a label from a text seen before costs only
-/// lookups here.
+/// Glyph images for one font, color and scale, and the text layouts in that
+/// font. A repeated label costs only lookups.
 @interface NeruGlyphSet : NSObject
 @property(nonatomic, strong) NSFont *font;
 @property(nonatomic, strong) NSColor *color;
@@ -194,9 +191,8 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 @implementation NeruGlyphSet
 @end
 
-/// A line of text built from shared glyph images, one sublayer per character.
-/// A dense grid shows thousands of labels. A bitmap for each would cost as much
-/// as one the size of the screen.
+/// A line of text built from shared glyph images, one sublayer per character. A
+/// bitmap per label in a dense grid would cost as much as a screen-sized one.
 @interface NeruLabelLayer : CALayer
 @property(nonatomic, strong) NeruTextLayout *layout;
 @property(nonatomic, strong) NeruGlyphSet *glyphSet;
@@ -209,14 +205,14 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 @implementation NeruLabelLayer
 @end
 
-/// One grid cell. The layer's own background is the cell's, and its border and
-/// labels are sublayers, so cells stack in the order they always drew in.
+/// One grid cell. The layer paints the background, border and labels are
+/// sublayers.
 @interface NeruCellLayer : CALayer
 @property(nonatomic, strong) CALayer *border;
 @property(nonatomic, strong) NeruLabelLayer *label;
 @property(nonatomic, strong) NeruLabelLayer *fadeLabel;  ///< Outgoing label while a transition cross-fades
 @property(nonatomic, strong) NSMutableArray<NeruLabelLayer *> *subKeys;
-// What the cell was last placed with. Rendering skips a cell when none of it changed.
+// Last placement. Rendering skips the cell if none of it changed.
 @property(nonatomic, assign) NSUInteger placedGeneration;
 @property(nonatomic, assign) CGRect placedRect;
 @property(nonatomic, assign) BOOL placedMatched;
@@ -227,16 +223,15 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 @implementation NeruCellLayer
 @end
 
-/// Draws item layers and keeps every overlay layer from animating implicitly.
+/// Draws item layers and turns off implicit animations.
 @interface NeruLayerDrawer : NSObject <CALayerDelegate>
 @property(nonatomic, weak) OverlayView *view;
 @end
 
 #pragma mark - Overlay View Interface
 
-/// The overlay is a tree of small layers, one per drawn item, rather than one
-/// screen-sized bitmap. A screen-sized bitmap costs 32MB at 4K for as long as
-/// it lives, and the system keeps it after the overlay hides.
+/// A tree of small layers, one per item. A screen-sized bitmap costs 32MB at 4K
+/// and the system keeps it after the overlay hides.
 @interface OverlayView : NSView
 @property(nonatomic, strong) NSMutableArray<HintItem *> *hints;     ///< Hints array
 @property(nonatomic, strong) NSFont *hintFont;                      ///< Hint font
@@ -296,7 +291,7 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 @property(nonatomic, strong)
     NSMutableDictionary<NSString *, NSFont *> *gridTransitionFontCache;  ///< Transition fonts by family and size
 
-// Sub-key preview: draws a miniature key grid inside each cell
+// Sub-key preview, a mini key grid inside each cell.
 @property(nonatomic, assign) BOOL gridDrawSubKeyPreview;             ///< Draw sub-key preview mini-grid
 @property(nonatomic, assign) int gridSubKeyCols;                     ///< Sub-key preview grid columns
 @property(nonatomic, assign) int gridSubKeyRows;                     ///< Sub-key preview grid rows
@@ -317,24 +312,23 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 @property(nonatomic, assign) NSPoint cursorIndicatorFromPosition;  ///< Previous virtual pointer position
 @property(nonatomic, assign) NSPoint cursorIndicatorToPosition;    ///< Target virtual pointer position
 
-// Cached grid text colors to reduce allocations during drawing
+// Cached to cut allocations while drawing.
 @property(nonatomic, strong) NSColor *cachedGridTextColor;
 @property(nonatomic, strong) NSColor *cachedGridMatchedTextColor;
 
-// Cached string buffers to reduce allocations during drawing.
-// Each buffer is exclusively used by its corresponding method to avoid shared mutable state.
+// Reused string buffers, one per method so none is shared.
 @property(nonatomic, strong) NSMutableAttributedString *cachedHintAttributedString;  ///< Buffer for drawHint:
 @property(nonatomic, strong) NSMutableAttributedString *cachedHintMeasureString;     ///< Buffer for badgeRectForHint:
 @property(nonatomic, strong)
     NSMutableAttributedString *cachedSearchInputAttributedString;  ///< Cached string buffer for search input drawing
 
-// Cached font keys: only re-create NSFont when family or size actually changes.
+// NSFont is rebuilt only when family or size changes.
 @property(nonatomic, copy) NSString *cachedHintFontFamily;  ///< Last resolved hint font family
 @property(nonatomic, assign) CGFloat cachedHintFontSize;    ///< Last resolved hint font size
 @property(nonatomic, copy) NSString *cachedGridFontFamily;  ///< Last resolved grid font family
 @property(nonatomic, assign) CGFloat cachedGridFontSize;    ///< Last resolved grid font size
 
-/// Cached parsed colors keyed by normalized hex string
+/// Parsed colors keyed by normalized hex.
 @property(nonatomic, strong) NSCache *colorCache;
 
 // Layer tree, back to front: grid, hints, then the search input and cursor.
@@ -349,8 +343,8 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 @property(nonatomic, strong) NeruItemLayer *cursorIndicatorLayer;
 @property(nonatomic, strong) NSMutableDictionary<NSString *, NeruGlyphSet *> *glyphSets;  ///< By font, color and scale
 
-// Each signature records the style item contents were drawn with. A change
-// bumps the generation, and every item drawn with the old style redraws.
+// A signature change bumps its generation and redraws items drawn with the old
+// style.
 @property(nonatomic, copy) NSArray *hintStyleSignature;
 @property(nonatomic, assign) NSUInteger hintStyleGeneration;
 @property(nonatomic, copy) NSArray *gridStyleSignature;
@@ -373,9 +367,7 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 - (CGFloat)currentGridTransitionProgress;   ///< Shared progress for grid/pointer animation
 - (NSPoint)currentCursorIndicatorPosition;  ///< Current virtual pointer position for drawing
 
-/// Resolve a font by name (accepts both PostScript names and family names).
-/// Tries [NSFont fontWithName:] first, then NSFontManager family lookup.
-/// Returns nil if the name cannot be resolved.
+/// Resolve a font by PostScript or family name. Returns nil if neither works.
 - (NSFont *)resolveFont:(NSString *)name size:(CGFloat)size bold:(BOOL)bold;
 - (NSFont *)transitionFontForFamily:(NSString *)family size:(CGFloat)size;
 
@@ -404,13 +396,10 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 
 @implementation OverlayView
 
-/// Initialize with frame
-/// @param frame View frame
-/// @return Initialized instance
 - (instancetype)initWithFrame:(NSRect)frame {
 	self = [super initWithFrame:frame];
 	if (self) {
-		// The view's own layer draws nothing. The items are its sublayers.
+		// The view's layer draws nothing. Items are its sublayers.
 		[self setWantsLayer:YES];
 		self.layer.opaque = NO;
 		self.layer.backgroundColor = [[NSColor clearColor] CGColor];
@@ -427,8 +416,8 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 		_colorCache = [[NSCache alloc] init];
 		_colorCache.countLimit = 64;
 
-		_hints = [NSMutableArray arrayWithCapacity:100];      // Pre-size for typical hint count
-		_gridCells = [NSMutableArray arrayWithCapacity:100];  // Pre-size for typical grid size
+		_hints = [NSMutableArray arrayWithCapacity:100];      // typical hint count
+		_gridCells = [NSMutableArray arrayWithCapacity:100];  // typical grid size
 
 		// Hint defaults
 		_hintFont = [NSFont boldSystemFontOfSize:kDefaultHintFontSize];
@@ -484,16 +473,14 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 		_cursorIndicatorFromPosition = NSZeroPoint;
 		_cursorIndicatorToPosition = NSZeroPoint;
 
-		// Initialize cached colors
 		_cachedGridTextColor = _gridTextColor;
 		_cachedGridMatchedTextColor = _gridMatchedTextColor;
 
-		// Initialize cached string buffers
 		_cachedHintAttributedString = [[NSMutableAttributedString alloc] initWithString:@""];
 		_cachedHintMeasureString = [[NSMutableAttributedString alloc] initWithString:@""];
 		_cachedSearchInputAttributedString = [[NSMutableAttributedString alloc] initWithString:@""];
 
-		// Initialize cached font keys (match defaults above)
+		// Match the defaults above.
 		_cachedHintFontFamily = nil;
 		_cachedHintFontSize = kDefaultHintFontSize;
 		_cachedGridFontFamily = nil;
@@ -511,7 +498,7 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 	self.gridTransitionTimer = nil;
 }
 
-/// A sublayer of the view's layer that only groups items. It has no contents.
+/// Make a contentless sublayer that groups items.
 - (CALayer *)makeContainerLayer {
 	CALayer *container = [CALayer layer];
 	container.delegate = self.layerDrawer;
@@ -538,16 +525,13 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 	[[self.cachedHintAttributedString mutableString] setString:@""];
 	[[self.cachedHintMeasureString mutableString] setString:@""];
 	[[self.cachedSearchInputAttributedString mutableString] setString:@""];
-	// Render now. AppKit does not display a hidden window, so its item layers
-	// would keep their bitmaps until the next show.
+	// Render now. AppKit skips hidden windows, so the layers would keep their
+	// bitmaps until the next show.
 	if (hadContent)
 		[self renderLayers];
 }
 
-/// Return the backing scale factor for the current screen, with fallbacks.
-/// Uses the window's actual screen (not mainScreen) to ensure correct rendering
-/// when the overlay moves between displays with different scale factors
-/// (e.g., Retina vs non-Retina). Falls back to mainScreen, then 1.0.
+/// Return the window's screen scale, falling back to mainScreen, then 1.0.
 - (CGFloat)currentBackingScaleFactor {
 	CGFloat scale = self.window.screen.backingScaleFactor;
 	if (scale == 0) {
@@ -556,15 +540,14 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 	return scale > 0 ? scale : 1.0;
 }
 
-/// Redraw item layers at the new scale when the view moves between screens
-/// with different backing properties (e.g. Retina to non-Retina).
+/// Redraw at the new scale when the view changes screens.
 - (void)viewDidChangeBackingProperties {
 	[super viewDidChangeBackingProperties];
 	[self setNeedsDisplay:YES];
 }
 
-/// AppKit answers setNeedsDisplay: with updateLayer instead of drawRect:, so
-/// the view's own layer never gets a backing store.
+/// Make AppKit call updateLayer for setNeedsDisplay:, so the view's layer gets
+/// no backing store.
 - (BOOL)wantsUpdateLayer {
 	return YES;
 }
@@ -775,10 +758,10 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 	[self setNeedsDisplay:YES];
 }
 
-/// Apply hint style
+/// Apply the hint style.
 /// @param style Hint style
 - (void)applyStyle:(HintStyle)style {
-	// Font resolution. Only re-create when family or size actually changed
+	// Rebuild the font only when family or size changed.
 	CGFloat fontSize = style.fontSize > 0 ? style.fontSize : kDefaultHintFontSize;
 	NSString *fontFamily = nil;
 	if (style.fontFamily) {
@@ -798,7 +781,6 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 		self.cachedHintFontSize = fontSize;
 	}
 
-	// Color defaults
 	NSColor *defaultBg = [[NSColor colorWithRed:1.0 green:0.84 blue:0.0 alpha:1.0] colorWithAlphaComponent:0.95];
 	NSColor *defaultText = [NSColor blackColor];
 	NSColor *defaultMatchedText = [NSColor systemBlueColor];
@@ -806,7 +788,6 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 	NSColor *defaultBoundaryBackground = [[NSColor systemBlueColor] colorWithAlphaComponent:0.08];
 	NSColor *defaultBoundaryBorder = [[NSColor systemBlueColor] colorWithAlphaComponent:0.45];
 
-	// Parse hex color strings
 	NSString *backgroundHex = style.backgroundColor ? [NSString stringWithUTF8String:style.backgroundColor] : nil;
 	NSString *textHex = style.textColor ? [NSString stringWithUTF8String:style.textColor] : nil;
 	NSString *matchedTextHex = style.matchedTextColor ? [NSString stringWithUTF8String:style.matchedTextColor] : nil;
@@ -816,7 +797,6 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 	NSString *boundaryBorderHex =
 	    style.boundaryBorderColor ? [NSString stringWithUTF8String:style.boundaryBorderColor] : nil;
 
-	// Apply colors
 	self.hintBackgroundColor = [self colorFromHex:backgroundHex defaultColor:defaultBg];
 	self.hintTextColor = [self colorFromHex:textHex defaultColor:defaultText];
 	self.hintMatchedTextColor = [self colorFromHex:matchedTextHex defaultColor:defaultMatchedText];
@@ -824,7 +804,6 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 	self.hintBoundaryBackgroundColor = [self colorFromHex:boundaryBackgroundHex defaultColor:defaultBoundaryBackground];
 	self.hintBoundaryBorderColor = [self colorFromHex:boundaryBorderHex defaultColor:defaultBoundaryBorder];
 
-	// Apply geometry properties
 	self.hintBorderRadius = style.borderRadius;
 	self.hintBorderWidth = style.borderWidth >= 0 ? style.borderWidth : 1.0;
 	self.hintPaddingX = style.paddingX;
@@ -834,7 +813,7 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 	self.hintBoundaryBorderRadius = style.boundaryBorderRadius >= 0 ? style.boundaryBorderRadius : 4.0;
 }
 
-/// Create color from hex string
+/// Parse a hex color, cached.
 /// @param hexString Hex color string
 /// @param defaultColor Default color
 /// @return NSColor instance
@@ -842,14 +821,13 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 	if (!hexString || hexString.length == 0)
 		return defaultColor;
 
-	// Normalise the input string
 	NSString *cleanString =
 	    [hexString stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 	if ([cleanString hasPrefix:@"#"])
 		cleanString = [cleanString substringFromIndex:1];
 	cleanString = [cleanString lowercaseString];
 
-	// Expand 3-char shorthand to 6-char for consistent cache keys (e.g. f0a -> ff00aa)
+	// Expand shorthand so cache keys match (f0a to ff00aa).
 	NSString *cacheKey = cleanString;
 	if (cacheKey.length == 3) {
 		cacheKey =
@@ -858,12 +836,10 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 		                               [cacheKey characterAtIndex:2], [cacheKey characterAtIndex:2]];
 	}
 
-	// Cache lookup
 	NSColor *cachedColor = [self.colorCache objectForKey:cacheKey];
 	if (cachedColor)
 		return cachedColor;
 
-	// Validate length and parse hex value
 	cleanString = cacheKey;
 	if (cleanString.length != 6 && cleanString.length != 8)
 		return defaultColor;
@@ -873,7 +849,6 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 	if (![scanner scanHexLongLong:&hexValue])
 		return defaultColor;
 
-	// Extract RGBA components
 	CGFloat alpha = 1.0;
 	if (cleanString.length == 8)
 		alpha = ((hexValue & 0xFF000000) >> 24) / 255.0;
@@ -886,10 +861,9 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 	return result;
 }
 
-/// The font a recursive-grid transition holds, by family and size. A depth's
-/// held size recurs every time that depth is reached, so the lookup behind
-/// resolveFont:size:bold: is paid once per size rather than once per keypress.
-/// Sizes are whole numbers no larger than the configured one, which bounds it.
+/// Return the font a recursive grid transition holds, cached by family and
+/// size so resolveFont:size:bold: runs once per size. Sizes are whole numbers
+/// up to the configured one, which bounds the cache.
 - (NSFont *)transitionFontForFamily:(NSString *)family size:(CGFloat)size {
 	NSString *key = [NSString stringWithFormat:@"%@|%.0f", family ?: @"", size];
 	NSFont *font = self.gridTransitionFontCache[key];
@@ -904,10 +878,8 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 	return font;
 }
 
-/// Resolve a font by name, accepting both PostScript names (e.g. "SFMono-Bold")
-/// and family/display names (e.g. "SF Mono", "JetBrains Mono").
-/// Tries [NSFont fontWithName:] first (PostScript name lookup), then falls back
-/// to NSFontManager family lookup which handles display/family names correctly.
+/// Resolve a font by PostScript name ("SFMono-Bold"), then by family name
+/// ("SF Mono") via NSFontManager.
 /// @param name Font name (PostScript or family)
 /// @param size Font size
 /// @param bold Whether to prefer a bold variant
@@ -918,26 +890,20 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 
 	NSFontManager *fm = [NSFontManager sharedFontManager];
 
-	// Try PostScript name first (fast path)
 	NSFont *font = [NSFont fontWithName:name size:size];
 	if (!font) {
-		// Fall back to family name lookup via NSFontManager
 		NSFontTraitMask traits = bold ? NSBoldFontMask : 0;
-		NSInteger weight = bold ? 9 : 5;  // 9 = bold, 5 = regular in AppKit weight scale
+		NSInteger weight = bold ? 9 : 5;  // AppKit weights, 9 bold, 5 regular
 		font = [fm fontWithFamily:name traits:traits weight:weight size:size];
 	}
 
 	if (font && bold) {
-		// Verify the resolved font actually has the bold trait, regardless of
-		// whether it came from the PostScript path or the family-name path.
-		// A user-supplied PostScript name like "SFMono-Regular" would otherwise
-		// bypass bold enforcement; NSFontManager family lookup may also return
-		// a lighter weight (e.g. Medium instead of Bold).
+		// Either path can return a non-bold face ("SFMono-Regular", or Medium
+		// from the family lookup), so check the trait.
 		NSFontTraitMask actualTraits = [fm traitsOfFont:font];
 		if (!(actualTraits & NSBoldFontMask)) {
-			// convertFont:toHaveTrait: never returns nil per Apple docs.
-			// It returns the original font unchanged if the trait cannot be added.
-			// We must re-check traits to know whether the conversion succeeded.
+			// convertFont:toHaveTrait: returns the font unchanged on failure, so
+			// re-check.
 			NSFont *boldFont = [fm convertFont:font toHaveTrait:NSBoldFontMask];
 			NSFontTraitMask boldTraits = [fm traitsOfFont:boldFont];
 			if (boldTraits & NSBoldFontMask) {
@@ -949,14 +915,12 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 	return font;
 }
 
-/// Resolve horizontal hint padding.
-/// Returns hintPaddingX if >= 0, otherwise auto-computes from font size.
+/// Return hintPaddingX, or a size from the font when it's negative.
 - (CGFloat)resolvedHintPaddingX {
 	return self.hintPaddingX >= 0.0 ? self.hintPaddingX : MAX(4.0, round(self.hintFont.pointSize * 0.4));
 }
 
-/// Resolve vertical hint padding.
-/// Returns hintPaddingY if >= 0, otherwise auto-computes from font size.
+/// Return hintPaddingY, or a size from the font when it's negative.
 - (CGFloat)resolvedHintPaddingY {
 	return self.hintPaddingY >= 0.0 ? self.hintPaddingY : MAX(2.0, round(self.hintFont.pointSize * 0.2));
 }
@@ -1006,7 +970,7 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 	return NSMakeRect(x, y, boxWidth, boxHeight);
 }
 
-/// Create tooltip path with arrow
+/// Build the badge path with its arrow.
 /// @param rect Tooltip rectangle
 /// @param arrowSize Arrow size
 /// @param elementCenterX Element center X
@@ -1017,7 +981,7 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
                      elementCenterX:(CGFloat)elementCenterX
                      elementCenterY:(CGFloat)elementCenterY
                           placement:(HintPlacement)placement {
-	// Tooltip body rectangle (excluding arrow space)
+	// Body without the arrow.
 	NSRect bodyRect = rect;
 	BOOL topPlacement = [self isTopHintPlacement:placement];
 	BOOL bottomPlacement = [self isBottomHintPlacement:placement];
@@ -1027,10 +991,9 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 		bodyRect = NSMakeRect(rect.origin.x, rect.origin.y + arrowSize, rect.size.width, rect.size.height - arrowSize);
 	}
 
-	// Resolve border radius (-1 = auto pill)
+	// -1 means auto pill.
 	CGFloat radius = self.hintBorderRadius >= 0.0 ? self.hintBorderRadius : MIN(bodyRect.size.height / 2.0, 6.0);
 
-	// Arrow dimensions
 	CGFloat arrowTipX = elementCenterX;
 	CGFloat arrowTipY = elementCenterY;
 	CGFloat arrowBaseY = bottomPlacement ? bodyRect.origin.y + bodyRect.size.height : bodyRect.origin.y;
@@ -1038,7 +1001,7 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 	CGFloat arrowLeft = arrowTipX - arrowWidth / 2;
 	CGFloat arrowRight = arrowTipX + arrowWidth / 2;
 
-	// Clamp arrow to tooltip bounds
+	// Keep the arrow within the body.
 	CGFloat tooltipLeft = bodyRect.origin.x + radius;
 	CGFloat tooltipRight = bodyRect.origin.x + bodyRect.size.width - radius;
 	arrowLeft = MAX(arrowLeft, tooltipLeft);
@@ -1108,8 +1071,7 @@ typedef NS_ENUM(NSInteger, NeruItemKind) {
 
 #pragma mark - Layer Tree Rendering
 
-/// rect grown outward to whole device pixels, so a layer placed there is not
-/// resampled and its contents land on the pixels they were drawn for.
+/// rect grown to whole device pixels so a layer there isn't resampled.
 static CGRect NeruPixelAlignedRect(CGRect rect, CGFloat scale) {
 	CGFloat minX = floor(CGRectGetMinX(rect) * scale) / scale;
 	CGFloat minY = floor(CGRectGetMinY(rect) * scale) / scale;
@@ -1118,9 +1080,9 @@ static CGRect NeruPixelAlignedRect(CGRect rect, CGFloat scale) {
 	return CGRectMake(minX, minY, maxX - minX, maxY - minY);
 }
 
-/// Stroke rect's edge with a layer border. Core Animation draws a border inside
-/// the layer's bounds, so growing the layer by half the width centers the
-/// border on the edge, where a path stroke sits.
+/// Stroke rect's edge with a layer border. Core Animation draws borders inside
+/// bounds, so grow by half the width to center it on the edge like a path
+/// stroke.
 static void NeruPlaceStrokeLayer(CALayer *stroke, CGRect rect, CGFloat width, CGFloat radius, NSColor *color) {
 	if (width <= 0.0 || !color) {
 		stroke.hidden = YES;
@@ -1133,8 +1095,8 @@ static void NeruPlaceStrokeLayer(CALayer *stroke, CGRect rect, CGFloat width, CG
 	stroke.cornerRadius = radius > 0.0 ? radius + width / 2.0 : 0.0;
 }
 
-/// Bump a style generation when a style's signature changes, so every item
-/// drawn with the old style redraws.
+/// Bump generation when signature changes, so items drawn with the old style
+/// redraw.
 static NSUInteger NeruStyleGeneration(NSArray *signature, NSArray *__strong *last, NSUInteger generation) {
 	if ([signature isEqualToArray:*last])
 		return generation;
@@ -1160,10 +1122,10 @@ static id NeruOrNull(id object) { return object ?: [NSNull null]; }
 	return layer;
 }
 
-/// Place an item layer over rect (view coordinates) inside a parent at
-/// parentOrigin, and redraw it when its contents or its pixels changed.
-/// Leave snap off for items in motion. Resampling a moving layer is invisible,
-/// and redrawing it every frame costs time.
+/// Place an item layer over rect (view coordinates) in a parent at
+/// parentOrigin, redrawing when contents or pixels changed. Leave snap off for
+/// moving items, since redrawing every frame is costly and resampling is
+/// invisible.
 - (void)placeItemLayer:(NeruItemLayer *)layer
                   rect:(CGRect)rect
           parentOrigin:(CGPoint)parentOrigin
@@ -1186,7 +1148,7 @@ static id NeruOrNull(id object) { return object ?: [NSNull null]; }
 	layer.hidden = NO;
 }
 
-/// Bring the layer tree in line with the view's state. AppKit calls this after
+/// Sync the layer tree with the view's state. AppKit calls this after
 /// setNeedsDisplay:, at most once per frame.
 - (void)renderLayers {
 	[CATransaction begin];
@@ -1196,8 +1158,8 @@ static id NeruOrNull(id object) { return object ?: [NSNull null]; }
 		CGFloat duration = self.gridTransitionDuration > 0 ? self.gridTransitionDuration : 0.18;
 		CFTimeInterval elapsed = CACurrentMediaTime() - self.gridTransitionStartTime;
 		if (elapsed / duration >= 1.0) {
-			// The last frame of a transition is the settled one. It shows only the
-			// target grid's cells, with labels at the size that fits them.
+			// The last frame is the settled one, target cells only, labels at
+			// their fitted size.
 			[self cancelGridTransition];
 			[self cancelCursorIndicatorTransition];
 		}
@@ -1239,8 +1201,8 @@ static id NeruOrNull(id object) { return object ?: [NSNull null]; }
 
 #pragma mark - Hints
 
-/// Place hint layers, one badge and one target highlight per hint. A typed
-/// prefix redraws only the badges whose match changed.
+/// Place one badge and one target highlight per hint. A typed prefix redraws
+/// only badges whose match changed.
 - (void)renderHintsAtScale:(CGFloat)scale {
 	NSArray *signature = @[
 		NeruOrNull(self.hintFont), NeruOrNull(self.hintTextColor), NeruOrNull(self.hintMatchedTextColor),
@@ -1294,8 +1256,8 @@ static id NeruOrNull(id object) { return object ?: [NSNull null]; }
 	return layer;
 }
 
-/// The target highlight is a filled, stroked rounded rect, which layer
-/// properties draw without a bitmap however large the target is.
+/// The target highlight is a filled, stroked rounded rect drawn from layer
+/// properties, so it needs no bitmap at any size.
 - (void)placeBoundaryLayer:(CALayer *)boundary forHint:(HintItem *)hint {
 	if (!self.hintBoundaryHighlightEnabled || hint.size.width <= 0.0 || hint.size.height <= 0.0) {
 		boundary.hidden = YES;
@@ -1315,7 +1277,7 @@ static id NeruOrNull(id object) { return object ?: [NSNull null]; }
 	    self.hintBoundaryBorderColor);
 }
 
-/// The hint's label set in the hint font, colored for its matched prefix.
+/// Return the label in the hint font, colored for its matched prefix.
 - (NSMutableAttributedString *)hintStringForLabel:(NSString *)label
                               matchedPrefixLength:(int)matchedPrefixLength
                                            buffer:(NSMutableAttributedString *)buffer {
@@ -1331,7 +1293,7 @@ static id NeruOrNull(id object) { return object ?: [NSNull null]; }
 	return buffer;
 }
 
-/// Box and arrow geometry for a hint whose text measures textSize.
+/// Return box and arrow geometry for a hint whose text measures textSize.
 - (NSRect)hintRectForHint:(HintItem *)hint
                  textSize:(NSSize)textSize
               arrowHeight:(CGFloat *)outArrowHeight
@@ -1357,7 +1319,7 @@ static id NeruOrNull(id object) { return object ?: [NSNull null]; }
 	                     screenHeight:self.bounds.size.height];
 }
 
-/// The badge's extent in view coordinates, stroke and arrow tip included.
+/// Return the badge's extent in view coordinates, stroke and arrow included.
 - (NSRect)badgeRectForHint:(HintItem *)hint {
 	NSMutableAttributedString *measureString = [self hintStringForLabel:hint.label
 	                                                matchedPrefixLength:0
@@ -1365,7 +1327,7 @@ static id NeruOrNull(id object) { return object ?: [NSNull null]; }
 	CGFloat arrowHeight = 0.0;
 	NSRect hintRect = [self hintRectForHint:hint textSize:[measureString size] arrowHeight:&arrowHeight boxWidth:NULL];
 
-	// Expand by border width + 1pt to cover anti-aliased stroke edges
+	// Half the border plus 1pt for antialiased edges.
 	CGFloat expand = ceil(self.hintBorderWidth / 2.0) + 1.0;
 	NSRect badgeRect = NSInsetRect(hintRect, -expand, -expand);
 	if (arrowHeight > 0.0) {
@@ -1386,7 +1348,6 @@ static id NeruOrNull(id object) { return object ?: [NSNull null]; }
 	NSRect hintRect = [self hintRectForHint:hint textSize:textSize arrowHeight:&arrowHeight boxWidth:&boxWidth];
 	HintPlacement placement = (HintPlacement)hint.placement;
 
-	// Draw background and border
 	CGFloat resolvedBorderRadius =
 	    self.hintBorderRadius >= 0.0 ? self.hintBorderRadius : MIN(hintRect.size.height / 2.0, 6.0);
 	NSBezierPath *path;
@@ -1409,7 +1370,6 @@ static id NeruOrNull(id object) { return object ?: [NSNull null]; }
 		[path stroke];
 	}
 
-	// Draw text
 	CGFloat textX = hintRect.origin.x + (boxWidth - textSize.width) / 2.0;
 	CGFloat textY = hintRect.origin.y + [self resolvedHintPaddingY];
 	if (arrowHeight > 0.0 && [self isTopHintPlacement:placement])
@@ -1443,7 +1403,7 @@ static id NeruOrNull(id object) { return object ?: [NSNull null]; }
 	return self.searchInputPaddingY >= 0.0 ? self.searchInputPaddingY : MAX(5.0, self.searchInputFont.pointSize * 0.5);
 }
 
-/// The search box for a text of textSize, in view coordinates.
+/// Return the search box for text of textSize, in view coordinates.
 - (NSRect)searchInputBoxRect:(SearchInputItem *)input textSize:(NSSize)textSize {
 	CGFloat width = MAX(input.width, textSize.width + [self searchInputPaddingXResolved] * 2.0);
 	CGFloat height = textSize.height + [self searchInputPaddingYResolved] * 2.0;
@@ -1507,8 +1467,8 @@ static id NeruOrNull(id object) { return object ?: [NSNull null]; }
 
 #pragma mark - Cursor Indicator
 
-/// Place the virtual cursor indicator. It is the configured character in the
-/// configured font and color, centered on the pointer position.
+/// Place the virtual cursor indicator, the configured character centered on
+/// the pointer.
 - (void)renderCursorIndicatorAtScale:(CGFloat)scale {
 	if (!self.cursorIndicatorVisible || [self.cursorIndicatorLabel length] == 0) {
 		[self.cursorIndicatorLayer removeFromSuperlayer];
@@ -1547,17 +1507,16 @@ static id NeruOrNull(id object) { return object ?: [NSNull null]; }
 
 #pragma mark - Glyph Labels
 
-/// Room around a glyph image for strokes and antialiasing that reach past the
-/// character's line box.
+/// Room for strokes and antialiasing past the line box.
 static const CGFloat kNeruGlyphPadding = 2.0;
 
-/// How many text layouts each glyph set keeps. A dense grid has about 2,300 labels.
+/// Layouts kept per glyph set. A dense grid has ~2,300 labels.
 static const NSUInteger kNeruTextLayoutCacheLimit = 4096;
 
-/// How many glyph sets to keep. A render uses at most three.
+/// Glyph sets kept. A render uses at most three.
 static const NSUInteger kNeruGlyphSetLimit = 16;
 
-/// A cache key for color. Equal colors get the same key even as different objects.
+/// Cache key that's equal for equal colors.
 static NSString *NeruColorKey(NSColor *color) {
 	NSColor *rgb = [color colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
 	if (!rgb)
@@ -1566,8 +1525,8 @@ static NSString *NeruColorKey(NSColor *color) {
 	                                  rgb.alphaComponent];
 }
 
-/// The glyph set for font and color at scale, shared by every label drawn in
-/// them. A render looks it up once per style, not once per character.
+/// Return the shared glyph set for font, color and scale. Look it up once per
+/// style per render.
 - (NeruGlyphSet *)glyphSetForFont:(NSFont *)font color:(NSColor *)color scale:(CGFloat)scale {
 	if (!font || !color)
 		return nil;
@@ -1575,8 +1534,7 @@ static NSString *NeruColorKey(NSColor *color) {
 	    [NSString stringWithFormat:@"%@|%.3f|%@|%.2f", font.fontName, font.pointSize, NeruColorKey(color), scale];
 	NeruGlyphSet *set = self.glyphSets[key];
 	if (!set) {
-		// Fonts, colors and scales change with config reloads and displays.
-		// Dropping every set past the limit keeps the old ones from piling up.
+		// Reloads and display changes make new sets. Drop all past the limit.
 		if ([self.glyphSets count] >= kNeruGlyphSetLimit)
 			[self.glyphSets removeAllObjects];
 		set = [[NeruGlyphSet alloc] init];
@@ -1591,7 +1549,7 @@ static NSString *NeruColorKey(NSColor *color) {
 	return set;
 }
 
-/// The image of one character from set, drawn the first time any label needs it.
+/// Return one character's image from set, drawn on first use.
 - (NeruGlyph *)glyph:(NSString *)character inSet:(NeruGlyphSet *)set {
 	NeruGlyph *glyph = set.glyphs[character];
 	if (glyph)
@@ -1609,7 +1567,7 @@ static NSString *NeruColorKey(NSColor *color) {
 	if (!ctx)
 		return nil;
 
-	// Text drawn straight into a layer was font-smoothed, so these glyphs are too.
+	// Match the font smoothing of text drawn straight into a layer.
 	CGContextSetAllowsFontSmoothing(ctx, true);
 	CGContextSetShouldSmoothFonts(ctx, true);
 	CGContextScaleCTM(ctx, scale, scale);
@@ -1629,8 +1587,8 @@ static NSString *NeruColorKey(NSColor *color) {
 	return glyph;
 }
 
-/// Fill xs with the x of the glyph starting at each UTF-16 index of line, or
-/// NAN where no glyph starts.
+/// Fill xs with the x of the glyph starting at each UTF-16 index of line, NAN
+/// where none starts.
 static void NeruGlyphStartsInLine(CTLineRef line, CGFloat *xs, NSUInteger length) {
 	for (NSUInteger i = 0; i < length; i++)
 		xs[i] = NAN;
@@ -1653,10 +1611,8 @@ static void NeruGlyphStartsInLine(CTLineRef line, CGFloat *xs, NSUInteger length
 	}
 }
 
-/// The layout of text whose glyph starts are xs, indexed from text's first
-/// character. A piece starts where a glyph starts on a character boundary. A
-/// ligature covers several characters with one glyph, so they stay one piece
-/// and draw as the font shapes them.
+/// text's layout from glyph starts xs. Pieces start where a glyph starts on a
+/// character boundary, so a ligature stays one piece.
 static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *xs, NSSize size) {
 	CGFloat base = isnan(xs[0]) ? 0.0 : xs[0];
 	NSMutableArray<NSString *> *characters = [NSMutableArray arrayWithCapacity:[text length]];
@@ -1684,7 +1640,7 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 	return layout;
 }
 
-/// How text lays out in set's font, measured the first time it is seen.
+/// Return text's layout in set's font, measured on first use.
 - (NeruTextLayout *)layoutOfText:(NSString *)text inSet:(NeruGlyphSet *)set {
 	NeruTextLayout *layout = [set.layouts objectForKey:text];
 	if (layout)
@@ -1705,10 +1661,9 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 	return layout;
 }
 
-/// Lay out every uncached text in one line rather than a line each. A grid has
-/// thousands of labels, and laying out one line per label took most of its
-/// first render. A text outside ASCII keeps a line of its own, because a
-/// fallback font could change its line height.
+/// Lay out all uncached texts in a single line, since a line per label
+/// dominated a grid's first render. Non-ASCII texts get their own line because
+/// a fallback font can change line height.
 - (void)prepareLayoutsOfTexts:(NSArray<NSString *> *)texts inSet:(NeruGlyphSet *)set {
 	NSMutableArray<NSString *> *pending = [NSMutableArray arrayWithCapacity:[texts count]];
 	NSMutableSet<NSString *> *seen = [NSMutableSet setWithCapacity:[texts count]];
@@ -1722,8 +1677,8 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 	if ([pending count] < 2)
 		return;
 
-	// A zero-width space between texts joins no kerning pair or ligature, so
-	// each text lays out exactly as it would on a line of its own.
+	// A zero-width space joins no kerning pair or ligature, so each text lays
+	// out as if alone.
 	NSString *joined = [pending componentsJoinedByString:@"\u200B"];
 	NSAttributedString *line = [[NSAttributedString alloc] initWithString:joined
 	                                                           attributes:@{NSFontAttributeName : set.font}];
@@ -1732,8 +1687,8 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 	CGFloat *xs = malloc(sizeof(CGFloat) * (length + 1));
 	NeruGlyphStartsInLine(ctLine, xs, length);
 	xs[length] = CTLineGetTypographicBounds(ctLine, NULL, NULL, NULL);
-	// Every ASCII text in one font has the same line height, so measuring one of
-	// them the way layoutOfText:inSet: does gives every text's height.
+	// ASCII texts in one font share a line height, so measure one like
+	// layoutOfText:inSet: does.
 	CGFloat height = [[[NSAttributedString alloc] initWithString:[pending firstObject]
 	                                                  attributes:@{NSFontAttributeName : set.font}] size]
 	                     .height;
@@ -1759,9 +1714,8 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 	return label;
 }
 
-/// Give a label its text, its first matchedPrefixLength characters from
-/// matchedGlyphs and the rest from glyphs. It swaps glyphs only when something
-/// they show changes.
+/// Set a label's text, the first matchedPrefixLength characters from
+/// matchedGlyphs and the rest from glyphs. Glyphs swap only on change.
 - (void)setLabel:(NeruLabelLayer *)label
                    text:(NSString *)text
                  glyphs:(NeruGlyphSet *)glyphs
@@ -1799,8 +1753,8 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 	}
 }
 
-/// Place a label so its text's line box starts at textOrigin (view
-/// coordinates), over a rounded badge at badgeRect when it has one.
+/// Place a label with its line box at textOrigin (view coordinates), over a
+/// rounded badge at badgeRect if it has one.
 - (void)placeLabel:(NeruLabelLayer *)label
           textOrigin:(CGPoint)textOrigin
            badgeRect:(NSRect)badgeRect
@@ -1825,7 +1779,7 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 			label.badge = [self makePlainLayer];
 			[label insertSublayer:label.badge atIndex:0];
 		}
-		// The badge stroke sits inside the badge, as a layer border does.
+		// The stroke sits inside the badge, like a layer border.
 		label.badge.hidden = NO;
 		label.badge.frame = CGRectOffset(badgeRect, -frame.origin.x, -frame.origin.y);
 		label.badge.backgroundColor = badgeFill.CGColor;
@@ -1847,9 +1801,9 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 
 #pragma mark - Grid
 
-/// The rect a cell border strokes, in view coordinates. Odd widths shift half
-/// a point so the stroke covers whole pixels, and the edges at the right and
-/// bottom of the screen pull in so their stroke is not cut off.
+/// Return the rect a cell border strokes, in view coordinates. Odd widths shift
+/// half a point to cover whole pixels, and right and bottom screen edges pull
+/// in so the stroke isn't clipped.
 - (NSRect)gridBorderRectForCellRect:(NSRect)cellRect screenWidth:(CGFloat)screenWidth {
 	NSRect borderRect = cellRect;
 	if ((int)self.gridBorderWidth % 2 == 1) {
@@ -1865,13 +1819,13 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 	return borderRect;
 }
 
-/// The badge rect a label draws in cellRect, or NSZeroRect when it draws as
-/// plain text: no badge configured, or a cell too small to hold one.
+/// Return the label's badge rect in cellRect, or NSZeroRect for plain text (no
+/// badge configured, or the cell is too small).
 - (NSRect)gridBadgeRectInCellRect:(NSRect)cellRect textSize:(NSSize)textSize font:(NSFont *)font {
 	if (!self.gridDrawLabelBackground)
 		return NSZeroRect;
 
-	// Clamp the badge to the cell. A cell too small for one gets plain text.
+	// Clamp the badge to the cell. Too small means plain text.
 	CGFloat maxBadgeWidth = MAX(0.0, cellRect.size.width - 4.0);
 	CGFloat maxBadgeHeight = MAX(0.0, cellRect.size.height - 4.0);
 	if (maxBadgeWidth <= 0.0 || maxBadgeHeight <= 0.0)
@@ -1902,8 +1856,8 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 	return cell;
 }
 
-/// Apply a change in whether a placed cell matches: its fill, its border and
-/// label badge colours, and which of its glyphs are drawn matched.
+/// Recolor a placed cell when its match state changes: fill, border, badge
+/// and matched glyphs.
 - (void)recolorGridCell:(NeruCellLayer *)cell
               isMatched:(BOOL)isMatched
     matchedPrefixLength:(int)matchedPrefixLength
@@ -1925,8 +1879,8 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 	label.badge.borderColor = border;
 }
 
-/// Place a grid label centered in cellRect (view coordinates), on a badge
-/// when configured, or hide it when there is nothing to draw.
+/// Center a grid label in cellRect (view coordinates), on a badge if
+/// configured. Hide it when there's nothing to draw.
 - (NeruLabelLayer *)placeGridLabel:(NeruLabelLayer *)label
                               text:(NSString *)text
                             inCell:(NeruCellLayer *)cell
@@ -1978,9 +1932,8 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 	return label;
 }
 
-/// Place the miniature next-depth key grid inside a cell. When the preview
-/// layout has a true center cell (odd cols and odd rows), that center label is
-/// omitted so it does not sit directly beneath the cell's own label.
+/// Place the mini next-depth key grid in a cell. With odd cols and rows the
+/// center label is skipped so it doesn't sit under the cell's own label.
 - (void)placeSubKeyPreviewInCell:(NeruCellLayer *)cell
                         cellRect:(NSRect)cellRect
                     parentOrigin:(CGPoint)parentOrigin
@@ -1992,7 +1945,7 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 	NSArray<NSString *> *labels = self.gridSubKeyLabels;
 	NSUInteger used = 0;
 
-	// Labels must hold exactly cols*rows keys for row * cols + col to index them.
+	// Labels must hold exactly cols*rows keys.
 	if (glyphs && cols > 0 && rows > 0 && [labels count] == (NSUInteger)(cols * rows)) {
 		CGFloat subCellWidth = cellRect.size.width / cols;
 		CGFloat subCellHeight = cellRect.size.height / rows;
@@ -2017,7 +1970,7 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 
 				[self setLabel:label text:subLabel glyphs:glyphs matchedGlyphs:nil matchedPrefixLength:0];
 
-				// Sub-cells: row 0 is the top of the cell, which is the larger Y here.
+				// Row 0 is the cell top, the larger Y here.
 				CGFloat subOriginX = cellRect.origin.x + col * subCellWidth;
 				CGFloat subOriginY = cellRect.origin.y + (rows - 1 - row) * subCellHeight;
 				NSSize textSize = label.layout.size;
@@ -2043,14 +1996,12 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 	}
 }
 
-/// Place one cell layer per grid cell. Mid-transition the cells are the
-/// interpolated ones, unmatched, cross-fading from their old labels to their
-/// new. Otherwise a cell nothing changed for is left alone.
+/// Place one layer per grid cell. Mid-transition, cells are interpolated,
+/// unmatched and cross-fade labels. Otherwise unchanged cells are skipped.
 - (void)renderGridAtScale:(CGFloat)scale {
-	// Whether a label fits its cell, and at what size, is decided by
-	// recursivegrid.Style.LabelFontSizeIn and handed over settled, including
-	// the size a transition holds from its first frame to its last. Nothing is
-	// measured against the interpolated rect here.
+	// recursivegrid.Style.LabelFontSizeIn decides label fit and size, including
+	// the size a transition holds. Nothing is measured against the interpolated
+	// rect here.
 	BOOL inTransition = self.gridTransitionActive;
 	BOOL hideLabel = inTransition ? self.gridTransitionHideLabel : self.gridHideLabel;
 	NSFont *labelFont = (inTransition && self.gridTransitionFont) ? self.gridTransitionFont : self.gridFont;
@@ -2062,11 +2013,9 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 	NSArray<GridCellItem *> *toCells = inTransition ? (self.transitionToGridCells ?: @[]) : self.gridCells;
 	NSUInteger count = inTransition ? MAX([fromCells count], [toCells count]) : [toCells count];
 
-	// An empty grid hides its cells rather than dropping them. They hold no
-	// bitmaps, and the next activation usually shows the same cells again, so
-	// it costs a lookup per cell instead of a rebuilt tree. This check comes
-	// before the style signature. Hiding shrinks the window to 1x1, and that
-	// size in the signature would mark every cell changed on the next show.
+	// An empty grid hides its cells and keeps them, since the next activation
+	// usually shows the same ones. Check this before the style signature,
+	// because the 1x1 hidden size would mark every cell changed on next show.
 	self.gridRoot.hidden = count == 0;
 	if (count == 0)
 		return;
@@ -2106,9 +2055,8 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 	NeruGlyphSet *subKeyGlyphs =
 	    drawSubKeys ? [self glyphSetForFont:subKeyFont color:self.gridSubKeyTextColor scale:scale] : nil;
 
-	// At the first label with no cached layout, the render lays out that label
-	// and every one after it in one line. A transition has few labels, so it
-	// lays them out one at a time.
+	// At the first uncached label, lay out it and all later ones in one line.
+	// Transitions have few labels and go one at a time.
 	BOOL layoutsPrepared = inTransition || !glyphs;
 	CGFloat progress = inTransition ? [self currentGridTransitionProgress] : 1.0;
 	CGRect fromBounds = CGRectNull;
@@ -2180,10 +2128,8 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 				cell.hidden = NO;
 			if (unchanged)
 				continue;
-			// A narrowing key changes only whether a cell matches. Its geometry and
-			// label stay as placed, so only the colours and the matched glyphs change.
-			// The matched border colour falls back to the plain one, so with the plain
-			// one set the border shows in both states.
+			// A narrowing key only changes match state, so recolor in place. The
+			// matched border color falls back to the plain one.
 			BOOL matchOnly = cell.placedGeneration == generation && CGRectEqualToRect(cell.placedRect, rect) &&
 			                 [cell.placedLabel isEqualToString:label] && self.gridBorderColor;
 			cell.placedGeneration = generation;
@@ -2206,9 +2152,8 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 		NSRect cellRect = NSMakeRect(
 		    rect.origin.x, screenHeight - rect.origin.y - rect.size.height, rect.size.width, rect.size.height);
 
-		// The fill covers the cell exactly and the border straddles its edge.
-		// Cells stack in order, so each one's fill covers the outer half of the
-		// border before it, as filling each cell after the last one's border did.
+		// The fill spans the cell and the border sits across its edge. Cells draw
+		// in order, so each fill hides the outer half of the previous border.
 		NSRect borderRect = [self gridBorderRectForCellRect:cellRect screenWidth:screenWidth];
 		cell.hidden = NO;
 		cell.frame = cellRect;
@@ -2217,7 +2162,7 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 		    cell.border, NSOffsetRect(borderRect, -cellRect.origin.x, -cellRect.origin.y), self.gridBorderWidth, 0.0,
 		    (isMatched && self.gridMatchedBorderColor ? self.gridMatchedBorderColor : self.gridBorderColor));
 
-		// A cell with no label draws no preview, except mid-transition.
+		// No label, no preview, except mid-transition.
 		BOOL snap = !inTransition;
 		BOOL previewFits = drawSubKeys && ([label length] > 0 || inTransition);
 		[self placeSubKeyPreviewInCell:cell
@@ -2279,21 +2224,19 @@ static NeruTextLayout *NeruLayoutFromGlyphStarts(NSString *text, const CGFloat *
 - (void)verifyOnscreenAfterFreshOrder;
 @end
 
-// Coalesces bursts of invalidation notifications into one reattach cycle.
+// Folds invalidation bursts into one reattach.
 static const int64_t kNeruWindowServerReattachDebounceNs = 300 * NSEC_PER_MSEC;
 
-// Rate limit for the synchronous onscreen probe: keeps it off per-tick and
-// per-keypress paths and caps a failing probe at one reattach per interval.
+// Rate limit for the synchronous onscreen probe, to keep it off hot paths and
+// cap a failing probe at one reattach per interval.
 static const CFTimeInterval kNeruOnscreenVerifyInterval = 1.0;
 
-// After this many failed repairs the probe is likely wrong (e.g. a list API
-// quirk), so repairs stop rather than blink the overlay forever. Hiding resets
-// the count, so a pinned window gets new repairs on its next Show.
+// Repairs stop after this many failures, since the probe is likely wrong and
+// repairs would blink the overlay. Hide resets the count.
 static const int kNeruOnscreenProbeFailureLimit = 3;
 
-// Delay before the one-shot probe that follows a fresh order-front. The
-// WindowServer needs a few frames to commit the order, and the repair of a
-// pinned window still lands before the user notices it missing.
+// Delay before probing a fresh order front. The WindowServer needs a few frames
+// to commit it.
 static const int64_t kNeruFreshOrderVerifyDelayNs = 80 * NSEC_PER_MSEC;
 
 static BOOL NeruWindowIsOnscreenPerWindowServer(NSInteger windowNumber);
@@ -2307,8 +2250,6 @@ static BOOL NeruWindowIsOnscreenPerWindowServer(NSInteger windowNumber);
 	[[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 
-/// Initialize
-/// @return Initialized instance
 - (instancetype)init {
 	self = [super init];
 	if (self) {
@@ -2331,9 +2272,8 @@ static BOOL NeruWindowIsOnscreenPerWindowServer(NSInteger windowNumber);
 	return frame.size.width > 1.0 || frame.size.height > 1.0;
 }
 
-// Expensive recovery path for a genuinely invalidated window-server
-// attachment (wake, display reconfiguration), never for routine Space
-// switches. `delayNs` absorbs notification bursts into one pending cycle.
+// Expensive recovery for a real WindowServer detach (wake, display change),
+// never routine Space switches. `delayNs` folds bursts into one cycle.
 - (void)reattachToAllSpacesIfVisibleAfterDelay:(int64_t)delayNs {
 	if (!self.shouldBeVisible || ![self hasDrawableFrame] || self.windowServerReattachScheduled)
 		return;
@@ -2357,8 +2297,7 @@ static BOOL NeruWindowIsOnscreenPerWindowServer(NSInteger windowNumber);
 			[self.window orderFrontRegardless];
 			[self.window display];
 			[self.overlayView setNeedsDisplay:YES];
-			// Just reordered, so hold off probing for one interval. Then
-			// confirm the new window took.
+			// Skip probing for one interval, then confirm the new window took.
 			self.lastOnscreenVerifyTime = CACurrentMediaTime();
 			[self verifyOnscreenAfterFreshOrder];
 		});
@@ -2369,10 +2308,9 @@ static BOOL NeruWindowIsOnscreenPerWindowServer(NSInteger windowNumber);
 	[self reattachToAllSpacesIfVisibleAfterDelay:0];
 }
 
-// A pinned window ignores reordering and collection behavior changes until the
-// WindowServer settles, which took up to three seconds after a fullscreen
-// exit. A new window has no Space attachment yet, so it shows on the active
-// Space at once. The overlay view and its layers move across unchanged.
+// A window stuck on a Space ignores reordering for up to 3s after leaving
+// fullscreen. A new window has no Space yet, so it shows on the
+// active one at once. The view and layers move over unchanged.
 - (void)replaceWindow {
 	NSPanel *old = self.window;
 	self.window = [self makePanelWithFrame:old.frame];
@@ -2383,14 +2321,14 @@ static BOOL NeruWindowIsOnscreenPerWindowServer(NSInteger windowNumber);
 	[old close];
 }
 
-// A healthy CanJoinAllSpaces window is already on the new Space, so repair only
-// a window AppKit or the WindowServer reports dropped.
+// Repair only a window AppKit or the WindowServer reports dropped. A healthy
+// CanJoinAllSpaces window is already on the new Space.
 - (void)reassertOverlayOnActiveSpace {
 	if (!self.shouldBeVisible || ![self hasDrawableFrame] || self.windowServerReattachScheduled)
 		return;
 
 	if (self.window.isVisible && self.window.isOnActiveSpace) {
-		// AppKit looks healthy, so double-check server truth, rate-limited.
+		// AppKit says fine. Check the server, rate limited.
 		CFTimeInterval now = CACurrentMediaTime();
 		if (now - self.lastOnscreenVerifyTime < kNeruOnscreenVerifyInterval ||
 		    self.onscreenProbeFailureStreak >= kNeruOnscreenProbeFailureLimit)
@@ -2404,16 +2342,15 @@ static BOOL NeruWindowIsOnscreenPerWindowServer(NSInteger windowNumber);
 		self.onscreenProbeFailureStreak++;
 	}
 
-	// Re-applying cached-identical state never reaches the server. Only a new
-	// window un-pins a window stuck on one Space.
+	// The server ignores a reapply of unchanged state. Only a new window frees
+	// one stuck on a Space.
 	self.needsWindowServerReattach = YES;
 	[self reattachToAllSpacesIfVisible];
 }
 
-// A window hidden across a fullscreen transition comes back pinned to the
-// Space it last showed on. The Space handler skips hidden windows and the
-// order-time probe skips fresh orders, so neither sees it. A Hide before the
-// tick cancels the check.
+// A window hidden across a fullscreen transition comes back stuck on its old
+// Space, and neither the Space handler nor the order-time probe sees it. A
+// Hide before the tick cancels the check.
 - (void)verifyOnscreenAfterFreshOrder {
 	uint64_t generation = ++self.freshOrderGeneration;
 	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, kNeruFreshOrderVerifyDelayNs), dispatch_get_main_queue(), ^{
@@ -2421,16 +2358,16 @@ static BOOL NeruWindowIsOnscreenPerWindowServer(NSInteger windowNumber);
 		    self.windowServerReattachScheduled || !self.window.isVisible)
 			return;
 
-		// AppKit's cache can claim the active Space while the server disagrees,
-		// so the server confirms a healthy answer. That is one enumeration per Show.
+		// AppKit's cache can be wrong, so the server confirms. One enumeration
+		// per Show.
 		self.lastOnscreenVerifyTime = CACurrentMediaTime();
 		BOOL pinned = !self.window.isOnActiveSpace || !NeruWindowIsOnscreenPerWindowServer(self.window.windowNumber);
 		if (!pinned) {
 			self.onscreenProbeFailureStreak = 0;
 			return;
 		}
-		// The streak gates the repair, not the check, so a repair that took
-		// on the last allowed attempt still clears the streak above.
+		// The streak gates the repair and leaves the check alone, so a repair
+		// that took on the last attempt still clears it above.
 		if (self.onscreenProbeFailureStreak >= kNeruOnscreenProbeFailureLimit)
 			return;
 		self.onscreenProbeFailureStreak++;
@@ -2477,10 +2414,9 @@ static BOOL NeruWindowIsOnscreenPerWindowServer(NSInteger windowNumber);
 	});
 }
 
-/// Borderless, non-activating, click-through panel at the overlay level.
+/// Make a borderless, non-activating, click-through panel at overlay level.
 - (NSPanel *)makePanelWithFrame:(NSRect)frame {
-	// Use NSPanel for better floating overlay behavior.
-	// Non-activating panel won't steal focus from other apps.
+	// Non-activating, so it never steals focus.
 	NSPanel *panel =
 	    [[NSPanel alloc] initWithContentRect:frame
 	                               styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
@@ -2490,14 +2426,12 @@ static BOOL NeruWindowIsOnscreenPerWindowServer(NSInteger windowNumber);
 	[panel setReleasedWhenClosed:NO];
 	[panel setTitle:@"neru-overlay"];
 
-	// Disable animations
 	if ([panel respondsToSelector:@selector(setAnimationBehavior:)]) {
 		[panel setAnimationBehavior:NSWindowAnimationBehaviorNone];
 	}
 	[panel setAnimations:@{}];
 	[panel setAlphaValue:1.0];
 
-	// Window appearance and behavior
 	[panel setLevel:NSScreenSaverWindowLevel];
 	[panel setOpaque:NO];
 	[panel setBackgroundColor:[NSColor clearColor]];
@@ -2507,13 +2441,10 @@ static BOOL NeruWindowIsOnscreenPerWindowServer(NSInteger windowNumber);
 	return panel;
 }
 
-/// Create window
 - (void)createWindow {
-	// Start at 1x1 so the backing store is minimal until a resize is applied.
-	// Full-screen overlays call NeruResizeOverlayToActiveScreen before Show, and
-	// small indicator overlays (mode indicator, sticky modifiers) use
-	// NeruPositionOverlayRelative to set a small frame centered on the cursor.
-	// This saves some memory of backing store per hidden Retina overlay.
+	// Start at 1x1 to keep the backing store tiny. Full-screen overlays resize
+	// via NeruResizeOverlayToActiveScreen before Show, and indicators via
+	// NeruPositionOverlayRelative.
 	self.window = [self makePanelWithFrame:NSMakeRect(0, 0, 1, 1)];
 	[self applyOverlayCollectionBehavior];
 
@@ -2535,13 +2466,12 @@ static BOOL NeruWindowIsOnscreenPerWindowServer(NSInteger windowNumber);
 	                                             name:NSApplicationDidChangeScreenParametersNotification
 	                                           object:nil];
 
-	// Set sharing type, defaulting to visible (NSWindowSharingReadOnly = 1) unless explicitly configured
+	// Visible to capture (NSWindowSharingReadOnly) unless configured.
 	if (!self.sharingTypeExplicit) {
 		self.sharingType = NSWindowSharingReadOnly;
 	}
 	[self.window setSharingType:self.sharingType];
 
-	// Create and attach overlay view
 	NSRect viewFrame = NSMakeRect(0, 0, 1, 1);
 	self.overlayView = [[OverlayView alloc] initWithFrame:viewFrame];
 	[self.window setContentView:self.overlayView];
@@ -2551,17 +2481,16 @@ static BOOL NeruWindowIsOnscreenPerWindowServer(NSInteger windowNumber);
 
 #pragma mark - C Interface Implementation
 
-/// Server-truth visibility check. AppKit's cached window state goes stale
-/// when the WindowServer silently drops a Space attachment. Must enumerate via
-/// CGWindowListCopyWindowInfo, because CGWindowListCreateDescriptionFromArray omits
-/// NSWindowSharingNone windows, which overlays are when hidden from capture.
+/// Ask the WindowServer, since AppKit's cache goes stale when a Space
+/// attachment drops. Uses CGWindowListCopyWindowInfo because
+/// CGWindowListCreateDescriptionFromArray omits NSWindowSharingNone windows.
 static BOOL NeruWindowIsOnscreenPerWindowServer(NSInteger windowNumber) {
 	if (windowNumber <= 0)
 		return NO;
 
 	CFArrayRef windows = CGWindowListCopyWindowInfo(kCGWindowListOptionAll, kCGNullWindowID);
 	if (!windows)
-		return YES;  // enumeration failure is not evidence of detachment
+		return YES;  // a failed enumeration proves nothing
 
 	BOOL onscreen = NO;
 	CFIndex count = CFArrayGetCount(windows);
@@ -2578,11 +2507,8 @@ static BOOL NeruWindowIsOnscreenPerWindowServer(NSInteger windowNumber) {
 	return onscreen;
 }
 
-/// Order an overlay window front once it has a drawable frame.
-/// Hidden overlays are shrunk to 1x1 to release backing memory, and callers may
-/// request Show before the small indicator window has been resized. In that
-/// case Show records shouldBeVisible but intentionally does not order the tiny
-/// window. The resize path calls this helper again after it has a real frame.
+/// Order the window front once it's bigger than the hidden 1x1. Show before
+/// resize only sets shouldBeVisible, and the resize path calls this again.
 static void NeruOrderOverlayWindowIfDrawable(OverlayWindowController *controller, BOOL displayNow) {
 	if (!controller || !controller.shouldBeVisible)
 		return;
@@ -2602,10 +2528,9 @@ static void NeruOrderOverlayWindowIfDrawable(OverlayWindowController *controller
 	[controller.window setIsVisible:YES];
 	[controller.window orderFrontRegardless];
 
-	// The server can silently pin the window to one Space while AppKit's
-	// cache still looks healthy, making the calls above no-ops. Probe server
-	// truth and repair with the full reattach cycle. A just-ordered window is
-	// not committed server-side yet, so it gets one interval before probing.
+	// The server can pin the window to one Space while AppKit looks fine,
+	// making the calls above no-ops. Probe and reattach if so. A fresh order
+	// gets one interval to commit first.
 	CFTimeInterval now = CACurrentMediaTime();
 	if (freshlyOrdered) {
 		if (controller.overlayView.keyTimed)
@@ -2636,9 +2561,8 @@ static void NeruOrderOverlayWindowIfDrawable(OverlayWindowController *controller
 /// @return Overlay window handle
 OverlayWindow NeruCreateOverlayWindow(void) {
 	__block OverlayWindowController *controller = nil;
-	// Startup calls this on the main thread before the run loop sets up an
-	// autorelease pool. Without this pool, a repair that replaces the startup
-	// window never frees it.
+	// Startup calls this on main before the run loop has a pool. Without one a
+	// repair that replaces this window never frees it.
 	if ([NSThread isMainThread]) {
 		@autoreleasepool {
 			controller = [[OverlayWindowController alloc] init];
@@ -2649,7 +2573,7 @@ OverlayWindow NeruCreateOverlayWindow(void) {
 		});
 	}
 
-	return (__bridge_retained void *)controller;  // Transfer ownership to caller
+	return (__bridge_retained void *)controller;  // caller owns it
 }
 
 /// Destroy overlay window
@@ -2711,17 +2635,15 @@ void NeruHideOverlayWindow(OverlayWindow window) {
 
 	OverlayWindowController *controller = (__bridge OverlayWindowController *)window;
 
-	// Hiding keeps the window-server attachment intact, so it must not set
-	// needsWindowServerReattach. Only invalidation events (sleep, display
-	// reconfiguration) do.
+	// Hiding keeps the WindowServer attachment, so don't set
+	// needsWindowServerReattach. Only sleep and display changes do.
 	if ([NSThread isMainThread]) {
 		controller.shouldBeVisible = NO;
 		controller.freshOrderGeneration++;
 		controller.onscreenProbeFailureStreak = 0;
 		[controller.window orderOut:nil];
-		// Shrink to 1x1 to release the large backing store (saves ~47MB per
-		// Retina-resolution full-screen window). The next resize/show call
-		// will restore the proper frame before the window becomes visible.
+		// Shrink to 1x1 to free the backing store (~47MB for a full-screen
+		// Retina window). The next resize restores the frame before showing.
 		[controller.window setFrame:NSMakeRect(0, 0, 1, 1) display:NO];
 		[controller.overlayView setFrame:NSMakeRect(0, 0, 1, 1)];
 	} else {
@@ -2794,7 +2716,7 @@ void NeruResizeOverlayToActiveScreen(OverlayWindow window) {
 		@autoreleasepool {
 			NSPoint mouseLoc = [NSEvent mouseLocation];
 
-			// Find the screen containing the mouse cursor
+			// The screen under the mouse.
 			NSScreen *activeScreen = nil;
 			for (NSScreen *screen in [NSScreen screens]) {
 				if (NSPointInRect(mouseLoc, screen.frame)) {
@@ -2837,7 +2759,7 @@ void NeruResizeOverlayToActiveScreenWithCallback(
 		@autoreleasepool {
 			NSPoint mouseLoc = [NSEvent mouseLocation];
 
-			// Find the screen containing the mouse cursor
+			// The screen under the mouse.
 			NSScreen *activeScreen = nil;
 			for (NSScreen *screen in [NSScreen screens]) {
 				if (NSPointInRect(mouseLoc, screen.frame)) {
@@ -2871,13 +2793,10 @@ void NeruResizeOverlayToActiveScreenWithCallback(
 
 #pragma mark - Helper Functions
 
-/// Helper function to copy style strings safely
-/// @param str String to copy
-/// @return Duplicated string
+/// strdup that passes NULL through.
 static inline char *safe_strdup(const char *str) { return str ? strdup(str) : NULL; }
 
-/// Helper function to free style strings
-/// @param style Hint style
+/// Free a copied style's strings.
 static inline void free_hint_style_strings(const HintStyle *style) {
 	if (style->fontFamily)
 		free((void *)style->fontFamily);
@@ -2895,8 +2814,8 @@ static inline void free_hint_style_strings(const HintStyle *style) {
 		free((void *)style->boundaryBorderColor);
 }
 
-/// Helper function to copy a hint style, duplicating its strings so the copy
-/// outlives the caller's. Free it with free_hint_style_strings.
+/// Copy style and its strings so the copy outlives the caller's. Free with
+/// free_hint_style_strings.
 static inline HintStyle copy_hint_style(HintStyle style) {
 	HintStyle copy = style;
 	copy.fontFamily = safe_strdup(style.fontFamily);
@@ -2920,11 +2839,7 @@ static inline void free_search_input_style_strings(const SearchInputStyle *style
 		free((void *)style->borderColor);
 }
 
-/// Build GridCellItem array from C GridCell array.
-/// Safe to call from any thread (only creates ObjC objects from C data).
-/// @param cells Array of grid cell data
-/// @param count Number of cells
-/// @return Array of GridCellItem objects
+/// Convert C grid cells to GridCellItems. Any thread.
 static NSMutableArray<GridCellItem *> *buildGridCellItems(GridCell *cells, int count) {
 	NSMutableArray<GridCellItem *> *cellItems = [NSMutableArray arrayWithCapacity:count];
 	for (int i = 0; i < count; i++) {
@@ -2940,13 +2855,7 @@ static NSMutableArray<GridCellItem *> *buildGridCellItems(GridCell *cells, int c
 	return cellItems;
 }
 
-/// Build HintItem array from C HintData array.
-/// Safe to call from any thread (only creates ObjC objects from C data).
-/// @param hints Array of hint data
-/// @param count Number of hints
-/// @param showArrow Whether hints should show an arrow
-/// @param placement Label placement relative to the target
-/// @return Array of HintItem objects
+/// Convert C hints to HintItems. Any thread.
 static NSMutableArray<HintItem *> *buildHintItems(HintData *hints, int count, BOOL showArrow, int placement) {
 	NSMutableArray<HintItem *> *hintItems = [NSMutableArray arrayWithCapacity:count];
 	for (int i = 0; i < count; i++) {
@@ -2975,7 +2884,7 @@ void NeruDrawHints(OverlayWindow window, HintData *hints, int count, HintStyle s
 	@autoreleasepool {
 		OverlayWindowController *controller = (__bridge OverlayWindowController *)window;
 
-		// Build hint items upfront, which is safe from any thread
+		// Building items is thread safe.
 		NSMutableArray<HintItem *> *hintItems =
 		    buildHintItems(hints, count, style.showArrow ? YES : NO, style.placement);
 
@@ -2986,7 +2895,7 @@ void NeruDrawHints(OverlayWindow window, HintData *hints, int count, HintStyle s
 			[controller.overlayView setNeedsDisplay:YES];
 			NeruOrderOverlayWindowIfDrawable(controller, style.forceFlush ? YES : NO);
 		} else {
-			// Copy style strings before crossing the thread boundary
+			// Copy the strings before hopping threads.
 			HintStyle styleCopy = copy_hint_style(style);
 
 			dispatch_async(dispatch_get_main_queue(), ^{
@@ -3083,8 +2992,7 @@ void NeruHideHintSearchInput(OverlayWindow window) {
 	});
 }
 
-/// Update hint match prefix (incremental update for typing).
-/// Only the hints whose matchedPrefixLength changed redraw.
+/// Update the typed match prefix. Only hints whose match changed redraw.
 /// @param window Overlay window handle
 /// @param prefix Match prefix
 void NeruUpdateHintMatchPrefix(OverlayWindow window, const char *prefix) {
@@ -3121,7 +3029,7 @@ void NeruUpdateHintMatchPrefix(OverlayWindow window, const char *prefix) {
 	}
 }
 
-/// Draw hints incrementally (add/update/remove specific hints without clearing entire overlay)
+/// Add, update and remove specific hints without clearing the overlay.
 /// @param window Overlay window handle
 /// @param hintsToAdd Array of hint data to add or update
 /// @param addCount Number of hints to add/update
@@ -3137,13 +3045,12 @@ void NeruDrawIncrementHints(
 
 		OverlayWindowController *controller = (__bridge OverlayWindowController *)window;
 
-		// Build hint data arrays upfront, which is safe from any thread
+		// Building items is thread safe.
 		NSMutableArray<HintItem *> *hintItemsToAdd = nil;
 		if (hintsToAdd && addCount > 0) {
 			hintItemsToAdd = buildHintItems(hintsToAdd, addCount, style.showArrow ? YES : NO, style.placement);
 		}
 
-		// Build positions array for hints to remove
 		NSMutableArray *positionsToRemoveArray = nil;
 		if (positionsToRemove && removeCount > 0) {
 			positionsToRemoveArray = [NSMutableArray arrayWithCapacity:removeCount];
@@ -3153,7 +3060,7 @@ void NeruDrawIncrementHints(
 			}
 		}
 
-		// Copy all style properties NOW (before async block)
+		// Copy the style before the async block.
 		CGFloat fontSize = style.fontSize > 0 ? style.fontSize : kDefaultHintFontSize;
 		NSString *fontFamily = nil;
 		if (style.fontFamily) {
@@ -3177,7 +3084,7 @@ void NeruDrawIncrementHints(
 
 		dispatch_async(dispatch_get_main_queue(), ^{
 			@autoreleasepool {
-				// Apply font, re-creating it only when family or size changed
+				// Rebuild the font only when family or size changed.
 				BOOL hintFamilyChanged =
 				    (fontFamily != controller.overlayView.cachedHintFontFamily &&
 					 ![fontFamily isEqualToString:controller.overlayView.cachedHintFontFamily]);
@@ -3193,7 +3100,6 @@ void NeruDrawIncrementHints(
 					controller.overlayView.cachedHintFontSize = fontSize;
 				}
 
-				// Apply colors
 				if (bgHex) {
 					NSColor *defaultBg = [[NSColor colorWithRed:1.0 green:0.84 blue:0.0
 					                                      alpha:1.0] colorWithAlphaComponent:0.95];
@@ -3223,7 +3129,6 @@ void NeruDrawIncrementHints(
 					    [controller.overlayView colorFromHex:boundaryBorderHex defaultColor:defaultBoundaryBorder];
 				}
 
-				// Apply geometry properties
 				controller.overlayView.hintBorderRadius = borderRadius;
 				controller.overlayView.hintBorderWidth = borderWidth >= 0 ? borderWidth : 1.0;
 				controller.overlayView.hintPaddingX = paddingX;
@@ -3233,9 +3138,8 @@ void NeruDrawIncrementHints(
 				controller.overlayView.hintBoundaryBorderRadius =
 				    boundaryBorderRadius >= 0 ? boundaryBorderRadius : 4.0;
 
-				// Remove hints matching the given positions
 				if (positionsToRemoveArray && [positionsToRemoveArray count] > 0) {
-					// Build a set of position keys for O(1) lookup
+					// Set of position keys for O(1) lookup.
 					NSMutableSet *positionsToRemoveSet = [NSMutableSet setWithCapacity:[positionsToRemoveArray count]];
 					for (NSValue *removePositionValue in positionsToRemoveArray) {
 						NSPoint removePosition = [removePositionValue pointValue];
@@ -3255,9 +3159,8 @@ void NeruDrawIncrementHints(
 					controller.overlayView.hints = hintsToKeep;
 				}
 
-				// Add or update hints
 				if (hintItemsToAdd && [hintItemsToAdd count] > 0) {
-					// Build lookup map for existing hints by position for O(1) access
+					// Existing hints by position.
 					NSMutableDictionary *hintsByPosition =
 					    [NSMutableDictionary dictionaryWithCapacity:[controller.overlayView.hints count]];
 					for (HintItem *hintItem in controller.overlayView.hints) {
@@ -3299,10 +3202,10 @@ void NeruDrawGridCells(OverlayWindow window, GridCell *cells, int count, GridCel
 
 		OverlayWindowController *controller = (__bridge OverlayWindowController *)window;
 
-		// Build cell data array upfront, which is safe from any thread
+		// Building items is thread safe.
 		NSMutableArray<GridCellItem *> *cellItems = buildGridCellItems(cells, count);
 
-		// Copy all style properties NOW (before async block)
+		// Copy the style before the async block.
 		CGFloat fontSize = style.fontSize > 0 ? style.fontSize : kDefaultGridFontSize;
 		NSString *fontFamily = nil;
 		if (style.fontFamily) {
@@ -3336,9 +3239,7 @@ void NeruDrawGridCells(OverlayWindow window, GridCell *cells, int count, GridCel
 		}
 		NSString *subKeyTextHex = style.subKeyTextColor ? @(style.subKeyTextColor) : nil;
 
-		// Build sub-key labels array from the next-depth key string.
-		// Use composed-character enumeration so this stays correct even if
-		// non-ASCII characters are ever allowed in the future.
+		// Split the next-depth keys by composed character, safe for non-ASCII.
 		NSString *subKeyKeysStr = style.subKeyKeys ? @(style.subKeyKeys) : nil;
 		NSMutableArray<NSString *> *subKeyLabels = nil;
 		if (subKeyKeysStr && subKeyKeysStr.length > 0) {
@@ -3354,7 +3255,7 @@ void NeruDrawGridCells(OverlayWindow window, GridCell *cells, int count, GridCel
 
 		dispatch_async(dispatch_get_main_queue(), ^{
 			@autoreleasepool {
-				// Apply font, re-creating it only when family or size changed
+				// Rebuild the font only when family or size changed.
 				BOOL gridFamilyChanged =
 				    (fontFamily != controller.overlayView.cachedGridFontFamily &&
 					 ![fontFamily isEqualToString:controller.overlayView.cachedGridFontFamily]);
@@ -3370,7 +3271,6 @@ void NeruDrawGridCells(OverlayWindow window, GridCell *cells, int count, GridCel
 					controller.overlayView.cachedGridFontSize = fontSize;
 				}
 
-				// Apply colors
 				controller.overlayView.gridBackgroundColor = [controller.overlayView colorFromHex:bgHex
 				                                                                     defaultColor:[NSColor whiteColor]];
 				controller.overlayView.gridLabelBackgroundColor =
@@ -3388,7 +3288,6 @@ void NeruDrawGridCells(OverlayWindow window, GridCell *cells, int count, GridCel
 				controller.overlayView.gridBorderColor = [controller.overlayView colorFromHex:borderHex
 				                                                                 defaultColor:[NSColor grayColor]];
 
-				// Apply geometry and layout properties
 				controller.overlayView.gridBorderWidth = borderWidth > 0 ? borderWidth : 1.0;
 				controller.overlayView.gridDrawLabelBackground = drawLabelBackground;
 				controller.overlayView.gridLabelBackgroundPaddingX = labelBackgroundPaddingX;
@@ -3397,7 +3296,6 @@ void NeruDrawGridCells(OverlayWindow window, GridCell *cells, int count, GridCel
 				controller.overlayView.gridLabelBackgroundBorderWidth = labelBackgroundBorderWidth;
 				controller.overlayView.gridHideLabel = hideLabel;
 
-				// Apply sub-key preview settings
 				controller.overlayView.gridDrawSubKeyPreview = drawSubKeyPreview;
 				controller.overlayView.gridSubKeyCols = subKeyGridCols;
 				controller.overlayView.gridSubKeyRows = subKeyGridRows;
@@ -3421,11 +3319,9 @@ void NeruDrawGridCells(OverlayWindow window, GridCell *cells, int count, GridCel
 					    [controller.overlayView colorFromHex:subKeyTextHex defaultColor:[NSColor grayColor]];
 				}
 
-				// Sync cached color references
 				controller.overlayView.cachedGridTextColor = controller.overlayView.gridTextColor;
 				controller.overlayView.cachedGridMatchedTextColor = controller.overlayView.gridMatchedTextColor;
 
-				// Replace cell data and redisplay
 				[controller.overlayView cancelGridTransition];
 				[controller.overlayView cancelCursorIndicatorTransition];
 				[controller.overlayView.gridCells removeAllObjects];
@@ -3436,7 +3332,7 @@ void NeruDrawGridCells(OverlayWindow window, GridCell *cells, int count, GridCel
 	}
 }
 
-/// Animate recursive-grid cells between the current and next depth state.
+/// Animate recursive grid cells from the current depth to the next.
 /// @param window Overlay window handle
 /// @param cells Target grid cells
 /// @param count Number of target cells
@@ -3569,8 +3465,7 @@ void NeruAnimateRecursiveGridTransition(
 					    [controller.overlayView colorFromHex:subKeyTextHex defaultColor:[NSColor grayColor]];
 				}
 
-				// What the transition holds from its first frame to its last. The fonts
-				// come from a cache by size. A depth's held size recurs on every visit.
+				// Held for the whole transition. Fonts are cached by size.
 				controller.overlayView.gridTransitionHideLabel = transitionHideLabel;
 				controller.overlayView.gridTransitionFont =
 				    transitionHideLabel
@@ -3591,9 +3486,7 @@ void NeruAnimateRecursiveGridTransition(
 	}
 }
 
-/// Update grid match prefix (incremental update for typing).
-/// Only invalidates the bounding rects of cells whose match state actually changed,
-/// enabling partial redraw in drawLayer:inContext:.
+/// Update the typed match prefix. Only cells whose match changed redraw.
 /// @param window Overlay window handle
 /// @param prefix Match prefix
 void NeruUpdateGridMatchPrefix(OverlayWindow window, const char *prefix) {
@@ -3667,10 +3560,8 @@ void NeruSetHideUnmatched(OverlayWindow window, int hide) {
 
 	OverlayWindowController *controller = (__bridge OverlayWindowController *)window;
 
-	// Hiding waits for the next match update, as on Linux and Windows. Any
-	// frame drawn before that update would hide every cell, since none matches
-	// the new prefix yet. Showing cells again hides nothing, so it applies
-	// now.
+	// Hiding waits for the next match update, as on Linux and Windows, or a
+	// frame drawn first would hide every cell. Showing applies now.
 	dispatch_async(dispatch_get_main_queue(), ^{
 		@autoreleasepool {
 			OverlayView *view = controller.overlayView;
@@ -3683,7 +3574,7 @@ void NeruSetHideUnmatched(OverlayWindow window, int hide) {
 	});
 }
 
-/// Set overlay sharing type for screen sharing visibility
+/// Set whether screen sharing sees the overlay.
 /// @param window Overlay window handle
 /// @param sharingType Sharing type: 0 = NSWindowSharingNone (hidden), 1 = NSWindowSharingReadOnly (visible)
 void NeruSetOverlaySharingType(OverlayWindow window, int sharingType) {
@@ -3700,7 +3591,7 @@ void NeruSetOverlaySharingType(OverlayWindow window, int sharingType) {
 	});
 }
 
-/// Draw grid cells incrementally (add/update/remove specific cells without clearing entire overlay)
+/// Add, update and remove specific cells without clearing the overlay.
 /// @param window Overlay window handle
 /// @param cellsToAdd Array of grid cells to add or update
 /// @param addCount Number of cells to add/update
@@ -3716,13 +3607,12 @@ void NeruDrawIncrementGrid(
 
 		OverlayWindowController *controller = (__bridge OverlayWindowController *)window;
 
-		// Build cell data arrays upfront, which is safe from any thread
+		// Building items is thread safe.
 		NSMutableArray<GridCellItem *> *cellItemsToAdd = nil;
 		if (cellsToAdd && addCount > 0) {
 			cellItemsToAdd = buildGridCellItems(cellsToAdd, addCount);
 		}
 
-		// Build bounds array for cells to remove
 		NSMutableArray *boundsToRemove = nil;
 		if (cellsToRemove && removeCount > 0) {
 			boundsToRemove = [NSMutableArray arrayWithCapacity:removeCount];
@@ -3732,7 +3622,7 @@ void NeruDrawIncrementGrid(
 			}
 		}
 
-		// Copy all style properties NOW (before async block)
+		// Copy the style before the async block.
 		CGFloat fontSize = style.fontSize > 0 ? style.fontSize : kDefaultGridFontSize;
 		NSString *fontFamily = nil;
 		if (style.fontFamily) {
@@ -3756,7 +3646,7 @@ void NeruDrawIncrementGrid(
 
 		dispatch_async(dispatch_get_main_queue(), ^{
 			@autoreleasepool {
-				// Apply font, re-creating it only when family or size changed
+				// Rebuild the font only when family or size changed.
 				BOOL gridFamilyChanged =
 				    (fontFamily != controller.overlayView.cachedGridFontFamily &&
 					 ![fontFamily isEqualToString:controller.overlayView.cachedGridFontFamily]);
@@ -3772,7 +3662,7 @@ void NeruDrawIncrementGrid(
 					controller.overlayView.cachedGridFontSize = fontSize;
 				}
 
-				// Apply color updates if provided
+				// Colors only when provided.
 				if (bgHex) {
 					controller.overlayView.gridBackgroundColor =
 					    [controller.overlayView colorFromHex:bgHex defaultColor:[NSColor whiteColor]];
@@ -3804,8 +3694,7 @@ void NeruDrawIncrementGrid(
 					                                                                 defaultColor:[NSColor grayColor]];
 				}
 
-				// Apply geometry and layout properties unconditionally, outside the
-				// color guard, so a borderWidth change lands even when no color changed.
+				// Outside the color guard so a borderWidth change applies by itself.
 				if (borderWidth > 0) {
 					controller.overlayView.gridBorderWidth = borderWidth;
 				}
@@ -3815,15 +3704,13 @@ void NeruDrawIncrementGrid(
 				controller.overlayView.gridLabelBackgroundBorderRadius = labelBackgroundBorderRadius;
 				controller.overlayView.gridLabelBackgroundBorderWidth = labelBackgroundBorderWidth;
 
-				// Sync cached color references
 				controller.overlayView.cachedGridTextColor = controller.overlayView.gridTextColor;
 				controller.overlayView.cachedGridMatchedTextColor = controller.overlayView.gridMatchedTextColor;
 				[controller.overlayView cancelGridTransition];
 				[controller.overlayView cancelCursorIndicatorTransition];
 
-				// Remove cells matching the given bounds
 				if (boundsToRemove && [boundsToRemove count] > 0) {
-					// Build a set of bounds keys for O(1) lookup
+					// Set of bounds keys for O(1) lookup.
 					NSMutableSet *boundsToRemoveSet = [NSMutableSet setWithCapacity:[boundsToRemove count]];
 					for (NSValue *removeBoundsValue in boundsToRemove) {
 						NSRect removeBounds = [removeBoundsValue rectValue];
@@ -3847,9 +3734,8 @@ void NeruDrawIncrementGrid(
 					controller.overlayView.gridCells = cellsToKeep;
 				}
 
-				// Add or update cells
 				if (cellItemsToAdd && [cellItemsToAdd count] > 0) {
-					// Build lookup map for existing cells by bounds for O(1) access
+					// Existing cells by bounds.
 					NSMutableDictionary *cellsByBounds =
 					    [NSMutableDictionary dictionaryWithCapacity:[controller.overlayView.gridCells count]];
 					for (GridCellItem *cellItem in controller.overlayView.gridCells) {
@@ -3883,8 +3769,8 @@ void NeruDrawIncrementGrid(
 	}
 }
 
-/// Show a virtual cursor indicator at the specified point.
-/// Draws the configured character using the configured font and text color.
+/// Show the virtual cursor indicator, the configured character in its font and
+/// color, at position.
 /// @param window Overlay window handle
 /// @param position Indicator center position in overlay coordinates
 /// @param style Indicator style
@@ -3937,8 +3823,7 @@ void NeruShowCursorIndicator(OverlayWindow window, CGPoint position, CursorIndic
 static NSPoint NeruAppKitPointFromQuartzPoint(CGPoint point);
 static NSScreen *NeruScreenContainingQuartzPoint(CGPoint point);
 
-/// Position a small overlay window on the cursor and draw the virtual pointer indicator.
-/// Draws the configured character using the configured font and text color.
+/// Move a small overlay window onto the cursor and draw the virtual pointer.
 void NeruPositionAndDrawVirtualPointer(
     OverlayWindow window, double absoluteX, double absoluteY, CursorIndicatorStyle style) {
 	@autoreleasepool {
@@ -3954,10 +3839,8 @@ void NeruPositionAndDrawVirtualPointer(
 
 		CGFloat fontSize = style.fontSize > 0 ? (CGFloat)style.fontSize : 8.0;
 
-		// Measure the actual glyph size so the window accommodates wide/tall characters
-		// (e.g. "⬤", "◆") that can exceed fontSize.
-		// Use the same resolution strategy as resolveFont:size:bold: (without bold trait)
-		// to keep measurement consistent with the rendering font set inside the dispatch block.
+		// Measure the glyph, since "⬤" or "◆" can exceed fontSize. Resolve like
+		// resolveFont:size:bold: without bold so it matches the drawn font.
 		NSFont *measureFont = nil;
 		if (fontFamily.length > 0) {
 			measureFont = [NSFont fontWithName:fontFamily size:fontSize];
@@ -4115,9 +3998,8 @@ static NSPoint NeruAppKitPointFromQuartzPoint(CGPoint point) {
 	return NSMakePoint(point.x, NSMaxY(mainFrame) - point.y);
 }
 
-/// Resolve the NSScreen that contains the given Quartz point.
-/// Falls back to mainScreen, then the first available screen.
-/// Returns nil only if no screens are attached.
+/// The screen holding point, else mainScreen, else the first screen. nil only
+/// with no screens.
 static NSScreen *NeruScreenContainingQuartzPoint(CGPoint point) {
 	CGDirectDisplayID displayID = 0;
 	uint32_t displayCount = 0;
@@ -4134,18 +4016,9 @@ static NSScreen *NeruScreenContainingQuartzPoint(CGPoint point) {
 	return [NSScreen mainScreen] ?: [NSScreen.screens firstObject];
 }
 
-/// Position and resize overlay window to a specific rect centered on a point.
-/// Converts absolute Quartz coordinates to AppKit (bottom-left origin) and
-/// clamps the resulting frame to the screen containing the desired center so
-/// the entire window stays within a single display.
-///
-/// Clamping is critical. Without it, a window straddling two displays causes
-/// AppKit to oscillate the window's `screen` (and therefore the layer's
-/// contentsScale) as the cursor moves near the boundary. That oscillation
-/// triggers `viewDidChangeBackingProperties` redraws at different scales and
-/// is perceived as a flicker on multi-monitor setups.
-///
-/// Runs on the main thread only.
+/// Center the window on a Quartz point and clamp it to one display. A window
+/// straddling two flips its `screen` and contentsScale near the edge, which
+/// flickers. Main thread only.
 static void positionOverlayToFitHint(
     OverlayWindowController *controller, double absoluteX, double absoluteY, const char *label, HintStyle style,
     double *outWidth, double *outHeight) {
@@ -4174,7 +4047,7 @@ static void positionOverlayToFitHint(
 		CGFloat boxWidth = MAX(contentWidth, contentHeight);
 		CGFloat boxHeight = contentHeight;
 
-		// Add small margin for border anti-aliasing
+		// Margin for border antialiasing.
 		CGFloat windowWidth = boxWidth + borderWidth * 2.0 + 4.0;
 		CGFloat windowHeight = boxHeight + borderWidth * 2.0 + 4.0;
 
@@ -4218,9 +4091,9 @@ void NeruShowHintIndicator(
 	if (!window || !label)
 		return;
 
-	// The caller frees label and the style strings on return, so the block gets
-	// copies. Nothing here waits for the main queue, because a mode exit waits
-	// for the indicator poller while holding the mode handler's lock.
+	// The caller frees label and the style strings on return, so copy them.
+	// Never wait on main here. A mode exit waits for the indicator poller while
+	// holding the handler lock.
 	char *labelCopy = strdup(label);
 	HintStyle styleCopy = copy_hint_style(style);
 	OverlayWindowController *controller = (__bridge OverlayWindowController *)window;
@@ -4249,14 +4122,14 @@ void NeruShowHintIndicator(
 	}
 }
 
-/// Show a transient mouse action indicator in its own overlay window.
-/// @param position Global cursor position in Quartz coordinates
-/// @param style Indicator style
 static _Atomic int _NeruMouseActionPanelCount = 0;
 static const int _NeruMaxMouseActionPanels = 10;
 static NSMutableSet *_NeruMouseActionPanels;
 static dispatch_once_t _NeruMouseActionPanelsOnceToken;
 
+/// Show a transient mouse action indicator in its own overlay window.
+/// @param position Global cursor position in Quartz coordinates
+/// @param style Indicator style
 void NeruShowMouseActionIndicator(CGPoint position, MouseActionIndicatorStyle style) {
 	@autoreleasepool {
 		NSString *backgroundHex = style.backgroundColor ? @(style.backgroundColor) : nil;
@@ -4366,7 +4239,7 @@ void NeruShowMouseActionIndicator(CGPoint position, MouseActionIndicatorStyle st
 
 #pragma mark - System Cursor
 
-/// Private CGS API to allow cursor changes from background processes.
+/// Private CGS API that lets a background process change the cursor.
 typedef int CGSConnectionID;
 CGError CGSSetConnectionProperty(CGSConnectionID cid, CGSConnectionID targetCID, CFStringRef key, CFTypeRef value);
 CGSConnectionID _CGSDefaultConnection(void);
@@ -4403,7 +4276,7 @@ void NeruRehideSystemCursor(void) {
 
 #pragma mark - Vim
 
-/// Copies n rectangles, or returns an empty array.
+/// Copies count rects, or returns an empty array.
 static NSArray<NSValue *> *NeruVimRects(CGRect *rects, int count) {
 	NSMutableArray<NSValue *> *out = [NSMutableArray arrayWithCapacity:MAX(count, 0)];
 	for (int i = 0; rects && i < count; i++)
@@ -4411,15 +4284,15 @@ static NSArray<NSValue *> *NeruVimRects(CGRect *rects, int count) {
 	return out;
 }
 
-/// A string from C, or an empty one.
+/// A string from C, NULL to empty.
 static NSString *NeruVimString(const char *s) { return s ? (@(s) ?: @"") : @""; }
 
-/// Flips a top-left overlay rectangle into the view's bottom-left space.
+/// Flips a top-left rect into the view's bottom-left space.
 static CGRect NeruVimFlip(CGRect r, CGFloat height) {
 	return CGRectMake(r.origin.x, height - r.origin.y - r.size.height, r.size.width, r.size.height);
 }
 
-/// A plain layer filling rect, stroked when border is above zero.
+/// A plain layer filling rect, stroked when border > 0.
 static CALayer *NeruVimBox(CGRect rect, NSColor *fill, NSColor *stroke, CGFloat border, CGFloat radius) {
 	CALayer *layer = [CALayer layer];
 	layer.frame = rect;
@@ -4430,7 +4303,7 @@ static CALayer *NeruVimBox(CGRect rect, NSColor *fill, NSColor *stroke, CGFloat 
 	return layer;
 }
 
-/// A text layer sized to its string, with its top-left at origin.
+/// A text layer sized to its string, top left at origin.
 static CATextLayer *NeruVimText(NSAttributedString *text, CGPoint origin, CGFloat scale) {
 	CATextLayer *layer = [CATextLayer layer];
 	layer.string = text;
@@ -4440,15 +4313,14 @@ static CATextLayer *NeruVimText(NSAttributedString *text, CGPoint origin, CGFloa
 	return layer;
 }
 
-/// The badge corner radius for rect. A configured radius of zero or more is
-/// used as given, and otherwise it is half the shorter side, capped at 6 as a
-/// hint badge's is.
+/// configured if >= 0, else half the shorter side capped at 6, like a hint
+/// badge.
 static CGFloat NeruVimBadgeRadius(int configured, CGRect rect) {
 	CGFloat half = MIN(rect.size.width, rect.size.height) / 2;
 	return configured >= 0 ? MIN(configured, half) : MIN(half, 6);
 }
 
-/// The style of the jump labels, the lens and the notice, which draw as hint
+/// Style of the jump labels, the lens and the notice, all drawn as hint
 /// badges.
 typedef struct {
 	NSFont *font;
@@ -4467,9 +4339,8 @@ static CALayer *NeruVimBadge(CGRect rect, NeruVimBadgeStyle badge) {
 	return NeruVimBox(rect, badge.fill, badge.border, badge.borderWidth, NeruVimBadgeRadius(badge.radius, rect));
 }
 
-/// A badge near the top of region, a spinner beside a bold title and a detail
-/// line, for a wait the user should see. notice is the title and the detail
-/// split by a newline.
+/// A badge near the top of region with a spinner, bold title and detail line,
+/// for a visible wait. notice is "title\ndetail".
 static CALayer *NeruVimNotice(
     NSString *notice, CGRect region, NSFont *font, NSFont *bold, NeruVimBadgeStyle badge, NSColor *accent,
     CGFloat scale) {
@@ -4493,7 +4364,7 @@ static CALayer *NeruVimNotice(
 	NSSize size = [text size];
 	CGFloat w = ceil(size.width) + spinner + gap + 2 * pad, h = MAX(ceil(size.height), spinner) + 2 * pad;
 	CGFloat x = region.origin.x + MAX((region.size.width - w) / 2, 0);
-	// Below the window's title bar, which the read covers.
+	// Below the title bar. The read region includes it.
 	CGFloat y = MAX(CGRectGetMaxY(region) - 56 - h, region.origin.y);
 	CALayer *card = NeruVimBadge(CGRectMake(x, y, w, h), badge);
 
@@ -4519,10 +4390,9 @@ static CALayer *NeruVimNotice(
 	return card;
 }
 
-/// text cut to fit within width at attributes, with an ellipsis where it was
-/// cut. It cuts the start when fromStart, and otherwise the end, and is empty
-/// when not even an ellipsis fits. CATextLayer's own truncation lays the line
-/// out against the layer's bottom edge, which cuts off descenders.
+/// text cut to width with an ellipsis, at the start when fromStart or else the
+/// end. Empty when not even an ellipsis fits. CATextLayer's truncation clips
+/// descenders.
 static NSString *NeruVimFit(NSString *text, NSDictionary *attributes, CGFloat width, BOOL fromStart) {
 	if ([[[NSAttributedString alloc] initWithString:text attributes:attributes] size].width <= width)
 		return text;
@@ -4547,10 +4417,9 @@ static NSString *NeruVimFit(NSString *text, NSDictionary *attributes, CGFloat wi
 	return low == 0 ? @"" : cut(low);
 }
 
-/// The status bar along the bottom of region (flipped): a rule along its top,
-/// the mode chip at its left, the status after the chip, and the right status
-/// at its right end. The status is cut short before it reaches the right
-/// status.
+/// The status bar along the bottom of region (flipped). It has a top rule, the
+/// mode chip at left, the status after it and the right status at the end. The
+/// status is cut short of the right status.
 static CALayer *NeruVimStatusBar(
     CGRect region, NSString *mode, int kind, NSString *status, BOOL typed, NSString *right, NSFont *font, NSFont *bold,
     NSColor *fill, NSColor *textColor, NSColor *rule, NSColor *modeColor, NSColor *visualColor, NSColor *onMode,
@@ -4578,10 +4447,8 @@ static CALayer *NeruVimStatusBar(
 	                      chipText, CGPointMake(chipPad, (chipRect.size.height - ceil(chipSize.height)) / 2), scale)];
 	[bar addSublayer:chip];
 
-	// Each text layer starts pad below the bar's top and reaches the bar's
-	// bottom edge. A glyph from a fallback font, such as the command line's
-	// caret, makes the line taller than it measures, and a shorter layer
-	// would cut off its descenders.
+	// Text layers run from pad below the top to the bar's bottom. Fallback
+	// glyphs (the command line caret) are taller than measured and would clip.
 	CATextLayer * (^line)(NSString *, CGFloat, CGFloat) = ^(NSString *string, CGFloat x, CGFloat maxWidth) {
 		CATextLayer *text = NeruVimText(
 		    [[NSAttributedString alloc] initWithString:string attributes:plain], CGPointMake(x, pad), scale);
@@ -4612,7 +4479,7 @@ void NeruDrawVim(OverlayWindow window, VimScene scene, VimStyle style) {
 	if (!window)
 		return;
 
-	// The scene is converted on the calling Go thread, which has no pool.
+	// Runs on the calling Go thread, which has no pool.
 	@autoreleasepool {
 		OverlayWindowController *controller = (__bridge OverlayWindowController *)window;
 
@@ -4696,9 +4563,8 @@ void NeruDrawVim(OverlayWindow window, VimScene scene, VimStyle style) {
 				[CATransaction begin];
 				[CATransaction setDisableActions:YES];
 
-				// The notice card is kept across draws while it says the same
-				// thing, so its spinner keeps turning instead of starting over on
-				// every key.
+				// Keep the notice across draws while its text holds, so the
+				// spinner doesn't restart on every key.
 				NSString *noticeName = [@"notice:" stringByAppendingString:notice];
 				CALayer *keptNotice = nil;
 				for (CALayer *layer in view.vimRoot.sublayers)
@@ -4708,8 +4574,7 @@ void NeruDrawVim(OverlayWindow window, VimScene scene, VimStyle style) {
 				view.vimRoot.sublayers = nil;
 				CALayer *root = view.vimRoot;
 
-				// The block around the container is outlined further out, at a
-				// third of the container outline's opacity.
+				// Outline the enclosing block further out at a third the opacity.
 				if (!CGRectIsEmpty(block)) {
 					CGRect r = CGRectInset(NeruVimFlip(block, height), -12, -10);
 					NSColor *faint = [containerColor colorWithAlphaComponent:containerColor.alphaComponent / 3];
@@ -4737,9 +4602,9 @@ void NeruDrawVim(OverlayWindow window, VimScene scene, VimStyle style) {
 					}
 				}
 
-				// An outline while an operator waits for its motion, and otherwise
-				// a light fill with a bar down the left edge, which a selection's
-				// fill and a match's underline never have.
+				// Outline while an operator waits for a motion. Otherwise a light
+				// fill with a left bar, so it reads apart from selections and
+				// matches.
 				if (!CGRectIsEmpty(cursor)) {
 					CGRect r = CGRectInset(NeruVimFlip(cursor, height), -1, -1);
 					if (pending) {
@@ -4753,8 +4618,7 @@ void NeruDrawVim(OverlayWindow window, VimScene scene, VimStyle style) {
 					}
 				}
 
-				// Jump labels are hint badges centered on the character each
-				// names.
+				// Jump labels are hint badges centered on their characters.
 				for (NSUInteger i = 0; i < labels.count && i < labelBounds.count; i++) {
 					NSAttributedString *text =
 					    [[NSAttributedString alloc] initWithString:labels[i]
@@ -4789,7 +4653,7 @@ void NeruDrawVim(OverlayWindow window, VimScene scene, VimStyle style) {
 					NSSize size = [lens size];
 					CGRect c = NeruVimFlip(cursor, height);
 					CGFloat w = ceil(size.width) + 2 * badge.padX, h = ceil(size.height) + 2 * badge.padY;
-					// Above the cursor, or below it when there is no room above.
+					// Above the cursor, or below if there's no room.
 					CGFloat y = CGRectGetMaxY(c) + 6;
 					if (y + h > view.bounds.size.height)
 						y = c.origin.y - 6 - h;

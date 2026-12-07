@@ -7,12 +7,11 @@ const exists = (url: string) => fetch(url, { method: 'HEAD' }).then((r) => r.ok,
 
 type Candidate = { slug: string; renamedOnly: boolean };
 
-// Every page `slug` may be called in another release, nearest first. A rename
-// is followed both ways, since either channel may be the older one. A split is
-// followed only from the new page to the one it came from, since the old page
-// was split several ways. `renamedOnly` says whether the page was reached by
-// renames alone, which is when its headings, and so the URL's anchor, carry
-// over.
+// The names page `slug` may have in other releases, nearest first. Renames
+// are followed both ways, since either channel may be the older one. Splits
+// are followed only from the new page to the old, since the old page was split
+// several ways. `renamedOnly` says whether only renames were followed, which
+// is when the headings (and the URL's anchor) still match.
 export function candidates(
   slug: string,
   renamed: Record<string, string>,
@@ -48,8 +47,8 @@ function candidatesFor(slug: string, hash: string, el: HTMLElement): Candidate[]
   return [...moved, ...candidates(slug, renamed, split)];
 }
 
-// Undefined when the channel is not served at all, as under `astro dev`, which
-// builds nightly only, so the caller stays put rather than opening a 404.
+// Undefined when the channel is not served at all, as under `astro dev` (which
+// builds nightly only), so the caller stays put instead of opening a 404.
 export async function pageIn(channel: string, el: HTMLElement): Promise<string | undefined> {
   const bases: Record<string, string> = JSON.parse(el.dataset.bases!);
   const from = Object.values(bases)
@@ -67,11 +66,11 @@ export async function pageIn(channel: string, el: HTMLElement): Promise<string |
 }
 
 // The page a missing URL most likely meant, for the 404 page. GitHub Pages
-// answers every missing path with one 404 page, so it may be either channel's
-// path. The missing slug is tidied the way old links were written (a file name
-// such as CONFIGURATION.md), then matched in its own channel first and the
-// other channel second. With no match it lands on its own channel's root. Only
-// a URL that answers, and is not this one, is ever a target, so it cannot loop.
+// serves one 404 page for every missing path, so it may be either channel's
+// path. The slug is tidied the way old links were written (a file name such as
+// CONFIGURATION.md), then matched in its own channel first and the other
+// second. With no match it goes to its own channel's root. Only a URL that
+// exists and isn't this one is a target, so it can't loop.
 export async function redirectFor(el: HTMLElement): Promise<string | undefined> {
   const bases: Record<string, string> = JSON.parse(el.dataset.bases!);
   const path = location.pathname;

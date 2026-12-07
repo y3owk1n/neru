@@ -11,15 +11,12 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-// windowsModifierKeys is every virtual key Neru treats as a modifier, canonical
-// key first for each one.
+// windowsModifierKeys lists every modifier virtual key, canonical first.
 //
-// Both sides of the keyboard are here because either of them presents the
-// modifier, so suppressing one and leaving the other down suppresses nothing.
-// The left key is canonical. It is what SendInput presses when Neru has to
-// present a modifier itself, and the generic VK_SHIFT / VK_CONTROL / VK_MENU
-// codes are deliberately absent, because GetAsyncKeyState answers them as
-// "either side" and a plan would then read one hold twice.
+// Both sides are listed since either one presents the modifier. The left key
+// is canonical and is what SendInput presses. VK_SHIFT, VK_CONTROL and VK_MENU
+// are left out because GetAsyncKeyState reports them for either side and a
+// plan would count one hold twice.
 var windowsModifierKeys = []struct {
 	key       uint16
 	modifier  action.Modifiers
@@ -46,8 +43,7 @@ func isModifierVirtualKey(vk uint32) bool {
 	return false
 }
 
-// modifierKeysFrom reads every modifier key through down, which answers
-// whether a virtual key is held right now.
+// modifierKeysFrom reads every modifier key's state through down.
 func modifierKeysFrom(down func(vk uint32) bool) []modifierstate.Key {
 	keys := make([]modifierstate.Key, 0, len(windowsModifierKeys))
 
@@ -63,7 +59,7 @@ func modifierKeysFrom(down func(vk uint32) bool) []modifierstate.Key {
 	return keys
 }
 
-// heldModifierKeycodes reports which modifier keys the keyboard holds right now.
+// heldModifierKeycodes returns the modifier keys held right now.
 func heldModifierKeycodes() []uint32 {
 	var held []uint32
 
@@ -76,29 +72,21 @@ func heldModifierKeycodes() []uint32 {
 	return held
 }
 
-// modifierHoldMu serializes every hold from the read of the keyboard to the
-// release that undoes it. A hold reads process-wide keyboard state and then
-// changes it, and a mode action and an IPC action can run on different
-// goroutines. Two overlapping holds would each plan against the other's edits.
-// The first releases a user-held ctrl, the second reads it up and presses it, the
-// first then skips restoring it and the second releases it, and the user's
-// physically held ctrl reads up until they tap it again.
+// modifierHoldMu serializes holds from the keyboard read to the release. Mode
+// and IPC actions run on different goroutines, and overlapping holds would
+// plan against each other's edits and leave a held ctrl reading up.
 var modifierHoldMu sync.Mutex
 
-// releasedDuringHold is the modifier keys the user physically let go of while
-// a hold was open, or nil when none is. The keyboard hook fills it and release
-// reads it, because the keyboard itself cannot answer the question. A key the
-// hold suppressed reads up whether the user is still holding it or not, and
-// pressing back one they released latches it with nothing to ever let go.
-// That window was one synchronous injection wide until the scroll animator
-// started holding modifiers for the length of an animation.
+// releasedDuringHold is the modifier keys the user let go of during the open
+// hold, nil when no hold is open. The keyboard hook fills it. A suppressed key
+// reads up either way, so release needs this to avoid pressing back a key the
+// user already released.
 var (
 	releasedDuringHoldMu sync.Mutex
 	releasedDuringHold   map[uint32]struct{}
 )
 
-// noteModifierReleased records a physical modifier key-up seen by the
-// keyboard hook. Outside a hold it records nothing.
+// noteModifierReleased records a physical modifier key up during a hold.
 func noteModifierReleased(vk uint32) {
 	releasedDuringHoldMu.Lock()
 	defer releasedDuringHoldMu.Unlock()
@@ -125,38 +113,19 @@ func endReleaseTracking() map[uint32]struct{} {
 	return released
 }
 
-// modifierHold is one injection's worth of falsified modifier state: what it
-// released so the injection would not carry it, and what it pressed so the
-// injection would.
+// modifierHold is the modifier edits made for one injection, keys released
+// and keys pressed.
 type modifierHold struct {
 	plan modifierstate.Plan
 }
 
-// holdModifiers makes the keyboard present exactly modifiers, and returns the
-// hold that undoes it.
+// holdModifiers makes the keyboard hold exactly modifiers and returns the hold
+// that undoes it. SendInput events have no modifier field, so a scroll_down
+// bound to Ctrl+J would arrive as ctrl+scroll, a zoom (#1483). Already held
+// keys that were asked for stay untouched. A failed injection rolls back.
 //
-// A SendInput wheel event carries no modifier field, unlike a CGEvent, which
-// takes flags. Whatever the keyboard holds is part of every injected
-// event. A plain scroll_down bound to Ctrl+J arrives as ctrl+scroll, which most
-// applications read as zoom (#1483). The only way to present a set is to make
-// the keyboard actually hold it: release what is held and was not asked for,
-// press what was asked for and is not held, and undo both afterwards.
-//
-// A key already held that was asked for is left exactly as it is, because a key
-// is one bit of OS state rather than a count. Pressing it a second time makes
-// the release afterwards tell every application the user let go while they are
-// still holding it.
-//
-// A key that fails to inject undoes what came before it, so a partial hold is
-// never left latched. The caller must release the hold on every path,
-// including failure, because a modifier left released while the user is still holding
-// it drops that modifier from everything they do next.
-//
-// Every key this presses or releases carries neruInjectedTag, so the low-level
-// keyboard hook hands it on without reading it as the user tapping a modifier.
-//
-// The hold owns modifierHoldMu until release, on the success path and the
-// failure path alike.
+// Each key sent has neruInjectedTag. The hold keeps modifierHoldMu locked until
+// release, and the caller must call release on every path, failure included.
 func holdModifiers(modifiers action.Modifiers) (modifierHold, error) {
 	modifierHoldMu.Lock()
 	beginReleaseTracking()
@@ -188,14 +157,10 @@ func holdModifiers(modifiers action.Modifiers) (modifierHold, error) {
 }
 
 // release lets go of what the hold pressed and presses back what it
-// suppressed, skipping any key that reads down again. Something pressed it
-// after we let go, and a second press would leave a hold our release never
-// answers. A key the user let go of while the hold was open reads up exactly
-// as one we suppressed does, so the keyboard hook's record of physical
-// releases decides, and one the user released stays up.
+// suppressed. It skips keys already down again and keys the user released
+// during the hold (releasedDuringHold).
 //
-// Errors are dropped, because a release that fails has nothing better to try, and
-// reporting it would mask the outcome of the action it wraps.
+// Errors are dropped so they don't mask the wrapped action's result.
 func (h modifierHold) release() {
 	defer modifierHoldMu.Unlock()
 
@@ -218,24 +183,16 @@ func (h modifierHold) release() {
 	}
 }
 
-// windowsDragModifiers is the hold a mouse-down took, kept until the mouse-up
-// that ends the drag comes to undo it. Keys are action.MouseButton values.
+// windowsDragModifiers keeps a mouse down's hold until the mouse up that ends
+// the drag. Keys are action.MouseButton values.
 var windowsDragModifiers modifierstate.Stash
 
-// keepForRelease keeps this hold for the release of button to pick up, instead
-// of undoing it when the call that took it returns.
+// keepForRelease stashes the hold for button's release. The modifiers stay
+// down for the drag.
 //
-// A press has to keep presenting its modifiers for as long as the button is
-// down, because the drag in between is what carries them. Releasing them at
-// the end of the press would make a shift+drag an unmodified one from the
-// first pixel of movement.
-//
-// What is kept is the plan alone. The lock and the record of physical releases
-// both go here, because a drag is as long as the user makes it and a scroll
-// fired mid-drag needs both for itself. That leaves the release with the same
-// bias X11's drag carries. A suppressed key the user lets go of mid-drag is
-// pressed back at the end and reads as held until they tap it once more,
-// which is safer than dropping a modifier they are still holding.
+// Only the plan is kept. The lock and release tracking are dropped here so a
+// scroll mid drag can take them. Like X11, a suppressed key the user lets go
+// of mid drag is pressed back at the end and reads held until tapped again.
 func (h modifierHold) keepForRelease(button action.MouseButton) {
 	defer modifierHoldMu.Unlock()
 
@@ -243,18 +200,12 @@ func (h modifierHold) keepForRelease(button action.MouseButton) {
 	windowsDragModifiers.Put(uint32(button), h.plan)
 }
 
-// resumeModifierHold picks up the hold the press of button kept, so its
-// release can undo it, and takes a fresh hold of modifiers when there was no
-// such press: a bare mouse-up action, or one whose press this process never
-// made.
+// resumeModifierHold reuses the hold that button's press kept. If Neru made no
+// press, it starts a fresh hold of modifiers. The release replays the press's
+// plan, so the drag's modifiers are decided once.
 //
-// The keyboard is read once, by the press. What the release replays is the
-// press's plan rather than a fresh reading, so a modifier the user takes hold
-// of or lets go of mid-drag is presented on the release event as it was at the
-// press. Re-reading at the release would decide the drag's modifiers twice,
-// which is the one thing a drag cannot have.
-//
-// Like holdModifiers, the hold returned owns modifierHoldMu until release.
+// Like holdModifiers, the returned hold keeps modifierHoldMu locked until
+// release.
 func resumeModifierHold(
 	button action.MouseButton,
 	modifiers action.Modifiers,
@@ -274,13 +225,9 @@ func resumeModifierHold(
 
 var errUnknownModifier = errors.New("unknown modifier")
 
-// PostModifierKey presses or releases the canonical key for one modifier, named
-// in Neru's vocabulary (shift, ctrl, alt, cmd), as if the user had.
-//
-// It is what the event tap's PostModifierEvent injects with. A sticky modifier
-// is a real key held on the user's behalf, and SendInput is the only way to
-// hold one. The event is tagged as Neru's own so the keyboard hook does not
-// read it back as a toggle.
+// PostModifierKey presses or releases the canonical key for a modifier (shift,
+// ctrl, alt, cmd). The event tap's PostModifierEvent uses it to hold sticky
+// modifiers. Events carry neruInjectedTag so the hook ignores them.
 func PostModifierKey(modifier string, isDown bool) error {
 	var key uint16
 

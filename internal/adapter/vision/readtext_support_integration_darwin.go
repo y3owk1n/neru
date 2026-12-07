@@ -30,8 +30,7 @@ import (
 	"unsafe"
 )
 
-// readTextFromImage reads img, drawn at scale times its size, the way
-// ReadText reads a capture, for a test that cannot put pixels on the screen.
+// readTextFromImage reads img scaled by scale as ReadText reads a capture.
 func readTextFromImage(img *image.RGBA, scale float64) string {
 	text := ""
 
@@ -56,9 +55,8 @@ func readTextFromImage(img *image.RGBA, scale float64) string {
 	return text
 }
 
-// readLinesFromImage reads img's lines with the accurate recognizer the way
-// ReadLines reads a capture taken at pixelsPerPoint, as if the image showed
-// the screen from its top-left corner.
+// readLinesFromImage reads img with the accurate recognizer as ReadLines
+// reads a capture at pixelsPerPoint, placed at the screen's top-left.
 func readLinesFromImage(img *image.RGBA, pixelsPerPoint int) []readPiece {
 	var pieces []readPiece
 
@@ -94,9 +92,8 @@ func readLinesFromImage(img *image.RGBA, pixelsPerPoint int) []readPiece {
 	return pieces
 }
 
-// readLinesFromImageCanceled reads img as readLinesFromImage does, with its
-// cancel flag set before the read starts, and reports whether the read
-// returned anything.
+// readLinesFromImageCanceled is readLinesFromImage with the cancel flag set
+// up front. Reports whether the read returned anything.
 func readLinesFromImageCanceled(img *image.RGBA, pixelsPerPoint int) bool {
 	returned := false
 
@@ -121,8 +118,7 @@ func readLinesFromImageCanceled(img *image.RGBA, pixelsPerPoint int) bool {
 	return returned
 }
 
-// readLinesTestTimeoutMS bounds a test's read, which loads the accurate
-// model the first time.
+// readLinesTestTimeoutMS bounds a test read, including the first model load.
 const readLinesTestTimeoutMS = 30000
 
 // readPiece is one piece ReadLines returned, in points.
@@ -133,8 +129,8 @@ type readPiece struct {
 	line  int
 }
 
-// scaledImage draws image at scale times its width and height with high
-// quality interpolation. The caller releases the result.
+// scaledImage draws image scaled by scale with high quality interpolation.
+// Caller releases the result.
 func scaledImage(
 	image C.CGImageRef,
 	space C.CGColorSpaceRef,
@@ -177,11 +173,9 @@ func accurateReadReads(language string) bool {
 	return C.accurateReadLists(cLanguage) == 1
 }
 
-// readTextInHelperFromImage reads img, a capture at readLinesScale, the
-// way ReadText reads once the lines helper is ready, with language as the
-// user's Chinese, Japanese or Korean language. It serves the helper's request
-// in this process rather than in a child, for a test that cannot put pixels
-// on the screen.
+// readTextInHelperFromImage reads img (captured at readLinesScale) as ReadText
+// does with the lines helper, with language as the user's Chinese, Japanese or
+// Korean language. Serves the request in this process.
 func readTextInHelperFromImage(t *testing.T, img *image.RGBA, language string) string {
 	t.Helper()
 

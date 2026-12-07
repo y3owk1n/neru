@@ -8,9 +8,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// peerUID reports the uid of the process at the other end of connection, as
-// recorded by the kernel when the connection was made rather than as claimed by
-// anything the peer sends. Linux answers this through SO_PEERCRED.
+// peerUID returns the peer's uid as the kernel recorded it at connect time,
+// via SO_PEERCRED.
 func peerUID(connection *net.UnixConn) (uint32, error) {
 	rawConn, rawErr := connection.SyscallConn()
 	if rawErr != nil {

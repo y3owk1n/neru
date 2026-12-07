@@ -11,14 +11,14 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-// scrollChunk is one posted scroll, with the modifier set it was stamped with.
+// scrollChunk is one posted scroll and its modifiers.
 type scrollChunk struct {
 	deltaX, deltaY int
 	modifiers      action.Modifiers
 }
 
-// scrollRecorder stands in for the window server. It captures every chunk the
-// animator posts so a test can total the distance actually traveled.
+// scrollRecorder is a fake window server. It records each posted chunk for
+// tests to total the distance.
 type scrollRecorder struct {
 	mu     sync.Mutex
 	chunks []scrollChunk
@@ -33,7 +33,7 @@ func (r *scrollRecorder) post(_ image.Point, deltaX, deltaY int, modifiers actio
 	r.chunks = append(r.chunks, scrollChunk{deltaX: deltaX, deltaY: deltaY, modifiers: modifiers})
 }
 
-// traveledWith totals the vertical distance posted under exactly modifiers.
+// traveledWith totals vertical distance posted with exactly modifiers.
 func (r *scrollRecorder) traveledWith(modifiers action.Modifiers) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -49,7 +49,7 @@ func (r *scrollRecorder) traveledWith(modifiers action.Modifiers) int {
 	return total
 }
 
-// traveled totals the vertical distance posted, whatever the modifiers.
+// traveled totals vertical distance posted with any modifiers.
 func (r *scrollRecorder) traveled() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -70,9 +70,8 @@ func (r *scrollRecorder) count() int {
 	return len(r.chunks)
 }
 
-// The shipped smooth_scroll defaults, which are what makes the truncation
-// visible. The animation runs for max_duration (180ms) while held_repeat fires
-// every 50ms, so most of each tick's travel is still unsent when the next tick
+// Shipped smooth_scroll defaults. The animation runs 180ms (max_duration) and
+// held_repeat fires every 50ms, so most of each tick is unsent when the next
 // arrives.
 const (
 	scrollTestSteps            = 20
@@ -82,7 +81,7 @@ const (
 	scrollTestHalfPage         = -500
 )
 
-// waitForScroll polls until the condition holds, failing rather than hanging.
+// waitForScroll polls until condition holds, failing on timeout.
 func waitForScroll(t *testing.T, condition func() bool) {
 	t.Helper()
 
@@ -99,12 +98,7 @@ func waitForScroll(t *testing.T, condition func() bool) {
 	t.Fatal("the condition never held within 5s")
 }
 
-// TestScrollAnimator_Animate_HeldRepeatTravelsAsFarAsDiscretePresses is the
-// property the whole fix rests on. Switching smooth scroll on changes how a
-// held scroll key looks, never how far it goes. Each repeat tick preempts the
-// animation still in flight, and before the remainder was composed in, roughly
-// 70% of every tick's travel was thrown away.
-func TestScrollAnimator_Animate_HeldRepeatTravelsAsFarAsDiscretePresses(t *testing.T) {
+func TestScrollAnimator_HeldRepeatDistance(t *testing.T) {
 	const ticks = 10
 
 	rec := &scrollRecorder{}
@@ -126,8 +120,7 @@ func TestScrollAnimator_Animate_HeldRepeatTravelsAsFarAsDiscretePresses(t *testi
 
 	want := ticks * scrollTestHalfPage
 
-	// The last tick's animation is still draining. The run is only equal to the
-	// same number of discrete presses once it finishes.
+	// The last tick is still draining. Totals match only once it finishes.
 	waitForScroll(t, func() bool { return rec.traveled() == want })
 
 	if got := rec.traveled(); got != want {
@@ -136,20 +129,11 @@ func TestScrollAnimator_Animate_HeldRepeatTravelsAsFarAsDiscretePresses(t *testi
 	}
 }
 
-// TestScrollAnimator_Animate_KeepsTheBacklogBounded covers the risk composition
-// introduces. The animation (180ms) outlives the repeat interval (50ms), so
-// undelivered delta accumulates across ticks. It has to self-limit. Duration is
-// capped at max_duration, so a larger pending delta drains over the same window
-// and the delivery rate rises with the backlog. That convergence is worth a
-// test rather than an assumption. Without it a long hold would keep scrolling
-// long after the key came up.
-func TestScrollAnimator_Animate_KeepsTheBacklogBounded(t *testing.T) {
+func TestScrollAnimator_BoundedBacklog(t *testing.T) {
 	const (
 		ticks = 15
-		// Steady state is ~0.6 of one tick's delta at these settings, so four
-		// ticks' worth is loose enough to absorb scheduler jitter, and an
-		// uncomposed backlog, which grows by ~0.4 of a tick's delta every tick,
-		// still crosses it well inside the run.
+		// Steady state is about 0.6 of a tick's delta here. Four ticks absorbs jitter,
+		// and an uncomposed backlog, growing about 0.4 a tick, still crosses it.
 		maxBacklog = 4 * -scrollTestHalfPage
 	)
 
@@ -177,12 +161,7 @@ func TestScrollAnimator_Animate_KeepsTheBacklogBounded(t *testing.T) {
 	}
 }
 
-// TestScrollAnimator_Animate_DropsTheRemainderOnADifferentModifierSet pins the
-// half of the rule that must not change. A plain scroll_down arriving mid-zoom
-// cancels the zoom and finishes unmodified, which is what the second binding
-// asked for. Carrying the zoom's undelivered distance into it would emit that
-// distance as a plain scroll nobody asked for.
-func TestScrollAnimator_Animate_DropsTheRemainderOnADifferentModifierSet(t *testing.T) {
+func TestScrollAnimator_ModifierChange(t *testing.T) {
 	const (
 		zoom  = -4000
 		plain = -100
@@ -193,7 +172,7 @@ func TestScrollAnimator_Animate_DropsTheRemainderOnADifferentModifierSet(t *test
 
 	t.Cleanup(animator.stop)
 
-	// Long enough that the preempting request certainly lands mid-animation.
+	// Long enough that the preempting request arrives mid animation.
 	animator.animate(0, zoom, action.ModCtrl, 40, 2000, 1.0)
 
 	waitForScroll(t, func() bool { return rec.count() > 0 })
@@ -202,7 +181,7 @@ func TestScrollAnimator_Animate_DropsTheRemainderOnADifferentModifierSet(t *test
 
 	waitForScroll(t, func() bool { return rec.traveledWith(0) == plain })
 
-	// Give the animator room to post more than it should before asserting.
+	// Give the animator room to overpost before asserting.
 	time.Sleep(50 * time.Millisecond)
 
 	if got := rec.traveledWith(0); got != plain {
@@ -215,18 +194,7 @@ func TestScrollAnimator_Animate_DropsTheRemainderOnADifferentModifierSet(t *test
 	}
 }
 
-// TestScrollAnimator_Animate_AReversalNetsTheTwoDeltas is the same rule read
-// backwards, and the case composition is most often suspected of breaking. A
-// scroll_up landing mid-scroll_down inherits a *negative* remainder, so the new
-// animation travels less than its own delta, or not at all.
-//
-// That is the point. The pair asked for -600 then +600, which is a net zero,
-// and the first animation has already sent part of its -600. Ignoring the
-// remainder would deliver the whole +600 on top of what went out and leave the
-// page above where it started, which is the same truncation bug facing the
-// other way. Conserving the requested total is what makes a reversal land where
-// the two presses said.
-func TestScrollAnimator_Animate_AReversalNetsTheTwoDeltas(t *testing.T) {
+func TestScrollAnimator_Reversal(t *testing.T) {
 	const stride = 600
 
 	rec := &scrollRecorder{}
@@ -234,7 +202,7 @@ func TestScrollAnimator_Animate_AReversalNetsTheTwoDeltas(t *testing.T) {
 
 	t.Cleanup(animator.stop)
 
-	// Long enough that the reversal certainly lands mid-animation.
+	// Long enough that the reversal arrives mid animation.
 	animator.animate(0, -stride, 0, 40, 2000, 1.0)
 
 	waitForScroll(t, func() bool { return rec.count() > 0 })
@@ -248,7 +216,7 @@ func TestScrollAnimator_Animate_AReversalNetsTheTwoDeltas(t *testing.T) {
 
 	waitForScroll(t, func() bool { return rec.traveled() == 0 })
 
-	// Give the animator room to overshoot before believing the zero.
+	// Give the animator room to overshoot before trusting the zero.
 	time.Sleep(80 * time.Millisecond)
 
 	if got := rec.traveled(); got != 0 {
@@ -256,11 +224,7 @@ func TestScrollAnimator_Animate_AReversalNetsTheTwoDeltas(t *testing.T) {
 	}
 }
 
-// TestScrollAnimator_EnqueueLocked_ComposesAQueuedRequest covers the other seam
-// a delta can be dropped at. A request the worker has not taken yet is replaced
-// wholesale by the next one. None of it has been delivered, so all of it folds
-// into the replacement, under the same modifier rule the worker applies.
-func TestScrollAnimator_EnqueueLocked_ComposesAQueuedRequest(t *testing.T) {
+func TestScrollAnimator_EnqueueLocked(t *testing.T) {
 	tests := []struct {
 		name      string
 		queuedMod action.Modifiers
@@ -277,8 +241,7 @@ func TestScrollAnimator_EnqueueLocked_ComposesAQueuedRequest(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			// With no worker, nothing consumes the channel, so the test owns both
-			// requests and no scroll is posted.
+			// No worker reads the channel, so nothing posts.
 			animator := newScrollAnimator(
 				func() image.Point { return image.Point{} },
 				func(image.Point, int, int, action.Modifiers) {},

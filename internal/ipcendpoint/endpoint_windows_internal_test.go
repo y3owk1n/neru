@@ -14,9 +14,7 @@ import (
 	"github.com/Microsoft/go-winio"
 )
 
-// The pipe namespace is machine-wide, so the endpoint name has to say which
-// user it belongs to. Sharing one name is what the previous release did.
-func TestDaemonPath_NamesTheEndpointAfterThisUser(t *testing.T) {
+func TestDaemonPath_PerUser(t *testing.T) {
 	t.Parallel()
 
 	sid, sidErr := pipeIdentity()
@@ -37,15 +35,13 @@ func TestDaemonPath_NamesTheEndpointAfterThisUser(t *testing.T) {
 		t.Errorf("DaemonPath() = %s, want it to end in this user's SID %s", path, sid)
 	}
 
-	// A CLI that derived a different name would never find its daemon.
+	// A CLI deriving a different name would never find its daemon.
 	if client := ClientPath(); client != path {
 		t.Errorf("ClientPath() = %s, want the daemon's own endpoint %s", client, path)
 	}
 }
 
-// The descriptor is what keeps another account from opening the pipe, so it
-// grants this user and refuses to inherit anything else.
-func TestPipeSecurityDescriptor_GrantsOnlyTheNamedUser(t *testing.T) {
+func TestPipeSecurityDescriptor(t *testing.T) {
 	t.Parallel()
 
 	const sid = "S-1-5-21-1-2-3-1001"
@@ -65,16 +61,11 @@ func TestPipeSecurityDescriptor_GrantsOnlyTheNamedUser(t *testing.T) {
 	}
 }
 
-// servePipe listens on path as this user and accepts the one connection the
-// test dials, so that dial has something real on the other end to be checked.
+// servePipe listens on path and accepts the one connection the test dials.
 //
-// The listener is closed only once that accept has returned. go-winio's
-// listener cannot be closed while an accept is still setting up. A Close that
-// lands between the accept's own closed check and its connect call hands the
-// accept an invalid-handle error instead of the closed one, the listener loops
-// back believing it is still open, and Close waits on it forever. Accepting in
-// a loop put a fresh accept in that window on every run, and one in a while
-// the cleanup hit it, seen as a ten-minute test timeout on Windows CI.
+// The listener closes only after that accept returns. go-winio hangs in Close
+// when it runs between an accept's closed check and its connect (ten minute
+// timeouts on Windows CI).
 func servePipe(t *testing.T, path string) {
 	t.Helper()
 
@@ -91,9 +82,8 @@ func servePipe(t *testing.T, path string) {
 	}()
 
 	t.Cleanup(func() {
-		// A test that never dialed leaves the accept pending on a connect
-		// issued long ago, which Close cancels cleanly. Only a fresh accept
-		// is unsafe, and nothing issues one here.
+		// If the test never dialed, the accept is pending on an old connect, which
+		// Close cancels cleanly. Only a fresh accept is unsafe.
 		select {
 		case conn := <-accepted:
 			if conn != nil {
@@ -106,10 +96,7 @@ func servePipe(t *testing.T, path string) {
 	})
 }
 
-// The name is the only thing the client chose, and a name is what another
-// account can take first. The process behind it has to be this user's before
-// a single byte goes out.
-func TestVerifyPipeServer_RefusesAPipeServedByAnotherUser(t *testing.T) {
+func TestVerifyPipeServer_OtherUser(t *testing.T) {
 	t.Parallel()
 
 	sid, sidErr := pipeIdentity()
@@ -127,8 +114,8 @@ func TestVerifyPipeServer_RefusesAPipeServedByAnotherUser(t *testing.T) {
 
 	defer func() { _ = conn.Close() }()
 
-	// Only this user's own process can serve the pipe here, so "another user"
-	// is played by asking the check to expect someone else on the other end.
+	// Only this user can serve the pipe here, so the check is told to expect
+	// someone else.
 	const otherUser = "S-1-5-21-1-2-3-1001"
 
 	refusal := verifyPipeServer(conn, path, otherUser)

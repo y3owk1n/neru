@@ -13,7 +13,6 @@ import (
 )
 
 func TestManager_Filtering(t *testing.T) {
-	// Setup hints
 	element, _ := element.NewElement(element.ID("1"), image.Rect(0, 0, 10, 10), element.RoleButton)
 	h1, _ := hint.NewHint("AA", element, image.Point{0, 0})
 	h2, _ := hint.NewHint("AB", element, image.Point{0, 0})
@@ -84,7 +83,7 @@ func TestManager_Filtering(t *testing.T) {
 	}
 }
 
-func TestManager_ClearReleasesSessionState(t *testing.T) {
+func TestManager_ClearReleasesState(t *testing.T) {
 	elem, _ := element.NewElement(element.ID("1"), image.Rect(0, 0, 10, 10), element.RoleButton)
 	h1, _ := hint.NewHint("AA", elem, image.Point{0, 0})
 	h2, _ := hint.NewHint("AB", elem, image.Point{0, 0})
@@ -116,9 +115,9 @@ func TestManager_ClearReleasesSessionState(t *testing.T) {
 	}
 }
 
-func TestManager_ImmediateUpdateRequiresExternalMu(t *testing.T) {
-	// When externalMu is set, HandleInput's immediate-update path must be
-	// called while the caller holds externalMu.
+func TestManager_ImmediateUpdateMu(t *testing.T) {
+	// With externalMu set, HandleInput's immediate update path must run with the
+	// caller holding it.
 	var mut sync.Mutex
 
 	elem, _ := element.NewElement(element.ID("1"), image.Rect(0, 0, 10, 10), element.RoleButton)
@@ -135,15 +134,14 @@ func TestManager_ImmediateUpdateRequiresExternalMu(t *testing.T) {
 	}
 	mut.Unlock()
 
-	// "A" matches both hints (AA, AB), and the redraw it triggers should fail
-	// without the lock.
+	// "A" matches AA and AB, and the redraw it triggers fails without the lock.
 	err = inputErr(manager.HandleInput("A"))
 	if !errors.Is(err, hint.ErrExternalMuNotHeld) {
 		t.Fatalf("HandleInput without externalMu: got %v, want %v", err, hint.ErrExternalMuNotHeld)
 	}
 }
 
-func TestManager_SetHintsRequiresExternalMu(t *testing.T) {
+func TestManager_SetHintsMu(t *testing.T) {
 	var mut sync.Mutex
 
 	elem, _ := element.NewElement(element.ID("1"), image.Rect(0, 0, 10, 10), element.RoleButton)
@@ -158,7 +156,7 @@ func TestManager_SetHintsRequiresExternalMu(t *testing.T) {
 	}
 }
 
-func TestManager_ResetRequiresExternalMu(t *testing.T) {
+func TestManager_ResetMu(t *testing.T) {
 	var mut sync.Mutex
 
 	elem, _ := element.NewElement(element.ID("1"), image.Rect(0, 0, 10, 10), element.RoleButton)
@@ -180,10 +178,9 @@ func TestManager_ResetRequiresExternalMu(t *testing.T) {
 	}
 }
 
-func TestManager_NoMatchRepeatedUsesImmediateUpdate(t *testing.T) {
-	// When the user types an invalid key that resets to the full set, and
-	// then types another invalid key (still the full set), each reset
-	// redraws synchronously inside HandleInput.
+func TestManager_NoMatchRepeated(t *testing.T) {
+	// Two invalid keys in a row each reset to the full set and redraw
+	// synchronously inside HandleInput.
 	var mut sync.Mutex
 
 	elem, _ := element.NewElement(element.ID("1"), image.Rect(0, 0, 10, 10), element.RoleButton)
@@ -201,7 +198,7 @@ func TestManager_NoMatchRepeatedUsesImmediateUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SetHints: %v", err)
 	}
-	// First invalid key "X" has no match and resets to the full set (count 2).
+	// "X" matches nothing and resets to the full set (count 2).
 	err = inputErr(manager.HandleInput("X"))
 	if err != nil {
 		t.Fatalf("HandleInput: %v", err)
@@ -210,7 +207,7 @@ func TestManager_NoMatchRepeatedUsesImmediateUpdate(t *testing.T) {
 	if callCount != 2 { // 1 from SetHints + 1 from HandleInput("X")
 		t.Errorf("Expected 2 callback calls after first invalid key, got %d", callCount)
 	}
-	// Second invalid key "Z" has no match either, so the set stays full (count 2).
+	// "Z" matches nothing either, so the set stays full.
 	err = inputErr(manager.HandleInput("Z"))
 	if err != nil {
 		t.Fatalf("HandleInput: %v", err)
@@ -222,7 +219,7 @@ func TestManager_NoMatchRepeatedUsesImmediateUpdate(t *testing.T) {
 	mut.Unlock()
 }
 
-func TestManager_AcceptsNonLetterCharacters(t *testing.T) {
+func TestManager_NonLetterChars(t *testing.T) {
 	logger := logger.Get()
 	hintManager := hint.NewManager(logger, nil)
 
@@ -231,7 +228,7 @@ func TestManager_AcceptsNonLetterCharacters(t *testing.T) {
 	elem3, _ := element.NewElement("elem3", image.Rect(10, 60, 50, 100), element.RoleButton)
 	testElements := []*element.Element{elem1, elem2, elem3}
 
-	// An alphabet that mixes a letter, a number and a symbol.
+	// Alphabet with a letter, a number and a symbol.
 	gen, err := hint.NewAlphabetGenerator("a1!", hint.LabelDirectionReverse)
 	if err != nil {
 		t.Fatalf("Failed to create hint generator: %v", err)
@@ -249,7 +246,7 @@ func TestManager_AcceptsNonLetterCharacters(t *testing.T) {
 		t.Fatalf("SetHints: %v", err)
 	}
 
-	// A letter is accepted and completes a single-char hint.
+	// A letter completes a single character hint.
 	matchedHint, complete, _, err := hintManager.HandleInput("a")
 	if err != nil {
 		t.Fatalf("HandleInput: %v", err)
@@ -268,7 +265,7 @@ func TestManager_AcceptsNonLetterCharacters(t *testing.T) {
 		t.Fatalf("Reset: %v", err)
 	}
 
-	// A number is accepted and completes a single-char hint.
+	// So does a number.
 	matchedHint2, complete2, _, err := hintManager.HandleInput("1")
 	if err != nil {
 		t.Fatalf("HandleInput: %v", err)
@@ -287,7 +284,7 @@ func TestManager_AcceptsNonLetterCharacters(t *testing.T) {
 		t.Fatalf("Reset: %v", err)
 	}
 
-	// A symbol is accepted and completes a single-char hint.
+	// And a symbol.
 	matchedHint3, complete3, _, err := hintManager.HandleInput("!")
 	if err != nil {
 		t.Fatalf("HandleInput: %v", err)
@@ -306,12 +303,11 @@ func TestManager_AcceptsNonLetterCharacters(t *testing.T) {
 		t.Fatalf("Reset: %v", err)
 	}
 
-	// Unicode characters like é and emoji are rejected by config validation,
-	// so they never reach hint_characters and need no case here.
+	// Config validation rejects é and emoji in hint_characters, so no case here.
 }
 
-// inputErr keeps only the error from HandleInput, without a `_, _, _ =`
-// assignment (which trips dogsled).
+// inputErr keeps only the error from HandleInput, avoiding a `_, _, _ =`
+// assignment that trips dogsled.
 func inputErr(_ *hint.Interface, _, _ bool, err error) error {
 	return err
 }

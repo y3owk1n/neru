@@ -19,10 +19,8 @@ import (
 
 const modeExitPollInterval = 10 * time.Millisecond
 
-// modeExitTimeout is the maximum time wait_for_mode_exit will block before
-// giving up. This prevents goroutine leaks when the mode never exits (e.g.
-// the user abandons the workflow). 5 minutes is generous for any interactive
-// mode session.
+// modeExitTimeout caps how long wait_for_mode_exit blocks, so an abandoned
+// mode doesn't leak the goroutine.
 const modeExitTimeout = 5 * time.Minute
 
 func (h *ActionsHandler) handleSleepAction(
@@ -57,9 +55,7 @@ func (h *ActionsHandler) handleSleepAction(
 
 	h.logger.Debug("Sleep action waiting", zap.Duration("duration", duration))
 
-	// Wait on a timer rather than time.Sleep so that a long pause inside an
-	// action sequence is released when the daemon shuts down instead of
-	// holding its goroutine to the end of the duration.
+	// A timer, so daemon shutdown cancels a long sleep.
 	timer := time.NewTimer(duration)
 	defer timer.Stop()
 
@@ -170,8 +166,7 @@ func (h *ActionsHandler) handleWaitForModeExitAction(
 		}
 	}
 
-	// Always consume the exit reason to prevent stale values from
-	// leaking into a subsequent wait_for_mode_exit --bail call.
+	// Always consume the exit reason so a later --bail doesn't read a stale one.
 	reason := h.appState.ConsumeModeExitReason()
 
 	if parsed.useBail && reason != state.ModeExitReasonCompleted {
@@ -185,9 +180,8 @@ func (h *ActionsHandler) handleWaitForModeExitAction(
 	return ipc.Response{Success: true, Message: "mode exited", Code: ipc.CodeOK}
 }
 
-// handleActionChain executes a comma-separated chain of mouse button actions
-// at one target point ("left_click,left_click" is a double-click). The native
-// click-counting layer turns sequential clicks into multi-click events.
+// handleActionChain runs a comma separated chain of mouse button actions at
+// one point. "left_click,left_click" is a double click.
 func (h *ActionsHandler) handleActionChain(
 	ctx context.Context,
 	cmd ipc.Command,
@@ -266,7 +260,7 @@ func validateActionChain(actions []string) *ipc.Response {
 		actType, err := action.Name(trimmed).ToType()
 		if err != nil || !actType.IsMouseButton() {
 			resp := refuseAction(fmt.Sprintf(
-				"%q cannot be used in an action chain; only mouse button actions are allowed",
+				"%q cannot be used in an action chain, which takes only mouse button actions",
 				trimmed,
 			))
 
@@ -323,8 +317,7 @@ func (h *ActionsHandler) performActionChain(
 			continue
 		}
 
-		// Give the OS time to process each click, so its click-counting
-		// (a ~500ms window) produces real double- and triple-clicks.
+		// Pause so the OS click counter (about 500ms) sees a multi click.
 		if actionIdx > 0 {
 			time.Sleep(interActionDelay)
 		}

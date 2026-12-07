@@ -19,8 +19,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// wlrootsOverlay is the no-cgo stand-in. See x11_nocgo.go for why these twins
-// keep their methods per-backend while the cgo build shares them.
+// wlrootsOverlay is the no-cgo stand-in. See x11_nocgo.go.
 type wlrootsOverlay struct {
 	sublayerKeys string
 }
@@ -113,7 +112,7 @@ func (o *wlrootsOverlay) setRenderMu(_ *sync.Mutex)      {}
 func (o *wlrootsOverlay) setKeyboardCaptureEnabled(bool) {}
 func (o *wlrootsOverlay) startPoller()                   {}
 
-// withBlanked runs capture as it is, because this build draws no overlay.
+// withBlanked just runs capture. This build draws no overlay.
 func (o *wlrootsOverlay) withBlanked(_ image.Rectangle, capture func() error) error {
 	return capture()
 }

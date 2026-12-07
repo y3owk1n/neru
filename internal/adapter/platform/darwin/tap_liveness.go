@@ -9,8 +9,7 @@ import "C"
 
 import "github.com/y3owk1n/neru/internal/ports"
 
-// RecheckEventTaps turns back on, without waiting, any event tap macOS turned
-// off while Neru wants it on.
+// RecheckEventTaps re-enables any event tap macOS turned off. Doesn't wait.
 func RecheckEventTaps() {
 	C.NeruRecheckEventTaps()
 }

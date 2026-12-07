@@ -12,31 +12,24 @@ import (
 
 // Adapter implements ports.EventTapPort by wrapping a tap.Tap.
 //
-// Every method that drives the tap holds mu, and mu sits below the mode
-// handler's own lock. A focus change pushes the passthrough lists down that
-// edge (`internal/app/modes/AGENTS.md`). So nothing holding mu may wait on
-// anything that takes the handler's lock. That is why Destroy tears the tap
-// down outside it, and why destroyed exists.
+// mu sits below the mode handler's lock (`internal/app/modes/AGENTS.md`), so
+// nothing holding mu may wait on anything that takes the handler's lock.
+// Destroy tears the tap down outside mu.
 type Adapter struct {
 	tap    tap.Tap
 	logger *zap.Logger
 	mu     sync.RWMutex
-	// destroyed is set by Destroy before it lets go of mu. It is what keeps a
-	// caller racing a shutdown out of a tap that is being torn down, now that
-	// the lock no longer serializes them. Every method that takes mu to drive
-	// the tap returns early on it. Enable and Disable say so at debug as well,
-	// because they answer their caller with a nil error and would otherwise
-	// report a success that did not happen. The setters answer nothing, so
-	// there is nothing to correct.
+	// destroyed is set by Destroy under mu. Every method that drives the tap
+	// returns early on it, so a caller racing shutdown stays out of a tap being
+	// torn down. Enable and Disable also log it at debug, since they return nil.
 	destroyed bool
-	// teardownDone is closed once the tap teardown has returned. It is what a
-	// second Destroy waits on, so the method keeps its postcondition, that the
-	// tap is down when it returns, for a caller that raced the first one.
+	// teardownDone closes when the tap teardown returns. A second Destroy waits
+	// on it, so the tap is down when either call returns.
 	teardownDone chan struct{}
 	enabled      bool
 }
 
-// NewAdapter creates a new event tap adapter.
+// NewAdapter creates an event tap adapter.
 func NewAdapter(tap tap.Tap, logger *zap.Logger) *Adapter {
 	if logger == nil {
 		logger = zap.NewNop()
@@ -48,11 +41,8 @@ func NewAdapter(tap tap.Tap, logger *zap.Logger) *Adapter {
 	}
 }
 
-// Enable enables the event tap.
-//
-// After Destroy it is a no-op rather than an error. A mode exiting into a
-// teardown is a race the shutdown already won, not a failure the user needs
-// told about, and its callers log an error for anything that comes back.
+// Enable enables the event tap. After Destroy it does nothing and returns nil,
+// since losing that race to shutdown is not an error.
 func (a *Adapter) Enable(_ context.Context) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -69,9 +59,7 @@ func (a *Adapter) Enable(_ context.Context) error {
 	return nil
 }
 
-// Disable disables the event tap.
-//
-// After Destroy it is a no-op, for the reason Enable gives.
+// Disable disables the event tap. After Destroy it does nothing, like Enable.
 func (a *Adapter) Disable(_ context.Context) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -88,7 +76,7 @@ func (a *Adapter) Disable(_ context.Context) error {
 	return nil
 }
 
-// IsEnabled returns true if event capture is active.
+// IsEnabled reports whether capture is active.
 func (a *Adapter) IsEnabled() bool {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
@@ -96,13 +84,12 @@ func (a *Adapter) IsEnabled() bool {
 	return a.enabled
 }
 
-// SetHandler sets the function to call when a key is pressed.
+// SetHandler is unsupported. The callback is fixed at creation.
 func (a *Adapter) SetHandler(_ func(key string)) {
 	a.logger.Warn("SetHandler called but EventTap doesn't support changing handler after creation")
 }
 
-// SetHotkeys configures which hotkeys the event tap should monitor.
-// An empty slice is valid and clears all monitored hotkeys.
+// SetHotkeys sets the hotkeys the tap watches. An empty slice clears them.
 func (a *Adapter) SetHotkeys(hotkeys []string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -118,11 +105,9 @@ func (a *Adapter) SetHotkeys(hotkeys []string) {
 	a.tap.SetHotkeys(hotkeys)
 }
 
-// SetModifierPassthrough configures whether unbound modifier shortcuts should
-// pass through to macOS and which shortcuts remain blacklisted.
-//
-// This is the push a focus change makes, and the one that races a shutdown.
-// See the Destroy comment.
+// SetModifierPassthrough sets whether unbound modifier shortcuts pass through
+// to the OS, and which stay blocked. A focus change calls it, and that call can
+// race Destroy.
 func (a *Adapter) SetModifierPassthrough(enabled bool, blacklist []string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -134,8 +119,8 @@ func (a *Adapter) SetModifierPassthrough(enabled bool, blacklist []string) {
 	a.tap.SetModifierPassthrough(enabled, blacklist)
 }
 
-// SetInterceptedModifierKeys configures modifier shortcuts the active mode
-// still wants Neru to consume.
+// SetInterceptedModifierKeys sets the modifier shortcuts the active mode still
+// consumes.
 func (a *Adapter) SetInterceptedModifierKeys(keys []string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -147,8 +132,8 @@ func (a *Adapter) SetInterceptedModifierKeys(keys []string) {
 	a.tap.SetInterceptedModifierKeys(keys)
 }
 
-// SetPassthroughCallback registers a function to call when a modifier shortcut
-// passes through to macOS.
+// SetPassthroughCallback sets a func called when a modifier shortcut passes
+// through to the OS.
 func (a *Adapter) SetPassthroughCallback(callback func()) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -160,7 +145,7 @@ func (a *Adapter) SetPassthroughCallback(callback func()) {
 	a.tap.SetPassthroughCallback(callback)
 }
 
-// SetStickyModifierToggle enables or disables sticky modifier toggle detection.
+// SetStickyModifierToggle turns sticky modifier toggle detection on or off.
 func (a *Adapter) SetStickyModifierToggle(enabled bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -172,53 +157,26 @@ func (a *Adapter) SetStickyModifierToggle(enabled bool) {
 	a.tap.SetStickyModifierToggle(enabled)
 }
 
-// SetKeyboardLayout configures the reference keyboard layout used by key translation.
-//
-// Like PostModifierEvent it takes no lock and carries no destroyed guard,
-// because no backend routes it through the tap handle. macOS resolves a
-// process-wide input source, and Linux and Windows answer true without
-// touching anything. So it is neither a caller of the tap being torn down nor
-// something a shutdown has to keep out.
+// SetKeyboardLayout sets the reference layout for key translation. No lock or
+// destroyed check, since no backend touches the tap handle here. Linux and
+// Windows just return true.
 func (a *Adapter) SetKeyboardLayout(layoutID string) bool {
 	return a.tap.SetKeyboardLayout(layoutID)
 }
 
-// PostModifierEvent simulates a physical modifier key press or release.
-// No lock is needed because the underlying C function is a standalone utility
-// that posts directly to the system without accessing the event tap handle.
+// PostModifierEvent posts a synthetic modifier press or release. No lock, since
+// it doesn't touch the tap handle.
 func (a *Adapter) PostModifierEvent(modifier string, isDown bool) {
 	a.tap.PostModifierEvent(modifier, isDown)
 }
 
-// Destroy cleans up the event tap resources. It is safe to call twice, and
-// safe from the startup unwind as well as the ordinary shutdown.
+// Destroy tears down the tap. Safe to call twice, and from the startup unwind.
+// The tap is down when it returns, even for a second caller.
 //
-// The tap teardown runs outside mu, and that is the point of the method's
-// shape. The macOS and Linux taps spend it waiting for the key dispatcher to
-// drain, through stopDispatcher on macOS and dispatchWg.Wait() on Linux. The
-// dispatcher they wait for delivers keys into modes.Handler.HandleKeyPress,
-// which takes the handler's lock and pushes the passthrough lists straight back
-// out through SetModifierPassthrough, which takes mu. Holding mu across the
-// wait inverts the documented handler-before-adapter lock order, so a shutdown
-// racing a focus change deadlocked with neither side able to give way. The
-// Linux tap's own Destroy releases its lock before waiting for the same reason,
-// and the Windows tap waits the same way since it gained a dispatcher
-// (dispatchWg.Wait() in eventtap/windows/tap.go). Only the hook join beneath
-// it stays bounded at 250ms.
-//
-// What mu still covers is the state. The adapter marks itself destroyed and
-// disabled under it, in one hold, before letting go, so a caller racing the
-// teardown finds an adapter that has already stopped answering for the tap
-// instead of one whose tap is being freed underneath it. A second caller waits
-// on the first one's teardown rather than returning early, because the method
-// promises a tap that is down when it returns and the app closes the rest of
-// its infrastructure on the strength of that.
-//
-// Nothing here unlocks mid-method. The state change is claimTeardown's whole
-// body, released by its own defer, and this method runs what it was handed
-// after that returns. That is the "settle it under the lock, act after the
-// release" idiom the handler's guide states, and the reason it is two methods
-// rather than one with an explicit Unlock in the middle.
+// Teardown runs outside mu. Each backend waits for its key dispatcher to drain,
+// and the dispatcher calls HandleKeyPress, which takes the handler's lock and
+// then mu through SetModifierPassthrough. Holding mu across that wait would
+// deadlock against a focus change. claimTeardown sets the state under mu.
 func (a *Adapter) Destroy() {
 	teardownDone, ours := a.claimTeardown()
 	if !ours {
@@ -232,18 +190,16 @@ func (a *Adapter) Destroy() {
 	a.tap.Destroy()
 }
 
-// KeyboardLayouts lists the keyboard layouts keys are named against and the
-// one they are named in, for neru doctor.
+// KeyboardLayouts lists the layouts keys are named against and the active one,
+// for neru doctor.
 func (a *Adapter) KeyboardLayouts() ports.KeyboardLayouts {
 	return keyboardLayouts()
 }
 
-// claimTeardown settles who is tearing the tap down and marks the adapter
-// destroyed and disabled in the same hold.
-//
-// It answers the channel that closes when the teardown is finished, and
-// whether this caller is the one that has to run it. False means someone else
-// already claimed it and the channel is theirs to wait on.
+// claimTeardown marks the adapter destroyed and disabled under mu. It returns
+// the channel that closes when teardown ends, and true if this caller must run
+// the teardown. False means another caller is running it, so wait on the
+// channel.
 func (a *Adapter) claimTeardown() (chan struct{}, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -259,5 +215,4 @@ func (a *Adapter) claimTeardown() (chan struct{}, bool) {
 	return a.teardownDone, true
 }
 
-// Ensure Adapter implements ports.EventTapPort.
 var _ ports.EventTapPort = (*Adapter)(nil)

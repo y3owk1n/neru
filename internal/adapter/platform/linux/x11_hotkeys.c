@@ -8,9 +8,8 @@
 
 Window neru_hotkeys_root_window(Display *display) { return RootWindow(display, DefaultScreen(display)); }
 
-// Asks the server to report a held key as repeated KeyPress events rather than
-// as release/press pairs. Returns 1 when the server honors it for this
-// connection, 0 otherwise.
+// Asks the server to report a held key as repeated KeyPress events, without
+// release and press pairs. Returns 1 when honored for this connection.
 int neru_hotkeys_set_detectable_autorepeat(Display *display) {
 	Bool supported = False;
 	XkbSetDetectableAutoRepeat(display, True, &supported);

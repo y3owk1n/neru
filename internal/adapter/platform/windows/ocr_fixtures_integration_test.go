@@ -13,18 +13,14 @@ import (
 	"testing"
 )
 
-// ocrFixturePhrases are lines every fixture frame in ../testdata/ocr holds,
-// rendered in the macOS system font at UI sizes on a white frame the size of
-// a 1080p or 4K screen. Each must come back word for word from the pass hints
-// mode runs. A third line, a path with a tilde, is left unchecked, since every
-// engine reads its punctuation a little differently.
+// ocrFixturePhrases are lines in each frame in ../testdata/ocr, rendered in the
+// macOS system font on 1080p or 4K white frames. The tilde path line is left
+// out because engines read its punctuation differently.
 var ocrFixturePhrases = []string{"denotes breaking CLI changes.", "Settings Downloads Help"}
 
-// TestRecognizeText_ReadsSmallUIText pins that Windows.Media.Ocr reads small
-// UI text word for word from a whole screen-sized frame, 4K ones shrunk to fit
-// the engine included. copy_text relies on it here, since Windows has no
-// second, more careful read.
-func TestRecognizeText_ReadsSmallUIText(t *testing.T) {
+// TestRecognizeText_SmallUIText matters for copy_text, which has no second
+// read on Windows.
+func TestRecognizeText_SmallUIText(t *testing.T) {
 	requireEngine(t)
 
 	paths, err := filepath.Glob(filepath.Join("..", "testdata", "ocr", "*.png"))

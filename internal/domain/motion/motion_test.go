@@ -94,7 +94,7 @@ func TestRamp_ParamsFor(t *testing.T) {
 	}
 }
 
-func TestIntegrator_Step_EasesInThenRampsToTheCap(t *testing.T) {
+func TestIntegrator_Step_EaseInRamp(t *testing.T) {
 	params := ramp.ParamsFor(stepPx)
 	integ := motion.NewIntegrator(image.Point{}, image.Rectangle{})
 
@@ -113,14 +113,14 @@ func TestIntegrator_Step_EasesInThenRampsToTheCap(t *testing.T) {
 		t.Errorf("final tick moved %d px, want 6 at the cap", per)
 	}
 
-	// The 200 px/s floor is 2 px per tick. The glide eases in from rest, so
-	// the first tick moves less than that.
+	// The 200 px/s floor is 2 px per tick. The glide eases in, so the first tick
+	// moves less.
 	if first := distances[0]; first >= 2 {
 		t.Errorf("first tick moved %d px, want under the 2 px floor", first)
 	}
 }
 
-func TestIntegrator_Step_TurnBendsOverSeveralTicks(t *testing.T) {
+func TestIntegrator_Step_GradualTurn(t *testing.T) {
 	params := ramp.ParamsFor(stepPx)
 	integ := motion.NewIntegrator(image.Point{}, image.Rectangle{})
 
@@ -128,9 +128,8 @@ func TestIntegrator_Step_TurnBendsOverSeveralTicks(t *testing.T) {
 		integ.Step(params, motion.Direction{X: 1}, tick)
 	}
 
-	// Adding Down to a glide right aims at 45 degrees. The first tick turns
-	// only part of the way, and the heading reaches 45 degrees within a few
-	// time constants.
+	// Adding Down to a rightward glide aims at 45 degrees. The first tick turns
+	// part way and the heading gets there within a few time constants.
 	integ.Step(params, motion.Direction{X: 1, Y: 1}, tick)
 
 	movedX, movedY := integ.Moved()
@@ -148,7 +147,7 @@ func TestIntegrator_Step_TurnBendsOverSeveralTicks(t *testing.T) {
 	}
 }
 
-func TestIntegrator_Step_ReleaseStopsWithoutCoasting(t *testing.T) {
+func TestIntegrator_Step_NoCoast(t *testing.T) {
 	params := ramp.ParamsFor(stepPx)
 	integ := motion.NewIntegrator(image.Point{}, image.Rectangle{})
 
@@ -164,7 +163,7 @@ func TestIntegrator_Step_ReleaseStopsWithoutCoasting(t *testing.T) {
 	}
 }
 
-func TestIntegrator_Step_DiagonalIsNoFasterThanStraight(t *testing.T) {
+func TestIntegrator_Step_DiagonalSpeed(t *testing.T) {
 	params := ramp.ParamsFor(stepPx)
 	straight := motion.NewIntegrator(image.Point{}, image.Rectangle{})
 	diagonal := motion.NewIntegrator(image.Point{}, image.Rectangle{})
@@ -193,7 +192,7 @@ func TestIntegrator_Step_DiagonalIsNoFasterThanStraight(t *testing.T) {
 	}
 }
 
-func TestIntegrator_Step_UnevenStepGlidesAtItsOwnAngle(t *testing.T) {
+func TestIntegrator_Step_UnevenAngle(t *testing.T) {
 	params := ramp.ParamsFor(stepPx)
 	integ := motion.NewIntegrator(image.Point{}, image.Rectangle{})
 
@@ -202,14 +201,13 @@ func TestIntegrator_Step_UnevenStepGlidesAtItsOwnAngle(t *testing.T) {
 		pos = integ.Step(params, motion.FromDelta(10, 5), tick)
 	}
 
-	// A 10 by 5 step moves twice as far across as down, about 27 degrees,
-	// not the 45 degrees of a diagonal.
+	// A 10 by 5 step moves twice as far across as down, about 27 degrees.
 	if pos.X < 2*pos.Y-1 || pos.X > 2*pos.Y+1 {
 		t.Errorf("uneven glide ended at %v, want x about twice y", pos)
 	}
 }
 
-func TestIntegrator_Step_ClampsToBounds(t *testing.T) {
+func TestIntegrator_Step_Clamp(t *testing.T) {
 	params := ramp.ParamsFor(stepPx)
 	bounds := image.Rect(0, 0, 100, 50)
 	integ := motion.NewIntegrator(image.Point{X: 95, Y: 10}, bounds)
@@ -223,13 +221,13 @@ func TestIntegrator_Step_ClampsToBounds(t *testing.T) {
 		t.Fatalf("x = %d, want pinned at 99", pos.X)
 	}
 
-	// Reversing moves away at once, because nothing banked up beyond the edge.
+	// Reversing moves away at once, since nothing banked up past the edge.
 	if back := integ.Step(params, motion.Direction{X: -1}, tick); back.X >= 99 {
 		t.Errorf("after reversing x = %d, want < 99", back.X)
 	}
 }
 
-func TestIntegrator_Step_ZeroDirectionRests(t *testing.T) {
+func TestIntegrator_Step_ZeroDirection(t *testing.T) {
 	params := ramp.ParamsFor(stepPx)
 	integ := motion.NewIntegrator(image.Point{}, image.Rectangle{})
 
@@ -239,14 +237,14 @@ func TestIntegrator_Step_ZeroDirectionRests(t *testing.T) {
 
 	rest := integ.Step(params, motion.Direction{}, tick)
 
-	// Restarting after rest moves at the floor again, not the cap.
+	// Restarting after rest moves at the floor again.
 	next := integ.Step(params, motion.Direction{X: 1}, tick)
 	if moved := next.X - rest.X; moved > 3 {
 		t.Errorf("first tick after rest moved %d px, want the floor", moved)
 	}
 }
 
-func TestIntegrator_Nudge_MovesOneStepAtOnce(t *testing.T) {
+func TestIntegrator_Nudge(t *testing.T) {
 	integ := motion.NewIntegrator(image.Point{X: 50, Y: 50}, image.Rect(0, 0, 100, 100))
 
 	if pos := integ.Nudge(motion.Direction{X: -1}, stepPx); pos.X != 40 || pos.Y != 50 {

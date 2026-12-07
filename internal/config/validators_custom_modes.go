@@ -13,14 +13,12 @@ func customModeField(name string) string {
 	return "modes." + name
 }
 
-// ValidateCustomModes checks every [modes.<name>] declaration: that the name
-// is one a mode command can carry, that it is not a built-in mode's, and that
-// its per-app overrides are shaped like grid's, which is the mode that takes
-// no field of its own.
+// ValidateCustomModes checks every [modes.<name>] declaration. The name must be
+// valid for a mode command and not a built in mode's, and its per app
+// overrides are checked like grid's, which has no mode fields.
 //
-// The hotkey tables themselves are checked by ValidateHotkeys alongside the
-// built-in ones, and the steps in them by the binding walks that close the
-// ladder, so nothing about a binding is judged twice.
+// ValidateHotkeys checks the hotkey tables and the binding walks check their
+// steps.
 func (c *Config) ValidateCustomModes() error {
 	for _, name := range slices.Sorted(maps.Keys(c.Modes)) {
 		if !modecmd.ValidModeName(name) {
@@ -31,10 +29,8 @@ func (c *Config) ValidateCustomModes() error {
 			)
 		}
 
-		// A built-in mode's name is answered by the built-in mode wherever a
-		// name is looked up, so a declaration under it could never be
-		// entered. "idle" and "mode" are in the same lookup and refused for
-		// the same reason.
+		// Lookup resolves a built in name (and "idle" and "mode") first, so a
+		// mode declared under it could never be entered.
 		if _, builtIn := modecmd.LookupMode(name); builtIn {
 			return derrors.Newf(
 				derrors.CodeInvalidConfig,

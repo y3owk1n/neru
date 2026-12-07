@@ -11,7 +11,7 @@ type bridgeThemeProvider struct {
 	systemPort ports.SystemPort
 }
 
-// IsDarkMode returns true if the platform's dark mode is currently active.
+// IsDarkMode reports whether dark mode is active.
 func (b *bridgeThemeProvider) IsDarkMode() bool {
 	if b.systemPort == nil {
 		return false
@@ -20,22 +20,13 @@ func (b *bridgeThemeProvider) IsDarkMode() bool {
 	return b.systemPort.IsDarkMode()
 }
 
-// newThemeProvider creates a new theme provider using the provided system port.
+// newThemeProvider creates a theme provider backed by systemPort.
 func newThemeProvider(systemPort ports.SystemPort) *bridgeThemeProvider {
 	return &bridgeThemeProvider{systemPort: systemPort}
 }
 
-// HandleThemeChange is the app's entry point for a system appearance change.
-// The platform theme observers call it, and the simulation harness drives it
-// the same way.
-//
-// It is one notification, not a fan-out. The overlay re-resolves every Style
-// from the configuration it already holds and invalidates the render
-// components' native caches, so the only thing left to do here is redraw
-// whichever mode is currently on screen. Which mode that is, and what redrawing
-// it means, belongs to the package that owns modes. This notifies, it does not
-// choose. A mode with nothing themed on screen answers by not carrying the axis
-// at all.
+// HandleThemeChange handles a system appearance change. The overlay
+// re-resolves its styles and the mode handler redraws the open mode.
 func (a *App) HandleThemeChange(isDark bool) {
 	a.logger.Debug("System theme changed",
 		zap.Bool("is_dark", isDark))

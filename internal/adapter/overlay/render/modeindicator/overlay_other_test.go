@@ -9,12 +9,7 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-// TestOverlay_ResolveLabelText_Semantics pins the shared label rules for every
-// non-darwin platform: a per-mode disabled indicator draws nothing, an empty
-// custom text falls back to the mode name, and unknown modes resolve to
-// nothing. Windows used to re-implement this lookup locally and diverged on
-// the first two rules.
-func TestOverlay_ResolveLabelText_Semantics(t *testing.T) {
+func TestOverlay_ResolveLabelText(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.ModeIndicatorConfig{
@@ -40,8 +35,7 @@ func TestOverlay_ResolveLabelText_Semantics(t *testing.T) {
 		{name: "empty text falls back to mode name", mode: "grid", want: "grid"},
 		{name: "disabled mode draws nothing even with text", mode: "scroll", want: ""},
 		{name: "unknown mode draws nothing", mode: "bogus", want: ""},
-		// A declared mode is named by its declaration, and its label is the
-		// one the declaration gave it.
+		// A declared mode uses its declared label.
 		{name: "declared mode shows its declared label", mode: "window", want: "Window"},
 	}
 
@@ -56,10 +50,8 @@ func TestOverlay_ResolveLabelText_Semantics(t *testing.T) {
 	}
 }
 
-// TestOverlay_ResolveModeConfig_UnknownMode pins that unknown modes report
-// ok=false rather than a zero config, so callers can distinguish "not
-// configured" from "configured empty".
-func TestOverlay_ResolveModeConfig_UnknownMode(t *testing.T) {
+// ok=false lets callers tell "not configured" from "configured empty".
+func TestOverlay_ResolveModeConfigUnknown(t *testing.T) {
 	t.Parallel()
 
 	overlay, err := modeindicator.NewOverlay(config.ModeIndicatorConfig{}, nil, nil, nil)

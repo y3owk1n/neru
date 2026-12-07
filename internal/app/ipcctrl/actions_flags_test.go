@@ -18,10 +18,7 @@ const (
 	sampleModKey    = "shift"
 )
 
-// TestActionFlagSupport_CoversEveryParsedFlag is the guard that keeps flag
-// validation fail-closed. A flag the parser understands but no action declares
-// would be accepted everywhere and silently ignored.
-func TestActionFlagSupport_CoversEveryParsedFlag(t *testing.T) {
+func TestActionFlagSupport_ParsedFlags(t *testing.T) {
 	declared := map[string]bool{}
 
 	for _, flags := range actionFlagSupport {
@@ -41,10 +38,7 @@ func TestActionFlagSupport_CoversEveryParsedFlag(t *testing.T) {
 	}
 }
 
-// TestActionFlagSupport_DeclaresOnlyParsedFlags catches the reverse typo. A
-// table entry naming a flag the parser never produces would silently never
-// match.
-func TestActionFlagSupport_DeclaresOnlyParsedFlags(t *testing.T) {
+func TestActionFlagSupport_OnlyParsed(t *testing.T) {
 	for name, flags := range actionFlagSupport {
 		for _, flag := range flags {
 			if _, ok := actionFlagSpecs[flag]; !ok {
@@ -54,9 +48,7 @@ func TestActionFlagSupport_DeclaresOnlyParsedFlags(t *testing.T) {
 	}
 }
 
-// TestActionFlagSupport_NamesAreKnownActions keeps the table from accumulating
-// entries for actions that no longer exist.
-func TestActionFlagSupport_NamesAreKnownActions(t *testing.T) {
+func TestActionFlagSupport_KnownActions(t *testing.T) {
 	for name := range actionFlagSupport {
 		if !action.IsKnownName(action.Name(name)) {
 			t.Errorf("actionFlagSupport has an entry for unknown action %q", name)
@@ -64,14 +56,7 @@ func TestActionFlagSupport_NamesAreKnownActions(t *testing.T) {
 	}
 }
 
-// TestActionFlagSupport_CoversEveryDispatchableAction lists the actions that
-// reach flag parsing. An action missing from actionFlagSupport is not rejected
-// (unknown names are left to the dispatcher), so it would accept every flag.
-// This test is what forces a new action to declare its flags.
-//
-// feed and sleep are intentionally absent, because both consume their raw arguments
-// before flag parsing runs.
-func TestActionFlagSupport_CoversEveryDispatchableAction(t *testing.T) {
+func TestActionFlagSupport_Dispatchable(t *testing.T) {
 	dispatchable := []action.Name{
 		action.NameLeftClick, action.NameRightClick, action.NameMiddleClick,
 		action.NameLeftMouseDown, action.NameLeftMouseUp,
@@ -101,10 +86,7 @@ func TestActionFlagSupport_CoversEveryDispatchableAction(t *testing.T) {
 	}
 }
 
-// TestParseActionArgs_MarksEveryFlagPresent proves the parser cannot record a
-// flag's value without also marking it present, which is what makes
-// rejectUnsupportedFlags see it.
-func TestParseActionArgs_MarksEveryFlagPresent(t *testing.T) {
+func TestParseActionArgs_PresentFlags(t *testing.T) {
 	for flag, spec := range actionFlagSpecs {
 		arg := flag
 		if spec.takesValue {
@@ -140,9 +122,7 @@ func sampleFlagValue(flag string) string {
 	}
 }
 
-// TestRejectUnsupportedFlags_RejectsFlagsAnActionDoesNotDeclare walks the whole
-// matrix: every action, every flag it does not declare.
-func TestRejectUnsupportedFlags_RejectsFlagsAnActionDoesNotDeclare(t *testing.T) {
+func TestRejectUnsupportedFlags_Undeclared(t *testing.T) {
 	for name, allowed := range actionFlagSupport {
 		for flag, spec := range actionFlagSpecs {
 			if slices.Contains(allowed, flag) {
@@ -178,9 +158,7 @@ func TestRejectUnsupportedFlags_RejectsFlagsAnActionDoesNotDeclare(t *testing.T)
 	}
 }
 
-// TestRejectUnsupportedFlags_AcceptsDeclaredFlags is the other half. A declared
-// flag must pass.
-func TestRejectUnsupportedFlags_AcceptsDeclaredFlags(t *testing.T) {
+func TestRejectUnsupportedFlags_Declared(t *testing.T) {
 	for name, allowed := range actionFlagSupport {
 		for _, flag := range allowed {
 			spec := actionFlagSpecs[flag]
@@ -202,10 +180,8 @@ func TestRejectUnsupportedFlags_AcceptsDeclaredFlags(t *testing.T) {
 	}
 }
 
-// TestRejectUnsupportedFlags_ChainsIntersect checks that a comma-separated
-// chain accepts only the flags every action in it accepts.
-func TestRejectUnsupportedFlags_ChainsIntersect(t *testing.T) {
-	// --state is a click flag, so it survives a chain of clicks.
+func TestRejectUnsupportedFlags_Chains(t *testing.T) {
+	// --state is a click flag, so a chain of clicks accepts it.
 	parsed, parseErr := parseActionArgs([]string{flagState + "=" + stateDown})
 	if parseErr {
 		t.Fatal("parseActionArgs(--state=down) reported a parse error")
@@ -215,15 +191,13 @@ func TestRejectUnsupportedFlags_ChainsIntersect(t *testing.T) {
 		t.Errorf("chain of clicks rejected --state: %s", resp.Message)
 	}
 
-	// left_mouse_down does not take --state, so the intersection drops it.
+	// left_mouse_down does not take --state, so the chain refuses it.
 	if resp := rejectUnsupportedFlags("left_click,left_mouse_down", parsed); resp == nil {
 		t.Error("chain containing left_mouse_down accepted --state")
 	}
 }
 
-// TestRejectUnsupportedFlags_IgnoresUnknownActions leaves an unknown action
-// name to the dispatcher, which reports the name rather than its flags.
-func TestRejectUnsupportedFlags_IgnoresUnknownActions(t *testing.T) {
+func TestRejectUnsupportedFlags_Unknown(t *testing.T) {
 	parsed, parseErr := parseActionArgs([]string{"--x=1"})
 	if parseErr {
 		t.Fatal("parseActionArgs(--x=1) reported a parse error")
@@ -234,12 +208,7 @@ func TestRejectUnsupportedFlags_IgnoresUnknownActions(t *testing.T) {
 	}
 }
 
-// TestHandleAction_RejectsFlagsThatUsedToBeIgnored pins the drift this
-// restructure fixes. These flags were silently accepted before, because each
-// handler kept its own hand-written reject list. A row with a wantMessage also
-// checks the exact message the user sees, spelled out here instead of looked
-// up in the table.
-func TestHandleAction_RejectsFlagsThatUsedToBeIgnored(t *testing.T) {
+func TestHandleAction_FormerlyIgnoredFlags(t *testing.T) {
 	const previousOnlyOnMoveMonitor = "--previous is only supported with move_monitor"
 
 	tests := []struct {
@@ -338,10 +307,7 @@ func TestHandleAction_RejectsFlagsThatUsedToBeIgnored(t *testing.T) {
 	}
 }
 
-// TestRejectUnsupportedFlags_ChainsDoNotMutateTheTable guards the aliasing
-// hazard in chain handling. The table's flag slices are shared between actions,
-// so narrowing them for a chain must work on a copy.
-func TestRejectUnsupportedFlags_ChainsDoNotMutateTheTable(t *testing.T) {
+func TestRejectUnsupportedFlags_NoMutation(t *testing.T) {
 	before := slices.Clone(actionFlagSupport[string(action.NameLeftClick)])
 
 	for range 3 {

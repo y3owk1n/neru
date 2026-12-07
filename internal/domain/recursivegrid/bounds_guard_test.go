@@ -7,8 +7,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/recursivegrid"
 )
 
-// outOfRangeCells returns indices that must always be rejected for a grid whose
-// current depth has cellCount cells.
+// outOfRangeCells returns indices always invalid for a depth with cellCount
+// cells.
 func outOfRangeCells(cellCount int) []recursivegrid.Cell {
 	return []recursivegrid.Cell{
 		recursivegrid.Cell(-1),
@@ -25,10 +25,7 @@ func newGuardGrid() *recursivegrid.RecursiveGrid {
 	)
 }
 
-// TestRecursiveGrid_CellBounds_RejectsOutOfRangeCells covers the rendering
-// path's guard. A bad index here would draw the highlight over uninitialized
-// memory-derived coordinates rather than the current region.
-func TestRecursiveGrid_CellBounds_RejectsOutOfRangeCells(t *testing.T) {
+func TestRecursiveGrid_CellBoundsRange(t *testing.T) {
 	grid := newGuardGrid()
 	cellCount := len(grid.Divide())
 
@@ -47,10 +44,7 @@ func TestRecursiveGrid_CellBounds_RejectsOutOfRangeCells(t *testing.T) {
 	}
 }
 
-// TestRecursiveGrid_SelectCell_RejectsOutOfRangeCells covers the selection
-// guard, which additionally reports completion so the caller exits the mode
-// rather than waiting for more input it will never be able to use.
-func TestRecursiveGrid_SelectCell_RejectsOutOfRangeCells(t *testing.T) {
+func TestRecursiveGrid_SelectCellRange(t *testing.T) {
 	for _, cell := range outOfRangeCells(len(newGuardGrid().Divide())) {
 		grid := newGuardGrid()
 		wantPoint := grid.CurrentCenter()
@@ -67,9 +61,8 @@ func TestRecursiveGrid_SelectCell_RejectsOutOfRangeCells(t *testing.T) {
 			t.Errorf("SelectCell(%d) complete = false, want true", cell)
 		}
 
-		// An invalid selection must not descend. The bounds and depth have to
-		// be exactly where they were, or a later backtrack unwinds to the
-		// wrong ancestor.
+		// An invalid selection doesn't descend. Bounds and depth stay put, or a later
+		// backtrack unwinds to the wrong ancestor.
 		if grid.CurrentBounds() != wantBounds {
 			t.Errorf("SelectCell(%d) changed bounds to %v, want %v unchanged",
 				cell, grid.CurrentBounds(), wantBounds)
@@ -82,10 +75,7 @@ func TestRecursiveGrid_SelectCell_RejectsOutOfRangeCells(t *testing.T) {
 	}
 }
 
-// TestRecursiveGrid_SelectCell_ValidCellDescends is the counterpart. The guard
-// must not reject the boundary indices 0 and cellCount-1, which an off-by-one
-// in either comparison would.
-func TestRecursiveGrid_SelectCell_ValidCellDescends(t *testing.T) {
+func TestRecursiveGrid_SelectCell(t *testing.T) {
 	cellCount := len(newGuardGrid().Divide())
 
 	for _, idx := range []int{0, cellCount / 2, cellCount - 1} {
@@ -111,20 +101,15 @@ func TestRecursiveGrid_SelectCell_ValidCellDescends(t *testing.T) {
 	}
 }
 
-// TestRecursiveGrid_RemapToNewBounds_HandlesNegativeOrigins exercises the
-// rounding helper on the path that actually produces negative coordinates. On
-// macOS a display positioned left of or above the primary has a negative
-// origin, so a monitor change remaps the active region into negative space.
-// Rounding that truncates instead of rounding to nearest drifts the region by a
-// pixel per remap, so each case pins the exact rectangle the region lands on.
-func TestRecursiveGrid_RemapToNewBounds_HandlesNegativeOrigins(t *testing.T) {
+// On macOS a display left of or above the primary has a negative origin.
+func TestRecursiveGrid_RemapNegative(t *testing.T) {
 	tests := []struct {
 		name     string
 		from, to image.Rectangle
 		want     image.Rectangle
 	}{
 		{
-			// The region (1067,0)-(1280,120) moves 1920 to the left.
+			// The region (1067,0)-(1280,120) moves 1920 left.
 			"primary to a display left of it",
 			image.Rect(0, 0, 1920, 1080),
 			image.Rect(-1920, 0, 0, 1080),
@@ -143,8 +128,8 @@ func TestRecursiveGrid_RemapToNewBounds_HandlesNegativeOrigins(t *testing.T) {
 			image.Rect(1067, 0, 1280, 120),
 		},
 		{
-			// The region (-444,-733)-(-333,-651) sits 557 into a 1001-wide
-			// display. 557*1367/1001 = 760.6, which rounds to 761.
+			// The region (-444,-733)-(-333,-651) sits 557 into a 1001 wide display.
+			// 557*1367/1001 = 760.6, rounded to 761.
 			"odd sizes across the origin",
 			image.Rect(-1001, -733, 0, 0),
 			image.Rect(0, 0, 1367, 769),
@@ -158,7 +143,7 @@ func TestRecursiveGrid_RemapToNewBounds_HandlesNegativeOrigins(t *testing.T) {
 				testCase.from, 10, 10, 5, recursivegrid.DefaultDimensions(), nil,
 			)
 
-			// Descend twice so the remap has a non-trivial region to carry.
+			// Descend twice so the remapped region is smaller than the screen.
 			grid.SelectCell(recursivegrid.TopRight)
 			grid.SelectCell(recursivegrid.BottomLeft)
 
@@ -170,12 +155,12 @@ func TestRecursiveGrid_RemapToNewBounds_HandlesNegativeOrigins(t *testing.T) {
 				t.Errorf("after remap CurrentBounds() = %v, want %v", got, testCase.want)
 			}
 
-			// Remapping repositions, and it must not change how deep the user is.
+			// Remapping must not change depth.
 			if got := grid.CurrentDepth(); got != depthBefore {
 				t.Errorf("after remap CurrentDepth() = %d, want %d unchanged", got, depthBefore)
 			}
 
-			// The center must stay inside the region it belongs to.
+			// The center stays inside its region.
 			if center := grid.CurrentCenter(); !center.In(grid.CurrentBounds()) {
 				t.Errorf("after remap CurrentCenter() = %v, outside CurrentBounds() %v",
 					center, grid.CurrentBounds())

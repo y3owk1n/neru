@@ -21,10 +21,9 @@ int neru_uinput_scroll_batch(int fd, int axis, int *values, int count);
 int neru_uinput_create_keyboard(int *out_fd);
 int neru_uinput_key(int fd, int keycode, int pressed);
 
-/* The keyboard proxy: a uinput keyboard every grabbed physical keyboard is
- * re-emitted through, so the compositor's libinput only ever sees one device
- * that Neru controls. A grabbed keyboard that also reports relative motion has
- * that motion, and its mouse buttons, re-emitted on the pointer proxy. */
+/* Keyboard proxy: one uinput keyboard re-emits every grabbed keyboard, so the
+ * compositor's libinput sees a single Neru device. Motion and mouse buttons
+ * from a grabbed keyboard go out on the pointer proxy. */
 int neru_evdev_get_abs_bits(int fd, unsigned long *bits, size_t bits_size);
 int neru_evdev_has_rel_axes(int fd);
 int neru_evdev_get_key_state(int fd, unsigned long *bits, size_t bits_size);

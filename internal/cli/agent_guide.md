@@ -1,14 +1,14 @@
 # Neru agent guide
 
-This is Neru {{version}}, speaking IPC protocol {{protocol}}. Everything below
+This is Neru {{version}}, using IPC protocol {{protocol}}. Everything below
 is true of this build. When the docs, a skill or your memory disagree with
-it, this build is right.
+it, trust this build.
 
 Neru is a keyboard-driven mouse replacement. A daemon, started with
 `neru launch`, watches hotkeys, draws overlays and moves the cursor. Every
-other `neru` command sends it a request over a per-user socket. Every
-command a hotkey runs is also a `neru` command and an IPC request, so a
-program can do anything a binding can.
+other `neru` command sends it a request over a per-user socket. A command a
+hotkey runs is also a `neru` command and an IPC request, so a program can
+do anything a binding can.
 
 ## Learn what this build accepts
 
@@ -16,7 +16,7 @@ These run without the daemon and without a config:
 
 - `neru describe --json` lists every mode, mode flag, action, config option,
   event and hook variable this build reads. `platforms` says where each one
-  does something, and `here` says whether it does on this machine. Use it
+  does something, and `here` says whether it works on this machine. Use it
   instead of guessing a name.
 - `neru schema config` prints the config.toml schema, with each option's
   type and default.
@@ -39,11 +39,11 @@ These need the running daemon:
 - `neru query displays|cursor|window|app --json` gives positions and sizes in
   the coordinates `neru action move_mouse` takes.
 - `neru query hints --json` lists what hints mode would label in the focused
-  window, with each element's role, position and text. Run from a terminal
-  it reports the terminal, so wait a few seconds or run it from a hotkey.
+  window, with each element's role, position and text. From a terminal it
+  reports the terminal, so wait a few seconds or run it from a hotkey.
 - `neru watch --event <name>,...` streams events as JSON lines, after a
-  snapshot of the whole state. Rebuild from every snapshot, since a reader
-  that falls behind gets one in place of the events it missed.
+  snapshot of the full state. A reader that falls behind gets a new snapshot
+  in place of the events it missed, so rebuild from every snapshot.
 
 ## Drive it
 
@@ -63,7 +63,7 @@ These need the running daemon:
 - `neru config validate` checks a file before the daemon loads it.
 - `neru config set <key> <value>` applies one value at once and saves it to
   `config.override.toml` beside the config, which overrides `config.toml`.
-  Tell the user, since a later edit to `config.toml` will not undo it.
+  Tell the user, because a later edit to `config.toml` will not undo it.
 - `neru config dump` prints the configuration in force.
 - An option whose `here` is false loads with a warning and does nothing on
   this machine.
@@ -74,11 +74,11 @@ These need the running daemon:
   request, stderr ends with its response code, such as
   `(code: ERR_NOT_RUNNING)`. Branch on the code, not the message.
 - **Paused.** `neru stop` pauses without quitting. Modes, actions and
-  `query hints` answer `ERR_NOT_RUNNING` until `neru start`. Status, describe,
-  config and the other queries still answer.
+  `query hints` return `ERR_NOT_RUNNING` until `neru start`. Status, describe,
+  config and the other queries still work.
 - **Compatibility.** Ignore keys and events you do not know. Neru adds them
-  in minor releases and removes them only at a major one, which raises the
-  protocol.
+  in minor releases. It removes them only in a major release, which raises
+  the protocol.
 - **Labels go stale.** A hint label holds only while the screen does not
   change and only for the same flags. Use it straight after the query.
 - **Privacy.** `neru query hints` returns the text on the user's screen.

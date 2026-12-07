@@ -14,25 +14,16 @@ import (
 // docGoFile is the package-comment file name skipped by file-scanning checks.
 const docGoFile = "doc.go"
 
-// portsWithoutOwnMock exempts interfaces named *Port that are composed into a
-// larger port rather than injected on their own. They are exercised through
-// the mock of the port that embeds them, so a separate mock would be dead
-// code. It is currently empty, because every port carries its own mock.
+// portsWithoutOwnMock exempts *Port interfaces that are only embedded in a
+// larger port and tested through its mock. Empty today.
 var portsWithoutOwnMock = map[string]string{}
 
-// portMockFloor is the fewest ports TestEveryPortHasAMock expects to check.
-// Thirteen are declared today, so twelve leaves room for one to be retired and
-// still catches a walk that has lost internal/ports or stopped recognizing a
-// port.
+// portMockFloor is the fewest ports TestPortMocks expects to check.
+// Thirteen exist today. It catches a walk that lost internal/ports.
 const portMockFloor = 12
 
-// TestEveryPortHasAMock enforces the third requirement of Tier 1 in
-// docs/contributing/porting.md. A port is not done until it has a mock.
-//
-// Without one, consumers grow hand-rolled fakes in _test.go files that go stale
-// the moment the contract changes, which is exactly how two hotkey fakes ended
-// up silently under-implementing HotkeyPort.
-func TestEveryPortHasAMock(t *testing.T) {
+// Without a mock, tests grow hand-rolled fakes that go stale.
+func TestPortMocks(t *testing.T) {
 	repoRoot := findRepoRoot(t)
 	portNames := interfaceNamesIn(t, filepath.Join(repoRoot, "internal", "ports"))
 	mockNames := typeNamesIn(t, filepath.Join(repoRoot, "internal", "ports", "mocks"))
@@ -62,10 +53,7 @@ func TestEveryPortHasAMock(t *testing.T) {
 	assertWalkedAtLeast(t, "ports needing a mock", checked, portMockFloor)
 }
 
-// TestMockExemptionsAreStillReal keeps the exemption list from outliving the
-// reason it gives. An entry stays only while the port exists, is still embedded
-// in a larger port, and still has no mock of its own.
-func TestMockExemptionsAreStillReal(t *testing.T) {
+func TestMockExemptions(t *testing.T) {
 	repoRoot := findRepoRoot(t)
 	portsDir := filepath.Join(repoRoot, "internal", "ports")
 	portNames := interfaceNamesIn(t, portsDir)
@@ -206,15 +194,8 @@ func typeDeclsIn(t *testing.T, dir string) []*ast.TypeSpec {
 	return specs
 }
 
-// TestEveryMockAssertsInterfaceSatisfaction requires every mock type in the
-// mocks package to carry a compile-time assertion tying it to its interface
-// (var _ ports.X = (*MockX)(nil), plain or inside a var block). Without one,
-// a mock can drop or fumble a method and still compile on its own. The
-// break only surfaces at some consumer, far from the cause. The assertion
-// moves that failure into the mocks package itself. The check is per mock
-// type, not per file, so a second mock added to an existing file cannot
-// hide behind the first one's assertion.
-func TestEveryMockAssertsInterfaceSatisfaction(t *testing.T) {
+// The assertion makes a broken mock fail to compile in the mocks package.
+func TestMockInterfaceAssertions(t *testing.T) {
 	t.Parallel()
 
 	repoRoot := findRepoRoot(t)

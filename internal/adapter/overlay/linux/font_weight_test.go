@@ -15,11 +15,10 @@ import (
 	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
 )
 
-// The weight each surface draws at is the one macOS draws it at: hint labels
-// bold, everything else regular. Before this was pinned every Linux string was
-// bold, so a grid at the default 10 points read heavier than on macOS.
+// Each surface draws at the macOS weight: hint labels bold, everything else
+// regular.
 
-func TestSharedOverlay_DrawHints_LabelsAreBold(t *testing.T) {
+func TestSharedOverlay_HintsBold(t *testing.T) {
 	t.Parallel()
 
 	surface := &recordingSurface{scale: 1}
@@ -43,7 +42,7 @@ func TestSharedOverlay_DrawHints_LabelsAreBold(t *testing.T) {
 	}
 }
 
-func TestLinuxOverlayManager_DrawHintSearchInput_IsRegularWeight(t *testing.T) {
+func TestLinuxOverlayManager_SearchRegular(t *testing.T) {
 	t.Parallel()
 
 	overlayManager, surface := recordingManager()
@@ -67,7 +66,7 @@ func TestLinuxOverlayManager_DrawHintSearchInput_IsRegularWeight(t *testing.T) {
 	}
 }
 
-func TestLinuxOverlayManager_DrawGrid_LabelsAreRegularWeight(t *testing.T) {
+func TestLinuxOverlayManager_GridRegular(t *testing.T) {
 	t.Parallel()
 
 	overlayManager, surface := recordingManager()

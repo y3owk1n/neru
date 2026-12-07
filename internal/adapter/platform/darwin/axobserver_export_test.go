@@ -2,9 +2,9 @@
 
 package darwin
 
-// HandleAXObserverNotification synthesizes an observer notification and
-// dispatches it through the registered handler. Tests use it to check the
-// callback wiring without a live accessibility notification.
+// HandleAXObserverNotification dispatches a synthetic observer notification
+// through the registered handler, so tests can check the wiring without a live
+// AX notification.
 func HandleAXObserverNotification(notif string) {
 	dispatchAXObserverNotification(notif)
 }

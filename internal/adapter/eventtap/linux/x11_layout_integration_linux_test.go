@@ -14,24 +14,17 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform"
 )
 
-// XKB names of the keys the X11 tests press: the key left of W, and the right
-// Ctrl key, which grp:rctrl_switch turns into a layout switch while held.
+// XKB names of the keys the X11 tests press: the key left of W, and right Ctrl,
+// which grp:rctrl_switch makes a layout switch while held.
 const (
 	x11KeyQ         = "AD01"
 	x11KeyRightCtrl = "RCTL"
 )
 
-// TestEventTap_X11_NamesKeysInTheReferenceLayout pins which physical key an X11
-// binding matches while another language is active. It is the key that types
-// the binding in the active layout when that layout is ASCII-capable, and in the
-// first ASCII-capable layout of the server's keymap otherwise. When no layout
-// is ASCII-capable, the tap names keys in the active layout.
-//
-// It loads keymaps into the running X server with setxkbmap and restores the
-// original afterwards, so it runs only in the desktop tier. grp:rctrl_switch
-// makes holding the right Ctrl key select the second layout, as a user
-// switching language would.
-func TestEventTap_X11_NamesKeysInTheReferenceLayout(t *testing.T) {
+// TestEventTap_X11ReferenceLayout loads keymaps into the running
+// X server with setxkbmap and restores the original after, so it runs only in
+// the desktop tier.
+func TestEventTap_X11ReferenceLayout(t *testing.T) {
 	if os.Getenv("NERU_DESKTOP_TESTS") == "" {
 		t.Skip("skipping desktop-driving test; run `just test-desktop` to include it")
 	}
@@ -163,7 +156,7 @@ func TestEventTap_X11_NamesKeysInTheReferenceLayout(t *testing.T) {
 	}
 }
 
-// restoreX11Keymap puts the server's keymap back the way the test found it.
+// restoreX11Keymap puts the server's keymap back as the test found it.
 func restoreX11Keymap(t *testing.T) {
 	t.Helper()
 

@@ -2,11 +2,8 @@
 
 package linux
 
-// The proxy is driven here without devices, a uinput keyboard or its run
-// goroutine. Events are handed to handle directly, so what is pinned is the
-// routing. That is which presses reach the compositor, the hotkey matcher and
-// the mode, and the one invariant the instant grab rests on, that a release goes
-// wherever its press went.
+// These tests drive the proxy with no devices, uinput keyboard or run goroutine.
+// They test the routing, and that a release goes where its press went.
 
 import (
 	"encoding/binary"
@@ -27,7 +24,7 @@ func keyEvent(code uint16, value int32) waylandEvdevEvent {
 }
 
 // newTestProxy is a passive proxy with no devices. Its emit is a no-op, so the
-// forward rule's bits are the record of what would have reached the compositor.
+// forward rule's bits record what would have gone to the compositor.
 func newTestProxy() *evdevProxy {
 	proxy := &evdevProxy{
 		logger:   zap.NewNop(),
@@ -58,7 +55,7 @@ func bindTestChord(proxy *evdevProxy) chan struct{} {
 }
 
 // waitFired reports whether the binding ran within a generous window. The
-// callback is dispatched on a goroutine, so a miss has to be waited for.
+// callback runs on a goroutine, so a miss has to be waited out.
 func waitFired(t *testing.T, fired chan struct{}) bool {
 	t.Helper()
 
@@ -70,7 +67,7 @@ func waitFired(t *testing.T, fired chan struct{}) bool {
 	}
 }
 
-// collectKeys is a tap whose dispatched keys land on the returned channel.
+// collectKeys is a tap whose dispatched keys are sent to the returned channel.
 func collectKeys(t *testing.T) (*EventTap, chan string) {
 	t.Helper()
 
@@ -113,7 +110,7 @@ func beginSession(proxy *evdevProxy, tap *EventTap) *evdevSession {
 	return session
 }
 
-func TestForwardRule_AReleaseGoesWhereItsPressWent(t *testing.T) {
+func TestForwardRule_ReleaseFollowsPress(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -159,9 +156,7 @@ func TestForwardRule_AReleaseGoesWhereItsPressWent(t *testing.T) {
 	}
 }
 
-// One key held on two keyboards is one key to the compositor. It goes up when
-// the last of them lets go, not the first.
-func TestForwardRule_AKeyHeldOnTwoKeyboardsReleasesWithTheLast(t *testing.T) {
+func TestForwardRule_TwoKeyboards(t *testing.T) {
 	t.Parallel()
 
 	var rule forwardRule
@@ -182,7 +177,7 @@ func TestForwardRule_AKeyHeldOnTwoKeyboardsReleasesWithTheLast(t *testing.T) {
 	}
 }
 
-func TestForwardRule_IgnoresCodesOutsideTheKeyRange(t *testing.T) {
+func TestForwardRule_OutOfRange(t *testing.T) {
 	t.Parallel()
 
 	var rule forwardRule
@@ -194,11 +189,7 @@ func TestForwardRule_IgnoresCodesOutsideTheKeyRange(t *testing.T) {
 	}
 }
 
-// A held chord is one press and one release to the binder, which is what lets
-// it repeat the binding for as long as the key is down. The kernel's repeats
-// fire nothing, and the release comes when the key comes up, whether or not
-// the modifier is still held by then.
-func TestEvdevProxy_AHeldChordFiresPressOnceAndReleaseWhenItsKeyComesUp(t *testing.T) {
+func TestEvdevProxy_HeldChord(t *testing.T) {
 	t.Parallel()
 
 	proxy := newTestProxy()
@@ -232,8 +223,7 @@ func TestEvdevProxy_AHeldChordFiresPressOnceAndReleaseWhenItsKeyComesUp(t *testi
 	case <-time.After(50 * time.Millisecond):
 	}
 
-	// The modifier comes up first, so the key's release is no longer the
-	// chord. The release is owed to the key, not the chord.
+	// The modifier comes up first, so the key's release belongs to the key.
 	proxy.handle(keyEvent(evdevKeyLeftMeta, evdevValueRelease))
 	proxy.handle(keyEvent(evdevKeySemicolon, evdevValueRelease))
 
@@ -242,10 +232,7 @@ func TestEvdevProxy_AHeldChordFiresPressOnceAndReleaseWhenItsKeyComesUp(t *testi
 	}
 }
 
-// A matched chord is withheld from the focused app, the way the macOS tap
-// consumes it, while the modifier that was already down when it matched stays
-// the compositor's and is released to it.
-func TestEvdevProxy_MatchesAChordAndWithholdsIt(t *testing.T) {
+func TestEvdevProxy_WithholdsChord(t *testing.T) {
 	t.Parallel()
 
 	proxy := newTestProxy()
@@ -277,12 +264,9 @@ func TestEvdevProxy_MatchesAChordAndWithholdsIt(t *testing.T) {
 	}
 }
 
-// A modifier pressed and released with nothing between is a launcher shortcut
-// on KDE and GNOME and a release bind on Hyprland. The chord's key is what
-// would have been between, and the proxy keeps it, so it puts a symbol-less
-// tap there instead. A forwarded key is between already, and a key withheld
-// under no modifier has no shortcut to cancel.
-func TestEvdevProxy_AWithheldPressUnderAModifierCancelsTheModifierOnlyShortcut(t *testing.T) {
+// A bare modifier tap is a launcher shortcut on KDE and GNOME and a release bind
+// on Hyprland.
+func TestEvdevProxy_WithheldUnderModifier(t *testing.T) {
 	t.Parallel()
 
 	type emitted struct {
@@ -347,9 +331,7 @@ func TestEvdevProxy_AWithheldPressUnderAModifierCancelsTheModifierOnlyShortcut(t
 	}
 }
 
-// A mode's keys are withheld too, and one typed under a held modifier would
-// otherwise leave the modifier alone to the compositor when it comes up.
-func TestEvdevProxy_SessionKeyUnderAModifierCancelsTheModifierOnlyShortcut(t *testing.T) {
+func TestEvdevProxy_SessionUnderModifier(t *testing.T) {
 	t.Parallel()
 
 	proxy := newTestProxy()
@@ -382,9 +364,7 @@ func TestEvdevProxy_SessionKeyUnderAModifierCancelsTheModifierOnlyShortcut(t *te
 	}
 }
 
-// This is the ordinary case, so the guards above cannot pass by matching nothing. A
-// chord pressed and released leaves nothing behind and matches every time.
-func TestEvdevProxy_MatchesTheChordEveryTime(t *testing.T) {
+func TestEvdevProxy_RepeatedChord(t *testing.T) {
 	t.Parallel()
 
 	proxy := newTestProxy()
@@ -410,10 +390,7 @@ func TestEvdevProxy_MatchesTheChordEveryTime(t *testing.T) {
 	}
 }
 
-// The activation modifier held on two keyboards is one key down to the
-// compositor until the last of them lets go, and the session names chords with
-// it and holds sticky arming for exactly that long.
-func TestEvdevProxy_SessionKeepsTheChordModifierHeldOnAnotherKeyboard(t *testing.T) {
+func TestEvdevProxy_SessionOtherKeyboard(t *testing.T) {
 	t.Parallel()
 
 	proxy := newTestProxy()
@@ -455,19 +432,14 @@ func TestEvdevProxy_SessionKeepsTheChordModifierHeldOnAnotherKeyboard(t *testing
 	}
 }
 
-// A mode that starts under its activation chord does not wait for the chord to
-// come up. A key pressed under it carries the chord's modifier, as on macOS and
-// X11. The chord's modifier release goes to the compositor and is not a sticky
-// toggle. Sticky detection arms once the chord has come up, and a key pressed
-// after that is the bare key.
-func TestEvdevProxy_SessionStartsUnderTheChordWithoutCountingIt(t *testing.T) {
+func TestEvdevProxy_SessionUnderChord(t *testing.T) {
 	t.Parallel()
 
 	proxy := newTestProxy()
 	tap, keys := collectKeys(t)
 	tap.SetStickyModifierToggle(true)
 
-	// The chord matched and the mode is opening while Super is still down.
+	// The chord matched and the mode opens while Super is still down.
 	proxy.handle(keyEvent(evdevKeyLeftMeta, evdevValuePress))
 	session := beginSession(proxy, tap)
 
@@ -505,7 +477,7 @@ func TestEvdevProxy_SessionStartsUnderTheChordWithoutCountingIt(t *testing.T) {
 		t.Error("sticky detection did not arm once the activation chord came up")
 	}
 
-	// From here a modifier tap is the user's, and a sticky toggle.
+	// From here a modifier tap is a sticky toggle.
 	proxy.handle(keyEvent(evdevKeyLeftShift, evdevValuePress))
 	proxy.handle(keyEvent(evdevKeyLeftShift, evdevValueRelease))
 
@@ -518,12 +490,8 @@ func TestEvdevProxy_SessionStartsUnderTheChordWithoutCountingIt(t *testing.T) {
 	}
 }
 
-// A modifier tapped while a mode is open reaches the compositor, press and
-// release, so a compositor bind on the bare modifier keeps firing. In #1665
-// Super alone toggled grid on Hyprland until the evdev capture engaged, then
-// every tap was swallowed as a sticky toggle. The mode still reads the tap as
-// one, as on macOS, where the tap returns every flags-changed event.
-func TestEvdevProxy_SessionForwardsAModifierTapToTheCompositor(t *testing.T) {
+// Issue #1665 (Super toggling grid on Hyprland).
+func TestEvdevProxy_SessionModifierTap(t *testing.T) {
 	t.Parallel()
 
 	proxy := newTestProxy()
@@ -552,10 +520,7 @@ func TestEvdevProxy_SessionForwardsAModifierTapToTheCompositor(t *testing.T) {
 	}
 }
 
-// A press withheld for the mode is followed by its release. The mode sees both,
-// the compositor neither. A release for a press the mode never saw reaches it
-// no more than the press did.
-func TestEvdevProxy_SessionSeesAReleaseOnlyForAPressItSaw(t *testing.T) {
+func TestEvdevProxy_SessionStrayRelease(t *testing.T) {
 	t.Parallel()
 
 	proxy := newTestProxy()
@@ -564,7 +529,7 @@ func TestEvdevProxy_SessionSeesAReleaseOnlyForAPressItSaw(t *testing.T) {
 	proxy.handle(keyEvent(evdevKeyA, evdevValuePress))
 	beginSession(proxy, tap)
 
-	// Held before the session: forwarded, and the release follows it out.
+	// Held before the session, so forwarded, and the release follows.
 	proxy.handle(keyEvent(evdevKeyA, evdevValueRepeat))
 	proxy.handle(keyEvent(evdevKeyA, evdevValueRelease))
 	noKey(t, keys)
@@ -592,9 +557,7 @@ func TestEvdevProxy_SessionSeesAReleaseOnlyForAPressItSaw(t *testing.T) {
 	}
 }
 
-// A repeat with no press behind it is the kernel repeating a key the session
-// never saw pressed, and reaches nothing.
-func TestEvdevProxy_SessionIgnoresARepeatWithoutAPress(t *testing.T) {
+func TestEvdevProxy_SessionStrayRepeat(t *testing.T) {
 	t.Parallel()
 
 	proxy := newTestProxy()
@@ -606,11 +569,7 @@ func TestEvdevProxy_SessionIgnoresARepeatWithoutAPress(t *testing.T) {
 	noKey(t, keys)
 }
 
-// An unbound modifier chord the mode lets through goes out on the proxy
-// keyboard with the modifiers the user is holding, and every one of them stays
-// the compositor's until it is physically released: no re-tap per repeat and
-// nothing to release when the mode ends.
-func TestEvdevProxy_PassthroughForwardsTheChordAndItsHeldModifiers(t *testing.T) {
+func TestEvdevProxy_Passthrough(t *testing.T) {
 	t.Parallel()
 
 	proxy := newTestProxy()
@@ -636,7 +595,7 @@ func TestEvdevProxy_PassthroughForwardsTheChordAndItsHeldModifiers(t *testing.T)
 		t.Fatal("the passed-through chord is not recorded as forwarded")
 	}
 
-	// Repeats and releases follow the press out, and none of it reaches the mode.
+	// Repeats and releases follow the press out. None go to the mode.
 	proxy.handle(keyEvent(evdevKeyC, evdevValueRepeat))
 	proxy.handle(keyEvent(evdevKeyC, evdevValueRelease))
 	proxy.handle(keyEvent(evdevKeyLeftCtrl, evdevValueRelease))
@@ -647,13 +606,8 @@ func TestEvdevProxy_PassthroughForwardsTheChordAndItsHeldModifiers(t *testing.T)
 	}
 }
 
-// A proxy whose device stopped taking writes lets go of the keyboards rather
-// than hold keys it can no longer deliver, and refuses to capture for a mode
-// from then on, so the tap falls back to the overlay's keyboard focus.
-// A remapper's output keyboard also carries mouse motion and buttons. Those are
-// not keys. A mode does not capture a click, the matcher does not spell a chord
-// with one, and the forward rule owes the compositor nothing for it.
-func TestEvdevProxy_PointerEventsAreNotKeys(t *testing.T) {
+// A remapper's output keyboard also sends mouse motion and buttons.
+func TestEvdevProxy_PointerEvents(t *testing.T) {
 	t.Parallel()
 
 	const btnLeft uint16 = 0x110
@@ -689,7 +643,7 @@ func TestEvdevProxy_PointerEventsAreNotKeys(t *testing.T) {
 	}
 }
 
-func TestEvdevProxy_FailOpenReleasesTheKeyboardsAndRefusesSessions(t *testing.T) {
+func TestEvdevProxy_FailOpen(t *testing.T) {
 	t.Parallel()
 
 	proxy := newTestProxy()
@@ -726,16 +680,12 @@ func TestEvdevProxy_FailOpenReleasesTheKeyboardsAndRefusesSessions(t *testing.T)
 	}
 }
 
-// A key down when the proxy fails open had its press re-emitted on the proxy
-// keyboard, and its release goes to the physical device next, where libinput
-// never saw the press. The proxy releases what it forwarded before it lets
-// the keyboards go, or the key stays down on the proxy for the daemon's life.
-func TestEvdevProxy_FailOpen_ReleasesEveryKeyItForwarded(t *testing.T) {
+func TestEvdevProxy_FailOpenReleasesKeys(t *testing.T) {
 	t.Parallel()
 
 	proxy := newTestProxy()
 
-	// The activation chord is forwarded, because no session is capturing.
+	// No session is capturing, so the chord is forwarded.
 	proxy.handle(keyEvent(evdevKeyLeftMeta, evdevValuePress))
 	proxy.handle(keyEvent(evdevKeyJ, evdevValuePress))
 
@@ -753,16 +703,13 @@ func TestEvdevProxy_FailOpen_ReleasesEveryKeyItForwarded(t *testing.T) {
 		}
 	}
 
-	// The physical releases that follow are the physical device's now.
+	// Later physical releases belong to the physical device.
 	if proxy.rule.release(evdevKeyJ) || proxy.rule.release(evdevKeyLeftMeta) {
 		t.Error("a release was forwarded for a key the fail-open already released")
 	}
 }
 
-// A keyboard yielded to a remapper is with the compositor until the remapper
-// claims it or it is taken back. A mode started meanwhile would get nothing
-// while its keys went to the focused app, so it is refused and falls back.
-func TestEvdevProxy_StartSession_RefusesWhileAKeyboardIsYielded(t *testing.T) {
+func TestEvdevProxy_StartSessionYielded(t *testing.T) {
 	t.Parallel()
 
 	proxy := newTestProxy()
@@ -781,9 +728,7 @@ func TestEvdevProxy_StartSession_RefusesWhileAKeyboardIsYielded(t *testing.T) {
 	}
 }
 
-// A remapper's device auto-detect grabbing a proxy device closes a loop the
-// compositor sees no side of. The probe on the run goroutine is what opens it.
-func TestEvdevProxy_ProbeOwnDevices_FailsOpenWhenAnotherProcessHoldsAProxy(t *testing.T) {
+func TestEvdevProxy_ProbeOwnDevices(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -852,9 +797,7 @@ func TestEvdevProxy_ProbeOwnDevices_FailsOpenWhenAnotherProcessHoldsAProxy(t *te
 	}
 }
 
-// Detaching the bindings is all a stop does now. The proxy keeps being the
-// keyboard, and a listener that has stopped matches nothing.
-func TestGlobalHotkeyListener_StopDetachesTheBindings(t *testing.T) {
+func TestGlobalHotkeyListener_Stop(t *testing.T) {
 	t.Parallel()
 
 	proxy := newTestProxy()
@@ -882,13 +825,7 @@ func TestGlobalHotkeyListener_StopDetachesTheBindings(t *testing.T) {
 	}
 }
 
-// A pointer action injected while the user holds a modifier would carry it,
-// so the proxy releases the held modifiers on its keyboard for the action and
-// presses them again after: the physical release in between is not re-emitted
-// (the compositor has the key up already), a modifier let go of during the
-// action is not pressed again, and the re-press is followed by the symbol-less
-// tap that keeps a modifier-alone shortcut from firing.
-func TestEvdevProxy_LiftsHeldModifiersAroundAPointerAction(t *testing.T) {
+func TestEvdevProxy_LiftsModifiers(t *testing.T) {
 	t.Parallel()
 
 	type emitted struct {
@@ -987,9 +924,7 @@ func TestEvdevProxy_LiftsHeldModifiersAroundAPointerAction(t *testing.T) {
 	}
 }
 
-// With no modifier held there is nothing to lift, and the proxy says so, so
-// the caller skips the wait it would otherwise give the release to land.
-func TestEvdevProxy_LiftsNothingWithNoModifierHeld(t *testing.T) {
+func TestEvdevProxy_LiftsNothing(t *testing.T) {
 	t.Parallel()
 
 	proxy := newTestProxy()
@@ -1006,12 +941,7 @@ func TestEvdevProxy_LiftsNothingWithNoModifierHeld(t *testing.T) {
 	proxy.restoreLiftedModifiers()
 }
 
-// TestEvdevProxy_AKeyboardThatDisappearsReleasesTheKeysItHeld covers a keyboard
-// that goes away with a key down, as one does across a suspend. Its release
-// never arrives, and Super used to stay down on the proxy keyboard. The
-// compositor then read every later key as a Super chord, and so did the next
-// mode.
-func TestEvdevProxy_AKeyboardThatDisappearsReleasesTheKeysItHeld(t *testing.T) {
+func TestEvdevProxy_KeyboardGone(t *testing.T) {
 	t.Parallel()
 
 	device, unplug, pipeErr := os.Pipe()
@@ -1023,8 +953,8 @@ func TestEvdevProxy_AKeyboardThatDisappearsReleasesTheKeysItHeld(t *testing.T) {
 	capture := proxy.capture
 	capture.events = make(chan waylandEvdevEvent, 8)
 	capture.stopCh = make(chan struct{})
-	// Mark it as let go on purpose, so its reader does not rescan /dev/input
-	// when it exits.
+	// Mark it as released on purpose so its reader doesn't rescan /dev/input on
+	// exit.
 	capture.devices = map[*os.File]trackedDevice{device: {released: true}}
 	capture.files = []*os.File{device}
 

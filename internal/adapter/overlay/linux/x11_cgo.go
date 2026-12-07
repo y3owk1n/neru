@@ -22,16 +22,14 @@ import (
 )
 
 // x11Overlay is the X11 backend: the cgo connection, the HiDPI scale probe,
-// and the overlaySurface primitives. Drawing, animation and the manager's
-// methods are promoted from the embedded sharedOverlay. Only Show, Resize,
-// Destroy, the scale probe and the primitives live here.
+// and the overlaySurface primitives. Everything else comes from the embedded
+// sharedOverlay.
 type x11Overlay struct {
 	sharedOverlay
 
 	raw *C.NeruX11Overlay
-	// scale is the desktop-wide HiDPI factor from Xft.dpi (>= 1.0). X11 has
-	// one device-pixel space, so positions stay in device pixels and only
-	// sizes (fonts, stroke widths, badge geometry) are scaled.
+	// scale is the desktop HiDPI factor from Xft.dpi (>= 1.0). Positions stay
+	// in device pixels. Only sizes (fonts, strokes, badges) are scaled.
 	scale  float64
 	logger *zap.Logger
 }
@@ -91,9 +89,8 @@ func (o *x11Overlay) Destroy() {
 	}
 }
 
-// alive reports whether the native handle is still open. It is nil-receiver
-// safe so Healthy, which the manager may reach on a backend it never built,
-// can defer to it.
+// alive reports whether the native handle is still open. Nil receiver safe,
+// since Healthy can reach a backend that was never built.
 func (o *x11Overlay) alive() bool {
 	return o != nil && o.raw != nil
 }
@@ -111,10 +108,10 @@ func (o *x11Overlay) s() float64 {
 
 func (o *x11Overlay) surfaceScale() float64 { return o.s() }
 
-// ensureBuffers is a no-op, because X11 draws into a single server-side pixmap.
+// ensureBuffers is a no-op. X11 draws into one server side pixmap.
 func (o *x11Overlay) ensureBuffers() {}
 
-// beginFrame always succeeds, because X11 has no buffer pool to run dry.
+// beginFrame always succeeds. X11 has no buffer pool.
 func (o *x11Overlay) beginFrame() bool { return true }
 
 func (o *x11Overlay) surfaceClear() {
@@ -224,7 +221,7 @@ func (o *x11Overlay) textPrim(
 	)
 }
 
-// badgePrim puts the badge in a window of its own beside the overlay window.
+// badgePrim puts the badge in a separate window beside the overlay window.
 func (o *x11Overlay) badgePrim(slot int, corner image.Point, look badgeLook) badgeOutcome {
 	cLook := look.cLook()
 	if C.neru_x11_overlay_badge(o.raw, C.int(slot), C.int(corner.X), C.int(corner.Y), &cLook) == 0 {
@@ -238,19 +235,19 @@ func (o *x11Overlay) hideBadgePrim(slot int) {
 	C.neru_x11_overlay_hide_badge(o.raw, C.int(slot))
 }
 
-// composited reports whether a compositing manager owns the screen.
+// composited reports whether a compositing manager is running on the screen.
 func (o *x11Overlay) composited() bool {
 	return o != nil && o.raw != nil && C.neru_x11_overlay_composited(o.raw) != 0
 }
 
-// x11CompositorSettle is how long a capture waits after the clear for a
-// compositing manager to repaint, since X11 never says when it has. 40 ms
-// left the overlay in captures under picom's xrender backend, 120 ms did not.
+// x11CompositorSettle is how long a capture waits after the clear for the
+// compositor to repaint, since X11 doesn't say. 40 ms was too short for picom's
+// xrender backend.
 const x11CompositorSettle = 120 * time.Millisecond
 
-// withBlanked runs capture with the window cleared inside region, or all of
-// it when region is empty, then paints back exactly what it showed. A window
-// that is not on screen has nothing to clear.
+// withBlanked runs capture with the window cleared inside region (all of it
+// when empty), then repaints what it showed. Skipped when the window isn't on
+// screen.
 func (o *x11Overlay) withBlanked(region image.Rectangle, capture func() error) error {
 	if o == nil || o.raw == nil {
 		return capture()

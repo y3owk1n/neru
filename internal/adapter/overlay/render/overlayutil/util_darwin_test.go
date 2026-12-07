@@ -10,7 +10,7 @@ import (
 	"go.uber.org/zap"
 )
 
-func TestCallbackManagerCleanup_ReleasesCallbackMutexBeforeRegistryLock(t *testing.T) {
+func TestCallbackManagerCleanup_LockOrder(t *testing.T) {
 	manager := NewCallbackManager(zap.NewNop())
 
 	var allocatedID uint64
@@ -20,9 +20,8 @@ func TestCallbackManagerCleanup_ReleasesCallbackMutexBeforeRegistryLock(t *testi
 		t.Fatal("expected resize operation to start")
 	}
 
-	// Eagerly release the callback ID after the test so the 30-second
-	// deferred release timer doesn't leak global state into other tests.
-	// releaseCallbackID is idempotent, so the later timer firing is a no-op.
+	// Release the ID now so the 30 second release timer doesn't leak state
+	// into other tests. releaseCallbackID is idempotent.
 	t.Cleanup(func() { releaseCallbackID(allocatedID) })
 
 	// Hold registry lock to force Cleanup to wait at the registry phase.
@@ -38,12 +37,9 @@ func TestCallbackManagerCleanup_ReleasesCallbackMutexBeforeRegistryLock(t *testi
 
 	// Let Cleanup proceed past callbackMu.
 	manager.callbackMu.Unlock()
-	// Because we still hold callbackManagerRegistryMu, Cleanup cannot
-	// finish. It will block on the registry lock after releasing
-	// callbackMu. Poll TryLock until callbackMu is free, proving
-	// Cleanup released it before acquiring the registry lock.
-	// Use a generous deadline as a safety net only. Under correct
-	// behavior TryLock succeeds almost immediately.
+	// We still hold callbackManagerRegistryMu, so Cleanup blocks there after
+	// releasing callbackMu. TryLock succeeding proves that order. The
+	// deadline is only a safety net.
 	acquired := false
 
 	deadline := time.Now().Add(2 * time.Second)

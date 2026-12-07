@@ -13,8 +13,8 @@ import (
 	"testing"
 )
 
-// shortTempDir is t.TempDir with a name short enough to bind a socket in. A
-// Unix socket path is capped near 104 bytes on darwin.
+// shortTempDir is t.TempDir with a name short enough for a socket. Socket
+// paths cap near 104 bytes on darwin.
 func shortTempDir(t *testing.T) string {
 	t.Helper()
 
@@ -30,10 +30,9 @@ func shortTempDir(t *testing.T) string {
 	return dir
 }
 
-// isolateEndpoint points both endpoint candidates at directories this test owns
-// and returns the runtime-directory base. Setting XDG_RUNTIME_DIR also switches
-// off the /run/user probe, so a real daemon on the developer's machine cannot
-// be picked up mid-test.
+// isolateEndpoint points both endpoint candidates at test directories and
+// returns the runtime dir base. Setting XDG_RUNTIME_DIR also skips the
+// /run/user probe, so a real daemon can't be picked up.
 func isolateEndpoint(t *testing.T) (string, string) {
 	t.Helper()
 
@@ -68,9 +67,7 @@ func listenAt(t *testing.T, path string, dirPerms os.FileMode) {
 	t.Cleanup(func() { _ = listener.Close() })
 }
 
-// The endpoint's own mode must never be the only gate. The directory it sits in
-// is owner-only too, so no other account can even reach the socket to try.
-func TestListen_PutsTheSocketInAnOwnerOnlyDirectory(t *testing.T) {
+func TestListen_OwnerOnlyDir(t *testing.T) {
 	runtimeDir, _ := isolateEndpoint(t)
 
 	path := DaemonPath()
@@ -104,9 +101,7 @@ func TestListen_PutsTheSocketInAnOwnerOnlyDirectory(t *testing.T) {
 	}
 }
 
-// A directory left over from an earlier run keeps whatever mode it had, so the
-// daemon tightens the one it owns rather than trusting it.
-func TestListen_TightensADirectoryLeftOpen(t *testing.T) {
+func TestListen_OpenDir(t *testing.T) {
 	runtimeDir, _ := isolateEndpoint(t)
 
 	dir := filepath.Join(runtimeDir, endpointDirName)
@@ -138,9 +133,7 @@ func TestListen_TightensADirectoryLeftOpen(t *testing.T) {
 	}
 }
 
-// A symlink where the endpoint directory belongs would put the socket wherever
-// whoever planted it decided, so it is refused instead of followed.
-func TestPrepareEndpointDir_RefusesASymlink(t *testing.T) {
+func TestPrepareEndpointDir_Symlink(t *testing.T) {
 	runtimeDir, _ := isolateEndpoint(t)
 
 	target := filepath.Join(runtimeDir, "elsewhere")
@@ -167,15 +160,12 @@ func TestPrepareEndpointDir_RefusesASymlink(t *testing.T) {
 	}
 }
 
-// A directory belonging to somebody else is reported as that rather than as a
-// chmod the kernel happened to refuse.
-func TestPrepareEndpointDir_RefusesADirectoryOwnedByAnotherUser(t *testing.T) {
+func TestPrepareEndpointDir_OtherOwner(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("running as root; every directory is this user's own")
 	}
 
-	// The filesystem root is the one directory guaranteed to exist and to
-	// belong to uid 0 on both platforms this file compiles for.
+	// / always exists and belongs to uid 0 on both platforms this builds for.
 	err := prepareEndpointDir("/")
 	if err == nil {
 		t.Fatal("prepareEndpointDir(/) error = nil, want a refusal to use another user's directory")
@@ -186,9 +176,7 @@ func TestPrepareEndpointDir_RefusesADirectoryOwnedByAnotherUser(t *testing.T) {
 	}
 }
 
-// Whatever is already sitting on the endpoint path, the daemon only ever
-// unlinks a socket of its own.
-func TestPrepareEndpoint_RefusesToReplaceSomethingThatIsNotASocket(t *testing.T) {
+func TestPrepareEndpoint_NotSocket(t *testing.T) {
 	runtimeDir, _ := isolateEndpoint(t)
 
 	dir := filepath.Join(runtimeDir, endpointDirName)
@@ -220,9 +208,7 @@ func TestPrepareEndpoint_RefusesToReplaceSomethingThatIsNotASocket(t *testing.T)
 	}
 }
 
-// A stale socket of this user's own is the ordinary case after an unclean exit
-// and must not stop the daemon starting.
-func TestPrepareEndpoint_ClearsThisUsersOwnStaleSocket(t *testing.T) {
+func TestPrepareEndpoint_StaleSocket(t *testing.T) {
 	runtimeDir, _ := isolateEndpoint(t)
 
 	path := filepath.Join(runtimeDir, endpointDirName, SocketName)
@@ -239,9 +225,7 @@ func TestPrepareEndpoint_ClearsThisUsersOwnStaleSocket(t *testing.T) {
 	}
 }
 
-// A daemon whose environment named no runtime directory listens under the
-// temporary directory instead. A CLI that does have one must still find it.
-func TestClientPath_FindsAnEndpointOutsideTheRuntimeDirectory(t *testing.T) {
+func TestClientPath_OutsideRuntimeDir(t *testing.T) {
 	_, tempDir := isolateEndpoint(t)
 
 	want := filepath.Join(tempDir, endpointDirPrefix+strconv.Itoa(os.Getuid()), SocketName)
@@ -252,10 +236,7 @@ func TestClientPath_FindsAnEndpointOutsideTheRuntimeDirectory(t *testing.T) {
 	}
 }
 
-// A daemon started before this release still listens in the temporary directory
-// itself. Reaching it is what lets the version handshake tell the user to
-// restart it, instead of the CLI reporting that nothing is running.
-func TestClientPath_FallsBackToAnOlderDaemonsEndpoint(t *testing.T) {
+func TestClientPath_OlderDaemon(t *testing.T) {
 	_, tempDir := isolateEndpoint(t)
 
 	want := filepath.Join(tempDir, SocketName)
@@ -266,10 +247,7 @@ func TestClientPath_FallsBackToAnOlderDaemonsEndpoint(t *testing.T) {
 	}
 }
 
-// An endpoint anyone can reach is not one the CLI should hand a command to,
-// however plausible its path looks. Here the exposed one sits in the fallback
-// location, which the CLI would otherwise have picked up.
-func TestClientPath_IgnoresAnEndpointInAWorldReachableDirectory(t *testing.T) {
+func TestClientPath_WorldReachableDir(t *testing.T) {
 	_, tempDir := isolateEndpoint(t)
 
 	reachable := filepath.Join(
@@ -289,9 +267,7 @@ func TestClientPath_IgnoresAnEndpointInAWorldReachableDirectory(t *testing.T) {
 	}
 }
 
-// With nothing listening anywhere, the CLI reports the path the daemon would
-// bind, so a failure names somewhere real.
-func TestClientPath_ReportsThePreferredPathWhenNothingIsListening(t *testing.T) {
+func TestClientPath_NothingListening(t *testing.T) {
 	isolateEndpoint(t)
 
 	if got, want := ClientPath(), DaemonPath(); got != want {
@@ -299,8 +275,7 @@ func TestClientPath_ReportsThePreferredPathWhenNothingIsListening(t *testing.T) 
 	}
 }
 
-// A second daemon is refused while the first holds the lock.
-func TestAcquireInstanceLock_RefusesASecondDaemonUntilReleased(t *testing.T) {
+func TestAcquireInstanceLock(t *testing.T) {
 	isolateEndpoint(t)
 
 	release, firstErr := AcquireInstanceLock()

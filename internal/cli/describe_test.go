@@ -12,7 +12,7 @@ import (
 	"github.com/y3owk1n/neru/client"
 )
 
-func TestSchemaCmd_PrintsThePublishedSchema(t *testing.T) {
+func TestSchemaCmd(t *testing.T) {
 	for _, name := range []string{"ipc", "config"} {
 		t.Run(name, func(t *testing.T) {
 			stdout, stderr, err := executeRoot(t, "schema", name)
@@ -35,7 +35,7 @@ func TestSchemaCmd_PrintsThePublishedSchema(t *testing.T) {
 	}
 }
 
-func TestDescribeCmd_JSON_DescribesThisPlatformWithoutADaemon(t *testing.T) {
+func TestDescribeCmd_JSON(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 	t.Setenv("TMPDIR", t.TempDir())
 
@@ -65,7 +65,7 @@ func TestDescribeCmd_JSON_DescribesThisPlatformWithoutADaemon(t *testing.T) {
 	}
 }
 
-func TestDescribeCmd_Summary_NamesThePlatform(t *testing.T) {
+func TestDescribeCmd_Summary(t *testing.T) {
 	stdout, stderr, err := executeRoot(t, "describe")
 	if err != nil {
 		t.Fatalf("neru describe failed: %v\n%s", err, stderr)
@@ -76,7 +76,7 @@ func TestDescribeCmd_Summary_NamesThePlatform(t *testing.T) {
 	}
 }
 
-func TestAgentGuideCmd_NamesThisBuild(t *testing.T) {
+func TestAgentGuideCmd(t *testing.T) {
 	stdout, stderr, err := executeRoot(t, "agent-guide")
 	if err != nil {
 		t.Fatalf("neru agent-guide failed: %v\n%s", err, stderr)

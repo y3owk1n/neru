@@ -8,10 +8,8 @@ import (
 	"github.com/y3owk1n/neru/internal/configschema"
 )
 
-// The committed schema is what every editor pointed at it reads. A field added
-// to the config structs without `just genschema` would be flagged as unknown in
-// every user's editor while the daemon accepts it.
-func TestConfigSchema_IsGeneratedFromTheConfigStructs(t *testing.T) {
+// Editors read the committed schema.
+func TestConfigSchema_Generated(t *testing.T) {
 	want, err := configschema.Render()
 	if err != nil {
 		t.Fatalf("Render() error = %v", err)

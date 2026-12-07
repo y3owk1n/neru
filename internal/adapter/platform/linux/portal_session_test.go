@@ -11,8 +11,8 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Tokens the fakes below hand around. They are opaque to the policy. What each
-// test asserts is which one was presented and which one was kept.
+// Tokens the fakes pass around. Opaque to the policy. Tests check which was
+// presented and which was kept.
 const (
 	storedToken  = "stored-token"
 	revokedToken = "revoked-token"
@@ -20,15 +20,15 @@ const (
 	freshToken   = "fresh-token"
 )
 
-// Failures the scripted portal answers with. Static so the no-retry test can
-// assert the caller sees the very error the second attempt produced.
+// Scripted portal failures. Static so the no-retry test can check the caller
+// gets the second attempt's exact error.
 var (
 	errNotRestorable = errors.New("session could not be restored")
 	errPortalRefused = errors.New("portal refused")
 	errStoreReadOnly = errors.New("read-only state directory")
 )
 
-// fakeTokenStore is a restoreTokenStore that records what the policy did to it.
+// fakeTokenStore is a restoreTokenStore that records what the policy did.
 type fakeTokenStore struct {
 	token   string
 	saved   []string
@@ -56,10 +56,8 @@ func (f *fakeTokenStore) clear() error {
 	return nil
 }
 
-// recordingOpener replays a scripted sequence of portal answers and records the
-// restore token each attempt presented. A test that expects one attempt scripts
-// one answer, so an unexpected extra attempt fails loudly rather than reading
-// past the end of the script.
+// recordingOpener replays scripted portal replies and records the token each
+// attempt presented. An extra attempt past the script fails loudly.
 type recordingOpener struct {
 	t         *testing.T
 	answers   []openerAnswer
@@ -88,18 +86,14 @@ func (r *recordingOpener) open(_ context.Context, restoreToken string) (portalGr
 	return answer.grant, answer.err
 }
 
-// grantWithToken builds a portal answer carrying a fresh restore token.
+// grantWithToken builds a portal reply with a fresh restore token.
 func grantWithToken(token string) openerAnswer {
 	return openerAnswer{grant: portalGrant{eisFD: 7, restoreToken: token}}
 }
 
-// TestEstablishPortalGrant_RestoresTheStoredGrantWithoutPrompting is what the
-// restore token is for. A restart presents the token it stored last time and the
-// portal restores the session, so the user sees no consent dialog. The token the
-// grant returns is stored in its place, because a restore token is invalidated
-// by the use that consumes it, and keeping the presented one would restore
-// exactly once and prompt forever after.
-func TestEstablishPortalGrant_RestoresTheStoredGrantWithoutPrompting(t *testing.T) {
+// TestEstablishPortalGrant_RestoresStored expects a new
+// token because use invalidates a restore token.
+func TestEstablishPortalGrant_RestoresStored(t *testing.T) {
 	store := &fakeTokenStore{token: storedToken}
 	opener := &recordingOpener{t: t, answers: []openerAnswer{grantWithToken(nextToken)}}
 
@@ -126,11 +120,7 @@ func TestEstablishPortalGrant_RestoresTheStoredGrantWithoutPrompting(t *testing.
 	}
 }
 
-// TestEstablishPortalGrant_ClearsTheStoredTokenWhenTheGrantIsNotPersistent
-// covers a portal that grants the session but declines to persist it. The
-// token that was just presented is spent, so keeping it would have the next
-// start replay a credential that cannot work.
-func TestEstablishPortalGrant_ClearsTheStoredTokenWhenTheGrantIsNotPersistent(t *testing.T) {
+func TestEstablishPortalGrant_NotPersistent(t *testing.T) {
 	store := &fakeTokenStore{token: storedToken}
 	opener := &recordingOpener{t: t, answers: []openerAnswer{grantWithToken("")}}
 
@@ -148,10 +138,7 @@ func TestEstablishPortalGrant_ClearsTheStoredTokenWhenTheGrantIsNotPersistent(t 
 	}
 }
 
-// TestEstablishPortalGrant_PromptsOnceWhenTheStoredTokenIsRefused is the
-// revoked-or-expired path: exactly two attempts, the second presenting nothing
-// so the portal prompts, and the dead token dropped rather than retried.
-func TestEstablishPortalGrant_PromptsOnceWhenTheStoredTokenIsRefused(t *testing.T) {
+func TestEstablishPortalGrant_TokenRefused(t *testing.T) {
 	store := &fakeTokenStore{token: revokedToken}
 	opener := &recordingOpener{t: t, answers: []openerAnswer{
 		{err: errNotRestorable},
@@ -182,10 +169,7 @@ func TestEstablishPortalGrant_PromptsOnceWhenTheStoredTokenIsRefused(t *testing.
 	}
 }
 
-// TestEstablishPortalGrant_DoesNotRetryAfterTheFreshPromptFails is the
-// no-retry-loop half. The script carries two answers, so a third attempt fails
-// the test rather than being tolerated.
-func TestEstablishPortalGrant_DoesNotRetryAfterTheFreshPromptFails(t *testing.T) {
+func TestEstablishPortalGrant_PromptFails(t *testing.T) {
 	store := &fakeTokenStore{token: revokedToken}
 	opener := &recordingOpener{t: t, answers: []openerAnswer{
 		{err: errNotRestorable},
@@ -202,10 +186,7 @@ func TestEstablishPortalGrant_DoesNotRetryAfterTheFreshPromptFails(t *testing.T)
 	}
 }
 
-// TestEstablishPortalGrant_DoesNotPromptAgainWhenTheUserCanceled keeps a
-// refusal the user made themselves from being answered with a second dialog.
-// A canceled request says nothing about the stored token, so it is kept.
-func TestEstablishPortalGrant_DoesNotPromptAgainWhenTheUserCanceled(t *testing.T) {
+func TestEstablishPortalGrant_UserCanceled(t *testing.T) {
 	store := &fakeTokenStore{token: storedToken}
 	opener := &recordingOpener{t: t, answers: []openerAnswer{
 		{err: errPortalRequestCanceled},
@@ -225,13 +206,7 @@ func TestEstablishPortalGrant_DoesNotPromptAgainWhenTheUserCanceled(t *testing.T
 	}
 }
 
-// TestEstablishPortalGrant_KeepsTheStoredTokenWhenTheFailureWasNotItsFault
-// covers the steps at either end of the handshake that never had the token in
-// their hands: the bus dial, the reply subscription and CreateSession before
-// it is sent, and ConnectToEIS after the grant is already complete. They surface
-// as ordinary action failures, so without the marking they would look exactly
-// like the portal refusing the grant, and would spend a working one.
-func TestEstablishPortalGrant_KeepsTheStoredTokenWhenTheFailureWasNotItsFault(t *testing.T) {
+func TestEstablishPortalGrant_OtherFailure(t *testing.T) {
 	tests := []struct {
 		name   string
 		reason string
@@ -261,8 +236,7 @@ func TestEstablishPortalGrant_KeepsTheStoredTokenWhenTheFailureWasNotItsFault(t 
 				t.Errorf("stored token cleared %d times, want 0", store.cleared)
 			}
 
-			// The marking must not swallow what the failure actually said, or a
-			// user reading the error learns nothing about why nothing came up.
+			// The marking must keep the original failure text for the user.
 			if !derrors.IsCode(err, derrors.CodeActionFailed) {
 				t.Errorf("error code = %q, want %q",
 					derrors.GetCode(err), derrors.CodeActionFailed)
@@ -275,12 +249,7 @@ func TestEstablishPortalGrant_KeepsTheStoredTokenWhenTheFailureWasNotItsFault(t 
 	}
 }
 
-// TestEstablishPortalGrant_KeepsTheStoredTokenWhenNothingReachedThePortal is
-// the other half of "prompt once". A bus that could not be reached and a
-// handshake that ran out of time are not the token's fault, so throwing it away
-// would spend a working grant, and buy a consent prompt on the next start, for
-// a failure that had nothing to do with it.
-func TestEstablishPortalGrant_KeepsTheStoredTokenWhenNothingReachedThePortal(t *testing.T) {
+func TestEstablishPortalGrant_Unreachable(t *testing.T) {
 	tests := []struct {
 		name string
 		err  error
@@ -310,12 +279,9 @@ func TestEstablishPortalGrant_KeepsTheStoredTokenWhenNothingReachedThePortal(t *
 	}
 }
 
-// TestPromptingFallbackAllowed_RefusesToReAskAUserWhoSaidNo guards the second
-// place a dialog could be raised. The KDE input path falls back to the
-// liboeffis handshake when its own portal attempt fails, and that handshake
-// always prompts. Falling back after a cancelation would ask the user the same
-// question twice in one start.
-func TestPromptingFallbackAllowed_RefusesToReAskAUserWhoSaidNo(t *testing.T) {
+// TestPromptingFallbackAllowed_SaidNo is for the KDE
+// input fallback, liboeffis, which always prompts.
+func TestPromptingFallbackAllowed_SaidNo(t *testing.T) {
 	if promptingFallbackAllowed(errPortalRequestCanceled) {
 		t.Error("a canceled consent request allows a prompting fallback, want refused")
 	}
@@ -329,9 +295,7 @@ func TestPromptingFallbackAllowed_RefusesToReAskAUserWhoSaidNo(t *testing.T) {
 	}
 }
 
-// TestEstablishPortalGrant_PromptsWhenNothingIsStored covers the first run:
-// one attempt, presenting no token, and the token it comes back with stored.
-func TestEstablishPortalGrant_PromptsWhenNothingIsStored(t *testing.T) {
+func TestEstablishPortalGrant_NothingStored(t *testing.T) {
 	store := &fakeTokenStore{}
 	opener := &recordingOpener{t: t, answers: []openerAnswer{grantWithToken("first-token")}}
 
@@ -350,10 +314,7 @@ func TestEstablishPortalGrant_PromptsWhenNothingIsStored(t *testing.T) {
 	}
 }
 
-// TestEstablishPortalGrant_KeepsTheGrantWhenTheTokenCannotBeStored pins the
-// degradation. An unwritable state directory costs the user a prompt on the
-// next start, which is better than refusing the session they just approved.
-func TestEstablishPortalGrant_KeepsTheGrantWhenTheTokenCannotBeStored(t *testing.T) {
+func TestEstablishPortalGrant_StoreFails(t *testing.T) {
 	store := &fakeTokenStore{saveErr: errStoreReadOnly}
 	opener := &recordingOpener{t: t, answers: []openerAnswer{grantWithToken(nextToken)}}
 

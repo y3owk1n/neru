@@ -13,7 +13,7 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
 )
 
-// onMainThread carries calls for TestMain to run on the main thread.
+// onMainThread sends calls to TestMain to run on the main thread.
 var onMainThread = make(chan func())
 
 // Pin the main thread during package init so TestMain still runs on it.
@@ -21,9 +21,8 @@ func init() {
 	runtime.LockOSThread()
 }
 
-// TestMain runs the tests' calls on the main thread and never runs the Cocoa
-// loop. The daemon is in the same state at shutdown, which runs on the main
-// thread after the loop has stopped.
+// TestMain runs the tests' calls on the main thread without the Cocoa loop,
+// matching the daemon at shutdown.
 func TestMain(m *testing.M) {
 	result := make(chan int, 1)
 
@@ -62,11 +61,8 @@ func requireDesktop(t *testing.T) {
 	}
 }
 
-// TestManager_MonitorSelectPanelsComeDownOnTheMainThread pins that drawing and
-// removing the picker works on the main thread while the Cocoa loop is
-// stopped. Quitting with the picker open removes it there, and libdispatch
-// traps a dispatch_sync onto the main queue from the main thread.
-func TestManager_MonitorSelectPanelsComeDownOnTheMainThread(t *testing.T) {
+// libdispatch traps a dispatch_sync onto the main queue from the main thread.
+func TestManager_MonitorSelectMainThread(t *testing.T) {
 	requireDesktop(t)
 
 	var overlay darwin.Manager
@@ -83,12 +79,9 @@ func TestManager_MonitorSelectPanelsComeDownOnTheMainThread(t *testing.T) {
 	runOnMainThread(overlay.HideMonitorSelect)
 }
 
-// TestManager_MonitorSelectDrawDoesNotWaitOnTheMainQueue pins that drawing and
-// removing the picker off the main thread returns without the main queue
-// running. The mode handler draws it with its lock held, so a draw that waited
-// on the main queue would hold the lock across a main-thread round trip. This
-// process never runs the main queue, so a draw that waited would never return.
-func TestManager_MonitorSelectDrawDoesNotWaitOnTheMainQueue(t *testing.T) {
+// The mode handler draws while holding its lock, and this process never runs
+// the main queue.
+func TestManager_MonitorSelectNoMainWait(t *testing.T) {
 	requireDesktop(t)
 
 	var overlay darwin.Manager

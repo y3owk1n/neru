@@ -11,29 +11,26 @@ import (
 )
 
 const (
-	// watchBuffer is how many events a watcher holds while its client is
-	// busy reading. One that falls further behind is told how many it missed.
+	// watchBuffer is how many events a watcher queues for a slow client.
 	watchBuffer = 64
 
-	// watchSnapshot names the line a watch opens with: the status, at the
-	// sequence number the events that follow it start after.
+	// watchSnapshot is the event name of a watch's first line. Events after it
+	// have higher seq numbers.
 	watchSnapshot = "snapshot"
 
-	// watchEventFlag names the events a watch sends.
+	// watchEventFlag filters which events a watch sends.
 	watchEventFlag = "--event"
 
-	// msgWatchEventValue is what --event says without a usable value.
+	// msgWatchEventValue is the error for --event without a usable value.
 	msgWatchEventValue = "--event requires a value (use comma-separated: --event=mode_enter,mode_exit)"
 )
 
-// HandleWatch serves `neru watch`: the status, then every event the daemon
-// publishes, until the client goes away or the daemon stops. It answers while
-// Neru is stopped too, or nobody would see the enable event.
+// HandleWatch serves `neru watch`: the status, then every event, until the
+// client leaves or the daemon stops. It works while stopped so clients see the
+// enable event.
 //
-// A watcher that falls behind gets a fresh snapshot in place of the events it
-// missed, so a client that keeps state from the lines is never left on a
-// stale one. With --event it sends only the events named, and every snapshot
-// still, since a snapshot is the state the events change.
+// A watcher that falls behind gets a fresh snapshot in place of the missed
+// events. With --event it sends only those events, plus every snapshot.
 func (c *Controller) HandleWatch(
 	ctx context.Context,
 	cmd ipc.Command,
@@ -48,10 +45,9 @@ func (c *Controller) HandleWatch(
 		return err
 	}
 
-	// Subscribe before reading the status, so no event falls between the
-	// two. One published between reading Seq and the status shows in both.
-	// The bus offers only the events wanted, so one left out can neither
-	// fill the buffer nor count as missed.
+	// Subscribe before reading the status so no event falls between. One
+	// published in between shows in both. Filtered out events don't fill the
+	// buffer or count as missed.
 	sub := c.Events.SubscribeTo(watchBuffer, wanted)
 	defer sub.Stop()
 
@@ -65,8 +61,7 @@ func (c *Controller) HandleWatch(
 		return err
 	}
 
-	// last is the seq of the newest event the client has, in a line or a
-	// snapshot. An event at or below it is already covered.
+	// last is the seq of the newest event the client has seen.
 	last := line.Seq
 
 	for {
@@ -81,8 +76,8 @@ func (c *Controller) HandleWatch(
 			switch {
 			case evt.Seq <= last:
 			case evt.Dropped > 0:
-				// The bus lost events just before this one, so a snapshot
-				// replaces them and this one too.
+				// Events were lost before this one. A snapshot replaces
+				// them and this one.
 				last, err = c.resync(emit, sub, evt.Dropped+1)
 			default:
 				err = emit(watchLineFor(evt))
@@ -93,10 +88,8 @@ func (c *Controller) HandleWatch(
 				return err
 			}
 
-			// Caught up, with no event left to report a loss in its
-			// Dropped, so ask the bus. It loses events only while the buffer
-			// is full, so a loss it still holds happened before the buffer
-			// emptied.
+			// Caught up, so ask the bus for any loss no event reported. It only
+			// drops while the buffer is full.
 			if len(sub.Events()) > 0 {
 				continue
 			}
@@ -111,9 +104,8 @@ func (c *Controller) HandleWatch(
 	}
 }
 
-// watchFilter reads the --event flags a watch was given into the events it
-// sends, nil when it sends every one. It refuses anything else before the
-// first line, so a client learns what this daemon cannot filter on.
+// watchFilter turns the --event flags into the events to send, nil for all.
+// Unknown arguments are refused before the first line.
 func watchFilter(args []string) ([]event.Name, error) {
 	var wanted []event.Name
 
@@ -148,7 +140,7 @@ func watchFilter(args []string) ([]event.Name, error) {
 	return wanted, nil
 }
 
-// checkWatchEvent refuses a name that is no event a watch streams.
+// checkWatchEvent refuses a name that isn't a watch event.
 func checkWatchEvent(name string) error {
 	switch {
 	case name == "":
@@ -180,8 +172,8 @@ func (c *Controller) snapshotLine() (ipc.WatchLine, error) {
 	return c.snapshotAt(c.Events.Seq())
 }
 
-// snapshotAt is the status, read now, as a snapshot covering the events up to
-// seq. One published since seq may show in it as well as after it.
+// snapshotAt is the current status as a snapshot covering events up to seq.
+// An event published since may show in both.
 func (c *Controller) snapshotAt(seq uint64) (ipc.WatchLine, error) {
 	status, ok := c.infoHandler.statusData()
 	if !ok {
@@ -191,14 +183,10 @@ func (c *Controller) snapshotAt(seq uint64) (ipc.WatchLine, error) {
 	return ipc.WatchLine{Seq: seq, Event: watchSnapshot, Status: &status}, nil
 }
 
-// resync sends a snapshot in place of the events since the last line, and
-// returns its seq. replaced starts as the count of events already known to be
-// replaced. The snapshot also replaces every event still queued, along with
-// the events each one reports lost before it, and every loss the bus holds.
-//
-// It takes all of those and the snapshot's seq in one hold of the bus's lock,
-// so no event can arrive in between to be covered and not counted. The bus
-// keeps any later loss for the next event or the next empty buffer to report.
+// resync sends a snapshot in place of the events since the last line and
+// returns its seq. replaced is the count already known replaced. The snapshot
+// also replaces the queued events and the losses the bus has counted. Drain
+// reads those and the seq under one bus lock hold.
 func (c *Controller) resync(
 	emit func(value any) error,
 	sub *event.Subscription,
@@ -216,9 +204,8 @@ func (c *Controller) resync(
 	return line.Seq, emit(line)
 }
 
-// watchLineFor puts an event on the wire. A field whose zero value is an
-// answer, such as ok false or no sticky modifiers, is sent only for the events
-// that carry it.
+// watchLineFor puts an event on the wire. Fields whose zero value means
+// something (ok false, no sticky modifiers) are sent only for their events.
 func watchLineFor(evt event.Event) ipc.WatchLine {
 	line := ipc.WatchLine{
 		Seq:      evt.Seq,

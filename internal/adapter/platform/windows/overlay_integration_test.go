@@ -11,8 +11,8 @@ import (
 	winplatform "github.com/y3owk1n/neru/internal/adapter/platform/windows"
 )
 
-// Real Win32 overlay integration tests.
-// Does not run in default CI; execute on WIN-VM desktop session with:
+// Real Win32 overlay integration tests. Not run in default CI, run them in a
+// Windows desktop session with:
 // go test -tags=integration ./internal/adapter/platform/windows/...
 func skipIfOverlayUnavailable(t *testing.T, err error) {
 	t.Helper()
@@ -29,7 +29,7 @@ func skipIfOverlayUnavailable(t *testing.T, err error) {
 	}
 }
 
-func TestOverlayWindowLifecycleIntegration(t *testing.T) {
+func TestOverlayWindowLifecycle(t *testing.T) {
 	t.Parallel()
 
 	overlay, err := winplatform.NewOverlayWindow()
@@ -68,12 +68,9 @@ func TestOverlayWindowLifecycleIntegration(t *testing.T) {
 	}
 }
 
-// TestOverlayWindow_Show_RecreateDoesNotRaceCallerBoundsAccess recreates the
-// window on the overlay UI thread while another goroutine resizes, reads and
-// draws on it, as rebuildOnGDI does while the manager draws. Only -race
-// reports a failure here. Whether a mid-create ResizeTo reaches the window
-// is pinned by TestOverlayWindow_Show_RecreateCatchesUpToAMidCreateResize.
-func TestOverlayWindow_Show_RecreateDoesNotRaceCallerBoundsAccess(t *testing.T) {
+// TestOverlayWindow_ShowRecreateRace only fails
+// under -race.
+func TestOverlayWindow_ShowRecreateRace(t *testing.T) {
 	t.Parallel()
 
 	overlay, err := winplatform.NewOverlayWindowAt(0, 0, 64, 64)

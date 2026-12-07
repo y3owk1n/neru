@@ -12,15 +12,14 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/recursivegrid"
 )
 
-// The two callback names a selectionEvent can carry.
+// The two callback names a selectionEvent can have.
 const (
 	updateCallback   = "update"
 	completeCallback = "complete"
 )
 
-// selectionEvent is one callback firing, recorded with the callback that fired
-// it so that a transposition shows up as the wrong name rather than as a
-// missing call.
+// selectionEvent is one callback firing, tagged with its name so a swap shows
+// as the wrong name.
 type selectionEvent struct {
 	callback string
 	point    image.Point
@@ -38,13 +37,7 @@ func recordSelections(log *[]selectionEvent) recursivegrid.SelectionCallbacks {
 	}
 }
 
-// TestManager_HandleInput_SelectionCallbacksAreNotInterchangeable pins which of
-// the two selection callbacks fires for which event. Both take a point and
-// neither returns anything, so wiring the update handler where the complete
-// handler belongs still compiles once they are inside a struct. What separates
-// them is *when* they fire. This records both in one ordered log so a
-// transposition is a failure rather than a silently different overlay.
-func TestManager_HandleInput_SelectionCallbacksAreNotInterchangeable(t *testing.T) {
+func TestManager_HandleInputCallbacks(t *testing.T) {
 	var log []selectionEvent
 
 	manager := recursivegrid.NewManagerWithLayers(
@@ -57,12 +50,11 @@ func TestManager_HandleInput_SelectionCallbacksAreNotInterchangeable(t *testing.
 		zap.NewNop(),
 	)
 
-	// A refinement: the 100x100 root narrows to its top-left 50x50 cell.
+	// A refinement narrows the 100x100 root to its top left 50x50 cell.
 	_, completed := manager.HandleInput("u")
 	require.False(t, completed, "the first selection refines rather than resolves")
 
-	// That 50x50 cell cannot divide (halving it falls under the 50px minimum),
-	// so the next keystroke resolves the selection.
+	// That cell can't divide below the 50px minimum, so the next key resolves.
 	point, completed := manager.HandleInput("k")
 	require.True(t, completed, "the selection at the final depth resolves")
 	assert.Equal(t, image.Point{X: 38, Y: 38}, point, "HandleInput returns the completed point")
@@ -73,10 +65,7 @@ func TestManager_HandleInput_SelectionCallbacksAreNotInterchangeable(t *testing.
 	}, log, "a refinement is an update and a resolution is a completion; neither is the other")
 }
 
-// TestManager_ZoomToPoint_SelectionCallbacksAreNotInterchangeable pins the same
-// distinction on the manager's other caller of the pair, which chooses between
-// the two on the same isComplete answer.
-func TestManager_ZoomToPoint_SelectionCallbacksAreNotInterchangeable(t *testing.T) {
+func TestManager_ZoomToPointCallbacks(t *testing.T) {
 	newManager := func(log *[]selectionEvent) *recursivegrid.Manager {
 		return recursivegrid.NewManagerWithLayers(
 			image.Rect(0, 0, 100, 100),
@@ -103,8 +92,8 @@ func TestManager_ZoomToPoint_SelectionCallbacksAreNotInterchangeable(t *testing.
 	t.Run("running out of divisions is a completion", func(t *testing.T) {
 		var log []selectionEvent
 
-		// Depth 2 is unreachable. The 50x50 cell at depth 1 cannot divide, so
-		// the zoom stops there and resolves.
+		// Depth 2 is unreachable. The 50x50 cell at depth 1 can't divide, so the zoom
+		// stops there and resolves.
 		_, completed := newManager(&log).ZoomToPoint(image.Point{X: 10, Y: 10}, 2)
 
 		require.True(t, completed, "the zoom ran out of divisions before the target depth")

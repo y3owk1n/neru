@@ -13,8 +13,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// lowerFilter lowercases the filter's text comparisons once, keeping the
-// conversion out of the per-element matching that follows.
+// lowerFilter lowercases the filter's text fields once, up front.
 func lowerFilter(filter ports.ElementFilter) ports.ElementFilter {
 	filter.TitleContains = strings.ToLower(filter.TitleContains)
 	filter.DescriptionContains = strings.ToLower(filter.DescriptionContains)
@@ -32,8 +31,8 @@ func lowerFilter(filter ports.ElementFilter) ports.ElementFilter {
 	return filter
 }
 
-// elementCollector gathers elements from every source at once. The sources are
-// independent, so they run in parallel and append to one list under one mutex.
+// elementCollector runs every source in parallel and appends to one list
+// under mu.
 type elementCollector struct {
 	logger *zap.Logger
 
@@ -42,16 +41,16 @@ type elementCollector struct {
 
 	elements []*element.Element
 
-	// firstError fails the collection, since a source that cannot be queried leaves
-	// the result untrustworthy, not merely incomplete.
+	// firstError fails the collection. A source that can't be queried makes
+	// the result untrustworthy.
 	firstError error
 
-	// windowsError is reported only when nothing at all was collected, so an
-	// unreadable popover does not discard what the frontmost window yielded.
+	// windowsError is reported only if nothing was collected, so one bad
+	// popover doesn't discard the frontmost window.
 	windowsError error
 }
 
-// newElementCollector starts an empty collection, sized for a typical page.
+// newElementCollector returns an empty collector.
 func newElementCollector(logger *zap.Logger) *elementCollector {
 	return &elementCollector{
 		logger:   logger,
@@ -59,7 +58,7 @@ func newElementCollector(logger *zap.Logger) *elementCollector {
 	}
 }
 
-// start runs one source. The name is what a failure reports.
+// start runs one source. name labels its failure.
 func (c *elementCollector) start(
 	ctx context.Context,
 	name string,
@@ -87,7 +86,7 @@ func (c *elementCollector) start(
 	})
 }
 
-// add appends a source's elements to the shared result.
+// add appends a source's elements.
 func (c *elementCollector) add(elements []*element.Element) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -109,7 +108,7 @@ func (c *elementCollector) recordFailure(name string, err error) {
 	}
 }
 
-// recordWindowsFailure keeps a window-scan failure without failing the
+// recordWindowsFailure keeps a window scan failure without failing the
 // collection. See windowsError.
 func (c *elementCollector) recordWindowsFailure(err error) {
 	c.mu.Lock()
@@ -120,7 +119,7 @@ func (c *elementCollector) recordWindowsFailure(err error) {
 	}
 }
 
-// await blocks until every source finishes, or the context ends first.
+// await blocks until every source finishes or ctx ends.
 func (c *elementCollector) await(ctx context.Context) error {
 	done := make(chan struct{})
 
@@ -133,26 +132,23 @@ func (c *elementCollector) await(ctx context.Context) error {
 	case <-done:
 		return nil
 	case <-ctx.Done():
-		// Timeout and cancellation read differently here. A timeout means the
-		// backend went slow or unresponsive, which is the actionable one.
+		// Keeps timeout apart from cancel. A timeout means a slow backend.
 		return derrors.WrapContextCanceled(ctx, "element collection")
 	}
 }
 
-// windowScan reads the frontmost window and any popovers, several at a time.
+// windowScan reads the frontmost window and popovers in parallel.
 type windowScan struct {
 	wait sync.WaitGroup
 	mu   sync.Mutex
 
-	// sem caps concurrent reads so a long window list cannot spawn unbounded
-	// goroutines against the accessibility API.
+	// sem caps concurrent window reads.
 	sem chan struct{}
 
 	elements []*element.Element
 
-	// firstError is reported only when no window yielded anything. One bad
-	// popover must not discard the frontmost window's elements, but an
-	// unreachable AT-SPI bus must not look like an empty window either.
+	// firstError is reported only if no window yielded anything, so one bad
+	// popover is ignored but a dead AT-SPI bus still shows.
 	firstError error
 }
 
@@ -174,9 +170,8 @@ func (s *windowScan) recordFailure(err error) {
 	}
 }
 
-// collectWindowElements reads every window that should be scanned. A failure
-// goes to the collector rather than being returned, since returning it would
-// fail the collection and discard what the other sources found.
+// collectWindowElements reads every window to scan. Scan failures go to the
+// collector so they don't discard what other sources found.
 func (a *Adapter) collectWindowElements(
 	ctx context.Context,
 	filter ports.ElementFilter,
@@ -206,8 +201,8 @@ func (a *Adapter) collectWindowElements(
 	return scan.elements, nil
 }
 
-// windowsToScan is the frontmost window plus any popovers over it, falling back
-// to the frontmost alone when the combined query comes back empty.
+// windowsToScan returns the frontmost window and its popovers, or just the
+// frontmost window if that query is empty.
 func (a *Adapter) windowsToScan(ctx context.Context) ([]ax.Window, error) {
 	windows, windowsErr := a.client.FrontmostAndPopoverWindows(ctx)
 	if windowsErr != nil {
@@ -257,28 +252,26 @@ func (a *Adapter) scanWindow(
 	scan.add(elements)
 }
 
-// supplementarySource is one of the surfaces outside the frontmost window.
+// supplementarySource is a surface outside the frontmost window.
 type supplementarySource struct {
 	name string
 
-	// enabled is the filter flag that asks for this surface.
+	// enabled is the filter flag for this surface.
 	enabled bool
 
-	// duringMissionControl marks a surface still reachable while Mission
-	// Control is up: the Dock, and Mission Control itself. The rest are covered
-	// by it.
+	// duringMissionControl marks a surface still visible under Mission
+	// Control: the Dock and Mission Control itself.
 	duringMissionControl bool
 
 	collect func() []*element.Element
 }
 
 // supplementarySources lists the surfaces outside the frontmost window. They
-// are macOS-only and resolved by bundle ID, which is why the caller asks the
-// client whether to consider them rather than probing for absent apps.
+// are macOS only and found by bundle ID, so the caller checks
+// SupportsSupplementaryElements first.
 //
-// Mission Control's windows count as Dock hints, which is what
-// include_dock_hints promises. On current macOS they are drawn by
-// WindowManager rather than the Dock.
+// Mission Control windows count as Dock hints, as include_dock_hints promises,
+// though WindowManager draws them.
 func (a *Adapter) supplementarySources(
 	ctx context.Context,
 	filter ports.ElementFilter,

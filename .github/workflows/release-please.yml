@@ -39,11 +39,9 @@ jobs:
             - release-please
             - prepare-release-macos-version
         if: ${{ needs.release-please.outputs.release_created == 'true' }}
-        # Build-provenance permissions, required here because a called workflow
-        # can only narrow what its caller granted. See the header comment in
-        # publish-artifacts.yml. They are scoped to this job rather than raised
-        # workflow-wide, because the release-please job above has no reason to
-        # mint an OIDC token.
+        # Build-provenance permissions. A called workflow can only narrow what its
+        # caller granted (see the header of publish-artifacts.yml). Scoped to this job
+        # since the release-please job above doesn't need an OIDC token.
         permissions:
             contents: write
             id-token: write

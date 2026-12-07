@@ -9,14 +9,14 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// menlo is the family the measurer tests ask about. Which family it is does not
-// matter, because the wrapped measurement is a fake.
+// menlo is the family the measurer tests use. The measurement is fake, so any
+// name works.
 const menlo = "Menlo Regular"
 
 // errTextLayerUnavailable is what the fake measurement fails with.
 var errTextLayerUnavailable = errors.New("text layer unavailable")
 
-func TestMeasurer_MeasuresOncePerStringAndFont(t *testing.T) {
+func TestMeasurer_OncePerStringAndFont(t *testing.T) {
 	calls := 0
 	measurer := fontcache.NewMeasurer(
 		func(text, _ string, size float64, _ bool) (ports.TextMetrics, error) {
@@ -41,7 +41,7 @@ func TestMeasurer_MeasuresOncePerStringAndFont(t *testing.T) {
 		t.Fatalf("measured %d times, want 1", calls)
 	}
 
-	// Every part of the key names a different measurement.
+	// Changing any part of the key gives a different measurement.
 	for _, other := range []struct {
 		text, family string
 		size         float64
@@ -63,7 +63,7 @@ func TestMeasurer_MeasuresOncePerStringAndFont(t *testing.T) {
 	}
 }
 
-func TestMeasurer_FailureIsNotRemembered(t *testing.T) {
+func TestMeasurer_FailureNotCached(t *testing.T) {
 	failing := true
 	measurer := fontcache.NewMeasurer(
 		func(string, string, float64, bool) (ports.TextMetrics, error) {
@@ -92,7 +92,7 @@ func TestMeasurer_FailureIsNotRemembered(t *testing.T) {
 	}
 }
 
-func TestMeasurer_ConcurrentMeasureIsSafe(t *testing.T) {
+func TestMeasurer_Concurrent(t *testing.T) {
 	measurer := fontcache.NewMeasurer(
 		func(_, _ string, size float64, _ bool) (ports.TextMetrics, error) {
 			return ports.TextMetrics{Width: size, Height: size}, nil
@@ -117,7 +117,7 @@ func TestMeasurer_ConcurrentMeasureIsSafe(t *testing.T) {
 	group.Wait()
 }
 
-func TestMeasurer_WhatItRemembersIsBounded(t *testing.T) {
+func TestMeasurer_BoundedCache(t *testing.T) {
 	calls := 0
 	measurer := fontcache.NewMeasurer(
 		func(_, _ string, size float64, _ bool) (ports.TextMetrics, error) {
@@ -127,8 +127,8 @@ func TestMeasurer_WhatItRemembersIsBounded(t *testing.T) {
 		},
 	)
 
-	// Far more distinct measurements than it holds: somebody trying one font
-	// size after another for the daemon's lifetime.
+	// Far more sizes than the cache holds, like a user stepping through font sizes
+	// for the daemon's lifetime.
 	for size := 1; size <= 10000; size++ {
 		_, err := measurer.Measure("A", menlo, float64(size), false)
 		if err != nil {

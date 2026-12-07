@@ -11,7 +11,7 @@ import (
 
 const bisectAction = "bisect"
 
-func TestHandleAction_BisectRequiresDirection(t *testing.T) {
+func TestHandleAction_BisectNoDirection(t *testing.T) {
 	controller := &ActionsHandler{logger: zap.NewNop()}
 
 	resp := controller.handleAction(context.Background(), ipc.Command{
@@ -28,7 +28,7 @@ func TestHandleAction_BisectRequiresDirection(t *testing.T) {
 	}
 }
 
-func TestHandleAction_BisectRejectsUnknownDirectionAndForeignFlags(t *testing.T) {
+func TestHandleAction_BisectBadArgs(t *testing.T) {
 	tests := []struct {
 		name string
 		args []string

@@ -20,13 +20,13 @@ import (
 const (
 	// windowManagerBundleID is the process that draws Mission Control.
 	windowManagerBundleID = "com.apple.WindowManager"
-	// spacesBarIdentifier names the group holding the Spaces bar's desktops
-	// and its add-desktop button.
+	// spacesBarIdentifier is the identifier of the group holding the Spaces
+	// bar's desktops and its add desktop button.
 	spacesBarIdentifier = "mc.spaces"
 )
 
-// WindowOnScreen reports whether the element names a window, as a Mission
-// Control thumbnail does, and then whether that window is on screen.
+// WindowOnScreen reports whether the element refers to a window (as a Mission
+// Control thumbnail does), and whether that window is on screen.
 func (e *Element) WindowOnScreen() (bool, bool) {
 	if e.ref == nil {
 		return false, false
@@ -39,17 +39,14 @@ func (e *Element) WindowOnScreen() (bool, bool) {
 	return bool(cHasWindow), bool(result)
 }
 
-// MissionControlClickableElements returns what Mission Control draws that a
-// hint can land on: the current desktop's windows, and the Spaces bar while it
-// is expanded.
+// MissionControlClickableElements returns the hintable nodes Mission Control
+// shows: the current desktop's windows, and the Spaces bar while expanded.
 //
-// WindowManager lists the windows of every desktop, so a thumbnail is kept
-// only while its window is on screen, which during Mission Control is the
-// current desktop's alone. A Spaces bar button reports its center as its
-// position, so this moves its frame back by half its size before the
-// clickability check reads it, since that check hit-tests a frame's center.
-// While the bar is collapsed those centers lie above the screen, so none of
-// its buttons is kept until it expands.
+// WindowManager lists every desktop's windows, so only on screen ones are
+// kept. Spaces bar buttons report their center as position, so it's shifted
+// by half the size before the clickable check hit tests the center. A
+// collapsed bar puts those centers above the screen, so its buttons are
+// dropped.
 func MissionControlClickableElements(
 	ctx context.Context,
 	logger *zap.Logger,

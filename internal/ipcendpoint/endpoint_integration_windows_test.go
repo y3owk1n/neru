@@ -9,16 +9,9 @@ import (
 	"time"
 )
 
-// An upgraded CLI meeting a daemon started by the previous binary reaches it,
-// so the daemon can answer with the version mismatch asking for a restart,
-// rather than the CLI reporting a connection failure naming the old pipe.
-//
-// It is an integration test because it serves the legacy name, which every
-// dial of this user's endpoint falls back to. Run beside another package's
-// tests, it would answer a dial that expects no daemon. It skips while
-// something answers on this user's own name, since Dial then never needs the
-// old one.
-func TestDial_ReachesAnOldDaemonOnThePreviousName(t *testing.T) {
+// Integration only, since serving the legacy name would answer other packages'
+// no-daemon dials. Skips while a server is listening on this user's name.
+func TestDial_PreviousName(t *testing.T) {
 	ctx := context.Background()
 
 	current, currentErr := Dial(ctx, net.Dialer{Timeout: time.Second}, DaemonPath())

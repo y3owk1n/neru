@@ -12,19 +12,17 @@ import (
 // initializePlatformLogger is a no-op on Windows.
 func initializePlatformLogger(_ *zap.Logger) {}
 
-// registerSyntheticModifierSink has nothing to wire on Windows. The injection
-// backend does press real modifier keys, but SendInput carries a tag on each
-// one (neruInjectedTag, internal/adapter/platform/windows/input.go) that the
-// keyboard hook reads off the event itself. So the event says whose it is, and
-// nothing has to be told in advance.
+// registerSyntheticModifierSink is a no-op on Windows. SendInput tags each
+// injected key (neruInjectedTag, internal/adapter/platform/windows/input.go)
+// and the keyboard hook reads the tag.
 func registerSyntheticModifierSink(_ tap.Tap, _ *zap.Logger) {}
 
-// registerKeyboardYielder has nothing to wire on Windows, whose tap passes the
-// keys Neru types through.
+// registerKeyboardYielder is a no-op on Windows. The tap passes Neru's own
+// typed keys through.
 func registerKeyboardYielder(_ tap.Tap, _ *zap.Logger) {}
 
-// connectUIChangeSource has nothing to connect on Windows, whose app watcher
-// watches the focused application's UI on its own.
+// connectUIChangeSource is a no-op on Windows. The app watcher already
+// watches the focused app's UI.
 func connectUIChangeSource(_ *App) {}
 
 // platformQuit posts WM_QUIT to unblock the Windows message pump.
@@ -32,6 +30,6 @@ func platformQuit() {
 	infrasystray.Quit()
 }
 
-// platformDismissAlert has nothing to dismiss. A Windows alert runs its own
-// message box on the thread that raised it, not on the tray's message pump.
+// platformDismissAlert is a no-op. A Windows alert runs its message box on
+// the thread that raised it, off the tray's message pump.
 func platformDismissAlert() {}

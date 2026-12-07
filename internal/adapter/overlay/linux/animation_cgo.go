@@ -14,12 +14,11 @@ const (
 	animationFPS      = 120
 	animationFrameDur = time.Second / animationFPS
 
-	// defaultMouseActionDuration is the mouse-action indicator's animation
-	// length when the configured one is non-positive.
+	// defaultMouseActionDuration is used when the configured duration is <= 0.
 	defaultMouseActionDuration = 260 * time.Millisecond
 )
 
-// Easing curve names accepted by the mouse-action-indicator config.
+// Easing curves the mouse action indicator config accepts.
 const (
 	easingLinear    = "linear"
 	easingEaseIn    = "ease_in"
@@ -27,7 +26,7 @@ const (
 	easingEaseInOut = "ease_in_out"
 )
 
-// ARGB (0xAARRGGBB) channel layout used when fading indicator colors.
+// ARGB (0xAARRGGBB) layout for fading indicator colors.
 const (
 	alphaShift            = 24
 	colorByteMask         = 0xFF
@@ -35,8 +34,8 @@ const (
 	alphaRoundBias        = 0.5
 )
 
-// applyEasing maps linear progress in [0,1] through the named easing curve.
-// Unknown names fall back to ease_out, the config default.
+// applyEasing maps progress in [0,1] through the named curve. Unknown names
+// get ease_out, the config default.
 func applyEasing(easing string, progress float64) float64 {
 	if progress <= 0 {
 		return 0
@@ -54,17 +53,16 @@ func applyEasing(easing string, progress float64) float64 {
 	case easingEaseInOut:
 		return motion.EaseInOut(progress)
 	case easingEaseOut:
-		// Computed below, shared with the unknown-name fallback.
+		// Falls through to the default below.
 	}
 
-	// ease_out (the config default) and any unrecognized name: 1 - (1-t)^3.
+	// ease_out is `1 - (1-t)^3`.
 	inv := 1 - progress
 
 	return 1 - inv*inv*inv
 }
 
-// applyOpacity scales the alpha of an ARGB (0xAARRGGBB) color by opacity in
-// [0,1], leaving RGB untouched, to fade the mouse-action indicator.
+// applyOpacity scales an ARGB color's alpha by opacity in [0,1].
 func applyOpacity(color uint32, opacity float64) uint32 {
 	if opacity <= 0 {
 		return color & rgbMask
@@ -80,12 +78,9 @@ func applyOpacity(color uint32, opacity float64) uint32 {
 	return (scaled << alphaShift) | (color & rgbMask)
 }
 
-// mouseActionIndicatorRect returns the square bounding box of a mouse-action
-// indicator of the given diameter centered on point. A circle is drawn as a
-// rounded rect with radius diameter/2 inside it.
-//
-// Not badge.CenteredOn, because the diameter animates as a float and each
-// edge is rounded separately, so the box tracks a growing circle smoothly.
+// mouseActionIndicatorRect returns the square box of a circle of diameter
+// centered on point. Each edge rounds separately so the box grows smoothly
+// with a float diameter, unlike badge.CenteredOn.
 func mouseActionIndicatorRect(point image.Point, diameter float64) image.Rectangle {
 	half := diameter / halfDivisor
 	minX := int(math.Round(float64(point.X) - half))

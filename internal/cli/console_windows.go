@@ -14,18 +14,13 @@ var (
 	procFreeConsole           = kernel32.NewProc("FreeConsole")
 )
 
-// consoleProcessCount returns how many processes are attached to this process's
-// console, or zero when it has none.
-//
-// neru.exe is built for the console subsystem so that every subcommand can
-// write to the terminal it was invoked from. The trade-off is that the Windows
-// shell also allocates a console when it starts the binary, from Explorer, a
-// Start Menu shortcut, or the autostart Run key. The attached-process count
-// tells the two apart. A terminal has at least the shell attached alongside
-// Neru, whereas a shell-allocated console has only Neru.
+// consoleProcessCount returns how many processes share this console, or zero
+// with no console. neru.exe is a console app, and the Windows shell allocates
+// a console when it starts it. Only Neru is attached to that console. A
+// terminal's console also has the shell attached.
 func consoleProcessCount() uintptr {
-	// Two slots is enough to distinguish "only us" from "more than us". The
-	// call reports the true total even when the buffer cannot hold it.
+	// Two slots tell "only us" from "more". The call returns the true total
+	// even when the buffer is too small.
 	var pids [2]uint32
 
 	count, _, _ := procGetConsoleProcessList.Call(
@@ -36,24 +31,20 @@ func consoleProcessCount() uintptr {
 	return count
 }
 
-// startedByShell reports whether Neru was started by the Windows shell rather
-// than typed into a terminal: either it owns its console outright, or it has no
-// console at all because a parent created it detached.
+// startedByShell reports whether the Windows shell started Neru. Then Neru is
+// alone on its console, or has none because a parent started it detached.
 func startedByShell() bool {
 	return consoleProcessCount() <= 1
 }
 
-// ownsConsole reports whether Neru has a console that was allocated for this
-// process alone, and so is Neru's to close.
+// ownsConsole reports whether the console belongs to this process alone.
 func ownsConsole() bool {
 	return consoleProcessCount() == 1
 }
 
-// detachConsoleIfOwned releases a console that Windows allocated for this
-// process, so the daemon does not leave a stray window on screen for the rest
-// of the session. It deliberately does nothing when Neru was started from a
-// terminal. That console belongs to the user, and `neru launch` in a terminal
-// should keep printing there.
+// detachConsoleIfOwned frees a console Windows allocated for this process, so
+// the daemon leaves no stray window. A terminal's console is left alone so
+// `neru launch` keeps printing there.
 func detachConsoleIfOwned() {
 	if !ownsConsole() {
 		return
@@ -63,8 +54,7 @@ func detachConsoleIfOwned() {
 		return
 	}
 
-	// The inherited standard handles refer to the console that just went away.
-	// Point them at NUL so later writes are no-ops rather than errors.
+	// Point the dead console's handles at NUL so later writes don't fail.
 	devNull, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
 	if err != nil {
 		return

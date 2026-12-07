@@ -4,9 +4,8 @@ package linux
 
 import "testing"
 
-func TestLinuxFamilies_Resolve_GenericAliases(t *testing.T) {
-	// Which spellings count as generic is pinned by the shared parser
-	// (platform/fontgeneric). This pins what each generic means on Linux.
+func TestLinuxFamilies_GenericAliases(t *testing.T) {
+	// fontgeneric decides which spellings are generic. This tests what each maps to on Linux.
 	cases := map[string]string{
 		"":           defaultLinuxSans,
 		"sans":       defaultLinuxSans,
@@ -26,9 +25,8 @@ func TestLinuxFamilies_Resolve_GenericAliases(t *testing.T) {
 	}
 }
 
-func TestLinuxFamilies_Resolve_NamedFamilyPassesThroughTrimmed(t *testing.T) {
-	// Non-generic names are handed to fontconfig to verify, with only the
-	// surrounding whitespace removed.
+func TestLinuxFamilies_NamedTrimmed(t *testing.T) {
+	// Other names go to fontconfig with only outer whitespace trimmed.
 	cases := map[string]string{
 		"JetBrains Mono": "JetBrains Mono",
 		"Comic Sans MS":  "Comic Sans MS",
@@ -44,10 +42,9 @@ func TestLinuxFamilies_Resolve_NamedFamilyPassesThroughTrimmed(t *testing.T) {
 	}
 }
 
-func TestDefaultForMapped_KeepsTheBaselineThatWasMapped(t *testing.T) {
-	// When fontconfig says the family is missing, a mapped baseline is kept and
-	// anything else falls back to sans. The input is a family already mapped,
-	// not what the user wrote.
+func TestDefaultForMapped_Baseline(t *testing.T) {
+	// If fontconfig can't find the family, a mapped baseline is kept and anything
+	// else falls back to sans. Input is the already mapped family.
 	cases := map[string]string{
 		defaultLinuxSans:  defaultLinuxSans,
 		defaultLinuxSerif: defaultLinuxSerif,

@@ -5,31 +5,18 @@ import (
 	"testing"
 )
 
-// compositorSocketEnv are the environment variables a wlroots-family compositor
-// exports to point at its own IPC endpoint. Reading one answers which of niri,
-// Sway or Hyprland has the CLI to shell out to, a question
-// platform.LinuxBackend deliberately cannot answer, because one value covers
-// those three plus River and Wayfire.
-//
-// That makes them the opposite case to the identity variables in
-// compositor_detector_test.go, and the two sets are disjoint on purpose. An
-// identity variable is confined to the detector, because deciding the
-// compositor family twice is what produced two disagreeing answers. A socket
-// variable stays readable outside it, but only downstream of the decision,
-// never as a way to make one. The socket says which compositor is *reachable*,
-// not which one the session is running under. A systemd user unit that imported
-// SWAYSOCK into an X11 login leaves it set on a session with no Sway in sight.
+// compositorSocketEnv are the IPC socket variables wlroots compositors export.
+// They may be read outside the detector, but only after it decides the session
+// is wlroots. A systemd unit can leave SWAYSOCK set in an X11 login.
 var compositorSocketEnv = []string{
 	"HYPRLAND_INSTANCE_SIGNATURE",
 	"NIRI_SOCKET",
 	"SWAYSOCK",
 }
 
-// compositorSocketReaders maps each file allowed to read one of these variables
-// to the gate that already decided the session is wlroots before it does.
-//
-// TestCompositorSocketReadersStayHonest fails on an entry whose file has
-// stopped reading one, so this list can only shrink.
+// compositorSocketReaders maps each file allowed to read these variables to
+// the wlroots check it runs first. TestCompositorSocketReaders keeps
+// the list current.
 var compositorSocketReaders = map[string]string{
 	"internal/adapter/platform/linux/system_focused_window.go": "picks the " +
 		"compositor CLI to query for focused-window bounds, reached only from " +
@@ -46,24 +33,8 @@ var compositorSocketReaders = map[string]string{
 		"layer-shell discovery",
 }
 
-// TestCompositorSocketsAreReadOnlyBehindTheBackend pins the second half of
-// internal/adapter/platform/AGENTS.md's detection rule. The compositor is
-// identified by platform.DetectLinuxBackend, and a compositor socket is a
-// detail read after that answer, never a substitute for asking.
-//
-// The rule earned a guardrail by being broken silently, with a side effect on
-// disk. The AT-SPI client chose its window-origin source from these three
-// variables alone and defaulted to the KWin bridge when none was set, so a
-// plain X11 session, which sets none of them, started the bridge: session
-// bus, exported object, bus name, and a KWin script written into
-// $XDG_RUNTIME_DIR for a compositor that was not running (#1430). Everything
-// compiled, linted and tested green, and the comment above the fallback called
-// it a harmless no-op, which was true of the origin lookup and false of the
-// start path.
-//
-// It judges non-test Go files. A test that sets one of these variables is
-// exercising the selection it drives, not forming an opinion about the session.
-func TestCompositorSocketsAreReadOnlyBehindTheBackend(t *testing.T) {
+// Picking by socket alone once started the KWin bridge on plain X11 (#1430).
+func TestCompositorSocketsReadOnly(t *testing.T) {
 	reads := envNameReads(t, compositorSocketEnv)
 
 	for file, variables := range reads {
@@ -82,12 +53,8 @@ func TestCompositorSocketsAreReadOnlyBehindTheBackend(t *testing.T) {
 	}
 }
 
-// TestCompositorSocketReadersStayHonest keeps an entry from outliving what it
-// describes, and doubles as this pin's floor. An allowlist naming a file that
-// reads none of these variables is a license nobody needs, sitting ready for a
-// real probe to move in under it. And if every entry has gone quiet, the match
-// has broken and the check above passes over nothing.
-func TestCompositorSocketReadersStayHonest(t *testing.T) {
+// Also the floor. If every entry goes quiet, the match broke.
+func TestCompositorSocketReaders(t *testing.T) {
 	reads := envNameReads(t, compositorSocketEnv)
 
 	for file, reason := range compositorSocketReaders {

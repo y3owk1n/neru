@@ -21,14 +21,11 @@ type twoKeyCandidate struct {
 	twoDimensional bool
 }
 
-// planTwoKeyGrid divides both keypresses into 2D stages. The first key selects
-// one rectangular region and the second selects a cell inside it, so the final
-// column/row counts are the products of the two stages.
-//
-// Candidates stay within the cell-size planner's target dimensions. Their
-// score balances square cells with using more available label pairs, matching
-// findValidGridConfigurations without forcing a one-row region that distorts
-// the final grid.
+// planTwoKeyGrid splits a two-key label into 2D stages. The first key picks a
+// rectangular region and the second a cell in it, so the final cols and rows
+// are products of the two stages. Candidates stay within the target dimensions
+// and score like findValidGridConfigurations, balancing square cells against
+// using more label pairs.
 func planTwoKeyGrid(
 	width, height, targetCols, targetRows, prefixKeys, localKeys int,
 ) gridPlan {
@@ -103,10 +100,9 @@ func betterTwoKeyCandidate(candidate, current twoKeyCandidate) bool {
 	}
 }
 
-// calculateOptimalCellSizes determines the cell size range for a screen. The
-// tiers below are apparent sizes. A 4K monitor at 150% is a 2560x1440 desktop
-// to its user, so its area is read in those units and the range it picks is
-// scaled back up to the physical pixels the cells are laid out in.
+// calculateOptimalCellSizes returns the cell size range for a screen. Tiers
+// are apparent sizes (4K at 150% reads as 2560x1440), and the result is scaled
+// back to physical pixels.
 func calculateOptimalCellSizes(width, height int, scale float64) (int, int) {
 	screenArea := int(float64(width) / scale * float64(height) / scale)
 	screenAspect := float64(width) / float64(height)
@@ -158,7 +154,7 @@ func selectBestCandidate(
 		gridCols = best.cols
 		gridRows = best.rows
 	} else {
-		// Fallback: if no valid candidates, use simple best-fit approach
+		// No candidates, so fall back to a simple best fit.
 		findBestFit := func(dimension, minSize, maxSize int) int {
 			count := max(dimension/minSize, 1)
 			for dimension/count > maxSize {
@@ -174,12 +170,10 @@ func selectBestCandidate(
 	return gridCols, gridRows
 }
 
-// findValidGridConfigurations searches through all valid grid configurations.
-// Evaluates combinations of columns and rows within cell size constraints,
-// calculating aspect ratio scores to find grids that produce square-like cells.
-// Returns candidates by column count and then row count, most first, so that
-// selectBestCandidate settles an exact score tie on the finer grid every time.
-// A lower score is better.
+// findValidGridConfigurations returns every cols x rows layout within the cell
+// size range, scored by how square its cells are (lower is better). Ordered by
+// most cols then most rows, so selectBestCandidate breaks ties toward the finer
+// grid.
 func findValidGridConfigurations(width, height, minCellSize, maxCellSize int) []Candidate {
 	var candidates []Candidate
 
@@ -228,8 +222,8 @@ func findValidGridConfigurations(width, height, minCellSize, maxCellSize int) []
 	return candidates
 }
 
-// gridRound performs integer division rounding to the nearest integer (half away from zero).
-// All coordinates in this package are non-negative so only the positive branch is needed.
+// gridRound halves numerator, rounding half up. Inputs here are never
+// negative.
 func gridRound(numerator int) int {
 	return (numerator + CenterDivisor/2) / CenterDivisor
 }

@@ -11,39 +11,29 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/modecmd"
 )
 
-// ModeConfig is what is bespoke about one mode command: the words it is
-// documented with.
-//
-// Which flags it accepts is not among them. That is the mode's answer, read
-// from the grammar's descriptor table, so a flag a mode has no use for is one
-// the command never offers.
+// ModeConfig holds one mode command's docs. Its flags come from the grammar's
+// descriptor table.
 type ModeConfig struct {
-	// Mode is the mode this command enters, and the name it is invoked by.
+	// Mode is the mode the command enters and its name.
 	Mode domain.Mode
 
 	Short string
 	Long  string
 
-	// Aliases are further spellings of the command name, such as
-	// "recursive-grid" for recursive_grid.
+	// Aliases are other spellings, such as "recursive-grid".
 	Aliases []string
 }
 
-// BuildModeCommand creates the CLI command for a navigation mode.
-//
-// Every mode goes through here, including the ones that enter no mode at all
-// and the ones that take no flags. What separates them is what the grammar says
-// their mode accepts, not a command written by hand.
+// BuildModeCommand creates the CLI command for a mode, idle included. The
+// grammar decides which flags each accepts.
 func BuildModeCommand(config ModeConfig) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     domain.ModeString(config.Mode),
 		Aliases: config.Aliases,
 		Short:   config.Short,
 		Long:    config.Long,
-		// A mode command is its flags and nothing else. Refusing a stray
-		// argument is what stops "neru idle left_click" from looking like it
-		// asked for something. The custom mode command is the exception by
-		// design. The one argument it takes is the declared mode it enters.
+		// Refuse stray arguments ("neru idle left_click"). The custom mode
+		// command takes one, the declared mode to enter.
 		Args: modeArgs(config.Mode),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			request, err := readModeCommand(cmd, args, config)
@@ -51,8 +41,7 @@ func BuildModeCommand(config ModeConfig) *cobra.Command {
 				return err
 			}
 
-			// Reading the command before asking whether the daemon is up is
-			// what makes a mistyped one fail the same way either way.
+			// Parse first, so a typo fails the same whether the daemon is up.
 			runningErr := requiresRunningInstance()
 			if runningErr != nil {
 				return runningErr
@@ -67,8 +56,8 @@ func BuildModeCommand(config ModeConfig) *cobra.Command {
 	return cmd
 }
 
-// modeArgs is the positional shape a mode command takes: none, except for the
-// custom mode command, whose single argument names the declared mode.
+// modeArgs returns a mode command's positional args: none, or one declared
+// mode name for the custom mode command.
 func modeArgs(mode domain.Mode) cobra.PositionalArgs {
 	if mode == domain.ModeCustom {
 		return cobra.ExactArgs(1)
@@ -77,13 +66,9 @@ func modeArgs(mode domain.Mode) cobra.PositionalArgs {
 	return cobra.NoArgs
 }
 
-// registerModeFlags offers exactly the flags the mode accepts, spelled and
-// explained as the grammar declares them.
-//
-// A flag is registered in the shape its own rule reads it: a presence-only flag
-// as a boolean, a repeatable one as a list that keeps every occurrence, and the
-// rest as a value. Their values travel back through the same table, so a flag
-// the CLI offers is one the daemon acts on.
+// registerModeFlags registers exactly the flags the grammar gives the mode.
+// Presence-only flags are booleans, repeatable ones are lists, the rest are
+// values.
 func registerModeFlags(cmd *cobra.Command, config ModeConfig) {
 	for _, descriptor := range modecmd.All() {
 		if descriptor.AcceptedBy(config.Mode) {
@@ -92,7 +77,7 @@ func registerModeFlags(cmd *cobra.Command, config ModeConfig) {
 	}
 }
 
-// registerFlag offers one flag in the shape its own rule reads it.
+// registerFlag registers one flag in the shape its rule reads.
 func registerFlag(cmd *cobra.Command, descriptor modecmd.Descriptor) {
 	name, short, usage := descriptor.Name().String(), descriptor.Short(), descriptor.Usage()
 
@@ -106,19 +91,15 @@ func registerFlag(cmd *cobra.Command, descriptor modecmd.Descriptor) {
 	}
 }
 
-// modeRequest is what a mode command sends: the action naming it, and the
-// arguments carrying the rest of what was asked for.
+// modeRequest is what a mode command sends: its action and arguments.
 type modeRequest struct {
 	action string
 	args   []string
 }
 
-// readModeCommand reads what the user typed into the request it describes.
-//
-// The rules are not applied here. What was written becomes an activation, the
-// grammar judges it, and the grammar writes it back out. So a command refused
-// on the wire is refused here in the same words, and one that travels is
-// spelled the way the daemon reads it.
+// readModeCommand turns the typed command into a request. The grammar
+// validates the activation and writes it back out, so errors match the
+// daemon's word for word.
 func readModeCommand(cmd *cobra.Command, args []string, config ModeConfig) (modeRequest, error) {
 	activation, err := readActivation(cmd, config.Mode)
 	if err != nil {
@@ -140,12 +121,8 @@ func readModeCommand(cmd *cobra.Command, args []string, config ModeConfig) (mode
 	}, nil
 }
 
-// readActivation builds the activation the typed flags describe.
-//
-// A flag left alone contributes nothing, which is how the activation says
-// "inherit what the configuration says" rather than "override it with the zero
-// value". A presence-only flag written off says the same as leaving it out, and
-// asks the mode for nothing.
+// readActivation builds the activation from the typed flags. Unset flags add
+// nothing, so config applies. A presence-only flag set false counts as unset.
 func readActivation(cmd *cobra.Command, mode domain.Mode) (modecmd.Activation, error) {
 	activation := modecmd.Activation{Mode: mode}
 
@@ -163,9 +140,8 @@ func readActivation(cmd *cobra.Command, mode domain.Mode) (modecmd.Activation, e
 	return activation, nil
 }
 
-// readTargetsFromStdin reads --targets from stdin, refusing more than the
-// daemon accepts in one request rather than reading a producer that never
-// stops.
+// readTargetsFromStdin reads --targets from stdin, up to what the daemon
+// accepts in one request.
 func readTargetsFromStdin(cmd *cobra.Command) (string, error) {
 	stdin, err := io.ReadAll(io.LimitReader(cmd.InOrStdin(), ipc.MaxCommandBytes+1))
 	if err != nil {
@@ -183,8 +159,7 @@ func readTargetsFromStdin(cmd *cobra.Command) (string, error) {
 	return string(stdin), nil
 }
 
-// applyFlag reads one flag's typed value and hands it to the flag's own rule,
-// which is what decides what the value means.
+// applyFlag passes one flag's typed value to the flag's rule.
 func applyFlag(
 	cmd *cobra.Command,
 	descriptor modecmd.Descriptor,
@@ -222,8 +197,7 @@ func applyFlag(
 			return err
 		}
 
-		// A binding or an IPC caller has no stdin, so reading it is the one
-		// thing the command line adds to --targets.
+		// Only the CLI has stdin for --targets.
 		if descriptor.Name() == modecmd.FlagTargets && value == "-" {
 			stdin, readErr := readTargetsFromStdin(cmd)
 			if readErr != nil {
@@ -236,10 +210,8 @@ func applyFlag(
 		return descriptor.Apply(activation, value)
 	}
 
-	// Unreachable while every kind is answered above, which the exhaustiveness
-	// check enforces. Saying so out loud is the point, because a shape read as nothing
-	// is a flag accepted and dropped, which is what this whole path exists to
-	// stop.
+	// Unreachable while the exhaustiveness check holds. Fail loudly so no flag
+	// is silently dropped.
 	return derrors.Newf(
 		derrors.CodeInternal,
 		"%s is written in a shape this command cannot read",

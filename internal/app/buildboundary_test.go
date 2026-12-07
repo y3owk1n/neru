@@ -12,11 +12,7 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform"
 )
 
-// TestAnnounceBuildBoundary pins ADR 0012's criterion applied to a build
-// variant. A CGO_ENABLED=0 Linux daemon starts and then fails feature by
-// feature, so it must say once, up front, what kind of build it is. No other
-// build may say it, or the warning is noise the blessed stack teaches
-// people to ignore.
+// See ADR 0012 for build variants.
 func TestAnnounceBuildBoundary(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -82,9 +78,7 @@ func TestAnnounceBuildBoundary(t *testing.T) {
 				t.Fatalf("announcement names nothing that will not work: %v", entry.ContextMap())
 			}
 
-			// A list that omits the capabilities a person reaches for first
-			// leaves them discovering the boundary one keystroke at a time,
-			// which is the whole failure this announcement exists to end.
+			// The list must name what people reach for first.
 			for _, want := range []string{"global hotkeys", "overlay"} {
 				if !strings.Contains(unavailable, want) {
 					t.Errorf("announcement does not name %q as unavailable: %v", want, unavailable)

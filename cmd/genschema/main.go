@@ -1,9 +1,6 @@
-// Package main is the entry point for the genschema command, which writes the
-// JSON Schemas Neru publishes: config.toml's from the config structs, and the
-// IPC wire format's from the types the daemon encodes.
-//
-// The guardrail tests in internal/architecture fail while a committed schema
-// is out of date, and this command brings them back.
+// Package main is the genschema command. It writes the published JSON Schemas
+// for config.toml and the IPC wire format. Run it when the
+// internal/architecture guardrails say a schema is stale.
 package main
 
 import (

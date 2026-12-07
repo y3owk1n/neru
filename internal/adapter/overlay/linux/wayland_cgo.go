@@ -26,12 +26,9 @@ func init() {
 	wlrootsKeyboardCh = make(chan string, keyboardChanBuffer)
 }
 
-// wlrootsOverlay is the wlroots layer-shell backend: the cgo connection, the
-// shared-memory buffer pool, the keyboard poller, and the overlaySurface
-// primitives. Drawing, animation and the manager's methods are promoted from
-// the embedded sharedOverlay. Only Show (buffer setup first), Resize (layer
-// shells auto-resize), Destroy (waits on the poller), the poller and the
-// primitives live here.
+// wlrootsOverlay is the wlroots layer shell backend: the cgo connection, the
+// shm buffer pool, the keyboard poller, and the overlaySurface primitives.
+// Everything else comes from the embedded sharedOverlay.
 type wlrootsOverlay struct {
 	sharedOverlay
 
@@ -99,9 +96,8 @@ func (o *wlrootsOverlay) Destroy() {
 	o.raw = nil
 }
 
-// alive reports whether the native handle is still open. It is nil-receiver
-// safe so Healthy, which the manager may reach on a backend it never built,
-// can defer to it.
+// alive reports whether the native handle is still open. Nil receiver safe,
+// since Healthy can reach a backend that was never built.
 func (o *wlrootsOverlay) alive() bool {
 	return o != nil && o.raw != nil
 }
@@ -112,10 +108,9 @@ func (o *wlrootsOverlay) startPoller() {
 	go o.keyboardPoller()
 }
 
-// setKeyboardCaptureEnabled toggles whether the layer surface requests
-// exclusive keyboard focus. It is off for the click indicator and whenever an
-// evdev grab owns the keyboard, because a layer-surface grab would deactivate
-// the focused toplevel.
+// setKeyboardCaptureEnabled toggles exclusive keyboard focus on the layer
+// surface. Off for the click indicator and while evdev has the keyboard, since
+// a layer surface grab deactivates the focused toplevel.
 func (o *wlrootsOverlay) setKeyboardCaptureEnabled(enabled bool) {
 	if o == nil || o.raw == nil {
 		return
@@ -154,8 +149,8 @@ func (o *wlrootsOverlay) keyboardPoller() {
 				o.renderMu.Unlock()
 			}
 
-			// Nothing upstream reports this. The overlay keeps drawing, but no
-			// key reaches the active mode.
+			// Not reported upstream. Drawing continues but no key gets to the
+			// mode.
 			if o.logger != nil {
 				o.logger.Error("Wayland overlay keyboard reader stopped after a display error")
 			}
@@ -189,8 +184,8 @@ func (o *wlrootsOverlay) keyboardPoller() {
 	}
 }
 
-// selectAvailableBuffer picks a buffer the compositor has released, falling
-// back to a sync roundtrip, which forces release processing, if none is free.
+// selectAvailableBuffer picks a buffer the compositor has released. If none
+// is free it does a sync roundtrip to force release processing.
 func (o *wlrootsOverlay) selectAvailableBuffer() bool {
 	if o == nil || o.raw == nil {
 		return false
@@ -211,16 +206,15 @@ func (o *wlrootsOverlay) selectAvailableBuffer() bool {
 
 // --- overlaySurface primitives ---
 
-// surfaceScale is 1, because Wayland renders in logical coordinates and the
-// compositor scales the buffer.
+// surfaceScale is 1. Wayland draws in logical coordinates and the compositor
+// scales.
 func (o *wlrootsOverlay) surfaceScale() float64 { return 1 }
 
 func (o *wlrootsOverlay) ensureBuffers() {
 	C.neru_wayland_overlay_setup_buffers(o.raw)
 }
 
-// beginFrame makes a released shared-memory buffer current. It reports false
-// when none is available and the frame must be dropped.
+// beginFrame makes a released shm buffer current. False means drop the frame.
 func (o *wlrootsOverlay) beginFrame() bool {
 	return o.selectAvailableBuffer()
 }
@@ -229,7 +223,7 @@ func (o *wlrootsOverlay) surfaceClear() {
 	C.neru_wayland_overlay_clear(o.raw)
 }
 
-// clearFrame is a plain clear, because beginFrame already selected the buffer.
+// clearFrame is a plain clear. beginFrame already selected the buffer.
 func (o *wlrootsOverlay) clearFrame() {
 	C.neru_wayland_overlay_clear(o.raw)
 }
@@ -252,9 +246,9 @@ func (o *wlrootsOverlay) surfaceHide() {
 	C.neru_wayland_overlay_hide(o.raw)
 }
 
-// showIndicator maps the indicator surface under the render lock, because the
-// keyboard poller runs on this wl_display concurrently. Keyboard capture is
-// switched off first so the surface never steals focus.
+// showIndicator maps the indicator surface under the render lock, since the
+// keyboard poller shares the wl_display. Capture goes off first so it never
+// steals focus.
 func (o *wlrootsOverlay) showIndicator() {
 	if o.renderMu != nil {
 		o.renderMu.Lock()
@@ -270,7 +264,7 @@ func (o *wlrootsOverlay) showIndicator() {
 	}
 }
 
-// finishIndicator only hides, because clearing would write into an unselected buffer.
+// finishIndicator only hides. Clearing would write into an unselected buffer.
 func (o *wlrootsOverlay) finishIndicator() {
 	C.neru_wayland_overlay_hide(o.raw)
 }
@@ -345,7 +339,7 @@ func (o *wlrootsOverlay) textPrim(
 	)
 }
 
-// badgePrim puts the badge on a sub-surface of the overlay surface under it.
+// badgePrim puts the badge on a subsurface of the overlay surface.
 func (o *wlrootsOverlay) badgePrim(slot int, corner image.Point, look badgeLook) badgeOutcome {
 	cLook := look.cLook()
 
@@ -369,15 +363,13 @@ func (o *wlrootsOverlay) hideBadgePrim(slot int) {
 	C.neru_wayland_overlay_hide_badge(o.raw, C.int(slot))
 }
 
-// blankFrameTimeout bounds the wait for the compositor to draw a frame without
-// the overlay. An output it is not drawing, such as one turned off, sends no
-// frame callback.
+// blankFrameTimeout caps the wait for a frame without the overlay. An output
+// that's off sends no frame callback.
 const blankFrameTimeout = 100 * time.Millisecond
 
-// withBlanked commits a buffer cleared inside region, or all over when region
-// is empty, in place of the drawn one. Once the compositor has drawn a frame
-// with it, withBlanked runs capture and commits the untouched drawn buffer
-// again. The surface stays mapped, so the overlay keeps the keyboard.
+// withBlanked commits a buffer cleared inside region (all of it when empty),
+// runs capture once the compositor draws that frame, then recommits the drawn
+// buffer. The surface stays mapped, so the overlay keeps the keyboard.
 func (o *wlrootsOverlay) withBlanked(region image.Rectangle, capture func() error) error {
 	if o == nil || o.raw == nil {
 		return capture()

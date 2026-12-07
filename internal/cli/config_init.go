@@ -19,11 +19,11 @@ Use the global --config flag to write to a custom path instead.
 This writes every option at its default value, so delete the lines you do not change.
 If a config file already exists, use --force to overwrite it.
 After running this command, start Neru with 'neru launch' and try:
-  Primary+Shift+C      Recursive Grid mode (recommended)
+  Primary+Shift+C       Recursive Grid mode (recommended)
   Primary+Shift+B       Bisect mode
   Primary+Shift+Space   Hints mode
   Primary+Shift+S       Scroll mode
-  Escape            Exit any mode`,
+  Escape                Exit any mode`,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		force, _ := cmd.Flags().GetBool("force")
 

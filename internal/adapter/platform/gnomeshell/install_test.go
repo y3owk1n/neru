@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestExtensionDir_FollowsXDGDataHome(t *testing.T) {
+func TestExtensionDir_XDGDataHome(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", "/tmp/data")
 
 	if got, want := extensionDir(), filepath.Join(
@@ -32,7 +32,7 @@ func TestExtensionDir_FollowsXDGDataHome(t *testing.T) {
 	}
 }
 
-func TestInstall_WritesOnceAndLeavesAnUpToDateCopyAlone(t *testing.T) {
+func TestInstall_UpToDateCopy(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), UUID)
 
 	if Installed(dir) {
@@ -73,7 +73,7 @@ func TestInstall_WritesOnceAndLeavesAnUpToDateCopyAlone(t *testing.T) {
 
 const otherUUID = "a@b.c"
 
-func TestParseStringArray_ReadsGSettingsOutput(t *testing.T) {
+func TestParseStringArray_GSettings(t *testing.T) {
 	tests := []struct {
 		name string
 		text string

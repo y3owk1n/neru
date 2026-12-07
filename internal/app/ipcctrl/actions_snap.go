@@ -12,17 +12,13 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/modecmd"
 )
 
-// handleSnapAction moves the cursor onto the nearest element hints would
-// label, or with --direction onto the next one that way, inside the active
-// mode's region when it has narrowed one. The reply carries where it landed.
+// handleSnapAction moves the cursor to the nearest element hints would label,
+// or the next one in --direction, within the active mode's region. The reply
+// says where it landed.
 //
-// Finding nothing is a plain failure, so the rest of a binding such as
-// ["action snap", "action left_click"] still runs. Inside a grid mode the
-// click then lands on the grid's selection, which the failed snap left alone,
-// and a grid keeps working when detection finds nothing. A binding that wants
-// to stop writes --bail-on-error. A snap dropped because the user pressed a
-// mode key during the scan answers with a chain bail, because the rest of the
-// binding was aimed at a target they have left.
+// Finding nothing is a plain failure, so the rest of a binding still runs (in
+// a grid the click hits the grid's selection). Use --bail-on-error to stop. A
+// snap dropped by a mode key during the scan returns a chain bail.
 func (h *ActionsHandler) handleSnapAction(
 	ctx context.Context,
 	parsed parsedActionArgs,
@@ -73,7 +69,7 @@ func (h *ActionsHandler) handleSnapAction(
 	}
 }
 
-// snapOptions reads a snap request's flags, refusing a value it cannot use.
+// snapOptions reads a snap request's flags and refuses bad values.
 func snapOptions(parsed parsedActionArgs) (modes.SnapOptions, *ipc.Response) {
 	opts := modes.SnapOptions{
 		Roles: parsed.roles,

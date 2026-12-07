@@ -30,10 +30,9 @@ import (
 
 //export resizeHintCompletionCallback
 func resizeHintCompletionCallback(context unsafe.Pointer) {
-	// Read callback context from the C-heap-allocated CallbackContext
 	ctx := *(*overlayutil.CallbackContext)(context)
 
-	// Free the C-allocated context now that we've copied the values
+	// Copied, so free the C heap context.
 	overlayutil.FreeCallbackContext(context)
 
 	overlayutil.CompleteGlobalCallback(ctx.CallbackID, ctx.Generation)
@@ -52,26 +51,14 @@ func boolToInt(v bool) int {
 	return 0
 }
 
-// hintPlacementValue translates a configured placement into the constant the
-// Objective-C overlay switches on. The strings are config's declaration of the
-// vocabulary, and the constants are the overlay.h macros the Objective-C enum
-// takes its values from. internal/architecture/hint_placement_vocabulary_test.go
-// checks that each arm returns its own placement's macro.
+// hintPlacementValue maps a configured placement to its overlay.h macro.
+// internal/architecture/hint_placement_vocabulary_test.go checks each arm.
+// Every value in config.HintPlacements() needs a branch. Anything else returns
+// CodeNotSupported and the caller skips the draw, so a new placement can't
+// silently draw at the bottom.
 //
-// Every value config.HintPlacements() declares has a branch, and anything else
-// is refused rather than translated. The switch used to answer an unrecognized
-// placement with HINT_PLACEMENT_BOTTOM. That was right for `bottom` by
-// coincidence, and silent for a placement added to the vocabulary without a branch here. It
-// would validate, reach the overlay, and draw every label at the bottom with
-// nothing failing anywhere. The refusal answers no constant at all, because
-// there is no honest placement to hand the drawing code. Its caller does not
-// draw once it is set.
-//
-// The empty string is not one of those. It is a style that reached the overlay
-// before a configuration settled it, and it draws at the documented default.
-// That is the same answer the Linux and Windows overlays give it
-// (`badge.ResolveHintOffset`), so a draw that beats the first Apply puts hints
-// in the same place on all three.
+// Empty means no config has been applied yet. It uses the documented default,
+// like Linux and Windows (`badge.ResolveHintOffset`).
 func hintPlacementValue(placement string) (int, error) {
 	if placement == "" {
 		placement = config.HintPlacementDefault
@@ -97,8 +84,7 @@ type Overlay struct {
 	window C.OverlayWindow
 	config config.HintsConfig
 	logger *zap.Logger
-	// placementRefusal warns once per placement this overlay refuses, rather
-	// than on every hints draw.
+	// placementRefusal warns once per refused placement.
 	placementRefusal overlayutil.WarnLatch
 
 	// configMu protects config from concurrent read/write.
@@ -106,20 +92,20 @@ type Overlay struct {
 
 	callbackManager *overlayutil.CallbackManager
 
-	// Cached C strings for style properties to reduce allocations
+	// Cached C strings for style properties.
 	styleCache *overlayutil.StyleCache
 
-	// Label C strings are retained in labels until Clear() or Destroy().
-	// The C overlay holds label pointers between draws for incremental updates,
-	// so eviction while active would produce empty labels.
+	// Label C strings live until Clear() or Destroy(). The C overlay keeps the
+	// pointers between draws for incremental updates, so evicting them early
+	// blanks labels.
 	labels overlayutil.LabelCache
 
 	// drawMu serializes draw operations against cache invalidation.
 	// Draw paths hold RLock, and freeAllCaches holds Lock.
 	drawMu sync.RWMutex
 
-	// State tracking for incremental updates
-	// NOTE: Assumes Hint instances are immutable between draws to avoid aliasing issues
+	// Last draw, for incremental updates. Assumes Hint values don't change
+	// between draws.
 	hintStateMu   sync.RWMutex
 	previousHints []*Hint
 	previousInput string
@@ -184,7 +170,7 @@ func (o *Overlay) Hide() {
 // Clear clears all hints from the overlay and resets state.
 func (o *Overlay) Clear() {
 	C.NeruClearOverlay(o.window)
-	// Reset previous state so next draw will be a full redraw
+	// Force a full redraw next time.
 	o.hintStateMu.Lock()
 	o.previousHints = nil
 	o.previousInput = ""
@@ -196,8 +182,8 @@ func (o *Overlay) Clear() {
 // Falls back to a non-callback resize if the callback ID pool is exhausted.
 func (o *Overlay) ResizeToActiveScreen() {
 	started := o.callbackManager.StartResizeOperation(func(callbackID uint64, generation uint64) {
-		// Pass callback ID and generation as opaque pointer context for C callback.
-		// Uses CallbackIDToPointer to convert in a way that go vet accepts.
+		// CallbackIDToPointer packs the ID and generation in a form go vet
+		// accepts.
 		contextPtr := overlayutil.CallbackIDToPointer(callbackID, generation)
 
 		C.NeruResizeOverlayToActiveScreenWithCallback(
@@ -207,19 +193,14 @@ func (o *Overlay) ResizeToActiveScreen() {
 		)
 	})
 	if !started {
-		// Pool exhausted, so fall back to non-callback resize so the overlay
-		// is still moved to the correct screen.
+		// Pool exhausted. Still move the overlay to the right screen.
 		C.NeruResizeOverlayToActiveScreen(o.window)
 	}
 }
 
-// DrawHintsWithStyle draws hints on the overlay with custom style.
-//
-// A placement this overlay cannot draw is reported rather than approximated.
-// The labels would otherwise appear in a placement the user did not configure,
-// with nothing anywhere saying so. The caller degrades quietly on
-// CodeNotSupported, so the warning that explains the missing labels is logged
-// here.
+// DrawHintsWithStyle draws hints with style. A placement this overlay can't
+// draw returns CodeNotSupported and logs a warning, since the caller degrades
+// quietly.
 func (o *Overlay) DrawHintsWithStyle(hints []*Hint, style StyleMode) error {
 	return o.drawHintsInternal(hints, style, true)
 }
@@ -288,9 +269,8 @@ func (o *Overlay) SetConfig(config config.HintsConfig) {
 	o.freeAllCaches()
 }
 
-// Cleanup frees Go-side resources (callbackManager, styleCache, labels)
-// without destroying the native window. Use this for overlays that share a
-// window managed by the overlay Manager.
+// Cleanup frees Go resources (callbackManager, styleCache, labels) but keeps
+// the native window. Use it for overlays sharing the Manager's window.
 func (o *Overlay) Cleanup() {
 	if o.callbackManager != nil {
 		o.callbackManager.Cleanup()
@@ -308,8 +288,8 @@ func (o *Overlay) Destroy() {
 	}
 }
 
-// freeAllCaches frees both the style cache and the label cache under drawMu
-// so that no in-flight draw can reference freed C pointers.
+// freeAllCaches frees the style and label caches under drawMu, so no
+// in-flight draw sees freed C pointers.
 func (o *Overlay) freeAllCaches() {
 	o.drawMu.Lock()
 	defer o.drawMu.Unlock()
@@ -318,17 +298,9 @@ func (o *Overlay) freeAllCaches() {
 	o.labels.Free()
 }
 
-// drawHintsInternal is the internal implementation for drawing hints.
-//
-// The placement is resolved once, before anything is drawn. It is the same for
-// every label in the set, and both draw paths below take the resolved constant
-// rather than the configured string, so a placement this overlay has no branch
-// for cannot reach the Objective-C side.
-//
-// An empty set is the one draw the refusal does not cover. It means "take the
-// labels off the screen", and a placement decides where a label goes, not
-// whether one can be removed. Refusing here would strand whatever is on
-// screen there.
+// drawHintsInternal draws hints. The placement is resolved once up front, so
+// Objective-C never gets an unhandled one. An empty set clears the overlay
+// even with a bad placement, so stale labels don't stay on screen.
 func (o *Overlay) drawHintsInternal(hints []*Hint, style StyleMode, showArrow bool) error {
 	if len(hints) == 0 {
 		o.Clear()
@@ -338,10 +310,8 @@ func (o *Overlay) drawHintsInternal(hints []*Hint, style StyleMode, showArrow bo
 
 	placement, placementErr := hintPlacementValue(style.Placement())
 	if placementErr != nil {
-		// The error reaches the mode handler, which degrades quietly on
-		// CodeNotSupported, so say it here too, or a placement this overlay
-		// cannot draw costs the user every hint with only a debug line to
-		// explain it. The placement is a fixed configuration keyword.
+		// The mode handler degrades quietly on CodeNotSupported, so warn here.
+		// The placement is a config keyword, safe to log.
 		o.placementRefusal.Warn(o.logger, style.Placement(),
 			"Hint placement not drawn by the macos overlay",
 			zap.String("placement", style.Placement()),
@@ -354,7 +324,7 @@ func (o *Overlay) drawHintsInternal(hints []*Hint, style StyleMode, showArrow bo
 
 	start := time.Now()
 
-	// Extract current input from hints (find first hint with matched prefix)
+	// Current input is the first non-empty matched prefix.
 	currentInput := ""
 	for _, hint := range hints {
 		if len(hint.MatchedPrefix()) > 0 {
@@ -394,9 +364,8 @@ func (o *Overlay) drawHintsInternal(hints []*Hint, style StyleMode, showArrow bo
 		}
 	}
 
-	// Hold drawMu.RLock for the entire span from label lookup through the C
-	// draw call so that freeAllCaches (which takes drawMu.Lock) cannot free
-	// the C strings while they are still referenced in the HintData slice.
+	// Hold drawMu.RLock from label lookup through the C draw so freeAllCaches
+	// can't free strings the HintData slice still points to.
 	o.drawMu.RLock()
 
 	tmpHints := hintDataPool.Get()
@@ -436,7 +405,7 @@ func (o *Overlay) drawHintsInternal(hints []*Hint, style StyleMode, showArrow bo
 			zap.Int("matched_hints", matchedCount))
 	}
 
-	// Use cached style strings to avoid repeated allocations
+	// Reuse cached style strings.
 	cachedStyle := o.styleCache.Get(func(_cachedStyle *overlayutil.CachedStyle) {
 		_cachedStyle.FontFamily = unsafe.Pointer(C.CString(style.FontFamily()))
 		_cachedStyle.BgColor = unsafe.Pointer(C.CString(style.BackgroundColor()))
@@ -476,16 +445,15 @@ func (o *Overlay) drawHintsInternal(hints []*Hint, style StyleMode, showArrow bo
 
 	o.drawMu.RUnlock()
 
-	// Zero out cached-label pointers in the backing array before returning to pool.
-	// After RUnlock, freeAllCaches could free the C strings these point to;
-	// clearing them prevents any future pool consumer from seeing dangling pointers.
+	// Nil the cached label pointers before pooling. freeAllCaches may free
+	// them once drawMu is released.
 	for i := range *cHintsPtr {
 		(*cHintsPtr)[i].label = nil
 	}
 
 	*cHintsPtr = (*cHintsPtr)[:0]
 	hintDataPool.Put(cHintsPtr)
-	// Cached label and style strings are reused across draws, so they are not freed here.
+	// Cached label and style strings outlive the draw, so don't free them here.
 
 	o.hintStateMu.Lock()
 	o.previousHints = make([]*Hint, len(hints))
@@ -501,9 +469,8 @@ func (o *Overlay) drawHintsInternal(hints []*Hint, style StyleMode, showArrow bo
 	return nil
 }
 
-// drawHintsIncremental performs incremental updates by only updating changed
-// hints. It takes the placement already resolved from style, because the caller
-// refuses one it cannot draw before either path begins.
+// drawHintsIncremental redraws only changed hints. placement is already
+// resolved and validated by the caller.
 func (o *Overlay) drawHintsIncremental(
 	hints []*Hint,
 	currentInput string,
@@ -518,7 +485,7 @@ func (o *Overlay) drawHintsIncremental(
 	o.hintStateMu.RUnlock()
 
 	if len(previousHints) == 0 {
-		return false // No previous state to compare against
+		return false
 	}
 
 	if o.hintsAreStructurallyEqual(hints, previousHints) && style == previousStyle {
@@ -534,11 +501,10 @@ func (o *Overlay) drawHintsIncremental(
 		if currentInput == "" && previousInput == "" {
 			return false
 		}
-		// Otherwise, assume overlay is still showing and no redraw needed
+		// Assume the overlay is still showing.
 		return true
 	}
 
-	// Handle structural changes (hints added/removed) using incremental C API
 	return o.drawHintsIncrementalStructural(
 		hints,
 		previousHints,
@@ -551,18 +517,15 @@ func (o *Overlay) drawHintsIncremental(
 	)
 }
 
-// hintsAreStructurallyEqual checks if two hint lists have the same structure (same hints at same positions).
-// It first tries a fast index-by-index comparison (O(n), zero allocations) which succeeds when
-// the slices are in the same order, the common case since previousHints is a copy of the prior
-// hints slice. Only if the fast path detects a mismatch does it fall back to a map-based lookup.
+// hintsAreStructurallyEqual reports whether both lists hold the same hints at
+// the same positions. It compares by index first, which usually matches since
+// previousHints is a copy, and falls back to a map lookup.
 func (o *Overlay) hintsAreStructurallyEqual(hintsA, hintsB []*Hint) bool {
 	if len(hintsA) != len(hintsB) {
 		return false
 	}
 
-	// Fast path: index-by-index comparison (no allocation).
-	// This succeeds when both slices are in the same order, which is the
-	// typical case because previousHints is populated with copy().
+	// Fast path: same order, no allocation.
 	fastEqual := true
 	for i, hintA := range hintsA {
 		hintB := hintsB[i]
@@ -579,13 +542,12 @@ func (o *Overlay) hintsAreStructurallyEqual(hintsA, hintsB []*Hint) bool {
 		return true
 	}
 
-	// Slow path: order differs, fall back to map-based lookup.
+	// Slow path: order differs.
 	hintsBMap := make(map[image.Point]*Hint, len(hintsB))
 	for _, hint := range hintsB {
 		hintsBMap[hint.Position()] = hint
 	}
 
-	// Check if all hints in hintsA exist in hintsB at the same position with same label and size
 	for _, hintA := range hintsA {
 		hintB, exists := hintsBMap[hintA.Position()]
 		if !exists {
@@ -611,9 +573,8 @@ func (o *Overlay) updateMatchesIncremental(newInput string) {
 	}
 }
 
-// drawHintsIncrementalStructural handles structural changes using the
-// incremental C API. Like the full redraw, it takes the resolved placement
-// rather than the configured string.
+// drawHintsIncrementalStructural applies added, removed and changed hints
+// through the incremental C API.
 func (o *Overlay) drawHintsIncrementalStructural(
 	currentHints []*Hint,
 	previousHints []*Hint,
@@ -633,23 +594,20 @@ func (o *Overlay) drawHintsIncrementalStructural(
 		currentHintMap[hint.Position()] = hint
 	}
 
-	// Find hints to add/update (in current but not in previous, or changed)
+	// New, relabelled, or restyled hints.
 	var hintsToAdd []*Hint
 	for _, hint := range currentHints {
 		prevHint, exists := previousHintMap[hint.Position()]
 		if !exists { //nolint:gocritic
-			// New hint
 			hintsToAdd = append(hintsToAdd, hint)
 		} else if hint.Label() != prevHint.Label() {
-			// Hint label changed
 			hintsToAdd = append(hintsToAdd, hint)
 		} else if currentInput != previousInput || currentStyle != previousStyle {
-			// Hint exists but match state or style changed
 			hintsToAdd = append(hintsToAdd, hint)
 		}
 	}
 
-	// Find hints to remove (in previous but not in current)
+	// Hints gone from the current set.
 	var positionsToRemove []image.Point
 	for _, hint := range previousHints {
 		if _, exists := currentHintMap[hint.Position()]; !exists {
@@ -657,7 +615,7 @@ func (o *Overlay) drawHintsIncrementalStructural(
 		}
 	}
 
-	// If we need to add all hints (overlay is likely empty), do a full redraw instead
+	// Every hint changed, likely a cleared overlay, so do a full redraw.
 	if len(hintsToAdd) == len(currentHints) && len(positionsToRemove) == len(previousHints) {
 		return false
 	}
@@ -666,11 +624,11 @@ func (o *Overlay) drawHintsIncrementalStructural(
 		return true
 	}
 
-	// Hold drawMu.RLock for the entire span from label lookup through the C
-	// draw call so that freeAllCaches cannot free labels mid-draw.
+	// Hold drawMu.RLock from label lookup through the C draw so freeAllCaches
+	// can't free labels mid-draw.
 	o.drawMu.RLock()
 
-	// Convert hints to C structures (labels are cached, not freed per call)
+	// Labels come from the cache and outlive the call.
 	hintsToAddC := o.convertHintsToC(hintsToAdd, currentInput)
 
 	var positionsToRemoveC []C.CGPoint
@@ -752,9 +710,8 @@ func (o *Overlay) drawHintsIncrementalStructural(
 	return true
 }
 
-// convertHintsToC converts hint objects to C HintData structures.
-// Caller must hold drawMu.RLock to prevent label cache invalidation while
-// the returned structs reference cached C strings.
+// convertHintsToC converts hints to C HintData. Caller must hold drawMu.RLock
+// while the result is in use, since it points at cached labels.
 func (o *Overlay) convertHintsToC(hintsGo []*Hint, currentInput string) []C.HintData {
 	if len(hintsGo) == 0 {
 		return nil

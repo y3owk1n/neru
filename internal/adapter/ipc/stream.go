@@ -15,18 +15,15 @@ import (
 	"github.com/y3owk1n/neru/internal/ipcendpoint"
 )
 
-// maxStreams caps how many streams the daemon keeps open at once. A stream
-// holds a connection and a goroutine for as long as its client stays, so the
-// cap keeps a client that opens them in a loop from holding the daemon's.
+// maxStreams caps open streams. Each holds a connection and a goroutine
+// until its client leaves.
 const maxStreams = 16
 
-// StreamHandler serves an action whose reply is a stream. It writes each value
-// through emit, and returns when ctx ends, which it does once the client goes
-// away or the server stops, or when emit fails.
+// StreamHandler serves a streaming action. It writes values through emit and
+// returns when ctx ends (client left or server stopped) or emit fails.
 //
-// emit is called from the handler's own goroutine. A handler that returns an
-// error before its first emit refuses the stream, and the client gets that
-// error as its reply. After the first emit, an error only ends the stream.
+// An error before the first emit refuses the stream and becomes the client's
+// reply. After that, an error only ends the stream.
 type StreamHandler func(ctx context.Context, cmd Command, emit func(value any) error) error
 
 // HandleStream registers handler for action. Call it before Start.
@@ -38,9 +35,8 @@ func (s *Server) HandleStream(action string, handler StreamHandler) {
 	s.streamHandlers[action] = handler
 }
 
-// serveStream answers a stream action on connection. It replies OK just
-// before the first value, so a stream that cannot start answers with its error
-// instead, and it returns once the stream ends.
+// serveStream serves a stream action until it ends. It replies OK just before
+// the first value, so a stream that can't start replies with its error.
 func (s *Server) serveStream(
 	ctx context.Context,
 	connection net.Conn,
@@ -57,8 +53,7 @@ func (s *Server) serveStream(
 	}
 	defer s.removeStream(connection)
 
-	// A stream outlives the read deadline that guards a client that never
-	// sends its command.
+	// Streams outlive the command read deadline.
 	deadlineErr := connection.SetReadDeadline(time.Time{})
 	if deadlineErr != nil {
 		logger.Debug("Failed to clear the stream's read deadline", zap.Error(deadlineErr))
@@ -69,9 +64,8 @@ func (s *Server) serveStream(
 	streamCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	// The client sends nothing after its command, so a read returns only when
-	// the client goes away or Stop closes the connection. Either ends the
-	// stream, which makes it the one way a stream ends.
+	// The client sends nothing more, so this read returns only when the
+	// client leaves or Stop closes the connection. Either ends the stream.
 	go func() {
 		_, _ = io.Copy(io.Discard, connection)
 
@@ -119,7 +113,7 @@ func (s *Server) serveStream(
 	}
 }
 
-// responseCode names a refused stream's error on the wire.
+// responseCode returns the wire error code for a refused stream's error.
 func responseCode(err error) string {
 	switch {
 	case derrors.IsNotSupported(err):
@@ -131,9 +125,8 @@ func responseCode(err error) string {
 	}
 }
 
-// addStream records connection as an open stream, or returns the reply that
-// refuses it: when maxStreams are already open, or when Stop has already
-// closed the open ones, which a stream added after would outlive.
+// addStream records connection as an open stream, or returns a refusal when
+// maxStreams are open or Stop already ran.
 func (s *Server) addStream(connection net.Conn) *Response {
 	s.streamsMu.Lock()
 	defer s.streamsMu.Unlock()
@@ -173,9 +166,8 @@ func (s *Server) removeStream(connection net.Conn) {
 	delete(s.streams, connection)
 }
 
-// closeStreams ends every open stream by closing its connection, which ends
-// its reader and so its handler, and refuses any stream asked for after.
-// streamsMu is a leaf, held only across the closes.
+// closeStreams closes all stream connections, ending their handlers, and
+// refuses new streams. streamsMu is a leaf lock.
 func (s *Server) closeStreams() {
 	s.streamsMu.Lock()
 	defer s.streamsMu.Unlock()
@@ -187,13 +179,12 @@ func (s *Server) closeStreams() {
 	}
 }
 
-// Stream sends cmd and, once the daemon accepts it, hands each line after the
-// reply to each, until the daemon closes the connection or each fails. timeout
-// bounds the connect and the reply only, never the stream.
+// Stream sends cmd and passes each line after the reply to each, until the
+// daemon closes the connection or each fails. timeout applies to the connect
+// and the reply only.
 //
-// A refused stream returns its reply and no error. A stream the daemon ends,
-// as it does when it exits, returns the accepting reply and no error. Both
-// return an error with the reply when closing the connection fails.
+// A refused stream returns its reply. A stream the daemon ends returns the
+// accepting reply. Either way the error is nil unless the close fails.
 func (c *Client) Stream(
 	cmd Command,
 	timeout time.Duration,
@@ -223,8 +214,7 @@ func streamOver(
 ) (Response, error) {
 	response, streamErr := readStream(connection, cmd, timeout, each)
 
-	// A close that fails after the stream ended cleanly still fails the call,
-	// since the caller has no other way to hear about it.
+	// A failed close still fails the call, or the caller never hears of it.
 	closeErr := connection.Close()
 
 	if streamErr != nil {

@@ -10,10 +10,9 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/hint"
 )
 
-// updateRecorder captures how the manager delivered each hint update. The
-// distinction that matters is *when* onUpdate ran. Every update must arrive
-// synchronously inside the call that caused it, so a keystroke's redraw is
-// never left on a timer.
+// updateRecorder records whether each hint update arrived synchronously
+// inside the call that caused it. A keystroke's redraw must never wait on a
+// timer.
 type updateRecorder struct {
 	mu sync.Mutex
 
@@ -22,7 +21,7 @@ type updateRecorder struct {
 	// asynchronous counts callbacks that arrived after the call returned.
 	asynchronous int
 	inCall       bool
-	// lastCount is the number of hints carried by the most recent callback.
+	// lastCount is the number of hints in the most recent callback.
 	lastCount int
 }
 
@@ -53,7 +52,7 @@ func (r *updateRecorder) counts() (int, int) {
 	return r.synchronous, r.asynchronous
 }
 
-// lastHintCount returns how many hints the most recent callback carried.
+// lastHintCount returns how many hints the most recent callback got.
 func (r *updateRecorder) lastHintCount() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -61,8 +60,7 @@ func (r *updateRecorder) lastHintCount() int {
 	return r.lastCount
 }
 
-// during runs fn with the synchronous window marked, so a callback delivered
-// inside fn is distinguishable from one delivered after it returned.
+// during runs fn with the synchronous window marked.
 func (r *updateRecorder) during(fn func()) {
 	r.mu.Lock()
 	r.inCall = true
@@ -75,9 +73,7 @@ func (r *updateRecorder) during(fn func()) {
 	r.mu.Unlock()
 }
 
-// handleInput runs one keystroke with the recorder marking the synchronous
-// window, so a callback delivered inside the call is distinguishable from one
-// delivered afterwards.
+// handleInput runs one keystroke inside the synchronous window.
 func (r *updateRecorder) handleInput(
 	tb testing.TB,
 	manager *hint.Manager,
@@ -117,9 +113,8 @@ func (r *updateRecorder) backspace(tb testing.TB, manager *hint.Manager) {
 	}
 }
 
-// newDispatchManager wires a manager over the given labels, with an external
-// mutex (required by immediateUpdate) already held by the caller. The returned
-// unlock function releases it.
+// newDispatchManager wires a manager over labels with the external mutex
+// immediateUpdate needs already held. The returned func unlocks it.
 func newDispatchManager(
 	tb testing.TB,
 	labels ...string,
@@ -162,18 +157,9 @@ func newDispatchManager(
 	return manager, recorder, mut
 }
 
-// TestManager_HandleInput_RedrawsWithinTheKeystroke pins that every narrowing
-// keystroke hands its redraw over before HandleInput returns, whether or not
-// the filtered count changed. A keystroke that only recolors the matched
-// prefix and one that drops hints must both be immediate, because a deferred
-// redraw is latency the user sees on every hint they type.
-//
-// A count-only assertion cannot catch a regression here, because the callback
-// still runs, just later. That is why this test distinguishes callbacks
-// delivered inside HandleInput from ones delivered after it.
-func TestManager_HandleInput_RedrawsWithinTheKeystroke(t *testing.T) {
-	// AAA and AAB share the "AA" prefix, ABC diverges at the second character,
-	// so typing A -> A narrows 3 -> 3 -> 2.
+func TestManager_RedrawSameKeystroke(t *testing.T) {
+	// AAA and AAB share "AA" and ABC splits at the second character, so typing
+	// A then A narrows 3, 3, 2.
 	manager, recorder, mut := newDispatchManager(t, "AAA", "AAB", "ABC")
 	defer mut.Unlock()
 
@@ -210,12 +196,7 @@ func TestManager_HandleInput_RedrawsWithinTheKeystroke(t *testing.T) {
 	}
 }
 
-// TestManager_HandleInput_ExactMatchRequiresUniqueAndEqualLabel pins both
-// halves of the exact-match condition. A hint is selected only when the input
-// has narrowed to exactly one hint *and* that hint's label equals the input in
-// full. Relaxing either half would fire a click on the wrong element, or on a
-// still-ambiguous one.
-func TestManager_HandleInput_ExactMatchRequiresUniqueAndEqualLabel(t *testing.T) {
+func TestManager_ExactMatch(t *testing.T) {
 	t.Run("unique hint whose label equals the input matches", func(t *testing.T) {
 		manager, recorder, mut := newDispatchManager(t, "AA", "BB")
 		defer mut.Unlock()
@@ -233,9 +214,8 @@ func TestManager_HandleInput_ExactMatchRequiresUniqueAndEqualLabel(t *testing.T)
 	})
 
 	t.Run("input equal to a label but still ambiguous does not match", func(t *testing.T) {
-		// "AA" is a prefix of "AAB", so after typing "AA" two hints remain.
-		// The first of them has the label "AA", which is exactly the input,
-		// but the set has not been narrowed to one, so this must not select.
+		// After "AA" both hints remain. "AA" equals the input but isn't unique, so
+		// nothing is selected.
 		manager, recorder, mut := newDispatchManager(t, "AA", "AAB")
 		defer mut.Unlock()
 
@@ -252,8 +232,7 @@ func TestManager_HandleInput_ExactMatchRequiresUniqueAndEqualLabel(t *testing.T)
 	})
 
 	t.Run("unique hint whose label is longer than the input does not match", func(t *testing.T) {
-		// After "AA" only "AAB" remains. It is a unique hint, but the user has
-		// not finished typing its label, so nothing may be selected yet.
+		// After "AA" only "AAB" remains, but its label isn't fully typed yet.
 		manager, recorder, mut := newDispatchManager(t, "AAB", "BBB")
 		defer mut.Unlock()
 
@@ -279,18 +258,13 @@ func TestManager_HandleInput_ExactMatchRequiresUniqueAndEqualLabel(t *testing.T)
 	})
 }
 
-// TestManager_HandleBackspace_OnEmptyInputResetsToFullSet covers the guard on
-// the backspace path. Backspace is reachable before any character has been
-// typed (the user opens hints and immediately presses it), where slicing the
-// input would panic. The documented behavior is instead to reset and re-show
-// the full hint set. Repeating it must stay stable rather than drifting.
-func TestManager_HandleBackspace_OnEmptyInputResetsToFullSet(t *testing.T) {
+func TestManager_BackspaceEmpty(t *testing.T) {
 	manager, recorder, mut := newDispatchManager(t, "AA", "AB", "AC")
 	defer mut.Unlock()
 
 	syncBefore, asyncBefore := recorder.counts()
 
-	// Several times, to also cover backspacing past the start of the input.
+	// Repeat to backspace past the start.
 	for range 3 {
 		recorder.backspace(t, manager)
 
@@ -305,8 +279,7 @@ func TestManager_HandleBackspace_OnEmptyInputResetsToFullSet(t *testing.T) {
 
 	gotSync, gotAsync := recorder.counts()
 
-	// Each reset delivers its update synchronously. None may be deferred to a
-	// timer, or the overlay would briefly keep showing a stale filtered set.
+	// Each reset redraws synchronously, or the overlay shows a stale set.
 	if gotSync != syncBefore+3 {
 		t.Errorf("got %d synchronous updates from 3 backspaces, want 3", gotSync-syncBefore)
 	}
@@ -316,11 +289,7 @@ func TestManager_HandleBackspace_OnEmptyInputResetsToFullSet(t *testing.T) {
 	}
 }
 
-// TestManager_HandleBackspace_RestoresWiderHintSet checks the inverse of the
-// narrowing path. Removing a character must widen the filtered set back out and
-// clear the matched prefix, or the overlay keeps highlighting a prefix the user
-// has already deleted.
-func TestManager_HandleBackspace_RestoresWiderHintSet(t *testing.T) {
+func TestManager_BackspaceWidens(t *testing.T) {
 	manager, recorder, mut := newDispatchManager(t, "AAA", "AAB", "ABC")
 	defer mut.Unlock()
 
@@ -331,8 +300,7 @@ func TestManager_HandleBackspace_RestoresWiderHintSet(t *testing.T) {
 		t.Fatalf("CurrentInput() = %q, want %q", got, "AA")
 	}
 
-	// Backspacing "AA" -> "A" widens the filtered set from 2 back to 3, and
-	// the redraw must arrive inside the call, exactly as on the typing path.
+	// "AA" to "A" widens 2 back to 3, redrawn inside the call.
 	syncBefore, asyncBefore := recorder.counts()
 
 	recorder.backspace(t, manager)
@@ -361,8 +329,7 @@ func TestManager_HandleBackspace_RestoresWiderHintSet(t *testing.T) {
 		t.Errorf("backspace re-showed %d hints, want the widened set of 3", got)
 	}
 
-	// Backspacing "A" -> "" keeps the set at 3 (everything already matched the
-	// single-character prefix), and that redraw is immediate too.
+	// "A" to "" stays at 3, also redrawn inside the call.
 	syncBefore, _ = recorder.counts()
 
 	recorder.backspace(t, manager)

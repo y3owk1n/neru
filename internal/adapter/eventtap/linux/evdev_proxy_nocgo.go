@@ -8,8 +8,7 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// WarmEvdevProxy reports CodeNotSupported without cgo, which evdev needs. There
-// is no proxy to build, and the first mode says what it fell back to.
+// WarmEvdevProxy returns CodeNotSupported, since evdev needs cgo.
 func WarmEvdevProxy(_ *zap.Logger) error {
 	return derrors.New(
 		derrors.CodeNotSupported,

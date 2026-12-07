@@ -10,10 +10,10 @@ func HookField(name event.Name) string {
 	return "hooks.on_" + string(name)
 }
 
-// ValidateHooks checks every hook's steps, and warns when a Mission Control
-// or sticky modifier hook is set but the feature that fires it is off, when a
-// quit hook holds a step that is not exec, or a Mission Control hook is
-// written under [hints], where it is deprecated.
+// ValidateHooks checks every hook's steps. It warns when a Mission Control or
+// sticky modifier hook is set but its feature is off, when a quit hook has a
+// non exec step, and when a Mission Control hook sits under [hints]
+// (deprecated).
 func (c *Config) ValidateHooks(warnings *Warnings) error {
 	for _, name := range event.All() {
 		err := validateHookSteps(HookField(name), c.Hooks.Steps(name))

@@ -6,10 +6,7 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-// TestLoad_ReadsTheVimHotkeysFromTheRawTable pins the loader's half of
-// [vim.hotkeys]. The table is tagged toml:"-" like every mode's, so it has to
-// be read from the raw decode, and the per-app table beside it too.
-func TestLoad_ReadsTheVimHotkeysFromTheRawTable(t *testing.T) {
+func TestLoad_VimHotkeys(t *testing.T) {
 	t.Parallel()
 
 	result := loadWithOverride(t, `

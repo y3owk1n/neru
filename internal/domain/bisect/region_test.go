@@ -9,7 +9,7 @@ import (
 
 var screen = image.Rect(0, 0, 1000, 800)
 
-func TestRegion_Apply_KeepsTheNamedHalf(t *testing.T) {
+func TestRegion_Apply(t *testing.T) {
 	tests := []struct {
 		cut  bisect.Cut
 		want image.Rectangle
@@ -37,7 +37,7 @@ func TestRegion_Apply_KeepsTheNamedHalf(t *testing.T) {
 	}
 }
 
-func TestRegion_Apply_ConvergesAndCenterStaysInside(t *testing.T) {
+func TestRegion_ApplyConverges(t *testing.T) {
 	region := bisect.NewRegion(screen)
 
 	for range 12 {
@@ -54,11 +54,11 @@ func TestRegion_Apply_ConvergesAndCenterStaysInside(t *testing.T) {
 	}
 }
 
-func TestRegion_Apply_RefusesACutThatChangesNothing(t *testing.T) {
+func TestRegion_ApplyNoop(t *testing.T) {
 	region := bisect.NewRegion(image.Rect(0, 0, 2, 800))
 
-	// The width is already at MinSide. A horizontal cut is refused whole
-	// and costs no history, while a quadrant cut still takes the height.
+	// Width is at MinSide. A horizontal cut is refused and costs no history, a
+	// quadrant cut still takes the height.
 	if region.Apply(bisect.CutLeft) || region.Depth() != 0 {
 		t.Fatal("a cut on a finished axis must be refused")
 	}
@@ -68,7 +68,7 @@ func TestRegion_Apply_RefusesACutThatChangesNothing(t *testing.T) {
 	}
 }
 
-func TestRegion_ApplyTimes_RepeatsTheCutAsOneHistoryEntry(t *testing.T) {
+func TestRegion_ApplyTimesOneEntry(t *testing.T) {
 	region := bisect.NewRegion(screen)
 
 	if !region.ApplyTimes(bisect.CutLeft, 2) {
@@ -88,9 +88,9 @@ func TestRegion_ApplyTimes_RepeatsTheCutAsOneHistoryEntry(t *testing.T) {
 	}
 }
 
-func TestRegion_ApplyTimes_KeepsTheCutsThatFit(t *testing.T) {
-	// Width 8 fits two halvings to MinSide. The third changes nothing and
-	// stops the run without undoing the two before it.
+func TestRegion_ApplyTimesPartial(t *testing.T) {
+	// Width 8 fits two halvings to MinSide. The third changes nothing and stops
+	// without undoing the first two.
 	region := bisect.NewRegion(image.Rect(0, 0, 8, 800))
 
 	if !region.ApplyTimes(bisect.CutRight, 3) {
@@ -106,7 +106,7 @@ func TestRegion_ApplyTimes_KeepsTheCutsThatFit(t *testing.T) {
 	}
 }
 
-func TestRegion_Apply_RefusesACutThatWouldFallBelowMinSide(t *testing.T) {
+func TestRegion_ApplyBelowMinSide(t *testing.T) {
 	// Width 3 is above MinSide, but its low half is one pixel.
 	region := bisect.NewRegion(image.Rect(0, 0, 3, 800))
 
@@ -143,7 +143,7 @@ func TestRegion_BacktrackAndReset(t *testing.T) {
 	}
 }
 
-func TestRegion_RemapToNewBounds_ScalesRegionAndHistory(t *testing.T) {
+func TestRegion_RemapScales(t *testing.T) {
 	region := bisect.NewRegion(screen)
 	region.Apply(bisect.CutRight)
 	region.Apply(bisect.CutDown)
@@ -161,9 +161,9 @@ func TestRegion_RemapToNewBounds_ScalesRegionAndHistory(t *testing.T) {
 	}
 }
 
-func TestRegion_RemapToNewBounds_KeepsANarrowRegionDrawable(t *testing.T) {
-	// The rightmost two pixels of an 8K-wide display land on the last pixel
-	// of a 1920-wide one and would round to nothing.
+func TestRegion_RemapNarrow(t *testing.T) {
+	// The rightmost two pixels of an 8K display land on the last pixel of a 1920
+	// wide one and would round to nothing.
 	region := bisect.NewRegion(image.Rect(0, 0, 7680, 1080))
 	for range 12 {
 		region.Apply(bisect.CutRight)
@@ -185,7 +185,7 @@ func TestRegion_RemapToNewBounds_KeepsANarrowRegionDrawable(t *testing.T) {
 	}
 }
 
-func TestParseCut_AcceptsEverySpellingAndRefusesTheRest(t *testing.T) {
+func TestParseCut(t *testing.T) {
 	for index, name := range bisect.CutNames {
 		cut, err := bisect.ParseCut(name)
 		if err != nil || int(cut) != index {

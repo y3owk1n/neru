@@ -7,9 +7,8 @@ import (
 	"testing"
 )
 
-// readNativeSource reads a repo-relative source file, failing with a message
-// that names the likely cause. A pin addresses files by path, so a rename shows
-// up here rather than as a silent pass over nothing.
+// readNativeSource reads a repo-relative source file. A missing file fails
+// loudly, so a rename can't turn a pin into a silent pass.
 func readNativeSource(t *testing.T, repoRelPath string) string {
 	t.Helper()
 

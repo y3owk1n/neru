@@ -14,20 +14,15 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Display-configuration change notifications via a hidden top-level window.
+// Display configuration changes via a hidden top-level window.
 //
-// Windows has no hook for display changes the way it has one for the
-// foreground window. WM_DISPLAYCHANGE is broadcast to every top-level window
-// when a resolution, arrangement or monitor set changes, and WM_DPICHANGED is
-// sent to a window whose monitor's DPI changes. Both need an HWND to land on,
-// so the watcher owns a hidden, never-shown popup window on a
-// runtime.LockOSThread pump of its own (doc.go). The keyboard hook's loop only
-// exists while a mode is active, and a display change with nothing open still
-// has to move the overlay for the next activation.
+// WM_DISPLAYCHANGE is broadcast to top-level windows on resolution, layout or
+// monitor changes, and WM_DPICHANGED goes to a window whose monitor DPI
+// changes. Both need an HWND, so the watcher creates a hidden popup with a
+// dedicated locked pump (doc.go). It must run while no mode is active too.
 //
-// The window procedure hands the change to the caller's callback and returns.
-// Everything the callback does is on the pump thread, so it must never block
-// or take a lock something on this thread could be waiting for.
+// The callback runs on the pump thread. It must not block or take a lock
+// anything on this thread could be waiting for.
 const (
 	wmDisplayChange = 0x007E
 	wmDPIChanged    = 0x02E0
@@ -36,15 +31,12 @@ const (
 )
 
 var (
-	// activeDisplayWatcher is the watcher displayWndProc dispatches to. It is
-	// atomic for the reason activeForegroundWatcher is. The pump thread stores
-	// it and Windows calls the procedure on that same thread, but Stop reads it
-	// from the caller's goroutine.
+	// activeDisplayWatcher is the watcher displayWndProc dispatches to.
+	// Atomic because Stop reads it from the caller's goroutine.
 	activeDisplayWatcher atomic.Pointer[DisplayWatcher]
 
-	// displayWndProcPtr is allocated once for the process, never per watcher. A
-	// syscall.NewCallback slot is never freed and the process has a fixed 2000
-	// of them (see keyboardHookProcPtr).
+	// displayWndProcPtr is allocated once per process. Callback slots are
+	// never freed and capped at 2000 (see keyboardHookProcPtr).
 	displayWndProcPtr = sync.OnceValue(func() uintptr {
 		return syscall.NewCallback(displayWndProc)
 	})
@@ -60,7 +52,7 @@ var (
 	)
 )
 
-// DisplayWatcher delivers display-configuration changes to a callback.
+// DisplayWatcher delivers display configuration changes to a callback.
 type DisplayWatcher struct {
 	callback func()
 	hwnd     uintptr
@@ -70,10 +62,9 @@ type DisplayWatcher struct {
 	startErr chan error
 }
 
-// StartDisplayWatcher creates a hidden window on a dedicated message-loop
-// thread and calls callback, on that thread, each time the window receives
-// WM_DISPLAYCHANGE or WM_DPICHANGED. It returns once the window exists, or the
-// creation error.
+// StartDisplayWatcher creates the hidden window on a dedicated message loop
+// thread and calls callback there on WM_DISPLAYCHANGE or WM_DPICHANGED.
+// Returns once the window exists, or the creation error.
 func StartDisplayWatcher(callback func()) (*DisplayWatcher, error) {
 	if callback == nil {
 		return nil, errDisplayWatcherCallbackNil
@@ -87,8 +78,7 @@ func StartDisplayWatcher(callback func()) (*DisplayWatcher, error) {
 
 	go watcher.run()
 
-	// Every exit from run either sends the install error or closes startErr,
-	// so this receive is the whole handshake.
+	// run either sends an error or closes startErr.
 	err := <-watcher.startErr
 	if err != nil {
 		return nil, err
@@ -97,32 +87,29 @@ func StartDisplayWatcher(callback func()) (*DisplayWatcher, error) {
 	return watcher, nil
 }
 
-// WindowHandle is the hidden window the watcher listens on. It exists so a
-// test can post the messages Windows would broadcast. Nothing else needs it.
+// WindowHandle returns the hidden window. Tests post display messages to it.
 func (w *DisplayWatcher) WindowHandle() uintptr {
 	return w.hwnd
 }
 
 // Stop destroys the window and waits for the pump thread to exit. No callback
-// fires after it returns. The join is unbounded for the reason
-// ForegroundWatcher.Stop's is. The callback contract forbids parking on a lock
-// the caller holds.
+// fires after it returns. The join is unbounded since the callback must not
+// block on a lock the caller holds.
 func (w *DisplayWatcher) Stop() {
 	if w == nil {
 		return
 	}
 
 	w.stopOnce.Do(func() {
-		// threadID is written before startErr closes, and Start does not
-		// return the watcher before that, so it is always set here.
+		// threadID is set before startErr closes, so it's valid here.
 		_, _, _ = procPostThreadMessageW.Call(uintptr(w.threadID), wmQuit, 0, 0)
 	})
 
 	<-w.doneCh
 }
 
-// displayWndProc is the WNDPROC for the watcher's window class. Only the two
-// display messages reach the callback. Everything else goes to DefWindowProc.
+// displayWndProc is the watcher's WNDPROC. Display messages go to the
+// callback, everything else to DefWindowProc.
 func displayWndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 	if message == wmDisplayChange || message == wmDPIChanged {
 		if current := activeDisplayWatcher.Load(); current != nil && current.hwnd == hwnd {
@@ -182,9 +169,8 @@ func (w *DisplayWatcher) run() {
 		return
 	}
 
-	// A popup with no WS_VISIBLE is a top-level window that is never shown,
-	// which is exactly the set WM_DISPLAYCHANGE is broadcast to. A
-	// message-only window (HWND_MESSAGE parent) would not qualify.
+	// A hidden popup still gets the WM_DISPLAYCHANGE broadcast. A message-only
+	// window (HWND_MESSAGE parent) wouldn't.
 	hwnd, _, callErr := procCreateWindowExW.Call(
 		wsExToolWindow|wsExNoActivate,
 		uintptr(unsafe.Pointer(className)),
@@ -205,8 +191,8 @@ func (w *DisplayWatcher) run() {
 		return
 	}
 
-	// CreateWindowExW is a user32 call, so this thread has a message queue
-	// from here on and Stop's PostThreadMessage cannot be lost.
+	// CreateWindowExW created the message queue, so Stop's PostThreadMessage
+	// can't be lost.
 	threadID, _, _ := procGetCurrentThreadID.Call()
 	w.threadID = uint32(threadID)
 	w.hwnd = hwnd

@@ -15,8 +15,7 @@ import (
 )
 
 // autoRefreshQuiet is how long a journey watches for a scan that must not
-// happen. It covers the debounce and the first settle check, so a refresh the
-// hold failed to stop would have run by then.
+// happen. It is longer than the debounce and the first recheck together.
 const autoRefreshQuiet = 600 * time.Millisecond
 
 // autoRefreshConfig turns hints auto-refresh on and binds hintsHotkey to
@@ -29,9 +28,8 @@ func autoRefreshConfig(activation string) *config.Config {
 	return cfg
 }
 
-// openAutoRefreshHints opens hints over elements and waits for their labels.
-// With auto_refresh on it also waits for the observer, because the labels are
-// drawn before auto-refresh arms, and a change emitted earlier is dropped.
+// openAutoRefreshHints opens hints and waits for the labels, and for the
+// observer when auto_refresh is on. A change emitted before it arms is dropped.
 func openAutoRefreshHints(
 	t *testing.T,
 	cfg *config.Config,
@@ -110,12 +108,7 @@ func scrollDown(sim *simHarness) {
 	}
 }
 
-// TestSimulation_HintsAutoRefreshFollowsEachTrigger covers every event that
-// scans an open hints session again: a change the accessibility observer
-// reports, a switch of the front application, a menu opening or closing,
-// Mission Control opening or closing, and a scroll Neru performs. Each one
-// labels an element that appeared after the hints were drawn.
-func TestSimulation_HintsAutoRefreshFollowsEachTrigger(t *testing.T) {
+func TestSimulation_AutoRefreshTriggers(t *testing.T) {
 	triggers := []struct {
 		name string
 		fire func(sim *simHarness)
@@ -136,7 +129,7 @@ func TestSimulation_HintsAutoRefreshFollowsEachTrigger(t *testing.T) {
 
 	for _, trigger := range triggers {
 		t.Run(trigger.name, func(t *testing.T) {
-			// Mission Control events reach the app only with detection on.
+			// The app gets Mission Control events only with detection on.
 			cfg := autoRefreshConfig("hints")
 			cfg.Hints.DetectMissionControl = true
 
@@ -161,10 +154,7 @@ func TestSimulation_HintsAutoRefreshFollowsEachTrigger(t *testing.T) {
 	}
 }
 
-// TestSimulation_HintsAutoRefreshWatchesOnlyWhileHintsAreOpen covers the
-// observer's lifetime. Opening hints points it at the focused application,
-// and leaving hints stops it, so nothing is watched while Neru is idle.
-func TestSimulation_HintsAutoRefreshWatchesOnlyWhileHintsAreOpen(t *testing.T) {
+func TestSimulation_AutoRefreshWhileOpen(t *testing.T) {
 	sim := newSimHarness(t, autoRefreshConfig("hints"), threeButtons(t))
 
 	if sim.watcher.WatchingUI() {
@@ -189,15 +179,12 @@ func TestSimulation_HintsAutoRefreshWatchesOnlyWhileHintsAreOpen(t *testing.T) {
 	}
 }
 
-// TestSimulation_HintsAutoRefreshCollapsesABurstIntoOneScan covers the
-// debounce. A page load posts many notifications in a row, and they cost one
-// scan, not one each.
-func TestSimulation_HintsAutoRefreshCollapsesABurstIntoOneScan(t *testing.T) {
+func TestSimulation_AutoRefreshBurst(t *testing.T) {
 	sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), threeButtons(t))
 	scans := scanCount(sim)
 
-	// 5 ms apart, so all ten arrive inside one 150 ms window, but a refresh
-	// that did not wait for the window would scan between them.
+	// 5 ms apart, so all ten land inside one 150 ms window. A refresh that
+	// skipped the window would scan between them.
 	for range 10 {
 		sim.watcher.EmitUIChanged()
 		time.Sleep(5 * time.Millisecond)
@@ -205,8 +192,8 @@ func TestSimulation_HintsAutoRefreshCollapsesABurstIntoOneScan(t *testing.T) {
 
 	sim.waitFor("the burst's scan", func() bool { return scanCount(sim) > scans })
 
-	// The settle checks that follow a scan run 250 ms apart at the earliest,
-	// so anything more inside this window is the burst scanning twice.
+	// Rechecks after a scan run 250 ms apart at the earliest. Another scan in
+	// this window is the burst scanning twice.
 	time.Sleep(150 * time.Millisecond)
 
 	if got := scanCount(sim) - scans; got != 1 {
@@ -214,10 +201,7 @@ func TestSimulation_HintsAutoRefreshCollapsesABurstIntoOneScan(t *testing.T) {
 	}
 }
 
-// TestSimulation_HintsAutoRefreshHoldsWhileALabelIsTyped covers typing. A
-// refresh would replace the hints under a half-typed label, so a change that
-// arrives then waits. The typed prefix stays, and no scan runs.
-func TestSimulation_HintsAutoRefreshHoldsWhileALabelIsTyped(t *testing.T) {
+func TestSimulation_AutoRefreshWhileTyping(t *testing.T) {
 	sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), buttonRow(t))
 	prefix := typeLabelPrefix(t, sim)
 
@@ -235,11 +219,7 @@ func TestSimulation_HintsAutoRefreshHoldsWhileALabelIsTyped(t *testing.T) {
 	}
 }
 
-// TestSimulation_HintsAutoRefreshRunsAHeldScanOnceTheLabelIsGone covers a
-// label abandoned after a change was held for it, by a backspace that empties
-// it or a key that matches nothing. The held scan runs then, rather than
-// waiting for the next change the app reports.
-func TestSimulation_HintsAutoRefreshRunsAHeldScanOnceTheLabelIsGone(t *testing.T) {
+func TestSimulation_AutoRefreshHeldScan(t *testing.T) {
 	abandons := []struct {
 		name string
 		keys []string
@@ -273,10 +253,7 @@ func TestSimulation_HintsAutoRefreshRunsAHeldScanOnceTheLabelIsGone(t *testing.T
 	}
 }
 
-// TestSimulation_HintsAutoRefreshKeepsTheSessionFlags covers a refresh in a
-// session opened with --role. The automatic scan is handed the same filter
-// the session was opened with.
-func TestSimulation_HintsAutoRefreshKeepsTheSessionFlags(t *testing.T) {
+func TestSimulation_AutoRefreshSessionFlags(t *testing.T) {
 	sim := openAutoRefreshHints(t, autoRefreshConfig("hints --role button"), threeButtons(t))
 	scans := scanCount(sim)
 
@@ -291,10 +268,7 @@ func TestSimulation_HintsAutoRefreshKeepsTheSessionFlags(t *testing.T) {
 	}
 }
 
-// TestSimulation_HintsAutoRefreshKeepsTheSessionOnAnEmptyScan covers a page
-// caught mid-load. An automatic scan that finds nothing keeps hints open, and
-// the next change labels what loaded.
-func TestSimulation_HintsAutoRefreshKeepsTheSessionOnAnEmptyScan(t *testing.T) {
+func TestSimulation_AutoRefreshEmptyScan(t *testing.T) {
 	save := simElement(t, "save", image.Rect(100, 100, 220, 140), "Save")
 	sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), []*element.Element{save})
 	scans := scanCount(sim)
@@ -314,10 +288,7 @@ func TestSimulation_HintsAutoRefreshKeepsTheSessionOnAnEmptyScan(t *testing.T) {
 	})
 }
 
-// TestSimulation_HintsAutoRefreshStopsWhenAReloadTurnsItOff covers a reload
-// turning auto_refresh off while hints are open. The observer stops, a change
-// after that scans nothing, and hints opened again do not watch.
-func TestSimulation_HintsAutoRefreshStopsWhenAReloadTurnsItOff(t *testing.T) {
+func TestSimulation_AutoRefreshReloadOff(t *testing.T) {
 	sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), threeButtons(t))
 	sim.waitFor("the observer watching", sim.watcher.WatchingUI)
 
@@ -345,10 +316,7 @@ func TestSimulation_HintsAutoRefreshStopsWhenAReloadTurnsItOff(t *testing.T) {
 	}
 }
 
-// TestSimulation_HintsAutoRefreshOffNeverWatches covers the option switched
-// off. A whole session, from opening hints through a typed and erased label to
-// leaving, never calls the watcher, and a change scans nothing.
-func TestSimulation_HintsAutoRefreshOffNeverWatches(t *testing.T) {
+func TestSimulation_AutoRefreshOff(t *testing.T) {
 	cfg := autoRefreshConfig("hints")
 	cfg.Hints.AutoRefresh.Enabled = false
 	sim := openAutoRefreshHints(t, cfg, buttonRow(t))
@@ -373,11 +341,9 @@ func TestSimulation_HintsAutoRefreshOffNeverWatches(t *testing.T) {
 	}
 }
 
-// TestSimulation_HintsAutoRefreshStaysOffWhereTheUICannotBeWatched covers a
-// watcher with no UI-change source, as on Linux without an AT-SPI bus. With
-// auto_refresh on, a change scans nothing, and two refresh_hints in a row
-// each scan at once with nothing held over for later.
-func TestSimulation_HintsAutoRefreshStaysOffWhereTheUICannotBeWatched(t *testing.T) {
+// TestSimulation_AutoRefreshUnwatchable uses a watcher with no UI-change
+// source, as on Linux without an AT-SPI bus.
+func TestSimulation_AutoRefreshUnwatchable(t *testing.T) {
 	cfg := autoRefreshConfig("hints")
 	cfg.Hints.Hotkeys[refreshHintsKey] = config.StringOrStringArray{"action refresh_hints"}
 
@@ -416,16 +382,11 @@ func TestSimulation_HintsAutoRefreshStaysOffWhereTheUICannotBeWatched(t *testing
 	}
 }
 
-// settleWindow is long enough for the settle recheck after a scan to have run
-// every check it may run, with room for a slow test machine.
+// settleWindow is long enough for all the rechecks after a scan to run, with
+// room for a slow test machine.
 const settleWindow = 2500 * time.Millisecond
 
-// TestSimulation_HintsAutoRefreshRechecksAChangingPageAFewTimes covers a page
-// that is still rendering. Every recheck finds the element moved, and the
-// rechecks still stop after three, so a page that never settles costs a fixed
-// number of walks rather than one every few seconds for as long as hints stay
-// open.
-func TestSimulation_HintsAutoRefreshRechecksAChangingPageAFewTimes(t *testing.T) {
+func TestSimulation_AutoRefreshRecheck(t *testing.T) {
 	sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), threeButtons(t))
 
 	var shift int
@@ -447,10 +408,7 @@ func TestSimulation_HintsAutoRefreshRechecksAChangingPageAFewTimes(t *testing.T)
 	}
 }
 
-// TestSimulation_HintsAutoRefreshStopsRecheckingAStillPage covers a page that
-// finished rendering before the scan. The first recheck finds nothing changed
-// and ends the rechecks.
-func TestSimulation_HintsAutoRefreshStopsRecheckingAStillPage(t *testing.T) {
+func TestSimulation_AutoRefreshStillPage(t *testing.T) {
 	sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), threeButtons(t))
 	scans := scanCount(sim)
 
@@ -462,12 +420,9 @@ func TestSimulation_HintsAutoRefreshStopsRecheckingAStillPage(t *testing.T) {
 	}
 }
 
-// TestSimulation_HintsAutoRefreshStopsRecheckingAJitteryCapture covers a
-// strategy that reads the screen. Detection rarely returns the same boxes
-// twice, so every recheck finds the target moved by a pixel, and the rechecks
-// still stop after three. Without the cap, a session left open would capture
-// and detect again about once a second.
-func TestSimulation_HintsAutoRefreshStopsRecheckingAJitteryCapture(t *testing.T) {
+// TestSimulation_AutoRefreshJitter moves the
+// target by a pixel between captures, as screen detection does.
+func TestSimulation_AutoRefreshJitter(t *testing.T) {
 	sim := newSimHarness(t, autoRefreshConfig("hints --strategy contour"), nil)
 
 	detect := sim.vision.DetectContoursFunc
@@ -509,12 +464,7 @@ func TestSimulation_HintsAutoRefreshStopsRecheckingAJitteryCapture(t *testing.T)
 	}
 }
 
-// TestSimulation_HintsAutoRefreshKeepsANewActivationsFlagsDuringABurst covers
-// a hints activation with flags of its own while a burst of changes is still
-// waiting on the debounce. The activation scans with its own filter. Only a
-// refresh of the session waits for the debounce, because the scan that runs
-// when the window closes replays the session's flags.
-func TestSimulation_HintsAutoRefreshKeepsANewActivationsFlagsDuringABurst(t *testing.T) {
+func TestSimulation_AutoRefreshBurstNewFlags(t *testing.T) {
 	const buttonsHotkey = "Primary+Shift+B"
 
 	cfg := autoRefreshConfig("hints")
@@ -533,11 +483,7 @@ func TestSimulation_HintsAutoRefreshKeepsANewActivationsFlagsDuringABurst(t *tes
 	})
 }
 
-// TestSimulation_HintsAutoRefreshTreatsAScrollAsAnyOtherChange covers a scroll
-// Neru performs while hints are open. It follows the same rules as a change
-// the app reports, so with auto_refresh off it scans nothing, and with a label
-// half typed it waits and the typed prefix stays.
-func TestSimulation_HintsAutoRefreshTreatsAScrollAsAnyOtherChange(t *testing.T) {
+func TestSimulation_AutoRefreshScroll(t *testing.T) {
 	t.Run("auto_refresh off", func(t *testing.T) {
 		cfg := autoRefreshConfig("hints")
 		cfg.Hints.AutoRefresh.Enabled = false
@@ -571,11 +517,7 @@ func TestSimulation_HintsAutoRefreshTreatsAScrollAsAnyOtherChange(t *testing.T) 
 	})
 }
 
-// TestSimulation_HintsAutoRefreshKeepsASearchBoxOpenedBeforeTyping covers the
-// moment after "/" opens the search box and before the first character. A
-// change then waits, so the box stays open and the query typed next narrows
-// the hints instead of being read as labels.
-func TestSimulation_HintsAutoRefreshKeepsASearchBoxOpenedBeforeTyping(t *testing.T) {
+func TestSimulation_AutoRefreshSearchBox(t *testing.T) {
 	sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), threeButtons(t))
 
 	sim.press("/")
@@ -598,10 +540,7 @@ func TestSimulation_HintsAutoRefreshKeepsASearchBoxOpenedBeforeTyping(t *testing
 	})
 }
 
-// TestSimulation_HintsAutoRefreshScansASessionOpenedWithSearch covers hints
-// opened with --search and nothing typed yet. The refresh opens the box again,
-// so a change still scans.
-func TestSimulation_HintsAutoRefreshScansASessionOpenedWithSearch(t *testing.T) {
+func TestSimulation_AutoRefreshSearchSession(t *testing.T) {
 	sim := openAutoRefreshHints(t, autoRefreshConfig("hints --search"), threeButtons(t))
 	sim.waitFor("search input asked for", func() bool {
 		return sim.overlay.searchInputAskCount() > 0
@@ -613,11 +552,7 @@ func TestSimulation_HintsAutoRefreshScansASessionOpenedWithSearch(t *testing.T) 
 	sim.waitFor("the automatic scan", func() bool { return scanCount(sim) > scans })
 }
 
-// TestSimulation_HintsAutoRefreshMovesTheWatchOnAnEmptyScan covers a switch
-// to an app that has nothing to label yet, as one still loading. The scan
-// finds nothing and keeps the session, and the watch still moves to the app
-// that took focus, so that app's next change can fill the hints.
-func TestSimulation_HintsAutoRefreshMovesTheWatchOnAnEmptyScan(t *testing.T) {
+func TestSimulation_AutoRefreshEmptyRewatch(t *testing.T) {
 	sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), threeButtons(t))
 	scans := scanCount(sim)
 	watches := sim.watcher.UIWatchCalls()
@@ -634,11 +569,9 @@ func TestSimulation_HintsAutoRefreshMovesTheWatchOnAnEmptyScan(t *testing.T) {
 	}
 }
 
-// TestSimulation_HintsAutoRefreshKeepsAChangeThatArrivesDuringARecheck
-// covers a notification that arrives while a settle recheck scans. The
-// recheck finds the page unchanged, and the change still gets its own scan,
-// because it arrived after the recheck read the targets.
-func TestSimulation_HintsAutoRefreshKeepsAChangeThatArrivesDuringARecheck(t *testing.T) {
+// TestSimulation_AutoRefreshMidRecheck emits
+// the change after the recheck has read the targets.
+func TestSimulation_AutoRefreshMidRecheck(t *testing.T) {
 	sim := openAutoRefreshHints(t, autoRefreshConfig("hints"), threeButtons(t))
 	scans := scanCount(sim)
 
@@ -659,11 +592,9 @@ func TestSimulation_HintsAutoRefreshKeepsAChangeThatArrivesDuringARecheck(t *tes
 	}
 }
 
-// TestSimulation_HintsAutoRefreshResumesAfterASearchIsCanceled covers a
-// search confirm that matches several hints in a session with --action, so a
-// label is owed, followed by a second search that is canceled. The cancel puts
-// every hint back, so no label is owed any more and a change scans again.
-func TestSimulation_HintsAutoRefreshResumesAfterASearchIsCanceled(t *testing.T) {
+// TestSimulation_AutoRefreshSearchCancel confirms a search with two matches,
+// which leaves a label owed until the cancel puts every hint back.
+func TestSimulation_AutoRefreshSearchCancel(t *testing.T) {
 	sim := openAutoRefreshHints(t, autoRefreshConfig("hints --action left_click"), threeButtons(t))
 
 	sim.press("/")

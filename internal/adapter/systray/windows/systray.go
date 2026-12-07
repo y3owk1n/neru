@@ -16,12 +16,8 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Win32 notification-area (system tray) icon + popup menu via pure syscall.
-// Does not implement macOS template-icon theming or per-item icons.
-//
-// winTrayIconPNG is the startup/fallback tray tile. The shared component
-// normally selects the platform-appropriate asset and passes it via SetIcon.
-// This covers the window before that first call.
+// winTrayIconPNG is the tray icon until the first SetIcon call. The tray uses
+// raw Win32 syscalls, with no template icons or per item icons.
 var winTrayIconPNG = icon.Brand
 
 // Win32 message and shell constants.
@@ -44,8 +40,8 @@ const (
 	nifTip     = 0x0004
 	nifInfo    = 0x0010
 
-	// niifNone shows no stock glyph on the balloon. Windows 10 and 11 render
-	// the tip as a toast that already carries the tray icon.
+	// niifNone shows no stock glyph. Windows 10 and 11 toasts already show
+	// the tray icon.
 	niifNone = 0x0000
 
 	tpmRightButton = 0x0002
@@ -132,8 +128,8 @@ type winMsg struct {
 	lPrivate uint32
 }
 
-// notifyIconData mirrors the full NOTIFYICONDATAW so cbSize selects the
-// Vista+ layout, which is what makes NIF_INFO balloon tips available.
+// notifyIconData mirrors the full NOTIFYICONDATAW so cbSize selects the Vista
+// layout, which NIF_INFO balloon tips need.
 type notifyIconData struct {
 	cbSize           uint32
 	hWnd             uintptr
@@ -358,8 +354,8 @@ func Quit() {
 	trayMu.Unlock()
 
 	if tid != 0 {
-		// WM_QUIT delivered via the thread queue unblocks GetMessageW even
-		// when no window has focus.
+		// Posting WM_QUIT to the thread unblocks GetMessageW with no focused
+		// window.
 		discardCall(procPostThreadMessageW.Call(uintptr(tid), wmQuit, 0, 0))
 	}
 }
@@ -367,10 +363,9 @@ func Quit() {
 // SetTitle is a no-op, because Windows tray icons have no inline title text.
 func SetTitle(title string) {}
 
-// SetIcon replaces the tray icon with one built from the passed PNG bytes.
-// The shared component selects a host-appropriate asset, the colored brand
-// tile on Windows, because a macOS template glyph would be invisible in the
-// notification area. Empty or undecodable bytes leave the current icon.
+// SetIcon replaces the tray icon from PNG bytes. Callers pass the colored
+// brand tile, since a macOS template glyph is invisible here. Empty or bad
+// bytes keep the current icon.
 func SetIcon(iconBytes []byte) {
 	if len(iconBytes) == 0 {
 		return
@@ -385,7 +380,7 @@ func SetIcon(iconBytes []byte) {
 	defer trayMu.Unlock()
 
 	if trayHWND == 0 {
-		// The tray is not created yet. addTrayIcon will pick this handle up.
+		// No tray yet. addTrayIcon picks this handle up.
 		if trayIconHandle != 0 {
 			discardCall(procDestroyIcon.Call(trayIconHandle))
 		}
@@ -406,18 +401,15 @@ func SetIcon(iconBytes []byte) {
 	}
 }
 
-// SetTemplateIcon sets the tray icon from the passed PNG bytes. Windows has
-// no template rendering, so the template flag is ignored and the bytes are
-// rendered literally.
+// SetTemplateIcon is SetIcon. Windows has no template icons, so template is
+// ignored.
 func SetTemplateIcon(iconBytes []byte, template bool) {
 	SetIcon(iconBytes)
 }
 
-// TrayState reports (started, shown): whether this process has started its tray loop and
-// whether the shell currently holds its icon. started is false in a process
-// that never runs a tray, such as the CLI, so a caller can tell "not shown"
-// from "not knowable here". shown tracks the NIM_ADD result, so a headless
-// run (systray.enabled = false) and a failed registration read the same.
+// TrayState reports (started, shown). started is false in a process with no
+// tray loop, such as the CLI, so callers can tell unknown from hidden. shown
+// is the NIM_ADD result, so headless and a failed registration look the same.
 func TrayState() (bool, bool) {
 	trayMu.Lock()
 	defer trayMu.Unlock()
@@ -425,19 +417,17 @@ func TrayState() (bool, bool) {
 	return trayStarted, trayIconShown
 }
 
-// noTrayIconDetail is the reason a notification cannot be shown without a
-// registered tray icon. The capability row carries the same words.
+// noTrayIconDetail explains why notifications need a tray icon. The
+// capability row uses the same text.
 const noTrayIconDetail = "notifications are tray balloon tips on Windows and the " +
-	"tray icon is not shown; enable systray.enabled to see them"
+	"tray icon is not shown. Enable systray.enabled to see them"
 
 // NoTrayIconDetail returns noTrayIconDetail for the capability row.
 func NoTrayIconDetail() string { return noTrayIconDetail }
 
-// ShowBalloon shows a balloon tip (a toast on Windows 10 and 11) anchored to
-// the tray icon. It is the Windows notification path. The shell renders
-// NIF_INFO tips for any icon in the notification area, with no AppUserModelID
-// or WinRT involved. Without a tray icon there is nothing to anchor to, so it
-// reports CodeNotSupported naming the reason rather than dropping the message.
+// ShowBalloon shows a balloon tip (a toast on Windows 10 and 11) on the tray
+// icon. This is how Windows shows notifications, with no AppUserModelID or
+// WinRT. Without a tray icon it returns CodeNotSupported.
 func ShowBalloon(title, message string) error {
 	trayMu.Lock()
 	defer trayMu.Unlock()
@@ -454,7 +444,7 @@ func ShowBalloon(title, message string) error {
 		dwInfoFlags: niifNone,
 	}
 	copyUTF16(nid.szInfoTitle[:], title)
-	// An empty szInfo removes the current balloon instead of showing one.
+	// An empty szInfo removes the current balloon.
 	copyUTF16(nid.szInfo[:], message)
 
 	ret, _, err := procShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(&nid)))
@@ -526,9 +516,8 @@ const (
 	bytesPerPixel = 4
 )
 
-// discardCall consumes a fire-and-forget user32/shell32/gdi32 syscall result.
-// These tray calls have no actionable failure path here. The sink keeps
-// errcheck satisfied without a `_, _, _ =` assignment (which trips dogsled).
+// discardCall swallows a syscall result with no useful failure path. It
+// satisfies errcheck without a `_, _, _ =` that trips dogsled.
 func discardCall(uintptr, uintptr, error) {}
 
 func createTrayWindow() error {
@@ -544,7 +533,7 @@ func createTrayWindow() error {
 		lpszClassName: className,
 	}
 
-	// Ignore RegisterClassExW failure, because a re-run reuses the existing class.
+	// A rerun reuses the existing class, so failure is fine.
 	discardCall(procRegisterClassExW.Call(uintptr(unsafe.Pointer(&windowClass))))
 
 	hwnd, _, err := procCreateWindowExW.Call(

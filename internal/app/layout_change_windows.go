@@ -5,10 +5,8 @@ package app
 import "github.com/y3owk1n/neru/internal/adapter/platform/windows"
 
 // registerLayoutChangeHandler re-registers global hotkeys when the reference
-// keyboard layout changes. RegisterHotKey keeps the virtual key a hotkey
-// resolved to when it was registered, and a punctuation key such as ` sits on
-// a different virtual key on a US layout than on a UK one, so a switch between
-// them would leave the hotkey on the old key.
+// layout changes. RegisterHotKey keeps the virtual key from registration, and
+// punctuation like ` moves between US and UK layouts.
 func (a *App) registerLayoutChangeHandler() {
 	windows.SetReferenceLayoutChangeHandler(func() {
 		a.hotkeys.Reregister()
@@ -17,8 +15,8 @@ func (a *App) registerLayoutChangeHandler() {
 	})
 }
 
-// unregisterLayoutChangeHandler stops the watcher so a stale callback cannot
-// fire after the App is torn down.
+// unregisterLayoutChangeHandler clears the handler so it can't fire after
+// teardown.
 func (a *App) unregisterLayoutChangeHandler() {
 	windows.SetReferenceLayoutChangeHandler(nil)
 }

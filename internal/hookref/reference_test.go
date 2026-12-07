@@ -15,7 +15,7 @@ const page = "# Hooks\n\nBefore.\n\n" +
 	hookref.VariablesBeginMarker + "\n\nstale\n\n" + hookref.VariablesEndMarker +
 	"\n\nAfter.\n"
 
-func TestRewrite_FillsBothRegionsAndKeepsTheProse(t *testing.T) {
+func TestRewrite_BothRegions(t *testing.T) {
 	t.Parallel()
 
 	updated, err := hookref.Rewrite(page)
@@ -54,7 +54,7 @@ func TestRewrite_FillsBothRegionsAndKeepsTheProse(t *testing.T) {
 	}
 }
 
-func TestRewrite_RefusesAPageMissingARegion(t *testing.T) {
+func TestRewrite_MissingRegion(t *testing.T) {
 	t.Parallel()
 
 	onlyHooks := hookref.HooksBeginMarker + "\n\n" + hookref.HooksEndMarker + "\n"

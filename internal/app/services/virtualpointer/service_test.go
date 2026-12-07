@@ -8,10 +8,8 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// TestService_UpdateIndicatorPositionForwardsToOverlay pins the draw call. The
-// pointer's size and color are the overlay's business, so the position is all
-// this service carries.
-func TestService_UpdateIndicatorPositionForwardsToOverlay(t *testing.T) {
+// The overlay sets size and color, so the service passes only the position.
+func TestService_UpdateIndicatorPosition(t *testing.T) {
 	t.Parallel()
 
 	overlay := &portmocks.MockOverlayPort{}
@@ -28,10 +26,7 @@ func TestService_UpdateIndicatorPositionForwardsToOverlay(t *testing.T) {
 	}
 }
 
-// TestService_ShowHideDriveTheVirtualPointer pins which indicator this service
-// owns. The virtual pointer used to have no service at all, which is why the
-// mode handler reached for its render object directly.
-func TestService_ShowHideDriveTheVirtualPointer(t *testing.T) {
+func TestService_ShowHide(t *testing.T) {
 	t.Parallel()
 
 	overlay := &portmocks.MockOverlayPort{}
@@ -56,9 +51,7 @@ func TestService_ShowHideDriveTheVirtualPointer(t *testing.T) {
 	}
 }
 
-// TestService_WithoutOverlayDrawsNothing pins that a service built for an
-// indicator that was never constructed is silent rather than a panic.
-func TestService_WithoutOverlayDrawsNothing(t *testing.T) {
+func TestService_NilOverlay(t *testing.T) {
 	t.Parallel()
 
 	service := virtualpointer.NewService(nil, nil)

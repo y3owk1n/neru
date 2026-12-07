@@ -11,8 +11,8 @@ import (
 	"github.com/y3owk1n/fude/vim"
 )
 
-// The commands vim mode adds to vim's own, each run by the key <Plug>(name),
-// which a mapping names to put the command on other keys.
+// Commands vim mode adds to vim. Each runs on <Plug>(name), which mappings
+// can target.
 const (
 	PlugJump            = "jump"
 	PlugReadScreen      = "read-screen"
@@ -35,8 +35,7 @@ const (
 	PlugPrevIcon        = "prev-icon"
 )
 
-// Plugs are the names of the commands vim mode adds, the ones a mapping may
-// run.
+// Plugs lists the commands vim mode adds, the ones a mapping may run.
 var Plugs = []string{
 	PlugJump, PlugReadScreen,
 	PlugLeftClick, PlugRightClick, PlugMiddleClick, PlugMoveMouse,
@@ -49,17 +48,17 @@ var Plugs = []string{
 // Plug is the key that runs the command name, as <Plug>(jump).
 func Plug(name string) string { return "<Plug>(" + name + ")" }
 
-// OperatorDrag is the operator vim mode adds, which drags across the text on
-// screen rather than changing it.
+// OperatorDrag is the operator vim mode adds. It drags across the text on
+// screen and leaves it unchanged.
 const OperatorDrag = "gs"
 
-// Keymap is the mappings of normal and visual mode, from the keys typed to
-// the keys they run, both in vim notation. The keys typed are written as
-// vim.Notation writes them, so one sequence has one spelling.
+// Keymap maps typed keys to the keys they run, per mode, in vim notation.
+// Typed keys are normalized with vim.Notation so each sequence has one
+// spelling.
 type Keymap map[vim.Mode]map[string]string
 
-// DefaultKeymap is what vim mode maps before the user's mappings: the keys of
-// the commands it adds, and Return in visual mode to drag.
+// DefaultKeymap is applied before user mappings. It binds the added commands
+// and Return in visual mode to drag.
 func DefaultKeymap() Keymap {
 	return Keymap{
 		vim.Normal: {
@@ -92,8 +91,8 @@ func DefaultKeymap() Keymap {
 	}
 }
 
-// With returns k with over laid on it. A mapping in over replaces the one in
-// k for the same keys, however either spells them.
+// With returns k overlaid with over. A mapping in over replaces one in k for
+// the same keys, however either spells them.
 func (k Keymap) With(over Keymap) Keymap {
 	out := Keymap{}
 
@@ -121,10 +120,10 @@ func (k Keymap) Apply(machine *vim.Machine) {
 	}
 }
 
-// Held returns the keys a machine with these mappings holds once key is typed
-// after held, in mode: the keys that start a longer mapping, or none. It
-// follows the machine, which runs the longest mapping the keys start with,
-// or else the first key as typed, and then takes the keys after it again.
+// Held returns the pending keys after key is typed following held in mode,
+// meaning the keys that start a longer mapping, or none. Like the machine, it
+// runs the longest mapping the keys start with (or the first key alone) and
+// reprocesses the rest.
 func (k Keymap) Held(mode vim.Mode, held []vim.Key, key vim.Key) []vim.Key {
 	keys := append(slices.Clone(held), key)
 	if k.starts(mode, keys) {
@@ -147,8 +146,8 @@ func (k Keymap) Held(mode vim.Mode, held []vim.Key, key vim.Key) []vim.Key {
 	return rest
 }
 
-// Leads reports whether keys, typed in mode, are a mapping or the start of
-// one whose keys run match.
+// Leads reports whether keys in mode are a mapping, or a prefix of one, whose
+// right side satisfies match.
 func (k Keymap) Leads(mode vim.Mode, keys []vim.Key, match func(to []vim.Key) bool) bool {
 	for from, to := range k[mode] {
 		if hasPrefix(vim.Keys(from), keys) && match(vim.Keys(to)) {
@@ -170,7 +169,7 @@ func (k Keymap) Runs(mode vim.Mode, keys []vim.Key) ([]vim.Key, bool) {
 	return nil, false
 }
 
-// Chords returns the Ctrl chords the mappings are typed with, as the event
+// Chords returns the Ctrl chords used by the mappings, named as the event
 // taps name them, such as Ctrl+J for <C-j>.
 func (k Keymap) Chords() []string {
 	var chords []string
@@ -217,12 +216,10 @@ func ctrlLetter(key vim.Key) (string, bool) {
 	return "", false
 }
 
-// CheckMapping says why the keys from cannot be mapped to the keys runs, or
-// returns nil. Every key typed has to be one the event taps name, and
-// Escape is never mapped, since it always cancels and leaves. Every
-// <Plug>(name) run has to be a command vim mode adds. A <name> on either
-// side has to be one vim knows, since vim reads one it does not as its
-// characters, so <M-j> would map < and then M.
+// CheckMapping returns why from can't map to runs, or nil. Typed keys must be
+// ones the event taps name, and never Escape, which always cancels. Every
+// <Plug>(name) must be a Plugs command. Every <name> must be one vim knows,
+// since vim reads an unknown one as characters, so <M-j> would map < then M.
 func CheckMapping(from, runs string) error {
 	for _, side := range []string{from, runs} {
 		if name, ok := unknownName(side); ok {
@@ -272,8 +269,8 @@ var (
 	errNotACommand = errors.New("not a command vim mode has")
 )
 
-// unknownName returns the first <name> in keys that vim does not read as one
-// key, which it reads as a < key, the name's characters and a > key.
+// unknownName returns the first <name> in keys that vim doesn't read as one
+// key, and so reads as < plus the characters plus >.
 func unknownName(keys string) (string, bool) {
 	parsed := vim.Keys(keys)
 
@@ -303,7 +300,7 @@ func unknownName(keys string) (string, bool) {
 	return "", false
 }
 
-// typable reports whether Key can turn a key the taps name into key.
+// typable reports whether Key can produce key from some tap key name.
 func typable(key vim.Key) bool {
 	if key == "<S-Tab>" || slices.Contains(slices.Collect(maps.Values(namedKeys)), key) {
 		return true

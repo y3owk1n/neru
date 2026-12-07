@@ -32,8 +32,7 @@ func neruNativeLog(level C.int, message, detail *C.char) {
 
 	logger := Logger()
 	if logger == nil {
-		// Startup runs some native code before the daemon's logger exists, and
-		// stderr is what reaches the user there.
+		// Native code can run before the logger exists. Use stderr.
 		if level >= nativeLogWarn {
 			if detail != nil {
 				fmt.Fprintf(os.Stderr, "neru: %s: %s\n", msg, C.GoString(detail))

@@ -8,43 +8,30 @@ import (
 	"testing"
 )
 
-// subgridKeyNames are the two spellings the subgrid key set travels under: the
-// config option, and the field an overlay backend keeps its copy in.
+// subgridKeyNames are the two names of the subgrid key set: the config option
+// and the overlay backend field.
 var subgridKeyNames = map[string]bool{
 	"SublayerKeys": true,
 	"sublayerKeys": true,
 }
 
-// subgridKeyDeciders are the two packages allowed to decide what the key set is
-// when it is blank, rather than to pass on the one they were handed.
-// internal/config resolves the option (ResolveSublayerKeys) and validates it,
-// and internal/domain/grid caps and cases it for everyone (SubgridKeys).
-//
-// They are matched exactly rather than as path prefixes, because internal/config/loader
-// is a different package that decides what a field change means, and a chain
-// reintroduced there would be as invisible as the five this replaced.
+// subgridKeyDeciders are the two packages allowed to decide a blank key set.
+// internal/config resolves and validates it (ResolveSublayerKeys), and
+// internal/domain/grid caps and cases it (SubgridKeys). Matched exactly, so
+// internal/config/loader isn't exempt.
 var subgridKeyDeciders = []string{
 	"internal/config",
 	"internal/domain/grid",
 }
 
 // subgridKeyReaderFloor is the fewest functions outside subgridKeyDeciders
-// this pin expects to find reading the key set. Eleven do today, across the
-// mode layer, the component factory and the overlay backends, so six leaves
-// room for consolidation and still catches a walk that reads none.
+// the test expects to find reading the key set. Eleven do today.
 const subgridKeyReaderFloor = 6
 
-// TestSubgridKeySetIsDecidedOnce keeps the drawn keys and the accepted keys the
-// same keys. Four consumers used to answer "what if sublayer_keys is blank?"
-// for themselves: the mode layer, the component factory and two overlay
-// backends, the last two with an alphabet hardcoded in them. Nothing made
-// their answers agree, so a configuration could produce a subgrid that drew one
-// key set and acted on another (#1269).
-//
-// The shape it catches is a blank test in a function that reads the keys. That
-// is a fallback chain, wherever it is written and whatever it falls back to.
-// Passing the resolved value on is what a consumer is for.
-func TestSubgridKeySetIsDecidedOnce(t *testing.T) {
+// TestSubgridKeySetOnce keeps the drawn keys and the accepted keys
+// the same (#1269). It fails on a blank check of the key set outside
+// subgridKeyDeciders. Consumers pass the resolved value on.
+func TestSubgridKeySetOnce(t *testing.T) {
 	fileSet := token.NewFileSet()
 	readers := 0
 
@@ -86,8 +73,7 @@ func TestSubgridKeySetIsDecidedOnce(t *testing.T) {
 		}
 	}
 
-	// A rename of the option or the field would otherwise leave this judging
-	// no function at all and passing.
+	// Catches a rename of the option or the field.
 	assertWalkedAtLeast(
 		t,
 		"functions outside the deciders that read the subgrid key set",
@@ -96,37 +82,30 @@ func TestSubgridKeySetIsDecidedOnce(t *testing.T) {
 	)
 }
 
-// subgridKeyCarriers are the managers that keep their own copy of the key set
-// in the surface they draw through, rather than reading the configuration at
-// draw time the way the macOS overlay does. A copy can go stale when the surface
-// is rebuilt underneath them, so on these two the keys have to be handed over
-// again by every draw that can put a subgrid on screen.
+// subgridKeyCarriers are the managers that cache the key set in their draw
+// surface (the macOS overlay reads config at draw time). The cache goes stale
+// when the surface is rebuilt. A draw that can show a subgrid must sync the
+// keys first.
 var subgridKeyCarriers = []string{
 	"internal/adapter/overlay/linux",
 	"internal/adapter/overlay/windows",
 }
 
-// subgridKeySync is the method that does that handing over, and subgridDraws
-// the backend calls that can put a subgrid on screen. ShowSubgrid draws one
-// outright, and DrawGrid is what the surface is holding when the next
-// ShowSubgrid lands on it.
+// subgridKeySync syncs the keys to the surface. subgridDraws are the backend
+// calls that can show a subgrid. DrawGrid is one because the next ShowSubgrid
+// draws on its surface.
 const subgridKeySync = "syncSublayerKeysLocked"
 
 var subgridDraws = []string{"ShowSubgrid", "DrawGrid"}
 
-// subgridKeyDrawFloor is the fewest draws this pin expects to read in
-// subgridKeyCarriers. Four are there today, both draws in each manager, so
-// three leaves room for one draw to be merged into the other and still catches
-// a walk that has lost a manager.
+// subgridKeyDrawFloor is the fewest draws the test expects to find in
+// subgridKeyCarriers. Four today, two per manager.
 const subgridKeyDrawFloor = 3
 
-// TestSubgridDrawHandsOverTheKeys pins the half of #1269 that a resolved option
-// cannot reach on its own. Deleting the hardcoded per-platform alphabets left
-// the Windows manager syncing its surface in DrawGrid and nowhere else, so a
-// surface rebuilt between the two drew a subgrid with no keys on it at all. It
-// was invisible, and still accepted the keys the mode layer had. The alphabet that
-// used to mask that is gone, which is exactly why it needs pinning here.
-func TestSubgridDrawHandsOverTheKeys(t *testing.T) {
+// TestSubgridDrawKeys fails when a subgridDraws call in subgridKeyCarriers
+// doesn't sync the keys. A surface rebuilt between draws otherwise shows a
+// subgrid with no keys (#1269).
+func TestSubgridDrawKeys(t *testing.T) {
 	fileSet := token.NewFileSet()
 	checked := 0
 
@@ -165,8 +144,7 @@ func TestSubgridDrawHandsOverTheKeys(t *testing.T) {
 		}
 	}
 
-	// A rename of either backend call would otherwise leave this passing over
-	// nothing at all, which is the failure mode a guardrail can least afford.
+	// Catches a rename of either backend call.
 	assertWalkedAtLeast(
 		t,
 		"methods in the key-carrying managers that draw a subgrid",
@@ -203,23 +181,16 @@ func callsAnyMethod(body *ast.BlockStmt, names []string) bool {
 	return found
 }
 
-// decidesSubgridKeys reports whether the file's package is allowed to answer
-// the blank case rather than to pass on the answer.
+// decidesSubgridKeys reports whether the file's package may decide a blank
+// key set.
 func decidesSubgridKeys(dir string) bool {
 	return slices.Contains(subgridKeyDeciders, dir)
 }
 
-// testsSubgridKeysForBlank reports whether the body tests the subgrid key set
-// for blank, the shape every fallback chain this replaced had, whether it read
-// the field directly (`o.sublayerKeys != ""`), through a local it had just been
-// copied into (`keys := ...; if keys == ""`), or by length (`len(keys) == 0`).
-//
-// Testing something else for blank is nobody's business here. A function may
-// well ask whether the grid characters are blank next door to reading the keys,
-// and flagging that would make the check unusable. The cost of drawing the line
-// there is that this recognizes shapes rather than meaning. A blank test
-// spelled some third way would pass it. It is a tripwire on the way back to a
-// second answer, not a proof that there is only one.
+// testsSubgridKeysForBlank reports whether the body compares the subgrid key
+// set to blank: directly (`o.sublayerKeys != ""`), through a local copy
+// (`keys := ...; if keys == ""`), or by length (`len(keys) == 0`). A blank test
+// written another way isn't caught.
 func testsSubgridKeysForBlank(body *ast.BlockStmt) bool {
 	names := subgridKeyLocals(body)
 	found := false
@@ -241,9 +212,9 @@ func testsSubgridKeysForBlank(body *ast.BlockStmt) bool {
 	return found
 }
 
-// subgridKeyLocals names the key set as this body spells it: the two field
-// spellings, plus every local assigned from one of them. One ordered pass is
-// enough, because a local has to be assigned before it is copied again.
+// subgridKeyLocals returns the identifiers holding the key set in this body:
+// the two field names plus each local assigned from one. One pass in source
+// order is enough.
 func subgridKeyLocals(body *ast.BlockStmt) map[string]bool {
 	names := map[string]bool{}
 	for name := range subgridKeyNames {
@@ -274,7 +245,7 @@ func subgridKeyLocals(body *ast.BlockStmt) map[string]bool {
 }
 
 // namesAnyOf reports whether the expression mentions any of the given names,
-// so that a call wrapped around one (strings.TrimSpace(keys)) still counts.
+// including inside a call like strings.TrimSpace(keys).
 func namesAnyOf(expr ast.Node, names map[string]bool) bool {
 	found := false
 
@@ -296,9 +267,8 @@ func namesAnyOf(expr ast.Node, names map[string]bool) bool {
 	return found
 }
 
-// isBlank reports whether the expression is one of the two ways a blank string
-// is written on the far side of a comparison: the literal "", or the 0 a
-// len() is compared against.
+// isBlank reports whether the expression is "" or 0, the blank side of a
+// comparison.
 func isBlank(expr ast.Expr) bool {
 	literal, isLiteral := expr.(*ast.BasicLit)
 	if !isLiteral {

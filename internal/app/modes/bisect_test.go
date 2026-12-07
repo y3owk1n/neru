@@ -61,7 +61,7 @@ func newBisectFixture(t *testing.T) *bisectFixture {
 	}
 
 	fixture.handler.initializeBisectRegion(image.Rect(0, 0, 1000, 800))
-	// Activation settles this from the flag. The fixture starts in follow.
+	// Activation sets this from the flag. The fixture starts in follow.
 	fixture.handler.bisect.Context.SetCursorFollowSelection(true)
 
 	return fixture
@@ -77,7 +77,7 @@ func (f *bisectFixture) lastMove(t *testing.T) image.Point {
 	return f.moves[len(f.moves)-1]
 }
 
-func TestBisectCurrentMode_CountRepeatsTheCutAsOnePress(t *testing.T) {
+func TestBisectCurrentMode_Count(t *testing.T) {
 	fixture := newBisectFixture(t)
 
 	fixture.handler.BisectCurrentMode(bisect.CutLeft, 2)
@@ -96,7 +96,7 @@ func TestBisectCurrentMode_CountRepeatsTheCutAsOnePress(t *testing.T) {
 	}
 }
 
-func TestResetCurrentMode_ReturnsToTheWholeRegion(t *testing.T) {
+func TestResetCurrentMode_Bisect(t *testing.T) {
 	fixture := newBisectFixture(t)
 
 	fixture.handler.BisectCurrentMode(bisect.CutRight, 1)
@@ -111,7 +111,7 @@ func TestResetCurrentMode_ReturnsToTheWholeRegion(t *testing.T) {
 	}
 }
 
-func TestBisectQuadrantKeys_LeavesAnUnboundQuadrantBlank(t *testing.T) {
+func TestBisectQuadrantKeys_Unbound(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Bisect.Hotkeys = map[string]config.StringOrStringArray{
 		"q":    {config.CmdBisectUpLeft},
@@ -127,7 +127,7 @@ func TestBisectQuadrantKeys_LeavesAnUnboundQuadrantBlank(t *testing.T) {
 	}
 }
 
-func TestBisectFrame_LabelsFollowThePerAppOverride(t *testing.T) {
+func TestBisectFrame_PerAppLabels(t *testing.T) {
 	fixture := newBisectFixture(t)
 	fixture.handler.config.Bisect.AppConfigs = []config.AppConfig{{
 		BundleID: "com.example.Remapped",
@@ -143,7 +143,7 @@ func TestBisectFrame_LabelsFollowThePerAppOverride(t *testing.T) {
 	}
 }
 
-func TestBisectCurrentMode_HoldKeepsTheCursorAndDrawsThePointer(t *testing.T) {
+func TestBisectCurrentMode_Hold(t *testing.T) {
 	fixture := newBisectFixture(t)
 	fixture.handler.bisect.Context.SetCursorFollowSelection(false)
 
@@ -158,8 +158,8 @@ func TestBisectCurrentMode_HoldKeepsTheCursorAndDrawsThePointer(t *testing.T) {
 		t.Fatalf("frame pointer = %+v, want visible at the right half's center", frame.Pointer)
 	}
 
-	// Turning following on brings the real cursor onto the selection, and
-	// the pointer stand-in comes off the frame.
+	// Turning following on moves the real cursor onto the selection and removes
+	// the pointer stand-in from the frame.
 	follow := true
 	if enabled, ok := fixture.handler.SetCursorFollowSelection(follow); !ok || !enabled {
 		t.Fatalf("SetCursorFollowSelection answered %t, %t", enabled, ok)
@@ -174,7 +174,7 @@ func TestBisectCurrentMode_HoldKeepsTheCursorAndDrawsThePointer(t *testing.T) {
 	}
 }
 
-func TestCleanupBisectMode_DropsTheSession(t *testing.T) {
+func TestCleanupBisectMode(t *testing.T) {
 	fixture := newBisectFixture(t)
 	fixture.handler.BisectCurrentMode(bisect.CutRight, 1)
 

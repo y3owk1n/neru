@@ -33,7 +33,7 @@ func x11OpenDisplay() (*C.Display, error) {
 	if os.Getenv("DISPLAY") == "" {
 		return nil, derrors.New(
 			derrors.CodeNotSupported,
-			"DISPLAY is not set; X11 backend is unavailable",
+			"DISPLAY is not set, so the X11 backend is unavailable",
 		)
 	}
 
@@ -86,7 +86,7 @@ func x11MoveCursorToPoint(point image.Point) error {
 }
 
 // x11ActiveWindowQuery reads _NET_ACTIVE_WINDOW from the root window and maps
-// the C result code by name into this package's vocabulary.
+// the C result code.
 func x11ActiveWindowQuery(display *C.Display) (C.Window, x11ActiveWindowResult) {
 	var window C.Window
 
@@ -131,8 +131,7 @@ func x11FocusedApplicationPID() (int, error) {
 	return int(pid), nil
 }
 
-// x11WindowPIDQuery reads _NET_WM_PID off window and maps the C result code by
-// name, like x11ActiveWindowQuery.
+// x11WindowPIDQuery reads _NET_WM_PID off window and maps the C result code.
 func x11WindowPIDQuery(display *C.Display, window C.Window, pid *C.ulong) x11WindowPIDResult {
 	switch C.neru_x11_get_window_pid(display, window, pid) {
 	case C.int(C.NERU_X11_WINDOW_PID_OK):
@@ -151,12 +150,9 @@ func x11WindowPIDQuery(display *C.Display, window C.Window, pid *C.ulong) x11Win
 	}
 }
 
-// x11FocusedAppID returns the WM_CLASS "class" of the active X11 window, used
-// as the per-app bundle identifier. The bool is false when DISPLAY is unset, no
-// window is active, or there is no WM_CLASS.
-//
-// It keeps a bare bool on purpose. Its only caller, the app watcher, treats a
-// failed query and an unfocused desktop the same and re-samples later.
+// x11FocusedAppID returns the active window's WM_CLASS class, used as the
+// per-app bundle ID. false when DISPLAY is unset, no window is active, or
+// there's no WM_CLASS. The app watcher treats all of those the same.
 func x11FocusedAppID() (string, bool) {
 	appID, _, ok := x11FocusedAppIdentity()
 
@@ -164,9 +160,7 @@ func x11FocusedAppID() (string, bool) {
 }
 
 // x11FocusedAppIdentity reads the active window's WM_CLASS and title over one
-// display connection, so both describe the same window. Per-app config and the
-// AT-SPI frame match key on the class. The title (_NET_WM_NAME, else WM_NAME)
-// tells sibling windows apart and may be empty.
+// connection. The title (_NET_WM_NAME, else WM_NAME) may be empty.
 func x11FocusedAppIdentity() (string, string, bool) {
 	display, err := x11OpenDisplay()
 	if err != nil {
@@ -206,10 +200,9 @@ var (
 	x11FocusMonitorInst *C.NeruX11FocusMonitor
 )
 
-// x11FocusEventFD lazily starts the X11 focused-window monitor and returns a
-// readable fd that becomes ready when the active window changes. ok is false
-// when X11 is unavailable. The process-global monitor lives for the daemon's
-// lifetime and owns the fd, so callers must not close it.
+// x11FocusEventFD starts the focus monitor if needed and returns an fd that
+// turns readable when the active window changes. ok is false without X11. The
+// monitor owns the fd, so never close it.
 func x11FocusEventFD() (int, bool) {
 	x11FocusMonitorMu.Lock()
 	defer x11FocusMonitorMu.Unlock()
@@ -234,10 +227,9 @@ var (
 	x11ScreenMonitorInst *C.NeruX11ScreenMonitor
 )
 
-// x11ScreenEventFD lazily starts the X11 RandR screen-change monitor and returns
-// a readable fd that becomes ready when the display configuration changes. ok
-// is false when X11 or RandR is unavailable. Like x11FocusEventFD, the monitor
-// owns the fd, so callers must not close it.
+// x11ScreenEventFD starts the RandR monitor if needed and returns an fd that
+// turns readable when the display layout changes. ok is false without X11 or
+// RandR. The monitor owns the fd, so never close it.
 func x11ScreenEventFD() (int, bool) {
 	x11ScreenMonitorMu.Lock()
 	defer x11ScreenMonitorMu.Unlock()
@@ -257,10 +249,9 @@ func x11ScreenEventFD() (int, bool) {
 	return int(fd), true
 }
 
-// x11FocusedWindowBounds returns the global bounds of the focused window via
-// _NET_ACTIVE_WINDOW. found is false with a nil error only when nothing has
-// focus. A query that got no answer is an error, so callers widening to the
-// screen can tell they are guessing.
+// x11FocusedWindowBounds returns the focused window's global bounds via
+// _NET_ACTIVE_WINDOW. found=false with nil error means nothing has focus. A
+// failed query is an error.
 func x11FocusedWindowBounds() (image.Rectangle, bool, error) {
 	display, err := x11OpenDisplay()
 	if err != nil {
@@ -375,16 +366,15 @@ func x11Screens() ([]ports.Screen, error) {
 	return screens, nil
 }
 
-// xwaylandDiscoveryTimeout bounds the wait for the pointer's entry into the
-// discovery window, for a pointer on no X-visible output.
+// xwaylandDiscoveryTimeout caps the wait for the pointer to enter the
+// discovery window.
 const xwaylandDiscoveryTimeout = 120 * time.Millisecond
 
-// xwaylandRefreshCursorPosition re-learns the physical cursor position on GNOME
-// and mirrors it into the wlroots cursor cache. XQueryPointer only knows where
-// the pointer last left an X window, so a mapped override-redirect input window
-// makes the compositor report it. Mutter keeps the X root's space equal to the
-// logical layout (docs/guide/linux-desktops.md, GNOME). Finding nothing is an
-// error, since the caller distrusts the cache.
+// xwaylandRefreshCursorPosition relearns the cursor position on GNOME and
+// copies it into the wlroots cursor cache. XQueryPointer only knows where the
+// pointer last left an X window, so it maps an override-redirect input window.
+// Mutter's X root matches the logical layout (docs/guide/linux-desktops.md).
+// Finding nothing is an error.
 func xwaylandRefreshCursorPosition(ctx context.Context) error {
 	timeout := xwaylandDiscoveryTimeout
 	if deadline, ok := ctx.Deadline(); ok {

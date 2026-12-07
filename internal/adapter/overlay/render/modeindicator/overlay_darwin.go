@@ -26,9 +26,9 @@ import (
 )
 
 const (
-	// NSWindowSharingNone represents NSWindowSharingNone (0), which hides the window from screen sharing.
+	// NSWindowSharingNone hides the window from screen sharing.
 	NSWindowSharingNone = 0
-	// NSWindowSharingReadOnly represents NSWindowSharingReadOnly (1), which shows the window in screen sharing.
+	// NSWindowSharingReadOnly shows the window in screen sharing.
 	NSWindowSharingReadOnly = 1
 )
 
@@ -36,30 +36,25 @@ const (
 type Overlay struct {
 	window          C.OverlayWindow
 	indicatorConfig config.ModeIndicatorConfig
-	// customLabels is the indicator text of every declared mode that has one,
-	// by name. A declared mode has no per-mode section of its own. Its label
-	// is the declaration's, and its colors are the shared UI defaults.
+	// customLabels maps declared mode names to their indicator text. Their
+	// colors use the shared UI defaults.
 	customLabels map[string]string
 	theme        config.ThemeProvider
 	logger       *zap.Logger
 
-	// styleCache holds cached C style strings for the currently drawn mode.
-	// It is shared across all modes and invalidated on mode change via
-	// lastDrawnMode tracking. This design assumes only one goroutine calls
-	// DrawModeIndicator at a time (enforced by startModeIndicatorPolling's
-	// single-poller guard). If concurrent multi-mode drawing is ever needed,
-	// the cache must be keyed per mode or replaced with per-call resolution.
+	// styleCache holds C style strings for the last drawn mode and is freed
+	// when the mode changes. Assumes one caller of DrawModeIndicator at a time
+	// (startModeIndicatorPolling's single-poller guard). Concurrent draws
+	// would need a per-mode cache.
 	styleCache *overlayutil.StyleCache
 
 	// configMu protects indicatorConfig from concurrent read/write.
 	configMu sync.RWMutex
 
-	// lastDrawnMode tracks the mode whose colors are currently cached in
-	// styleCache. When the mode changes the cache is invalidated so that
-	// per-mode color overrides take effect.
+	// lastDrawnMode is the mode whose colors styleCache holds.
 	lastDrawnMode string
 
-	// Cached C strings for indicator labels to avoid malloc/free per draw
+	// Cached C strings for indicator labels.
 	labels overlayutil.LabelCache
 	// drawMu serializes draw operations against cache invalidation.
 	// DrawModeIndicator and freeAllCaches both hold Lock.
@@ -68,8 +63,7 @@ type Overlay struct {
 	memo overlayutil.IndicatorMemo[modeDraw]
 }
 
-// modeDraw holds the mode indicator draw inputs that the configuration does
-// not supply.
+// modeDraw holds the draw inputs config doesn't supply.
 type modeDraw struct {
 	mode string
 	x, y int
@@ -128,24 +122,19 @@ func (o *Overlay) Clear() {
 	}
 }
 
-// ResizeToActiveScreen makes the next draw go through, because a display change
-// can move the same Quartz point to a different Cocoa frame.
-// The mode indicator uses a small window positioned dynamically by
-// DrawModeIndicator via NeruShowHintIndicator, so full-screen resizing
-// is unnecessary and would defeat the small-window memory optimization.
+// ResizeToActiveScreen forces the next draw, since a display change can move
+// a Quartz point to a different Cocoa frame. The window stays small and is
+// placed per draw, so it isn't resized to the screen.
 func (o *Overlay) ResizeToActiveScreen() {
 	o.memo.Invalidate()
 }
 
-// DrawModeIndicator draws a mode label at absolute Quartz coordinates. mode
-// matches the domain.ModeName* strings, and the label text comes from config.
-// The window is a small badge, not full-screen, and the native side clamps it
-// to one display (the multi-monitor flicker fix). It is single-goroutine only.
-// styleCache is refilled per mode, so concurrent calls would hand one caller
-// the other's colors. The single-poller guard enforces that today.
+// DrawModeIndicator draws the label for mode (a domain.ModeName* string) at
+// absolute Quartz coordinates. The native side clamps the badge to one
+// display. Single goroutine only, since styleCache is refilled per mode. The
+// single-poller guard enforces it.
 func (o *Overlay) DrawModeIndicator(mode string, xCoordinate, yCoordinate int) {
-	// Hold configMu.RLock for entire draw to prevent SetConfig from
-	// writing to indicatorConfig while we read it.
+	// Hold configMu.RLock for the whole draw so SetConfig can't race it.
 	o.configMu.RLock()
 	defer o.configMu.RUnlock()
 
@@ -157,13 +146,9 @@ func (o *Overlay) DrawModeIndicator(mode string, xCoordinate, yCoordinate int) {
 	xOffset := o.indicatorConfig.UI.IndicatorXOffset
 	yOffset := o.indicatorConfig.UI.IndicatorYOffset
 
-	// Hold drawMu.Lock for the entire span from mode-change invalidation
-	// through the C draw call. This eliminates the gap between releasing
-	// the write lock after invalidation and re-acquiring a read lock for
-	// drawing, during which freeAllCaches could reset lastDrawnMode and
-	// free the cache, causing a redundant invalidation cycle on the next
-	// call. Because only one polling goroutine calls DrawModeIndicator at
-	// a time the broader lock scope has no practical concurrency cost.
+	// Hold drawMu.Lock from cache invalidation through the C draw so
+	// freeAllCaches can't slip in between. One poller draws at a time, so the
+	// wide lock costs nothing.
 	o.drawMu.Lock()
 	defer o.drawMu.Unlock()
 
@@ -174,8 +159,7 @@ func (o *Overlay) DrawModeIndicator(mode string, xCoordinate, yCoordinate int) {
 		return
 	}
 
-	// Invalidate the style cache when the mode changes so that per-mode
-	// color overrides are re-resolved instead of reusing stale values.
+	// New mode, so re-resolve its color overrides.
 	if mode != o.lastDrawnMode {
 		o.styleCache.Free()
 		o.lastDrawnMode = mode
@@ -183,14 +167,14 @@ func (o *Overlay) DrawModeIndicator(mode string, xCoordinate, yCoordinate int) {
 
 	label := (*C.char)(o.labels.Get(labelText))
 
-	// Resolve per-mode color overrides (falls back to UI defaults).
+	// Per-mode color overrides, falling back to UI defaults.
 	modeConfig := o.resolveModeConfig(mode)
 
 	if modeConfig == nil {
 		return
 	}
 
-	// Use cached style strings to avoid repeated allocations and fix use-after-free
+	// Cached style strings, held across draws.
 	cachedStyle := o.styleCache.Get(func(cached *overlayutil.CachedStyle) {
 		cached.FontFamily = unsafe.Pointer(
 			C.CString(ports.ResolveFont(o.indicatorConfig.UI.FontFamily)),
@@ -224,7 +208,7 @@ func (o *Overlay) DrawModeIndicator(mode string, xCoordinate, yCoordinate int) {
 					config.ModeIndicatorTextColorDark,
 				),
 			),
-		) // No matching in indicator mode
+		) // The indicator never matches.
 		cached.BorderColor = unsafe.Pointer(
 			C.CString(
 				modeConfig.BorderColor.ForThemeWithOverride(
@@ -248,8 +232,8 @@ func (o *Overlay) DrawModeIndicator(mode string, xCoordinate, yCoordinate int) {
 		borderWidth:      C.int(o.indicatorConfig.UI.BorderWidth),
 		paddingX:         C.int(o.indicatorConfig.UI.PaddingX),
 		paddingY:         C.int(o.indicatorConfig.UI.PaddingY),
-		showArrow:        0, // No arrow for mode indicator
-		forceFlush:       1, // Indicator must flush synchronously to avoid first-show empty-badge flash
+		showArrow:        0,
+		forceFlush:       1, // Flush now, or the first show flashes an empty badge.
 	}
 
 	// Must not wait on the main queue. A mode exit waits for this draw while
@@ -265,8 +249,7 @@ func (o *Overlay) DrawModeIndicator(mode string, xCoordinate, yCoordinate int) {
 	o.memo.EndDraw(draw, epoch)
 }
 
-// SetConfig sets the overlay configuration, and the labels of the declared
-// modes alongside it.
+// SetConfig sets the overlay config and the declared modes' labels.
 func (o *Overlay) SetConfig(
 	indicatorCfg config.ModeIndicatorConfig,
 	customLabels map[string]string,
@@ -330,8 +313,8 @@ func (o *Overlay) resolveLabelText(mode string) string {
 	return mc.Text
 }
 
-// freeAllCaches frees both the style cache and the label cache under drawMu
-// so that no in-flight draw can reference freed C pointers.
+// freeAllCaches frees the style and label caches under drawMu, so no
+// in-flight draw sees freed C pointers.
 func (o *Overlay) freeAllCaches() {
 	o.drawMu.Lock()
 	defer o.drawMu.Unlock()

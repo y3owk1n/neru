@@ -17,20 +17,19 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/overlayutil"
-	// The overlay.h included above only declares its symbols. Importing the
-	// bridge is what links the Objective-C that defines them (ADR 0009).
+	// Links the Objective-C behind overlay.h. See ADR 0009.
 	_ "github.com/y3owk1n/neru/internal/adapter/platform/darwin"
 	"github.com/y3owk1n/neru/internal/config"
 )
 
 const (
-	// NSWindowSharingNone represents NSWindowSharingNone (0), which hides the window from screen sharing.
+	// NSWindowSharingNone hides the window from screen sharing.
 	NSWindowSharingNone = 0
-	// NSWindowSharingReadOnly represents NSWindowSharingReadOnly (1), which shows the window in screen sharing.
+	// NSWindowSharingReadOnly shows the window in screen sharing.
 	NSWindowSharingReadOnly = 1
 )
 
-// Overlay renders a cursor-following virtual pointer in its own small window.
+// Overlay renders a virtual pointer that follows the cursor in a small window.
 type Overlay struct {
 	window C.OverlayWindow
 	config config.VirtualPointerConfig
@@ -108,15 +107,15 @@ func (o *Overlay) SetSharingType(hide bool) {
 	C.NeruSetOverlaySharingType(o.window, sharingType)
 }
 
-// ResizeToActiveScreen makes the next draw go through, because a display change
-// can move the same Quartz point to a different Cocoa frame.
+// ResizeToActiveScreen forces the next draw, since a display change can map
+// the same Quartz point to another Cocoa frame.
 func (o *Overlay) ResizeToActiveScreen() {
 	o.memo.Invalidate()
 }
 
-// Draw positions the overlay on the cursor and renders the virtual pointer indicator.
-// When a char is configured in the overlay's config, the character is drawn using the
-// configured font and text color. Otherwise falls back to a filled circle using fillColor.
+// Draw moves the overlay to the cursor and draws the pointer. A configured char
+// is drawn in the configured font and text color, otherwise a circle in
+// fillColor.
 func (o *Overlay) Draw(xCoordinate, yCoordinate, size int, fillColor string) {
 	if size < 1 || fillColor == "" {
 		return

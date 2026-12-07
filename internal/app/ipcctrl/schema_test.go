@@ -16,7 +16,7 @@ import (
 	"github.com/y3owk1n/neru/internal/schematest"
 )
 
-// The IPC schema definitions more than one case checks.
+// IPC schema definitions checked by several cases.
 const (
 	statusDefinition = "status"
 	cursorDefinition = "query_cursor"
@@ -26,10 +26,7 @@ const (
 // focusedBundleID is the app the query cases report as focused.
 const focusedBundleID = "com.apple.Safari"
 
-// TestReplies_MatchThePublishedSchema pins that what the daemon sends is what
-// schemas/ipc.schema.json tells a client to expect, for the status, describe,
-// toggle and refused replies and a request. The queries have a test of their own.
-func TestReplies_MatchThePublishedSchema(t *testing.T) {
+func TestReplies_Schema(t *testing.T) {
 	schema := ipcSchema(t)
 	controller := newTestController()
 
@@ -60,7 +57,7 @@ func TestReplies_MatchThePublishedSchema(t *testing.T) {
 	)
 	assertMatches(t, schema, "response", screenShare)
 
-	// Elsewhere the toggle is refused, and a refusal carries no data.
+	// Elsewhere the toggle is refused, with no data.
 	if config.HidesFromScreenShareHere() {
 		assertMatches(t, schema, "toggle_screen_share", screenShare.Data)
 	}
@@ -79,10 +76,7 @@ func TestReplies_MatchThePublishedSchema(t *testing.T) {
 	)
 }
 
-// TestQueryReplies_MatchThePublishedSchema pins each query's reply as its
-// handler builds it, in the cases where a field or the whole payload is empty
-// or null.
-func TestQueryReplies_MatchThePublishedSchema(t *testing.T) {
+func TestQueryReplies_Schema(t *testing.T) {
 	schema := ipcSchema(t)
 
 	displays := func(context.Context) ([]ports.Screen, error) { return twoDisplays(), nil }
@@ -148,9 +142,7 @@ func TestQueryReplies_MatchThePublishedSchema(t *testing.T) {
 	}
 }
 
-// TestWatchLines_MatchThePublishedSchema pins the two kinds of line a watch
-// sends after its reply: the snapshot it opens with, and an event.
-func TestWatchLines_MatchThePublishedSchema(t *testing.T) {
+func TestWatchLines_Schema(t *testing.T) {
 	schema := ipcSchema(t)
 	bus := event.NewBus(nil)
 
@@ -172,9 +164,7 @@ func TestWatchLines_MatchThePublishedSchema(t *testing.T) {
 	assertMatches(t, schema, "watch_line", nextLine(t, lines))
 }
 
-// TestPublishedSchema_RefusesWhatIsNotTheWireFormat pins that the schema is
-// strict enough to catch a client or a daemon that drifted from it.
-func TestPublishedSchema_RefusesWhatIsNotTheWireFormat(t *testing.T) {
+func TestPublishedSchema_NonWireFormat(t *testing.T) {
 	schema := ipcSchema(t)
 
 	tests := []struct {
@@ -226,7 +216,7 @@ func ipcSchema(t *testing.T) map[string]any {
 	return schema
 }
 
-// assertMatches checks value, as a client decodes it off the wire, against one
+// assertMatches checks value, decoded as a client would, against one
 // definition.
 func assertMatches(t *testing.T, schema map[string]any, definition string, value any) {
 	t.Helper()

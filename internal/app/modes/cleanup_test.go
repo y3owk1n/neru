@@ -16,7 +16,7 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-func TestPerformCommonCleanup_ReleasesStickyModifiersBeforeDisablingEventTap(t *testing.T) {
+func TestPerformCommonCleanup_StickyFirst(t *testing.T) {
 	t.Parallel()
 
 	appState := state.NewAppState()
@@ -60,12 +60,7 @@ func TestPerformCommonCleanup_ReleasesStickyModifiersBeforeDisablingEventTap(t *
 	}
 }
 
-// TestPerformCommonCleanup_ClearsTheFrameAfterTheContextIsCanceled pins the
-// one context the leaving half must ignore. Shutdown cancels the app's root
-// context and *then* exits the mode, so a teardown that honored h.ctx would
-// leave the last mode's overlay on screen as the daemon quit, and would log
-// an error on every clean exit while doing it.
-func TestPerformCommonCleanup_ClearsTheFrameAfterTheContextIsCanceled(t *testing.T) {
+func TestPerformCommonCleanup_ClearsFrame(t *testing.T) {
 	t.Parallel()
 
 	appState := state.NewAppState()
@@ -104,10 +99,7 @@ func TestPerformCommonCleanup_ClearsTheFrameAfterTheContextIsCanceled(t *testing
 	}
 }
 
-// TestExitModeForTransition_KeepsTheKeyboard pins what separates the two exits.
-// One gives the keyboard back, the other hands it to the mode coming up. See
-// the doc comment on exitModeForTransition for why the second one exists.
-func TestExitModeForTransition_KeepsTheKeyboard(t *testing.T) {
+func TestExitModeForTransition_Keyboard(t *testing.T) {
 	t.Parallel()
 
 	for _, testCase := range []struct {
@@ -122,9 +114,8 @@ func TestExitModeForTransition_KeepsTheKeyboard(t *testing.T) {
 			t.Parallel()
 
 			appState := state.NewAppState()
-			// Monitor select is the mode whose teardown touches the least. The
-			// exit under test is the same one for every mode, and a mode with
-			// domain state of its own would only need fixtures for it.
+			// Monitor select has the lightest teardown. The exit is the same for every
+			// mode.
 			appState.SetMode(domain.ModeMonitorSelect)
 
 			eventTap := &portmocks.MockEventTapPort{}
@@ -159,11 +150,7 @@ func TestExitModeForTransition_KeepsTheKeyboard(t *testing.T) {
 	}
 }
 
-// TestReleaseKeyboardIfNoModeEntered_ReleasesOnlyWhenNothingWasEntered covers
-// the safety net every transition defers. The keyboard exitModeForTransition
-// kept belongs to the mode coming up, and an activation that never got there
-// must not leave idle holding it.
-func TestReleaseKeyboardIfNoModeEntered_ReleasesOnlyWhenNothingWasEntered(t *testing.T) {
+func TestReleaseKeyboardIfNoModeEntered(t *testing.T) {
 	t.Parallel()
 
 	for _, testCase := range []struct {

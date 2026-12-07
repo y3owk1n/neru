@@ -9,16 +9,15 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 
-/* Every uinput device Neru creates carries this vendor id, so the keyboard
- * proxy can tell its own output from a keyboard whatever the device is named. */
+/* Vendor id on every uinput device Neru creates, so the keyboard proxy can spot
+ * its own output whatever the device is named. */
 #define NERU_UINPUT_VENDOR 0x1234
 
 int neru_evdev_grab(int fd, int grab) { return ioctl(fd, EVIOCGRAB, grab); }
 
-/* Revoke fd: every read on it, including one already blocked, returns ENODEV,
- * and the fd stays a dead descriptor until its owner closes it, so the number
- * cannot be reused under a reader that still holds it. The argument must be
- * NULL, because the kernel refuses anything else. */
+/* Revokes fd. Every read on it, even one already blocked, returns ENODEV, and
+ * the fd stays dead until closed, so its number can't be reused under a reader.
+ * The kernel requires a NULL argument. */
 int neru_evdev_revoke(int fd) { return ioctl(fd, EVIOCREVOKE, NULL); }
 
 int neru_evdev_key_down(int fd, unsigned int keycode) {
@@ -113,16 +112,15 @@ int neru_evdev_get_pressed_keys(int fd, unsigned int *out_keys, int max_keys) {
 	return count;
 }
 
-/* Close fd without disturbing the errno the caller is about to report. */
+/* Closes fd, keeping the errno the caller is about to report. */
 static void neru_uinput_fail(int fd) {
 	int saved = errno;
 	close(fd);
 	errno = saved;
 }
 
-/* On failure errno describes the /dev/uinput open (or the ioctl that
- * refused), so the Go side can tell "permission denied" from "no such
- * device" instead of reporting a bare "unavailable". */
+/* On failure errno comes from the /dev/uinput open or the ioctl that refused,
+ * so Go can tell "permission denied" from "no such device". */
 int neru_uinput_create_scroll(int *out_fd) {
 	int fd = open("/dev/uinput", O_RDWR);
 	if (fd < 0) {
@@ -174,10 +172,9 @@ int neru_uinput_create_scroll(int *out_fd) {
 	return 1;
 }
 
-/* Create the scroll wheel the way the scroll path does, then tear it down
- * again. Opening the node alone is not the question `neru doctor` asks. The
- * UI_SET_* and UI_DEV_CREATE ioctls can refuse on a node that opened. On
- * failure errno is the same one neru_uinput_create_scroll leaves. */
+/* Creates and tears down the scroll wheel the way the scroll path does, for
+ * `neru doctor`. The UI_SET_* and UI_DEV_CREATE ioctls can refuse on a node
+ * that opened. errno as neru_uinput_create_scroll leaves it. */
 int neru_uinput_probe_scroll(void) {
 	int fd;
 	if (!neru_uinput_create_scroll(&fd)) {
@@ -240,8 +237,7 @@ int neru_uinput_create_keyboard(int *out_fd) {
 		return 0;
 	}
 
-	// Advertise the full keycode range, up to KEY_MAX, so any code a feed
-	// sequence emits is valid on this device.
+	// Advertise every keycode up to KEY_MAX so any code a feed emits is valid.
 	for (int code = 1; code < KEY_MAX; code++) {
 		if (ioctl(fd, UI_SET_KEYBIT, code) < 0) {
 			close(fd);
@@ -251,9 +247,9 @@ int neru_uinput_create_keyboard(int *out_fd) {
 
 	struct uinput_setup usetup;
 	memset(&usetup, 0, sizeof(usetup));
-	// BUS_VIRTUAL marks this device as synthetic so Neru's own evdev capture
-	// (isUinputVirtualDevice) skips it. Otherwise EVIOCGRAB would grab our
-	// injected keys and loop them straight back into the event tap.
+	// BUS_VIRTUAL lets Neru's evdev capture skip this device
+	// (isUinputVirtualDevice). Otherwise EVIOCGRAB would loop injected keys
+	// back into the event tap.
 	usetup.id.bustype = BUS_VIRTUAL;
 	usetup.id.vendor = NERU_UINPUT_VENDOR;
 	usetup.id.product = 0x5679;
@@ -275,9 +271,8 @@ int neru_uinput_key(int fd, int keycode, int pressed) {
 	if (fd < 0)
 		return 0;
 
-	// The key event and its SYN_REPORT go in one write. With two, a key-down
-	// could land while its SYN failed, and a later SYN would latch the key even
-	// though this call reported failure.
+	// Key event and SYN_REPORT go in one write. With two, a failed SYN could
+	// leave a key down that a later SYN latches.
 	struct input_event ev[2];
 	memset(ev, 0, sizeof(ev));
 
@@ -304,33 +299,30 @@ static int neru_evdev_has_event_type(int fd, int type) {
 	return NERU_TEST_KEY(ev_bits, type);
 }
 
-/* The absolute axes fd advertises, as the EVIOCGBIT(EV_ABS) bitmap. bits_size
- * is in bytes and must cover ABS_CNT, one word. Which axes make a node a touch surface
- * is decided by the caller (hasPointerAxes). A keyboard's volume knob is an
- * absolute axis too, and a bare EV_ABS test would turn such a keyboard away. */
+/* The EVIOCGBIT(EV_ABS) bitmap for fd. bits_size is in bytes and must cover
+ * ABS_CNT. The caller decides which axes mean a touch surface
+ * (hasPointerAxes), since a keyboard's volume knob is an absolute axis too. */
 int neru_evdev_get_abs_bits(int fd, unsigned long *bits, size_t bits_size) {
 	memset(bits, 0, bits_size);
 	return ioctl(fd, EVIOCGBIT(EV_ABS, bits_size), bits) < 0 ? -1 : 0;
 }
 
-/* A node that reports relative axes is a keyboard with a pointer on it: a
- * receiver that exposes its mouse and keyboard on one node, or a remapper's
- * output device, which advertises mouse motion and buttons so a key can move
- * the pointer (kanata, keyd). Its motion is re-emitted on the pointer proxy. */
+/* Relative axes mean a keyboard with a pointer on it: a combo receiver, or a
+ * remapper's output (kanata, keyd) that lets keys move the pointer. Its motion
+ * is re-emitted on the pointer proxy. */
 int neru_evdev_has_rel_axes(int fd) { return neru_evdev_has_event_type(fd, EV_REL); }
 
-/* The keys the kernel reports down on fd, as the EVIOCGKEY bitmap. bits_size
- * is in bytes and must cover KEY_MAX. */
+/* The EVIOCGKEY bitmap of keys down on fd. bits_size is in bytes and must
+ * cover KEY_MAX. */
 int neru_evdev_get_key_state(int fd, unsigned long *bits, size_t bits_size) {
 	memset(bits, 0, bits_size);
 	return ioctl(fd, EVIOCGKEY(bits_size), bits) < 0 ? -1 : 0;
 }
 
-/* Every key code a keyboard can carry, and none of the button codes: the
- * BTN_* block (BTN_MISC up to KEY_OK) and BTN_TRIGGER_HAPPY* would make udev
- * class the device as a joystick or a pointer and libinput treat it
- * accordingly. Advertising the full keyboard range rather than the union of
- * the grabbed devices means a keyboard plugged in later needs no new device. */
+/* Every keyboard key code and no button codes. The BTN_* block (BTN_MISC up to
+ * KEY_OK) and BTN_TRIGGER_HAPPY* would make udev class the device a joystick
+ * or pointer. The full range means a keyboard plugged in later needs no new
+ * device. */
 static int neru_uinput_proxy_is_keyboard_code(int code) {
 	if (code >= BTN_MISC && code < KEY_OK)
 		return 0;
@@ -339,11 +331,10 @@ static int neru_uinput_proxy_is_keyboard_code(int code) {
 	return 1;
 }
 
-/* On failure errno describes the /dev/uinput open or the ioctl that refused,
- * as neru_uinput_create_scroll leaves it. */
+/* On failure errno as neru_uinput_create_scroll leaves it. */
 int neru_uinput_create_proxy_keyboard(int *out_fd) {
-	/* Blocking on purpose: a write to uinput never waits, and the LED relay
-	 * reads this fd for the compositor's LED changes, which it waits on. */
+	/* Blocking on purpose. uinput writes never wait, and the LED relay waits
+	 * on reads from this fd for the compositor's LED changes. */
 	int fd = open("/dev/uinput", O_RDWR);
 	if (fd < 0) {
 		int open_errno = errno;
@@ -380,8 +371,8 @@ int neru_uinput_create_proxy_keyboard(int *out_fd) {
 
 	struct uinput_setup usetup;
 	memset(&usetup, 0, sizeof(usetup));
-	/* BUS_VIRTUAL and the neru- prefix are what keep the capture from
-	 * grabbing its own output (isNeruInjectionDevice). */
+	/* BUS_VIRTUAL and the neru- prefix keep the capture from grabbing its own
+	 * output (isNeruInjectionDevice). */
 	usetup.id.bustype = BUS_VIRTUAL;
 	usetup.id.vendor = NERU_UINPUT_VENDOR;
 	usetup.id.product = 0x567a;
@@ -395,11 +386,11 @@ int neru_uinput_create_proxy_keyboard(int *out_fd) {
 	return 1;
 }
 
-/* The pointer half of the proxy, for the motion and mouse buttons of a grabbed
- * keyboard that carries them. Created only once such a keyboard is grabbed.
- * Only mouse buttons are advertised, since BTN_1 or a joystick button would
- * have udev class it a joystick (isMouseButton is the Go side). On failure
- * errno is as neru_uinput_create_proxy_keyboard leaves it. */
+/* Pointer half of the proxy, for the motion and mouse buttons of a grabbed
+ * keyboard that has them. Created once such a keyboard is grabbed. Only mouse
+ * buttons, since BTN_1 or a joystick button makes udev class it a joystick
+ * (isMouseButton on the Go side). errno as
+ * neru_uinput_create_proxy_keyboard leaves it. */
 int neru_uinput_create_proxy_pointer(int *out_fd) {
 	int fd = open("/dev/uinput", O_RDWR);
 	if (fd < 0) {
@@ -424,9 +415,8 @@ int neru_uinput_create_proxy_pointer(int *out_fd) {
 		}
 	}
 
-	/* Every relative axis, so whatever motion a grabbed device reports has a
-	 * code here. The kernel drops an event for a code a device does not
-	 * advertise, and a dropped event on a grabbed device reaches nothing. */
+	/* Every relative axis. The kernel drops events for codes a device doesn't
+	 * advertise, and a dropped event from a grabbed device is lost. */
 	for (int code = 0; code <= REL_MAX; code++) {
 		if (code == REL_RESERVED)
 			continue;
@@ -451,9 +441,9 @@ int neru_uinput_create_proxy_pointer(int *out_fd) {
 	return 1;
 }
 
-/* The sysfs name ("input12") of the device behind a created uinput fd, so
- * the proxy can find its own event node and ask whether another process holds
- * it (openProxyNode). Negative on failure, with errno set. */
+/* Sysfs name ("input12") of a created uinput fd's device, so the proxy can
+ * find its event node and check whether another process holds it
+ * (openProxyNode). Negative on failure, with errno set. */
 int neru_uinput_get_sysname(int fd, char *name, size_t name_size) { return ioctl(fd, UI_GET_SYSNAME(name_size), name); }
 
 int neru_uinput_destroy(int fd) {

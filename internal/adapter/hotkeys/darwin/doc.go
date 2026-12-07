@@ -1,6 +1,5 @@
 // Package darwin registers global hotkeys on darwin.
 //
-// The whole directory is darwin-only, so the directory carries the platform and
-// the filenames do not repeat it. Manager implements ports.HotkeyPort directly,
-// with no wrapper adapter.
+// Filenames skip the platform suffix since the whole directory is
+// platform-only. Manager implements ports.HotkeyPort directly.
 package darwin

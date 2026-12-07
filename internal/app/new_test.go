@@ -12,14 +12,8 @@ import (
 	"github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// TestNew_ServicesPhaseFailureUnwindsWithoutPanicking checks that New returns
-// the error from a failed services phase instead of panicking in the unwind.
-// The infrastructure cleanup runs before phase 7 has built the hotkey binder.
-// Each case is a hint alphabet the services phase rejects.
-//
-// The cases run serially because New writes package-level state, such as the
-// primary modifier.
-func TestNew_ServicesPhaseFailureUnwindsWithoutPanicking(t *testing.T) {
+// Serial because New writes package state such as the primary modifier.
+func TestNew_ServicesPhaseFailure(t *testing.T) {
 	tests := []struct {
 		name     string
 		mutate   func(cfg *config.Config)
@@ -69,10 +63,7 @@ func TestNew_ServicesPhaseFailureUnwindsWithoutPanicking(t *testing.T) {
 	}
 }
 
-// TestNew_HandsTheConfiguredClickableRolesToTheAccessibilityPort checks that
-// startup applies hints.clickable_roles through the accessibility port, so
-// the roles a user configures take effect before the first reload.
-func TestNew_HandsTheConfiguredClickableRolesToTheAccessibilityPort(t *testing.T) {
+func TestNew_ClickableRoles(t *testing.T) {
 	tests := []struct {
 		name         string
 		hintsEnabled bool

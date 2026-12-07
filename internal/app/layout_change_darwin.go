@@ -8,13 +8,9 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
 )
 
-// registerLayoutChangeHandler registers a Go-level callback that fires after
-// keyboard layout maps are rebuilt at runtime (e.g. switching US to Dvorak).
-//
-// The hotkey CGEventTap matches global hotkeys on raw keycodes stored at
-// registration time. When the layout changes, the keycodes for key names
-// like "Space" or "H" may change. This handler unregisters all global
-// hotkeys and re-registers them with the updated keycodes.
+// registerLayoutChangeHandler re-registers global hotkeys after a keyboard
+// layout change (US to Dvorak, say). The hotkey tap matches keycodes stored at
+// registration, and a key name's keycode can change with the layout.
 func (a *App) registerLayoutChangeHandler() {
 	darwin.SetKeymapLayoutChangeHandler(func() {
 		a.hotkeys.Reregister()
@@ -26,8 +22,8 @@ func (a *App) registerLayoutChangeHandler() {
 		zap.Bool("hotkeys_registered", a.appState.HotkeysRegistered()))
 }
 
-// unregisterLayoutChangeHandler clears the keyboard layout change handler
-// so a stale callback cannot fire after the App is torn down.
+// unregisterLayoutChangeHandler clears the handler so it can't fire after
+// teardown.
 func (a *App) unregisterLayoutChangeHandler() {
 	darwin.SetKeymapLayoutChangeHandler(nil)
 }

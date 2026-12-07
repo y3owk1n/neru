@@ -1,6 +1,5 @@
-// Package main is the entry point for the genhookref command, which rewrites
-// the hooks and hook-variable tables in docs/reference/configuration.md from
-// the event catalog.
+// Package main is the genhookref command. It rewrites the hook tables in
+// docs/reference/configuration.md from the event catalog.
 package main
 
 import (

@@ -8,11 +8,12 @@ import (
 	"github.com/y3owk1n/neru/internal/domain"
 )
 
-// AppConfigFieldValidator is a callback for validating mode-specific fields in AppConfig.
-// It's called for each app config after common validation passes.
+// AppConfigFieldValidator checks the per mode fields of one AppConfig. It runs
+// after the common checks pass.
 type AppConfigFieldValidator func(idx int, appConfig *AppConfig) error
 
-// validateAppConfigsWithCallback validates per-app configuration with optional field-level validation.
+// validateAppConfigsWithCallback validates per app configs, then runs
+// fieldValidator on each if set.
 func validateAppConfigsWithCallback(
 	modeName string,
 	appConfigs []AppConfig,
@@ -58,8 +59,8 @@ func validateAppConfigsWithCallback(
 	return nil
 }
 
-// rejectScrollFields creates a field validator that rejects scroll-specific fields.
-// Used for non-scroll modes (hints, grid, recursive_grid) to catch accidental configuration.
+// rejectScrollFields returns a validator that refuses the scroll fields, for
+// every mode but scroll.
 func rejectScrollFields(modeName string) AppConfigFieldValidator {
 	return func(idx int, appConfig *AppConfig) error {
 		if appConfig.ScrollStep != nil {
@@ -90,8 +91,8 @@ func rejectScrollFields(modeName string) AppConfigFieldValidator {
 	}
 }
 
-// rejectHintsFields creates a field validator that rejects hints-specific fields.
-// Used for non-hints modes (grid, recursive_grid) to catch accidental configuration.
+// rejectHintsFields returns a validator that refuses the hints fields, for
+// every mode but hints.
 func rejectHintsFields(modeName string) AppConfigFieldValidator {
 	return func(idx int, appConfig *AppConfig) error {
 		if len(appConfig.AdditionalClickable) > 0 {
@@ -122,8 +123,8 @@ func rejectHintsFields(modeName string) AppConfigFieldValidator {
 	}
 }
 
-// rejectSelectWith creates a field validator that rejects select_with, which
-// only hints reads.
+// rejectSelectWith returns a validator that refuses select_with, which only
+// hints reads.
 func rejectSelectWith(modeName string) AppConfigFieldValidator {
 	return func(idx int, appConfig *AppConfig) error {
 		if len(appConfig.SelectWith) > 0 {
@@ -138,8 +139,8 @@ func rejectSelectWith(modeName string) AppConfigFieldValidator {
 	}
 }
 
-// rejectModeSpecificFields creates a combined validator that rejects both scroll and hints fields.
-// Used for grid and recursive_grid modes.
+// rejectModeSpecificFields returns a validator that refuses both the scroll and
+// the hints fields.
 func rejectModeSpecificFields(modeName string) AppConfigFieldValidator {
 	return func(idx int, appConfig *AppConfig) error {
 		err := rejectScrollFields(modeName)(idx, appConfig)
@@ -151,7 +152,7 @@ func rejectModeSpecificFields(modeName string) AppConfigFieldValidator {
 	}
 }
 
-// validateScrollAppConfigs validates per-app scroll configuration.
+// validateScrollAppConfigs validates per app scroll config.
 func validateScrollAppConfigs(modeName string, appConfigs []AppConfig) error {
 	scrollFieldValidator := func(idx int, appConfig *AppConfig) error {
 		err := rejectHintsFields(modeName)(idx, appConfig)
@@ -198,12 +199,12 @@ func validateScrollAppConfigs(modeName string, appConfigs []AppConfig) error {
 	return validateAppConfigsWithCallback(modeName, appConfigs, scrollFieldValidator)
 }
 
-// validateHotkeysAppConfigs validates per-app global hotkey configuration.
+// validateHotkeysAppConfigs validates per app global hotkey config.
 func validateHotkeysAppConfigs(modeName string, appConfigs []AppConfig) error {
 	return validateAppConfigsWithCallback(modeName, appConfigs, rejectSelectWith(modeName))
 }
 
-// ValidateAppConfigs validates per-app hint configuration.
+// ValidateAppConfigs validates per app hints config.
 func (c *Config) ValidateAppConfigs() error {
 	return validateAppConfigsWithCallback(
 		"hints",

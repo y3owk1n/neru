@@ -8,15 +8,14 @@ type Name string
 const (
 	// ModeEnter is a mode becoming the active one. Mode names it.
 	ModeEnter Name = "mode_enter"
-	// ModeExit is the active mode closing. Mode and Reason say which and why,
-	// and Action names the action a completed mode ran, when it ran one.
+	// ModeExit is the active mode closing. Mode and Reason say which and why.
+	// Action is the action a completed mode ran, if any.
 	ModeExit Name = "mode_exit"
-	// Select is a step the user took moving a mode's target: a hint label, a
-	// grid cell or subgrid key, a recursive grid level, a bisect cut. Opening,
-	// refreshing or moving a mode publishes none. Mode and Point say which mode
-	// and where the target is now. Action names what the mode's --action ran
-	// there, and is empty when it ran none. A snap publishes one too, from
-	// any mode or idle, with Action snap and Point where the cursor landed.
+	// Select is a user step that moves a mode's target: a hint label, a grid
+	// cell or subgrid key, a recursive grid level, a bisect cut. Opening,
+	// refreshing or moving a mode publishes none. Point is where the target is
+	// now, and Action is what --action ran there, empty if none. A snap also
+	// publishes one from any mode or idle, with Action snap.
 	Select Name = "select"
 	// AppFocus is another application coming to the front. BundleID names it.
 	AppFocus Name = "app_focus"
@@ -45,7 +44,7 @@ const (
 	// set now, empty when none is held.
 	StickyModifiers Name = "sticky_modifiers"
 	// MonitorMove is the cursor moving to another display through
-	// move_monitor or monitor_select. Monitor names the display.
+	// move_monitor or monitor_select. Monitor is the display's name.
 	MonitorMove Name = "monitor_move"
 	// ScreenChange is the displays changing, such as on a dock, an undock or a
 	// wake.
@@ -83,9 +82,8 @@ const (
 type Event struct {
 	// Seq numbers events in the order the bus published them, starting at 1.
 	Seq uint64
-	// Dropped counts the events this subscriber missed just before this one
-	// because it was not keeping up. Anything it derived from the events it
-	// has seen may be stale.
+	// Dropped counts events this subscriber missed just before this one. State
+	// derived from earlier events may be stale.
 	Dropped uint64
 
 	Name      Name
@@ -101,9 +99,9 @@ type Event struct {
 	Monitor   string
 }
 
-// Env is the environment an exec step run for the event sees: the event's
-// name, as NERU_EVENT, and each variable its Spec lists that the event
-// carries. Hooks and a mode's --on-exit both run with it.
+// Env is the environment an event's exec steps see. It has NERU_EVENT plus
+// each Spec variable that is set for the event. Hooks and a mode's --on-exit
+// both use it.
 func (evt Event) Env() []string {
 	env := []string{varEvent.Name + "=" + string(evt.Name)}
 

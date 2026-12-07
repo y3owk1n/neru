@@ -24,7 +24,7 @@ const (
 	wsExToolWindow          = 0x00000080
 	wsExNoActivate          = 0x08000000
 	wsExNoRedirectionBitmap = 0x00200000
-	// lwaAlpha is LWA_ALPHA: SetLayeredWindowAttributes applies the alpha.
+	// lwaAlpha is LWA_ALPHA, so SetLayeredWindowAttributes applies the alpha.
 	lwaAlpha         = 0x2
 	layeredOpaque    = 255
 	swHide           = 0
@@ -69,18 +69,15 @@ const (
 	defaultFontSize = 14
 	gdiWhiteText    = 0x00FFFFFF
 
-	// LCS_WINDOWS_COLOR_SPACE, 'Win ' as a little-endian FOURCC.
+	// LCS_WINDOWS_COLOR_SPACE, 'Win ' as a little endian FOURCC.
 	colorSpaceWinRGB = 0x206E6957
 
 	// pixelHalf is the offset from a pixel's corner to its center.
 	pixelHalf = 0.5
 
-	// Triangle rasterization. A filled triangle has no signed-distance form as
-	// cheap as sdRoundedBox, so coverage is sampled on a grid inside each pixel
-	// instead: triangleSamples x triangleSamples points, counted against the
-	// three half-planes. The shape this draws is a hint connector arrow a few
-	// pixels on a side, so the sample count costs nothing and the edges land as
-	// smooth as the badge they hang off.
+	// Triangle coverage is sampled on a triangleSamples x triangleSamples grid
+	// per pixel against the three half planes. Connector arrows are tiny, so
+	// it's cheap.
 	triangleVertices = 3
 	triangleSamples  = 4
 )
@@ -122,9 +119,8 @@ var (
 	errOverlayClass   error
 	overlayWndProcPtr uintptr
 
-	// afterBoundsSnapshot is nil outside tests. A test sets it to stop
-	// createHWNDLocked on the UI thread right after the bounds snapshot, so
-	// it can land a ResizeTo in that gap.
+	// afterBoundsSnapshot is a test hook run right after createHWNDLocked's
+	// bounds snapshot, so a test can land a ResizeTo in that gap.
 	afterBoundsSnapshot func(*OverlayWindow)
 )
 
@@ -155,10 +151,8 @@ const (
 	drawText
 )
 
-// drawCmd is one queued primitive. Commands are kept in the order they were
-// queued and painted in that order, so a later shape always lands over an
-// earlier one. Every other backend orders them the same way, and a hint
-// badge drawn over its neighbor relies on it.
+// drawCmd is one queued primitive. Commands paint in queue order, so later
+// shapes land on top, as on every backend.
 type drawCmd struct {
 	kind     drawKind
 	rect     image.Rectangle
@@ -175,9 +169,8 @@ type drawCmd struct {
 // bounds is the rectangle a command can touch, before clipping to the surface.
 func (c drawCmd) bounds() image.Rectangle {
 	if c.kind != drawTriangle {
-		// A text command paints one pixel of anti-aliasing padding around
-		// its rectangle (gdiTextRenderer.paint). The same inset serves every
-		// rectangular command.
+		// Text paints one pixel of antialiasing padding
+		// (gdiTextRenderer.paint). Rectangles use the same inset.
 		return c.rect.Inset(-1)
 	}
 
@@ -192,45 +185,40 @@ func (c drawCmd) bounds() image.Rectangle {
 	return rect
 }
 
-// frame is what Flush hands the UI thread: the commands queued since the last
-// Flush, and whether the surface is to be cleared before they are painted.
-// Frames coalesce. A Flush that finds one still waiting appends to it, and a
-// Clear folds every waiting command away, so a burst of keystrokes presents
-// once, with the newest state.
+// frame is what Flush hands the UI thread, the commands since the last Flush
+// and whether to clear first. Frames coalesce, so a burst of keystrokes
+// presents once with the newest state.
 type frame struct {
 	clear bool
 	cmds  []drawCmd
 }
 
-// FrameStats describes one presented frame: what it cost and where. It holds
-// counts, durations and rectangles only, and nothing about what was drawn.
+// FrameStats describes one presented frame's cost and area. Counts, durations
+// and rectangles only, nothing about content.
 type FrameStats struct {
-	// Backend names the surface that presented: "direct2d" or "gdi".
+	// Backend is "direct2d" or "gdi".
 	Backend string
-	// Commands is how many primitives the frame painted.
+	// Commands is the number of primitives painted.
 	Commands int
-	// Dirty is the surface rectangle the frame changed.
+	// Dirty is the changed surface rectangle.
 	Dirty image.Rectangle
-	// Raster is how long painting the commands took.
+	// Raster is the paint time.
 	Raster time.Duration
-	// Present is how long handing the pixels to the compositor took.
+	// Present is the time to hand pixels to the compositor.
 	Present time.Duration
-	// Err is set when the frame was not presented because the surface
-	// failed and could not be rebuilt on GDI. Flush returns before the paint,
-	// so this is the only place that failure surfaces.
+	// Err is set when the surface failed and couldn't be rebuilt on GDI.
+	// Flush returns before the paint, so this is the only place it shows.
 	Err error
 }
 
-// overlaySurface is what actually holds pixels for a window. The window owns
-// the command queue and the HWND. The surface owns whatever the pixels live in,
-// either a DIB the layered window is updated from or a DirectComposition
-// swapchain, and paints one frame at a time. Every method runs on the overlay
-// UI thread.
+// overlaySurface holds a window's pixels, a DIB for the layered window or a
+// DirectComposition swapchain. The window holds the queue and HWND. Overlay UI
+// thread only.
 type overlaySurface interface {
-	// name is the value FrameStats.Backend carries.
+	// name is reported as FrameStats.Backend.
 	name() string
-	// render paints a frame and presents it. It returns an error only when
-	// the surface itself is broken (a lost device), never for a bad command.
+	// render paints and presents a frame. Errors only when the surface is
+	// broken, such as a lost device.
 	render(f *frame) (FrameStats, error)
 	// resize replaces the pixel store for a new window size.
 	resize(width, height int) error
@@ -238,21 +226,18 @@ type overlaySurface interface {
 	destroy()
 }
 
-// releaseMinArea is the window area, in pixels, above which hiding gives the
-// surface's pixel store back. Full-screen overlays are above it. The small
-// indicator badges hide and show constantly, stay below it, and keep theirs.
+// releaseMinArea is the window area in pixels above which hiding frees the
+// pixel store. Full screen overlays exceed it. Indicator badges don't.
 const releaseMinArea = 512 * 512
 
-// maxRecordedCmds bounds what a window remembers to repaint after a release.
-// A window that draws more without clearing keeps its pixels instead.
+// maxRecordedCmds bounds the commands kept for repaint after a release. A
+// window past it keeps its pixels.
 const maxRecordedCmds = 50000
 
 // OverlayWindow is a fullscreen click-through HWND with per-pixel alpha.
 //
-// Drawing is a queue of commands. Flush hands the queue to the overlay UI
-// thread and returns at once. The thread paints and presents when it gets to
-// it, and coalesces frames that pile up. Nothing on the caller's thread, which
-// is the keyboard hook's on a keystroke, waits for pixels.
+// Drawing queues commands. Flush hands them to the overlay UI thread and
+// returns at once, so the keyboard hook never waits for pixels.
 type OverlayWindow struct {
 	mu      sync.Mutex
 	hwnd    windows.HWND
@@ -261,9 +246,8 @@ type OverlayWindow struct {
 	height  int
 	visible bool
 	dirty   bool
-	// scale is the DPI factor of the monitor bounds sits on, read whenever
-	// bounds is set (dpi.go). The overlay multiplies its fonts and geometry
-	// by it. The bounds themselves are physical pixels already.
+	// scale is the DPI factor of bounds' monitor, refreshed with bounds
+	// (dpi.go). Fonts and geometry scale by it. bounds is already physical.
 	scale float64
 
 	cmds         []drawCmd
@@ -273,16 +257,14 @@ type OverlayWindow struct {
 
 	// surface is touched only on the overlay UI thread.
 	surface overlaySurface
-	// drawn holds every command painted since the last clear. drawnOverflow
-	// says it outgrew maxRecordedCmds. released says the hidden surface gave
-	// its pixel store back, and the next paint grows it and repaints drawn
-	// first. All three are UI thread only, like surface.
+	// drawn holds commands painted since the last clear. drawnOverflow means
+	// it passed maxRecordedCmds. released means the hidden surface freed its
+	// pixels, so the next paint regrows it and repaints drawn. UI thread only.
 	drawn         []drawCmd
 	drawnOverflow bool
 	released      bool
-	// noDComp is set once DirectComposition failed for this window, so a
-	// rebuild does not try it again. dcompErr says why, for the log line
-	// that reports the GDI fallback.
+	// noDComp is set once DirectComposition failed, so rebuilds skip it.
+	// dcompErr holds the cause, logged with the GDI fallback.
 	noDComp  bool
 	dcompErr error
 
@@ -290,9 +272,8 @@ type OverlayWindow struct {
 }
 
 func overlayWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
-	// Click-through. WS_EX_TRANSPARENT makes a layered window pass the mouse
-	// on. A DirectComposition window is not layered, so answer the hit test
-	// directly and both kinds behave the same.
+	// Click through. WS_EX_TRANSPARENT handles layered windows. The
+	// DirectComposition window does the hit test itself.
 	if msg == wmNCHitTest {
 		return htTransparent
 	}
@@ -346,8 +327,8 @@ func NewOverlayWindow() (*OverlayWindow, error) {
 	return newOverlayWindowWithBounds(bounds)
 }
 
-// NewOverlayWindowAt creates an overlay at the given screen position and
-// size. Used for small transient windows like the mode indicator badge.
+// NewOverlayWindowAt creates an overlay at the given position and size, for
+// small windows like the mode indicator.
 func NewOverlayWindowAt(posX, posY, width, height int) (*OverlayWindow, error) {
 	if width <= 0 || height <= 0 {
 		return nil, fmt.Errorf("%w: %dx%d", errInvalidOverlayBounds, width, height)
@@ -415,9 +396,9 @@ func (o *OverlayWindow) Bounds() image.Rectangle {
 	return o.bounds
 }
 
-// Scale returns the DPI scale factor of the monitor the window sits on, 1 at
-// 100% and 1.5 at 150%. Callers multiply fonts, paddings, line widths and
-// radii by it. Positions and bounds are physical pixels and need nothing.
+// Scale returns the window's monitor DPI factor, 1 at 100% and 1.5 at 150%.
+// Callers scale fonts, padding, line widths and radii. Positions and bounds are
+// already physical.
 func (o *OverlayWindow) Scale() float64 {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -425,13 +406,13 @@ func (o *OverlayWindow) Scale() float64 {
 	return o.scale
 }
 
-// rectCenter is the point that looks up a rectangle's monitor.
+// rectCenter returns the point used to find a rectangle's monitor.
 func rectCenter(rect image.Rectangle) image.Point {
 	return image.Pt(rect.Min.X+rect.Dx()/2, rect.Min.Y+rect.Dy()/2)
 }
 
-// DCompError reports why the window draws through GDI rather than
-// DirectComposition, or nil while DirectComposition is in use.
+// DCompError reports why the window fell back to GDI, or nil while
+// DirectComposition is in use.
 func (o *OverlayWindow) DCompError() error {
 	if o == nil {
 		return nil
@@ -446,8 +427,7 @@ func (o *OverlayWindow) DCompError() error {
 	return err
 }
 
-// Backend names the surface this window presents through: "direct2d" when
-// DirectComposition came up, "gdi" otherwise, and "" before the window exists.
+// Backend returns "direct2d", "gdi", or "" before the window exists.
 func (o *OverlayWindow) Backend() string {
 	if o == nil {
 		return ""
@@ -464,9 +444,9 @@ func (o *OverlayWindow) Backend() string {
 	return name
 }
 
-// SetFrameObserver registers a callback that receives the statistics of every
-// presented frame. It is called on the overlay UI thread, so it must not block
-// and must not call back into this window.
+// SetFrameObserver registers a callback for every presented frame's stats. It
+// runs on the overlay UI thread, so it must not block or call back into the
+// window.
 func (o *OverlayWindow) SetFrameObserver(observer func(FrameStats)) {
 	if o == nil {
 		return
@@ -477,15 +457,13 @@ func (o *OverlayWindow) SetFrameObserver(observer func(FrameStats)) {
 	o.mu.Unlock()
 }
 
-// SetColorBlendRGB is a no-op since the overlay uses per-pixel alpha.
+// SetColorBlendRGB does nothing, since the overlay uses per pixel alpha.
 func (o *OverlayWindow) SetColorBlendRGB(uint32) {}
 
 // Show displays the overlay without taking focus.
 //
-// It presents everything queued first, flushed or not, so the window comes up
-// with what was last drawn rather than the frame before it. A mode exit queues
-// a clear and hides without flushing it, and the next mode must not come up
-// on the previous mode's pixels (#1906).
+// It presents everything queued first, flushed or not. A mode exit queues an
+// unflushed clear, and the next mode must not show the old pixels (#1906).
 func (o *OverlayWindow) Show() {
 	if o == nil {
 		return
@@ -539,8 +517,7 @@ func (o *OverlayWindow) Hide() {
 	})
 }
 
-// Clear drops every queued command and marks the surface to be emptied when
-// the next frame is presented.
+// Clear drops queued commands and empties the surface on the next frame.
 func (o *OverlayWindow) Clear() {
 	if o == nil {
 		return
@@ -567,8 +544,7 @@ func (o *OverlayWindow) ResizeToActiveScreen() error {
 
 	o.mu.Lock()
 	if bounds == o.bounds && o.width == bounds.Dx() && o.height == bounds.Dy() {
-		// A scaling change keeps the monitor's physical bounds, so the
-		// factor is refreshed even when there is nothing to move.
+		// A scaling change keeps physical bounds. Refresh the factor anyway.
 		o.scale = DPIScaleAt(rectCenter(bounds))
 		o.mu.Unlock()
 
@@ -579,8 +555,7 @@ func (o *OverlayWindow) ResizeToActiveScreen() error {
 	return o.ResizeTo(bounds.Min.X, bounds.Min.Y, bounds.Dx(), bounds.Dy())
 }
 
-// ResizeTo repositions and resizes the overlay window to the given screen
-// coordinates and dimensions, replacing the pixel store as needed.
+// ResizeTo moves and resizes the overlay, replacing the pixel store as needed.
 func (o *OverlayWindow) ResizeTo(posX, posY, width, height int) error {
 	if o == nil {
 		return errOverlayNil
@@ -621,9 +596,8 @@ func (o *OverlayWindow) ResizeTo(posX, posY, width, height int) error {
 			flags,
 		))
 
-		// The indicator badges are moved to the cursor every tick at the size
-		// they already have. That is a move, and the pixel store stays. A
-		// released surface grows to the new size when it next paints.
+		// Indicator badges move to the cursor every tick at the same size, so
+		// keep the pixel store. A released surface regrows on its next paint.
 		if o.surface != nil && !sameSize && !o.released {
 			resizeErr = o.surface.resize(width, height)
 		}
@@ -643,7 +617,7 @@ func (o *OverlayWindow) Destroy() {
 	})
 }
 
-// FillRect fills a rectangle with an ARGB color (uses per-pixel alpha).
+// FillRect fills a rectangle with an ARGB color.
 func (o *OverlayWindow) FillRect(bounds image.Rectangle, color uint32) {
 	if o == nil || bounds.Empty() {
 		return
@@ -668,13 +642,9 @@ func (o *OverlayWindow) StrokeRect(bounds image.Rectangle, color uint32, lineWid
 
 // FillRoundedRect fills a rounded rectangle with an ARGB color.
 //
-// A rectangle hanging off the surface is queued whole, unlike the square fill
-// above. The shape is derived from the rectangle's own center and
-// half-extents, so handing it a clipped rectangle would round the corners of
-// the *visible* part instead. A badge at the screen edge would be redrawn as
-// a smaller, differently rounded badge, while its stroke and its label (which
-// are not clipped here) stayed where the real one was. The surface clips its
-// own painting to the buffer, so nothing is drawn out of bounds either way.
+// Unlike FillRect, it queues the rectangle unclipped. The shape comes from its
+// center and half extents, so clipping would reshape a badge at the screen
+// edge away from its stroke and label. The surface clips when painting.
 func (o *OverlayWindow) FillRoundedRect(bounds image.Rectangle, radius float64, color uint32) {
 	if o == nil || bounds.Empty() || radius <= 0 {
 		o.FillRect(bounds, color)
@@ -715,9 +685,8 @@ func (o *OverlayWindow) StrokeRoundedRect(
 // FillTriangle fills the triangle through the three points with an ARGB color,
 // anti-aliased.
 //
-// It is painted in queue order, so a triangle drawn to tie a badge back to its
-// target lands over the badge's own fill. The badge's stroke, queued after it,
-// closes the shared edge.
+// Queue order puts a connector triangle over the badge fill. The badge
+// stroke, queued after, closes the shared edge.
 func (o *OverlayWindow) FillTriangle(vertexA, vertexB, vertexC image.Point, color uint32) {
 	if o == nil {
 		return
@@ -730,8 +699,8 @@ func (o *OverlayWindow) FillTriangle(vertexA, vertexB, vertexC image.Point, colo
 	})
 }
 
-// DrawTextCentered renders centered text inside bounds. Hint labels, indicator
-// badges and the monitor-select label pass bold, matching the macOS adapter.
+// DrawTextCentered renders centered text inside bounds. Hint labels, badges
+// and the monitor select label pass bold, as on macOS.
 func (o *OverlayWindow) DrawTextCentered(
 	text string,
 	bounds image.Rectangle,
@@ -759,17 +728,14 @@ func (o *OverlayWindow) DrawTextCentered(
 	})
 }
 
-// pointerGlyphDefault is the glyph a pointer stand-in draws when the
-// configured char is empty.
+// pointerGlyphDefault is the pointer glyph when the configured char is empty.
 const pointerGlyphDefault = "●"
 
-// DrawPointerGlyph queues the pointer stand-in a grid mode draws at its
-// selection: one glyph centered on center in a box of the given size. Both
-// grid and recursive grid draw theirs through here, so the two cannot drift.
+// DrawPointerGlyph queues the grid modes' pointer glyph, centered on center
+// in a box of size. Grid and recursive grid both use it.
 //
-// The box's half is floored at 1 so a pointer configured to size 0 or 1 still
-// has a rectangle to draw its glyph in rather than an empty one DrawTextCentered
-// would drop.
+// Half the box is at least 1, so size 0 or 1 still draws. DrawTextCentered
+// drops an empty rectangle.
 func (o *OverlayWindow) DrawPointerGlyph(
 	center image.Point,
 	size int,
@@ -793,11 +759,9 @@ func (o *OverlayWindow) DrawPointerGlyph(
 	)
 }
 
-// Flush hands the queued commands to the overlay UI thread and returns. The
-// thread paints and presents them when it gets to them. A Flush that arrives
-// while an earlier frame is still waiting joins that frame, so the window is
-// never more than one paint behind the newest state and the caller never
-// waits for one.
+// Flush hands queued commands to the overlay UI thread and returns. A Flush
+// while a frame is pending joins it, so the window is at most one paint behind
+// and the caller never waits.
 func (o *OverlayWindow) Flush() error {
 	if o.handle() == 0 {
 		return errOverlayNotInit
@@ -822,9 +786,8 @@ func (o *OverlayWindow) Flush() error {
 	return nil
 }
 
-// stageQueuedLocked moves the commands queued since the last Flush, and a
-// clear queued with them, into the frame waiting to be painted. It reports
-// false when nothing was queued. The caller holds o.mu.
+// stageQueuedLocked moves queued commands and any queued clear into the
+// pending frame. False when nothing was queued. Caller holds o.mu.
 func (o *OverlayWindow) stageQueuedLocked() bool {
 	if !o.dirty {
 		return false
@@ -848,9 +811,8 @@ func (o *OverlayWindow) stageQueuedLocked() bool {
 	return true
 }
 
-// handle reads the window handle under the lock, because a rebuild on the UI thread
-// (rebuildOnGDI) replaces it mid-life, and every caller off that thread
-// reads it through here.
+// handle reads the window handle under the lock, since rebuildOnGDI can
+// replace it. Callers off the UI thread must use it.
 func (o *OverlayWindow) handle() windows.HWND {
 	if o == nil {
 		return 0
@@ -875,9 +837,8 @@ func (o *OverlayWindow) queue(cmd drawCmd) {
 	o.mu.Unlock()
 }
 
-// releaseSurface shrinks a hidden full-screen surface to one pixel. Its pixel
-// store is about 32MB per buffer at 4K, held for as long as the window lives,
-// and a hidden overlay shows none of it. UI thread only.
+// releaseSurface shrinks a hidden full screen surface to one pixel, freeing
+// about 32 MB per buffer at 4K. UI thread only.
 func (o *OverlayWindow) releaseSurface() {
 	o.mu.Lock()
 	area := o.width * o.height
@@ -887,20 +848,16 @@ func (o *OverlayWindow) releaseSurface() {
 		return
 	}
 
-	// A shrink that fails may already have torn the surface down, so it
-	// counts as a release either way. The next paint grows the surface back,
-	// or rebuilds the window on GDI if it cannot.
+	// A failed shrink may have torn the surface down, so count it as
+	// released. The next paint regrows it or rebuilds on GDI.
 	_ = o.surface.resize(1, 1)
 	o.released = true
 }
 
-// restoreSurface grows a released surface back to the window's size. When
-// repaint is set it also repaints what the surface showed, so the next frame
-// paints over the same pixels it would have before the release. The caller
-// leaves repaint off for a frame that clears, because that frame keeps none of
-// those pixels and the repaint would present the previous overlay for one more
-// frame (#1906). observer receives the repaint like any other presented frame.
-// UI thread only.
+// restoreSurface regrows a released surface. With repaint it redraws what was
+// shown. Callers skip repaint for a clearing frame, or the old overlay would
+// show for one frame (#1906). observer gets the repaint like any frame. UI
+// thread only.
 func (o *OverlayWindow) restoreSurface(repaint bool, observer func(FrameStats)) error {
 	if !o.released {
 		return nil
@@ -929,8 +886,7 @@ func (o *OverlayWindow) restoreSurface(repaint bool, observer func(FrameStats)) 
 	return err
 }
 
-// record keeps what a painted frame left on the surface, for restoreSurface.
-// UI thread only.
+// record keeps a painted frame's commands for restoreSurface. UI thread only.
 func (o *OverlayWindow) record(painted *frame) {
 	if painted.clear {
 		o.drawn = o.drawn[:0]
@@ -968,8 +924,7 @@ func (o *OverlayWindow) renderPending() {
 
 	restoreErr := o.restoreSurface(repaint, observer)
 	if restoreErr != nil {
-		// Growing the surface back failed the way a lost device does. Rebuild
-		// the window on GDI and repaint what it showed.
+		// Regrow failed like a lost device. Rebuild on GDI and repaint.
 		if o.rebuildOnGDI(restoreErr) != nil {
 			return
 		}
@@ -985,8 +940,7 @@ func (o *OverlayWindow) renderPending() {
 
 	stats, err := o.surface.render(pending)
 	if err != nil {
-		// The surface is gone (a lost device, most likely). Come back on GDI
-		// and paint the frame there. The commands are just rectangles.
+		// Surface gone, likely a lost device. Repaint the frame on GDI.
 		rebuildErr := o.rebuildOnGDI(err)
 		if rebuildErr != nil {
 			stats = FrameStats{Err: fmt.Errorf("%w; rebuilding on gdi: %w", err, rebuildErr)}
@@ -1007,9 +961,8 @@ func (o *OverlayWindow) renderPending() {
 	}
 }
 
-// rebuildOnGDI tears the window down and recreates it on the GDI surface,
-// keeping it visible if it was. reason is what took the surface down, kept
-// so DCompError can say why the window is on GDI. UI thread only.
+// rebuildOnGDI recreates the window on the GDI surface, keeping visibility.
+// reason is kept for DCompError. UI thread only.
 func (o *OverlayWindow) rebuildOnGDI(reason error) error {
 	o.mu.Lock()
 	visible := o.visible
@@ -1042,12 +995,11 @@ func (o *OverlayWindow) rebuildOnGDI(reason error) error {
 
 // createHWNDLocked creates the window and its surface. UI thread only.
 //
-// DirectComposition is tried first where the build supports it. The window
-// it needs is not a layered one, so a surface that fails to come up costs the
-// HWND too, and the GDI surface gets a fresh layered window of its own.
+// DirectComposition is tried first where built. Its window isn't layered, so
+// on failure the HWND is replaced with a new layered window for GDI.
 func (o *OverlayWindow) createHWNDLocked() error {
-	// The window starts from a snapshot of the bounds. createWindowWithSurface
-	// moves it to any bounds a ResizeTo recorded in the meantime.
+	// Start from a bounds snapshot. createWindowWithSurface applies any
+	// ResizeTo recorded meanwhile.
 	o.mu.Lock()
 	bounds := o.bounds
 	o.mu.Unlock()
@@ -1063,10 +1015,9 @@ func (o *OverlayWindow) createHWNDLocked() error {
 	if !o.noDComp {
 		err := dcompUnavailable()
 		if err == nil {
-			// Layered as well, because WS_EX_TRANSPARENT only lets input through to
-			// other processes on a layered window, and a click lands while
-			// the overlay is still up. Without the redirection bitmap the
-			// layered style changes nothing about how the frame is drawn.
+			// Layered too, since WS_EX_TRANSPARENT passes input to other
+			// processes only on a layered window. Without a redirection bitmap
+			// it doesn't change drawing.
 			err = o.createWindowWithSurface(
 				bounds,
 				wsExNoRedirectionBitmap|wsExLayered,
@@ -1114,10 +1065,8 @@ func (o *OverlayWindow) createWindowWithSurface(
 		return fmt.Errorf("CreateWindowExW: %w", err)
 	}
 
-	// DWM fades a hidden window out from its last frame, and a Show during
-	// that fade brings the frame back. Switching modes quickly flashed the
-	// previous mode's overlay that way (#1906). An overlay has no use for the
-	// fade, so it is off.
+	// Disable the DWM hide fade. A Show during it brings back the old frame
+	// (#1906).
 	disabled := int32(1)
 	discardCall(procDwmSetWindowAttribute.Call(
 		hwnd,
@@ -1126,10 +1075,9 @@ func (o *OverlayWindow) createWindowWithSurface(
 		unsafe.Sizeof(disabled),
 	))
 
-	// A layered window stays invisible until it has attributes. The GDI
-	// surface sets them with every UpdateLayeredWindow. The DirectComposition
-	// window never calls that, so it is made opaque once here and its own
-	// frames carry the alpha.
+	// A layered window is invisible until it has attributes. GDI sets them per
+	// UpdateLayeredWindow. The DirectComposition window is made opaque once
+	// here, and its frames carry the alpha.
 	if exStyle&wsExNoRedirectionBitmap != 0 {
 		discardCall(procSetLayeredWindowAttributes.Call(hwnd, 0, layeredOpaque, lwaAlpha))
 	}
@@ -1141,11 +1089,9 @@ func (o *OverlayWindow) createWindowWithSurface(
 		return err
 	}
 
-	// A ResizeTo that lands while the handle is still 0 records its bounds and
-	// moves nothing, so the window catches up to them here before any caller
-	// can see its handle. The section that confirms the bounds also sets the
-	// handle and size, so a caller that reads the new handle reads the size of
-	// the window it names.
+	// Apply bounds a ResizeTo recorded while the handle was 0, before any
+	// caller sees the handle. The same section sets handle and size, so a
+	// caller reading the handle reads its size too.
 	for {
 		o.mu.Lock()
 

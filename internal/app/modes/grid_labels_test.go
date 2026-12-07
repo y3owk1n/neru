@@ -16,21 +16,16 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// gridLabelHintChars is the hint alphabet these fixtures fall back to,
-// gridLabelHintLabels the labels a grid built from it carries, and
-// gridLabelGridChars the characters a grid is built from when it has its own.
+// gridLabelHintChars is the hint alphabet a grid with no characters uses, and
+// gridLabelHintLabels are the labels it gets. gridLabelGridChars are the grid's own
+// characters.
 const (
 	gridLabelHintChars  = "qwerty"
 	gridLabelHintLabels = "QWERTY"
 	gridLabelGridChars  = "asdfghjkl"
 )
 
-// TestCreateGridInstance_UsesTheResolvedLabels is the invariant the config-side
-// resolution rests on. The labels the config carries have to be the labels the
-// grid is built with. They are resolved from the characters a grid is built
-// from, so a call site that reached for a different character set would draw a
-// grid the configuration does not describe.
-func TestCreateGridInstance_UsesTheResolvedLabels(t *testing.T) {
+func TestCreateGridInstance_ResolvedLabels(t *testing.T) {
 	testCases := []struct {
 		name           string
 		gridCharacters string
@@ -96,9 +91,7 @@ func TestCreateGridInstance_UsesTheResolvedLabels(t *testing.T) {
 	}
 }
 
-// TestCreateGridInstance_UsesMaxLabelLength pins the mode-to-domain wiring for
-// the two-key coarse selection option.
-func TestCreateGridInstance_UsesMaxLabelLength(t *testing.T) {
+func TestCreateGridInstance_MaxLabelLength(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Grid.Enabled = true
 	cfg.Grid.Characters = "abcd"
@@ -117,9 +110,8 @@ func TestCreateGridInstance_UsesMaxLabelLength(t *testing.T) {
 	}
 }
 
-// newGridLabelHandler builds the least handler these tests need. The screen
-// has to be a real one. A grid with no area short-circuits to a minimal grid
-// that carries no labels at all, which would pass these assertions vacuously.
+// newGridLabelHandler builds a minimal handler. The screen must be real,
+// since a zero-area grid has no labels and would pass vacuously.
 func newGridLabelHandler(cfg *config.Config) *Handler {
 	var gridInstance *domainGrid.Grid
 

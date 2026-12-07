@@ -61,7 +61,7 @@ func TestDetect_FiltersNoiseAndOversized(t *testing.T) {
 		}
 	}
 
-	// 2. Oversized panel: 300x180 box at (50, 80) (height >= 160 should be filtered)
+	// 2. Oversized panel: 300x180 box at (50, 80), filtered for height >= 160.
 	for x := 50; x < 350; x++ {
 		img.Set(x, 80, black)
 		img.Set(x, 259, black)
@@ -110,7 +110,7 @@ func TestDetect_FiltersNoiseAndOversized(t *testing.T) {
 	}
 }
 
-func TestDetect_NotificationCardWithoutButtons(t *testing.T) {
+func TestDetect_CardWithoutButtons(t *testing.T) {
 	t.Parallel()
 
 	w, h := 500, 300
@@ -119,7 +119,7 @@ func TestDetect_NotificationCardWithoutButtons(t *testing.T) {
 
 	black := color.Black
 
-	// Draw an isolated notification card (350x75) at (50, 50) with no child buttons
+	// Isolated notification card (350x75) at (50, 50) with no child buttons.
 	card := image.Rect(50, 50, 400, 125)
 	for x := card.Min.X; x < card.Max.X; x++ {
 		img.Set(x, card.Min.Y, black)
@@ -156,7 +156,7 @@ func TestDetect_NotificationCardWithoutButtons(t *testing.T) {
 	}
 }
 
-func TestDetect_ButtonInsideEnclosingContainer(t *testing.T) {
+func TestDetect_ButtonInContainer(t *testing.T) {
 	t.Parallel()
 
 	w, h := 500, 400
@@ -165,7 +165,7 @@ func TestDetect_ButtonInsideEnclosingContainer(t *testing.T) {
 
 	black := color.Black
 
-	// Draw an enclosing dialog/popup box (250x120) at (50, 50) -> height 120 >= 50
+	// Enclosing dialog box (250x120) at (50, 50), tall enough (120 >= 50) to drop.
 	dialog := image.Rect(50, 50, 300, 170)
 	for x := dialog.Min.X; x < dialog.Max.X; x++ {
 		img.Set(x, dialog.Min.Y, black)
@@ -177,7 +177,7 @@ func TestDetect_ButtonInsideEnclosingContainer(t *testing.T) {
 		img.Set(dialog.Max.X-1, y, black)
 	}
 
-	// Draw an "OK" button (70x28) inside the dialog at (150, 110)
+	// "OK" button (70x28) inside the dialog at (150, 110).
 	btn := image.Rect(150, 110, 220, 138)
 	for x := btn.Min.X; x < btn.Max.X; x++ {
 		img.Set(x, btn.Min.Y, black)
@@ -200,12 +200,12 @@ func TestDetect_ButtonInsideEnclosingContainer(t *testing.T) {
 
 	foundButton := false
 	for _, target := range targets {
-		// Button should be close to (150, 110, 220, 138) with dilation padding
+		// Button near (150, 110, 220, 138) plus dilation padding.
 		if target.Min.X >= 145 && target.Max.X <= 225 && target.Min.Y >= 105 &&
 			target.Max.Y <= 143 {
 			foundButton = true
 		}
-		// The outer dialog box itself (height 120 >= 50) should not be returned as a clickable target
+		// The dialog itself (height 120 >= 50) must not come back as a target.
 		if target.Dy() >= 50 {
 			t.Errorf("enclosing dialog box should not be returned as target, got %v", target)
 		}
@@ -270,9 +270,7 @@ func syntheticFrame(rng *rand.Rand, width, height int) *image.RGBA {
 	return img
 }
 
-// TestDetect_ExpiredDeadlineReturnsNothing pins the time budget. A frame
-// handed in with a dead context yields no rectangles, only the cancel error.
-func TestDetect_ExpiredDeadlineReturnsNothing(t *testing.T) {
+func TestDetect_ExpiredDeadline(t *testing.T) {
 	t.Parallel()
 
 	img := image.NewRGBA(image.Rect(0, 0, 64, 64))
@@ -287,8 +285,6 @@ func TestDetect_ExpiredDeadlineReturnsNothing(t *testing.T) {
 	}
 }
 
-// TestDetect_GroupsEdgesIntoShapes pins how edge pixels group into shapes, and
-// that shapes come out in raster order of their first pixel.
 func TestDetect_GroupsEdgesIntoShapes(t *testing.T) {
 	t.Parallel()
 
@@ -335,9 +331,8 @@ func TestDetect_GroupsEdgesIntoShapes(t *testing.T) {
 			want: []image.Rectangle{image.Rect(37, 37, 106, 83)},
 		},
 		{
-			// At this scale dilation is one pixel, so the line's two edges
-			// connect only diagonally. Split apart, each edge would add a long
-			// rectangle.
+			// Dilation is one pixel at this scale, so the line's two edges
+			// touch only diagonally. Split, each would add a long rectangle.
 			name:  "edges stepping down right join at their corners",
 			scale: 0.25,
 			bars:  line(40, 40, 1),

@@ -1,7 +1,7 @@
 # Getting started
 
 Start Neru, grant its permissions, and bind your first hotkey. Install Neru
-first, see [Installation](installation.md).
+first. See [Installation](installation.md).
 
 ## Start the daemon
 
@@ -47,8 +47,8 @@ No grants are needed. Apps running as administrator are a
 neru config init
 ```
 
-Neru runs on built-in defaults without a file, but a file is where every
-change goes. On first launch, macOS and Windows offer to write it for you.
+Neru runs on built-in defaults without a file. To change them, write a config
+file. On first launch, macOS and Windows offer to write it for you.
 On Linux, Neru runs on defaults and posts a notification naming
 `neru config init`.
 [Configuring Neru](configuring.md) covers where it lives and how to apply
@@ -58,7 +58,7 @@ edits.
 
 ### macOS and Windows
 
-Neru ships a hotkey for every built-in mode except monitor select, which is
+Neru ships a hotkey for each built-in mode except monitor select, which is
 disabled and unbound. Modes you declare yourself get no hotkey. Hints is
 `Primary+Shift+Space`, where `Primary` is `Cmd` on macOS and `Ctrl` on
 Windows by default. The [default hotkeys](../reference/configuration.md#global-hotkeys)
@@ -70,11 +70,11 @@ list the rest. Go on to [Try it](#try-it).
 > **Linux ships no global hotkeys**, so none collide with terminal shortcuts
 > such as `Ctrl+Shift+C`. Bind your own before you can use Neru.
 
-On Wayland, Neru's own `[hotkeys]` need the `input` group from
+On Wayland, Neru's `[hotkeys]` need the `input` group from
 [Linux setup](linux.md). Without it, bind `neru hints` and the other modes in
-your compositor instead, as
+your compositor, as
 [Global hotkeys on Wayland](linux-desktops.md#global-hotkeys-on-wayland)
-describes, and skip the rest of this section. X11 needs nothing more.
+describes. Then skip the rest of this section. X11 needs nothing more.
 
 The file `neru config init` writes has a commented-out `[hotkeys]` table.
 Uncomment it and replace its `Primary+Shift` keys with your own, for example:

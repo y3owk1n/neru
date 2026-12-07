@@ -1,5 +1,5 @@
-// Shared vocabulary of the Wayland evdev path: the event shape the readers hand
-// on, the held-key picture both consumers keep, and the device predicates.
+// Shared types for the Wayland evdev path: the event, held key state and
+// device checks.
 
 //go:build linux && cgo
 
@@ -17,25 +17,22 @@ const (
 	waylandEvdevHotplugSettleDelay  = 100 * time.Millisecond
 	waylandEvdevHotplugPollInterval = 500 * time.Millisecond
 
-	// waylandEvdevKeymapPollInterval is how often the proxy asks whether the
-	// compositor replaced the keymap. Layout changes are rare and a stale name
-	// costs one mistyped binding. Every mode start also checks, for free.
+	// waylandEvdevKeymapPollInterval is how often the proxy checks for a new
+	// compositor keymap. Every mode start also checks.
 	waylandEvdevKeymapPollInterval = 2 * time.Second
 
-	// waylandEvdevIdlePollInterval is how often a keyboard found with a key
-	// down is asked whether the key has come up, so it can be grabbed. Paid
-	// once per device (waitIdle), never per activation.
+	// waylandEvdevIdlePollInterval is how often waitIdle checks a keyboard with
+	// a key down before grabbing it. Paid once per device.
 	waylandEvdevIdlePollInterval = 10 * time.Millisecond
 
-	// waylandEvdevProxyProbeInterval is how often the proxy checks whether
-	// another process grabbed one of its own devices (probeOwnDevices). It
-	// bounds how long the keyboard is dead when a remapper closes the loop.
+	// waylandEvdevProxyProbeInterval is how often probeOwnDevices checks for
+	// another process grabbing a proxy device. It bounds how long the keyboard
+	// is dead when a remapper closes the loop.
 	waylandEvdevProxyProbeInterval = 500 * time.Millisecond
 
-	// waylandEvdevYieldGrace is how long a physical keyboard yielded to a
-	// starting remapper stays with the compositor before an unclaimed one is
-	// taken back. Kanata grabs its inputs two seconds after creating its
-	// output device, so this adds room for its idle wait.
+	// waylandEvdevYieldGrace is how long a keyboard yielded to a starting
+	// remapper waits before the proxy takes it back if unclaimed. Kanata grabs
+	// 2s after creating its output device, plus its idle wait.
 	waylandEvdevYieldGrace = 3 * time.Second
 )
 
@@ -59,10 +56,9 @@ var (
 
 const waylandEvdevDeviceNameSize = 256
 
-// neruInjectionDevicePrefix identifies Neru's own uinput devices (the proxy
-// keyboard and pointer, "neru-keyboard", "neru-scroll"). Capture must never
-// grab these. Grabbing the proxy loops every key back into the reader, and
-// grabbing the feed keyboard swallows fed keys.
+// neruInjectionDevicePrefix names Neru's uinput devices ("neru-keyboard",
+// "neru-scroll"). Never grab these. Grabbing the proxy loops every key back
+// into the reader, and grabbing the feed keyboard swallows fed keys.
 const neruInjectionDevicePrefix = "neru-"
 
 func isNeruInjectionDevice(name string) bool {
@@ -84,8 +80,8 @@ type waylandEvdevEvent struct {
 	value     int32
 }
 
-// waylandEvdevKeyState is a picture of which keys and modifiers are down, kept
-// by feeding it every key event.
+// waylandEvdevKeyState tracks which keys and modifiers are down. Feed it every
+// key event.
 type waylandEvdevKeyState struct {
 	modifiers evdevModifierState
 	pressed   map[uint16]bool
@@ -95,28 +91,23 @@ func newWaylandEvdevKeyState() waylandEvdevKeyState {
 	return waylandEvdevKeyState{pressed: make(map[uint16]bool)}
 }
 
-// modifierTransition is what tracking a modifier key event turned out to mean.
+// modifierTransition is the result of tracking a modifier key event.
 type modifierTransition int
 
 const (
-	// modifierHeld is a press. A press for a key already down is a kernel
-	// repeat and still answers this, counting nothing twice.
+	// modifierHeld is a press, or a kernel repeat of one, counted once.
 	modifierHeld modifierTransition = iota
 	// modifierDropped is the release of a press this state saw.
 	modifierDropped
-	// modifierReleaseUnmatched is a release with no press behind it, so
-	// nothing changes. The proxy sees one for a key held before the daemon
-	// started, and a mode session for every key held before the mode, the
-	// usual case under an activation chord.
+	// modifierReleaseUnmatched is a release with no tracked press, so nothing
+	// changes. Common for keys held before the daemon or mode started, such
+	// as the activation chord.
 	modifierReleaseUnmatched
 )
 
-// trackModifier records a modifier key event against the held-key picture and
-// reports what it meant.
-//
-// The refcount is per modifier name, so two Shift keys held together count
-// twice and releasing one leaves the modifier down. A press for a code
-// already down is a kernel repeat and is not counted again.
+// trackModifier records a modifier key event and reports what it meant. The
+// count is per modifier name, so with both Shifts held, releasing one leaves
+// Shift down. Kernel repeats are not counted again.
 func (state *waylandEvdevKeyState) trackModifier(
 	code uint16,
 	modifier string,

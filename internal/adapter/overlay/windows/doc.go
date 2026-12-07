@@ -1,6 +1,4 @@
-// Package windows draws the overlay on a click-through Win32 window: through
-// DirectComposition and Direct2D where they come up, and GDI on a layered
-// window where they do not.
-//
-// The directory is windows-only, so its filenames carry no platform suffix.
+// Package windows draws the overlay on a click through Win32 window, with
+// DirectComposition and Direct2D, or GDI on a layered window as a fallback.
+// The directory is Windows only, so file names carry no platform suffix.
 package windows

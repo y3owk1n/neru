@@ -13,25 +13,22 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Key feed: typing a key into the focused application through SendInput.
+// Key feed: typing keys into the focused app through SendInput.
 const (
-	// mapvkVkToVsc is MapVirtualKey's MAPVK_VK_TO_VSC mode: virtual key to
-	// scan code. Applications that read the scan code rather than the virtual
-	// key (games, some terminals) see nothing without it.
+	// mapvkVkToVsc is MAPVK_VK_TO_VSC, virtual key to scan code. Apps that read
+	// scan codes (games, some terminals) need it.
 	mapvkVkToVsc = 0
 
-	// VkKeyScan reports the modifiers a character needs on the active layout
-	// in its high byte.
+	// Modifier bits in VkKeyScan's high byte.
 	vkKeyScanShift   = 0x01
 	vkKeyScanControl = 0x02
 	vkKeyScanAlt     = 0x04
-	// vkKeyScanStateShift moves that high byte down to the low one.
+	// vkKeyScanStateShift moves the high byte to the low one.
 	vkKeyScanStateShift = 8
 )
 
-// extendedVirtualKeys are the keys whose scan code carries the 0xE0 prefix.
-// Without KEYEVENTF_EXTENDEDKEY the navigation cluster arrives as its numpad
-// twin, so Home reads as numpad 7.
+// extendedVirtualKeys have the 0xE0 scan code prefix. Without
+// KEYEVENTF_EXTENDEDKEY Home arrives as numpad 7.
 var extendedVirtualKeys = map[uint16]bool{
 	vkPrior: true, vkNext: true, vkEnd: true, vkHome: true,
 	vkLeft: true, vkUp: true, vkRight: true, vkDown: true,
@@ -41,10 +38,9 @@ var extendedVirtualKeys = map[uint16]bool{
 
 // FeedKey presses and releases one key or chord in the focused application.
 //
-// key is the canonical form keyvocab.CanonicalHotkeyForPlatform produces on
-// Windows ("a", "Return", "Ctrl+Shift+Space"). Modifiers go down first, the
-// key is tapped, and the modifiers come up in reverse. A character that needs
-// Shift on the active layout ("!", "?") gets it added.
+// key is in keyvocab.CanonicalHotkeyForPlatform form ("a", "Return",
+// "Ctrl+Shift+Space"). Modifiers go down, the key taps, modifiers come up in
+// reverse. Shift is added when the layout needs it ("!", "?").
 func FeedKey(key string) error {
 	modifiers, virtualKey, err := parseFeedKey(key)
 	if err != nil {
@@ -82,9 +78,8 @@ func tapKey(virtualKey uint16) error {
 	return sendKeyEvent(virtualKey, uint16(scan), flags|keyeventfKeyUp)
 }
 
-// releaseKeys lifts modifiers in reverse press order. Every release is
-// attempted even after one fails, so a modifier is never left held because
-// an earlier one could not be lifted. The failures are joined.
+// releaseKeys lifts keys in reverse order, trying every one even after a
+// failure. Errors are joined.
 func releaseKeys(keys []uint16) error {
 	var errs []error
 
@@ -103,9 +98,8 @@ func wrapSendInput(err error) error {
 	return derrors.Wrap(err, derrors.CodeActionFailed, "failed to post key event")
 }
 
-// parseFeedKey splits a canonical key string into the modifier keys to hold
-// and the virtual key to tap. Modifiers implied by the character on the
-// active layout are appended after the explicit ones, without duplicates.
+// parseFeedKey splits a canonical key into modifiers to hold and the virtual
+// key to tap. Layout implied modifiers follow the explicit ones, deduplicated.
 func parseFeedKey(key string) ([]uint16, uint16, error) {
 	parts := strings.Split(key, "+")
 
@@ -145,8 +139,8 @@ func appendModifier(modifiers []uint16, modifier uint16) []uint16 {
 	return append(modifiers, modifier)
 }
 
-// feedModifierKey maps a modifier token to the canonical (left) key that
-// presents it, the same key PostModifierKey holds.
+// feedModifierKey maps a modifier token to its left key, as PostModifierKey
+// uses.
 func feedModifierKey(token string) (uint16, error) {
 	switch strings.ToLower(strings.TrimSpace(token)) {
 	case modNameCtrl, "control":
@@ -162,11 +156,9 @@ func feedModifierKey(token string) (uint16, error) {
 	}
 }
 
-// feedVirtualKey resolves a base key name to its virtual key plus the
-// modifiers the active layout needs to produce it. Named keys and letters
-// carry none. Any other single character, digits included, asks VkKeyScan,
-// which is the only source that knows "1" is Shift+& on French and "!" is
-// Shift+1 on US.
+// feedVirtualKey resolves a key name to its virtual key and the modifiers the
+// layout needs. Named keys and letters need none. Other single characters ask
+// VkKeyScan, which knows "1" is Shift+& on French and "!" is Shift+1 on US.
 func feedVirtualKey(name string) (uint16, []uint16, bool) {
 	keyRune, size := utf8.DecodeRuneInString(name)
 	if size == len(name) && !unicode.IsLetter(keyRune) {

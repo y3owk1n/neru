@@ -12,7 +12,7 @@
 
 #pragma mark - Visibility Functions
 
-/// Helper function to check if a point is actually visible (not occluded by other windows)
+/// Check whether a point belongs to elementPid's app, so no other window covers it
 /// @param point Screen position to check
 /// @param elementPid Process identifier of the element
 /// @return true if point is visible, false otherwise
@@ -40,7 +40,7 @@ bool NeruIsPointVisible(CGPoint point, pid_t elementPid) {
 	return isVisible;
 }
 
-/// Helper function to check if an element is occluded by checking multiple sample points
+/// Check whether an element is occluded by sampling several points
 /// @param elementRect Element bounds
 /// @param elementPid Process identifier of the element
 /// @return true if element is occluded, false otherwise
@@ -78,7 +78,7 @@ static bool isElementOccluded(CGRect elementRect, pid_t elementPid) {
 
 #pragma mark - String Conversion Functions
 
-/// Helper function to convert CFStringRef to C string
+/// Convert a CFStringRef to a UTF-8 C string
 /// @param cfStr CFString reference
 /// @return C string (must be freed by caller)
 char *NeruCFStringToCString(CFStringRef cfStr) {

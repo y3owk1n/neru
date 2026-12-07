@@ -17,32 +17,31 @@ import (
 )
 
 const (
-	// TypicalElementCount is the estimated number of elements to pre-allocate.
+	// TypicalElementCount is the initial slice capacity for elements.
 	TypicalElementCount = 50
 
-	// ConcurrentProcessingThreshold is the number of nodes that triggers concurrent processing.
+	// ConcurrentProcessingThreshold is the node count above which conversion runs in parallel.
 	ConcurrentProcessingThreshold = 100
 
-	// EstimatedFilteringRatio is the estimated ratio of nodes that pass the filter.
+	// EstimatedFilteringRatio sizes the result as nodes divided by this.
 	EstimatedFilteringRatio = 2
 
-	// contextCheckInterval is the interval for checking context cancellation.
+	// contextCheckInterval is how many nodes go by between ctx checks.
 	contextCheckInterval = 100
 
-	// maxConcurrentWorkers is the maximum number of workers for processing.
+	// maxConcurrentWorkers caps node conversion workers.
 	maxConcurrentWorkers = 8
 
-	// maxConcurrentWindows caps goroutines spawned for per-window processing
-	// to prevent thread explosion when many windows are open.
+	// maxConcurrentWindows caps per-window goroutines when many windows are
+	// open.
 	maxConcurrentWindows = 4
 
-	// slowCollectionThreshold is how long a full element collection may take
-	// before it is worth a warning. Past this the delay is noticeable between
-	// pressing the hint hotkey and seeing labels.
+	// slowCollectionThreshold is when a collection gets a warning. Past it the
+	// delay before hints appear is noticeable.
 	slowCollectionThreshold = 2 * time.Second
 )
 
-// elementSlicePool is a pool of element slices for temporary use.
+// elementSlicePool holds scratch element slices.
 var elementSlicePool = sync.Pool{
 	New: func() any {
 		s := make([]*element.Element, 0, TypicalElementCount)
@@ -55,8 +54,8 @@ var elementSlicePool = sync.Pool{
 type Adapter struct {
 	logger *zap.Logger
 	client ax.Client
-	// detectMissionControl is hints.detect_mission_control. A reload changes
-	// it while scans read it, so it is atomic.
+	// detectMissionControl is hints.detect_mission_control. Atomic because a
+	// reload writes it during scans.
 	detectMissionControl atomic.Bool
 }
 
@@ -99,9 +98,7 @@ func (a *Adapter) ClickableElements(
 
 	adapterStart := time.Now()
 
-	// Mission Control is checked once so that every source below sees the same
-	// answer, rather than each deciding separately as the state changes under
-	// them.
+	// Check Mission Control once so every source sees the same answer.
 	var missionControlActive bool
 	if a.detectMissionControl.Load() {
 		missionControlActive = a.client.IsMissionControlActive()
@@ -173,10 +170,9 @@ func (a *Adapter) FocusedAppBundleID(ctx context.Context) (string, error) {
 	return bundleID, nil
 }
 
-// PrimeApplication waits briefly for the application's accessibility tree to
-// become queryable. The per-platform behavior lives in native/darwin/priming.go /
-// priming_other.go. See ports.AccessibilityPort.PrimeApplication for why only
-// macOS has work to do.
+// PrimeApplication waits briefly for the app's accessibility tree to become
+// queryable. See native/darwin/priming.go and
+// ports.AccessibilityPort.PrimeApplication.
 func (a *Adapter) PrimeApplication(ctx context.Context, bundleID string) (bool, error) {
 	err := a.checkContext(ctx)
 	if err != nil {
@@ -195,7 +191,7 @@ func (a *Adapter) Health(ctx context.Context) error {
 
 	if !a.client.CheckPermissions() {
 		return derrors.New(derrors.CodeAccessibilityDenied,
-			"accessibility permissions not granted - please enable in System Preferences")
+			"accessibility permissions not granted, enable them in System Preferences")
 	}
 
 	return nil
@@ -247,8 +243,8 @@ func (a *Adapter) processClickableNodes(
 	failed := 0
 
 	defer func() {
-		// Every node failing reads like a window with nothing to click, so it
-		// gets a warning of its own. Partial failures stay at debug.
+		// All nodes failing looks like an empty window, so warn. Partial
+		// failures stay at debug.
 		if failed > 0 && failed == len(clickableNodes) {
 			a.logger.Warn("Every clickable element failed to convert",
 				zap.Int("node_count", len(clickableNodes)))
@@ -290,9 +286,7 @@ func (a *Adapter) processClickableNodes(
 
 		elem, err := a.convertToDomainElement(node)
 
-		// Release the underlying AXUIElementRef now that data has been
-		// extracted (or conversion failed). The domain element is a pure
-		// value copy and no longer needs the native ref.
+		// The domain element is a value copy, so release the native ref now.
 		node.Release()
 
 		if err != nil {
@@ -366,8 +360,7 @@ func (a *Adapter) processClickableNodesConcurrent(
 
 				elem, err := a.convertToDomainElement(node)
 
-				// Release the underlying AXUIElementRef now that data has been
-				// extracted (or conversion failed).
+				// Release the native ref, converted or not.
 				node.Release()
 
 				if err != nil {
@@ -405,7 +398,7 @@ func (a *Adapter) processClickableNodesConcurrent(
 	return allElements, failed, nil
 }
 
-// Ensure Adapter implements ports.AccessibilityPort.
+// Adapter implements ports.AccessibilityPort.
 var _ ports.AccessibilityPort = (*Adapter)(nil)
 
 // finishCollection reports what every source together produced.
@@ -418,12 +411,9 @@ func (a *Adapter) finishCollection(
 		return nil, collector.firstError
 	}
 
-	// A window-scan failure is surfaced only when nothing at all was collected,
-	// across every source. When some source did yield elements those are
-	// returned and the failure stays in the Warn log, degrading rather than
-	// failing hard. On Linux, where there are no supplementary sources, this is
-	// the path that turns a dead AT-SPI bus into a clear error instead of a
-	// silent empty result.
+	// A window scan failure is returned only if no source found anything.
+	// Otherwise it stays in the warn log. On Linux, with no supplementary
+	// sources, this turns a dead AT-SPI bus into an error.
 	if len(collector.elements) == 0 && collector.windowsError != nil {
 		return nil, derrors.WrapAccessibilityFailed(
 			collector.windowsError,
@@ -432,9 +422,8 @@ func (a *Adapter) finishCollection(
 	}
 
 	if len(collector.elements) == 0 && missionControlActive {
-		// Not a failure. The frontmost window is deliberately skipped while
-		// Mission Control is up, so with no supplementary source enabled there
-		// is nothing left to collect.
+		// Not a failure. Mission Control skips the frontmost window, and no
+		// supplementary source is on.
 		a.logger.Debug("No elements collected while Mission Control is active")
 	}
 

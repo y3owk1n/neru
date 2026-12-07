@@ -8,9 +8,7 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// OCRHealth reports that text recognition cannot run in this build. It always
-// returns derrors.CodeNotSupported, because tesseract is reached only through
-// cgo.
+// OCRHealth always returns derrors.CodeNotSupported. Tesseract needs cgo.
 func OCRHealth() error {
 	return derrors.New(
 		derrors.CodeNotSupported,
@@ -19,9 +17,8 @@ func OCRHealth() error {
 	)
 }
 
-// RecognizeText recognizes nothing in this build. It always returns
-// derrors.CodeNotSupported, so a caller never reads an empty word list as a
-// screen with no text on it.
+// RecognizeText always returns derrors.CodeNotSupported, so an empty result
+// is never mistaken for a screen with no text.
 func RecognizeText(img *image.RGBA, params OCRParams) ([]OCRWord, OCRStats, error) {
 	_, _ = img, params
 
@@ -31,8 +28,7 @@ func RecognizeText(img *image.RGBA, params OCRParams) ([]OCRWord, OCRStats, erro
 	)
 }
 
-// RecognizeLines recognizes nothing in this build. It always returns
-// derrors.CodeNotSupported, as RecognizeText does.
+// RecognizeLines always returns derrors.CodeNotSupported.
 func RecognizeLines(img *image.RGBA, params OCRParams) ([]OCRSymbol, OCRStats, error) {
 	_, _ = img, params
 
@@ -42,8 +38,7 @@ func RecognizeLines(img *image.RGBA, params OCRParams) ([]OCRSymbol, OCRStats, e
 	)
 }
 
-// LinesReadable reports that lines cannot be read in this build. It always
-// returns derrors.CodeNotSupported, as RecognizeLines does.
+// LinesReadable always returns derrors.CodeNotSupported.
 func LinesReadable() error {
 	return derrors.New(
 		derrors.CodeNotSupported,

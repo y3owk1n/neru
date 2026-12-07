@@ -1,9 +1,7 @@
 //go:build linux && cgo
 
-// Compiles the native C bridge sources in this directory as the single unit
-// other packages link against by blank-importing this package. The package
-// comment lives in doc.go, tagged plain `linux` so CGO_ENABLED=0 builds still
-// have one.
+// Builds the C sources in this directory. Other packages link them by blank
+// importing this package. The package comment is in doc.go.
 
 package linux
 

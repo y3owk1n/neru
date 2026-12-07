@@ -2,17 +2,14 @@ package element
 
 import "runtime"
 
-// SemanticRole is a platform-neutral role name accepted in user configuration.
-// Semantic roles are the closed vocabulary neru documents. Each one expands to
-// zero or more native role names for the platform neru is running on. Roles
-// that have no semantic equivalent remain reachable through a vocabulary
-// prefix (see NativeVocabulary).
+// SemanticRole is a platform-neutral role name used in config. Each expands to
+// zero or more native role names on the running platform. Other roles are
+// reachable through a vocabulary prefix (see NativeVocabulary).
 type SemanticRole string
 
-// The semantic role vocabulary. This set is closed. An unrecognized bare entry
-// in clickable_roles is a configuration error, which makes typos detectable.
-// Anything missing here is still addressable as "ax:...",
-// "atspi:..." or "uia:...".
+// The semantic role vocabulary. Closed, so an unknown bare entry in
+// clickable_roles is a config error. Anything missing is still addressable as
+// "ax:...", "atspi:..." or "uia:...".
 const (
 	SemanticButton        SemanticRole = "button"
 	SemanticMenuButton    SemanticRole = "menu_button"
@@ -42,9 +39,8 @@ const (
 	SemanticToolbarButton SemanticRole = "toolbar_button"
 )
 
-// NativeVocabulary identifies one platform's accessibility role vocabulary. It
-// doubles as the prefix users write in configuration to address a native role
-// name directly, e.g. "atspi:page tab list".
+// NativeVocabulary identifies one platform's accessibility role vocabulary.
+// It's also the config prefix for a native role, as in "atspi:page tab list".
 type NativeVocabulary string
 
 // The native vocabularies neru understands. Each maps to exactly one platform.
@@ -81,9 +77,9 @@ var vocabularyByGOOS = map[string]NativeVocabulary{
 	goosWindows: VocabularyUIA,
 }
 
-// VocabularyForGOOS returns the native role vocabulary used by the given Go
-// platform identifier. The second result is false for platforms with no
-// accessibility backend, where every configured role resolves to nothing.
+// VocabularyForGOOS returns the native role vocabulary for goos. False for
+// platforms with no accessibility backend, where every role resolves to
+// nothing.
 func VocabularyForGOOS(goos string) (NativeVocabulary, bool) {
 	vocab, ok := vocabularyByGOOS[goos]
 
@@ -96,19 +92,17 @@ func CurrentVocabulary() (NativeVocabulary, bool) {
 }
 
 // RoleMapping records how one semantic role expands into native role names on
-// each supported platform. An empty slice means the platform has no
-// equivalent, and `neru roles` reports such roles rather than ignoring them.
+// each platform. An empty slice means no equivalent, and `neru roles` reports
+// it.
 type RoleMapping struct {
 	// Semantic is the platform-neutral name written in configuration.
 	Semantic SemanticRole
 	// AX lists the macOS role names this semantic role expands to.
 	AX []string
-	// AXIsSubrole marks that AppKit declares this mapping's AX names as
-	// subroles (NSAccessibilitySubrole constants in
-	// NSAccessibilityConstants.h), not roles. An element reports such a name
-	// in its AXSubrole attribute while its AXRole stays something more
-	// generic, so the macOS matcher compares configured names against the
-	// subrole as well as the role. AXSubroleNames collects the marked names.
+	// AXIsSubrole marks AX names AppKit declares as subroles
+	// (NSAccessibilityConstants.h). Elements report them in AXSubrole with a
+	// generic AXRole, so the macOS matcher checks both. AXSubroleNames
+	// collects them.
 	AXIsSubrole bool
 	// ATSPI lists the Linux AT-SPI role names this semantic role expands to.
 	ATSPI []string
@@ -131,13 +125,10 @@ func (m RoleMapping) Native(vocab NativeVocabulary) []string {
 	}
 }
 
-// RoleVocabulary is the full semantic role table, in documentation order. It is
-// the single source of truth for `neru roles`, config resolution, and the role
-// table in docs/reference/configuration.md.
-//
-// Overlapping expansions are intentional. Linux and Windows do not distinguish
-// a text area or a search field from a plain text field, so those semantic
-// roles expand onto the same native name there. Resolution unions the results.
+// RoleVocabulary is the full semantic role table, in docs order. It feeds
+// `neru roles`, config resolution, and the role table in
+// docs/reference/configuration.md. Overlapping expansions are fine.
+// Resolution unions them.
 var RoleVocabulary = []RoleMapping{
 	{
 		Semantic: SemanticButton,
@@ -148,8 +139,7 @@ var RoleVocabulary = []RoleMapping{
 	{
 		Semantic: SemanticMenuButton,
 		AX:       []string{string(RoleMenuButton)},
-		// AT-SPI reports the GEnum nick of ATSPI_ROLE_PUSH_BUTTON_MENU, which
-		// is "push button menu", not "menu button".
+		// The GEnum nick of ATSPI_ROLE_PUSH_BUTTON_MENU.
 		ATSPI: []string{"push button menu"},
 	},
 	{
@@ -187,8 +177,8 @@ var RoleVocabulary = []RoleMapping{
 		// SwiftUI toggles report AXCheckBox / AXSwitch.
 		AX:          []string{string(RoleSwitch)},
 		AXIsSubrole: true,
-		// ATSPI_ROLE_SWITCH is the dedicated role (GTK4 GtkSwitch and others).
-		// Older toolkits still report a toggle button.
+		// GTK4 GtkSwitch reports ATSPI_ROLE_SWITCH. Older toolkits report a
+		// toggle button.
 		ATSPI: []string{"switch", "toggle button"},
 	},
 	{
@@ -297,10 +287,8 @@ var RoleVocabulary = []RoleMapping{
 	},
 }
 
-// AXSubroleNames collects the AX names RoleVocabulary marks with AXIsSubrole:
-// the names AppKit delivers in AXSubrole rather than AXRole. None of them is
-// also declared as a role, which is what keeps the matcher's two comparisons
-// from colliding.
+// AXSubroleNames collects the AX names marked AXIsSubrole. None is also a
+// role, so the matcher's role and subrole checks can't collide.
 var AXSubroleNames = func() map[string]bool {
 	names := make(map[string]bool)
 	for _, mapping := range RoleVocabulary {
@@ -316,10 +304,8 @@ var AXSubroleNames = func() map[string]bool {
 	return names
 }()
 
-// DefaultClickableRoles is the role list neru ships as the default value of
-// hints.clickable_roles. It is also the fallback an accessibility backend uses
-// when a caller supplies no explicit role filter, so that the default hint
-// targets are the same whether or not a config is present.
+// DefaultClickableRoles is the default hints.clickable_roles. Backends also use
+// it when given no role filter, so hints match with or without a config.
 var DefaultClickableRoles = []string{
 	string(SemanticButton),
 	string(SemanticMenuButton),
@@ -337,12 +323,11 @@ var DefaultClickableRoles = []string{
 	string(SemanticMenuItem),
 	string(SemanticCell),
 	string(SemanticRow),
-	// On macOS this resolves to the same AXRow as row, but Linux and Windows
-	// give list items their own role. The WinUI NavigationView sidebars in
-	// Settings and Microsoft Store are UIA ListItems.
+	// Same AXRow as row on macOS. Linux and Windows have a list item role.
+	// WinUI NavigationView sidebars (Settings, Microsoft Store) are UIA
+	// ListItems.
 	string(SemanticListItem),
-	// macOS web content and other AX-only containers surface as
-	// AXGenericElement, which has no cross-platform meaning.
+	// macOS web content and other AX-only containers report AXGenericElement.
 	string(VocabularyAX) + vocabularySeparator + string(RoleGenericElement),
 }
 
@@ -356,9 +341,8 @@ var semanticIndex = func() map[SemanticRole]RoleMapping {
 	return index
 }()
 
-// nativeIndex indexes RoleVocabulary the other way round: from a native role
-// name in a given vocabulary back to the semantic role that covers it. It is
-// used to turn a bare native name in a config into an actionable error message.
+// nativeIndex maps a native role name back to its semantic role, so a bare
+// native name in config gets a useful error.
 var nativeIndex = func() map[NativeVocabulary]map[string]SemanticRole {
 	index := map[NativeVocabulary]map[string]SemanticRole{
 		VocabularyAX:    {},
@@ -390,9 +374,8 @@ func LookupSemantic(role SemanticRole) (RoleMapping, bool) {
 	return mapping, ok
 }
 
-// SemanticForNative returns the semantic role covering a native role name in
-// the given vocabulary. Where several semantic roles expand onto the same
-// native name, the first in RoleVocabulary order wins.
+// SemanticForNative returns the semantic role covering native in vocab. When
+// several cover it, the first in RoleVocabulary wins.
 func SemanticForNative(vocab NativeVocabulary, native string) (SemanticRole, bool) {
 	semantic, found := nativeIndex[vocab][native]
 

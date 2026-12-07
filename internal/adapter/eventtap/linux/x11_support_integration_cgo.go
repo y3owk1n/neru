@@ -1,7 +1,5 @@
-// Test support for the X11 tap's integration tests, built only under the
-// integration tag. It types through XTest by XKB key name, and acts as a
-// hotkey client that holds a passive grab. Nothing here reaches a shipped
-// binary.
+// Test support for the X11 tap's integration tests. Types through XTest by XKB
+// key name and acts as a hotkey client holding a passive grab.
 
 //go:build integration && linux && cgo
 
@@ -197,10 +195,9 @@ func pressX11Keys(names ...string) error {
 	return nil
 }
 
-// holdX11GrabbedKey presses the named key under a passive grab another
-// connection holds, as a hotkey that starts a mode is. The returned function
-// releases the key and drops the grab. The bool reports whether a keyboard grab
-// is refused while the key is down.
+// holdX11GrabbedKey presses the named key under a passive grab on another
+// connection, like a mode hotkey. The func releases key and grab. The bool
+// reports whether a keyboard grab is refused while the key is down.
 func holdX11GrabbedKey(name string) (func(), bool, error) {
 	cName := C.CString(name)
 	defer C.free(unsafe.Pointer(cName))
@@ -218,8 +215,8 @@ func holdX11GrabbedKey(name string) (func(), bool, error) {
 	return func() { C.neru_test_x11_release_grabbed(display, key) }, cBlocked != 0, nil
 }
 
-// holdX11Keyboard takes the whole keyboard from another connection, as an
-// app's menu or popup does. The returned function lets go of it.
+// holdX11Keyboard grabs the keyboard from another connection, like an app's
+// menu. The func releases it.
 func holdX11Keyboard() (func(), error) {
 	display := C.neru_test_x11_hold_keyboard()
 	if display == nil {
@@ -229,8 +226,7 @@ func holdX11Keyboard() (func(), error) {
 	return func() { C.neru_test_x11_release_keyboard(display) }, nil
 }
 
-// x11FocusedWindow is a window holding the input focus, as an app the user
-// types into, that counts the key presses it receives.
+// x11FocusedWindow is a focused window that counts the key presses it gets.
 type x11FocusedWindow struct {
 	display *C.Display
 	window  C.Window

@@ -11,8 +11,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/modecmd"
 )
 
-// Compile-time interface compliance checks: the core interface, then every
-// optional extension recursive-grid mode opts into (extensions.go).
+// Mode, then the optional extensions recursive-grid mode implements (extensions.go).
 var (
 	_ Mode                    = (*RecursiveGridMode)(nil)
 	_ selectionTracker        = (*RecursiveGridMode)(nil)
@@ -39,7 +38,7 @@ func NewRecursiveGridMode(handler *handlerState) *RecursiveGridMode {
 	}
 }
 
-// Activate enters recursive-grid mode with the flags the activation carries.
+// Activate enters recursive-grid mode with the activation's flags.
 func (m *RecursiveGridMode) Activate(activation modecmd.Activation) {
 	m.handler.activateRecursiveGridModeWithAction(activation)
 }
@@ -50,8 +49,7 @@ func (m *RecursiveGridMode) HandleKey(key string) {
 }
 
 // RefreshForMonitorMove remaps the zoom history onto the display the cursor
-// landed on and hands the result over as a Frame, so the region the user had
-// narrowed to survives the move instead of starting over.
+// landed on, so the narrowed region survives the move.
 func (m *RecursiveGridMode) RefreshForMonitorMove(
 	_ context.Context,
 	targetBounds image.Rectangle,
@@ -59,12 +57,8 @@ func (m *RecursiveGridMode) RefreshForMonitorMove(
 	m.handler.refreshRecursiveGridForMonitorMove(targetBounds)
 }
 
-// RefreshForThemeChange draws the region the user has zoomed to again, so it
-// picks up the colors the overlay just re-resolved. The zoom history is
-// untouched. Only the palette changed, not the screen underneath it.
-//
-// A mode with no manager has no region to draw, and says so rather than
-// reporting a redraw the overlay never received.
+// RefreshForThemeChange redraws the zoomed region in the new colors, keeping
+// the zoom history. Returns false with no manager, since nothing was drawn.
 func (m *RecursiveGridMode) RefreshForThemeChange() bool {
 	handler := m.handler
 
@@ -78,14 +72,9 @@ func (m *RecursiveGridMode) RefreshForThemeChange() bool {
 	return true
 }
 
-// RefreshForScreenChange remaps the zoom history onto the display as it now is,
-// so the region the user had narrowed to survives a display change instead of
-// starting over. Recursive grid is a sequence of narrowing choices, and
-// throwing the region away throws their progress away with it.
-//
-// Recursive grid switched off in configuration, or with no component to remap,
-// leaves the overlay still sized for the display that is gone, so the caller
-// resizes it.
+// RefreshForScreenChange remaps the zoom history onto the new display layout,
+// so the narrowed region survives. Returns false when recursive grid is
+// disabled or has no component, and the caller resizes the overlay.
 func (m *RecursiveGridMode) RefreshForScreenChange(_ context.Context) bool {
 	handler := m.handler
 
@@ -115,10 +104,8 @@ func (m *RecursiveGridMode) SelectionWrites() uint64 {
 	return m.handler.recursiveGrid.Context.SelectionWrites()
 }
 
-// SelectionRegion reports the region the zoom has reached. Once the grid can
-// divide no further, the last pick selects a cell without zooming into it, and
-// that cell is the region. At the top level with no cell picked it is the
-// whole screen, which narrows nothing.
+// SelectionRegion reports the region the zoom has reached, or the final cell
+// once the grid can't divide. False at the top level with no cell picked.
 func (m *RecursiveGridMode) SelectionRegion() (image.Rectangle, bool) {
 	if m.handler.recursiveGrid == nil || m.handler.recursiveGrid.Manager == nil {
 		return image.Rectangle{}, false
@@ -141,8 +128,7 @@ func (m *RecursiveGridMode) SelectionPoint() (image.Point, bool) {
 	return m.handler.recursiveGrid.Context.SelectionPoint()
 }
 
-// ClearSelectionPoint forgets the selected region center and takes the virtual
-// pointer that stood on it off the screen.
+// ClearSelectionPoint clears the selected center and hides the virtual pointer.
 func (m *RecursiveGridMode) ClearSelectionPoint() bool {
 	if m.handler.recursiveGrid == nil || m.handler.recursiveGrid.Context == nil {
 		return false
@@ -165,9 +151,8 @@ func (m *RecursiveGridMode) PlaceSelectionPoint(point image.Point) {
 	m.handler.refreshRecursiveGridVirtualPointer()
 }
 
-// SelectionAnchor anchors to the selected region center, which is where the
-// user is looking whenever the real cursor is not following the selection
-// itself.
+// SelectionAnchor returns the selected center while the cursor isn't following
+// the selection.
 func (m *RecursiveGridMode) SelectionAnchor() (image.Point, bool) {
 	if m.handler.recursiveGrid == nil || m.handler.recursiveGrid.Context == nil ||
 		m.handler.recursiveGrid.Context.CursorFollowSelection() {
@@ -177,9 +162,8 @@ func (m *RecursiveGridMode) SelectionAnchor() (image.Point, bool) {
 	return m.handler.recursiveGrid.Context.SelectionPoint()
 }
 
-// MoveCell slides the highlighted region at the current depth, crossing into a
-// neighboring parent when it runs off the edge of its own. A move that would
-// leave the screen is refused by the manager.
+// MoveCell moves the highlighted region at the current depth, crossing into a
+// neighboring parent at an edge. The manager refuses moves off screen.
 func (m *RecursiveGridMode) MoveCell(dir domain.Direction, count int) {
 	handler := m.handler
 
@@ -192,8 +176,7 @@ func (m *RecursiveGridMode) MoveCell(dir domain.Direction, count int) {
 		return
 	}
 
-	// The update callback set the selection point and redrew the overlay.
-	// Only cursor tracking is left.
+	// The update callback already set the selection and redrew.
 	absoluteCenter := geometry.ConvertToAbsoluteCoordinates(center, handler.screenBounds)
 
 	if handler.recursiveGrid.Context != nil &&
@@ -212,8 +195,8 @@ func (m *RecursiveGridMode) MoveCell(dir domain.Direction, count int) {
 	}
 }
 
-// CursorFollowSelection reports whether the real cursor rides along with the
-// zoomed region's center.
+// CursorFollowSelection reports whether the real cursor follows the zoomed
+// region's center.
 func (m *RecursiveGridMode) CursorFollowSelection() (bool, bool) {
 	modeContext, ok := m.cursorFollowContext()
 	if !ok {
@@ -223,10 +206,9 @@ func (m *RecursiveGridMode) CursorFollowSelection() (bool, bool) {
 	return modeContext.CursorFollowSelection(), true
 }
 
-// ApplyCursorFollowSelection sets or toggles the preference and then settles
-// what the change owes. The virtual pointer stands in for the real cursor only
-// while the cursor is not following, and turning following on puts the cursor
-// on the region center that is already selected.
+// ApplyCursorFollowSelection sets or toggles the preference. The virtual
+// pointer shows only while the cursor isn't following, and turning it on moves
+// the cursor to the selected center.
 func (m *RecursiveGridMode) ApplyCursorFollowSelection(desired *bool) (bool, bool) {
 	modeContext, ok := m.cursorFollowContext()
 	if !ok {
@@ -251,8 +233,7 @@ func (m *RecursiveGridMode) ExitSteps() []string {
 	return m.handler.recursiveGrid.Context.OnExit()
 }
 
-// ResetInput climbs all the way back out to the full screen, discarding the
-// zoom history.
+// ResetInput zooms back out to the full screen and drops the zoom history.
 func (m *RecursiveGridMode) ResetInput() {
 	if m.handler.recursiveGrid == nil || m.handler.recursiveGrid.Manager == nil {
 		return
@@ -263,8 +244,7 @@ func (m *RecursiveGridMode) ResetInput() {
 	m.settleAtCurrentCenter("Failed to move cursor after recursive-grid reset")
 }
 
-// Backspace climbs one level back out of the zoom. A backtrack that had nowhere
-// to go leaves the region, and the cursor, where they are.
+// Backspace zooms out one level. At the top it does nothing.
 func (m *RecursiveGridMode) Backspace() {
 	if m.handler.recursiveGrid == nil || m.handler.recursiveGrid.Manager == nil ||
 		!m.handler.recursiveGrid.Manager.Backtrack() {
@@ -293,8 +273,7 @@ func (m *RecursiveGridMode) ActiveCaptureScope() string {
 	return m.handler.recursiveGrid.Context.CaptureScope()
 }
 
-// cursorFollowContext is the recursive-grid session's preference carrier, or
-// false when there is no session.
+// cursorFollowContext returns the session's context, or false with no session.
 func (m *RecursiveGridMode) cursorFollowContext() (cursorFollowContext, bool) {
 	if m.handler.recursiveGrid == nil || m.handler.recursiveGrid.Context == nil {
 		return nil, false
@@ -303,9 +282,8 @@ func (m *RecursiveGridMode) cursorFollowContext() (cursorFollowContext, bool) {
 	return m.handler.recursiveGrid.Context, true
 }
 
-// settleAtCurrentCenter re-selects the center of the region the manager now
-// holds, redraws it, and brings whichever pointer is standing in for the
-// selection onto it: the virtual one, or the real cursor when it follows.
+// settleAtCurrentCenter selects the current region's center, redraws, and
+// moves the virtual pointer there, or the real cursor when it follows.
 func (m *RecursiveGridMode) settleAtCurrentCenter(moveFailureMessage string) {
 	handler := m.handler
 

@@ -1,15 +1,15 @@
 # Neru documentation
 
-New to Neru? Read **Start here** in order. The guides solve one task each,
-concepts explain how Neru thinks, and the reference lists every option and
-command for lookup.
+New to Neru? Read **Start here** in order. Each guide covers one task. The
+concepts pages explain how Neru works. The reference lists all options and
+commands for lookup.
 
 ## Start here
 
 - [Installation](guide/installation.md): install, update and remove Neru.
 - [Getting started](guide/getting-started.md): start the daemon, grant
   permissions and bind your first hotkey.
-- [Using Neru](guide/using-neru.md): a ten-minute tour of every mode.
+- [Using Neru](guide/using-neru.md): a ten-minute tour of each mode.
 
 ## Guides
 
@@ -30,7 +30,7 @@ command for lookup.
 ## Concepts
 
 - [How bindings work](concepts/bindings.md): what a binding can run, and which
-  one answers a key.
+  one handles a key.
 - [Glossary](concepts/glossary.md): the words these docs use.
 
 ## Reference
@@ -59,7 +59,7 @@ These stay on GitHub. Start with [CONTRIBUTING.md](../CONTRIBUTING.md).
 - [Development](contributing/development.md): set up, build, test and debug.
 - [Architecture](contributing/architecture.md): how Neru is put together.
 - [Platform porting](contributing/porting.md): where platform code goes, and
-  which doc owns which fact.
+  which doc holds which fact.
 - [Platform internals](contributing/platform-internals.md): how each platform
   implements each capability.
 - [Objective-C style](contributing/objective-c.md): conventions for the macOS

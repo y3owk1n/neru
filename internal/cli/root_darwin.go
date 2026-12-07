@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// isRunningFromAppBundle returns true when the binary is inside a macOS .app bundle.
-// This is used to auto-launch the daemon when double-clicked from Finder.
+// isRunningFromAppBundle reports whether the binary is inside a .app bundle,
+// to auto-launch the daemon when opened from Finder.
 func isRunningFromAppBundle() bool {
 	execPath, err := os.Executable()
 	if err != nil {

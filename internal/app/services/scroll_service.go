@@ -39,10 +39,8 @@ const (
 	ScrollAmountEnd
 )
 
-// ScrollService orchestrates scrolling operations. Scrolling never draws, so
-// this deliberately does not embed BaseService. The overlay dependency it
-// would carry has no use here, and a nil one would panic through a promoted
-// method.
+// ScrollService runs scrolling. It doesn't embed BaseService, whose unused
+// overlay port would panic through a promoted method when nil.
 type ScrollService struct {
 	accessibility ports.AccessibilityPort
 	mouse         ports.MousePort
@@ -53,7 +51,7 @@ type ScrollService struct {
 	logger *zap.Logger
 }
 
-// NewScrollService creates a new scroll service.
+// NewScrollService creates a scroll service.
 func NewScrollService(
 	accessibility ports.AccessibilityPort,
 	mouse ports.MousePort,
@@ -74,10 +72,9 @@ func NewScrollService(
 	}
 }
 
-// Scroll performs a scrolling operation in the specified direction and magnitude.
-// If stepOverride is > 0, it overrides the configured scroll step for this invocation.
-// modifiers are presented as held for the duration of the scroll, which is what
-// turns a scroll into a zoom in the applications that read one.
+// Scroll scrolls in direction by amount. A stepOverride > 0 replaces the
+// configured step. modifiers are held during the scroll, which zooms in apps
+// that read them.
 func (s *ScrollService) Scroll(
 	ctx context.Context,
 	direction ScrollDirection,
@@ -87,20 +84,17 @@ func (s *ScrollService) Scroll(
 ) error {
 	deltaX, deltaY := s.calculateDelta(ctx, direction, amount, stepOverride)
 
-	// A scroll anchors to the window under the cursor. Finish any in-flight
-	// cursor animation first (ports.CursorSettler), so a scroll fired
-	// mid-animation targets the window the user aimed for instead of one the
-	// cursor happens to be gliding over.
+	// A scroll targets the window under the cursor, so finish any cursor
+	// animation first (ports.CursorSettler).
 	if settler, ok := s.system.(ports.CursorSettler); ok {
 		err := settler.SettleCursor(ctx)
 		if err != nil {
-			// Debug because this runs once per scroll keypress.
+			// Debug, since this runs per keypress.
 			s.logger.Debug("Failed to settle cursor animation", zap.Error(err))
 		}
 	}
 
-	// This runs per keypress in scroll mode and modifiers.String() allocates,
-	// so the fields are built only when debug is on.
+	// modifiers.String() allocates, so build fields only at debug level.
 	if ce := s.logger.Check(zapcore.DebugLevel, "Scrolling"); ce != nil {
 		ce.Write(
 			zap.Int("direction", int(direction)),
@@ -112,9 +106,8 @@ func (s *ScrollService) Scroll(
 
 	scrollErr := s.mouse.Scroll(ctx, deltaX, deltaY, modifiers)
 	if scrollErr != nil {
-		// A backend that cannot present the requested modifiers refuses with
-		// CodeNotSupported. Keep that code so the reply can say so rather than
-		// reporting a generic failure.
+		// Keep CodeNotSupported from a backend that can't hold the modifiers,
+		// so the reply says so.
 		if derrors.IsNotSupported(scrollErr) {
 			return scrollErr
 		}
@@ -125,16 +118,14 @@ func (s *ScrollService) Scroll(
 	return nil
 }
 
-// Health checks the health of the service's dependencies. Scrolling never
-// draws, so there is no overlay to report on.
+// Health returns the accessibility port's health error.
 func (s *ScrollService) Health(ctx context.Context) map[string]error {
 	return map[string]error{
 		"accessibility": s.accessibility.Health(ctx),
 	}
 }
 
-// UpdateConfig updates the scroll configuration.
-// Scroll behavior can therefore change without a restart.
+// UpdateConfig replaces the scroll config.
 func (s *ScrollService) UpdateConfig(config config.ScrollConfig) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -146,7 +137,7 @@ func (s *ScrollService) UpdateConfig(config config.ScrollConfig) {
 		zap.Int("scroll_step_full", config.ScrollStepFull))
 }
 
-// IsScrollInverted returns whether scroll direction inversion is currently enabled.
+// IsScrollInverted reports whether scroll inversion is on.
 func (s *ScrollService) IsScrollInverted() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -163,8 +154,7 @@ func (s *ScrollService) SetInvertScroll(inverted bool) {
 	s.logger.Debug("Scroll invert set", zap.Bool("invert_scroll", s.config.InvertScroll))
 }
 
-// calculateDelta computes the scroll delta values based on direction and magnitude.
-// If stepOverride is > 0, it takes precedence over the configured value.
+// calculateDelta computes the scroll delta. A stepOverride > 0 wins over config.
 func (s *ScrollService) calculateDelta(
 	ctx context.Context,
 	direction ScrollDirection,
@@ -177,7 +167,7 @@ func (s *ScrollService) calculateDelta(
 		invertScroll   bool
 	)
 
-	// Snapshot config under lock, then release before IPC call
+	// Snapshot under lock, release before the accessibility call.
 	s.mu.RLock()
 	scrollStep := s.config.ScrollStep
 	scrollStepHalf := s.config.ScrollStepHalf
@@ -189,7 +179,7 @@ func (s *ScrollService) calculateDelta(
 	if stepOverride > 0 {
 		baseScroll = stepOverride
 	} else {
-		// Only perform IPC lookup if there are app-specific overrides configured
+		// Look up the focused app only when per-app overrides exist.
 		if len(configSnapshot.AppConfigs) > 0 {
 			bundleID, err := s.accessibility.FocusedAppBundleID(ctx)
 

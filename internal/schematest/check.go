@@ -1,9 +1,8 @@
 // Package schematest checks a decoded document against one of the JSON
-// Schemas Neru publishes, for tests that pin what a schema accepts.
+// Schemas Neru publishes, for tests of what a schema accepts.
 //
-// It knows the keywords the schema renderers emit and fails on any other, so
-// a renderer that starts emitting a new keyword cannot be checked by a test
-// that silently skips it.
+// It fails on any keyword the renderers don't emit today, so a new keyword
+// can't be silently skipped.
 package schematest
 
 import (
@@ -17,13 +16,13 @@ import (
 var (
 	// ErrViolation is what Check returns when a value breaks the schema.
 	ErrViolation = errors.New("schema violation")
-	// ErrUnknownKeyword is what Check returns for a schema it cannot apply in
-	// full, rather than passing a value against the part it understands.
+	// ErrUnknownKeyword is what Check returns for a schema keyword it can't
+	// apply.
 	ErrUnknownKeyword = errors.New("unknown schema keyword")
 )
 
-// knownKeywords are the keywords the schema renderers emit. The annotations
-// constrain nothing, and Check applies every other one.
+// knownKeywords are the keywords the schema renderers emit. Check applies all
+// but the annotations.
 var knownKeywords = map[string]bool{
 	"$schema": true, "$id": true, "title": true, "description": true, "definitions": true,
 	"$ref": true, "oneOf": true, "anyOf": true, "type": true,
@@ -31,8 +30,8 @@ var knownKeywords = map[string]bool{
 	"items": true, "pattern": true,
 }
 
-// Check validates value against node. root resolves $ref, and path names the
-// value in an error. A value decoded from TOML or from JSON both work.
+// Check validates value against node. root resolves $ref, and path is the
+// value's name in an error. A value decoded from TOML or from JSON both work.
 func Check(root, node map[string]any, value any, path string) error {
 	for keyword := range node {
 		if !knownKeywords[keyword] {

@@ -1,14 +1,10 @@
-// Package kwin holds the one KWin geometry source in the tree.
+// Package kwin is the KWin source for the focused window's geometry.
 //
-// A Wayland client cannot ask the compositor where another client's window is,
-// and KWin exposes no CLI that answers it either. What it does expose is
-// scripting. This package installs a small KWin script that pushes the focused
-// window's on-screen client geometry to a Neru-owned D-Bus service on every
-// focus change, and caches the last value.
+// Wayland clients can't ask where another window is, and KWin has no CLI for
+// it. This package installs a KWin script that pushes the focused window's
+// client geometry to a Neru D-Bus service on every focus change, and caches
+// the last value.
 //
-// Two callers need it. The AT-SPI client offsets window-relative element
-// coordinates by the window's origin, and SystemPort.FocusedWindowBounds
-// reports the focused window's rectangle. Both read the process-wide bridge
-// returned by Shared, so KDE has one geometry source rather than one per
-// caller.
+// The AT-SPI client and SystemPort.FocusedWindowBounds both read the bridge
+// returned by Shared.
 package kwin

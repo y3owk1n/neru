@@ -12,18 +12,11 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// unknownPlacement is a `hints.ui.placement` value the vocabulary does not
-// declare. It has the shape a fourth placement would have on the day someone adds it
-// to config and forgets this renderer.
+// unknownPlacement is a `hints.ui.placement` value the vocabulary doesn't
+// declare, shaped like a future placement.
 const unknownPlacement = "floating"
 
-// TestHintPlacementValue_EveryPlacementMapsToItsOwnConstant is the macOS half
-// of the placement pin. The Objective-C enum takes its numbers from the C
-// header, and this test checks the translation. A placement added to
-// config.HintPlacements() and not to this switch
-// would validate, reach the overlay and be refused rather than drawn. This
-// test is what says so before a user sees it.
-func TestHintPlacementValue_EveryPlacementMapsToItsOwnConstant(t *testing.T) {
+func TestHintPlacementValue_AllPlacements(t *testing.T) {
 	t.Parallel()
 
 	byValue := make(map[int]string)
@@ -49,13 +42,9 @@ func TestHintPlacementValue_EveryPlacementMapsToItsOwnConstant(t *testing.T) {
 	}
 }
 
-// TestHintPlacementValue_UnsetDrawsTheDefault pins the empty string to the
-// same constant the declared default resolves to, so a configuration that
-// reaches the overlay before validation settles it still draws where the
-// documented default says. Refusing it instead would leave an unsettled style
-// drawing no hints at all, and the Linux and Windows overlays answer it the
-// same way (badge.ResolveHintOffset).
-func TestHintPlacementValue_UnsetDrawsTheDefault(t *testing.T) {
+// A style can get to the overlay before validation. Linux and Windows match
+// (badge.ResolveHintOffset).
+func TestHintPlacementValue_Unset(t *testing.T) {
 	t.Parallel()
 
 	unset, err := hintPlacementValue("")
@@ -76,8 +65,7 @@ func TestHintPlacementValue_UnsetDrawsTheDefault(t *testing.T) {
 	}
 }
 
-// placementStyle is a resolved hint style that differs from the next one only
-// in where the labels are placed, which is all the draw tests below vary.
+// placementStyle is a resolved hint style that varies only in placement.
 func placementStyle(t *testing.T, placement string) StyleMode {
 	t.Helper()
 
@@ -87,16 +75,14 @@ func placementStyle(t *testing.T, placement string) StyleMode {
 	return BuildStyle(cfg.Hints, nil)
 }
 
-// drawnHints is one hint to put on screen. The draw refuses an empty set
-// before it looks at anything else, so a set with something in it is what the
-// placement tests need.
+// drawnHints is one hint. The draw refuses an empty set first, so placement
+// tests need a non-empty one.
 func drawnHints() []*Hint {
 	return []*Hint{NewHint("AA", image.Pt(100, 100), image.Pt(20, 20), "")}
 }
 
-// newTestOverlay builds a hint renderer over no window. Every C draw call
-// guards a nil window and returns, so this exercises the Go side of a draw,
-// which is where the placement is resolved, without an NSWindow.
+// newTestOverlay builds a hint renderer with no window. C draw calls return on
+// a nil window, so this runs the Go side of a draw, where placement resolves.
 func newTestOverlay(t *testing.T) *Overlay {
 	t.Helper()
 
@@ -108,12 +94,7 @@ func newTestOverlay(t *testing.T) *Overlay {
 	return overlay
 }
 
-// TestOverlay_DrawHintsWithStyle_UnknownPlacementIsRefusedNotDrawn pins where
-// the refusal reaches a caller, which is the draw the mode handler makes, before a
-// single label crosses into Objective-C. Drawing them at the bottom instead
-// would leave the user looking at hints in a placement they did not choose,
-// with nothing anywhere saying so.
-func TestOverlay_DrawHintsWithStyle_UnknownPlacementIsRefusedNotDrawn(t *testing.T) {
+func TestOverlay_UnknownPlacement(t *testing.T) {
 	t.Parallel()
 
 	err := newTestOverlay(t).DrawHintsWithStyle(drawnHints(), placementStyle(t, unknownPlacement))
@@ -125,8 +106,7 @@ func TestOverlay_DrawHintsWithStyle_UnknownPlacementIsRefusedNotDrawn(t *testing
 		)
 	}
 
-	// The vocabulary's own placements still draw. A guard that refused
-	// everything would pass the assertion above and blank the hints overlay.
+	// Declared placements still draw.
 	for _, placement := range config.HintPlacements() {
 		drawErr := newTestOverlay(t).DrawHintsWithStyle(drawnHints(), placementStyle(t, placement))
 		if drawErr != nil {
@@ -135,17 +115,9 @@ func TestOverlay_DrawHintsWithStyle_UnknownPlacementIsRefusedNotDrawn(t *testing
 	}
 }
 
-// TestOverlay_DrawHintsWithStyle_UnknownPlacementIsRefusedOnARedraw pins the
-// refusal on a draw that follows one already on screen. That is the keystroke
-// case, which would otherwise take the incremental route and build its own style for
-// the C call. The resolution happens once above both routes, so this asserts
-// that placement of the guard rather than a second guard. A refusal put inside
-// the full redraw would let every keystroke after the first through.
-//
-// What no test can reach is which constant each route hands to Objective-C,
-// because the draw's only effect is the C call. The architecture test pins the
-// translation, and this pins that neither route runs without it.
-func TestOverlay_DrawHintsWithStyle_UnknownPlacementIsRefusedOnARedraw(t *testing.T) {
+// Placement resolves once above both routes. The architecture test checks the
+// constant each route passes to Objective-C.
+func TestOverlay_UnknownPlacementRedraw(t *testing.T) {
 	t.Parallel()
 
 	overlay := newTestOverlay(t)
@@ -158,8 +130,7 @@ func TestOverlay_DrawHintsWithStyle_UnknownPlacementIsRefusedOnARedraw(t *testin
 		t.Fatalf("DrawHintsWithStyle() error = %v, want the first draw to land", firstErr)
 	}
 
-	// A structurally different set, so the redraw cannot be answered by the
-	// "nothing changed" shortcut.
+	// Structurally different, so the "nothing changed" shortcut doesn't apply.
 	redrawn := append(drawnHints(), NewHint("AB", image.Pt(300, 400), image.Pt(20, 20), ""))
 
 	err := overlay.DrawHintsWithStyle(redrawn, placementStyle(t, unknownPlacement))
@@ -171,11 +142,8 @@ func TestOverlay_DrawHintsWithStyle_UnknownPlacementIsRefusedOnARedraw(t *testin
 	}
 }
 
-// TestOverlay_DrawHintsWithStyle_UnknownPlacementStillClearsAnEmptySet pins the
-// one draw the refusal does not cover. An empty hint set means "take the labels
-// off the screen", and a placement decides where a label goes, not whether one
-// can be removed. Refusing here would strand whatever is on screen there.
-func TestOverlay_DrawHintsWithStyle_UnknownPlacementStillClearsAnEmptySet(t *testing.T) {
+// An empty set clears the labels and needs no placement.
+func TestOverlay_UnknownPlacementEmpty(t *testing.T) {
 	t.Parallel()
 
 	err := newTestOverlay(t).DrawHintsWithStyle(nil, placementStyle(t, unknownPlacement))

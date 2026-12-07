@@ -40,16 +40,13 @@ func x11FocusedAppIdentity() (string, string, bool) {
 	return "", "", false
 }
 
-// x11FocusEventFD is unavailable without CGO, because the focus monitor uses
-// Xlib.
-// Callers fall back to polling.
+// x11FocusEventFD is unavailable without CGO. Callers poll.
 func x11FocusEventFD() (int, bool) {
 	return -1, false
 }
 
-// x11ScreenEventFD is unavailable without CGO, because the RandR monitor uses
-// Xlib.
-// Callers receive no screen-change events.
+// x11ScreenEventFD is unavailable without CGO, so there are no screen change
+// events.
 func x11ScreenEventFD() (int, bool) {
 	return -1, false
 }

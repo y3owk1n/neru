@@ -56,7 +56,7 @@ func (o *TreeOptions) SetSettingsSource(_ ax.SettingsSource) {}
 // SetFilterFunc is a Linux stub.
 func (o *TreeOptions) SetFilterFunc(fn func(*ElementInfo) bool) {}
 
-// SetRoles is a Linux stub. The AT-SPI client receives the role set directly.
+// SetRoles is a Linux stub. AT-SPI gets the role set directly.
 func (o *TreeOptions) SetRoles(roles map[string]struct{}) {}
 
 // SetReadState does nothing. Linux hints read elements through AT-SPI.

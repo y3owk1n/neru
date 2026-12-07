@@ -7,10 +7,7 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-// TestEveryModeSectionIsInTheRegistry fails when a section of Config carries
-// a mode hotkey table that ModeSections does not list. The validators and the
-// loader read that list, so they would skip such a section and report nothing.
-func TestEveryModeSectionIsInTheRegistry(t *testing.T) {
+func TestModeSectionsRegistered(t *testing.T) {
 	cfg := config.DefaultConfig()
 
 	listed := map[*map[string]config.StringOrStringArray]bool{}

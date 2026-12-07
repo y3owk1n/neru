@@ -9,9 +9,8 @@ import (
 // errModeBound stops BindsMode's walk at the first binding it finds.
 var errModeBound = errors.New("mode bound")
 
-// BindsMode reports whether any action the configuration can dispatch opens
-// the mode named modeName: a global or per-mode binding, a per-app override of
-// one, a hook or a macro body.
+// BindsMode reports whether any dispatchable action opens modeName: a global
+// or per-mode binding, a per-app override, a hook or a macro body.
 func (c *Config) BindsMode(modeName string) bool {
 	err := c.eachBindingAction(func(_, actionStr string) error {
 		if fields := strings.Fields(actionStr); len(fields) > 0 && fields[0] == modeName {
@@ -24,14 +23,9 @@ func (c *Config) BindsMode(modeName string) bool {
 	return errors.Is(err, errModeBound)
 }
 
-// HotkeysForModeAndApp returns the effective per-mode hotkeys map for the given mode
-// and focused app bundle ID. For modes without app-specific overrides, it returns the
-// base mode hotkeys unchanged. Hints, Grid, RecursiveGrid, and Scroll modes support
-// per-app hotkey overrides through [[<mode>.app_configs]].
-//
-// It is the merge itself. Everything that dispatches a key reads a settled
-// Keymap instead (ResolveKeymap, keymap.go). What is left here is validation,
-// which checks a table rather than matching against one.
+// HotkeysForModeAndApp returns a mode's hotkeys with bundleID's
+// [[<mode>.app_configs]] overrides merged on top. Dispatch reads a Keymap from
+// ResolveKeymap. Direct callers are validation.
 func (c *Config) HotkeysForModeAndApp(
 	modeName, bundleID string,
 ) map[string]StringOrStringArray {
@@ -91,12 +85,9 @@ func (c *Config) HotkeysForModeAndApp(
 	return merged
 }
 
-// GlobalHotkeysForApp returns the effective global hotkey bindings for the given
-// focused app bundle ID. When the bundle ID matches an entry in [[app_configs]],
-// the app-specific hotkeys are merged on top of the base [hotkeys] bindings.
-// The __disabled__ sentinel removes a base binding.
-// Returns the base bindings unchanged when bundleID is empty or no matching
-// app config has hotkey overrides.
+// GlobalHotkeysForApp returns [hotkeys] with bundleID's [[app_configs]]
+// hotkeys merged on top. __disabled__ removes a base binding. Without a match
+// it returns the base bindings.
 func (c *Config) GlobalHotkeysForApp(bundleID string) map[string][]string {
 	base := c.Hotkeys.Bindings
 	if bundleID == "" || !c.HasGlobalAppHotkeyOverrides() {
@@ -130,17 +121,14 @@ func (c *Config) GlobalHotkeysForApp(bundleID string) map[string][]string {
 	return merged
 }
 
-// HasGlobalAppHotkeyOverrides reports whether any [[app_configs]] entry
-// has a non-empty Hotkeys map. Callers can use this to skip expensive
-// operations (e.g. accessibility API calls) when no per-app hotkey overrides
-// are configured.
+// HasGlobalAppHotkeyOverrides reports whether any [[app_configs]] entry binds
+// a hotkey. When false, callers can skip asking which app is focused.
 func (c *Config) HasGlobalAppHotkeyOverrides() bool {
 	return hasAppHotkeyOverrides(c.AppConfigs)
 }
 
-// HasAppHotkeyOverrides reports whether any [[hints.app_configs]] entry has a
-// non-empty Hotkeys map. Callers can use this to skip expensive operations
-// (e.g. accessibility API calls) when no per-app hotkey overrides are configured.
+// HasAppHotkeyOverrides reports whether any [[hints.app_configs]] entry binds
+// a hotkey. When false, callers can skip asking which app is focused.
 func (c *HintsConfig) HasAppHotkeyOverrides() bool {
 	return hasAppHotkeyOverrides(c.AppConfigs)
 }
@@ -163,9 +151,8 @@ func (c *ScrollConfig) HasAppHotkeyOverrides() bool {
 	return hasAppHotkeyOverrides(c.AppConfigs)
 }
 
-// CustomModeIndicators returns the indicator label of every declared mode, by
-// name, leaving out the ones declared with none. An absent name is what tells
-// the overlay to draw nothing.
+// CustomModeIndicators maps declared mode names to their indicator labels.
+// Modes without one are left out, so the overlay draws nothing.
 func (c *Config) CustomModeIndicators() map[string]string {
 	labels := make(map[string]string, len(c.Modes))
 
@@ -179,28 +166,23 @@ func (c *Config) CustomModeIndicators() map[string]string {
 }
 
 // HasAppHotkeyOverrides reports whether any [[modes.<name>.app_configs]] entry
-// has a non-empty Hotkeys map. While it is false the focused app cannot change
-// what the mode binds, which is what lets the keymap settle without asking
-// the platform which app is focused.
+// binds a hotkey. When false, the keymap can skip asking which app is focused.
 func (m CustomModeConfig) HasAppHotkeyOverrides() bool {
 	return hasAppHotkeyOverrides(m.AppConfigs)
 }
 
-// AppConfigForBundleID returns the matching app config of a declared mode for
-// the given bundle ID, nil when none matches. Bundle ID matching is
-// case-insensitive after trimming whitespace, as it is for every mode.
+// AppConfigForBundleID returns the declared mode's app config for bundleID,
+// or nil.
 func (m CustomModeConfig) AppConfigForBundleID(bundleID string) *AppConfig {
 	return appConfigForBundleID(m.AppConfigs, bundleID)
 }
 
-// AppConfigForBundleID returns the matching hints app config for the given bundle ID.
-// Bundle ID matching is case-insensitive (after trimming whitespace).
+// AppConfigForBundleID returns the hints app config for bundleID, or nil.
 func (c *HintsConfig) AppConfigForBundleID(bundleID string) *AppConfig {
 	return appConfigForBundleID(c.AppConfigs, bundleID)
 }
 
-// AppConfigForBundleID returns the matching grid app config for the given bundle ID.
-// Bundle ID matching is case-insensitive (after trimming whitespace).
+// AppConfigForBundleID returns the grid app config for bundleID, or nil.
 func (c *GridConfig) AppConfigForBundleID(bundleID string) *AppConfig {
 	return appConfigForBundleID(c.AppConfigs, bundleID)
 }
@@ -212,15 +194,14 @@ func (c *BisectConfig) HasAppHotkeyOverrides() bool {
 }
 
 // HasAppCaptureScopeOverrides reports whether any [[bisect.app_configs]]
-// entry sets a capture scope, so an activation knows whether asking which
-// application is focused can change anything.
+// entry sets a capture scope. When false, activation can skip asking which
+// app is focused.
 func (c *BisectConfig) HasAppCaptureScopeOverrides() bool {
 	return hasAppCaptureScopeOverrides(c.AppConfigs)
 }
 
-// CaptureScopeForApp returns the region a bisect session starts from for the
-// given bundle ID: the app config's capture_scope when one is set, else the
-// section's.
+// CaptureScopeForApp returns the region bisect starts from for bundleID: the
+// app's capture_scope if set, else the section's.
 func (c *BisectConfig) CaptureScopeForApp(bundleID string) string {
 	return captureScopeForApp(c.AppConfigForBundleID(bundleID), c.CaptureScope)
 }
@@ -231,9 +212,8 @@ func (c *GridConfig) HasAppCaptureScopeOverrides() bool {
 	return hasAppCaptureScopeOverrides(c.AppConfigs)
 }
 
-// CaptureScopeForApp returns the region the grid covers for the given
-// bundle ID: the app config's capture_scope when one is set, else the
-// section's.
+// CaptureScopeForApp returns the region the grid covers for bundleID: the
+// app's capture_scope if set, else the section's.
 func (c *GridConfig) CaptureScopeForApp(bundleID string) string {
 	return captureScopeForApp(c.AppConfigForBundleID(bundleID), c.CaptureScope)
 }
@@ -244,9 +224,8 @@ func (c *RecursiveGridConfig) HasAppCaptureScopeOverrides() bool {
 	return hasAppCaptureScopeOverrides(c.AppConfigs)
 }
 
-// CaptureScopeForApp returns the region the first recursive-grid level covers
-// for the given bundle ID: the app config's capture_scope when one is set,
-// else the section's.
+// CaptureScopeForApp returns the region the first recursive grid level covers
+// for bundleID: the app's capture_scope if set, else the section's.
 func (c *RecursiveGridConfig) CaptureScopeForApp(bundleID string) string {
 	return captureScopeForApp(c.AppConfigForBundleID(bundleID), c.CaptureScope)
 }
@@ -262,8 +241,8 @@ func hasAppCaptureScopeOverrides(appConfigs []AppConfig) bool {
 	return false
 }
 
-// captureScopeForApp is the app config's capture scope when the entry exists
-// and sets one, else the section's.
+// captureScopeForApp returns the app's capture scope if set, else
+// sectionScope.
 func captureScopeForApp(appConfig *AppConfig, sectionScope string) string {
 	if appConfig != nil && appConfig.CaptureScope != "" {
 		return appConfig.CaptureScope
@@ -272,20 +251,18 @@ func captureScopeForApp(appConfig *AppConfig, sectionScope string) string {
 	return sectionScope
 }
 
-// AppConfigForBundleID returns the matching bisect app config for the given
-// bundle ID. Bundle ID matching is case-insensitive (after trimming whitespace).
+// AppConfigForBundleID returns the bisect app config for bundleID, or nil.
 func (c *BisectConfig) AppConfigForBundleID(bundleID string) *AppConfig {
 	return appConfigForBundleID(c.AppConfigs, bundleID)
 }
 
-// AppConfigForBundleID returns the matching recursive grid app config for the given bundle ID.
-// Bundle ID matching is case-insensitive (after trimming whitespace).
+// AppConfigForBundleID returns the recursive grid app config for bundleID,
+// or nil.
 func (c *RecursiveGridConfig) AppConfigForBundleID(bundleID string) *AppConfig {
 	return appConfigForBundleID(c.AppConfigs, bundleID)
 }
 
-// AppConfigForBundleID returns the matching scroll app config for the given bundle ID.
-// Bundle ID matching is case-insensitive (after trimming whitespace).
+// AppConfigForBundleID returns the scroll app config for bundleID, or nil.
 func (c *ScrollConfig) AppConfigForBundleID(bundleID string) *AppConfig {
 	return appConfigForBundleID(c.AppConfigs, bundleID)
 }
@@ -297,20 +274,19 @@ func (c *VimConfig) HasAppHotkeyOverrides() bool {
 }
 
 // HasAppCaptureScopeOverrides reports whether any [[vim.app_configs]] entry
-// sets a capture scope, so an activation knows whether asking which
-// application is focused can change anything.
+// sets a capture scope. When false, activation can skip asking which app is
+// focused.
 func (c *VimConfig) HasAppCaptureScopeOverrides() bool {
 	return hasAppCaptureScopeOverrides(c.AppConfigs)
 }
 
-// CaptureScopeForApp returns what vim mode reads for the given bundle ID. It
-// is the app config's capture_scope when one is set, else the section's.
+// CaptureScopeForApp returns what vim mode reads for bundleID: the app's
+// capture_scope if set, else the section's.
 func (c *VimConfig) CaptureScopeForApp(bundleID string) string {
 	return captureScopeForApp(c.AppConfigForBundleID(bundleID), c.CaptureScope)
 }
 
-// AppConfigForBundleID returns the matching vim app config for the given
-// bundle ID.
+// AppConfigForBundleID returns the vim app config for bundleID, or nil.
 func (c *VimConfig) AppConfigForBundleID(bundleID string) *AppConfig {
 	return appConfigForBundleID(c.AppConfigs, bundleID)
 }

@@ -27,11 +27,9 @@ func (g *Grid) CellByCoordinate(coordinate string) *Cell {
 	return nil
 }
 
-// CellForPoint returns the cell containing point, or nil when no cell does.
-//
-// Cells are emitted region by region and a region running off the right or
-// bottom edge is clipped, so the cells do not always tile the whole bounds, and
-// a point inside Bounds can still land on no cell.
+// CellForPoint returns the cell containing point, or nil. Regions running off
+// the right or bottom edge are clipped, so a point inside Bounds can still hit
+// no cell.
 func (g *Grid) CellForPoint(point image.Point) *Cell {
 	for _, cell := range g.cells {
 		if point.In(cell.bounds) {

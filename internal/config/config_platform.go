@@ -10,12 +10,9 @@ func DefaultConfig() *Config {
 	return cfg
 }
 
-// DefaultConfigForDecoding returns the defaults used as the TOML decode
-// target: platform-adjusted, without theme resolution or launcher hotkeys.
-//
-// Leaving the derived values alone is what makes it a decode target. Resolved
-// grid labels here would read as labels the user configured, so the file's own
-// grid.characters would decode over the characters and leave the labels behind.
+// DefaultConfigForDecoding returns the platform defaults used as the TOML
+// decode target, with no derived values. Resolved grid labels here would look
+// user-written and survive a decoded grid.characters.
 func DefaultConfigForDecoding() *Config {
 	cfg := newDefaultConfig()
 	applyPlatformDefaults(cfg)
@@ -23,9 +20,9 @@ func DefaultConfigForDecoding() *Config {
 	return cfg
 }
 
-// PlatformDefaultConfig returns the platform-adjusted defaults without
-// resolving theme-dependent colors. The loader merges the user's file on top
-// of this and resolves themes afterwards.
+// PlatformDefaultConfig returns the platform defaults with theme colors
+// unresolved. The loader merges the user's file on top and resolves themes
+// after.
 func PlatformDefaultConfig() *Config {
 	cfg := newDefaultConfig()
 	applyPlatformDefaults(cfg)

@@ -55,16 +55,16 @@ type winPoint struct {
 	y int32
 }
 
-// dwmExtendedFrameBounds is DWMWA_EXTENDED_FRAME_BOUNDS: the frame a user
-// sees, without the invisible resize borders GetWindowRect counts.
+// dwmExtendedFrameBounds is DWMWA_EXTENDED_FRAME_BOUNDS, the visible frame
+// without the invisible resize borders.
 const dwmExtendedFrameBounds = 9
 
-// dwmCloaked is DWMWA_CLOAKED, which is nonzero while DWM keeps a window off
-// the screen although Win32 reports it visible.
+// dwmCloaked is DWMWA_CLOAKED, nonzero while DWM hides a window Win32 reports
+// visible.
 const dwmCloaked = 14
 
-// dwmTransitionsForceDisabled is DWMWA_TRANSITIONS_FORCEDISABLED: no fade when
-// the window is shown or hidden.
+// dwmTransitionsForceDisabled is DWMWA_TRANSITIONS_FORCEDISABLED, which turns
+// off show and hide fades.
 const dwmTransitionsForceDisabled = 3
 
 var (
@@ -120,10 +120,9 @@ func cursorPosition() (image.Point, error) {
 	return image.Point{X: int(position.x), Y: int(position.y)}, nil
 }
 
-// moveCursorTo brings the cursor to point: a warp, or while a button is held
-// a glide (dragGlideTo), since applications only read a drag out of
-// intermediate relative motion. The smooth-cursor animator steps through
-// dragStepTo directly, as its steps already are that motion.
+// moveCursorTo warps the cursor to point, or glides (dragGlideTo) while a
+// button is held, since apps only see a drag from relative motion. The smooth
+// cursor animator calls dragStepTo directly.
 func moveCursorTo(point image.Point) error {
 	if heldButtons.AnyDown() {
 		return dragGlideTo(point)
@@ -132,10 +131,8 @@ func moveCursorTo(point image.Point) error {
 	return warpCursor(point)
 }
 
-// warpCursor is one SetCursorPos, followed while a button is held by the
-// injected move that gets the pointer redrawn there (dragMotionTo). The
-// redraw is best-effort, because a warp the pointer still makes beats one that fails
-// because SendInput was refused.
+// warpCursor calls SetCursorPos. While a button is held it then injects a
+// move (dragMotionTo) so the pointer redraws. The redraw is best effort.
 func warpCursor(point image.Point) error {
 	ret, _, err := procSetCursorPos.Call(uintptr(point.X), uintptr(point.Y))
 
@@ -228,52 +225,29 @@ type monitorEnumState struct {
 }
 
 var (
-	// monitorEnumMu serializes enumeration passes. It is held across the whole
-	// EnumDisplayMonitors call, which is what makes the single shared collector
-	// below safe. Windows invokes MONITORENUMPROC synchronously, on the
-	// goroutine that made the call, before the call returns.
-	//
-	// It is an ordinary non-reentrant mutex held across a syscall, so nothing
-	// reached from the callback may enumerate again. Nothing does today
-	// (getMonitorInfo and monitorFriendlyName are the only calls it makes), and
-	// a future caller that did would deadlock rather than misbehave quietly.
+	// monitorEnumMu serializes enumeration passes. It's held across the whole
+	// EnumDisplayMonitors call (the callback runs synchronously) to guard the
+	// shared collector. Not reentrant, so code reached from the callback must
+	// not enumerate again.
 	monitorEnumMu sync.Mutex
 
-	// monitorEnumTarget is where collectMonitor appends, installed by the pass
-	// holding monitorEnumMu. The collector lives here rather than in the
-	// callback's captures because the callback is allocated once for the
-	// process (monitorEnumProcPtr) and so cannot capture anything per-call.
+	// monitorEnumTarget is where collectMonitor appends, set by the pass
+	// holding monitorEnumMu. The callback is allocated once, so it can't
+	// capture per-call state.
 	monitorEnumTarget *monitorEnumState
 
-	// monitorEnumProcPtr is the MONITORENUMPROC pointer EnumDisplayMonitors is
-	// handed, allocated on first use and never again.
-	//
-	// Go's runtime keys registered callbacks on the function value and never
-	// frees a slot, and the table is a fixed cb_max = 2000 entries
-	// (runtime/zcallback_windows.go). Every distinct closure passed to
-	// syscall.NewCallback therefore burns one permanently. enumerateMonitors
-	// runs on repeated mode activations, since activeScreenBounds,
-	// screenBoundsByName, screenNames and NewOverlayWindow all reach it. A
-	// per-call closure made a long session a countdown to "too many callback
-	// functions", which is a runtime throw rather than a panic. It cannot be
-	// recovered, and it takes the daemon with it.
-	//
-	// Hoisting it also keeps the property the closure was written for. The
-	// per-call state never round-trips through the dwData uintptr, so there is
-	// no uintptr-to-pointer conversion for go vet's unsafeptr check to object
-	// to.
+	// monitorEnumProcPtr is the MONITORENUMPROC, allocated once. Go never
+	// frees syscall.NewCallback slots and has only 2000
+	// (runtime/zcallback_windows.go), so a per-call closure would eventually
+	// crash the daemon with an unrecoverable "too many callback functions".
 	monitorEnumProcPtr = sync.OnceValue(func() uintptr {
 		return syscall.NewCallback(collectMonitor)
 	})
 )
 
-// collectMonitor is the MONITORENUMPROC Windows calls once per monitor. It
-// appends to whichever collector the enumeration pass installed.
-//
-// Returning 1 continues the enumeration, so a monitor whose info cannot be read is
-// dropped rather than costing the caller the monitors after it. A nil target
-// cannot happen while the pass holds monitorEnumMu, and is treated the same way
-// rather than dereferenced.
+// collectMonitor is the MONITORENUMPROC, called once per monitor. It appends
+// to the installed collector. It always returns 1 so an unreadable monitor or
+// a nil target skips just that monitor.
 func collectMonitor(hMonitor uintptr, _ uintptr, _ uintptr, _ uintptr) uintptr {
 	if monitorEnumTarget == nil {
 		return 1
@@ -307,13 +281,9 @@ func enumerateMonitors() ([]displayMonitor, error) {
 	return monitors, nil
 }
 
-// runMonitorEnumeration performs one EnumDisplayMonitors pass and returns the
-// monitors it collected.
-//
-// Installing and clearing the shared collector is the whole reason this is its
-// own function. The lock and the target have to be released together and on
-// every path out, including a panic from the lazy proc lookup, and a deferred
-// pair here is what keeps that from being spread across the caller.
+// runMonitorEnumeration runs one EnumDisplayMonitors pass and returns the
+// monitors. Its defers release the lock and the target together on every
+// path, panics included.
 func runMonitorEnumeration() ([]displayMonitor, error) {
 	state := &monitorEnumState{}
 
@@ -371,11 +341,10 @@ func packMonitorPoint(point image.Point) uintptr {
 	return uintptr(uint64(uint32(point.X)) | uint64(uint32(point.Y))<<32)
 }
 
-// screens is the port's view of one enumeration pass. The friendly name is
-// the driver's model string, which is "Generic PnP Monitor" for most
-// displays. When a name repeats, each of its screens gets its device name
-// as a suffix, such as "(DISPLAY5)", so `move_monitor --name` can tell them
-// apart.
+// screens is the port's view of one enumeration pass. Names are the driver's
+// model string, often "Generic PnP Monitor". Repeated names get the device
+// name as a suffix, such as "(DISPLAY5)", so `move_monitor --name` can tell
+// them apart.
 func screens() ([]ports.Screen, error) {
 	monitors, err := enumerateMonitors()
 	if err != nil {
@@ -385,8 +354,7 @@ func screens() ([]ports.Screen, error) {
 	return uniquelyNamedScreens(monitors), nil
 }
 
-// uniquelyNamedScreens applies the naming rule described on screens. It is a
-// separate function so a test can run it without a display.
+// uniquelyNamedScreens applies the naming rule on screens. Split out for tests.
 func uniquelyNamedScreens(monitors []displayMonitor) []ports.Screen {
 	seen := make(map[string]int, len(monitors))
 	for _, monitor := range monitors {
@@ -410,11 +378,9 @@ func foregroundWindowHandle() (windows.HWND, error) {
 	return usableWindowHandle(windows.GetForegroundWindow())
 }
 
-// usableWindowHandle rejects the handles that stand for "no application has
-// focus": a null handle, a handle that is no longer a window, the desktop, and
-// a window DWM keeps cloaked. The shell leaves its Search and Start hosts in
-// the foreground, cloaked, after they are dismissed, and taking one for the
-// focused window reads and outlines a frame nothing on screen shows.
+// usableWindowHandle rejects handles that mean no app has focus: null, not a
+// window, the desktop, or cloaked. The shell leaves Search and Start in the
+// foreground, cloaked, after they're dismissed.
 func usableWindowHandle(hwnd windows.HWND) (windows.HWND, error) {
 	if hwnd == 0 {
 		return 0, derrors.New(derrors.CodeElementNotFound, "no foreground window")
@@ -436,8 +402,8 @@ func usableWindowHandle(hwnd windows.HWND) (windows.HWND, error) {
 	return hwnd, nil
 }
 
-// windowCloaked reports whether DWM keeps hwnd off the screen. A desktop
-// without composition cloaks nothing, so a failed query is not cloaked.
+// windowCloaked reports whether DWM hides hwnd. A failed query means not
+// cloaked.
 func windowCloaked(hwnd windows.HWND) bool {
 	var cloaked uint32
 
@@ -473,14 +439,9 @@ func focusedWindowBounds() (image.Rectangle, bool, error) {
 	return clipToScreen(rect)
 }
 
-// visibleWindowRect is the frame a user sees for hwnd, in physical pixels.
-//
-// GetWindowRect counts the invisible resize borders DWM draws around a
-// window, seven or eight pixels on the left, right and bottom on a themed
-// desktop, so a region placed from it overhangs the visible window on those
-// sides. DwmGetWindowAttribute's extended frame bounds are the visible frame,
-// so that is asked first. GetWindowRect is the answer where DWM cannot say,
-// on a desktop with composition off or a window it does not manage.
+// visibleWindowRect is the visible frame of hwnd in physical pixels. It asks
+// DWM's extended frame bounds first, since GetWindowRect includes 7 or 8 px
+// invisible borders. GetWindowRect is used when the DWM call fails.
 func visibleWindowRect(hwnd windows.HWND) (image.Rectangle, error) {
 	var rect windows.Rect
 
@@ -507,18 +468,10 @@ func visibleWindowRect(hwnd windows.HWND) (image.Rectangle, error) {
 	return rectToImage(rect), nil
 }
 
-// clipToScreen intersects a window rectangle with the virtual screen, the
-// rectangle every monitor fits inside.
-//
-// The visible frame of a maximized window still meets its monitor's edge, and
-// the GetWindowRect fallback overhangs it by the invisible resize border on
-// every side. That overhang holds nothing hintable, and a screen-capture
-// strategy that asked for it would be refused, because a frame that leaves the
-// screen cannot be placed. The clip is to the whole desktop rather than to one
-// monitor so a window dragged across a seam keeps both halves, since BitBlt reads
-// across the seam. It lives here, where every consumer of the focused window
-// sees the same rectangle, rather than in the capture path alone. A window
-// with nothing left on screen reads as no focused window.
+// clipToScreen intersects a window rectangle with the virtual screen. The
+// GetWindowRect fallback overhangs, and screen capture refuses regions off
+// screen. Clipping to the whole desktop keeps both halves of a window across
+// a monitor seam. A window fully off screen reads as no focused window.
 func clipToScreen(rect image.Rectangle) (image.Rectangle, bool, error) {
 	desktop, err := virtualScreenBounds()
 	if err != nil {
@@ -533,9 +486,9 @@ func clipToScreen(rect image.Rectangle) (image.Rectangle, bool, error) {
 	return clipped, true, nil
 }
 
-// ForegroundWindowHandle returns the foreground top-level window handle for
-// accessibility enumeration. The bool is false when there is no usable
-// foreground window (e.g. the desktop is focused).
+// ForegroundWindowHandle returns the foreground top-level window for
+// accessibility enumeration. The bool is false when none is usable, such as
+// when the desktop has focus.
 func ForegroundWindowHandle() (uintptr, bool) {
 	hwnd, err := foregroundWindowHandle()
 	if err != nil {
@@ -621,8 +574,7 @@ func applicationNameByPID(pid int) (string, error) {
 	return applicationNameFromPath(path), nil
 }
 
-// applicationNameFromPath is the display name for an executable path: the
-// base name without its extension.
+// applicationNameFromPath returns an executable's base name without extension.
 func applicationNameFromPath(path string) string {
 	return strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 }

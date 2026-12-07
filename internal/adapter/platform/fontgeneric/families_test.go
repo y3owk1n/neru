@@ -6,19 +6,16 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform/fontgeneric"
 )
 
-// testFamilies stands in for a platform's three concrete families. The values
-// are deliberately no platform's, so a passing test cannot be passing because
-// it happened to agree with one backend's constants.
+// testFamilies is a made-up set of a platform's three families. The values
+// match no real backend, so a pass can't come from agreeing with one.
 var testFamilies = fontgeneric.Families{
 	Sans:  "Test Sans",
 	Serif: "Test Serif",
 	Mono:  "Test Mono",
 }
 
-func TestFamilies_Resolve_GenericAliases(t *testing.T) {
-	// Every spelling of a generic asks for the same face. Case, surrounding
-	// whitespace and the separator between the words are all ignored. The
-	// empty name asks for sans.
+func TestFamilies_GenericAliases(t *testing.T) {
+	// Case, outer whitespace and the separator are ignored. An empty name means sans.
 	cases := map[string]string{
 		"":            testFamilies.Sans,
 		"   ":         testFamilies.Sans,
@@ -55,17 +52,16 @@ func TestFamilies_Resolve_GenericAliases(t *testing.T) {
 	}
 }
 
-func TestFamilies_Resolve_NamedFamilyPassesThroughTrimmed(t *testing.T) {
-	// A family somebody named is handed on as written, with only the
-	// surrounding whitespace removed, because the platform's font system is the
-	// one that knows whether it exists.
+func TestFamilies_NamedTrimmed(t *testing.T) {
+	// A named family passes through with outer whitespace trimmed. The platform
+	// decides whether it exists.
 	cases := map[string]string{
 		"  Arial  ":        "Arial",
 		"\tJetBrains Mono": "JetBrains Mono",
 		"SF Mono\n":        "SF Mono",
 		// Only the outside is trimmed.
 		"Helvetica  Neue": "Helvetica  Neue",
-		// A generic spelling is a generic only when that is the whole name.
+		// Generic only when it's the whole name.
 		"sans2":    "sans2",
 		"serifish": "serifish",
 	}

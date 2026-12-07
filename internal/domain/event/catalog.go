@@ -5,17 +5,17 @@ import "strconv"
 // HookPrefix turns an event name into its hook key in [hooks] (ADR 0008).
 const HookPrefix = "on_"
 
-// Variable is one environment variable an exec step run for an event can
-// see. Value says what it holds, for a reader.
+// Variable is one environment variable an event's exec steps can see. Value
+// describes it for the docs.
 type Variable struct {
 	Name  string
 	Value string
 	read  func(Event) (string, bool)
 }
 
-// Spec is one event as a user meets it: the hook it runs, when, and the
-// variables that hook's exec steps can see. A variable listed here may still
-// be unset for a particular event, as its Value says.
+// Spec is one event as a user sees it: its hook, when it runs, and the
+// variables its exec steps see. A listed variable can still be unset for some
+// events, as its Value says.
 type Spec struct {
 	Name        Name
 	Description string
@@ -31,8 +31,8 @@ func (s Spec) HookVariables() []Variable {
 	return append([]Variable{varEvent}, s.Variables...)
 }
 
-// The variables, in the order the hooks reference lists them. NERU_EVENT is
-// set for every event and so is not listed against any one of them.
+// The variables, in hooks reference order. NERU_EVENT is set for every event,
+// so no Spec lists it.
 var (
 	varEvent = Variable{
 		Name:  "NERU_EVENT",
@@ -186,8 +186,8 @@ func Catalog() []Spec {
 	return specs
 }
 
-// Variables returns every variable an exec step run for an event can see,
-// NERU_EVENT first, in the order the hooks reference lists them.
+// Variables returns every variable an event's exec steps can see, NERU_EVENT
+// first, in hooks reference order.
 func Variables() []Variable {
 	return []Variable{
 		varEvent, varMode, varReason, varAction, varBundleID, varOK, varOn,

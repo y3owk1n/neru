@@ -1,5 +1,5 @@
-// Hotplug tracking for the evdev capture: an inotify watcher over
-// /dev/input that folds newly attached keyboards into the capture.
+// Hotplug for the evdev capture. An inotify watch on /dev/input adds new
+// keyboards.
 
 //go:build linux && cgo
 
@@ -56,7 +56,7 @@ func (capture *waylandEvdevCapture) startHotplugWatcher() {
 
 	capture.deviceMu.Lock()
 	if capture.inotifyFd != -1 {
-		// A watcher is already running, so drop the duplicate.
+		// Already running.
 		capture.deviceMu.Unlock()
 
 		_ = syscall.Close(inotifyFd)
@@ -93,9 +93,8 @@ func (capture *waylandEvdevCapture) stopHotplugWatcher() {
 	capture.hotplugWg.Wait()
 }
 
-// hotplugLoop polls inotify with a non-blocking read, rate-limited by a
-// ticker so it does not busy-wait on EAGAIN. A stop channel gives a shutdown
-// that does not rely on closing the fd.
+// hotplugLoop reads inotify without blocking, with a ticker between EAGAINs.
+// hotplugStopCh ends it without relying on the fd close.
 func (capture *waylandEvdevCapture) hotplugLoop() {
 	defer capture.hotplugWg.Done()
 
@@ -124,7 +123,7 @@ func (capture *waylandEvdevCapture) hotplugLoop() {
 	}
 }
 
-// handleInotifyEvents parses raw inotify events and reacts to new devices.
+// handleInotifyEvents parses raw inotify events and handles new event nodes.
 func (capture *waylandEvdevCapture) handleInotifyEvents(buf []byte) {
 	offset := 0
 	for offset+syscall.SizeofInotifyEvent <= len(buf) {
@@ -145,14 +144,11 @@ func (capture *waylandEvdevCapture) handleInotifyEvents(buf []byte) {
 	}
 }
 
-// handleNewDevice adopts a new /dev/input/event* keyboard under the initial
-// scan's rules and starts a reader. Another process's uinput keyboard is a
-// remapper's output, and the remapper is about to grab its inputs, so the
-// physical keyboards are yielded to it, whether it is starting fresh or
-// restarting after an exit whose released keyboards the capture took
-// (rescan).
+// handleNewDevice adopts a new /dev/input/event* keyboard. If it is another
+// process's uinput keyboard, a remapper is about to grab its inputs, so the
+// physical keyboards are yielded to it.
 func (capture *waylandEvdevCapture) handleNewDevice(name string) {
-	// Give udev a moment to populate the node's capabilities.
+	// Give udev a moment to fill in the node.
 	time.Sleep(waylandEvdevHotplugSettleDelay)
 
 	adopted, virtual := capture.adopt(filepath.Join("/dev/input", name), "it appeared")
@@ -161,14 +157,11 @@ func (capture *waylandEvdevCapture) handleNewDevice(name string) {
 	}
 }
 
-// rescan runs after a captured device is gone, looking for keyboards that
-// refused the grab earlier and are free now. An exiting remapper releases its
-// physical keyboards as its output device disappears. They are existing nodes
-// that no inotify event announces, so without this the user's keys would
-// bypass the proxy until a restart.
+// rescan looks for keyboards that are free again after a captured device goes
+// away. An exiting remapper frees its keyboards, and inotify doesn't announce
+// existing nodes.
 func (capture *waylandEvdevCapture) rescan() {
-	// The remapper's fds close in any order, so give its inputs' release a
-	// moment to land.
+	// The remapper's fds close in any order, so wait a moment.
 	time.Sleep(waylandEvdevHotplugSettleDelay)
 
 	paths, err := filepath.Glob("/dev/input/event*")
@@ -181,13 +174,10 @@ func (capture *waylandEvdevCapture) rescan() {
 	}
 }
 
-// adopt takes path into the capture if it is an untracked keyboard this
-// capture should read, and starts a reader. It reports whether it did, and
-// whether the keyboard is another process's uinput device. A keyboard with a
-// key down is adopted once idle. reason is for the log. Nothing is adopted
-// once the capture is closing, since a reader started then would outlive
-// Close's wait, which is why readers are counted under the closing check's
-// lock.
+// adopt tracks path and starts a reader if it is a new keyboard to read.
+// Returns (adopted, virtual). A busy keyboard is adopted once idle. reason is
+// for the log. Does nothing once closing. The stopCh check and reader count
+// share deviceMu so no reader outlives Close's wait.
 func (capture *waylandEvdevCapture) adopt(path string, reason string) (bool, bool) {
 	capture.deviceMu.Lock()
 

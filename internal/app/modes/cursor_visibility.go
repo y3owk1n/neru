@@ -15,7 +15,7 @@ func (h *Handler) CursorVisibilitySupported() bool {
 	return ok
 }
 
-// HideSystemCursor hides the system cursor and shows the virtual pointer when enabled.
+// HideSystemCursor hides the system cursor and shows the virtual pointer.
 func (h *Handler) HideSystemCursor() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -37,7 +37,7 @@ func (h *handlerState) hideSystemCursor() {
 	h.ensureCursorOverlayPolling()
 }
 
-// ShowSystemCursor shows the system cursor and hides the cursor-following virtual pointer.
+// ShowSystemCursor shows the system cursor and hides the virtual pointer.
 func (h *Handler) ShowSystemCursor() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -96,16 +96,14 @@ func (h *handlerState) shouldPollCursorOverlays(mode domain.Mode) bool {
 	return h.shouldShowCursorFollowingVirtualPointer()
 }
 
-// cursorRehideInterval is the minimum interval between automatic cursor re-hide
-// calls in the indicator polling loop. It caps the main-queue dispatches and
-// still re-hides the cursor within about 500ms after macOS reveals it (for
-// example right-click context menus or Mission Control).
+// cursorRehideInterval rate limits cursor rehides in the indicator poll loop.
+// It caps main queue dispatches but rehides within 500ms after macOS reveals
+// the cursor (context menus, Mission Control).
 const cursorRehideInterval = 500 * time.Millisecond
 
-// rehideSystemCursor re-hides the system cursor if it may have been
-// revealed by a system event (right-click, Mission Control, Exposé, etc.).
-// Uses TryLock internally to avoid deadlocks with the polling goroutine.
-// Respects the rate limit defined by cursorRehideInterval.
+// rehideSystemCursor hides the system cursor again after a system event may
+// have revealed it. Uses TryLock to avoid deadlocking the polling goroutine.
+// Rate limited by cursorRehideInterval.
 func (h *Handler) rehideSystemCursor() {
 	if !h.mu.TryLock() {
 		return

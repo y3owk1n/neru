@@ -12,10 +12,7 @@ import (
 	"github.com/y3owk1n/neru/internal/schematest"
 )
 
-// TestRender_AcceptsEveryShippedExample pins that the schema an editor applies
-// does not flag a config the project ships, which would teach a user to ignore
-// its warnings.
-func TestRender_AcceptsEveryShippedExample(t *testing.T) {
+func TestRender_ShippedExamples(t *testing.T) {
 	schema := renderedSchema(t)
 
 	for _, name := range configs.ShippedExamples {
@@ -28,9 +25,7 @@ func TestRender_AcceptsEveryShippedExample(t *testing.T) {
 	}
 }
 
-// TestRender_AcceptsEveryShapeTheDecoderTakes pins the shapes no shipped
-// example writes, so the schema cannot start refusing one unnoticed.
-func TestRender_AcceptsEveryShapeTheDecoderTakes(t *testing.T) {
+func TestRender_DecoderShapes(t *testing.T) {
 	schema := renderedSchema(t)
 
 	tests := []struct {
@@ -58,10 +53,9 @@ func TestRender_AcceptsEveryShapeTheDecoderTakes(t *testing.T) {
 	}
 }
 
-// TestRender_FlagsWhatTheDecoderWouldDrop pins the mistakes the schema exists
-// to catch in an editor. The daemon ignores an unknown key, and refuses the
-// others only when it loads the file.
-func TestRender_FlagsWhatTheDecoderWouldDrop(t *testing.T) {
+// TestRender_DecoderDrops matters because the daemon ignores
+// unknown keys and only refuses the rest at load.
+func TestRender_DecoderDrops(t *testing.T) {
 	schema := renderedSchema(t)
 
 	tests := []struct {

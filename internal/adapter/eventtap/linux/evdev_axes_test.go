@@ -4,10 +4,10 @@ package linux
 
 import "testing"
 
-// The bitmaps are /proc/bus/input/devices "B: ABS=" lines from a user's
-// machine: a Bluetooth keyboard turned away for its volume knob, and the
-// laptop touchpad the rule exists to turn away.
-func TestHasPointerAxes_KeepsVolumeKnobKeyboardsAndRejectsTouchpads(t *testing.T) {
+// The bitmaps are "B: ABS=" lines from a user's /proc/bus/input/devices: a
+// Bluetooth keyboard with a volume knob that was wrongly rejected, and the
+// laptop touchpad the rule exists to reject.
+func TestHasPointerAxes(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {

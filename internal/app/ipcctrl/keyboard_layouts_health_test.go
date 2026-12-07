@@ -16,7 +16,7 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// XKB layout names the cases list.
+// XKB layout names used by the cases.
 const (
 	layoutUS      = "English (US)"
 	layoutRussian = "Russian"
@@ -35,10 +35,7 @@ func (tap *layoutReportingTap) KeyboardLayouts() ports.KeyboardLayouts {
 	return tap.layouts
 }
 
-// TestIPCController_HealthListsKeyboardLayouts pins the keyboard_layouts row of
-// neru doctor: the layouts a user can force, the one keys use, and a
-// general.kb_layout_to_use naming none of them reported as unhealthy.
-func TestIPCController_HealthListsKeyboardLayouts(t *testing.T) {
+func TestIPCController_HealthLayouts(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {

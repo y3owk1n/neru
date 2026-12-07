@@ -1,12 +1,8 @@
 package app
 
-// The hotkey binder is built in a phase that runs before the phase building the
-// event tap, so everything it is handed has to survive the fields it reads being
-// nil. This is the one that bit. `app.eventTap.SetHotkeys` as a method value is
-// evaluated where it is written, which on a nil interface is a segfault during
-// startup, before the daemon has logged anything to diagnose it from, and
-// invisible to every journey, because the simulation harness injects an event tap
-// through WithEventTap and so never has a nil one here.
+// The hotkey binder is built before the event tap. A method value on the nil
+// eventTap interface crashes startup before anything is logged. Journeys
+// can't catch it because the harness always injects a tap.
 
 import (
 	"slices"
@@ -15,10 +11,10 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-func TestHotkeyBinderDeps_PublishSurvivesAnEventTapThatDoesNotExistYet(t *testing.T) {
+func TestHotkeyBinderDeps_EarlyPublish(t *testing.T) {
 	t.Parallel()
 
-	// The App as this phase finds it: nothing phase 8 owns has been built.
+	// Nothing from phase 8 is built yet.
 	app := &App{}
 
 	deps := hotkeyBinderDeps(app)
@@ -27,14 +23,12 @@ func TestHotkeyBinderDeps_PublishSurvivesAnEventTapThatDoesNotExistYet(t *testin
 		t.Fatal("no publish hook; the taps would keep the configured table")
 	}
 
-	// Registration can run before the tap exists, since a systray toggle or a
-	// failed reload both reach it, so the hook has to answer to that, not just be built
-	// without panicking.
+	// Registration can run before the tap exists (systray toggle, failed
+	// reload), so calling the hook must not panic either.
 	deps.PublishRegisteredHotkeys([]string{"Ctrl+G"})
 }
 
-// And once the tap exists, what registration took reaches it.
-func TestHotkeyBinderDeps_PublishReachesTheEventTap(t *testing.T) {
+func TestHotkeyBinderDeps_Publish(t *testing.T) {
 	t.Parallel()
 
 	tap := &portmocks.MockEventTapPort{}

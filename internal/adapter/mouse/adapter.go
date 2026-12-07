@@ -89,10 +89,8 @@ func (a *Adapter) Scroll(
 
 	err := a.backend.scroll(deltaX, deltaY, modifiers)
 	if err != nil {
-		// A backend refusing a modifier it cannot present says so with
-		// CodeNotSupported, and derrors matches only the outermost code, so
-		// wrapping here would turn "this platform cannot do that" into a
-		// generic failure before any caller could tell them apart.
+		// derrors matches only the outermost code, so pass CodeNotSupported
+		// through unwrapped.
 		if derrors.IsNotSupported(err) {
 			return err
 		}
@@ -124,9 +122,8 @@ func (a *Adapter) perform(
 
 	switch actionType {
 	case action.TypeLeftClick:
-		// A left click while the left button is held ends that drag at the
-		// click point, as left_click --state up would. A full click there would
-		// press over the held button and leave it recorded as held.
+		// With left held, a left click ends the drag like --state up. A full
+		// click would press again and leave the button recorded as held.
 		if a.backend.isDown(action.ButtonLeft) {
 			err = a.backend.up(point, action.ButtonLeft, modifiers)
 
@@ -170,8 +167,8 @@ func (a *Adapter) perform(
 	return nil
 }
 
-// pressOrRelease presses or releases the button addressed by actionType,
-// resolving a toggle against the buttons this process holds.
+// pressOrRelease presses or releases actionType's button. A toggle flips the
+// button's held state.
 func (a *Adapter) pressOrRelease(
 	actionType action.Type,
 	point image.Point,

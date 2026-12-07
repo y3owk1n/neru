@@ -13,9 +13,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain"
 )
 
-// sequenceRunner executes an ordered list of action steps under a failure
-// policy and reports what happened. It is the daemon's action-sequence
-// executor, injected so the IPC layer does not reach back into the App.
+// sequenceRunner runs action steps under a failure policy and reports the
+// outcome. Injected so the IPC layer doesn't reach into the App.
 type sequenceRunner func(
 	ctx context.Context,
 	source string,
@@ -23,36 +22,25 @@ type sequenceRunner func(
 	policy sequence.Policy,
 ) sequence.Outcome
 
-// macroRunner runs one named macro with its arguments and reports what
-// happened. It is the same call the executor makes for a "macro" step, injected
-// so the IPC layer does not reach back into the App.
-//
-// It takes the arguments already split rather than a step string because the
-// CLI hands them over split, and reassembling them into one step only to split
-// it again would put every argument through a round of quoting it does not need
-// to survive.
+// macroRunner runs one named macro, the same call a "macro" step makes. It
+// takes the arguments split, as the CLI sends them, so they skip a quoting
+// round trip.
 type macroRunner func(ctx context.Context, name string, args []string) error
 
-// stopOnErrorFlag makes every step of a run fatal, so a script does not have to
-// repeat the per-step directive on each one.
+// stopOnErrorFlag makes every step of a run fatal.
 const stopOnErrorFlag = "--stop-on-error"
 
-// SequenceHandler handles the "run" command, which executes an action
-// sequence on behalf of an external caller.
-//
-// Sequencing already backs every hotkey binding. This exposes the same
-// executor over IPC so that external drivers (skhd, Hammerspoon, shell
-// scripts) can compose steps in one call instead of paying a process spawn
-// per step and losing bail handling in between.
+// SequenceHandler handles "run" and "macro". It exposes the hotkey sequence
+// executor over IPC, so tools like skhd, Hammerspoon or shell scripts can send
+// several steps in one call and keep bail handling.
 type SequenceHandler struct {
 	run      sequenceRunner
 	runMacro macroRunner
 	logger   *zap.Logger
 }
 
-// NewSequenceHandler creates a new sequence command handler. A nil runner
-// is valid. The corresponding command then reports that it is unavailable,
-// matching how the other handlers treat a missing dependency.
+// NewSequenceHandler creates a sequence command handler. A nil runner makes
+// its command report unavailable.
 func NewSequenceHandler(
 	run sequenceRunner,
 	runMacro macroRunner,
@@ -73,13 +61,8 @@ func (h *SequenceHandler) RegisterHandlers(
 	handlers[domain.CommandMacro] = h.handleMacro
 }
 
-// handleMacro runs the macro named by the command's first argument, passing the
-// rest as its arguments.
-//
-// A macro is already reachable as a step ("neru run 'macro zoom 3'"), but only
-// by writing the call as one string. Going through this command instead keeps
-// the arguments as the caller passed them, so an argument containing spaces or
-// quotes does not have to survive being quoted into a step and split back out.
+// handleMacro runs the macro named by the first argument with the rest as its
+// arguments, passed through as given so spaces and quotes survive.
 func (h *SequenceHandler) handleMacro(ctx context.Context, cmd ipc.Command) ipc.Response {
 	if len(cmd.Args) == 0 || strings.TrimSpace(cmd.Args[0]) == "" {
 		return ipc.Response{
@@ -97,10 +80,8 @@ func (h *SequenceHandler) handleMacro(ctx context.Context, cmd ipc.Command) ipc.
 		}
 	}
 
-	// Only the name is trimmed. The arguments are the macro's data rather than
-	// steps, so they are passed on exactly as given. Trimming them would
-	// silently rewrite an argument whose padding matters, and dropping the
-	// blank ones would shift every later argument onto the wrong placeholder.
+	// Trim only the name. Trimming or dropping arguments would change them or
+	// shift later ones onto the wrong placeholder.
 	name, macroArgs := strings.TrimSpace(cmd.Args[0]), cmd.Args[1:]
 
 	h.logger.Debug("Running macro", zap.Int("arg_count", len(macroArgs)))
@@ -121,11 +102,9 @@ func (h *SequenceHandler) handleMacro(ctx context.Context, cmd ipc.Command) ipc.
 	}
 }
 
-// macroFailureCode maps a macro failure onto the IPC code that describes it.
-//
-// The distinctions matter to a caller. A bail is a canceled mode rather than a
-// fault, and an invalid call (no such macro, wrong number of arguments) is
-// worth telling apart from a step that ran and failed.
+// macroFailureCode maps a macro failure to its IPC code. A bail is a canceled
+// mode. An invalid call (unknown macro, wrong argument count) differs from a
+// step that ran and failed.
 func macroFailureCode(err error) string {
 	switch {
 	case derrors.IsCode(err, derrors.CodeChainBail):
@@ -164,8 +143,7 @@ func (h *SequenceHandler) handleRun(ctx context.Context, cmd ipc.Command) ipc.Re
 
 	switch {
 	case outcome.FailedIndex == 0 && outcome.Err != nil:
-		// The sequence was refused before any step ran, so there is no step to
-		// name. Nesting too deeply is the only way to get here today.
+		// Refused before any step ran. Today only nesting too deep does this.
 		return ipc.Response{
 			Success: false,
 			Message: "sequence did not run: " + outcome.Err.Error(),
@@ -183,8 +161,7 @@ func (h *SequenceHandler) handleRun(ctx context.Context, cmd ipc.Command) ipc.Re
 			Code: ipc.CodeChainBail,
 		}
 	case outcome.Stopped:
-		// Distinct from the case below, because the steps after this one did not run,
-		// which a caller deciding what to clean up needs to know.
+		// Later steps didn't run, unlike the case below.
 		return ipc.Response{
 			Success: false,
 			Message: fmt.Sprintf(
@@ -196,8 +173,7 @@ func (h *SequenceHandler) handleRun(ctx context.Context, cmd ipc.Command) ipc.Re
 			Code: ipc.CodeActionFailed,
 		}
 	case outcome.Err != nil:
-		// Only claim the sequence carried on when there was something after
-		// the failing step to carry on to.
+		// Say later steps ran only if there were any.
 		tail := ""
 		if outcome.Executed > outcome.FailedIndex {
 			tail = ", later steps still ran"
@@ -223,8 +199,7 @@ func (h *SequenceHandler) handleRun(ctx context.Context, cmd ipc.Command) ipc.Re
 	}
 }
 
-// splitSequencePolicy separates the sequence-wide policy flags from the steps.
-// The flags are consumed here rather than passed on, so a step never sees them.
+// splitSequencePolicy pulls the policy flags out of the steps.
 func splitSequencePolicy(args []string) ([]string, sequence.Policy) {
 	var policy sequence.Policy
 
@@ -243,8 +218,7 @@ func splitSequencePolicy(args []string) ([]string, sequence.Policy) {
 	return remaining, policy
 }
 
-// nonBlankSteps trims each step and drops the empty ones, so that a stray
-// separator in a binding does not count as a step.
+// nonBlankSteps trims each step and drops empty ones.
 func nonBlankSteps(args []string) []string {
 	steps := make([]string, 0, len(args))
 

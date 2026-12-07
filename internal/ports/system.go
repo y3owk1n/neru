@@ -21,11 +21,10 @@ const (
 )
 
 // SystemPort is the platform system contract: health, capabilities, standard
-// directories, process information, screen and cursor operations, permission
-// gates, theme, and secure-input detection. Every consumer takes the whole
-// port. Optional per-platform extensions (RelativeCursorMover,
-// CursorSynchronizer, SystemCursorHider) are declared separately and reached
-// by type assertion.
+// directories, process info, screen and cursor operations, permission gates,
+// theme and secure input detection. Consumers take the whole port. Optional
+// extensions (RelativeCursorMover, CursorSynchronizer, SystemCursorHider) are
+// reached by type assertion.
 type SystemPort interface {
 	// Health returns nil if the component is healthy, or an error if it is not.
 	Health(ctx context.Context) error
@@ -48,47 +47,41 @@ type SystemPort interface {
 	// ApplicationNameByPID returns the name of the application with the given PID.
 	ApplicationNameByPID(ctx context.Context, pid int) (string, error)
 
-	// ApplicationBundleIDByPID returns the bundle ID (or equivalent) of the application with the given PID.
+	// ApplicationBundleIDByPID returns the bundle ID (or equivalent) of the app with the given PID.
 	ApplicationBundleIDByPID(ctx context.Context, pid int) (string, error)
 
 	// ScreenBounds returns the bounds of the active screen.
 	ScreenBounds(ctx context.Context) (image.Rectangle, error)
 
-	// ScreenScale returns how many physical pixels of bounds, as ScreenBounds
-	// reports them, make one apparent unit on that screen: 1.5 on a Windows
-	// monitor at 150%, the Xft.dpi factor on X11, and 1 on macOS and Wayland,
-	// whose bounds are already logical. Callers size things a user perceives
-	// (grid cells) in apparent units and multiply by this. A platform that
-	// cannot read it returns CodeNotSupported, which callers treat as 1.
+	// ScreenScale returns how many pixels of bounds, as ScreenBounds reports
+	// them, make one apparent unit: 1.5 on a Windows monitor at 150%, the
+	// Xft.dpi factor on X11, 1 on macOS and Wayland (already logical). Callers
+	// size perceived things (grid cells) in apparent units and multiply. A
+	// platform that can't read it returns CodeNotSupported, treated as 1.
 	ScreenScale(ctx context.Context, bounds image.Rectangle) (float64, error)
 
-	// Screens returns every connected screen, name and bounds together, in
-	// the platform's enumeration order. Names are not unique (two identical
-	// monitors share one), so callers keep the Screen they picked rather than
-	// looking it up again by name. Returns nil or an empty slice when no
-	// screens are detected.
+	// Screens returns every connected screen with name and bounds, in
+	// enumeration order. Names aren't unique (identical monitors share one), so
+	// callers keep the Screen they picked and don't look it up by name again.
+	// Nil or empty when no screens are detected.
 	Screens(ctx context.Context) ([]Screen, error)
 
-	// FocusedWindowBounds returns the bounds of the currently focused window.
-	// Returns the bounds and true if a window was found, or a zero rectangle
-	// and false if no focused window exists (e.g. the desktop is focused).
+	// FocusedWindowBounds returns the focused window's bounds and true, or a
+	// zero rectangle and false when nothing is focused (the desktop, say).
 	//
-	// A platform that cannot answer the question at all, such as a Wayland
-	// compositor exposing no window geometry to other clients, returns
-	// CodeNotSupported rather than false, so a caller scoping itself to the
-	// whole screen instead knows it is falling back rather than obeying an
-	// answer. Any other error means the source exists and did not answer this
-	// time, such as a compositor IPC that could not be run, refused or timed
-	// out. Both are the same fallback and neither is false, because a caller
-	// that widens to the whole screen must be able to tell that it is guessing.
+	// A platform that can't tell at all, such as a Wayland compositor that
+	// hides window geometry, returns CodeNotSupported. Any other error means
+	// the source failed this time (compositor IPC refused or timed out). Both
+	// differ from false, so a caller falling back to the whole screen knows it
+	// is guessing.
 	FocusedWindowBounds(ctx context.Context) (image.Rectangle, bool, error)
 
-	// MoveCursorToPoint moves the mouse cursor to the specified point.
-	// If bypassSmooth is true, smooth cursor configuration is bypassed.
+	// MoveCursorToPoint moves the cursor to point. bypassSmooth skips smooth
+	// cursor animation.
 	MoveCursorToPoint(ctx context.Context, point image.Point, bypassSmooth bool) error
 
-	// WaitForCursorIdle blocks until any in-flight cursor movement has settled.
-	// Implementations that do not animate cursor movement may return immediately.
+	// WaitForCursorIdle blocks until any in-flight cursor movement is done.
+	// Implementations that don't animate may return at once.
 	WaitForCursorIdle(ctx context.Context) error
 
 	// CursorPosition returns the current cursor position.
@@ -100,114 +93,89 @@ type SystemPort interface {
 	// CheckScreenCapturePermission reports whether screen recording is
 	// permitted, without prompting.
 	//
-	// Only the vision hint strategy needs this. Two backends gate screen
-	// capture: macOS behind TCC, and KDE Plasma behind the xdg-desktop-portal
-	// ScreenCast grant its compositor leaves as the only way to read the
-	// screen. Everywhere else (X11, wlroots, Windows) there is no such gate,
-	// and the answer is true, which is a statement rather than a silent no-op.
+	// Only the vision hint strategy needs it. macOS gates capture behind TCC,
+	// KDE Plasma behind the xdg-desktop-portal ScreenCast grant. X11, wlroots
+	// and Windows have no gate and return true.
 	CheckScreenCapturePermission(ctx context.Context) bool
 
 	// RequestScreenCapturePermission shows the platform's guidance for
 	// granting screen recording and reports what the user chose.
 	//
-	// It blocks on a modal dialog, so callers must not hold a lock across it.
-	// Platforms with no permission gate return ScreenCaptureGranted without
-	// showing anything.
+	// Blocks on a modal dialog, so callers must not hold a lock across it.
+	// Platforms with no gate return ScreenCaptureGranted without showing
+	// anything.
 	//
-	// It is also the only place a gated backend may put a consent prompt on
-	// screen. A capture runs while the user waits for a mode to open, so the
-	// prompt belongs here, where the caller has already taken it off its lock
-	// and given it a budget sized for a human.
+	// The only place a gated backend may show a consent prompt, since here
+	// the caller is off its lock with a human-sized timeout.
 	//
-	// Returning ScreenCaptureGranted implies a subsequent
-	// CheckScreenCapturePermission reports true. Callers retry a blocked
-	// activation on Granted, and a consent that does not deliver the
-	// permission would re-prompt forever.
+	// After ScreenCaptureGranted, CheckScreenCapturePermission must report
+	// true. Callers retry on Granted, so a false grant re-prompts forever.
 	RequestScreenCapturePermission(ctx context.Context) ScreenCaptureConsent
 
 	// IsDarkMode returns true if the platform's dark mode is currently active.
 	IsDarkMode() bool
 
-	// IsSecureInputEnabled returns true if secure input mode is currently active
-	// (e.g. a password field is focused). On non-macOS platforms this always returns false.
+	// IsSecureInputEnabled returns true if secure input is active (a password
+	// field is focused, say). Always false off macOS.
 	IsSecureInputEnabled() bool
 
-	// ShowSecureInputNotification displays a platform notification informing the user
-	// that mode activation was blocked because secure input is active.
-	// On non-macOS platforms this is a no-op.
+	// ShowSecureInputNotification tells the user secure input blocked mode
+	// activation. No-op off macOS.
 	ShowSecureInputNotification()
 
-	// PlatformLabel returns a human-readable platform identifier that can be
-	// used in startup notices and diagnostics. Unlike Capabilities().Platform,
-	// this method performs no I/O or live probes. It returns a cached label
-	// set at construction time.
-	// Examples: "darwin", "windows", "linux/x11", "linux/wayland-kde".
+	// PlatformLabel returns a readable platform label for startup notices and
+	// diagnostics, cached at construction with no I/O or probes. Examples:
+	// "darwin", "windows", "linux/x11", "linux/wayland-kde".
 	PlatformLabel() string
 
-	// ShowAlert displays a native system alert/notification.
-	// title is the brief summary shown as the alert heading (e.g. the error message).
-	// message is the detail text shown in the alert body (e.g. the config file path).
+	// ShowAlert displays a native alert. title is the heading (the error
+	// message, say), message the body (the config file path, say).
 	ShowAlert(ctx context.Context, title, message string) error
 
-	// ShowNotification displays a lightweight toast/banner notification.
-	//
-	// It carries an error because a notification is not always deliverable.
-	// On Linux the session's notification daemon may be absent, which is an
-	// ordinary state on a minimal compositor session, and a caller that
-	// cannot tell "shown" from "dropped" has nothing to fall back to.
-	// Platforms with no notification path at all report CodeNotSupported.
-	//
-	// Returning nil means the platform accepted the message, not that the
-	// user has seen it. Delivery can still be asynchronous.
+	// ShowNotification displays a toast or banner. Returns an error when it
+	// can't be delivered, such as a Linux session with no notification daemon.
+	// Platforms with no notification path report CodeNotSupported. Nil means
+	// the platform accepted it, and delivery may still be async.
 	ShowNotification(ctx context.Context, title, message string) error
 }
 
-// RelativeCursorMover is an optional SystemPort extension: move the cursor by
-// a delta natively, without a read-then-warp round trip. Optional extensions
-// are declared here beside the port, opted into by implementing them, and
-// reached by type assertion. The caller always needs a fallback. See
-// docs/contributing/porting.md ("The three tiers").
+// RelativeCursorMover is an optional SystemPort extension that moves the
+// cursor by a delta natively, with no read and warp round trip.
 //
-// Implemented by the Linux adapter, whose Wayland backends have no
-// authoritative cursor query. Warping to position+delta would compound the
-// cache error, so the delta is applied directly. The darwin and Linux
-// adapters also animate relative moves when smooth cursor is enabled (on
-// wlroots the animation itself stays in delta space for the same
-// cache-error reason). Fall back to CursorPosition + MoveCursorToPoint when
-// unimplemented or handled == false.
+// Optional extensions are declared beside their port, opted into by
+// implementing them, and reached by type assertion. Callers always need a
+// fallback. See docs/contributing/porting.md ("The three tiers").
+//
+// Linux implements it, since Wayland has no authoritative cursor query and
+// warping to position plus delta compounds cache error. darwin and Linux also
+// animate relative moves under smooth cursor (in delta space on wlroots). Fall
+// back to CursorPosition and MoveCursorToPoint when missing or not handled.
 type RelativeCursorMover interface {
-	// MoveCursorBy moves the cursor by delta from its current position.
-	// It returns handled == false when this backend cannot apply the delta
-	// itself, or is configured not to, which means the caller should use its
-	// fallback.
+	// MoveCursorBy moves the cursor by delta. handled is false when the
+	// backend can't or is configured not to, and the caller falls back.
 	MoveCursorBy(ctx context.Context, delta image.Point) (handled bool, err error)
 }
 
 // CursorSettler is an optional SystemPort extension for platforms that
-// animate cursor movement asynchronously. SettleCursor finishes any in-flight
-// animation immediately, stopping it and placing the cursor at the endpoint
-// it was animating toward, so a position-dependent action that fires
-// mid-animation acts at the point the user aimed for.
+// animate the cursor asynchronously. SettleCursor jumps any animation to its
+// endpoint, so an action fired mid-animation goes where the user aimed.
 //
-// Callers resolving an action's target point from the cursor call this before
-// reading the position. Plain observers (indicator followers, pollers) read
-// the position directly so animations are not cut short. Treat a missing
-// implementation as "already settled".
+// Call it before reading the cursor for an action's target. Plain observers
+// (indicator followers, pollers) skip it so animations aren't cut short. A
+// missing implementation means already settled.
 type CursorSettler interface {
 	// SettleCursor finishes any in-flight cursor animation immediately.
 	SettleCursor(ctx context.Context) error
 }
 
-// CursorSynchronizer is an optional SystemPort extension for platforms whose
-// cursor position is cached client-side and can drift from the compositor's.
+// CursorSynchronizer is an optional SystemPort extension for platforms that
+// cache the cursor position client-side, where it can drift.
 //
-// Implemented by the Linux adapter, because on Wayland a client cannot query
-// the pointer position directly, so the adapter keeps a cache that a plain
-// user-driven mouse move invalidates. Modes call this before activation so the
-// first cursor-follow lands correctly.
+// Linux implements it, since a Wayland client can't query the pointer and a
+// physical mouse move invalidates the cache. Modes call it before activation
+// so the first cursor follow starts from the right place.
 //
-// Callers must treat a missing implementation as "already in sync", never as
-// an error.
+// Callers treat a missing implementation as in sync, never as an error.
 type CursorSynchronizer interface {
 	// SyncCursorPosition refreshes the adapter's cached cursor position from
 	// the platform's authoritative source.
@@ -215,19 +183,17 @@ type CursorSynchronizer interface {
 }
 
 // InstantCursorMover is an optional SystemPort extension for platforms whose
-// plain MoveCursorToPoint waits for the window server to process the move.
-// MoveCursorInstantly posts one absolute move (or drag, while a button is
-// held) and returns at once, which is what a fixed-rate motion loop needs.
-// A 10 ms tick cannot afford a 10 ms wait per step. It cancels any cursor
-// animation in flight. Fall back to MoveCursorToPoint with bypassSmooth
-// when unimplemented.
+// MoveCursorToPoint waits for the window server. MoveCursorInstantly posts one
+// absolute move (a drag while a button is held) and returns at once, for a
+// 10 ms motion loop. It cancels any animation in flight. Fall back to
+// MoveCursorToPoint with bypassSmooth.
 type InstantCursorMover interface {
 	// MoveCursorInstantly posts one cursor move without animating or waiting.
 	MoveCursorInstantly(ctx context.Context, point image.Point) error
 }
 
-// Screen is one connected display: the name the platform shows the user for
-// it and its bounds in global top-left coordinates.
+// Screen is one connected display: its user-facing name and its bounds in
+// global top-left coordinates.
 type Screen struct {
 	Name   string
 	Bounds image.Rectangle
@@ -255,19 +221,16 @@ func ScreenNames(screens []Screen) []string {
 	return names
 }
 
-// SystemCursorHider is an optional SystemPort extension for platforms that can
-// hide the system cursor.
-//
-// Implemented by the darwin adapter. A platform without it cannot hide the
-// cursor, and the hide_cursor and show_cursor actions report CodeNotSupported
-// there.
+// SystemCursorHider is an optional SystemPort extension for hiding the system
+// cursor. darwin implements it. Elsewhere hide_cursor and show_cursor report
+// CodeNotSupported.
 type SystemCursorHider interface {
 	// HideSystemCursor hides the system cursor.
 	HideSystemCursor()
 	// ShowSystemCursor shows the system cursor again.
 	ShowSystemCursor()
-	// RehideSystemCursor hides the cursor again after the system revealed it,
-	// such as for a context menu or Mission Control. It leaves the platform's
-	// hide count where HideSystemCursor put it.
+	// RehideSystemCursor hides the cursor again after the system showed it
+	// (a context menu, Mission Control). The hide count stays where
+	// HideSystemCursor left it.
 	RehideSystemCursor()
 }

@@ -15,7 +15,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// AppInterface defines the interface that the systray component needs from the app.
+// AppInterface is what the systray component needs from the app.
 type AppInterface interface {
 	ModeEnabled(mode domain.Mode) bool
 	IsEnabled() bool
@@ -24,10 +24,10 @@ type AppInterface interface {
 	ActivateMode(mode domain.Mode) error
 	GetConfigPath() string
 	ReloadConfig(ctx context.Context, configPath string) error
-	// OnEnabledStateChanged is called when the enabled state changes externally
-	// Returns a subscription ID that can be used to unsubscribe
+	// OnEnabledStateChanged subscribes to enabled state changes and returns the
+	// subscription ID.
 	OnEnabledStateChanged(callback func(bool)) uint64
-	// OffEnabledStateChanged unsubscribes a callback by ID
+	// OffEnabledStateChanged unsubscribes a callback by ID.
 	OffEnabledStateChanged(id uint64)
 	// Overlay screen share visibility
 	IsOverlayHiddenForScreenShare() bool
@@ -52,11 +52,9 @@ type Component struct {
 	system ports.SystemPort
 	logger *zap.Logger
 
-	// Context for goroutine lifecycle management
 	ctx    context.Context //nolint:containedctx // Used for proper goroutine cancellation
 	cancel context.CancelFunc
 
-	// Menu items
 	mVersionCopy        ports.SystrayMenuItem
 	mToggleDisable      ports.SystrayMenuItem
 	mToggleEnable       ports.SystrayMenuItem
@@ -81,15 +79,15 @@ type Component struct {
 	mDiscuss            ports.SystrayMenuItem
 	mQuit               ports.SystrayMenuItem
 
-	// State update signaling (thread-safe communication)
-	configChangedSignal             chan struct{} // Signal that a new config was applied
-	stateUpdateSignal               chan struct{} // Signal that the enabled state changed
-	screenShareUpdateSignal         chan struct{} // Signal for screen share state changes
-	scrollInvertUpdateSignal        chan struct{} // Signal for scroll invert state changes
+	// Wake signals for the menu loop.
+	configChangedSignal             chan struct{}
+	stateUpdateSignal               chan struct{}
+	screenShareUpdateSignal         chan struct{}
+	scrollInvertUpdateSignal        chan struct{}
 	chanClosed                      atomic.Bool
-	enabledStateSubscriptionID      uint64 // ID for unsubscribing on cleanup
-	screenShareStateSubscriptionID  uint64 // ID for screen share state unsubscription
-	scrollInvertStateSubscriptionID uint64 // ID for scroll invert state unsubscription
+	enabledStateSubscriptionID      uint64
+	screenShareStateSubscriptionID  uint64
+	scrollInvertStateSubscriptionID uint64
 }
 
 // NewComponent creates a new systray component.
@@ -155,7 +153,7 @@ func (c *Component) OnReady() {
 
 	c.mToggleDisable = c.tray.AddMenuItem("Pause Neru")
 	c.mToggleEnable = c.tray.AddMenuItem("Resume Neru")
-	c.mToggleEnable.Hide() // Initially hide the enable option
+	c.mToggleEnable.Hide()
 
 	c.tray.AddSeparator()
 
@@ -170,7 +168,7 @@ func (c *Component) OnReady() {
 
 	c.mQuit = c.tray.AddMenuItem("Quit")
 
-	// Clear text title once since we use an icon
+	// The icon is the title.
 	c.tray.SetTitle("")
 
 	c.updateMenuItems(c.app.IsEnabled())
@@ -178,15 +176,13 @@ func (c *Component) OnReady() {
 	go c.handleEvents()
 }
 
-// OnExit handles systray exit.
-//
-// It tears down the component's own resources (goroutines, subscriptions) but
-// does NOT call app.Cleanup(). Cleanup is owned by the daemon host so that
-// waitForShutdown() and other post-systray code can still use the logger.
+// OnExit tears down the component's goroutine and subscriptions. It doesn't
+// call app.Cleanup(). The daemon host calls it later so code after the tray
+// exits can still log.
 func (c *Component) OnExit() {
-	// Order matters: chanClosed guard protects callback from sending during cleanup
-	c.chanClosed.Store(true) // Prevent callback from sending to channel
-	c.cancel()               // Signal event goroutine to stop
+	// Close the guard first so callbacks stop sending.
+	c.chanClosed.Store(true)
+	c.cancel()
 	c.app.OffEnabledStateChanged(c.enabledStateSubscriptionID)
 	c.app.OffScreenShareStateChanged(c.screenShareStateSubscriptionID)
 	c.app.OffScrollInvertStateChanged(c.scrollInvertStateSubscriptionID)
@@ -204,11 +200,9 @@ func (c *Component) ConfigChanged() {
 	c.wake(c.configChangedSignal)
 }
 
-// signalState returns a state callback that wakes the menu loop through
-// signal and ignores the value it is handed. The app notifies each change on a
-// goroutine of its own, so the values can arrive out of order. The loop reads
-// the state from the app when it handles the signal. A change after that read
-// signals again, so the menu ends on the latest state.
+// signalState returns a callback that wakes the menu loop and ignores the
+// value. Values can arrive out of order, so the loop reads the current state
+// from the app.
 func (c *Component) signalState(signal chan struct{}) func(bool) {
 	return func(bool) {
 		c.wake(signal)
@@ -225,7 +219,7 @@ func (c *Component) wake(signal chan struct{}) {
 	select {
 	case signal <- struct{}{}:
 	default:
-		// A signal is already pending, and the loop reads the latest state when it handles it
+		// Already pending.
 	}
 }
 
@@ -258,9 +252,8 @@ func (c *Component) updateModeItems() {
 	}
 }
 
-// updateMenuItems updates the systray menu items based on the current enabled state.
-// It also greys out the modes submenu while Neru is paused, because paused
-// Neru ignores every mode activation.
+// updateMenuItems updates the menu for the enabled state and greys out the
+// modes submenu while paused.
 func (c *Component) updateMenuItems(enabled bool) {
 	iconBytes, isTemplate := trayIconFor(enabled)
 	c.tray.SetIcon(iconBytes, isTemplate)
@@ -281,7 +274,7 @@ func (c *Component) handleEvents() {
 	for {
 		select {
 		case <-c.ctx.Done():
-			return // Context canceled, exit goroutine
+			return
 		case <-c.mVersionCopy.Clicked():
 			c.handleVersionCopy()
 		case <-c.mToggleDisable.Clicked():
@@ -347,18 +340,10 @@ func (c *Component) handleVersionCopy() {
 	}
 }
 
-// notify puts a short message in front of the user, and reports it when the
-// platform could not. A tray toggle whose only feedback is a notification is
-// silent twice over if the notification is dropped without a word, which is
-// what a Linux session with no notification daemon does.
-//
-// It runs off the menu loop. Showing a notification is a session-bus round
-// trip on Linux, and the loop it would park is the same one that carries every
-// later menu click, Quit included. Nothing here reads the result, so waiting
-// for it buys the user nothing and costs them the menu.
-//
-// Only the failure is logged. The message is UI text, which never goes to a
-// log (root AGENTS.md, Conventions).
+// notify shows a notification off the menu loop and logs a failure (Linux
+// without a notification daemon). On Linux it's a session bus round trip that
+// would block later clicks, Quit included. The message is UI text and is never
+// logged (root AGENTS.md, Conventions).
 func (c *Component) notify(message string) {
 	if c.system == nil {
 		return
@@ -374,12 +359,12 @@ func (c *Component) notify(message string) {
 
 // handleToggleEnable toggles the enabled state of the application.
 func (c *Component) handleToggleEnable() {
-	// Atomically toggle the enabled state. The callback updates the menu items.
+	// The callback updates the menu.
 	c.app.ToggleEnabled()
 }
 
-// openLink opens url in the default browser on its own goroutine, so the menu
-// loop does not wait for it. name identifies the link in the failure log.
+// openLink opens url in the default browser off the menu loop. name labels the
+// link in the failure log.
 func (c *Component) openLink(name, url string) {
 	go func() {
 		err := platform.OpenExternal(c.ctx, url)
@@ -402,9 +387,8 @@ func (c *Component) handleOpenConfig() {
 	}
 }
 
-// handleActivateMode activates mode and shows the reason in a notification
-// when the mode refuses to open. It skips a secure input refusal, because the
-// mode handler already shows its own notification for it.
+// handleActivateMode activates mode and notifies why it refused. Secure
+// input is skipped since the mode handler already notifies for it.
 func (c *Component) handleActivateMode(mode domain.Mode) {
 	err := c.app.ActivateMode(mode)
 	if err != nil && !derrors.IsCode(err, derrors.CodeSecureInputEnabled) {
@@ -412,9 +396,8 @@ func (c *Component) handleActivateMode(mode domain.Mode) {
 	}
 }
 
-// handleReloadConfig reloads the configuration from disk. The loader already
-// shows an alert naming the file when a reload fails, so this notifies only
-// on success.
+// handleReloadConfig reloads the config from disk and notifies on success. The
+// loader already alerts on failure.
 func (c *Component) handleReloadConfig() {
 	configPath := c.app.GetConfigPath()
 
@@ -430,7 +413,7 @@ func (c *Component) handleReloadConfig() {
 
 // handleToggleScreenShare toggles the overlay visibility in screen sharing.
 func (c *Component) handleToggleScreenShare() {
-	// Atomically toggle. The callback updates the menu item.
+	// The callback updates the menu item.
 	newState := c.app.ToggleOverlayHiddenForScreenShare()
 
 	status := "visible"
@@ -452,7 +435,7 @@ func (c *Component) updateScreenShareMenuItem(hidden bool) {
 
 // handleToggleScrollInvert toggles the scroll direction inversion.
 func (c *Component) handleToggleScrollInvert() {
-	// Atomically toggle. The callback updates the menu item.
+	// The callback updates the menu item.
 	newState := c.app.ToggleScrollInvert()
 
 	status := "off"

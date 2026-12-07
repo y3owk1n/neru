@@ -15,17 +15,17 @@ import (
 )
 
 const (
-	// toggleCommand is the command name the parse tests report failures against.
+	// toggleCommand is the command name parse failures report.
 	toggleCommand = domain.CommandToggleScrollInvert
 
 	stateOnArg  = flagState + "=" + toggleStateOn
 	stateOffArg = flagState + "=" + toggleStateOff
 
-	// blankArg stands in for whitespace a caller may pass by accident.
+	// blankArg is accidental whitespace from a caller.
 	blankArg = "   "
 )
 
-func TestParseToggleState_ResolvesEveryForm(t *testing.T) {
+func TestParseToggleState_Forms(t *testing.T) {
 	t.Parallel()
 
 	wantOn, wantOff := true, false
@@ -66,7 +66,7 @@ func TestParseToggleState_ResolvesEveryForm(t *testing.T) {
 	}
 }
 
-func TestParseToggleState_RejectsBadInput(t *testing.T) {
+func TestParseToggleState_BadInput(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -75,8 +75,8 @@ func TestParseToggleState_RejectsBadInput(t *testing.T) {
 	}{
 		{name: "unknown value", args: []string{flagState + "=maybe"}},
 		{name: "empty value", args: []string{flagState + "="}},
-		// The value is missing, not the next flag. Swallowing it would turn a
-		// typo into a state change the caller never asked for.
+		// The value is missing. Taking the next flag as the value would turn a typo
+		// into a state change.
 		{name: "flag as value", args: []string{flagState, stateOnArg}},
 		{name: "missing value at end", args: []string{flagState}},
 		{name: "unknown flag", args: []string{"--force"}},
@@ -107,7 +107,7 @@ func TestParseToggleState_RejectsBadInput(t *testing.T) {
 	}
 }
 
-func TestHandleToggleScrollInvert_ConvergesOnRequestedState(t *testing.T) {
+func TestHandleToggleScrollInvert_Converges(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -119,8 +119,8 @@ func TestHandleToggleScrollInvert_ConvergesOnRequestedState(t *testing.T) {
 		{name: "toggle from off", initial: false, args: nil, want: true},
 		{name: "toggle from on", initial: true, args: nil, want: false},
 		{name: "on from off", initial: false, args: []string{stateOnArg}, want: true},
-		// The point of --state: asking for the state you are already in is not
-		// a flip, so a repeated call does not undo itself.
+		// Asking for the current state isn't a flip, so repeating the call doesn't
+		// undo it.
 		{name: "on from on", initial: true, args: []string{stateOnArg}, want: true},
 		{name: "off from on", initial: true, args: []string{stateOffArg}, want: false},
 		{name: "off from off", initial: false, args: []string{stateOffArg}, want: false},
@@ -152,7 +152,7 @@ func TestHandleToggleScrollInvert_ConvergesOnRequestedState(t *testing.T) {
 	}
 }
 
-func TestHandleToggleScrollInvert_RejectsBadState(t *testing.T) {
+func TestHandleToggleScrollInvert_BadState(t *testing.T) {
 	t.Parallel()
 
 	appState := state.NewAppState()
@@ -168,13 +168,13 @@ func TestHandleToggleScrollInvert_RejectsBadState(t *testing.T) {
 		t.Fatalf("handleToggleScrollInvert() = %+v, want invalid input", resp)
 	}
 
-	// A rejected command must not have changed anything on its way to failing.
+	// A rejected command changes nothing.
 	if !appState.IsScrollInverted() {
 		t.Fatal("scroll inverted = false, want the state left untouched by a rejected command")
 	}
 }
 
-func TestHandleToggleScreenShare_ConvergesOnRequestedState(t *testing.T) {
+func TestHandleToggleScreenShare_Converges(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -185,7 +185,7 @@ func TestHandleToggleScreenShare_ConvergesOnRequestedState(t *testing.T) {
 	}{
 		{name: "toggle from visible", initial: false, args: nil, want: true},
 		{name: "toggle from hidden", initial: true, args: nil, want: false},
-		// "on" is the reported state (hidden), not the visibility.
+		// "on" means hidden.
 		{name: "on hides", initial: false, args: []string{stateOnArg}, want: true},
 		{
 			name:    "on from hidden",
@@ -224,11 +224,7 @@ func TestHandleToggleScreenShare_ConvergesOnRequestedState(t *testing.T) {
 	}
 }
 
-// TestHandleToggleScreenShare_RefusesWhereNothingHidesTheOverlay pins that
-// toggle-screen-share answers ERR_NOT_SUPPORTED on a platform where the option
-// it switches does nothing, and changes no state, rather than reporting an
-// overlay hidden that nothing hid.
-func TestHandleToggleScreenShare_RefusesWhereNothingHidesTheOverlay(t *testing.T) {
+func TestHandleToggleScreenShare_OnLinux(t *testing.T) {
 	t.Parallel()
 
 	appState := state.NewAppState()
@@ -246,12 +242,12 @@ func TestHandleToggleScreenShare_RefusesWhereNothingHidesTheOverlay(t *testing.T
 	}
 }
 
-// assertToggleData checks the boolean a toggle response reports back, which is
-// what a caller reads to confirm the state it asked for.
+// assertToggleData checks the boolean a toggle response reports, which
+// callers read to confirm the state.
 func assertToggleData(t *testing.T, resp ipc.Response, key string, want bool) {
 	t.Helper()
 
-	// Read as a client reads it, off the wire.
+	// Read off the wire, as a client does.
 	encoded, err := json.Marshal(resp.Data)
 	if err != nil {
 		t.Fatalf("json.Marshal(%T) error = %v", resp.Data, err)

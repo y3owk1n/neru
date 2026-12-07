@@ -11,7 +11,7 @@ import (
 type ModeExitReason int
 
 const (
-	// ModeExitReasonNone is the initial state, before any exit has been observed.
+	// ModeExitReasonNone is the initial state, before any exit.
 	ModeExitReasonNone ModeExitReason = iota
 	// ModeExitReasonCompleted means the user made a deliberate selection.
 	ModeExitReasonCompleted
@@ -21,8 +21,8 @@ const (
 	ModeExitReasonSwitched
 )
 
-// AppState manages the core application state including enabled status,
-// current mode, and various operational flags.
+// AppState holds core app state: enabled status, current mode and
+// operational flags.
 type AppState struct {
 	mu sync.RWMutex
 
@@ -35,18 +35,15 @@ type AppState struct {
 	modeExitReason       ModeExitReason
 	modeExitReasonValid  bool
 
-	// Callbacks, stored as maps for O(1) unsubscribe.
-	// Note: All callback maps share a single nextCallbackID counter to ensure
-	// globally unique subscription IDs. Each Off* method only unsubscribes from
-	// its corresponding map, so misdirected unsubscribes are safely ignored.
+	// Callbacks, keyed for O(1) unsubscribe. All maps share nextCallbackID so
+	// IDs are unique, and an Off* call with another map's ID does nothing.
 	enabledStateCallbacks      map[uint64]func(bool)
 	screenShareStateCallbacks  map[uint64]func(bool)
 	scrollInvertStateCallbacks map[uint64]func(bool)
 	nextCallbackID             uint64
 
-	// events announces the screen-share and scroll-invert switches. Each is
-	// published under mu, so two racing switches reach subscribers in the
-	// order they applied.
+	// events gets screen share and scroll invert switches, published under mu
+	// so subscribers see them in apply order.
 	events *event.Bus
 
 	// Operational flags
@@ -68,7 +65,7 @@ func NewAppState() *AppState {
 		enabledStateCallbacks:      make(map[uint64]func(bool)),
 		screenShareStateCallbacks:  make(map[uint64]func(bool)),
 		scrollInvertStateCallbacks: make(map[uint64]func(bool)),
-		nextCallbackID:             1, // Start at 1 so 0 can be used as nil sentinel
+		nextCallbackID:             1, // 0 means no subscription
 	}
 }
 
@@ -85,10 +82,9 @@ func (s *AppState) SetEnabled(enabled bool) {
 	s.SetEnabledAnnounced(enabled, nil)
 }
 
-// SetEnabledAnnounced sets the enabled state as SetEnabled does, calling
-// announce under the same lock just before the change, so no reader sees what
-// announce published without the state it announced. announce must not call
-// back into s. A nil announce is skipped.
+// SetEnabledAnnounced is SetEnabled, but calls announce under the same lock
+// just before the change, so readers never see the announcement without the
+// state. announce must not call back into s. Nil is skipped.
 func (s *AppState) SetEnabledAnnounced(enabled bool, announce func()) {
 	s.mu.Lock()
 
@@ -140,9 +136,8 @@ func (s *AppState) OnEnabledStateChanged(callback func(bool)) uint64 {
 // OffEnabledStateChanged unsubscribes a callback using the ID returned by OnEnabledStateChanged.
 // If the ID is invalid (already unsubscribed or never existed), this is a no-op.
 //
-// Note: Due to the snapshot-then-invoke pattern in SetEnabled, a callback may fire
-// once after unsubscription if SetEnabled was called before OffEnabledStateChanged.
-// Callbacks should be idempotent to handle this gracefully.
+// A callback may still fire once after this if SetEnabled ran just before, so
+// callbacks should be idempotent.
 func (s *AppState) OffEnabledStateChanged(id uint64) {
 	s.mu.Lock()
 	delete(s.enabledStateCallbacks, id)
@@ -150,7 +145,7 @@ func (s *AppState) OffEnabledStateChanged(id uint64) {
 }
 
 // ToggleEnabled atomically toggles the enabled state and notifies callbacks.
-// This avoids the check-then-act race of calling IsEnabled() + SetEnabled().
+// Avoids the race of IsEnabled() then SetEnabled().
 func (s *AppState) ToggleEnabled() {
 	s.mu.Lock()
 	oldEnabled := s.enabled
@@ -189,8 +184,8 @@ func (s *AppState) IsHiddenForScreenShare() bool {
 	return s.hiddenForScreenShare
 }
 
-// PublishTo sets the bus the screen-share and scroll-invert switches are
-// published on. Call it before anything switches either.
+// PublishTo sets the bus for screen share and scroll invert switches. Call it
+// before either switches.
 func (s *AppState) PublishTo(bus *event.Bus) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -225,7 +220,7 @@ func (s *AppState) SetHiddenForScreenShare(hidden bool) {
 }
 
 // ToggleHiddenForScreenShare atomically toggles the screen share hidden state and notifies callbacks.
-// This avoids the check-then-act race of calling IsHiddenForScreenShare() + SetHiddenForScreenShare().
+// Avoids the race of IsHiddenForScreenShare() then SetHiddenForScreenShare().
 func (s *AppState) ToggleHiddenForScreenShare() bool {
 	s.mu.Lock()
 	oldHidden := s.hiddenForScreenShare
@@ -311,7 +306,7 @@ func (s *AppState) SetScrollInverted(inverted bool) {
 }
 
 // ToggleScrollInverted atomically toggles the scroll invert state and notifies callbacks.
-// This avoids the check-then-act race of calling IsScrollInverted() + SetScrollInverted().
+// Avoids the race of IsScrollInverted() then SetScrollInverted().
 func (s *AppState) ToggleScrollInverted() bool {
 	s.mu.Lock()
 	oldInverted := s.scrollInverted
@@ -383,9 +378,7 @@ func (s *AppState) SetMode(mode domain.Mode) {
 		s.modeExitReasonValid = false
 	}
 
-	// The declared name belongs to a ModeCustom session and to nothing else.
-	// A declared mode names itself before entering, and any other mode
-	// clears it on the way in.
+	// Only ModeCustom keeps the declared name. It's set before entering.
 	if mode != domain.ModeCustom {
 		s.customModeName = ""
 	}
@@ -394,8 +387,8 @@ func (s *AppState) SetMode(mode domain.Mode) {
 }
 
 // SetCustomModeName records which declared mode a ModeCustom session is in.
-// It is called before SetMode(ModeCustom), because entering the mode settles
-// the keymap and the keymap of a declared mode is looked up by this name.
+// Call it before SetMode(ModeCustom), since entering looks up the keymap by
+// this name.
 func (s *AppState) SetCustomModeName(name string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -403,8 +396,7 @@ func (s *AppState) SetCustomModeName(name string) {
 	s.customModeName = name
 }
 
-// CustomModeName returns the declared mode a ModeCustom session is in, and
-// the empty string outside one.
+// CustomModeName returns the declared mode of a ModeCustom session, or "".
 func (s *AppState) CustomModeName() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -412,9 +404,8 @@ func (s *AppState) CustomModeName() string {
 	return s.customModeName
 }
 
-// ModeName returns the current mode as a user reads it: a built-in mode's own
-// name, or the declared name of the custom mode that is open. It is what the
-// status report answers with, where "mode" alone would name nothing.
+// ModeName returns the built-in mode name, or the declared name of an open
+// custom mode. Used by the status report.
 func (s *AppState) ModeName() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -436,9 +427,9 @@ func (s *AppState) SetModeExitReason(reason ModeExitReason) {
 	s.modeExitReasonValid = true
 }
 
-// PendingModeExitReason reads the exit reason without consuming it, for an
-// observer that must not take the value from wait_for_mode_exit. Returns
-// ModeExitReasonNone if no valid reason was recorded.
+// PendingModeExitReason reads the exit reason without consuming it, so
+// observers don't steal it from wait_for_mode_exit. Returns
+// ModeExitReasonNone if none was recorded.
 func (s *AppState) PendingModeExitReason() ModeExitReason {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -450,10 +441,9 @@ func (s *AppState) PendingModeExitReason() ModeExitReason {
 	return s.modeExitReason
 }
 
-// ConsumeModeExitReason atomically reads and resets the exit reason.
-// Returns ModeExitReasonNone if no valid reason was recorded.
-// This ensures each consumer (e.g. wait_for_mode_exit --bail) sees the
-// value exactly once and stale values don't leak between chains.
+// ConsumeModeExitReason atomically reads and resets the exit reason, so a
+// consumer like wait_for_mode_exit --bail sees it once and stale values don't
+// leak between chains. Returns ModeExitReasonNone if none was recorded.
 func (s *AppState) ConsumeModeExitReason() ModeExitReason {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -503,11 +493,9 @@ func (s *AppState) SetHotkeyCounts(taken, requested int) {
 	s.hotkeysRequested = requested
 }
 
-// TrySetScreenChangeProcessing atomically sets the processing flag to true only if it's
-// currently false. If processing is already in progress, it sets a pending-retry flag so
-// the caller knows to re-run after the current processing completes.
-// Returns true if the flag was successfully set (caller should proceed), false if
-// processing is already in progress (pending-retry flag has been set).
+// TrySetScreenChangeProcessing sets the processing flag if it's clear and
+// returns true, so the caller proceeds. If processing is already running it
+// marks a retry and returns false.
 func (s *AppState) TrySetScreenChangeProcessing() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -523,9 +511,8 @@ func (s *AppState) TrySetScreenChangeProcessing() bool {
 	return true
 }
 
-// ResetScreenChangeProcessing unconditionally clears both the processing
-// and pending-retry flags. It is intended only for panic-recovery paths
-// where the normal Finish protocol cannot complete.
+// ResetScreenChangeProcessing clears both the processing and retry flags.
+// Only for panic recovery, where Finish can't run.
 func (s *AppState) ResetScreenChangeProcessing() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -534,11 +521,9 @@ func (s *AppState) ResetScreenChangeProcessing() {
 	s.screenChangePendingRetry = false
 }
 
-// FinishScreenChangeProcessing checks whether a retry was requested while
-// processing was in progress. If a retry is pending, the processing flag
-// remains set (caller retains exclusive ownership) and the pending-retry
-// flag is cleared, and the caller should re-process. If no retry is pending,
-// the processing flag is cleared and the caller is done.
+// FinishScreenChangeProcessing returns true if a retry was requested during
+// processing. The caller then keeps ownership and should process again. On
+// false the processing flag is cleared and the caller is done.
 func (s *AppState) FinishScreenChangeProcessing() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

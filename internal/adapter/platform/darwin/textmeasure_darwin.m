@@ -11,9 +11,8 @@
 
 #pragma mark - Font Lookup
 
-/// Whether a CoreText font is the one that was asked for. CTFontCreateWithName
-/// never fails, it substitutes, so the answer has to be checked against the
-/// request: its PostScript name, its full name or its family.
+/// Whether font matches name by PostScript name, full name or family.
+/// CTFontCreateWithName substitutes silently, so check.
 static BOOL fontAnswersToName(CTFontRef font, NSString *name) {
 	NSArray<NSString *> *names = @[
 		CFBridgingRelease(CTFontCopyPostScriptName(font)) ?: @"",
@@ -27,8 +26,8 @@ static BOOL fontAnswersToName(CTFontRef font, NSString *name) {
 	return NO;
 }
 
-/// The font a name resolves to, +1 retained, or NULL when nothing answers to
-/// it. Mirrors resolveFont:size:bold: in overlay_darwin.m.
+/// The font name resolves to, +1 retained, or NULL.
+/// Mirrors resolveFont:size:bold: in overlay_darwin.m.
 static CTFontRef createNamedFont(NSString *name, CGFloat size) {
 	if (name.length == 0)
 		return NULL;

@@ -18,8 +18,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-// globalWlrootsPointerState records the modifiers each held button was pressed
-// with, so that the matching release can undo exactly those modifiers.
+// globalWlrootsPointerState records each held button's press modifiers, so
+// the release undoes exactly those.
 var globalWlrootsPointerState mousestate.Tracker
 
 func wlrootsMoveMouseToPoint(point image.Point) error {
@@ -73,20 +73,18 @@ func wlrootsButton(button action.MouseButton) int {
 	}
 }
 
-// physicalLift is the shared lifetime of one lift of the user's held chord.
-// Each overlapping pointer action takes a hold (a scroll for its events, a
-// drag from press to release), and the chord goes back only when the last
-// hold is gone. The proxy is not nestable, so the counting lives here.
+// physicalLift refcounts lifts of the user's held chord across overlapping
+// pointer actions. The chord goes back when the last hold is gone. The proxy
+// doesn't nest, so the count lives here.
 type physicalLift struct {
 	mu    sync.Mutex
 	holds int
 
-	// lifted is whether the proxy has the chord up on Neru's account, so a
-	// restore with nothing to put back skips the compositor barrier.
+	// lifted is whether Neru has the chord up. If not, restore skips the
+	// compositor barrier.
 	lifted bool
 
-	// liftHeld and restoreHeld are the proxy calls, fields so a test of who
-	// restores can run without one.
+	// liftHeld and restoreHeld are the proxy calls, fields for tests.
 	liftHeld    func() (bool, error)
 	restoreHeld func()
 }
@@ -106,8 +104,8 @@ func restoreLiftedModifiersAfterSync() {
 	_ = eventtaplinux.RestoreLiftedModifiers()
 }
 
-// lift releases the chord on the proxy. A fresh lift waits the fixed period
-// the uinput side owes. One that found the chord already up owes nothing.
+// lift releases the chord on the proxy and waits the uinput settle period,
+// unless the chord was already up.
 func (l *physicalLift) lift() {
 	lifted, err := l.liftHeld()
 	if err != nil || !lifted {
@@ -130,9 +128,9 @@ func (l *physicalLift) acquire() {
 	l.lift()
 }
 
-// release drops one hold and puts the chord back when no hold and no held
-// button remains. Buttons count separately because a failed release stays
-// recorded for the idle cleanup, and its retry must not drop a hold twice.
+// release drops one hold and puts the chord back when no hold or held button
+// remains. Buttons count separately so an idle cleanup retry of a failed
+// release doesn't drop a hold twice.
 func (l *physicalLift) release() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -148,9 +146,9 @@ func (l *physicalLift) release() {
 	l.restoreLocked()
 }
 
-// restoreUnlessHeld puts the chord back after a drag ends, unless a button
-// other than the one just released is still down or a scroll still holds the
-// lift. The drag's press took no hold, so none is dropped.
+// restoreUnlessHeld puts the chord back after a drag ends, unless another
+// button is down or a scroll holds the lift. Drags take no hold, so none is
+// dropped.
 func (l *physicalLift) restoreUnlessHeld(button action.MouseButton) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -168,8 +166,7 @@ func (l *physicalLift) restoreUnlessHeld(button action.MouseButton) {
 	l.restoreLocked()
 }
 
-// restoreLocked puts back the lifted modifiers after the action, or the
-// release that ends a drag. Nothing lifted means nothing to wait for.
+// restoreLocked puts back the lifted modifiers, if any.
 func (l *physicalLift) restoreLocked() {
 	if !l.lifted {
 		return
@@ -180,13 +177,11 @@ func (l *physicalLift) restoreLocked() {
 	l.restoreHeld()
 }
 
-// liftPhysicalModifiers releases the modifiers the user's hand is on for the
-// length of a pointer action, so it carries only the set it names. It is the
-// x11ClickButtonAtPoint rule for the evdev proxy's keyboard (footnote 6 of
-// docs/contributing/platform-internals.md). Releases go out on uinput and the
-// action on the Wayland socket, unordered, so a lift waits the fixed
-// waitForScrollDelivery period. The returned restore presses them again once
-// every overlapping action is done.
+// liftPhysicalModifiers releases the user's held modifiers for one pointer
+// action, so the action has only the modifiers it asks for. Same rule as
+// x11ClickButtonAtPoint (footnote 6 of docs/contributing/platform-internals.md).
+// The returned restore presses them again once every overlapping action is
+// done.
 func liftPhysicalModifiers() func() {
 	globalPhysicalLift.acquire()
 
@@ -198,9 +193,8 @@ func wlrootsMouseDownAtPoint(
 	button action.MouseButton,
 	modifiers action.Modifiers,
 ) error {
-	// Lifted for the whole drag, as on X11. The release that ends the last
-	// held button restores, so the press takes no hold of its own. A press
-	// that fails restores here, since no release is coming for it.
+	// Lifted for the whole drag, as on X11. The last release restores. A
+	// failed press restores here.
 	globalPhysicalLift.lift()
 
 	err := wlrootsPressModifiers(modifiers)
@@ -224,17 +218,16 @@ func wlrootsMouseDownAtPoint(
 	return nil
 }
 
-// restoreAfterRelease puts the lifted modifiers back once the button just
-// released was the last one held, so a release of an unrelated button does
-// not re-modify a drag still in progress.
+// restoreAfterRelease puts the lifted modifiers back if no other button is
+// held, so a drag in progress stays unmodified.
 func restoreAfterRelease(button action.MouseButton) {
 	globalWlrootsPointerState.Clear(button)
 	restoreUnlessOtherHeld(button)
 }
 
 // restoreUnlessOtherHeld puts the lifted modifiers back unless another button
-// is held. A failed release still restores, with its button recorded for the
-// idle cleanup, the documented bias against dropping a held modifier.
+// is held. A failed release still restores and stays recorded for idle
+// cleanup.
 func restoreUnlessOtherHeld(button action.MouseButton) {
 	globalPhysicalLift.restoreUnlessHeld(button)
 }
@@ -249,8 +242,7 @@ func wlrootsMouseUpAtPoint(
 		return wlrootsReleaseHeldButton(point, button, heldModifiers)
 	}
 
-	// A release with no press behind it is its own pointer action, so it
-	// lifts and restores around itself the way a click does.
+	// A release with no press lifts and restores like a click.
 	restore := liftPhysicalModifiers()
 	defer restore()
 
@@ -266,11 +258,9 @@ func wlrootsMouseUpAtPoint(
 	return linux.WaylandButtonEvent(point, wlrootsButton(button), false)
 }
 
-// wlrootsReleaseHeldButton ends a press this process recorded, letting go of
-// the modifiers it pressed. A failed release keeps the button recorded for the
-// idle cleanup to retry, naming only the modifiers whose release also failed.
-// The rest are up already, and a second release of a modifier Neru no longer
-// holds lets go of the user's own.
+// wlrootsReleaseHeldButton ends a recorded press and releases its modifiers.
+// On failure the button stays recorded for idle cleanup, with only the
+// modifiers whose release also failed, so a retry can't lift the user's keys.
 func wlrootsReleaseHeldButton(
 	point image.Point,
 	button action.MouseButton,
@@ -328,14 +318,11 @@ func wlrootsClickButtonAtPoint(
 	return nil
 }
 
-// wlrootsPressModifiers presses the modifiers a pointer action presents. Where
-// the compositor could deliver the pointer event first, it then waits for the
-// compositor to report them down. A failure unwinds only what went down, which
-// is pressWaylandModifiers' job.
+// wlrootsPressModifiers presses the action's modifiers and waits for the
+// compositor to report them down.
 //
-// Mutter reports a modifier once its own state has it, before the key has gone
-// through the input method to the app. On GNOME a fixed settle covers that last
-// step. Without it a click with two modifiers lost one now and then (#1912).
+// Mutter reports a modifier before it has passed through the input method, so
+// GNOME adds a fixed wait. Without it clicks with two modifiers lost one (#1912).
 func wlrootsPressModifiers(modifiers action.Modifiers) error {
 	mark := linux.WaylandMarkModifierReports()
 
@@ -353,10 +340,8 @@ func wlrootsPressModifiers(modifiers action.Modifiers) error {
 	return nil
 }
 
-// wlrootsReleaseModifiers lets go of the modifiers a pointer action presented.
-//
-// It takes the set the press was given, not the set that went down, because a
-// drag and a release with no press behind it have only the former.
+// wlrootsReleaseModifiers releases the modifiers the press was given. Drags
+// and bare releases don't know which actually went down.
 func wlrootsReleaseModifiers(modifiers action.Modifiers) error {
 	return releaseWaylandModifiers(modifiers)
 }
@@ -382,24 +367,21 @@ func wlrootsMouseUp(button action.MouseButton) error {
 	return nil
 }
 
-// wlrootsScrollStep is the pixel value one virtual-pointer notch carries,
-// the same figure the uinput path counts notches in, so the two backends
-// travel the same distance from the same scroll service delta.
+// wlrootsScrollStep matches the uinput notch size so both backends travel the
+// same distance.
 const (
 	wlrootsScrollMaxEvents = 50
 	wlrootsScrollStep      = scrollPixelsPerNotch // pixels per notch
 )
 
-// wlrootsScrollAtCursor emits the scroll on the wlroots virtual pointer, with
-// modifiers held on the virtual keyboard, or on libei for both where there is
-// no virtual pointer. Every Wayland scroll but Hyprland's comes here. The
-// release lets go only of what this call pressed, so a modifier the user holds
-// survives.
+// wlrootsScrollAtCursor scrolls on the wlroots virtual pointer, or libei where
+// there's none, with modifiers held. Every Wayland scroll but Hyprland's comes
+// here. Only what this call pressed is released.
 func wlrootsScrollAtCursor(deltaX, deltaY int, modifiers action.Modifiers) error {
 	if os.Getenv("WAYLAND_DISPLAY") == "" {
 		return derrors.New(
 			derrors.CodeNotSupported,
-			"WAYLAND_DISPLAY is not set; wlroots backend is unavailable",
+			"WAYLAND_DISPLAY is not set, so the wlroots backend is unavailable",
 		)
 	}
 
@@ -429,24 +411,22 @@ func wlrootsScrollAtCursor(deltaX, deltaY int, modifiers action.Modifiers) error
 	return nil
 }
 
-// waylandScrollSession injects an animated scroll on Wayland as continuous
-// axis events, holding any modifiers for the animation. A discrete event
-// declares a wheel notch the compositor may hold back until whole notches add
-// up, while a continuous one reaches the client as the fraction it carries.
-// wlroots (zwlr_virtual_pointer) and KWin (libei pixel scroll) both pass it
-// through, and linux.WaylandScrollContinuous picks between them.
+// waylandScrollSession injects an animated Wayland scroll as continuous axis
+// events, with modifiers held for the animation. Compositors may hold back
+// discrete events until a whole notch adds up. linux.WaylandScrollContinuous
+// picks wlroots or libei.
 type waylandScrollSession struct {
 	modifiers action.Modifiers
 	restore   func()
 }
 
-// waylandScrollBackendAvailable answers whether an animated scroll could inject
-// here, without touching the compositor to find out.
+// waylandScrollBackendAvailable reports whether an animated scroll could
+// inject here, without touching the compositor.
 func waylandScrollBackendAvailable() error {
 	if os.Getenv("WAYLAND_DISPLAY") == "" {
 		return derrors.New(
 			derrors.CodeNotSupported,
-			"WAYLAND_DISPLAY is not set; wlroots backend is unavailable",
+			"WAYLAND_DISPLAY is not set, so the wlroots backend is unavailable",
 		)
 	}
 
@@ -473,14 +453,12 @@ func newWaylandScrollSession(modifiers action.Modifiers) (scrollanim.Session, er
 	return &waylandScrollSession{modifiers: modifiers, restore: restore}, nil
 }
 
-// Granularity is zero. A Wayland axis value is a distance, not a step count,
-// so there is no unit to round to.
+// Granularity is zero because Wayland axis values are distances.
 func (s *waylandScrollSession) Granularity() float64 { return 0 }
 
 func (s *waylandScrollSession) Inject(deltaX, deltaY float64) error {
 	if deltaY != 0 {
-		// Wayland's positive axis is down and the caller's is up, the
-		// same negation wlrootsScrollAxis applies.
+		// Wayland's positive axis is down, the caller's is up.
 		err := linux.WaylandScrollContinuous(0, -deltaY)
 		if err != nil {
 			return err
@@ -494,8 +472,7 @@ func (s *waylandScrollSession) Inject(deltaX, deltaY float64) error {
 	return nil
 }
 
-// Close releases only what this session pressed, so a modifier the user is
-// physically holding survives the animation.
+// Close releases only what this session pressed.
 func (s *waylandScrollSession) Close() {
 	if s.modifiers != 0 {
 		_ = wlrootsReleaseModifiers(s.modifiers)
@@ -504,11 +481,9 @@ func (s *waylandScrollSession) Close() {
 	s.restore()
 }
 
-// wlrootsScrollAxis sends Wayland axis events for one axis, one notch each
-// (axis_discrete=+/-1, axis_value120=+/-120) like a physical wheel, in batches
-// of wlrootsScrollMaxEvents so the compositor socket is not flooded. Wayland's
-// positive vertical axis is down where the caller's is up, so
-// wlrootsScrollNotch negates that axis.
+// wlrootsScrollAxis sends one axis as wheel notches (axis_discrete=+/-1,
+// axis_value120=+/-120), in batches of wlrootsScrollMaxEvents so the socket
+// isn't flooded.
 func wlrootsScrollAxis(axis int, delta int) error {
 	totalNotches := scrollNotches(delta)
 

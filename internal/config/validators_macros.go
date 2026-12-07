@@ -10,18 +10,10 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/event"
 )
 
-// ValidateMacros checks the [macros] table and every macro call in the
-// configuration.
-//
-// Calls are checked at load rather than when a key is pressed because a
-// binding runs in the background, so a mistyped macro name would otherwise
-// produce nothing but a log line, with the key appearing to do nothing at all.
-//
-// Definitions before calls, so a call is checked against a table already known
-// to be sound. A call that names a macro whose own definition is malformed
-// should be told the definition is wrong, not that the arity does not match.
+// ValidateMacros checks the [macros] table and every macro call. Calls are
+// checked at load since a bad name at runtime only logs. Definitions go first
+// so a broken definition is reported as such, not as an arity mismatch.
 func (c *Config) ValidateMacros() error {
-	// The [macros] table first.
 	for name, steps := range c.Macros {
 		err := validateMacroDefinition(name, steps)
 		if err != nil {
@@ -29,7 +21,6 @@ func (c *Config) ValidateMacros() error {
 		}
 	}
 
-	// Then every call to it, wherever the configuration makes one.
 	return c.eachBindingAction(func(field, actionStr string) error {
 		return c.validateMacroCall(field, actionStr)
 	})
@@ -60,8 +51,8 @@ func validateMacroDefinition(name string, steps []string) error {
 			return derrors.Newf(derrors.CodeInvalidConfig, "%s must not be empty", field)
 		}
 
-		// A step is validated with its placeholders still in place. They only
-		// ever appear in flag values, which this check does not look at.
+		// Placeholders stay in. They only appear in flag values, which this
+		// check skips.
 		err := validateHotkeyActionString(step)
 		if err != nil {
 			return derrors.Wrapf(err, derrors.CodeInvalidConfig, "%s", field)
@@ -71,23 +62,17 @@ func validateMacroDefinition(name string, steps []string) error {
 	return nil
 }
 
-// maxValidatedNesting bounds how deep validation follows a step into the
-// sequences it carries. It mirrors the runtime nesting limit. A sequence deeper
-// than this is refused when it runs, so there is nothing to check below it.
+// maxValidatedNesting matches the runtime nesting limit. Deeper sequences are
+// refused when they run.
 const maxValidatedNesting = 5
 
-// validateMacroCall checks a single action string, and the steps it carries.
-//
-// A step is not always a leaf. "run" holds its own steps, and a mode command
-// holds the steps of its --on-exit. A macro invoked from either of those is
-// still a macro this configuration will run, so it is checked the same way.
-// Otherwise the load-time guarantee would hold everywhere except the two
-// places a sequence nests.
+// validateMacroCall checks one action string and the steps nested in it, the
+// steps of a "run" and of a mode command's --on-exit.
 func (c *Config) validateMacroCall(field, actionStr string) error {
 	return c.validateActionStep(field, actionStr, 0)
 }
 
-// validateActionStep checks one step and descends into any it carries.
+// validateActionStep checks one step and the steps nested in it.
 func (c *Config) validateActionStep(field, step string, depth int) error {
 	if depth >= maxValidatedNesting {
 		return nil
@@ -111,11 +96,8 @@ func (c *Config) validateActionStep(field, step string, depth int) error {
 		}
 	}
 
-	// A nested step has to name a real command, exactly like one written
-	// directly in the binding. Reaching it only through this walk is why a
-	// step inside a run or an --on-exit went unchecked before. The declared
-	// mode a nested "mode <name>" enters is checked here for the same reason.
-	// ValidateModeCommands checks a top-level one.
+	// Nested steps are only reached by this walk, so check their command and
+	// any declared mode here. ValidateModeCommands checks top level ones.
 	if depth > 0 {
 		err := validateHotkeyActionString(step)
 		if err != nil {
@@ -141,9 +123,8 @@ func stepCommand(step string) string {
 	return fields[0]
 }
 
-// onExitSteps returns the steps a mode command carries in its --on-exit flags,
-// in either the separated or the "=" spelling. The flag is repeatable, so a
-// mode command may carry several.
+// onExitSteps returns the steps in a mode command's --on-exit flags, spaced or
+// "=" form. The flag repeats.
 func onExitSteps(step string) []string {
 	if !strings.Contains(step, OnExitFlag) {
 		return nil
@@ -167,8 +148,7 @@ func onExitSteps(step string) []string {
 	return steps
 }
 
-// checkMacroCall checks one step that invokes a macro. It is a no-op for any
-// other action.
+// checkMacroCall checks one macro call step. Other steps pass.
 func (c *Config) checkMacroCall(field, actionStr string) error {
 	name, args, isCall := ParseMacroCall(actionStr)
 	if !isCall {
@@ -203,12 +183,9 @@ func (c *Config) checkMacroCall(field, actionStr string) error {
 	return nil
 }
 
-// eachBindingAction calls visit for every action string the configuration can
-// dispatch: the global bindings, each mode's bindings, the per-app overrides of
-// both, and the bodies of the macros themselves.
-//
-// A macro can be invoked from any of these, so all of them have to be walked
-// for a call to be checked at load time.
+// eachBindingAction calls visit for every action string the config can
+// dispatch: global and mode bindings, their per app overrides, hooks and macro
+// bodies.
 func (c *Config) eachBindingAction(visit func(field, actionStr string) error) error {
 	for key, actions := range c.Hotkeys.Bindings {
 		err := visitActions("hotkeys."+key, actions, visit)
@@ -233,9 +210,7 @@ func (c *Config) eachBindingAction(visit func(field, actionStr string) error) er
 		}
 	}
 
-	// The Mission Control hooks are action sequences like any binding. They
-	// are dispatched through the same executor when the transition fires, so a
-	// macro they name has to exist by the time it does.
+	// The deprecated [hints] Mission Control hooks run like any binding.
 	hooks := []struct {
 		steps []string
 		field string
@@ -274,8 +249,8 @@ type modeBindingTable struct {
 	field string
 }
 
-// modeBindingTables lists every per-mode binding table, including the per-app
-// overrides, so a walk cannot silently miss one.
+// modeBindingTables lists every per mode binding table, per app overrides
+// included.
 func (c *Config) modeBindingTables() []modeBindingTable {
 	type appTable struct {
 		configs  []AppConfig
@@ -302,8 +277,7 @@ func (c *Config) modeBindingTables() []modeBindingTable {
 
 	appTables = slices.Grow(appTables, len(c.Modes))
 
-	// Declared modes are walked in name order so a fault is reported at the
-	// same binding on every load.
+	// Name order, so the same fault is reported on every load.
 	for _, name := range slices.Sorted(maps.Keys(c.Modes)) {
 		tables = append(tables, modeBindingTable{
 			field: customModeField(name) + ".hotkeys",
@@ -324,8 +298,7 @@ func (c *Config) modeBindingTables() []modeBindingTable {
 		}
 	}
 
-	// A select_with entry runs its steps through the same executor a binding
-	// does, so the walk reads them too.
+	// select_with steps run like bindings.
 	tables = append(tables, modeBindingTable{
 		field: ModeNameHints + ".select_with",
 		table: c.Hints.SelectWith,
@@ -357,7 +330,7 @@ func visitTable(
 	return nil
 }
 
-// visitActions applies visit to every non-blank action in one binding.
+// visitActions applies visit to every non blank action in one binding.
 func visitActions(field string, actions []string, visit func(field, actionStr string) error) error {
 	for _, actionStr := range actions {
 		if strings.TrimSpace(actionStr) == "" {

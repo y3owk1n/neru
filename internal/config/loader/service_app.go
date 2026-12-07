@@ -9,15 +9,9 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// alertInvalidReload tells the user which file failed to load, without making
-// the reload wait for them to read it.
-//
-// The alert is a modal dialog on macOS. Shown inline, it held the reload until
-// someone dismissed it, so `neru config reload` reported a receive timeout,
-// which reads as a hung daemon rather than as a bad config file. Every reload
-// has someone waiting on it: the CLI, or the systray menu item. Only the
-// systray has no other way to learn the reload failed, so the alert stays, off
-// the reply's path.
+// alertInvalidReload shows which file failed to load without blocking the
+// reload. The macOS alert is modal, and waiting on it made `neru config
+// reload` time out. The systray has no other way to show the failure.
 func (s *Service) alertInvalidReload(
 	ctx context.Context,
 	loadResult *config.LoadResult,
@@ -27,25 +21,18 @@ func (s *Service) alertInvalidReload(
 		return
 	}
 
-	// Showing the alert inline used to serialize these. A second reload could
-	// not start until the first dialog was dismissed. Off the reply's path
-	// that no longer holds, so repeated failures would stack a dialog and park
-	// a goroutine each. One outstanding alert is enough. It names the file to
-	// fix, and fixing it is what the next reload reports on.
+	// One alert at a time, so repeated failures don't stack dialogs.
 	if !s.alertShowing.CompareAndSwap(false, true) {
 		logger.Debug("Config validation alert already showing; not queueing another")
 
 		return
 	}
 
-	// ShowAlert(ctx, title, message):
-	//   title   = human-readable error summary
-	//   message = config file path so the user knows which file to fix
+	// The title is the error, the message is the file to fix.
 	title := loadResult.ValidationError.Error()
 	path := loadResult.ConfigPath
 
-	// The dialog outlives the request that spawned it, so it must not be torn
-	// down when that request's context is canceled.
+	// The dialog outlives the request, so drop its cancellation.
 	alertCtx := context.WithoutCancel(ctx)
 
 	go func() {
@@ -89,14 +76,14 @@ func (s *Service) ReloadWithAppContext(
 	copy(watchers, s.watchers)
 	s.mu.Unlock()
 
-	// Notify watchers (outside the lock to avoid deadlock)
+	// Notify watchers outside the lock.
 	for _, watcher := range watchers {
 		select {
 		case watcher <- loadResult.Config:
 		case <-ctx.Done():
 			return loadResult, derrors.WrapContextCanceled(ctx, "notify config watchers")
 		default:
-			// Skip if watcher is not ready
+			// Watcher not ready, skip.
 		}
 	}
 

@@ -15,7 +15,7 @@ const (
 	directionLeft = flagDirection + "=" + dirLeftValue
 )
 
-func TestHandleAction_MoveCellRejectsUnknownDirection(t *testing.T) {
+func TestHandleAction_MoveCellBadDirection(t *testing.T) {
 	controller := &ActionsHandler{logger: zap.NewNop()}
 
 	resp := controller.handleAction(context.Background(), ipc.Command{

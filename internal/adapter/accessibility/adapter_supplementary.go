@@ -11,29 +11,28 @@ import (
 )
 
 const (
-	// dockTreeDepth limits tree depth for the flat dock hierarchy (AXApplication → AXDockItem).
+	// dockTreeDepth limits the walk of the flat dock tree.
 	dockTreeDepth = 5
-	// stageManagerTreeDepth limits tree depth for the WindowManager app.
+	// stageManagerTreeDepth limits the walk of the WindowManager app.
 	stageManagerTreeDepth = 4
-	// missionControlTreeDepth reaches the Spaces bar's desktop buttons, one level
-	// below Stage Manager's deepest item, in the WindowManager tree Mission
-	// Control draws into.
+	// missionControlTreeDepth is deep enough for the Spaces bar desktop buttons
+	// in the WindowManager tree, one level below Stage Manager's deepest item.
 	missionControlTreeDepth = 5
-	// flatAppTreeDepth limits tree depth for simple single-window apps like PIP and screen capture.
+	// flatAppTreeDepth limits the walk of small apps like PIP and screen capture.
 	flatAppTreeDepth = 3
-	// menubarTreeDepth limits tree depth for the menu bar (AXMenuBar → AXMenuBarItem → AXMenuItem).
+	// menubarTreeDepth is three levels (menu bar, bar item, menu item).
 	menubarTreeDepth = 3
 )
 
-// addMenubarElements adds menubar clickable elements, then the elements of each
-// additional menubar target from configuration, read with the clickable roles
-// plus AXMenuBarItem and AXMenu.
+// addMenubarElements adds the menu bar's elements, then each configured
+// additional menu bar target's, read with the clickable roles plus
+// AXMenuBarItem and AXMenu.
 func (a *Adapter) addMenubarElements(
 	ctx context.Context,
 	elements []*element.Element,
 	filter ports.ElementFilter,
 ) []*element.Element {
-	// Create local allowed roles including AXMenuBarItem for additional targets
+	// Roles for additional targets, plus AXMenuBarItem and AXMenu.
 	originalRoles := a.client.ClickableRoles()
 	menubarRoles := make([]string, len(originalRoles)+2) //nolint:mnd
 	copy(menubarRoles, originalRoles)
@@ -94,8 +93,8 @@ func (a *Adapter) addMenubarElements(
 			zap.Int("failed", failed))
 	}
 
-	// Each additional target is a separate process, so these goroutines read it
-	// at the same time as the focused app's menu bar instead of after it.
+	// Each target is its own process, so read them alongside the focused app's
+	// menu bar.
 	for _, bundleID := range filter.AdditionalMenubarTargets {
 		waitGroup.Add(1)
 
@@ -133,15 +132,15 @@ func (a *Adapter) addMenubarElements(
 	return append(elements, extraElements...)
 }
 
-// addDockElements adds dock clickable elements, read from the dock application
-// with the clickable roles plus AXDockItem.
+// addDockElements adds the dock's elements, read with the clickable roles plus
+// AXDockItem.
 func (a *Adapter) addDockElements(
 	ctx context.Context,
 	elements []*element.Element,
 ) []*element.Element {
 	const dockBundleID = "com.apple.dock"
 
-	// Create local allowed roles including AXDockItem
+	// Clickable roles plus AXDockItem.
 	originalRoles := a.client.ClickableRoles()
 	dockRoles := make([]string, len(originalRoles)+1)
 	copy(dockRoles, originalRoles)
@@ -155,7 +154,7 @@ func (a *Adapter) addDockElements(
 	}
 	defer dockApp.Release()
 
-	// Validate we got the correct application element (not a stale menu item)
+	// Guard against a stale menu item in place of the app.
 	appInfo, appInfoErr := dockApp.Info()
 	if appInfoErr != nil {
 		a.logger.Warn("Failed to get dock application info", zap.Error(appInfoErr))
@@ -212,7 +211,7 @@ func (a *Adapter) addNotificationCenterElements(
 ) []*element.Element {
 	const ncBundleID = "com.apple.notificationcenterui"
 
-	// Lots of notification roles are AXGroup, so we need to enable it here
+	// Many notification elements are AXGroup.
 	originalRoles := a.client.ClickableRoles()
 	ncRoles := make([]string, len(originalRoles)+1)
 	copy(ncRoles, originalRoles)
@@ -252,7 +251,7 @@ func (a *Adapter) addNotificationCenterElements(
 	return elements
 }
 
-// addStageManagerElements adds stage manager center clickable elements.
+// addStageManagerElements adds Stage Manager's elements.
 func (a *Adapter) addStageManagerElements(
 	ctx context.Context,
 	elements []*element.Element,
@@ -267,7 +266,7 @@ func (a *Adapter) addStageManagerElements(
 	}
 	defer wmApp.Release()
 
-	// Validate we got the correct application element (not a stale menu item)
+	// Guard against a stale menu item in place of the app.
 	appInfo, appInfoErr := wmApp.Info()
 	if appInfoErr != nil {
 		a.logger.Warn("Failed to get window manager application info", zap.Error(appInfoErr))
@@ -352,7 +351,7 @@ func (a *Adapter) addPIPElements(
 	return elements
 }
 
-// addScreenCaptureElements makes the screencapture small ui clickable.
+// addScreenCaptureElements adds the screenshot toolbar's elements.
 func (a *Adapter) addScreenCaptureElements(
 	ctx context.Context,
 	elements []*element.Element,
@@ -393,8 +392,8 @@ func (a *Adapter) addScreenCaptureElements(
 	return elements
 }
 
-// addMissionControlElements adds what Mission Control draws while it is up:
-// the current desktop's windows, and the Spaces bar while it is expanded.
+// addMissionControlElements adds the current desktop's windows and, when
+// expanded, the Spaces bar.
 func (a *Adapter) addMissionControlElements(ctx context.Context) []*element.Element {
 	nodes, nodesErr := a.client.MissionControlClickableNodes(ctx, missionControlTreeDepth)
 	if nodesErr != nil {

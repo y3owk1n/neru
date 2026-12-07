@@ -7,12 +7,11 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// Ensure the adapter keeps declaring the optional liveness check on macOS,
-// which the liveness watcher and health type-assert.
+// The liveness watcher and health type assert this on macOS.
 var _ ports.EventTapLivenessChecker = (*Adapter)(nil)
 
-// CheckLiveness rechecks both macOS taps, the mode tap and the hotkey tap, and
-// reports what the previous recheck found.
+// CheckLiveness rechecks the mode and hotkey taps and returns what the previous
+// recheck found.
 func (a *Adapter) CheckLiveness() ports.TapLiveness {
 	live := darwin.EventTapLiveness()
 

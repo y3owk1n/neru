@@ -8,14 +8,13 @@ import (
 	"github.com/y3owk1n/neru/internal/domain"
 )
 
-// probeCommand builds a probe request the way the CLI sends one. The action
-// names the probe, and the arguments carry only the flags that decide which
-// elements are collected.
+// probeCommand builds a probe request as the CLI sends it. The action names
+// the probe and the args carry only the element collection flags.
 func probeCommand(args ...string) ipc.Command {
 	return ipc.Command{Action: domain.CommandQueryHints, Args: args}
 }
 
-func TestExtractProbeOptions_ReadsEveryCollectionFlag(t *testing.T) {
+func TestExtractProbeOptions_CollectFlags(t *testing.T) {
 	handler := &ModesHandler{}
 
 	opts, resp := handler.extractProbeOptions(probeCommand(
@@ -50,10 +49,7 @@ func TestExtractProbeOptions_ReadsEveryCollectionFlag(t *testing.T) {
 	}
 }
 
-// A probe reports and stops, so a flag describing an activation has nothing to
-// act on. Refusing is what tells the caller that, rather than answering with a
-// summary while dropping the rest of what they asked for.
-func TestExtractProbeOptions_RefusesActivationFlags(t *testing.T) {
+func TestExtractProbeOptions_ActivateFlags(t *testing.T) {
 	handler := &ModesHandler{}
 
 	for _, arg := range []string{
@@ -74,9 +70,7 @@ func TestExtractProbeOptions_RefusesActivationFlags(t *testing.T) {
 	}
 }
 
-// The probe's own value flags have to report a missing value rather than
-// swallowing whatever follows, exactly as the mode-command parser does.
-func TestExtractProbeOptions_RefusesAMissingValue(t *testing.T) {
+func TestExtractProbeOptions_MissingValue(t *testing.T) {
 	handler := &ModesHandler{}
 
 	for _, arg := range []string{"--role", "--text", "--strategy", "--label-direction"} {
@@ -89,7 +83,7 @@ func TestExtractProbeOptions_RefusesAMissingValue(t *testing.T) {
 	}
 }
 
-func TestExtractProbeOptions_RefusesAnInvalidValue(t *testing.T) {
+func TestExtractProbeOptions_InvalidValue(t *testing.T) {
 	handler := &ModesHandler{}
 
 	for _, arg := range []string{"--strategy=telepathy", "--label-direction=sideways"} {

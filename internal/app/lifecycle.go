@@ -27,10 +27,10 @@ const (
 	// StopTimeout is the timeout for IPC server stop during cleanup.
 	StopTimeout = 5 * time.Second
 
-	// HighMemoryThreshold is the heap allocation threshold for triggering GC (100MB).
+	// HighMemoryThreshold is the heap size that triggers GC (100MB).
 	HighMemoryThreshold = 100 * 1024 * 1024
 
-	// LowMemoryThreshold is the normal heap allocation threshold (50MB).
+	// LowMemoryThreshold is the heap size that ends aggressive GC (50MB).
 	LowMemoryThreshold = 50 * 1024 * 1024
 
 	// HighMemoryGCInterval is the GC interval when memory pressure is high.
@@ -42,10 +42,10 @@ const (
 	// BytesPerMB is the number of bytes in a megabyte.
 	BytesPerMB = 1024 * 1024
 
-	// metricHeapObjects is the runtime/metrics name for live heap object bytes (equivalent to MemStats.HeapAlloc).
+	// metricHeapObjects is live heap bytes, like MemStats.HeapAlloc.
 	metricHeapObjects = "/memory/classes/heap/objects:bytes"
 
-	// metricGCGoal is the runtime/metrics name for the GC heap goal (equivalent to MemStats.NextGC).
+	// metricGCGoal is the GC heap goal, like MemStats.NextGC.
 	metricGCGoal = "/gc/heap/goal:bytes"
 )
 
@@ -59,15 +59,13 @@ func (a *App) Run() error {
 		zap.String("log_level", cfg.Logging.LogLevel),
 		zap.Bool("file_logging", !cfg.Logging.DisableFileLogging))
 
-	// Immediately after the identity line and before anything can fail. A build
-	// outside the parity boundary says so once, here, rather than one stubbed
-	// keystroke at a time.
+	// Right after the identity line, before anything can fail.
 	announceBuildBoundary(a.logger, platform.CurrentOS(), cgoEnabled)
 
 	err := a.ipcServer.Start(a.ctx)
 	if err != nil {
-		// Logged as well as returned, because main prints the returned error
-		// only to stderr, and stderr never reaches the log file.
+		// Also logged because main prints the error only to stderr, which
+		// isn't in the log file.
 		a.logger.Error("Failed to start IPC server", zap.Error(err))
 
 		return derrors.Wrap(err, derrors.CodeIPCFailed, "failed to start IPC server")
@@ -75,24 +73,11 @@ func (a *App) Run() error {
 
 	a.logger.Debug("IPC server started")
 
-	// These three are ordered, not merely sequential, and the order is starting
-	// the watcher last. An activation it delivers reaches both of the things
-	// above it, and neither absorbs one until it has run. Registering after the
-	// watcher started meant a dropped activation, which nothing retries. ADR
-	// 0005 has the consequence, #1348 was the bug, and
-	// TestSimulation_TheAppHearsFocusChangesFromTheMomentItWatchesForThem pins
-	// it. Registering the hotkeys after it would hand the same activation a
-	// binder holding nothing, and the refresh here would then re-register the
-	// global table over the per-app one it had just installed
-	// (keybinding/binder.go).
-	//
-	// Only the registrations belong ahead of this, and nothing that can block does.
-	// The observers below reach a session bus on Linux, and putting a bus round
-	// trip in front of the watcher and the hotkeys would delay the daemon
-	// accepting its first chord to hurry up something nothing is waiting on.
-	//
-	// The hook runner is a listener like the registrations. It subscribes
-	// here, ahead of the watcher, so the first focus change reaches its hook.
+	// Start the watcher last. Hooks, callbacks and hotkeys must be in place
+	// or its first activation is dropped (#1348, ADR 0005). Pinned by
+	// TestSimulation_FocusWatchOrder.
+	// Nothing that can block goes ahead of it. The observers below make a
+	// session bus round trip on Linux.
 	a.startHooks()
 	a.registerAppWatcherCallbacks()
 
@@ -102,16 +87,11 @@ func (a *App) Run() error {
 	a.appWatcher.Start()
 	a.logger.Debug("App watcher started")
 
-	// Watch for theme changes (Dark Mode / Light Mode) so theme-aware label
-	// colors follow without a restart.
+	// Follow light and dark mode without a restart.
 	a.setupThemeObserver()
 
-	// Gate Mission Control detection at all levels using config. It stays after
-	// the hotkeys are live because what it arms can run an action sequence, and
-	// it reads the configuration now rather than the snapshot taken at the top
-	// of Run, because the IPC server is already accepting a reload by this point. The
-	// apply lock stops a reload from running between the read and the write,
-	// and each reload applies it again (reconfigureAfterUpdate).
+	// After hotkeys, since what it arms can run an action sequence. Re-read
+	// the config under configApplyMu, since IPC can already reload.
 	a.configApplyMu.Lock()
 	current := a.configSnapshot()
 	a.applyMissionControlDetection(current)
@@ -165,9 +145,9 @@ func (a *App) Run() error {
 	return a.waitForShutdown()
 }
 
-// readMemMetrics reads HeapAlloc and NextGC equivalents via runtime/metrics,
-// which does not require a full stop-the-world pause unlike runtime.ReadMemStats.
-// Returns (0, 0) if the metrics are unavailable or have an unexpected kind.
+// readMemMetrics reads heap size and GC goal via runtime/metrics, which skips
+// the stop-the-world pause of runtime.ReadMemStats. Returns zeros if the
+// metrics are missing.
 func readMemMetrics() (uint64, uint64) {
 	samples := []metrics.Sample{
 		{Name: metricHeapObjects},
@@ -188,11 +168,8 @@ func readMemMetrics() (uint64, uint64) {
 	return heapAlloc, nextGC
 }
 
-// adaptiveGC performs garbage collection based on current memory pressure.
-// Returns true if high memory pressure is detected.
-//
-// It uses runtime/metrics to read only HeapAlloc and NextGC equivalents,
-// avoiding the full stop-the-world pause that runtime.ReadMemStats incurs.
+// adaptiveGC runs GC under memory pressure and reports whether pressure is
+// high.
 func (a *App) adaptiveGC() bool {
 	heapAlloc, nextGC := readMemMetrics()
 
@@ -200,7 +177,7 @@ func (a *App) adaptiveGC() bool {
 	highThresholdMB := uint64(HighMemoryThreshold / BytesPerMB)
 	lowThresholdMB := uint64(LowMemoryThreshold / BytesPerMB)
 
-	// Use hysteresis to prevent GC oscillation
+	// Hysteresis, so GC doesn't flap.
 	if heapAllocMB >= highThresholdMB {
 		a.gcAggressiveMode = true
 	}
@@ -219,11 +196,11 @@ func (a *App) adaptiveGC() bool {
 		zap.Bool("aggressive_mode", true))
 	runtime.GC()
 
-	// Re-read metrics after GC to get the actual post-GC heap size
+	// Re-read for the post-GC heap size.
 	postGCHeapAlloc, _ := readMemMetrics()
 	postGCHeapAllocMB := postGCHeapAlloc / BytesPerMB
 
-	// Exit aggressive mode if memory drops below low threshold
+	// Leave aggressive mode below the low threshold.
 	if postGCHeapAllocMB < lowThresholdMB {
 		a.gcAggressiveMode = false
 		a.logger.Debug("Exiting aggressive GC mode",
@@ -233,24 +210,22 @@ func (a *App) adaptiveGC() bool {
 	return true
 }
 
-// registerAppWatcherCallbacks registers the handlers for application watcher
-// events. It only registers. Everything here has to be in place before the
-// watcher starts, so nothing that can block belongs in it (see Run).
+// registerAppWatcherCallbacks registers the app watcher handlers. Runs before
+// the watcher starts, so nothing here may block (see Run).
 func (a *App) registerAppWatcherCallbacks() {
 	a.appWatcher.OnActivate(func(_, bundleID string) {
 		a.handleAppActivation(bundleID)
 	})
 
-	// Each of these changes what is on screen without the focused app posting
-	// an accessibility notification Neru watches: a switch to another app,
-	// a UI agent such as Notification Center taking focus, a menu or panel
-	// opening or closing. Open hints scan again after them. NoteUIChange takes
-	// no handler lock, so calling it here on the main queue is safe.
+	// These change the screen without an accessibility notification (app
+	// switch, a UI agent like Notification Center taking focus, a menu opening
+	// or closing), so open hints rescan. NoteUIChange takes no handler lock,
+	// so it's safe on the main queue.
 	a.appWatcher.OnUIChanged(a.modes.NoteUIChange)
 	a.appWatcher.OnFrontAppSwitch(func(_, _ string) { a.modes.NoteUIChange() })
 	a.appWatcher.OnMenuTrackingChanged(a.modes.NoteUIChange)
 
-	// Watch for display parameter changes (monitor unplug/plug, resolution changes)
+	// Monitor plug, unplug and resolution changes.
 	a.appWatcher.OnScreenParametersChanged(func() {
 		a.HandleScreenParametersChange()
 	})
@@ -286,16 +261,10 @@ func (a *App) registerAppWatcherCallbacks() {
 	})
 }
 
-// HandleScreenParametersChange is the app's entry point for a display
-// configuration change, such as a monitor plugged in or unplugged, a
-// resolution change, or a laptop waking to a different arrangement. The
-// platform screen observers call it, and the simulation harness drives it the
-// same way.
-//
-// It responds by putting whichever mode is on screen back onto the display as
-// it now is, and it is re-entrant by design. An event arriving while one is
-// being handled is coalesced into a single retry rather than processed
-// concurrently.
+// HandleScreenParametersChange handles a display change (monitor plugged or
+// unplugged, resolution change, waking to a new arrangement) by refitting the
+// open mode to the new layout. Events arriving mid-handling coalesce into one
+// retry.
 func (a *App) HandleScreenParametersChange() {
 	if !a.appState.TrySetScreenChangeProcessing() {
 		return
@@ -304,8 +273,7 @@ func (a *App) HandleScreenParametersChange() {
 	defer func() {
 		if r := recover(); r != nil {
 			a.logger.Error("Panic during screen change processing", zap.Any("recovered", r))
-			// Force-clear both flags so future screen-change events are not
-			// permanently blocked.
+			// Clear both flags so later screen changes aren't blocked.
 			a.appState.ResetScreenChangeProcessing()
 		}
 	}()
@@ -315,30 +283,18 @@ func (a *App) HandleScreenParametersChange() {
 		// After the mode is back on screen, so a hook sees the new layout.
 		a.events.Publish(event.Event{Name: event.ScreenChange})
 
-		// If another screen-change event arrived while we were processing,
-		// loop to handle it so no display configuration update is lost.
-		// FinishScreenChangeProcessing keeps the processing flag set when
-		// a retry is pending, so no re-acquisition is needed and no other
-		// goroutine can enter the critical section.
+		// Loop if another change arrived meanwhile. The processing flag stays
+		// set when a retry is pending, so no other goroutine gets in.
 		if !a.appState.FinishScreenChangeProcessing() {
 			return
 		}
 	}
 }
 
-// processScreenChange performs the actual screen-change handling logic.
-//
-// Which mode is on screen, whether its feature is switched on, and what putting
-// it back onto the new display means all belong to the package that owns modes.
-// This hands the change over and then answers for the overlay it owns. One call
-// under one lock hold replaces the unlocked mode snapshot this used to take and
-// the three near-identical per-mode functions it fed.
-//
-// The resize afterwards is a fallback for a mode that rebuilt nothing, such as
-// scroll, the monitor picker, or a mode switched off in configuration. It is deliberately
-// skipped when the handler reports the overlay needs nothing, because resizing
-// the overlay is what brings it up. Doing it with nothing open would show an
-// overlay the user never asked for on every dock, undock and wake.
+// processScreenChange lets the mode handler refit the active mode, then
+// resizes the overlay for modes that rebuilt nothing (scroll, monitor picker,
+// a disabled mode). The resize is skipped when the handler says the overlay
+// needs nothing, since resizing shows it.
 func (a *App) processScreenChange() {
 	ctx := a.ctx
 
@@ -358,29 +314,23 @@ func (a *App) processScreenChange() {
 func (a *App) handleAppActivation(bundleID string) {
 	cfg := a.configSnapshot()
 
-	// Tell the mode handler which application is focused now, so the keymap can
-	// be settled against it. PublishFocusedApp is a lock-free write and must
-	// stay one, because the watcher calls this inline and, on macOS, on the main queue
-	// (ADR 0005).
+	// PublishFocusedApp must stay lock free, since this runs inline on the
+	// macOS main queue (ADR 0005).
 	a.modes.PublishFocusedApp(bundleID)
 
-	// After the publication above, so an on_app_focus hook that opens a mode
-	// settles that mode's keymap for the application it reports.
+	// After publishing, so an on_app_focus hook that opens a mode gets the
+	// right keymap.
 	a.events.Publish(event.Event{Name: event.AppFocus, BundleID: bundleID})
 
-	// The keymap settles from that publication on the next read, but the event
-	// tap has to be told before the next key arrives rather than because one
-	// did. Its blacklist decides whether a chord the newly focused application
-	// binds reaches Neru at all. So this one is pushed, on a goroutine, since
-	// the handler takes h.mu and this callback runs on the main queue on macOS
-	// (ADR 0005). It reads the cell published just above, so racing activations
-	// converge on the last one announced.
+	// The tap's passthrough list must update before the next key, so push it.
+	// Goroutine, since it takes h.mu and this is the macOS main queue (ADR
+	// 0005). Racing activations converge on the last one published.
 	go a.modes.RefreshPassthroughForFocusedAppChange()
 
 	if a.appState.CurrentMode() == domain.ModeIdle {
 		go a.hotkeys.RefreshFor(bundleID)
 	} else {
-		// Defer hotkey refresh to avoid re-entry during active modes
+		// Defer the refresh until the mode exits.
 		a.appState.SetHotkeyRefreshPending(true)
 	}
 
@@ -389,11 +339,9 @@ func (a *App) handleAppActivation(bundleID string) {
 	}
 }
 
-// handleAdditionalAccessibility waits for the app's accessibility tree to become
-// ready (needed by Electron/Chromium/Firefox apps which initialize asynchronously).
-// Each activation cancels the previous one's priming, so at most one priming
-// walk runs at a time. PrimeApplication waits for a bounded time itself, so
-// this calls it once.
+// handleAdditionalAccessibility primes the app's accessibility tree, which
+// Electron, Chromium and Firefox build asynchronously. Each activation cancels
+// the previous priming. PrimeApplication bounds its own wait.
 func (a *App) handleAdditionalAccessibility(bundleID string) {
 	ctx, cancel := context.WithCancel(a.ctx)
 
@@ -415,7 +363,7 @@ func (a *App) handleAdditionalAccessibility(bundleID string) {
 	}()
 }
 
-// printStartupInfo displays startup information including registered hotkeys.
+// printStartupInfo logs startup info, including the hotkey binding count.
 func (a *App) printStartupInfo() {
 	a.logger.Info("Neru is running")
 
@@ -437,7 +385,7 @@ func (a *App) printStartupInfo() {
 	a.logger.Debug("Configured hotkey bindings", zap.Int("count", registeredBindings))
 }
 
-// waitForShutdown waits for shutdown signals and handles graceful termination.
+// waitForShutdown waits for a shutdown signal and shuts down gracefully.
 func (a *App) waitForShutdown() error {
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
@@ -446,12 +394,10 @@ func (a *App) waitForShutdown() error {
 
 	select {
 	case <-sigChan:
-		// OS signal received
+		// OS signal.
 	case <-a.stopChan:
-		// Programmatic stop requested (e.g. systray quit on Darwin).
-		// The systray event loop has already exited, so calling
-		// platformQuit() again would dispatch to a dead run loop and
-		// hang until the timeout fires.
+		// Programmatic stop, like systray quit on macOS. The run loop has
+		// already exited, so platformQuit would hang.
 		programmatic = true
 	}
 
@@ -473,7 +419,7 @@ func (a *App) waitForShutdown() error {
 		close(done)
 	}()
 
-	// Use timer instead of time.After to prevent memory leaks
+	// A timer, so it can be stopped.
 	timer := time.NewTimer(SystrayQuitTimeout)
 
 	select {
@@ -510,12 +456,9 @@ func (a *App) Quit() {
 	a.stopPlatformLoop()
 }
 
-// stopPlatformLoop closes the hotkey binder, then stops the platform event
-// loop through the build-tagged platformQuit (wiring_platform_*.go).
-// Binder.Close says why the binder goes first. An open alert is dismissed
-// before either. On macOS a failed reload restores the hotkeys while its alert
-// is up. That restore waits on the main thread, which runs only the alert, so
-// closing the binder would wait until someone dismissed the alert.
+// stopPlatformLoop dismisses any alert, closes the hotkey binder (see
+// Binder.Close), then calls platformQuit. On macOS a failed reload's alert
+// blocks the main thread, and closing the binder waits on it.
 func (a *App) stopPlatformLoop() {
 	platformDismissAlert()
 
@@ -526,25 +469,23 @@ func (a *App) stopPlatformLoop() {
 	platformQuit()
 }
 
-// Cleanup cleans up resources. It is safe to call multiple times. Only the
-// first invocation performs the actual teardown.
+// Cleanup tears everything down. Safe to call more than once.
 func (a *App) Cleanup() {
 	a.cleanupOnce.Do(func() {
-		// First, before the cancel below ends the context its steps run on.
+		// Before the cancel below ends its steps' context.
 		a.runQuitHook()
 
-		// Cancel root context to signal shutdown to all operations
+		// Signal shutdown to everything.
 		if a.cancel != nil {
 			a.cancel()
 		}
-		// Cancel background GC if running
+		// Stop background GC.
 		if a.gcCancel != nil {
 			a.gcCancel()
 		}
 
-		// No hook starts during teardown. The mode exit below would start one
-		// against components about to be released. A hook already running is
-		// given hookStopTimeout to end on the canceled context.
+		// Stop hooks first so the mode exit below starts none against
+		// components about to be released.
 		a.stopHooks()
 
 		a.ExitMode()
@@ -552,17 +493,14 @@ func (a *App) Cleanup() {
 		if a.modes != nil {
 			a.modes.ShowSystemCursor()
 		}
-		// The theme observer nils its handler first, so any in-flight KVO callback
-		// (between the async dispatch and actual observer removal) is a no-op.
+		// The theme observer clears its handler first, so an in-flight KVO
+		// callback is a no-op.
 		a.stopThemeObserver()
 		a.stopSleepObserver()
-		// The liveness watcher drives the taps and the hotkeys, both torn down
-		// below. The context it stops on was canceled above.
+		// The watcher drives the taps and hotkeys torn down below.
 		a.waitForLivenessWatcher()
-		// Stop IPC server first to prevent new requests.
-		// Use a fresh context instead of a.ctx since the root context was
-		// canceled above. A canceled context would cause Stop() to fail
-		// immediately before it can complete graceful teardown.
+		// Stop IPC to refuse new requests. Fresh context, since a.ctx is
+		// canceled and Stop would fail at once.
 		if a.ipcServer != nil {
 			stopCtx, stopCancel := context.WithTimeout(context.Background(), StopTimeout)
 
@@ -575,35 +513,24 @@ func (a *App) Cleanup() {
 			}
 		}
 
-		// Clear layout-change callback first so a stale closure can't
-		// re-register hotkeys after teardown.
+		// So a stale callback can't re-register hotkeys.
 		a.unregisterLayoutChangeHandler()
 
 		if a.hotkeyManager != nil {
 			a.hotkeys.Unregister()
 		}
 
-		// Unsubscribe from screen-share state before the overlay is released,
-		// for the same reason the layout-change closure goes first. A callback
-		// registered against a destroyed overlay is a call nothing should
-		// still be making. It narrows the window rather than closing it, since
-		// AppState publishes on a goroutine per subscriber and one already
-		// launched is unaffected by unsubscribing. What closes it is the
-		// darwin manager serializing SetSharingType against its own teardown.
+		// Unsubscribe before the overlay goes. This only narrows the window,
+		// since AppState notifies on goroutines. The darwin manager closes it by
+		// serializing SetSharingType with teardown.
 		if a.screenShareSubscriptionID != 0 {
 			a.appState.OffScreenShareStateChanged(a.screenShareSubscriptionID)
 			a.screenShareSubscriptionID = 0
 		}
 
-		// The event tap goes before the overlay, and the order is load-bearing
-		// (#1515). Tearing the tap down drains its key dispatcher, and that
-		// drain delivers whatever key was still queued into the mode handler,
-		// which draws. Released the other way round, a key arriving in the
-		// window between the two calls is handled after the overlay is gone.
-		// The overlay adapter refuses to draw once it has been destroyed, so
-		// this is no longer the only thing standing between a drained key and
-		// a freed native window, but it is what keeps the drain finishing
-		// while there is still a surface to finish onto.
+		// Tap before overlay (#1515). Destroying the tap drains queued keys
+		// into the mode handler, which draws, so the overlay must still be
+		// there.
 		if a.eventTap != nil {
 			a.eventTap.Destroy()
 		}
@@ -612,15 +539,14 @@ func (a *App) Cleanup() {
 			a.overlayPort.Destroy()
 		}
 
-		// Close the accessibility client to release platform resources
-		// (e.g. AT-SPI D-Bus connection and a11y status on Linux).
+		// Releases the AT-SPI D-Bus connection and a11y status on Linux.
 		if a.axClient != nil {
 			closeErr := a.axClient.Close()
 			if closeErr != nil {
 				a.logger.Error("Failed to close accessibility client", zap.Error(closeErr))
 			}
 		}
-		// Sync and close logger
+		// Sync and close the logger.
 		loggerSyncErr := logger.Sync()
 		if loggerSyncErr != nil {
 			a.logger.Error("Failed to sync logger", zap.Error(loggerSyncErr))

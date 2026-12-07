@@ -2,17 +2,13 @@
 
 package linux
 
-// The X11 tap has to spell a chord the way the evdev tap does, or a binding
-// written once matches on one Linux backend and not the other. These pin the
-// spelling, and the reason the base key comes from the keysym rather than from the
-// string the server produced. With Ctrl held those two disagree.
-//
-// Keysym values are pinned as literals for the reason x11_keys_test.go gives. A
-// test file cannot use cgo, and untyped constants convert at the call site.
+// The X11 tap must spell chords like the evdev tap. The base key comes from the
+// keysym, since with Ctrl held the server's string disagrees with it. Keysyms are
+// literals because a test file can't use cgo.
 
 import "testing"
 
-// X11 keysyms from X11/keysym.h, all frozen protocol numbers.
+// X11 keysyms from X11/keysym.h, frozen protocol numbers.
 const (
 	x11KeysymSpace      = 0x020  // XK_space
 	x11KeysymSemicolon  = 0x03b  // XK_semicolon
@@ -37,7 +33,7 @@ func TestX11BaseKeyName(t *testing.T) {
 		{name: "the shifted level is its own character", keysym: x11KeysymUpperG, want: "G"},
 		{name: "punctuation is its character", keysym: x11KeysymSemicolon, want: ";"},
 		{name: "so is the shifted punctuation", keysym: x11KeysymColon, want: ":"},
-		// XK_space is 0x20, inside the printable range, and must still be named.
+		// XK_space is 0x20, inside the printable range, but must still be named.
 		{name: "a named key wins over its character", keysym: x11KeysymSpace, want: "Space"},
 		{name: "a named key with no character", keysym: x11KeysymReturnKey, want: "Return"},
 		{name: "a keysym outside Latin-1 is unnamed", keysym: x11KeysymCyrillicA, want: ""},
@@ -69,23 +65,22 @@ func TestX11ChordName(t *testing.T) {
 			want:   "g",
 		},
 		{
-			// The case the string could never answer. XLookupString gives \x03.
+			// The string is no use here. XLookupString gives \x03.
 			name:   "ctrl names the key, not the control character",
 			mods:   linuxModifierState{ctrl: 1},
 			keysym: x11KeysymLowerC,
 			want:   "Ctrl+c",
 		},
 		{
-			// The prefix carries Shift and NormalizeKey folds the case the level
-			// chose, so this is "Shift+g" and not "Shift+G", the same answer the
-			// evdev reader gives, which is what a config "Shift+L" matches.
+			// Shift goes in the prefix and NormalizeKey folds the case, so this is
+			// "Shift+g", the same as the evdev reader. A config "Shift+L" matches that form.
 			name:   "shift is carried in the prefix, with the case folded",
 			mods:   linuxModifierState{shift: 1},
 			keysym: x11KeysymUpperG,
 			want:   "Shift+g",
 		},
 		{
-			// The reported chord: Super is cmd in Neru's vocabulary.
+			// Super is cmd in Neru's vocabulary.
 			name:   "super reaches the handler as a cmd chord",
 			mods:   linuxModifierState{cmd: 1},
 			keysym: x11KeysymSemicolon,
@@ -98,15 +93,15 @@ func TestX11ChordName(t *testing.T) {
 			want:   "Shift+Ctrl+Alt+Cmd+g",
 		},
 		{
-			// The server resolves Shift+Tab to a keysym of its own, and the
-			// chord has to be the one a config file writes.
+			// The server resolves Shift+Tab to ISO_Left_Tab. The chord must be what a config
+			// file writes.
 			name:   "shifted tab is Shift+Tab",
 			mods:   linuxModifierState{shift: 1},
 			keysym: x11KeysymISOLeftTab,
 			want:   "Shift+Tab",
 		},
 		{
-			// Unnamed and no string to fall back to: nothing to dispatch.
+			// Unnamed with no string, so nothing to dispatch.
 			name:   "an unnamed keysym with no character is dropped",
 			mods:   linuxModifierState{ctrl: 1},
 			keysym: x11KeysymCyrillicA,

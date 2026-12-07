@@ -12,8 +12,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain"
 )
 
-// commandArgCount is the exact number of arguments expected by the config
-// set command (key and value).
+// commandArgCount is config set's argument count (key and value).
 const commandArgCount = 2
 
 // noReloadFlagName is the flag name for deferring hotkey re-registration.

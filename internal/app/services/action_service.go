@@ -29,7 +29,7 @@ type ActionService struct {
 	logger   *zap.Logger
 }
 
-// NewActionService creates a new action service.
+// NewActionService creates an action service.
 func NewActionService(
 	accessibility ports.AccessibilityPort,
 	mouse ports.MousePort,
@@ -57,8 +57,7 @@ func (s *ActionService) UpdateConfig(cfg config.MouseActionConfig) {
 	s.config = cfg
 }
 
-// PerformActionAtPoint executes an action at the specified point.
-// This parses the action string to a domain type and delegates to the mouse port.
+// PerformActionAtPoint parses actionString and performs it at point.
 func (s *ActionService) PerformActionAtPoint(
 	ctx context.Context,
 	actionString string,
@@ -86,9 +85,8 @@ func (s *ActionService) PerformActionAtPoint(
 	return nil
 }
 
-// mouseActionIndicatorIncludes reports whether the configured action list names
-// actionType. Entries are compared as parsed action types so that deprecated
-// spellings in existing configs (mouse_down, mouse_up) keep matching.
+// mouseActionIndicatorIncludes reports whether actions names actionType.
+// Entries are parsed first so deprecated spellings (mouse_down, mouse_up) match.
 func mouseActionIndicatorIncludes(actions []string, actionType action.Type) bool {
 	return slices.ContainsFunc(actions, func(configured string) bool {
 		configuredType, parseErr := action.ParseType(configured)
@@ -117,8 +115,8 @@ func (s *ActionService) MoveCursorToPoint(ctx context.Context, point image.Point
 	return s.system.MoveCursorToPoint(ctx, point, false)
 }
 
-// MoveCursorToPointAndWait moves the cursor to the specified point and waits
-// until any in-flight cursor animation settles before returning.
+// MoveCursorToPointAndWait moves the cursor to point and waits for any cursor
+// animation to finish.
 func (s *ActionService) MoveCursorToPointAndWait(
 	ctx context.Context,
 	point image.Point,
@@ -134,7 +132,7 @@ func (s *ActionService) MoveCursorToPointAndWait(
 	return s.system.WaitForCursorIdle(ctx)
 }
 
-// clampToScreenBounds clamps the given point so it stays within the screen bounds.
+// clampToScreenBounds clamps point inside bounds.
 func clampToScreenBounds(point image.Point, bounds image.Rectangle) image.Point {
 	maxX := max(bounds.Max.X-1, bounds.Min.X)
 	maxY := max(bounds.Max.Y-1, bounds.Min.Y)
@@ -145,9 +143,8 @@ func clampToScreenBounds(point image.Point, bounds image.Rectangle) image.Point 
 	}
 }
 
-// MoveMouseTo moves the mouse cursor to the specified coordinates (absolute).
-// Coordinates are clamped to the screen bounds.
-// If bypassSmooth is true, smooth cursor is bypassed for keyboard-driven movements.
+// MoveMouseTo moves the cursor to absolute coordinates, clamped to the screen.
+// bypassSmooth skips smooth cursor, for keyboard-driven moves.
 func (s *ActionService) MoveMouseTo(
 	ctx context.Context,
 	targetX, targetY int,
@@ -168,13 +165,9 @@ func (s *ActionService) MoveMouseTo(
 	)
 }
 
-// ReleaseHeldButtons releases any mouse button Neru still holds down.
-//
-// Mode-exit paths call this so an interrupted drag does not leave the desktop
-// behaving as if a button were still pressed. The release lands wherever the
-// cursor is, so any in-flight cursor animation is settled first. A grid whose
-// final warp is still animating when the mode exits would otherwise release
-// the drag part-way to the cell the user chose.
+// ReleaseHeldButtons releases any mouse button Neru still holds, so an
+// interrupted drag doesn't leave a button down. Mode exit calls it. It waits
+// for any cursor animation first, or a grid drag would end part-way to its cell.
 func (s *ActionService) ReleaseHeldButtons(ctx context.Context) error {
 	if s.mouse == nil {
 		return nil
@@ -190,12 +183,10 @@ func (s *ActionService) ReleaseHeldButtons(ctx context.Context) error {
 	return s.mouse.ReleaseHeldButtons(ctx)
 }
 
-// MoveMouseRelative moves the mouse cursor by the specified delta from the current position.
-// A ports.RelativeCursorMover implementation is consulted first and may apply
-// the delta itself (natively on Wayland, animated on macOS when
-// smooth_cursor.move_mouse_enabled is set). bypassSmooth applies only to the
-// read-then-warp fallback below it. When true, the fallback skips the jump
-// animator (used for keyboard-driven movements).
+// MoveMouseRelative moves the cursor by a delta. A ports.RelativeCursorMover
+// may apply it first (natively on Wayland, animated on macOS with
+// smooth_cursor.move_mouse_enabled). bypassSmooth only affects the read and
+// warp fallback, where it skips the jump animator.
 func (s *ActionService) MoveMouseRelative(
 	ctx context.Context,
 	deltaX, deltaY int,
@@ -203,8 +194,6 @@ func (s *ActionService) MoveMouseRelative(
 ) error {
 	shouldBypass := len(bypassSmooth) > 0 && bypassSmooth[0]
 
-	// Platforms that can apply the delta natively (ports.RelativeCursorMover)
-	// avoid the read-then-warp round trip below. Everything else falls through.
 	if mover, ok := s.system.(ports.RelativeCursorMover); ok {
 		handled, err := mover.MoveCursorBy(ctx, image.Point{X: deltaX, Y: deltaY})
 		if handled {
@@ -220,21 +209,15 @@ func (s *ActionService) MoveMouseRelative(
 	return s.MoveMouseTo(ctx, cursorPos.X+deltaX, cursorPos.Y+deltaY, shouldBypass)
 }
 
-// cursorSyncTimeout bounds the cursor-cache refresh before an action, the same
-// budget modes give it on activation (modes.cursorSyncTimeout). A slow
-// compositor query degrades to the cached position rather than stalling the
-// action.
+// cursorSyncTimeout bounds the cursor cache refresh before an action, matching
+// modes.cursorSyncTimeout. A slow compositor falls back to the cached position.
 const cursorSyncTimeout = 150 * time.Millisecond
 
-// CursorPositionForAction returns the cursor position for resolving an
-// action's target point. Unlike CursorPosition it first settles any in-flight
-// cursor animation (ports.CursorSettler), so an action fired mid-animation
-// acts at the point the user aimed for instead of a mid-animation position,
-// and then refreshes the platform's cursor cache (ports.CursorSynchronizer).
-// On Wayland a hand-moved mouse invalidates that cache, and an action fired
-// from idle, where no mode activation has resynced it, would otherwise land on
-// the stale point. Plain observers that must not cut animations short use
-// CursorPosition.
+// CursorPositionForAction returns the cursor position an action targets. It
+// waits for any cursor animation (ports.CursorSettler), then refreshes the
+// cursor cache (ports.CursorSynchronizer). On Wayland a hand-moved mouse
+// leaves that cache stale when no mode activation resynced it. Observers that
+// mustn't cut an animation short use CursorPosition.
 func (s *ActionService) CursorPositionForAction(ctx context.Context) (image.Point, error) {
 	if settler, ok := s.system.(ports.CursorSettler); ok {
 		err := settler.SettleCursor(ctx)
@@ -254,11 +237,10 @@ func (s *ActionService) CursorPositionForAction(ctx context.Context) (image.Poin
 	return s.system.CursorPosition(ctx)
 }
 
-// ObservedCursorPosition returns the cursor position for a caller that reports
-// it rather than acts on it. It refreshes the platform's cursor cache as
-// CursorPositionForAction does, so a mouse moved by hand on Wayland is reported
-// where it is now. It returns a failed refresh rather than the cached position.
-// It never settles an animation, so asking does not cut a glide short.
+// ObservedCursorPosition returns the cursor position for reporting. It
+// refreshes the cursor cache like CursorPositionForAction and returns a failed
+// refresh as an error. It doesn't wait for an animation, so a glide isn't cut
+// short.
 func (s *ActionService) ObservedCursorPosition(ctx context.Context) (image.Point, error) {
 	err := s.syncCursorCache(ctx)
 	if err != nil {
@@ -277,14 +259,12 @@ func (s *ActionService) CursorPosition(ctx context.Context) (image.Point, error)
 type Display struct {
 	Name   string
 	Bounds image.Rectangle
-	// Scale is how many physical pixels of Bounds make one apparent unit, as
-	// ports.SystemPort.ScreenScale defines it.
+	// Scale is physical pixels per apparent unit (ports.SystemPort.ScreenScale).
 	Scale float64
 }
 
-// Displays lists every connected display with its scale, in the platform's
-// enumeration order. A platform that cannot read a scale reports 1 for it, as
-// the port specifies.
+// Displays lists connected displays with their scale, in platform order. Scale
+// is 1 where the platform can't read it.
 func (s *ActionService) Displays(ctx context.Context) ([]Display, error) {
 	screens, err := s.system.Screens(ctx)
 	if err != nil {
@@ -319,9 +299,8 @@ func (s *ActionService) ScreenBounds(ctx context.Context) (image.Rectangle, erro
 	return s.system.ScreenBounds(ctx)
 }
 
-// MoveMouseToCenter moves the mouse cursor to the center of the active screen,
-// optionally offset by the given delta values. It fetches screen bounds once
-// for both center computation and clamping.
+// MoveMouseToCenter moves the cursor to the active screen's center plus an
+// offset.
 func (s *ActionService) MoveMouseToCenter(ctx context.Context, offsetX, offsetY int) error {
 	screenBounds, err := s.system.ScreenBounds(ctx)
 	if err != nil {
@@ -342,10 +321,9 @@ func (s *ActionService) MoveMouseToCenter(ctx context.Context, offsetX, offsetY 
 	)
 }
 
-// MoveMouseToCenterOfMonitor moves the mouse cursor to the center of the named
-// monitor, optionally offset by the given delta values. The monitor name is
-// matched case-insensitively against the localized display names reported by
-// the operating system (e.g. "Built-in Retina Display", "DELL U2720Q").
+// MoveMouseToCenterOfMonitor moves the cursor to the named monitor's center
+// plus an offset. The name matches the OS display name case-insensitively
+// (e.g. "Built-in Retina Display", "DELL U2720Q").
 func (s *ActionService) MoveMouseToCenterOfMonitor(
 	ctx context.Context,
 	monitorName string,
@@ -358,7 +336,7 @@ func (s *ActionService) MoveMouseToCenterOfMonitor(
 
 	screen, found := ports.ScreenByName(screens, monitorName)
 	if !found {
-		// The error lists the names the user can pick from.
+		// List the available names in the error.
 		available := ""
 
 		names := ports.ScreenNames(screens)
@@ -390,17 +368,16 @@ func (s *ActionService) MoveMouseToCenterOfMonitor(
 	)
 }
 
-// MoveMouseToCenterOfWindow moves the mouse cursor to the center of the currently
-// focused window, optionally offset by the given delta values.
+// MoveMouseToCenterOfWindow moves the cursor to the focused window's center
+// plus an offset.
 func (s *ActionService) MoveMouseToCenterOfWindow(
 	ctx context.Context,
 	offsetX, offsetY int,
 ) error {
 	bounds, found, err := s.system.FocusedWindowBounds(ctx)
 	if err != nil {
-		// A platform that has no way to answer already says so, and names what
-		// is missing. Wrapping that as an accessibility failure would send the
-		// user to check a permission instead of reading the sentence.
+		// Pass CodeNotSupported through. As an accessibility failure it would
+		// send the user to check a permission.
 		if derrors.IsNotSupported(err) {
 			return err
 		}
@@ -429,7 +406,7 @@ func (s *ActionService) MoveMouseToCenterOfWindow(
 	)
 }
 
-// syncCursorCache refreshes the platform's cursor cache where it keeps one
+// syncCursorCache refreshes the cursor cache if the platform has one
 // (ports.CursorSynchronizer), bounded by cursorSyncTimeout.
 func (s *ActionService) syncCursorCache(ctx context.Context) error {
 	syncer, ok := s.system.(ports.CursorSynchronizer)
@@ -481,7 +458,7 @@ func (s *ActionService) mouseActionConfig() config.MouseActionConfig {
 	return s.config
 }
 
-// moveMouseWithBounds clamps target to the given screen bounds and moves the cursor.
+// moveMouseWithBounds clamps target to screenBounds and moves the cursor.
 func (s *ActionService) moveMouseWithBounds(
 	ctx context.Context,
 	target image.Point,
@@ -491,8 +468,7 @@ func (s *ActionService) moveMouseWithBounds(
 ) error {
 	clamped := clampToScreenBounds(target, screenBounds)
 
-	// Reached per keypress through MoveMouseRelative, so the field slice is
-	// only built when debug is on.
+	// Runs per keypress, so build fields only at debug level.
 	if ce := s.logger.Check(zapcore.DebugLevel, "Moving mouse cursor"); ce != nil {
 		ce.Write(append([]zap.Field{
 			zap.Int("x", clamped.X),

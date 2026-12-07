@@ -31,7 +31,7 @@ func newTestActionService(
 	)
 }
 
-func TestPerformActionAtPoint_DrawsMouseActionIndicatorOnlyForAListedAction(t *testing.T) {
+func TestPerformActionAtPoint_Indicator(t *testing.T) {
 	tests := []struct {
 		name     string
 		enabled  bool
@@ -142,7 +142,7 @@ func TestPerformActionAtPoint_DrawsMouseActionIndicatorOnlyForAListedAction(t *t
 	}
 }
 
-func TestMoveMouseTo_ClampsToScreenBounds(t *testing.T) {
+func TestMoveMouseTo_Clamps(t *testing.T) {
 	ctx := context.Background()
 
 	var moved image.Point
@@ -196,7 +196,7 @@ func (s *relativeCursorSystem) MoveCursorBy(
 	return s.handled, nil
 }
 
-func TestMoveMouseRelative_UsesNativeRelativeMovement(t *testing.T) {
+func TestMoveMouseRelative_Native(t *testing.T) {
 	ctx := context.Background()
 	sys := &relativeCursorSystem{
 		MockSystemPort: &portmocks.MockSystemPort{
@@ -220,7 +220,7 @@ func TestMoveMouseRelative_UsesNativeRelativeMovement(t *testing.T) {
 	}
 }
 
-func TestMoveCursorToPointAndWait_WaitsForCursorIdle(t *testing.T) {
+func TestMoveCursorToPointAndWait(t *testing.T) {
 	ctx := context.Background()
 
 	moved := false
@@ -263,12 +263,9 @@ func TestMoveCursorToPointAndWait_WaitsForCursorIdle(t *testing.T) {
 	}
 }
 
-// TestMoveMouseToCenterOfWindow_KeepsANotSupportedRefusalIntact pins what a
-// person sees when their compositor cannot report focused-window geometry at
-// all. The platform refuses with CodeNotSupported and names what is missing.
-// Re-coding that as an accessibility failure would send them to check a
-// permission they have already granted.
-func TestMoveMouseToCenterOfWindow_KeepsANotSupportedRefusalIntact(t *testing.T) {
+// Reported as an accessibility failure, it would point the user at a
+// permission they already granted.
+func TestMoveMouseToCenterOfWindow_NotSupported(t *testing.T) {
 	refusal := derrors.New(
 		derrors.CodeNotSupported,
 		"no focused-window geometry source on linux backend wayland-wlroots",
@@ -293,10 +290,7 @@ func TestMoveMouseToCenterOfWindow_KeepsANotSupportedRefusalIntact(t *testing.T)
 	}
 }
 
-// TestMoveMouseToCenterOfWindow_ReportsARealFailureAsAccessibilityFailure keeps
-// the other half. An error that is not a platform refusal still reads as one
-// thing going wrong rather than as a feature this platform never had.
-func TestMoveMouseToCenterOfWindow_ReportsARealFailureAsAccessibilityFailure(t *testing.T) {
+func TestMoveMouseToCenterOfWindow_RealFailure(t *testing.T) {
 	sys := &portmocks.MockSystemPort{
 		FocusedWindowBoundsFunc: func(context.Context) (image.Rectangle, bool, error) {
 			return image.Rectangle{}, false, derrors.New(
@@ -315,15 +309,15 @@ func TestMoveMouseToCenterOfWindow_ReportsARealFailureAsAccessibilityFailure(t *
 }
 
 // syncingSystemPort is a MockSystemPort that also implements
-// ports.CursorSynchronizer, standing in for the Wayland adapter whose cursor
-// cache a hand-moved mouse invalidates.
+// ports.CursorSynchronizer, like the Wayland adapter whose cursor cache goes
+// stale when the mouse moves.
 type syncingSystemPort struct {
 	portmocks.MockSystemPort
 
 	synced  bool
 	syncErr error
-	// position is what CursorPosition reports. SyncCursorPosition moves it
-	// to physical, the way the adapter re-learns the real pointer.
+	// position is what CursorPosition reports. SyncCursorPosition sets it to
+	// physical, as the adapter rereads the real pointer.
 	position image.Point
 	physical image.Point
 }
@@ -344,11 +338,8 @@ func (s *syncingSystemPort) SyncCursorPosition(ctx context.Context) error {
 	return nil
 }
 
-// TestActionService_CursorPositionForAction_SyncsStaleCursorCache pins the
-// idle-hotkey click on Wayland. With no mode active nothing has refreshed the
-// adapter's cursor cache since the user moved the mouse by hand, so the action
-// must resync before it resolves its target point.
-func TestActionService_CursorPositionForAction_SyncsStaleCursorCache(t *testing.T) {
+// On Wayland with no mode active, a hand-moved mouse leaves the cache stale.
+func TestActionService_StaleCursorCache(t *testing.T) {
 	tests := []struct {
 		name    string
 		syncErr error
@@ -391,10 +382,7 @@ func TestActionService_CursorPositionForAction_SyncsStaleCursorCache(t *testing.
 	}
 }
 
-// TestActionService_ReleaseHeldButtons_SettlesCursorBeforeRelease pins the
-// order a mode exit needs. A drag released while the final warp is still
-// animating would end part-way to the point the user chose.
-func TestActionService_ReleaseHeldButtons_SettlesCursorBeforeRelease(t *testing.T) {
+func TestActionService_ReleaseHeldButtons(t *testing.T) {
 	system := &settlingSystemPort{}
 
 	settledAtReleaseTime := -1

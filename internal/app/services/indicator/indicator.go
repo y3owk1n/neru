@@ -7,24 +7,18 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// Base is the shared half of an indicator service. It owns whether the
-// indicator is on screen, how big its surface is, and the cursor read that
-// every position update begins with. The service that embeds it adds the one
-// thing indicators do differently, which is what they draw.
+// Base is the shared part of an indicator service: visibility, surface size and
+// the cursor read. The embedding service adds what to draw.
 //
-// A Base with no overlay is the "this indicator was never constructed" case:
-// a disabled indicator, or a headless backend with nothing to draw on. Every
-// method answers that itself, so mode logic can drive an indicator without
-// first asking whether it exists.
+// A nil overlay means a disabled indicator or a headless backend. Every method
+// handles that, so callers needn't check.
 type Base struct {
 	indicator ports.Indicator
 	system    ports.SystemPort
 	overlay   ports.OverlayPort
 }
 
-// NewBase returns the shared half of the service for one indicator. Either
-// port may be nil. An indicator reports nothing of its own, so there is no
-// logger. What a caller would want logged is the mode change that drove it.
+// NewBase returns a Base for one indicator. Either port may be nil.
 func NewBase(
 	indicator ports.Indicator,
 	system ports.SystemPort,
@@ -51,8 +45,7 @@ func (b *Base) GetCursorPosition(ctx context.Context) (int, int, error) {
 	return point.X, point.Y, nil
 }
 
-// Show makes the indicator visible. It draws nothing. What appears is
-// whatever the next position update draws.
+// Show makes the indicator visible. The next position update draws it.
 func (b *Base) Show() {
 	if b.overlay == nil {
 		return
@@ -61,7 +54,7 @@ func (b *Base) Show() {
 	b.overlay.ShowIndicator(b.indicator)
 }
 
-// Hide takes the indicator off the screen, content and all.
+// Hide hides the indicator and its content.
 func (b *Base) Hide() {
 	if b.overlay == nil {
 		return
@@ -70,10 +63,9 @@ func (b *Base) Hide() {
 	b.overlay.HideIndicator(b.indicator)
 }
 
-// ResizeToActiveScreen sizes the indicator to the display the cursor is on.
-// Modes that manage their own overlay windows skip the manager's whole-overlay
-// resize, so an indicator can otherwise still be sized for the display it was
-// last shown on.
+// ResizeToActiveScreen sizes the indicator to the cursor's display. Modes with
+// their own overlay windows skip the full overlay resize, which would leave it
+// sized for the last display.
 func (b *Base) ResizeToActiveScreen() {
 	if b.overlay == nil {
 		return
@@ -82,8 +74,7 @@ func (b *Base) ResizeToActiveScreen() {
 	b.overlay.ResizeIndicatorToActiveScreen(b.indicator)
 }
 
-// Overlay returns the port the concrete service draws through, or nil when
-// this indicator has no overlay behind it.
+// Overlay returns the port to draw through, or nil.
 func (b *Base) Overlay() ports.OverlayPort {
 	return b.overlay
 }

@@ -69,32 +69,29 @@ int neru_x11_query_pointer(Display *display, int *x, int *y) {
 	return XQueryPointer(display, root, &root_return, &child_return, x, y, &win_x, &win_y, &mask_return);
 }
 
-// neru_x11_discover_pointer learns the global pointer position on an X server
-// that cannot answer XQueryPointer truthfully. Xwayland only sees the pointer
-// over an X window, so the query returns where it last was, or the screen
-// centre. Mapping a full-root override-redirect input window makes the
-// compositor send the pointer's entry, which carries the truth. The window
-// draws nothing, takes no focus, and is unmapped before returning.
-// NERU_X11_POINTER_SETTLE_MS is how long discovery waits after the pointer's
-// entry for the motion that carries its real position.
+// Xwayland only sees the pointer over an X window, so XQueryPointer returns a
+// stale position or the screen centre. neru_x11_discover_pointer maps a
+// transparent override redirect window over the whole root, and the pointer's
+// entry gives the real position. The window takes no focus and is unmapped
+// before returning.
+// NERU_X11_POINTER_SETTLE_MS is how long to wait after the entry for the
+// motion with the fresh position.
 #define NERU_X11_POINTER_SETTLE_MS 40
 
 int neru_x11_discover_pointer(Display *display, int timeout_ms, int *x, int *y) {
 	int screen = DefaultScreen(display);
 	Window root = neru_x11_root_window(display);
 
-	// InputOutput, not InputOnly, because Xwayland gives a Wayland surface only
-	// to windows that can be drawn, and a window with no surface is one the
-	// compositor never sends the pointer into. A 32-bit visual with no
-	// background keeps the surface fully transparent for the frame it lives.
+	// InputOutput because Xwayland gives a surface only to drawable windows,
+	// and the compositor sends the pointer only into surfaces. A 32-bit visual
+	// with no background keeps it transparent.
 	XVisualInfo visual_info;
 	if (!XMatchVisualInfo(display, screen, 32, TrueColor, &visual_info)) {
 		return 0;
 	}
 
-	// The trap covers creation and map only, so the wait never holds the
-	// process-wide trap lock. The only possible error is an allocation failure,
-	// which must fail the sync rather than exit.
+	// Trap creation and map only, so the wait doesn't hold the global trap
+	// lock. An allocation failure must fail the sync without exiting.
 	XSetWindowAttributes attrs;
 	attrs.override_redirect = True;
 	attrs.event_mask = EnterWindowMask | PointerMotionMask;
@@ -115,9 +112,8 @@ int neru_x11_discover_pointer(Display *display, int timeout_ms, int *x, int *y) 
 		return 0;
 	}
 
-	// The entry carries Xwayland's last known position, which may be stale. The
-	// motion right behind it carries the compositor's fresh one, so the wait
-	// continues briefly for it.
+	// The entry may have Xwayland's stale position. The motion right after it
+	// has the fresh one. Wait briefly for it.
 	int found = 0;
 	int settled = 0;
 	int fd = ConnectionNumber(display);
@@ -171,20 +167,14 @@ int neru_x11_move_pointer(Display *display, int x, int y) {
 	return ok;
 }
 
-// neru_x11_root_has_live_wm reports whether an EWMH window manager owns this
-// display *right now*, by completing the _NET_SUPPORTING_WM_CHECK handshake.
-// The root names a window the window manager created, and that window names
-// itself back through the same property.
+// neru_x11_root_has_live_wm reports whether a live EWMH window manager runs on
+// this display, via the _NET_SUPPORTING_WM_CHECK handshake. The root points to
+// a window the WM created, and that window points back to itself.
 //
-// An absent _NET_ACTIVE_WINDOW means both "no window manager" and "nothing
-// focused". Openbox, which CI's X11 leg runs, writes no such property until
-// something takes focus.
-//
-// The presence of _NET_SUPPORTED cannot answer it. Root properties outlive the
-// client that wrote them, so a killed window manager leaves them behind
-// (verified on Xvfb + openbox with one other connection held open). The check
-// window dies with the window manager's connection, which is why EWMH
-// specifies the self-reference.
+// Needed because an absent _NET_ACTIVE_WINDOW can also mean nothing is focused
+// (Openbox in CI sets none until something takes focus). _NET_SUPPORTED can't
+// tell, since root properties outlive a killed WM. The check window dies with
+// the WM's connection.
 static int neru_x11_root_has_live_wm(Display *display) {
 	Atom property = XInternAtom(display, "_NET_SUPPORTING_WM_CHECK", False);
 	Atom actual_type;
@@ -212,9 +202,8 @@ static int neru_x11_root_has_live_wm(Display *display) {
 		return 0;
 	}
 
-	// A stale property points at a window the server destroyed with the window
-	// manager's connection, so this read answers BadWindow. Trapping it is not
-	// optional, because Xlib's default error handler would exit the daemon.
+	// A stale property points to a destroyed window, so this read can fail with
+	// BadWindow. Must be trapped or Xlib's default handler exits the daemon.
 	data = NULL;
 
 	neru_x11_error_trap_begin(display);
@@ -235,9 +224,8 @@ static int neru_x11_root_has_live_wm(Display *display) {
 	Window echoed = *((Window *)data);
 	XFree(data);
 
-	// The self-reference is the half that survives window-id reuse. A stale
-	// root property pointing at an id some other client has since been given
-	// answers with that client's property, not with its own id.
+	// The self-reference catches window id reuse. A reused id returns the
+	// other client's property, which won't match.
 	return echoed == wm_window;
 }
 
@@ -260,8 +248,8 @@ int neru_x11_get_active_window(Display *display, Window *out) {
 		return NERU_X11_ACTIVE_WINDOW_QUERY_FAILED;
 	}
 
-	// An absent property is Success with type None, both with no window manager
-	// and with nothing focused, so the handshake decides which.
+	// Absent is Success with type None, with no WM or with nothing focused.
+	// The handshake decides which.
 	if (actual_type == None) {
 		if (data != NULL) {
 			XFree(data);
@@ -269,9 +257,8 @@ int neru_x11_get_active_window(Display *display, Window *out) {
 		return neru_x11_root_has_live_wm(display) ? NERU_X11_ACTIVE_WINDOW_NONE : NERU_X11_ACTIVE_WINDOW_NO_WM;
 	}
 
-	// A type or format mismatch also comes back as Success with nothing
-	// fetched, so anything that is not the single 32-bit WINDOW value EWMH
-	// specifies is a malformed property rather than a missing one.
+	// A type or format mismatch is also Success with nothing fetched. Anything
+	// but one 32-bit WINDOW is malformed.
 	if (actual_type != XA_WINDOW || actual_format != 32 || item_count == 0 || data == NULL) {
 		if (data != NULL) {
 			XFree(data);
@@ -291,16 +278,14 @@ int neru_x11_get_active_window(Display *display, Window *out) {
 	return NERU_X11_ACTIVE_WINDOW_OK;
 }
 
-// Every request below targets a window this process does not own, and
-// _NET_ACTIVE_WINDOW can name one already gone (closed since the read, or left
-// behind by an exited window manager). The server answers BadWindow and Xlib's
-// default handler calls exit(), as reproduced on Xvfb. So each runs inside the
-// shared trap. The pid query reports it as its own answer, and the others
-// report "nothing to say".
+// The requests below target windows owned by other clients, and
+// _NET_ACTIVE_WINDOW can name one already gone. BadWindow would make Xlib's
+// default handler call exit(), so each runs inside the shared trap. The pid
+// query reports a gone window as its own result. The others return nothing.
 
 int neru_x11_get_window_pid(Display *display, Window window, unsigned long *out) {
 	if (window == 0) {
-		// Nobody to ask, the same state as a window that died.
+		// Same as a window that died.
 		return NERU_X11_WINDOW_PID_WINDOW_GONE;
 	}
 
@@ -317,25 +302,22 @@ int neru_x11_get_window_pid(Display *display, Window window, unsigned long *out)
 	    &data);
 	int trapped = neru_x11_error_trap_end(display);
 
-	// One classification, then one free, because a trapped call can still have
-	// allocated before it errored, so every arm below has something to release.
+	// Classify, then free once. A trapped call may still have allocated.
 	int result;
 
 	if (trapped) {
-		// A trapped error is BadWindow. The window closed since it was read,
-		// which differs from a live window that sets no pid.
+		// BadWindow. The window closed since it was read.
 		result = NERU_X11_WINDOW_PID_WINDOW_GONE;
 	} else if (status != Success) {
 		result = NERU_X11_WINDOW_PID_QUERY_FAILED;
 	} else if (actual_type == None) {
-		// Absent is Success with type None. The window is alive and does not
-		// advertise a pid, which EWMH permits.
+		// Absent is Success with type None. EWMH lets a live window omit
+		// its pid.
 		result = NERU_X11_WINDOW_PID_ABSENT;
 	} else if (actual_type != XA_CARDINAL || actual_format != 32 || item_count == 0 || data == NULL) {
-		// A type or format mismatch is also Success with nothing fetched, so
-		// anything that is not the 32-bit CARDINAL EWMH specifies is malformed
-		// rather than missing, and reading a narrower format as an unsigned
-		// long would read past the property.
+		// A type or format mismatch is also Success with nothing fetched.
+		// Anything but a 32-bit CARDINAL is malformed, and reading a narrower
+		// format as unsigned long would overrun the property.
 		result = NERU_X11_WINDOW_PID_MALFORMED;
 	} else {
 		*out = *((unsigned long *)data);
@@ -361,8 +343,7 @@ char *neru_x11_get_window_class(Display *display, Window window) {
 	int trapped = neru_x11_error_trap_end(display);
 
 	if (got == 0 || trapped) {
-		// A trapped call can still have filled the hint before erroring, so
-		// release it on the way out rather than assuming it is untouched.
+		// A trapped call may still have filled the hint, so free it.
 		if (hint.res_name != NULL) {
 			XFree(hint.res_name);
 		}
@@ -388,8 +369,8 @@ char *neru_x11_get_window_class(Display *display, Window window) {
 	return class_name;
 }
 
-// Titles longer than this many 32-bit units (16 KiB) are truncated. The
-// AT-SPI frame name Neru compares against is far shorter than that.
+// Titles past this many 32-bit units (16 KiB) are truncated. AT-SPI frame
+// names are far shorter.
 #define NERU_X11_TITLE_MAX_LONGS 4096
 
 char *neru_x11_get_window_title(Display *display, Window window) {
@@ -412,8 +393,7 @@ char *neru_x11_get_window_title(Display *display, Window window) {
 	int trapped = neru_x11_error_trap_end(display);
 
 	if (trapped) {
-		// BadWindow: the window closed between the active-window read and this
-		// one. A window that is gone has no title to fall back to.
+		// BadWindow. The window closed after the active window read.
 		if (data != NULL) {
 			XFree(data);
 		}
@@ -422,8 +402,7 @@ char *neru_x11_get_window_title(Display *display, Window window) {
 
 	char *title = NULL;
 	if (status == Success && actual_type == utf8 && actual_format == 8 && item_count > 0 && data != NULL) {
-		// XGetWindowProperty NUL-terminates the returned data, and item_count is
-		// the byte length for an 8-bit property.
+		// item_count is the byte length for an 8-bit property.
 		title = strndup((const char *)data, item_count);
 	}
 	if (data != NULL) {
@@ -433,9 +412,8 @@ char *neru_x11_get_window_title(Display *display, Window window) {
 		return title;
 	}
 
-	// Older toolkits set only the ICCCM WM_NAME (Latin-1 or COMPOUND_TEXT).
-	// XFetchName hands back its raw bytes. AT-SPI reports the same bytes for
-	// those windows, so the comparison still lines up.
+	// Older toolkits set only ICCCM WM_NAME (Latin-1 or COMPOUND_TEXT).
+	// XFetchName returns the raw bytes, which AT-SPI reports too.
 	char *wm_name = NULL;
 	neru_x11_error_trap_begin(display);
 	int got = XFetchName(display, window, &wm_name);
@@ -493,9 +471,8 @@ int neru_x11_get_window_bounds(Display *display, Window window, int *x, int *y, 
 		return 0;
 	}
 
-	// attrs.x/y are parent-relative, so translate the origin into root
-	// coordinates. Both requests share one trapped section, since the window
-	// can die between them.
+	// attrs.x/y are relative to the parent, so translate to root coordinates.
+	// One trapped section for both, since the window can die between them.
 	XWindowAttributes attrs;
 	int root_x = 0;
 	int root_y = 0;
@@ -531,7 +508,7 @@ void neru_x11_free_monitors(NeruX11Monitor *monitors, int count) {
 	free(monitors);
 }
 
-// ---------- Focused-window monitor ----------
+// Focused-window monitor
 
 struct NeruX11FocusMonitor {
 	Display *display;
@@ -570,10 +547,9 @@ static void neru_x11_close_pipe(int pipe_fds[2]) {
 	}
 }
 
-// The monitor thread polls the X11 connection and the quit pipe. Only this
-// thread uses the dedicated display, so no XInitThreads. Each
-// _NET_ACTIVE_WINDOW PropertyNotify writes a byte to the event pipe, coalescing
-// bursts, and the Go reader re-queries the active window on wake.
+// Polls the X11 connection and the quit pipe. Only this thread uses its
+// display, so no XInitThreads. A _NET_ACTIVE_WINDOW PropertyNotify writes one
+// byte to the event pipe per burst, and Go queries the active window again.
 static void *neru_x11_focus_loop(void *arg) {
 	NeruX11FocusMonitor *m = (NeruX11FocusMonitor *)arg;
 	int xfd = ConnectionNumber(m->display);
@@ -624,14 +600,13 @@ static void *neru_x11_focus_loop(void *arg) {
 		if (changed) {
 			char b = 1;
 			ssize_t n = write(m->event_pipe[1], &b, 1);
-			(void)n;  // Best-effort: EAGAIN means a prior byte is still unread.
+			(void)n;  // Best effort. EAGAIN means a prior byte is unread.
 		}
 	}
 
-	// If the X connection died rather than stopped, close the event pipe's
-	// write end so the Go reader sees POLLHUP and restores its polling fallback.
-	// -1 keeps a later stop() from closing a possibly-reused fd. Only this
-	// thread writes the pipe, so no lock is needed.
+	// On a dead X connection, close the write end so Go sees POLLHUP and falls
+	// back to polling. -1 stops a later stop() closing a reused fd. Only this
+	// thread writes the pipe, so no lock.
 	if (connection_lost && m->event_pipe[1] >= 0) {
 		close(m->event_pipe[1]);
 		m->event_pipe[1] = -1;
@@ -723,7 +698,7 @@ void neru_x11_focus_monitor_stop(NeruX11FocusMonitor *monitor) {
 	free(monitor);
 }
 
-// ---------- Screen-configuration monitor (RandR) ----------
+// Screen-configuration monitor (RandR)
 
 struct NeruX11ScreenMonitor {
 	Display *display;
@@ -735,9 +710,8 @@ struct NeruX11ScreenMonitor {
 	int thread_started;
 };
 
-// Same shape as the focus monitor. On each RRScreenChangeNotify it refreshes
-// this connection's cached configuration and signals the event pipe, and the
-// Go reader re-enumerates monitors on wake.
+// Like the focus loop. On RRScreenChangeNotify it refreshes this connection's
+// cached configuration and signals the pipe, and Go lists monitors again.
 static void *neru_x11_screen_loop(void *arg) {
 	NeruX11ScreenMonitor *m = (NeruX11ScreenMonitor *)arg;
 	int xfd = ConnectionNumber(m->display);
@@ -780,8 +754,8 @@ static void *neru_x11_screen_loop(void *arg) {
 		while (XPending(m->display) > 0) {
 			XEvent ev;
 			XNextEvent(m->display, &ev);
-			// This refreshes the cached screen size on this connection only.
-			// DisplayWidth on any other connection keeps returning the old size.
+			// Refreshes the cached size on this connection only. Others keep
+			// returning the old DisplayWidth.
 			XRRUpdateConfiguration(&ev);
 			if (ev.type == m->randr_event_base + RRScreenChangeNotify) {
 				changed = 1;
@@ -791,12 +765,11 @@ static void *neru_x11_screen_loop(void *arg) {
 		if (changed) {
 			char b = 1;
 			ssize_t n = write(m->event_pipe[1], &b, 1);
-			(void)n;  // Best-effort: EAGAIN means a prior byte is still unread.
+			(void)n;  // Best effort. EAGAIN means a prior byte is unread.
 		}
 	}
 
-	// As in the focus monitor, a dead connection closes the write end so the
-	// Go reader sees POLLHUP.
+	// As in the focus loop, a dead connection closes the write end.
 	if (connection_lost && m->event_pipe[1] >= 0) {
 		close(m->event_pipe[1]);
 		m->event_pipe[1] = -1;
@@ -819,7 +792,7 @@ NeruX11ScreenMonitor *neru_x11_screen_monitor_start(void) {
 	int error_base = 0;
 	if (XRRQueryExtension(display, &event_base, &error_base) == 0) {
 		XCloseDisplay(display);
-		return NULL;  // Without RandR there are no screen-change events to deliver.
+		return NULL;  // No RandR, no screen change events.
 	}
 
 	NeruX11ScreenMonitor *m = calloc(1, sizeof(NeruX11ScreenMonitor));

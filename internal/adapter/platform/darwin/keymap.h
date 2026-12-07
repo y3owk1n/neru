@@ -127,11 +127,9 @@ typedef NS_ENUM(uint16_t, KeyCode) {
 	kKeyCodeNumpad9 = 92,
 };
 
-/// Highest keycode for printable (non-special) keys.
-/// kKeyCodeBacktick=50 is currently the highest printable keycode.
-/// Loops in keymap.m use kKeyCodeMaxPrintable (aliased to kKeyCodeBacktick).
-/// If a new printable key above 50 is added, update both kKeyCodeMaxPrintable
-/// and the KeyCode enum.
+/// Highest printable keycode (kKeyCodeBacktick, 50). Loops in keymap_darwin.m
+/// use it. A new printable key above 50 means updating this and the KeyCode
+/// enum.
 #define kKeyCodeMaxPrintable kKeyCodeBacktick
 
 #pragma mark - Key Mapping Functions
@@ -162,8 +160,8 @@ NSString *NeruKeyCodeToName(CGKeyCode keyCode);
 /// Map keycode to character with shift/capslock handling
 /// Uses UCKeyTranslate to respect Colemak, Dvorak, etc. while bypassing IME.
 /// Falls back to US QWERTY if layout translation fails.
-/// Numpad keys with a named-key equivalent return the named key instead of a
-/// raw control character ("Return" for numpad Enter, "Clear" for numpad Clear).
+/// Numpad keys with a named key equivalent return that name ("Return" for
+/// numpad Enter, "Clear" for numpad Clear).
 /// @param keyCode Key code
 /// @param flags Event flags (for shift/capslock detection)
 /// @return Character string or named key, nil if not found
@@ -177,10 +175,9 @@ char *NeruCopyKeyCodeToCharacter(CGKeyCode keyCode, CGEventFlags flags);
 /// @return Malloc'd UTF-8 string the caller must free(), or NULL if not found
 char *NeruCopyKeyCodeToName(CGKeyCode keyCode);
 
-/// Rebuild layout-aware key maps after a keyboard layout change.
-/// Called automatically via kTISNotifySelectedKeyboardInputSourceChanged.
-/// Safe to call manually if needed. When called from a non-main thread,
-/// the rebuild is dispatched asynchronously to the main queue.
+/// Rebuild layout aware key maps after a layout change. Runs on
+/// kTISNotifySelectedKeyboardInputSourceChanged, safe to call by hand. Off the
+/// main thread it dispatches async to the main queue.
 void NeruRefreshKeyboardLayoutMaps(void);
 
 /// Set the reference keyboard layout used for key translation.
@@ -189,21 +186,18 @@ void NeruRefreshKeyboardLayoutMaps(void);
 /// 2) com.apple.keylayout.US
 /// 3) first layout advertising English language support
 /// 4) current keyboard layout (last-resort)
-/// Returns 1 when the explicit layout ID is resolved (or auto mode is used),
-/// and 0 when an explicit ID was provided but could not be resolved.
-/// Off the main thread the call applies the layout on the main queue. When that
-/// queue does not answer within 500ms the call returns 1 and the layout
-/// applies once the main run loop runs it, logging a warning if it is missing.
+/// Returns 0 when an explicit ID can't be resolved, else 1.
+/// Off the main thread it applies on the main queue. If that queue doesn't
+/// answer within 500ms it returns 1 and the layout applies later, logging a
+/// warning if it's missing.
 int NeruSetReferenceKeyboardLayout(const char *inputSourceID);
 
-/// NeruCopyKeyboardLayouts reads the keyboard layouts through TIS on the main
-/// thread. It sets layoutIDsOut to the input source IDs of the enabled layouts,
-/// one per line, and referenceIDOut to the ID keys are named in. Either is NULL
-/// when unknown, and the caller frees both. resolvedOut is 0 when
-/// kb_layout_to_use names a layout the resolver could not find, and 1 otherwise.
-/// Off the main thread the call reads on the main queue. When that queue does
-/// not answer within 500ms the call leaves both IDs NULL and sets resolvedOut
-/// to what the main thread last recorded, or to 1 while a
+/// Read keyboard layouts through TIS on the main thread. layoutIDsOut gets the
+/// enabled layout IDs, one per line, and referenceIDOut the ID keys are named
+/// in. Either is NULL when unknown. Caller frees both. resolvedOut is 0 when
+/// kb_layout_to_use is set to a layout that can't be found, else 1.
+/// If the main queue doesn't answer within 500ms both IDs stay NULL and
+/// resolvedOut is the last recorded value, or 1 while a
 /// NeruSetReferenceKeyboardLayout apply for another layout is still queued.
 void NeruCopyKeyboardLayouts(char **layoutIDsOut, char **referenceIDOut, int *resolvedOut);
 

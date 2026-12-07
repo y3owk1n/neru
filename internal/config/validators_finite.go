@@ -8,14 +8,10 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// ValidateFinite rejects NaN and infinite floats anywhere in the schema. Both
-// reach a field untouched, since TOML spells them nan and inf and neru config
-// set parses them the same way. Every range check downstream compares, and a
-// comparison with NaN is false, so a NaN would pass every one of them and
-// then disable whatever heuristic the field drives. Walking the whole struct
-// keeps the rule exhaustive, so a float added tomorrow is covered on the day it
-// lands. It runs first in the ladder because no other check is meaningful
-// on a non-finite value.
+// ValidateFinite refuses NaN and infinite floats anywhere in the schema. TOML
+// and neru config set both accept nan and inf, and NaN passes every range
+// check because comparisons with it are false. It walks the whole struct so new
+// floats are covered, and runs first since no other check works on them.
 func (c *Config) ValidateFinite() error {
 	return finiteFloats(reflect.ValueOf(c).Elem(), "")
 }
@@ -45,8 +41,8 @@ func finiteFloats(val reflect.Value, path string) error {
 
 			name, _, _ := strings.Cut(field.Tag.Get("toml"), ",")
 			if name == "" || name == "-" {
-				// Untagged fields and the free-form hotkey tables hold no
-				// floats, and nothing below a toml:"-" is a schema path.
+				// Untagged fields and the hotkey tables hold no floats, and
+				// nothing below toml:"-" is a schema path.
 				continue
 			}
 

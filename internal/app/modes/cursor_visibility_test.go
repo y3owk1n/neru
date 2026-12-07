@@ -9,8 +9,8 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// cursorHidingSystem is a SystemPort that can hide the system cursor, and
-// records each call it gets.
+// cursorHidingSystem is a SystemPort that can hide the cursor and records
+// each call.
 type cursorHidingSystem struct {
 	portmocks.MockSystemPort
 
@@ -23,10 +23,7 @@ func (s *cursorHidingSystem) HideSystemCursor()   { s.calls = append(s.calls, "h
 func (s *cursorHidingSystem) ShowSystemCursor()   { s.calls = append(s.calls, "show") }
 func (s *cursorHidingSystem) RehideSystemCursor() { s.calls = append(s.calls, "rehide") }
 
-// TestHandler_HideSystemCursor_HidesThroughTheSystemPort checks that hiding
-// and showing the cursor reach the platform once each, however often they are
-// asked, and that a cursor the system revealed is hidden again.
-func TestHandler_HideSystemCursor_HidesThroughTheSystemPort(t *testing.T) {
+func TestHandler_HideSystemCursor(t *testing.T) {
 	system := &cursorHidingSystem{}
 	handler := newHandlerWithState(handlerState{system: system, appState: state.NewAppState()})
 
@@ -46,10 +43,7 @@ func TestHandler_HideSystemCursor_HidesThroughTheSystemPort(t *testing.T) {
 	}
 }
 
-// TestHandler_CursorVisibilitySupported_WithoutAHidingSystem checks that a
-// platform whose system port cannot hide the cursor says so, which is what
-// makes hide_cursor and show_cursor answer CodeNotSupported there.
-func TestHandler_CursorVisibilitySupported_WithoutAHidingSystem(t *testing.T) {
+func TestHandler_CursorVisibilityNoHider(t *testing.T) {
 	handler := newHandlerWithState(handlerState{system: &portmocks.MockSystemPort{}})
 
 	if handler.CursorVisibilitySupported() {

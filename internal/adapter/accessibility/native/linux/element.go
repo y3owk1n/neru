@@ -74,8 +74,7 @@ func (ei *ElementInfo) IsEnabled() bool { return ei.isEnabled }
 // IsFocused returns whether the element is focused.
 func (ei *ElementInfo) IsFocused() bool { return ei.isFocused }
 
-// Identifier always returns "". Linux hints read elements through AT-SPI, so
-// this native stub never answers for a hint.
+// Identifier always returns "". Linux hints read elements through AT-SPI.
 func (ei *ElementInfo) Identifier() string { return "" }
 
 // PID returns the element's process ID.
@@ -228,8 +227,7 @@ const (
 	linuxBackendWayland linuxBackend = "wayland"
 )
 
-// currentLinuxBackend maps platform.DetectLinuxBackend so compositor-family
-// detection is consistent across layers.
+// currentLinuxBackend maps platform.DetectLinuxBackend to the coarse backend.
 func currentLinuxBackend() linuxBackend {
 	switch platform.DetectLinuxBackend() {
 	case platform.BackendX11:

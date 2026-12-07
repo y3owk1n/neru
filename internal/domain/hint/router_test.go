@@ -14,8 +14,8 @@ func TestRouter_RouteKey(t *testing.T) {
 	logger := zap.NewNop()
 	elem, _ := element.NewElement("elem", image.Rect(0, 0, 10, 10), element.RoleButton)
 
-	// Labels spelled like the named keys, so a multi-character key that got
-	// past the single-character guard would complete one of them.
+	// Labels spelled like named keys, so a multi-character key past the single
+	// character guard would complete one.
 	labels := []string{"ESCAPE", "BACKSPACE", "AB", "AC"}
 
 	tests := []struct {
@@ -77,7 +77,6 @@ func TestRouter_WithHints(t *testing.T) {
 	manager := hint.NewManager(logger, nil)
 	router := hint.NewRouter(manager, logger)
 
-	// Set up hints in manager with multi-character labels
 	elem1, _ := element.NewElement("test1", image.Rect(0, 0, 10, 10), element.RoleButton)
 	elem2, _ := element.NewElement("test2", image.Rect(10, 10, 20, 20), element.RoleButton)
 
@@ -91,7 +90,7 @@ func TestRouter_WithHints(t *testing.T) {
 		t.Fatalf("SetHints: %v", err)
 	}
 
-	// Typing "A" is a partial match and does not complete yet.
+	// "A" is a partial match.
 	result, err := router.RouteKey("a")
 	if err != nil {
 		t.Fatalf("RouteKey: %v", err)
@@ -101,7 +100,7 @@ func TestRouter_WithHints(t *testing.T) {
 		t.Error("Should not have exact hint match for partial input 'a'")
 	}
 
-	// Typing "AB" is an exact match and completes.
+	// "AB" is an exact match and completes.
 	result, err = router.RouteKey("b")
 	if err != nil {
 		t.Fatalf("RouteKey: %v", err)
@@ -115,13 +114,12 @@ func TestRouter_WithHints(t *testing.T) {
 		t.Errorf("Expected hint label 'AB', got %s", result.ExactHint().Label())
 	}
 
-	// Reset the input and run another partial then exact sequence.
+	// Reset, then partial and exact again.
 	err = manager.SetHints(collection)
 	if err != nil {
 		t.Fatalf("SetHints: %v", err)
 	}
 
-	// Type "A" again (partial)
 	result, err = router.RouteKey("a")
 	if err != nil {
 		t.Fatalf("RouteKey: %v", err)
@@ -131,7 +129,7 @@ func TestRouter_WithHints(t *testing.T) {
 		t.Error("Should not have exact hint match for partial input 'a' (second time)")
 	}
 
-	// Type "C" to complete "AC"
+	// "C" completes "AC".
 	result, err = router.RouteKey("c")
 	if err != nil {
 		t.Fatalf("RouteKey: %v", err)
@@ -160,7 +158,7 @@ func TestRouter_UnmatchedKey(t *testing.T) {
 		t.Fatalf("SetHints: %v", err)
 	}
 
-	// With exitOnUnmatched off, an unmatched key resets the input and is not reported.
+	// With exitOnUnmatched off, an unmatched key resets input and isn't reported.
 	result, err := router.RouteKey("z")
 	if err != nil {
 		t.Fatalf("RouteKey: %v", err)
@@ -172,7 +170,6 @@ func TestRouter_UnmatchedKey(t *testing.T) {
 
 	manager.SetExitOnUnmatched(true)
 
-	// Type matching prefix "A"
 	result, err = router.RouteKey("a")
 	if err != nil {
 		t.Fatalf("RouteKey: %v", err)
@@ -182,7 +179,6 @@ func TestRouter_UnmatchedKey(t *testing.T) {
 		t.Error("result.Unmatched() = true, want false for matching prefix 'a'")
 	}
 
-	// Type unmatched key "Z"
 	result, err = router.RouteKey("z")
 	if err != nil {
 		t.Fatalf("RouteKey: %v", err)

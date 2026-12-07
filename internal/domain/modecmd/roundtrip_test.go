@@ -8,17 +8,7 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/modecmd"
 )
 
-// A mode command makes the trip twice. What a user writes is parsed into an
-// activation, and an activation is written back out as the arguments that
-// travel to the daemon. The two halves have to agree, or a flag survives the
-// first trip and is lost on the second.
-//
-// TestRoundTrip_CarriesAnActivationBuiltByHand pins that agreement flag by
-// flag. An activation assembled field by field, as a caller holding typed flags
-// assembles one, renders to a command that parses back into it. Parsing only
-// ever produces what parsing can produce, so a field the renderer drops would
-// go unnoticed until the CLI set it directly.
-func TestRoundTrip_CarriesAnActivationBuiltByHand(t *testing.T) {
+func TestRoundTrip_HandBuilt(t *testing.T) {
 	t.Parallel()
 
 	for name, testCase := range flagCases() {
@@ -40,11 +30,8 @@ func TestRoundTrip_CarriesAnActivationBuiltByHand(t *testing.T) {
 	}
 }
 
-// TestRoundTrip_CarriesAWholeCommand pins that the flags survive together, not
-// only one at a time. A renderer that overwrites another flag's argument would
-// pass every case above. This case leaves out --repeat because --on-exit
-// refuses it.
-func TestRoundTrip_CarriesAWholeCommand(t *testing.T) {
+// --repeat is left out because --on-exit refuses it.
+func TestRoundTrip_WholeCommand(t *testing.T) {
 	t.Parallel()
 
 	assertRoundTrip(t, domain.ModeHints, []string{
@@ -64,14 +51,7 @@ func TestRoundTrip_CarriesAWholeCommand(t *testing.T) {
 	})
 }
 
-// TestRoundTrip_KeepsOnExitAbsentApartFromEmpty pins the sharpest edge in the
-// whole grammar.
-//
-// An absent --on-exit leaves the steps a previous activation stored alone,
-// because a repeat re-activation goes round again without repeating them. A
-// given-but-empty --on-exit clears them. Rendering the two the same way would
-// resurrect stale steps on the next activation.
-func TestRoundTrip_KeepsOnExitAbsentApartFromEmpty(t *testing.T) {
+func TestRoundTrip_OnExitAbsentVsEmpty(t *testing.T) {
 	t.Parallel()
 
 	absent := assertRoundTrip(t, domain.ModeHints, []string{"--action=left_click"})
@@ -89,7 +69,7 @@ func TestRoundTrip_KeepsOnExitAbsentApartFromEmpty(t *testing.T) {
 	}
 }
 
-// assertRoundTrip parses args, renders the result, parses that, and reports the
+// assertRoundTrip parses args, renders, parses again, and returns the
 // activation once both parses agree.
 func assertRoundTrip(t *testing.T, mode domain.Mode, args []string) modecmd.Activation {
 	t.Helper()

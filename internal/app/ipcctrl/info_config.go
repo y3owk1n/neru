@@ -1,6 +1,5 @@
-// Config mutation handlers: set, set without reload, reset, and
-// in-memory-only set. Reads and status live in info.go, and health and
-// capability reporting in info_health.go.
+// Config set and reset handlers. Reads and status live in info.go, health in
+// info_health.go.
 
 package ipcctrl
 
@@ -29,15 +28,12 @@ func (h *InfoHandler) handleConfigSet(ctx context.Context, cmd ipc.Command) ipc.
 	noReload := len(cmd.Args) > minConfigSetArgs && cmd.Args[minConfigSetArgs] == "--no-reload"
 
 	if noReload {
-		// Lightweight path: update in-memory config and persist without
-		// disrupting active hotkeys or exiting the current mode. Useful
-		// when setting multiple fields in sequence. Caller should run
-		// "neru config reload" afterward to apply all changes.
+		// Update and persist without touching hotkeys or the mode, for
+		// batching. The caller runs "neru config reload" after.
 		return h.handleConfigSetNoReload(ctx, key, value)
 	}
 
-	// Full path: delegate to the app-level callback for reconfiguration
-	// (component updates, hotkey re-registration, etc.).
+	// The app callback reconfigures components and hotkeys.
 	if h.setConfigField != nil {
 		err := h.setConfigField(ctx, key, value)
 		if err != nil {
@@ -51,7 +47,7 @@ func (h *InfoHandler) handleConfigSet(ctx context.Context, cmd ipc.Command) ipc.
 		}
 	}
 
-	// Fallback (e.g. tests with no callback): update in-memory config only.
+	// No callback (tests). In-memory only.
 	return h.handleConfigSetInMemory(ctx, key, value)
 }
 
@@ -71,14 +67,13 @@ func (h *InfoHandler) handleConfigSetNoReload(
 		return fieldChangeFailedResponse(err)
 	}
 
-	// Skip Validate() here so interdependent fields (e.g. grid_cols + keys)
-	// can be updated incrementally before a final "neru config reload".
+	// Skip Validate() so dependent fields can change one at a time before
+	// "neru config reload".
 	h.configService.Replace(newCfg, newWritten)
 	h.configMu.Lock()
 	h.config = newCfg
 	h.configMu.Unlock()
 
-	// Persist to override file so changes survive restart.
 	persistErr := h.configService.SaveOverrideField(key, value)
 	if persistErr != nil {
 		return ipc.Response{
@@ -95,10 +90,8 @@ func (h *InfoHandler) handleConfigSetNoReload(
 	}
 }
 
-// handleConfigReset removes a field from the override file, reverting it to
-// the base config or default value on the next reload. When --no-reload is
-// present the in-memory config is left alone so callers can batch multiple
-// resets before a final "neru config reload".
+// handleConfigReset removes a field from the override file and reloads. With
+// --no-reload it skips the reload so callers can batch resets.
 func (h *InfoHandler) handleConfigReset(ctx context.Context, cmd ipc.Command) ipc.Response {
 	if len(cmd.Args) < 1 {
 		return ipc.Response{
@@ -136,13 +129,11 @@ func (h *InfoHandler) handleConfigReset(ctx context.Context, cmd ipc.Command) ip
 		}
 	}
 
-	// Full reload to apply the reset immediately.
 	return h.handleReloadConfig(ctx, ipc.Command{})
 }
 
 // handleConfigSetInMemory updates the in-memory config without persisting.
-// This is the fallback path used when no app-level callback is registered
-// (e.g. in tests).
+// Used when no app callback is set (tests).
 func (h *InfoHandler) handleConfigSetInMemory(
 	_ context.Context,
 	key, value string,
@@ -154,10 +145,8 @@ func (h *InfoHandler) handleConfigSetInMemory(
 
 	newCfg, newWritten, err := loader.ApplyFieldChange(written, key, value)
 	if err != nil {
-		// Only the copy failure is logged, and without the error a bad key or
-		// value produced. Those name the value the user typed, and the log is
-		// not a place config content goes. The response carries it to whoever
-		// asked, which is where it belongs.
+		// Log only the copy failure. A bad key or value error quotes config
+		// content, which stays out of the log.
 		if derrors.IsCode(err, derrors.CodeSerializationFailed) {
 			h.logger.Debug("Failed to copy config for a field change",
 				zap.String("key", key),
@@ -189,10 +178,8 @@ func (h *InfoHandler) handleConfigSetInMemory(
 	}
 }
 
-// fieldChangeFailedResponse reports why a field change did not apply. A wrong
-// key or value is the caller's to fix, and the reply says so. Failing to copy
-// the configuration to change, or to save it, is not the caller's, and must not
-// read as if the user typed something bad.
+// fieldChangeFailedResponse reports why a field change failed. A bad key or
+// value is invalid input. A copy or save failure is an action failure.
 func fieldChangeFailedResponse(err error) ipc.Response {
 	code := ipc.CodeInvalidInput
 	if derrors.IsCode(err, derrors.CodeSerializationFailed) ||

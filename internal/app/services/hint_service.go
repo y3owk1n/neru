@@ -17,14 +17,9 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// HintService orchestrates hint generation and display.
-// It coordinates between the accessibility system, vision detection,
-// hint generator, and overlay.
-//
-// Generators are cached per label direction so that switching direction
-// (e.g. via the --label-direction CLI flag) does not require rebuilding
-// the entire generator state. The configured label direction is always
-// available as the default.
+// HintService collects elements and labels them as hints. Generators are
+// cached per label direction, so --label-direction needn't rebuild one. The
+// configured direction is the default.
 type HintService struct {
 	BaseService
 
@@ -34,16 +29,13 @@ type HintService struct {
 	config           config.HintsConfig
 	logger           *zap.Logger
 	vision           ports.VisionPort
-	// visionNotice is the last "the vision strategy cannot run here" reason a
-	// user was told, so the same one is not repeated on every activation.
+	// visionNotice is the last vision-unavailable reason shown, so it isn't
+	// repeated every activation.
 	visionNotice string
 }
 
-// NewHintService creates a new hint service with the given dependencies.
-//
-// The supplied generator is treated as the default (typically the configured
-// label direction). Callers that need additional directions for per-activation
-// overrides should use UpdateGenerator to register them.
+// NewHintService creates a hint service with generator as the default.
+// Register other label directions with UpdateGenerator.
 func NewHintService(
 	accessibility ports.AccessibilityPort,
 	overlay ports.OverlayPort,
@@ -73,13 +65,10 @@ func NewHintService(
 	}
 }
 
-// GenerateHints collects clickable elements and generates labels without
-// drawing them, so mode handlers can filter and position hints before the
-// first render. A non-empty bundleID skips the AX lookup, and non-empty overrides
-// win over the config-derived strategy and label direction.
-//
-// When a capture strategy's detection fails, it keeps what else it collected
-// and says so in the log, so the mode still opens on the system surfaces.
+// GenerateHints collects clickable elements and labels them without drawing,
+// so modes can filter and position hints first. A non-empty bundleID skips
+// the focused-app lookup, and non-empty overrides win over config. A failed
+// capture strategy is logged and the other elements are kept.
 func (s *HintService) GenerateHints(
 	ctx context.Context,
 	filterRoles []string,
@@ -94,9 +83,8 @@ func (s *HintService) GenerateHints(
 		strategyOverride, captureScopeOverride, labelDirectionOverride, splitWord, false)
 }
 
-// ProbeHints is GenerateHints for a caller that reports the hints rather than
-// draws them. It returns a capture strategy's failed detection instead of
-// degrading, so a scan that failed cannot read as one that found nothing.
+// ProbeHints is GenerateHints for callers that report hints. A failed capture
+// is returned as an error, so it can't read as an empty scan.
 func (s *HintService) ProbeHints(
 	ctx context.Context,
 	filterRoles []string,
@@ -111,29 +99,26 @@ func (s *HintService) ProbeHints(
 		strategyOverride, captureScopeOverride, labelDirectionOverride, splitWord, true)
 }
 
-// SnapScan is what `neru action snap` asks a scan for. Empty fields fall back
-// to the configuration for the focused app, as for hints.
+// SnapScan is a scan request from `neru action snap`. Empty fields fall back
+// to the focused app's config.
 type SnapScan struct {
-	// Roles and Text narrow the elements as hints --role and --text do.
+	// Roles and Text filter like hints --role and --text.
 	Roles []string
 	Text  []string
 	// Strategy overrides the configured strategy.
 	Strategy string
-	// Region, when not empty, is an area a capture strategy's scan must cover
-	// on top of the window or screen capture_scope names.
+	// Region, if set, is added to the capture_scope area a capture strategy
+	// scans.
 	Region image.Rectangle
-	// OverlayDrawn says a mode has something on screen. A capture strategy is
-	// refused then when the capture would read Neru's own overlay as part of
-	// the screen.
+	// OverlayDrawn says a mode is on screen. A capture strategy is refused if
+	// its capture would include Neru's overlay.
 	OverlayDrawn bool
-	// BundleID is the focused app the caller already resolved. When it is
-	// empty, SnapCandidates looks it up.
+	// BundleID is the focused app. Empty means look it up.
 	BundleID string
 }
 
-// SnapCandidates collects the elements `neru action snap` chooses among, the
-// ones hints would label in the focused window, without labeling them. A
-// failed capture is returned rather than degraded, as for ProbeHints.
+// SnapCandidates collects the unlabeled elements hints would show, for
+// `neru action snap`. A failed capture is an error, as for ProbeHints.
 func (s *HintService) SnapCandidates(
 	ctx context.Context,
 	scan SnapScan,
@@ -151,9 +136,8 @@ func (s *HintService) SnapCandidates(
 	return elements, err
 }
 
-// LabelElements labels elements a caller supplied, in place of a scan, with
-// the label direction a scan of bundleID's window would use unless
-// labelDirectionOverride names one.
+// LabelElements labels caller-supplied elements using bundleID's label
+// direction, or labelDirectionOverride if set.
 func (s *HintService) LabelElements(
 	ctx context.Context,
 	elements []*element.Element,
@@ -170,8 +154,7 @@ func (s *HintService) LabelElements(
 	return s.labelElements(ctx, elements, labelDirection)
 }
 
-// UpdateConfig updates the hints configuration.
-// Hint filters can therefore change without a restart.
+// UpdateConfig replaces the hints config.
 func (s *HintService) UpdateConfig(config config.HintsConfig) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -187,16 +170,14 @@ func (s *HintService) UpdateConfig(config config.HintsConfig) {
 		zap.Bool("include_screen_capture", config.IncludeScreenCaptureHints))
 }
 
-// CaptureShowsOwnWindows reports whether a screen-reading scan would see
-// Neru's own windows in its capture. With no vision port there is no capture,
-// so nothing is seen.
+// CaptureShowsOwnWindows reports whether a screen capture would include Neru's
+// windows. False with no vision port.
 func (s *HintService) CaptureShowsOwnWindows() bool {
 	return s.vision != nil && !s.vision.CaptureExcludesOwnWindows()
 }
 
-// ReadText reads one screen region again, for copy_text. It reports
-// CodeNotSupported with no vision port, as platforms whose detection pass
-// already reads text word for word do.
+// ReadText rereads one screen region for copy_text. CodeNotSupported with no
+// vision port.
 func (s *HintService) ReadText(ctx context.Context, rect image.Rectangle) (string, error) {
 	if s.vision == nil {
 		return "", derrors.New(derrors.CodeNotSupported, "text reading needs a vision backend")
@@ -205,12 +186,8 @@ func (s *HintService) ReadText(ctx context.Context, rect image.Rectangle) (strin
 	return s.vision.ReadText(ctx, rect)
 }
 
-// Generator returns the registered hint generator for the given label
-// direction. An empty direction resolves to the default generator. If no
-// generator exists for the requested direction the default is returned as a
-// fallback so hint generation never fails purely because of a direction
-// mismatch (e.g. during the brief window after a config reload before the
-// caller registers the new generator).
+// Generator returns the generator for a label direction, or the default when
+// direction is empty or unregistered (e.g. just after a config reload).
 func (s *HintService) Generator(direction string) hint.Generator {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -224,12 +201,10 @@ func (s *HintService) Generator(direction string) hint.Generator {
 	return s.defaultGenerator
 }
 
-// UpdateGenerator registers a hint generator for a specific label direction.
-// The first registration becomes the default fallback. Subsequent
-// registrations for the *same* direction also replace the default so a
-// config reload that changes `hint_characters` keeps the empty/unknown
-// direction fallback in sync with the configured generator. A nil
-// generator is ignored to avoid replacing a live generator with nothing.
+// UpdateGenerator registers a generator for its label direction. The first
+// one becomes the default, and a later one for the default's direction
+// replaces it, so a `hint_characters` reload updates the default too. Nil is
+// ignored.
 func (s *HintService) UpdateGenerator(_ context.Context, generator hint.Generator) {
 	if generator == nil {
 		s.logger.Warn("Attempted to set nil generator, ignoring")
@@ -252,8 +227,8 @@ func (s *HintService) UpdateGenerator(_ context.Context, generator hint.Generato
 	s.logger.Debug("Hint generator updated", zap.String("direction", direction))
 }
 
-// generate is GenerateHints, with strict choosing whether a capture strategy's
-// detection failure is returned or degraded.
+// generate backs GenerateHints and ProbeHints. strict returns a failed capture
+// as an error.
 func (s *HintService) generate(
 	ctx context.Context,
 	filterRoles []string,
@@ -273,8 +248,7 @@ func (s *HintService) generate(
 		captureScope:       captureScopeOverride,
 		splitWord:          splitWord,
 		strict:             strict,
-		// Only a caller that reports the hints shows the identifier and
-		// focus, so hints mode skips the reads behind them.
+		// Only reporting callers show identifier and focus.
 		readState: strict,
 	})
 	if err != nil || len(elements) == 0 {
@@ -284,8 +258,8 @@ func (s *HintService) generate(
 	return s.LabelElements(ctx, elements, bundleID, labelDirectionOverride)
 }
 
-// collectRequest is what decides which elements a scan collects. Empty
-// overrides fall back to the configuration for the focused app.
+// collectRequest selects what a scan collects. Empty overrides fall back to
+// the focused app's config.
 type collectRequest struct {
 	filterRoles        []string
 	filterTextContains []string
@@ -294,30 +268,23 @@ type collectRequest struct {
 	strategy     string
 	captureScope string
 	splitWord    bool
-	// strict returns a capture strategy's failed detection instead of
-	// degrading to what else was collected.
+	// strict returns a failed capture as an error.
 	strict bool
 	// readState reads each element's identifier and focus.
 	readState bool
-	// region, when not empty, is an area a capture strategy's scan must
-	// cover on top of the window or screen captureScope names.
+	// region, if set, is added to the captureScope area.
 	region image.Rectangle
-	// refuseOwnWindows refuses a capture strategy whose capture would see
-	// Neru's own windows.
+	// refuseOwnWindows refuses a capture that would include Neru's windows.
 	refuseOwnWindows bool
 }
 
-// collect runs a scan and returns the elements it found, with the bundle ID
-// it resolved the configuration for.
+// collect runs a scan and returns its elements and the resolved bundle ID.
 func (s *HintService) collect(
 	ctx context.Context,
 	req collectRequest,
 ) ([]*element.Element, string, error) {
-	// This read must not be widened to span the strategy switch below. A
-	// failed capture takes s.mu for writing (degradeCapture, through
-	// notifyVisionUnavailable), and a sync.RWMutex is neither reentrant nor
-	// upgradable, so a read lock still held there would deadlock this goroutine
-	// against itself.
+	// Don't hold this across the strategy switch. degradeCapture takes s.mu
+	// for writing, and RWMutex isn't reentrant, so it would self-deadlock.
 	s.mu.RLock()
 	cfg := s.config
 	s.mu.RUnlock()
@@ -426,7 +393,7 @@ func (s *HintService) collect(
 	return elements, bundleID, nil
 }
 
-// generateHintsAX collects elements using the AX tree (default strategy).
+// generateHintsAX collects elements from the accessibility tree.
 func (s *HintService) generateHintsAX(
 	ctx context.Context,
 	filter ports.ElementFilter,
@@ -445,10 +412,8 @@ func (s *HintService) generateHintsAX(
 	return elements, nil
 }
 
-// generateHintsVision collects window elements via vision detection and
-// supplementary elements (menubar, dock, etc.) via AX. The AX pass still finds
-// the system UI, while vision covers the frontmost window's content in apps
-// with poor AX trees.
+// generateHintsVision collects window elements by vision and system surfaces
+// (menubar, dock, etc.) from the accessibility tree.
 func (s *HintService) generateHintsVision(
 	ctx context.Context,
 	filter ports.ElementFilter,
@@ -486,7 +451,7 @@ func (s *HintService) generateHintsVision(
 		zap.Duration("duration", time.Since(visionStart)),
 		zap.Int("count", len(windowElements)))
 
-	// Filter vision-detected elements by configured roles
+	// Filter vision elements by role.
 	for _, element := range windowElements {
 		if len(filter.Roles) == 0 {
 			allElements = append(allElements, element)
@@ -502,11 +467,9 @@ func (s *HintService) generateHintsVision(
 	return allElements, nil
 }
 
-// supplementaryElements collects the system surfaces the include_* options
-// ask for (menubar, dock, notification center, stage manager) through the
-// accessibility tree, with the window itself skipped because a capture
-// strategy is about to scan it. Roles are not filtered here. The role filter
-// is meant for the window's own elements.
+// supplementaryElements collects the include_* system surfaces (menubar, dock,
+// notification center, stage manager) from the accessibility tree. It skips
+// the window, which the capture strategy scans, and ignores the role filter.
 func (s *HintService) supplementaryElements(
 	ctx context.Context,
 	filter ports.ElementFilter,
@@ -530,15 +493,12 @@ func (s *HintService) supplementaryElements(
 	return supplementElements
 }
 
-// segmentTimeout bounds one segment pass, capture included. The detector
-// takes a few milliseconds on a full screen, so this is a safety net for a
-// stalled capture backend rather than a tuning knob, and it has no option.
+// segmentTimeout bounds one segment pass, capture included. Detection takes
+// milliseconds, so this only catches a stalled capture backend.
 const segmentTimeout = 2 * time.Second
 
-// generateHintsFromPixels is the vision path with a pixel detector in place of
-// recognition: the same include_* supplement from the accessibility tree, the
-// same focused-window region, so the capture strategies are interchangeable
-// per app. detect runs on the region under timeout.
+// generateHintsFromPixels is generateHintsVision with a pixel detector. detect
+// runs on the scan region under timeout.
 func (s *HintService) generateHintsFromPixels(
 	ctx context.Context,
 	filter ports.ElementFilter,
@@ -580,15 +540,9 @@ func (s *HintService) generateHintsFromPixels(
 	return append(allElements, elements...), nil
 }
 
-// degradeCapture lets hints mode open after a capture strategy's detection
-// fails. The caller keeps what else it collected, and this logs the failure.
-//
-// CodeNotSupported means the machine cannot run this strategy at all, and the
-// error names what to install or which display server has no path. That has
-// to reach a person. What a user otherwise sees is an overlay with nothing on
-// it, because the supplementary elements kept are macOS surfaces with no
-// counterpart elsewhere, and a log line reaches nobody (ADR 0002). Transient
-// failures stay in the log.
+// degradeCapture logs a failed capture so hints mode can still open.
+// CodeNotSupported also notifies the user, since off macOS the overlay would
+// otherwise be empty with no visible cause (ADR 0002).
 func (s *HintService) degradeCapture(ctx context.Context, strategy string, err error) {
 	s.logger.Warn("Failed to detect elements", zap.String("strategy", strategy), zap.Error(err))
 
@@ -597,19 +551,9 @@ func (s *HintService) degradeCapture(ctx context.Context, strategy string, err e
 	}
 }
 
-// resolveDetectionBounds is the region a screen-capture strategy scans: the
-// whole screen when capture_scope asks for it, otherwise the focused window,
-// or the whole screen when nothing is focused. The two ways of lacking a
-// window are not the same event. found=false with no error is a
-// desktop with nothing focused, routine, and the whole screen is the right
-// answer. An error means the platform could not answer at all, and then
-// scanning the whole screen is a degradation nobody asked for: slower, noisier,
-// and silent until now, so it is logged at warn.
-//
-// A caller that names a region gets a scan covering it as well, so a snap
-// inside a grid cell past the window's edge still reads the cell. The scan is
-// never cut down to the region. The pixel detectors see a control by its whole
-// outline, and a capture cropped through a button reads as no button at all.
+// resolveDetectionBounds returns the region a capture strategy scans, from
+// scopeBounds plus region if set. It's never cropped to region, since the pixel
+// detectors miss a control cut through its outline.
 func (s *HintService) resolveDetectionBounds(
 	ctx context.Context,
 	captureScope string,
@@ -627,9 +571,9 @@ func (s *HintService) resolveDetectionBounds(
 	return bounds.Union(region), true
 }
 
-// scopeBounds is the window or screen capture_scope names, as
-// resolveDetectionBounds describes. When no screen shows the focused window,
-// hints scan the whole screen, as grid does.
+// scopeBounds returns the focused window, or the whole screen when
+// capture_scope says so, nothing is focused, or the window is off screen. A
+// failed window read also falls back to the screen, logged at warn.
 func (s *HintService) scopeBounds(
 	ctx context.Context,
 	captureScope string,
@@ -665,17 +609,11 @@ func (s *HintService) scopeBounds(
 	return screenBounds, true
 }
 
-// clipToScreens is the smallest rectangle covering the parts of window that a
-// screen shows. visible is false when no screen shows any of it.
-//
-// The Linux capture backends refuse a region that runs past a screen's edge,
-// even by a window manager's 1px frame, rather than clip it. The clip is per
-// screen rather than to the box around all screens. wlroots and the portal
-// capture one output at a time, and on monitors of different sizes that box
-// includes strips no output covers. The detectors offset what they find by the
-// region's top-left, so hints from a clipped region keep their screen
-// coordinates. When the screens cannot be listed, clipToScreens returns the
-// window unchanged.
+// clipToScreens returns the bounding box of window's on-screen parts, and
+// false when none is visible. Linux capture backends refuse a region past a
+// screen edge, even by a 1px frame. Clipping is per screen, since wlroots and
+// the portal capture one output at a time. If screens can't be listed, window
+// is returned as is.
 func (s *HintService) clipToScreens(
 	ctx context.Context,
 	window image.Rectangle,
@@ -696,36 +634,16 @@ func (s *HintService) clipToScreens(
 	return onScreen, !onScreen.Empty()
 }
 
-// notifyVisionUnavailable tells the user, once, that the vision strategy
-// cannot run here, carrying the reason the port gave.
+// notifyVisionUnavailable notifies the user once per distinct reason that the
+// vision strategy can't run. reason is the port's message and never screen text.
 //
-// Once per distinct reason. A user who keeps pressing the hotkey gets one
-// notification rather than one per press, and a different reason (the language
-// data arrived, the session changed) is a new thing worth saying. The notice is
-// the port's own sentence, which names a package or a display server and never
-// anything read off the screen.
+// It sends on a goroutine, since most callers hold the mode handler's lock and
+// Linux notifications are a D-Bus round trip. It drops ctx's cancellation,
+// which callers fire right after this returns. The Linux path sets its own
+// deadline. A failed send clears visionNotice so a later activation retries.
 //
-// Three things about how it is sent, each of which decides whether it arrives:
-//
-// It goes out on its own goroutine, because showing a notification is a
-// session-bus round trip on Linux and three of the four callers of
-// GenerateHints reach here holding the mode handler's lock.
-//
-// It drops the activation context's cancellation. Those callers build the
-// context with a hint timeout and cancel it on return, which is microseconds
-// after this is reached, and the Linux notification path honors a caller's
-// deadline, so keeping it would cancel the very first send, the one that also
-// dials the session bus. The send is still bounded, by the deadline that path
-// imposes itself.
-//
-// And "told" is only remembered if the telling worked. A send claimed under the
-// lock so two activations cannot both fire, and released again when it fails,
-// so a session that had no notification daemon at the first attempt is not
-// silenced for the life of the daemon.
-//
-// Locking: s.mu sits below the mode handler's lock. Nothing held under it does
-// I/O or reaches the handler, which is what makes taking it from locked context
-// safe (internal/app/modes/AGENTS.md).
+// s.mu sits below the mode handler's lock and nothing under it does I/O
+// (internal/app/modes/AGENTS.md).
 func (s *HintService) notifyVisionUnavailable(ctx context.Context, reason string) {
 	if s.system == nil {
 		return
@@ -762,10 +680,9 @@ func (s *HintService) notifyVisionUnavailable(ctx context.Context, reason string
 	}()
 }
 
-// hintFilter builds the element filter for one activation. The second result
-// is false when every requested role belongs to another platform. Hinting
-// everything would hide that misconfiguration, so nothing is hinted instead
-// (`neru roles --explain` and `neru doctor` report the cause).
+// hintFilter builds the element filter for one activation. It returns false
+// when every requested role belongs to another platform, so nothing is hinted
+// (`neru roles --explain` and `neru doctor` report why).
 func (s *HintService) hintFilter(
 	cfg config.HintsConfig,
 	bundleID string,
@@ -774,13 +691,12 @@ func (s *HintService) hintFilter(
 ) (ports.ElementFilter, bool) {
 	filter := ports.DefaultElementFilter()
 
-	// requested holds the entries as written, before resolution, so "no filter
-	// at all" stays distinguishable from "a filter that resolved to nothing".
+	// requested is the unresolved list, to tell "no filter" from "resolved to
+	// nothing".
 	var roles, requested []string
 
 	if len(filterRoles) > 0 {
-		// `neru hints --role ...` accepts the same vocabulary as the config
-		// and is resolved the same way.
+		// `neru hints --role ...` resolves like the config.
 		requested = filterRoles
 
 		resolution := element.ResolveRolesForCurrentPlatform(filterRoles)

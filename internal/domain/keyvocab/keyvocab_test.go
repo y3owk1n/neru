@@ -79,7 +79,7 @@ func TestCanonicalModifier_Aliases(t *testing.T) {
 	}
 }
 
-func TestKeyUpEvent_UsesNormalizedBaseKey(t *testing.T) {
+func TestKeyUpEvent_NormalizedBase(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -104,7 +104,7 @@ func TestKeyUpEvent_UsesNormalizedBaseKey(t *testing.T) {
 	}
 }
 
-func TestModifierToggleEvent_RoundTripsThroughParse(t *testing.T) {
+func TestModifierToggleEvent_RoundTrip(t *testing.T) {
 	t.Parallel()
 
 	for _, modifier := range []string{wantCmd, "shift", "alt", "ctrl"} {

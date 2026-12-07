@@ -5,13 +5,12 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// Service owns the mode indicator for its whole life: whether it is on screen,
-// how big its surface is, and where it is drawn.
+// Service manages the mode indicator's visibility, size and position.
 type Service struct {
 	indicator.Base
 }
 
-// NewService creates a new mode indicator service.
+// NewService creates a mode indicator service.
 func NewService(
 	system ports.SystemPort,
 	overlay ports.OverlayPort,

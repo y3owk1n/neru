@@ -16,9 +16,8 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// postKey injects an already-normalized key into the focused application via
-// CGEventPost. Synthetic events are marked so Neru's own event tap ignores them
-// when the daemon is running.
+// postKey posts a normalized key with CGEventPost. The events are marked so
+// Neru's event tap ignores them.
 func postKey(normalized string) error {
 	cKey := C.CString(normalized)
 	defer C.free(unsafe.Pointer(cKey))

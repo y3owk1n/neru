@@ -8,11 +8,7 @@ import (
 	"testing"
 )
 
-// TestBandOf_MatchesACaptureOfTheBandAlone pins the comparison the watch
-// makes. The band of the last read's whole capture has to equal a capture of
-// that band by itself when nothing moved, at 1x and on a HiDPI display, or a
-// region that never changed would never be seen as unchanged.
-func TestBandOf_MatchesACaptureOfTheBandAlone(t *testing.T) {
+func TestBandOf_MatchesBandCapture(t *testing.T) {
 	region := image.Rect(100, 50, 500, 450)
 	band := probeBand(region)
 
@@ -46,11 +42,7 @@ func TestBandOf_MatchesACaptureOfTheBandAlone(t *testing.T) {
 	}
 }
 
-// TestMaskOut_LeavesTheOverlayOutOfTheBandComparison pins how the probes,
-// which leave the overlay up, compare with the last read's capture, taken with
-// it off. With what the overlay drew masked out the two match, at 1x and on a
-// HiDPI display, and a change of the page beside it still shows.
-func TestMaskOut_LeavesTheOverlayOutOfTheBandComparison(t *testing.T) {
+func TestMaskOut_ExcludesOverlay(t *testing.T) {
 	band := image.Rect(100, 200, 500, 250)
 	cursor := image.Rect(240, 210, 260, 240)
 

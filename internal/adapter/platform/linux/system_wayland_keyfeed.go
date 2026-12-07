@@ -87,12 +87,12 @@ var modifierNameMap = map[string]string{
 	modNameCmd:   modNameCmd,
 }
 
-// FeedKey injects a key or chord such as "Ctrl+Shift+Space", already in
-// keyvocab.CanonicalHotkeyForPlatform form. It prefers uinput, otherwise the
-// compositor's own path: zwp_virtual_keyboard_v1 on wlroots, libei on KWin
-// when the portal granted a keyboard.
+// FeedKey injects a key or chord such as "Ctrl+Shift+Space", in
+// keyvocab.CanonicalHotkeyForPlatform form. It prefers uinput, then
+// zwp_virtual_keyboard_v1 on wlroots, then libei on KWin if the portal granted
+// a keyboard.
 func FeedKey(key string) error {
-	// Validate first, so an invalid key is CodeInvalidInput on any backend.
+	// Validate first so a bad key is CodeInvalidInput on every backend.
 	modifiers, keycode, err := parseKeyString(key)
 	if err != nil {
 		return err
@@ -115,9 +115,8 @@ func FeedKey(key string) error {
 	return feedKeyLibei(modifiers, keycode)
 }
 
-// uinputModifierCodes resolves parseKeyString's modifier names to evdev
-// keycodes in order. libeiModifierKeycodes is provider-agnostic despite its
-// name.
+// uinputModifierCodes maps parseKeyString's modifier names to evdev keycodes
+// in order. libeiModifierKeycodes works for any provider despite its name.
 func uinputModifierCodes(modifiers []string) ([]int, error) {
 	codes := make([]int, 0, len(modifiers))
 
@@ -140,8 +139,8 @@ func uinputModifierCodes(modifiers []string) ([]int, error) {
 func feedKeyWlroots(modifiers []string, keycode uint32) error {
 	var err error
 
-	// The ref-counting dispatcher keeps a modifier another consumer (sticky
-	// modifiers, clicks) holds from being released when this feed ends.
+	// The dispatcher is ref counted, so a modifier held by sticky modifiers or
+	// a click stays down when this feed ends.
 	for i, modifier := range modifiers {
 		err = WaylandModifierEvent(modifier, true)
 		if err != nil {
@@ -170,8 +169,8 @@ func feedKeyLibei(modifiers []string, keycode uint32) error {
 	if busy {
 		return derrors.New(
 			derrors.CodeActionFailed,
-			"libei session busy: RemoteDesktop portal warm-up in progress; "+
-				"approve the one-time consent prompt, then retry",
+			"libei session busy: RemoteDesktop portal warm-up in progress. "+
+				"Approve the one-time consent prompt, then retry",
 		)
 	}
 
@@ -180,7 +179,7 @@ func feedKeyLibei(modifiers []string, keycode uint32) error {
 			derrors.CodeNotSupported,
 			"key feeding unavailable: the RemoteDesktop portal session "+
 				"did not grant a keyboard device. Restart neru and check "+
-				"\"Enable keyboard\" in the consent prompt; if the prompt "+
+				"\"Enable keyboard\" in the consent prompt. If the prompt "+
 				"does not appear on KDE, run `flatpak permission-remove "+
 				"kde-authorized remote-desktop \"\"` first to clear the saved grant",
 		)
@@ -212,9 +211,8 @@ func feedKeyLibei(modifiers []string, keycode uint32) error {
 	return err
 }
 
-// ParseFeedKey splits a key in the form FeedKey takes into its modifier names
-// (ctrl, shift, alt, cmd) and the main key's evdev keycode, for the X11
-// backend, which injects keys through XTest instead.
+// ParseFeedKey splits a FeedKey key into modifier names (ctrl, shift, alt,
+// cmd) and the main key's evdev keycode, for the X11 XTest path.
 func ParseFeedKey(key string) ([]string, uint32, error) {
 	return parseKeyString(key)
 }

@@ -10,11 +10,8 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform/linux"
 )
 
-// Brings the AT-SPI bus up. Toolkits build their accessibility tree only once
-// assistive-tech mode is on, so this must succeed before a scan finds anything.
-//
-// readA11yStatus reads the IsEnabled and ScreenReaderEnabled properties from
-// org.a11y.Status.
+// readA11yStatus reads IsEnabled and ScreenReaderEnabled from
+// org.a11y.Status. Toolkits build their tree only once these are on.
 func (c *Client) readA11yStatus() (bool, bool, error) {
 	conn, connErr := dbus.SessionBus()
 	if connErr != nil {
@@ -46,9 +43,8 @@ func (c *Client) readA11yStatus() (bool, bool, error) {
 	return isOn, srOn, nil
 }
 
-// setA11yStatus writes the given values for IsEnabled and ScreenReaderEnabled
-// on org.a11y.Status. When disabling, ScreenReaderEnabled is cleared before
-// IsEnabled. When enabling, IsEnabled is set first.
+// setA11yStatus writes IsEnabled and ScreenReaderEnabled on org.a11y.Status.
+// IsEnabled goes on first and off last.
 func (c *Client) setA11yStatus(srEnabled, isEnabled bool) error {
 	conn, connErr := dbus.SessionBus()
 	if connErr != nil {
@@ -99,9 +95,9 @@ func (c *Client) setA11yProp(prop string, val bool) error {
 			a11yStatusIfc, prop, dbus.MakeVariant(val)).Err
 }
 
-// ensureA11yEnabled activates AT-SPI once and saves the original status for
-// Close to restore. a11yMu is held across the D-Bus calls, so Close sees
-// activation either finished or not started.
+// ensureA11yEnabled turns AT-SPI on once and saves the old status for Close to
+// restore. a11yMu is held across the D-Bus calls, so Close never sees a half
+// done activation.
 func (c *Client) ensureA11yEnabled() error {
 	c.a11yMu.Lock()
 	defer c.a11yMu.Unlock()
@@ -143,9 +139,8 @@ func (c *Client) ensureA11yEnabled() error {
 	return nil
 }
 
-// dialA11yBus opens a new connection to the AT-SPI bus, whose address the
-// session bus gives. A non-nil handler receives the connection's signals in
-// place of godbus's default fan-out to channels.
+// dialA11yBus opens a new connection to the AT-SPI bus. A non-nil handler gets
+// the signals in place of godbus's channel fan out.
 func (c *Client) dialA11yBus(handler dbus.SignalHandler) (*dbus.Conn, error) {
 	session, err := dbus.SessionBus()
 	if err != nil {
@@ -172,9 +167,8 @@ func (c *Client) ensureA11yConn() (*dbus.Conn, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	// Re-check closed under mu. Close sets closed (under a11yMu) before its mu
-	// section, so a call taking mu after Close's teardown bails, and one taking
-	// it first publishes c.a11y for Close to close. Either way nothing leaks.
+	// Recheck closed under mu. Close sets it before taking mu, so either we bail
+	// or Close sees c.a11y and closes it. Nothing leaks.
 	c.a11yMu.Lock()
 	closed := c.closed
 	c.a11yMu.Unlock()
@@ -195,9 +189,8 @@ func (c *Client) ensureA11yConn() (*dbus.Conn, error) {
 	c.a11y = conn
 	c.a11yReady = true
 
-	// The window:activate listener belongs to the old connection. Stop it, force
-	// a re-register, and drop the cached window. Closing the stop here keeps
-	// listener lifetime independent of godbus internals.
+	// The window:activate listener is tied to the old connection. Stop it, force
+	// a re-register, and drop the cached window.
 	c.activeMu.Lock()
 
 	if c.eventsStop != nil {
@@ -213,11 +206,9 @@ func (c *Client) ensureA11yConn() (*dbus.Conn, error) {
 	return conn, nil
 }
 
-// focusStableSince reports whether the focused window still matches the one
-// captured at frame selection, by app_id and, for sibling windows sharing one,
-// title. A mismatch means the frame is stale and must not be walked or offset.
-// With no live app_id (X11) it returns true. Identical or empty titles hide a
-// switch between siblings.
+// focusStableSince reports whether focus still matches the frame selection by
+// app_id and title. A mismatch means the frame is stale. With no app_id (X11)
+// it returns true. Identical or empty titles hide a switch between siblings.
 func (c *Client) focusStableSince(selectedAppID, selectedTitle string) bool {
 	currentAppID, currentTitle, ok := linux.FocusedAppIdentity(
 		platform.DetectLinuxBackend().String(),

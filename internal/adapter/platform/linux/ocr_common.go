@@ -13,23 +13,20 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// ocrLanguage is the language tesseract is initialized for. It is a constant,
-// not an option, by the "every option is a cost" rule. macOS Vision takes no
-// language either, Latin-script UI text reads acceptably under eng, and a user
-// who needs another model points TESSDATA_PREFIX at it, which is why the
-// resolution below reads the environment first.
+// ocrLanguage is tesseract's default language. Deliberately not an option.
+// Latin script UI text reads fine under eng, and users who need another model
+// point TESSDATA_PREFIX at it.
 const ocrLanguage = "eng"
 
-// ocrLanguageData is the file whose absence means "the vision strategy cannot
-// run here", and the name every such error carries so a user knows what to
-// install.
+// ocrLanguageData is the file the vision strategy needs. Errors name it so
+// users know what to install.
 const ocrLanguageData = ocrLanguage + ".traineddata"
 
-// tessdataEnvVar is where a user or a Nix wrapper says which tessdata to use.
+// tessdataEnvVar lets a user or Nix wrapper pick the tessdata directory.
 const tessdataEnvVar = "TESSDATA_PREFIX"
 
-// tessdataSystemDirs are where distributions install language data, in try
-// order. The path differs per distribution and per tesseract major version.
+// tessdataSystemDirs are distro language data paths, in try order. They vary
+// by distro and tesseract major version.
 var tessdataSystemDirs = []string{
 	"/usr/share/tessdata",
 	tessdataDebianDir,
@@ -39,13 +36,12 @@ var tessdataSystemDirs = []string{
 	"/usr/local/share/tessdata",
 }
 
-// tessdataDebianDir is where Debian and Ubuntu put tesseract 5's language
-// data. It is named because the tests use it.
+// tessdataDebianDir is Debian and Ubuntu's tesseract 5 data path. Named for
+// tests.
 const tessdataDebianDir = "/usr/share/tesseract-ocr/5/tessdata"
 
-// ocrStatus mirrors the NERU_OCR_* codes in ocr.h so the status-to-sentence
-// mapping is testable without cgo. ocr_cgo.go fails to compile if the two
-// lists disagree.
+// ocrStatus mirrors the NERU_OCR_* codes in ocr.h so ocrError is testable
+// without cgo. ocr_cgo.go fails to compile if they drift.
 type ocrStatus int
 
 const (
@@ -59,20 +55,20 @@ const (
 	ocrStatusCanceled
 )
 
-// OCRWord is one run of recognized text, with Bounds relative to the top-left
-// of the image it was read from, not the screen. Text is screen content. Never
-// log it, write it to disk, or hold it past the detection that asked for it.
+// OCRWord is one run of recognized text. Bounds are relative to the image's
+// top left. Text is screen content, so never log it, write it to disk, or keep
+// it past the detection that asked for it.
 type OCRWord struct {
 	Text   string
 	Bounds image.Rectangle
-	// Confidence is 0..1, normalized from tesseract's 0..100 to match
-	// hints.vision.minimum_confidence and the macOS backend.
+	// Confidence is 0..1, scaled from tesseract's 0..100 to match
+	// hints.vision.minimum_confidence and macOS.
 	Confidence float64
 }
 
-// OCRSymbol is one character of a line read, with the box of its ink in the
-// image's own coordinates. Line and Word count from 0 in reading order, so the
-// characters of a word share a word number within their line.
+// OCRSymbol is one recognized character with its ink box in image
+// coordinates. Line and Word count from 0 in reading order. Word numbers are
+// per line.
 type OCRSymbol struct {
 	Text   string
 	Bounds image.Rectangle
@@ -80,40 +76,37 @@ type OCRSymbol struct {
 	Word   int
 }
 
-// OCRStats describes the work one recognition did, in durations and counts
-// only, so a caller can log it.
+// OCRStats holds loggable durations and counts for one recognition.
 type OCRStats struct {
-	// Recognition is how long the engine spent on the frame, which is the
-	// number that separates "gave up on the deadline" from "failed instantly".
+	// Recognition is engine time on the frame. Tells a timeout from an
+	// instant failure.
 	Recognition time.Duration
 }
 
-// OCRParams is what one recognition needs beyond the pixels.
+// OCRParams are the options for one recognition.
 type OCRParams struct {
-	// WordLevel asks for per-word boxes instead of per-line ones, which is
-	// what `neru hints --split-word` means.
+	// WordLevel returns per-word boxes, for `neru hints --split-word`.
+	// Otherwise boxes are per line.
 	WordLevel bool
 	// TimeoutMS bounds the recognition. Zero or less means no deadline.
 	TimeoutMS int
-	// Language is the tesseract language to read in, such as "chi_sim+eng".
-	// Empty means eng. Any other language runs on an engine of its own, so a
-	// slow read in it never holds up one in eng.
+	// Language is a tesseract language spec such as "chi_sim+eng". Empty
+	// means eng. Non-eng specs use a separate engine so they never block eng.
 	Language string
-	// Done stops the recognition once it closes, as a context's Done does.
-	// A stopped recognition returns no lines. Nil runs it to the end.
+	// Done cancels the recognition when closed, like a context's Done. A
+	// canceled recognition returns no lines. Nil runs to the end.
 	Done <-chan struct{}
 }
 
-// ocrError maps a native OCR status onto the shared error vocabulary. Only
-// initialization is CodeNotSupported, meaning this machine cannot run the
-// engine and callers should degrade. Everything else is one failed recognition.
+// ocrError maps a native OCR status to a derrors error. Only init failure is
+// CodeNotSupported, so callers degrade. Everything else is one failed read.
 func ocrError(status ocrStatus) error {
 	switch status {
 	case ocrStatusInit:
 		return derrors.New(
 			derrors.CodeNotSupported,
 			"the OCR engine could not be initialized: the tesseract language data "+
-				"was found but could not be loaded; reinstall the "+ocrLanguageData+" package",
+				"was found but could not be loaded, so reinstall the "+ocrLanguageData+" package",
 		)
 	case ocrStatusAlloc:
 		return derrors.New(
@@ -135,12 +128,11 @@ func ocrError(status ocrStatus) error {
 	case ocrStatusTimeout:
 		return derrors.New(
 			derrors.CodeActionFailed,
-			"text recognition ran past hints.vision.request_timeout_ms; raise it, or "+
+			"text recognition ran past hints.vision.request_timeout_ms, so raise it or "+
 				"narrow what is being read by hinting a smaller window",
 		)
-	// ocrStatusOK only reaches here from a wrong failure branch. Answering nil
-	// would make that a silent success, so it shares the recognition failure,
-	// as captureError does with captureStatusOK.
+	// ocrStatusOK here means a caller bug. Return an error so it isn't a
+	// silent success, as captureError does with captureStatusOK.
 	case ocrStatusOK, ocrStatusRecognize:
 		return derrors.New(
 			derrors.CodeActionFailed,
@@ -154,17 +146,15 @@ func ocrError(status ocrStatus) error {
 	}
 }
 
-// localeEnvVars are where the locale says what the user reads, in the order
-// gettext asks them. LANGUAGE is a colon-separated list.
+// localeEnvVars are the locale variables in gettext order. LANGUAGE is a
+// colon separated list.
 var localeEnvVars = []string{"LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"}
 
 // tesseractTraditionalChinese is tesseract's name for Traditional Chinese.
 const tesseractTraditionalChinese = "chi_tra"
 
-// localeScripts maps a locale's language, and for Chinese its region or
-// script, to the tesseract language that reads it, for the languages eng reads
-// as Latin noise: those written in another script. Traditional Chinese comes
-// first so zh_TW is not read as zh.
+// localeScripts maps locale prefixes for non-Latin scripts to tesseract
+// languages. Traditional Chinese goes first so zh_TW doesn't match zh.
 var localeScripts = []struct{ prefix, language string }{
 	{"zh_tw", tesseractTraditionalChinese},
 	{"zh_hk", tesseractTraditionalChinese},
@@ -207,9 +197,8 @@ var localeScripts = []struct{ prefix, language string }{
 	{"am", "amh"},
 }
 
-// localeLanguages is the tesseract language for each language in another
-// script the locale names, in the order it names them, once each, as macOS
-// reads in the preferred languages.
+// localeLanguages returns the tesseract languages for the non-Latin locales
+// named in env, in order, without duplicates.
 func localeLanguages(env func(string) string) []string {
 	var languages []string
 
@@ -233,12 +222,10 @@ func localeLanguages(env func(string) string) []string {
 	return languages
 }
 
-// SecondLanguage is the tesseract language spec, such as "rus+eng", for a
-// second read of the text eng reads as Latin noise. It lists the languages in
-// other scripts the locale names, then eng. It is "" when the locale names
-// none whose data is installed beside eng's. When some data is missing, the
-// error is CodeNotSupported naming those files, and the spec still lists the
-// installed ones.
+// SecondLanguage returns a tesseract spec such as "rus+eng" for a second read
+// in the locale's non-Latin languages. It's "" when none are installed. If
+// some data is missing, it returns CodeNotSupported naming those files along
+// with a spec of the installed ones.
 func SecondLanguage() (string, error) {
 	languages := localeLanguages(os.Getenv)
 	if len(languages) == 0 {
@@ -269,8 +256,8 @@ func SecondLanguage() (string, error) {
 	if len(missing) > 0 {
 		return spec, derrors.Newf(
 			derrors.CodeNotSupported,
-			"the locale reads %s, which was not found in %s, so text in it reads as Latin; "+
-				"install it beside %s",
+			"the locale reads %s, which was not found in %s, so text in it reads as Latin. "+
+				"Install it beside %s",
 			strings.Join(missing, ", "),
 			dir,
 			ocrLanguageData,
@@ -280,12 +267,10 @@ func SecondLanguage() (string, error) {
 	return spec, nil
 }
 
-// resolveTessdataDir finds the directory holding the language data, or reports
-// CodeNotSupported naming the absent file. The environment wins over system
-// paths because it is the only answer a user can give, such as a Nix store
-// path. TESSDATA_PREFIX is accepted as the tessdata directory (tesseract 5) or
-// its parent (tesseract 4), since both are live in shell profiles. env and
-// exists are parameters so tests need no tesseract installation.
+// resolveTessdataDir finds the language data directory, or returns
+// CodeNotSupported naming the missing file. TESSDATA_PREFIX wins over system
+// paths and may be the tessdata dir (tesseract 5) or its parent (tesseract 4).
+// env and exists are injected for tests.
 func resolveTessdataDir(env func(string) string, exists func(string) bool) (string, error) {
 	var candidates []string
 
@@ -304,7 +289,7 @@ func resolveTessdataDir(env func(string) string, exists func(string) bool) (stri
 	return "", derrors.Newf(
 		derrors.CodeNotSupported,
 		"the vision hint strategy needs tesseract language data, and %s was not found "+
-			"in %s or any of %s; install it (tesseract-ocr-eng on Debian and Ubuntu, "+
+			"in %s or any of %s. Install it (tesseract-ocr-eng on Debian and Ubuntu, "+
 			"tesseract-langpack-eng on Fedora, tesseract-data-eng on Arch) or point %s at it",
 		ocrLanguageData,
 		tessdataEnvVar,
@@ -313,8 +298,7 @@ func resolveTessdataDir(env func(string) string, exists func(string) bool) (stri
 	)
 }
 
-// tessdataDir resolves the language data directory against the real
-// environment and filesystem.
+// tessdataDir is resolveTessdataDir against the real environment and disk.
 func tessdataDir() (string, error) {
 	return resolveTessdataDir(os.Getenv, func(path string) bool {
 		info, err := os.Stat(path)

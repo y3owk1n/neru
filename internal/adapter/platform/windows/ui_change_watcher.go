@@ -15,24 +15,17 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// UI-change notifications for the focused application via SetWinEventHook,
-// the Windows counterpart of the darwin AXObserver behind hints auto-refresh.
+// UI change notifications for the focused app via SetWinEventHook, the
+// Windows side of hints auto-refresh (darwin uses AXObserver).
 //
-// The watcher hooks only structural events, scoped to the processes that own
-// the foreground window or one of its child windows. A UWP app draws its
-// content in a process of its own under the frame host's window, which is why
-// a watch can hook more than one process. Text, name, value and location
-// changes are outside the hooked ranges, so a ticking clock or a progress bar
-// reports nothing.
+// Only structural events are hooked, scoped to the processes owning the
+// foreground window or its child windows. UWP content runs in a separate
+// process under the frame host, so a watch can hook several. Text, name, value
+// and location changes aren't hooked, so clocks and progress bars stay quiet.
 //
-// Browsers report a changed text node as the old node hidden and a new static
-// text node shown. A classifier goroutine looks up the role of each shown
-// object and counts a hide as a change only when no text show balances it, so
-// rewritten text is ignored while added and removed elements are not. The
-// lookup is a cross-process accessibility call, so it runs on the classifier
-// goroutine and never on the hook's pump thread. After the classifier reports
-// a change it skips events for uiChangeQuiet, because the consumer collapses a
-// burst into one scan.
+// Browsers rewrite text as a hide plus a static text show. The classifier
+// goroutine counts a hide as a change only when no text show balances it. Its
+// role lookups are cross-process, so they stay off the pump thread.
 const (
 	eventSystemMenuStart    = 0x0004
 	eventSystemMenuPopupEnd = 0x0007
@@ -48,17 +41,16 @@ const (
 	// roleSystemStaticText is ROLE_SYSTEM_STATICTEXT, the role of a text node.
 	roleSystemStaticText = 0x29
 
-	// wmUIWatchRetarget asks the pump thread to hook (wParam 1) or to unhook
-	// (wParam 0). A hook targets the foreground application, or the process
-	// lParam names when it is not 0. It is WM_APP + 0x21.
+	// wmUIWatchRetarget (WM_APP + 0x21) asks the pump thread to hook
+	// (wParam 1) or unhook (wParam 0). A hook targets the foreground app, or
+	// the process in lParam when nonzero.
 	wmUIWatchRetarget = 0x8021
 
 	// uiWatchMaxProcesses bounds how many processes one watch hooks.
 	uiWatchMaxProcesses = 4
 
-	// uiEventQueueSize sizes the queue from the pump thread to the classifier.
-	// A full queue drops the event and reports a change, since a flood that
-	// size is one.
+	// uiEventQueueSize sizes the pump to classifier queue. When full, the
+	// event is dropped and counted as a change.
 	uiEventQueueSize = 256
 
 	// uiChangeQuiet is how long the classifier ignores events after it
@@ -83,8 +75,8 @@ var (
 	procCoUninit     = windows.NewLazySystemDLL("ole32.dll").NewProc("CoUninitialize")
 	procEnumChildWin = user32.NewProc("EnumChildWindows")
 
-	// activeUIChangeWatcher is the watcher uiChangeEventProc offers events
-	// to. It is atomic for the reason activeForegroundWatcher is.
+	// activeUIChangeWatcher receives events from uiChangeEventProc. Atomic
+	// like activeForegroundWatcher.
 	activeUIChangeWatcher atomic.Pointer[UIChangeWatcher]
 
 	// The callbacks are allocated once for the process, never per watcher,
@@ -118,11 +110,10 @@ type UIChangeWatcher struct {
 	threadID uint32
 	events   chan uiEvent
 	overflow atomic.Bool
-	// watching is cleared by Unwatch, so the classifier drops the events
-	// still queued rather than looking up their roles in the app.
+	// watching is cleared by Unwatch so the classifier drops queued events
+	// without looking up their roles.
 	watching atomic.Bool
-	// session counts the calls to Watch, so the classifier starts each watch
-	// without the last one's quiet period or open burst of hides.
+	// session counts Watch calls so the classifier resets its state per watch.
 	session atomic.Uint64
 
 	stopOnce     sync.Once
@@ -136,10 +127,9 @@ type UIChangeWatcher struct {
 	hookedPIDs []uint32
 }
 
-// StartUIChangeWatcher starts the pump thread and the classifier, with
-// nothing hooked yet, and returns once the pump thread takes messages. Its
-// callback runs on the classifier goroutine, never inside a Win32 callback,
-// and must not block.
+// StartUIChangeWatcher starts the pump thread and classifier with nothing
+// hooked, and returns once the pump takes messages. callback runs on the
+// classifier goroutine and must not block.
 func StartUIChangeWatcher(onChange func()) (*UIChangeWatcher, error) {
 	if onChange == nil {
 		return nil, errUIChangeWatcherCallbackNil
@@ -164,26 +154,24 @@ func StartUIChangeWatcher(onChange func()) (*UIChangeWatcher, error) {
 	return watcher, nil
 }
 
-// Watch hooks the application in the foreground, replacing what was hooked
-// before, unless the foreground window is Neru's own. It returns at once and
-// the pump thread does the work, so a caller may hold a lock.
+// Watch hooks the foreground app, replacing earlier hooks, unless the
+// foreground window is Neru's. It returns at once, so a caller may hold a lock.
 func (w *UIChangeWatcher) Watch() {
 	w.session.Add(1)
 	w.watching.Store(true)
 	w.post(1, 0)
 }
 
-// Unwatch unhooks everything. It returns at once, like Watch, so an event
-// already on its way can still be reported after it returns.
+// Unwatch unhooks everything. It returns at once, so an event in flight can
+// still be reported after.
 func (w *UIChangeWatcher) Unwatch() {
 	w.watching.Store(false)
 	w.post(0, 0)
 }
 
-// Stop unhooks, ends the pump thread and the classifier, and waits for both.
-// The classifier may be inside a cross-process accessibility call to an app
-// that has stopped answering, so Stop waits for it at most uiClassifyJoinLimit
-// and must not run under a lock that the callback or a key handler takes.
+// Stop unhooks, ends the pump thread and classifier, and waits for both. It
+// waits at most uiClassifyJoinLimit for a hung role lookup. Don't call it
+// under a lock the callback or a key handler takes.
 func (w *UIChangeWatcher) Stop() {
 	w.stopOnce.Do(func() {
 		discardCall(procPostThreadMessageW.Call(uintptr(w.threadID), wmQuit, 0, 0))
@@ -206,9 +194,9 @@ func (w *UIChangeWatcher) post(watch uintptr, pid uint32) {
 	))
 }
 
-// uiChangeEventProc is the WINEVENTPROC Windows calls on the pump thread. It
-// drops the caret and the cursor, which move with every keystroke and pointer
-// motion, and offers the rest to the classifier without blocking.
+// uiChangeEventProc is the WINEVENTPROC called on the pump thread. It drops
+// caret and cursor events and hands the rest to the classifier without
+// blocking.
 func uiChangeEventProc(
 	_ uintptr,
 	event uint32,
@@ -276,9 +264,8 @@ func (w *UIChangeWatcher) run() {
 	}
 }
 
-// retarget runs on the pump thread. A watch hooks the processes behind the
-// foreground window, or pid when it is not 0, and an unhook or a watch of a
-// new target first drops the old hooks.
+// retarget runs on the pump thread. It drops old hooks, then for a watch hooks
+// the foreground window's processes, or pid when nonzero.
 func (w *UIChangeWatcher) retarget(watch bool, pid uint32) {
 	if !watch {
 		w.unhookAll()
@@ -374,8 +361,8 @@ func enumChildProc(hwnd uintptr, _ uintptr) uintptr {
 	return 1
 }
 
-// classify turns hooked events into change reports. It owns a COM apartment
-// for the role lookups.
+// classify turns hooked events into change reports. It initializes COM on its
+// locked thread for the role lookups.
 func (w *UIChangeWatcher) classify() {
 	runtime.LockOSThread()
 
@@ -454,15 +441,14 @@ const (
 	uiVerdictAwaitBalance
 )
 
-// uiChangeClassifier decides which events are a change. A menu or a window
-// appearing or vanishing is one outright. An object shown is one unless it is
-// a text node. An object hidden is gone by now and cannot be looked up. The
-// classifier counts the objects hidden in a burst against the text shows that
-// arrive within uiHideBalanceWindow of the first hide, plus one shown just
-// before it, because a rewritten text node arrives as one hide and one show.
-// The burst is a change only when the hides outnumber the shows. An object
-// both hidden and destroyed counts once. After a reported change it ignores events for
-// uiChangeQuiet.
+// uiChangeClassifier decides which events are a change:
+//   - a menu or window appearing or vanishing
+//   - a shown object that isn't a text node
+//   - a burst of hides that outnumber the text shows within
+//     uiHideBalanceWindow (plus one just before)
+//
+// An object both hidden and destroyed counts once. After a change it ignores
+// events for uiChangeQuiet.
 type uiChangeClassifier struct {
 	role         func(uiEvent) int32
 	quietUntil   time.Time
@@ -517,7 +503,7 @@ func (c *uiChangeClassifier) hide(event uiEvent, now time.Time) uiVerdict {
 	return uiVerdictNone
 }
 
-// balanceDue settles the burst of hides and reports whether it removed
+// balanceDue closes the burst of hides and reports whether it removed
 // something. A text show counted in this burst cannot balance the next one.
 func (c *uiChangeClassifier) balanceDue() bool {
 	removed := len(c.hidden) > c.textShows
@@ -546,12 +532,10 @@ const (
 	iunknownRelease       = 2
 )
 
-// accessibleRole returns the MSAA role of the event's object, or -1 when the
-// object cannot be read. get_accRole takes the child VARIANT by value, which
-// amd64 and arm64 pass as the address of a copy the callee may write to,
-// because it is wider than 16 bytes there. 32-bit Windows passes its four
-// words on the stack, which this code does not build, so there every shown
-// object counts as a change.
+// accessibleRole returns the MSAA role of the event's object, or -1 if
+// unreadable. get_accRole takes the VARIANT by value, which amd64 and arm64
+// pass by address. 32-bit Windows passes it on the stack, which isn't
+// supported, so every shown object counts as a change there.
 func accessibleRole(event uiEvent) int32 {
 	if unsafe.Sizeof(uintptr(0)) != unsafe.Sizeof(uint64(0)) {
 		return -1

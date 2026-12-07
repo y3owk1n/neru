@@ -10,31 +10,20 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// wmPIDProperty is the EWMH property every one of these answers comes from,
-// and the word each message has to carry so a reader knows which query is being
-// talked about.
+// wmPIDProperty is the EWMH property these results come from. Each message
+// must mention it.
 const wmPIDProperty = "_NET_WM_PID"
 
-// TestX11WindowPIDError is the _NET_WM_PID half of the split
-// TestX11ActiveWindowQueryError covers one property up. A window that is alive
-// and advertises no pid answered the question, and a window that closed under
-// the query is a failure. Collapsing them, which the C returning a bare ok flag
-// used to force, told a user focusing an older X client that the query had
-// failed.
-//
-// Only the absent property wraps errNoWindowPID, which `neru doctor` reads to
-// tell the two apart. It is deliberately its own sentinel rather than
-// errNoFocusedWindow. A window *does* have focus here, so the sentence that
-// explains an unfocused desktop ("answers as soon as a window takes focus")
-// would be false.
+// TestX11WindowPIDError expects errNoWindowPID only for the absent property.
+// It is separate from errNoFocusedWindow because a window does have focus here.
 func TestX11WindowPIDError(t *testing.T) {
 	tests := []struct {
 		name     string
 		result   x11WindowPIDResult
 		wantErr  bool
 		wantCode derrors.Code
-		// wantWords are substrings the message must carry so a reader can tell
-		// which of the answers happened without reading this file.
+		// wantWords are substrings the message must contain to identify the
+		// result.
 		wantWords []string
 	}{
 		{
@@ -71,9 +60,8 @@ func TestX11WindowPIDError(t *testing.T) {
 			wantWords: []string{wmPIDProperty, "malformed"},
 		},
 		{
-			// The header can grow a sixth answer before this switch does. It
-			// must land on the side callers surface, not the side they silently
-			// degrade through.
+			// The header may gain a sixth result before this switch does. It
+			// must surface as a failure.
 			name:      "an answer nobody has classified is a failure",
 			result:    x11WindowPIDMalformed + 1,
 			wantErr:   true,
@@ -128,13 +116,7 @@ func TestX11WindowPIDError(t *testing.T) {
 	}
 }
 
-// TestSystemAdapter_UnavailableDetail_SeparatesAWindowWithNoPIDFromAFailure
-// covers what a user actually reads. `neru doctor` downgrades a capability its
-// live probe refused, and the probe refuses on a window that advertises no pid
-// as much as on a broken display, but telling someone "focused-app inspection
-// is unavailable" because they focused an older X client sends them looking for
-// a fix that does not exist.
-func TestSystemAdapter_UnavailableDetail_SeparatesAWindowWithNoPIDFromAFailure(t *testing.T) {
+func TestSystemAdapter_UnavailableNoPID(t *testing.T) {
 	adapter := NewSystemAdapter(backendX11)
 	feature := focusedAppFeature
 
@@ -151,8 +133,7 @@ func TestSystemAdapter_UnavailableDetail_SeparatesAWindowWithNoPIDFromAFailure(t
 		}
 	}
 
-	// A window that closed under the query keeps the wording it had. Something
-	// went wrong, and the user is not being told a healthy session is fine.
+	// A window that closed during the query keeps the failure wording.
 	broken := adapter.unavailableDetail(feature, x11WindowPIDError(x11WindowPIDWindowGone))
 	if !strings.Contains(broken, "unavailable") {
 		t.Errorf("a failed query is described as %q; it must still read as unavailable", broken)

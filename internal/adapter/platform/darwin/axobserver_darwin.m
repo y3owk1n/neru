@@ -20,19 +20,17 @@
 
 #pragma mark - Go bridge
 
-// Forward one notification to Go. Declared as a //export in axobserver.go. Runs
-// on the observer run-loop thread, so it must do O(1) work only, with no AX
-// calls and no blocking. notif is the notification name, for debug logging.
+// Forwards one notification to Go (//export in axobserver.go). Runs on the
+// observer run loop thread, so O(1) work only, no AX calls, no blocking. notif
+// is the notification name, for debug logging.
 extern void handleAXObserverNotification(const char *notif);
 
 #pragma mark - The watched application
 
-// The one watched process. This layer watches a single application at a time.
-// NeruObserverWatch installs a new observer here and tears down whatever was
-// watched before, and NeruObserverUnwatch empties it. All reads and writes
-// happen on the run-loop thread (marshalled through neruRunOnLoop), except the
-// occupancy checks around each watch and unwatch, which run on the control
-// queue strictly after the marshalled block completed.
+// The single watched process. NeruObserverWatch replaces it and
+// NeruObserverUnwatch clears it. Read and written on the run loop thread via
+// neruRunOnLoop, except the occupancy checks, which run on the control queue
+// after the marshalled block completes.
 typedef struct {
 	AXObserverRef observer;
 	AXUIElementRef appElement;
@@ -59,10 +57,10 @@ static CFRunLoopObserverRef gEntryObserver = NULL;  // signals gReady on loop en
 static dispatch_semaphore_t gReady = NULL;
 static int gRunning = 0;
 
-// Run block on the run-loop thread and wait for it to finish. Every AX
-// create/register/release and run-loop source mutation goes through here, so
-// they are serialized against the observer callbacks. If the loop is not up yet,
-// or the caller already is the run-loop thread, the block runs inline.
+// Runs block on the run loop thread and waits. All AX create, register and
+// release calls and run loop source changes go through here, serialized with
+// the observer callbacks. Runs inline if the loop isn't up or the caller is
+// the loop thread.
 static void neruRunOnLoop(void (^block)(void)) {
 	if (gRunLoop == NULL || CFRunLoopGetCurrent() == gRunLoop) {
 		block();
@@ -79,13 +77,11 @@ static void neruRunOnLoop(void (^block)(void)) {
 	dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
 }
 
-// A no-op source that keeps CFRunLoopRun blocked even when no observer sources
-// are attached, so the thread stays alive between watches and exits only on an
-// explicit CFRunLoopStop.
+// No-op source that keeps CFRunLoopRun blocked with no observers attached.
+// The thread exits only on CFRunLoopStop.
 static void neruKeepAlivePerform(void *info) { (void)info; }
 
-// Fires once, on run-loop entry, so the thread start returns only after the
-// loop is running.
+// Fires once on run loop entry so thread start returns once the loop runs.
 static void neruLoopEntered(CFRunLoopObserverRef observer, CFRunLoopActivity activity, void *info) {
 	(void)observer;
 	(void)activity;
@@ -107,8 +103,8 @@ static void *neruThreadMain(void *arg) {
 		gKeepAlive = CFRunLoopSourceCreate(kCFAllocatorDefault, 0, &ctx);
 		CFRunLoopAddSource(rl, gKeepAlive, kCFRunLoopDefaultMode);
 
-		// Publish the run loop (retained) so other threads can add/remove sources
-		// and stop it. CFRunLoopGetCurrent returns a non-owned reference.
+		// Retained so other threads can add or remove sources and stop it.
+		// CFRunLoopGetCurrent doesn't return an owned reference.
 		gRunLoop = (CFRunLoopRef)CFRetain(rl);
 
 		gEntryObserver = CFRunLoopObserverCreate(kCFAllocatorDefault, kCFRunLoopEntry, false, 0, neruLoopEntered, NULL);
@@ -127,8 +123,7 @@ static void *neruThreadMain(void *arg) {
 	return NULL;
 }
 
-// Start the run-loop thread if it is not already running, blocking until the
-// loop is live so a subsequent watch has a loop to attach to.
+// Starts the run loop thread if needed and blocks until the loop is live.
 static void neruStartThreadIfNeeded(void) {
 	if (gRunning) {
 		return;
@@ -138,9 +133,8 @@ static void neruStartThreadIfNeeded(void) {
 	gRunning = 1;
 
 	if (pthread_create(&gThread, NULL, neruThreadMain, NULL) != 0) {
-		// The thread never starts, so gReady would never be signaled. Leave the
-		// subsystem stopped so NeruObserverWatch fails cleanly instead of blocking
-		// forever on the wait below.
+		// gReady will never be signaled. Stay stopped so NeruObserverWatch
+		// fails cleanly and doesn't block forever on the wait below.
 		gRunning = 0;
 		gReady = NULL;
 
@@ -151,10 +145,9 @@ static void neruStartThreadIfNeeded(void) {
 	gReady = NULL;
 }
 
-// Stop and join the run-loop thread when nothing is watched. Runs on the
-// control queue, never inside a neruRunOnLoop block. Stopping joins the
-// run-loop thread, and a join issued from that thread would deadlock against
-// itself.
+// Stops and joins the run loop thread when nothing is watched. Control queue
+// only, never inside neruRunOnLoop, since joining from the loop thread
+// deadlocks.
 static void neruStopThreadIfIdle(void) {
 	if (!gRunning || gWatchedApp.observer != NULL) {
 		return;
@@ -189,24 +182,17 @@ static void neruObserverCallback(
 
 #pragma mark - Watched notifications
 
-// The notifications every observer registers on the application element.
-// Descendant elements' notifications bubble up to it. The set covers the
-// structural changes that mean the UI changed (an element or window appeared,
-// moved, or vanished, a page finished loading, a menu opened or closed, or
-// focus moved), plus the signals browsers post for web content, where
-// Chromium and Firefox emit no plain "created" notification (a live region
-// updating or being created, a disclosure or row expanding or collapsing, a
-// busy flag clearing). Value-change notifications such as AXValueChanged must
-// stay out of this list, because they fire on every value update (a ticking
-// clock, a progress bar) and would wake the observer continuously.
+// Notifications registered on the application element. Descendants bubble up
+// to it. Covers structural UI changes plus the web content signals Chromium
+// and Firefox post, since they emit no plain "created" notification. Keep
+// AXValueChanged and similar out. They fire on every value update (a clock, a
+// progress bar) and would wake the observer constantly.
 //
-// The names are written as their literal string values so the array can be a
-// compile-time constant (the SDK's kAX* symbols are runtime-initialized externs
-// a static initializer cannot reference). The standard names are the values of
-// the kAX*Notification constants Apple defines in AXNotificationConstants.h:
+// Literal strings so the array is a compile time constant (the SDK's kAX*
+// symbols are runtime externs). Standard names match AXNotificationConstants.h:
 // https://developer.apple.com/documentation/applicationservices/axnotificationconstants_h/miscellaneous_defines
-// AXLoadComplete, AXLiveRegionChanged, AXLiveRegionCreated, and AXExpandedChanged
-// have no public constant. They are the strings browser engines post.
+// AXLoadComplete, AXLiveRegionChanged, AXLiveRegionCreated and AXExpandedChanged
+// have no public constant. Browser engines post them.
 static const CFStringRef gNotificationNames[] = {
     CFSTR("AXCreated"),           CFSTR("AXUIElementDestroyed"),
     CFSTR("AXLayoutChanged"),     CFSTR("AXWindowCreated"),
@@ -220,21 +206,16 @@ static const CFStringRef gNotificationNames[] = {
 
 static const int gNotificationNameCount = (int)(sizeof(gNotificationNames) / sizeof(gNotificationNames[0]));
 
-// Report whether pid still names a live process, so teardown can skip the
-// notification-unregister IPC to a process that has already exited. kill with
-// signal 0 sends no signal and only performs the existence and permission
-// check.
+// Whether pid is still alive, so teardown can skip unregister IPC to an
+// exited process. Signal 0 only checks existence and permission.
 static int neruProcessAlive(int pid) { return kill(pid, 0) == 0 || errno != ESRCH; }
 
 #pragma mark - Watch / unwatch (watched-app mutations run on the run-loop thread)
 
-// Tear down one observer. It removes its run-loop source, unregisters the
-// watched notifications when the process is still alive, and releases
-// everything. The unregister loop walks the same fixed name list registration
-// offers. A name the app never accepted returns a harmless not-registered
-// error. It bails on the first error that means the app is gone or wedged, so a
-// beachballing app costs at most one messaging timeout here instead of one per
-// name.
+// Tears down one observer. Removes its run loop source, unregisters the
+// notifications if the process is alive, and releases everything. Names the
+// app never accepted return a harmless not registered error. Bails on the
+// first gone or wedged error, so a hung app costs one messaging timeout total.
 static void neruTeardownOnLoop(NeruWatchedApp watched) {
 	CFRunLoopRemoveSource(gRunLoop, AXObserverGetRunLoopSource(watched.observer), kCFRunLoopDefaultMode);
 
@@ -254,15 +235,11 @@ static void neruTeardownOnLoop(NeruWatchedApp watched) {
 	atomic_fetch_sub(&gLiveAppElements, 1);
 }
 
-// Switch the watched application to pid. It builds and registers the new
-// observer first, installs it, then tears down the previously watched one, so
-// the run loop never sits with zero observers mid-switch. On failure nothing is
-// watched afterward and the previous observer is torn down too, so a later
-// watch of the same pid retries from a clean state.
+// Switches the watched app to pid. Installs the new observer before tearing
+// down the old one, so the loop never has zero observers mid-switch. On
+// failure nothing is watched, so a retry starts clean.
 static int neruWatchOnLoop(int pid, float messagingTimeout) {
-	// Watching the pid already watched is a success no-op, so a caller can
-	// re-point the observer on every refresh without tearing down and rebuilding
-	// the observer each time.
+	// Same pid is a no-op success, so callers can re-point on every refresh.
 	if (gWatchedApp.observer != NULL && gWatchedApp.pid == pid) {
 		return 1;
 	}
@@ -284,10 +261,8 @@ static int neruWatchOnLoop(int pid, float messagingTimeout) {
 	}
 	atomic_fetch_add(&gLiveAppElements, 1);
 
-	// Bound this app's synchronous AX calls (the registrations below and the
-	// teardown's unregistrations) so a wedged app cannot hang the observer
-	// thread. Scoped to this element, so unrelated accessibility work keeps the
-	// default timeout.
+	// Bounds this app's sync AX calls (register here, unregister in teardown)
+	// so a wedged app can't hang the observer thread. Scoped to this element.
 	if (messagingTimeout > 0) {
 		AXUIElementSetMessagingTimeout(appEl, messagingTimeout);
 	}
@@ -313,14 +288,12 @@ static int neruWatchOnLoop(int pid, float messagingTimeout) {
 		if (addErr == kAXErrorSuccess || addErr == kAXErrorNotificationAlreadyRegistered) {
 			registered++;
 		} else if (addErr == kAXErrorInvalidUIElement || addErr == kAXErrorCannotComplete) {
-			// The app is gone or wedged. Abort the whole watch rather than
-			// registering a partial, unreliable set.
+			// App gone or wedged. Abort the whole watch, a partial set is
+			// unreliable.
 			fatal = 1;
 			break;
 		}
-		// On kAXErrorNotificationUnsupported and other soft failures, keep going.
-		// An app that does not emit this notification is still worth observing
-		// for the rest.
+		// Keep going on kAXErrorNotificationUnsupported and other soft failures.
 	}
 
 	if (fatal || registered == 0) {
@@ -351,13 +324,11 @@ static int neruWatchOnLoop(int pid, float messagingTimeout) {
 
 #pragma mark - Control queue
 
-// Every watch and unwatch runs on this serial queue. Each one makes
-// accessibility calls to the watched application, which answers them on its
-// main thread and can take a messaging timeout apiece, and the mode handler
-// starts and stops the watch under its lock. Queuing the work here keeps that
-// lock from waiting on another application. Being serial also orders a watch
-// against the unwatch after it and is the only path to the thread globals
-// above.
+// Serial queue for every watch and unwatch. Each makes AX calls that can
+// take a messaging timeout apiece, and the mode handler calls in under its
+// lock, so queuing keeps that lock from waiting on another app. Serial order
+// also pairs a watch with its unwatch. The thread globals above are only
+// touched on this queue.
 static dispatch_queue_t neruControlQueue(void) {
 	static dispatch_queue_t queue;
 	static dispatch_once_t once;
@@ -368,15 +339,13 @@ static dispatch_queue_t neruControlQueue(void) {
 	return queue;
 }
 
-// Return the pid of the application that has focus, or 0 when it cannot be
-// resolved or is this process. It checks for this process first, because an
-// accessibility query this process answers itself runs AppKit code that aborts
-// off the main thread. The focused-application query carries the default
-// messaging timeout, since setting one on the system-wide element would set it
-// for every element in the process. Runs on the control queue.
+// Pid of the focused app, or 0 if unresolved or Neru. Checks for Neru first,
+// since an AX query to Neru's own process runs AppKit code that aborts off the
+// main thread. Uses the default messaging timeout because setting one on the
+// system wide element sets it process wide. Control queue.
 static int neruFocusedAppPID(void) {
 	@autoreleasepool {
-		// Neru in front (its own alert or permission prompt) is never watched.
+		// Neru in front (alert or permission prompt) is never watched.
 		NSRunningApplication *front = [NSWorkspace sharedWorkspace].frontmostApplication;
 		if (front == nil || front.processIdentifier == getpid()) {
 			return 0;

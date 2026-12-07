@@ -19,10 +19,9 @@ import (
 )
 
 // routeSelectWithLabelKey types a hint character held with a select_with
-// modifier set into the label, ahead of the bindings, and reports whether it
-// did. Validation refuses a binding for any such chord, so no binding is
-// skipped. A modified key that is not a hint character, or whose modifiers
-// have no entry, is left to the bindings as before.
+// modifier into the label, ahead of the bindings, and reports whether it did.
+// Validation refuses bindings for such chords. Other modified keys go to the
+// bindings.
 //
 // Caller must hold h.mu.
 func (h *handlerState) routeSelectWithLabelKey(key string) bool {
@@ -31,9 +30,8 @@ func (h *handlerState) routeSelectWithLabelKey(key string) bool {
 		return false
 	}
 
-	// The cheap checks come first, so a bare label key, the common case, never
-	// settles here. handleHotkey settles once per keystroke and that is the
-	// one settle a keystroke may cost (keymap.go).
+	// Cheap checks first, so a bare label key returns before settleKeymaps.
+	// For that key only handleHotkey (key_dispatch.go) calls it.
 	normalized := keyvocab.NormalizeKeyForComparison(key)
 
 	idx := strings.LastIndex(normalized, "+")
@@ -57,9 +55,8 @@ func (h *handlerState) routeSelectWithLabelKey(key string) bool {
 	return true
 }
 
-// selectWithPlan is what finishing a select_with selection needs from the
-// session it was made in, captured before the entry's steps run, since a step
-// may leave the session.
+// selectWithPlan holds what finishing a select_with selection needs from its
+// session, captured before the steps run, since a step may leave the session.
 type selectWithPlan struct {
 	session         uint64
 	activation      modecmd.Activation
@@ -68,20 +65,17 @@ type selectWithPlan struct {
 	repeat          bool
 	onExit          []string
 	env             []string
-	// actionName is what the selection ran, reported as the mode's exit
-	// action when it completes. Empty for a select_with entry.
+	// actionName is reported as the exit action on completion. Empty for a
+	// select_with entry.
 	actionName string
-	// settle says the selection may have clicked, so the target app gets a
-	// moment before hints rescan.
+	// settle means the selection may have clicked, so wait before a rescan.
 	settle bool
-	// failed says the selection's action failed, which ends the session as
-	// canceled, with no --on-exit, as a failed click does.
+	// failed ends the session as canceled with no --on-exit.
 	failed bool
 }
 
-// selectWithEntry moves the cursor to the selected hint and runs entry's
-// steps there in place of the session's --action, then finishes the session
-// the way that action would have.
+// selectWithEntry moves the cursor to the selected hint and runs entry's steps
+// there in place of the session's --action.
 //
 // Caller must hold h.mu.
 func (h *handlerState) selectWithEntry(point image.Point, entry configpkg.Binding) {
@@ -97,9 +91,8 @@ func (h *handlerState) selectWithEntry(point image.Point, entry configpkg.Bindin
 }
 
 // copyTextSelection copies the selected hint's text in a copy_text session.
-// The text is read and the clipboard written on a goroutine, off h.mu, since
-// re-reading the hint and a slow clipboard tool can each take a moment, and
-// the result decides how the session ends.
+// The re-read and clipboard write run on a goroutine off h.mu, since either
+// can be slow.
 //
 // Caller must hold h.mu.
 func (h *handlerState) copyTextSelection(point image.Point) {
@@ -140,16 +133,12 @@ func (h *handlerState) copyTextSelection(point image.Point) {
 }
 
 // runSelectionSteps moves the cursor to the selected hint, runs steps there,
-// then finishes the session the way its --action would have. source names
-// the steps in logs and to the modifier suppression a mode-entering step
-// triggers.
+// then finishes the session as its --action would have. source labels the
+// steps in logs and for modifier suppression.
 //
-// The steps run on a goroutine, as a binding's do, because a step may reach
-// the handler through IPC and h.mu is held here. Finishing re-enters through
-// the outer locked surface, guarded by the mode-session token. Until it does,
-// label keys are dropped (selectWithPending), since the hints on screen still
-// belong to this selection and a second one would move the cursor under the
-// steps. Bindings, Escape among them, still answer.
+// Steps run on a goroutine since a step may reach the handler through IPC.
+// Finishing re-enters through outer, guarded by the session token. Until then
+// label keys are dropped (selectWithPending), but bindings and Escape work.
 //
 // Caller must hold h.mu.
 func (h *handlerState) runSelectionSteps(point image.Point, source string, steps []string) {
@@ -181,9 +170,8 @@ func (h *handlerState) runSelectionSteps(point image.Point, source string, steps
 	}()
 }
 
-// newSelectionPlan moves the cursor to the selected hint, reports the
-// selection with actionName as what it ran, and captures what finishing it
-// needs from the session.
+// newSelectionPlan moves the cursor to the selected hint, publishes the
+// selection, and captures the plan.
 //
 // Caller must hold h.mu.
 func (h *handlerState) newSelectionPlan(point image.Point, actionName string) selectWithPlan {
@@ -228,24 +216,17 @@ func (h *handlerState) selectWithPending() bool {
 }
 
 // finishSelectWith ends a select_with selection as the session's --action
-// would have ended it. Hints reopen under --repeat or when the session has no
-// --action, and otherwise exit and run --on-exit.
+// would. Hints reopen under --repeat or with no --action, otherwise they exit
+// and run --on-exit.
 //
-// A step can end the session itself. Leaving to idle finishes it, so
-// --on-exit still runs, while entering another mode hands the keyboard on and
-// runs nothing. Only a single change of session, to idle, counts as that exit.
-// More than one means the session ended and something else opened and closed
-// since, which is no longer this selection's to finish. An escape pressed
-// while the steps run is indistinguishable from an "idle" step and counts as
-// one.
-//
-// A failed action ends the session as canceled and runs no --on-exit, as a
-// failed click does, so an exit step never acts on a copy that did not happen.
+// If a step left to idle (exactly one session change), --on-exit still runs.
+// Entering another mode, or more than one change, runs nothing. An Escape
+// during the steps counts as an idle step. A failed action cancels with no
+// --on-exit.
 //
 // Caller must hold h.mu.
 func (h *handlerState) finishSelectWith(plan selectWithPlan) {
-	// Only this selection's own guard is cleared. A later session may have a
-	// selection of its own running.
+	// Clear only this selection's guard. A later session may have one running.
 	if h.selectWithSession == plan.session {
 		h.selectWithInFlight = false
 	}
@@ -267,8 +248,7 @@ func (h *handlerState) finishSelectWith(plan selectWithPlan) {
 	}
 
 	if plan.repeat || plan.pendingAction == nil {
-		// Give the target app time to take the steps' clicks before the
-		// rescan, as a --repeat selection does after its action.
+		// Let the app handle the steps' clicks before the rescan.
 		if plan.settle {
 			time.Sleep(postActionSettleDelay)
 		}
@@ -290,8 +270,8 @@ func (h *handlerState) finishSelectWith(plan selectWithPlan) {
 }
 
 // selectWithChords returns every chord a select_with modifier set makes with a
-// hint character, for the event tap to consume rather than pass through.
-// Shift-only sets are left out, since a Shift chord is never passed through.
+// hint character, for the event tap to consume. Shift-only sets are skipped,
+// since Shift chords never pass through.
 //
 // Caller must hold h.mu, with the keymaps settled.
 func (h *handlerState) selectWithChords() []string {
@@ -325,10 +305,9 @@ func (h *handlerState) rememberSelectedHint(elem *element.Element) {
 	h.selectedHintSession = h.modeSession
 }
 
-// copiesBeforeOtherSteps reports whether every copy_text step in steps comes
-// before any other step, so no click or key a step sends can have changed
-// the screen by the time the hint is read again. In a copy_text session,
-// session_action is a copy_text step too.
+// copiesBeforeOtherSteps reports whether every copy_text step comes before any
+// other step, so the screen is unchanged when the hint is re-read. With
+// sessionCopies, session_action counts as copy_text.
 func copiesBeforeOtherSteps(steps []string, sessionCopies bool) bool {
 	otherRan := false
 
@@ -348,14 +327,13 @@ func copiesBeforeOtherSteps(steps []string, sessionCopies bool) bool {
 	return true
 }
 
-// hintCopy is what copying the selected hint needs from the handler, read
-// under h.mu.
+// hintCopy is the selected hint's state, read under h.mu.
 type hintCopy struct {
 	text     string
 	bounds   image.Rectangle
 	selected bool
-	// reread says the hint was found by reading the screen and the hints it
-	// was selected from are still open.
+	// reread means the hint came from a screen read and its hints are still
+	// open.
 	reread bool
 }
 
@@ -381,21 +359,16 @@ func (h *handlerState) selectedHintCopy() hintCopy {
 	}
 }
 
-// textRereadTimeout bounds copy_text's second look at a hint. Past it, the
-// copy uses the text the hint pass read.
+// textRereadTimeout bounds copy_text's re-read of a hint. Past it, the hint
+// pass's text is used.
 const textRereadTimeout = 500 * time.Millisecond
 
-// HintTextToCopy returns the text of the hint most recently selected, for
-// copy_text. It is refused when no hint has been selected since a mode last
-// opened, and fails when the hint has no text.
+// HintTextToCopy returns the last selected hint's text, for copy_text. Errors
+// when no hint was selected since a mode opened or the hint has no text.
 //
-// A hint found by reading the screen is read again while the hints it was
-// selected from are still open, since the pass that placed it reads the whole
-// frame and can misread small text. Once they close, a click may have changed
-// what is under the hint. The pass's text is used then, and when the platform
-// does not read hints again, when the read fails or times out, and when a
-// select_with entry ran another step before copying. The read runs with h.mu
-// released.
+// A vision hint is re-read while its hints are still open, since the full
+// frame pass can misread small text. Otherwise, or if the re-read fails, times
+// out or isn't supported, the pass's text is used. Runs without h.mu.
 func (h *Handler) HintTextToCopy(ctx context.Context) (string, error) {
 	return h.textToCopy(ctx, h.hintToCopy())
 }

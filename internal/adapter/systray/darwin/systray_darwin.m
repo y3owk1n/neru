@@ -42,7 +42,6 @@ static BOOL _exitCalled = NO;
 		[self.statusItem.button setImagePosition:NSImageOnly];
 	}
 
-	// Notify Go that we are ready
 	systray_on_ready();
 }
 
@@ -93,8 +92,8 @@ void NeruQuit(void) {
 
 		[NSApp stop:nil];
 
-		// [NSApp stop:] sets a flag checked on the *next* event loop
-		// iteration, so post a dummy event to wake the loop immediately.
+		// stop: only takes effect on the next loop iteration, so post a dummy
+		// event to wake the loop.
 		NSEvent *event = [NSEvent otherEventWithType:NSEventTypeApplicationDefined
 		                                    location:NSZeroPoint
 		                               modifierFlags:0
@@ -113,16 +112,14 @@ void NeruQuit(void) {
 #pragma mark - Status Item Functions
 
 void NeruSetIcon(const char *iconBytes, int length, bool isTemplate) {
-	// Copy the icon bytes before dispatching so the caller can free
-	// the original buffer immediately after this function returns.
+	// Copy now so the caller can free its buffer on return.
 	NSData *data = [NSData dataWithBytes:iconBytes length:length];
 
 	dispatch_async(dispatch_get_main_queue(), ^{
 		NSImage *image = [[NSImage alloc] initWithData:data];
 
-		// Menu bar icons are 22x22 points (44x44 @2x retina). Setting the size
-		// explicitly ensures macOS renders the icon at the correct dimensions
-		// regardless of the source PNG pixel size.
+		// Menu bar icons are 22x22 points (44x44 @2x). Set it so the PNG's
+		// pixel size doesn't matter.
 		[image setSize:NSMakeSize(22, 22)];
 		[image setTemplate:isTemplate];
 

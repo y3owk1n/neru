@@ -6,8 +6,7 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-// This file reads the Windows app theme. It does not implement
-// ports.SystemPort, and system.go delegates dark mode here.
+// Reads the Windows app theme. system.go delegates dark mode here.
 
 // AppsUseDarkTheme reports whether Windows app dark mode is active.
 func AppsUseDarkTheme() bool {

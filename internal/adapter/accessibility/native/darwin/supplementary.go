@@ -2,7 +2,6 @@
 
 package darwin
 
-// SupportsSupplementaryElements reports that macOS exposes the auxiliary
-// surfaces hints can also scan: the Dock, the menu bar, Notification Center,
-// Stage Manager and Picture-in-Picture.
+// SupportsSupplementaryElements is true. macOS has the Dock, menu bar,
+// Notification Center, Stage Manager and Picture-in-Picture for hints to scan.
 func SupportsSupplementaryElements() bool { return true }

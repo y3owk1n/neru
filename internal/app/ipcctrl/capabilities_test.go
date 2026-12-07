@@ -18,7 +18,7 @@ import (
 
 const testOS = "testos"
 
-func TestIPCController_StatusIncludesCapabilities(t *testing.T) {
+func TestIPCController_StatusCapabilities(t *testing.T) {
 	cfg := config.DefaultConfig()
 	appState := state.NewAppState()
 	logger := zap.NewNop()
@@ -71,9 +71,8 @@ func TestIPCController_StatusIncludesCapabilities(t *testing.T) {
 		t.Fatalf("overlay capability = %v, want stub", capabilities["overlay"])
 	}
 
-	// The IPC response must carry every registered capability, not a
-	// hand-maintained subset. This is the seam that previously drifted. The
-	// Windows doctor listed eight of ten capabilities and nothing noticed.
+	// The response must carry every registered capability. A hand-kept subset
+	// drifted before, when the Windows doctor listed eight of ten.
 	for _, entry := range (ports.PlatformCapabilities{}).Entries() {
 		if _, present := capabilities[string(entry.Key)]; !present {
 			t.Errorf(
@@ -104,7 +103,7 @@ func TestIPCController_StatusIncludesCapabilities(t *testing.T) {
 	}
 }
 
-func TestIPCController_HealthMarksStubCapabilitiesUnhealthy(t *testing.T) {
+func TestIPCController_HealthStubs(t *testing.T) {
 	cfg := config.DefaultConfig()
 	appState := state.NewAppState()
 	logger := zap.NewNop()
@@ -165,16 +164,9 @@ func TestIPCController_HealthMarksStubCapabilitiesUnhealthy(t *testing.T) {
 	}
 }
 
-// TestIPCController_StatusCarriesTheFocusedAppReason checks that a stubbed
-// process capability ships its reason, not just its status.
-//
-// On Linux the capability is live-probed, so "stub" is the answer both when
-// focused-app inspection is genuinely missing and when the desktop merely has
-// nothing focused. Those need opposite things from the user, nothing or a
-// working display server, and the status alone says neither. A detail written
-// but never serialized is the failure mode this pins. The string existed and
-// `neru doctor` printed the bare status regardless.
-func TestIPCController_StatusCarriesTheFocusedAppReason(t *testing.T) {
+// On Linux "stub" can mean focused-app inspection is missing or that nothing
+// is focused. The status reason says which.
+func TestIPCController_StubReason(t *testing.T) {
 	const reason = "focused-app inspection found no focused window on linux backend x11"
 
 	cfg := config.DefaultConfig()
@@ -218,10 +210,7 @@ func TestIPCController_StatusCarriesTheFocusedAppReason(t *testing.T) {
 	}
 }
 
-// TestIPCController_StatusOmitsTheFocusedAppReasonWhenSupported is the other
-// half. The sibling key is a reason a capability did not answer, so a working
-// one must not carry a line explaining itself.
-func TestIPCController_StatusOmitsTheFocusedAppReasonWhenSupported(t *testing.T) {
+func TestIPCController_SupportedNoReason(t *testing.T) {
 	cfg := config.DefaultConfig()
 	logger := zap.NewNop()
 	system := &portmocks.MockSystemPort{
@@ -262,8 +251,8 @@ func TestIPCController_StatusOmitsTheFocusedAppReasonWhenSupported(t *testing.T)
 	}
 }
 
-// reportingOverlay is an overlay port that can say what backend it is on,
-// the way every real overlay manager does through the adapter.
+// reportingOverlay is an overlay port that reports its backend, as real
+// overlay managers do through the adapter.
 type reportingOverlay struct {
 	*portmocks.MockOverlayPort
 
@@ -274,7 +263,7 @@ func (o *reportingOverlay) OverlayCapabilities() ports.FeatureCapability {
 	return o.capability
 }
 
-func TestIPCController_StatusReportsLiveOverlayBackend(t *testing.T) {
+func TestIPCController_OverlayBackend(t *testing.T) {
 	cfg := config.DefaultConfig()
 	appState := state.NewAppState()
 	logger := zap.NewNop()

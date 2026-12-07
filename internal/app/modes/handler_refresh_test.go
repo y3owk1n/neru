@@ -23,9 +23,9 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// newThemeChangeHintsHandler builds a handler with hints mode active and a
-// collection on screen, which is all a theme refresh needs. The labels are not
-// regenerated, only drawn again in the colors the overlay re-resolved.
+// newThemeChangeHintsHandler builds a handler in hints mode with a collection
+// on screen. A theme refresh redraws the labels in new colors without
+// regenerating them.
 func newThemeChangeHintsHandler(overlay *portmocks.MockOverlayPort) *Handler {
 	handler := newHandlerWithState(handlerState{
 		ctx:           context.Background(),
@@ -46,28 +46,14 @@ func newThemeChangeHintsHandler(overlay *portmocks.MockOverlayPort) *Handler {
 	return handler
 }
 
-// TestRefreshActiveModeForThemeChange_ReadsTheModeUnderTheHandlerLock is the
-// concurrency test the modes area guide asks of a locking change. It must fail
-// under -race if the theme-change dispatch reads a mode's session outside h.mu.
-//
-// The app layer used to read the active mode unlocked and then call into a
-// refresher that locked for itself. Now one hold covers the read, the selection
-// and the work, and the session state on either side of it is the same state a
-// concurrent mode exit clears. Exiting hints resets the collection that the
-// redraw reads. This guards that hold rather than the redraw's result.
-//
-// How often the two loops below actually meet is the scheduler's business, so
-// the refresh is proven to reach a session once up front rather than by
-// asserting on a count the scheduler decides.
-func TestRefreshActiveModeForThemeChange_ReadsTheModeUnderTheHandlerLock(t *testing.T) {
+// TestRefreshActiveModeForThemeChange_Lock needs
+// -race to catch a read outside h.mu.
+func TestRefreshActiveModeForThemeChange_Lock(t *testing.T) {
 	var redraws atomic.Int64
 
 	handler := newThemeChangeHintsHandler(&portmocks.MockOverlayPort{})
 
-	// A refresh reaches the session at all. That is asserted on its own, before
-	// the two loops below, because whether either of them ever catches the
-	// other mid-round is up to the scheduler. Without this the whole test could
-	// pass on a dispatch that never redrew anything.
+	// The loops below may never overlap, so first check a refresh gets through.
 	if !handler.RefreshActiveModeForThemeChange() {
 		t.Fatal("a theme refresh did not reach an open hints session")
 	}
@@ -85,9 +71,7 @@ func TestRefreshActiveModeForThemeChange_ReadsTheModeUnderTheHandlerLock(t *test
 		defer close(done)
 
 		for range rounds {
-			// Re-enter hints so the next exit has a session to tear down, the
-			// way a repeating activation does. Both sides of the round are
-			// locked writers (an activation and an exit), and the exit resets
+			// Re-enter hints so the next exit has a session to tear down. The exit resets
 			// the collection the refresh reads.
 			handler.mu.Lock()
 			handler.appState.SetMode(domain.ModeHints)
@@ -98,9 +82,8 @@ func TestRefreshActiveModeForThemeChange_ReadsTheModeUnderTheHandlerLock(t *test
 		}
 	})
 
-	// The refresher runs flat out for as long as the mode is being entered and
-	// exited, rather than for a round count of its own. Under the race detector
-	// the exit side is much the slower of the two.
+	// Refresh until the enter/exit loop finishes. Under -race the exit side is
+	// the slower one.
 	waitGroup.Go(func() {
 		<-start
 
@@ -127,11 +110,7 @@ func TestRefreshActiveModeForThemeChange_ReadsTheModeUnderTheHandlerLock(t *test
 	}
 }
 
-// TestRefreshActiveModeForThemeChange_LeavesTheOverlayAloneWhileIdle pins the
-// arm the mode map answers by having no entry. Switching the system theme with
-// nothing open must not put a frame on screen, which is what the deleted idle
-// arm of the app-layer switch used to say.
-func TestRefreshActiveModeForThemeChange_LeavesTheOverlayAloneWhileIdle(t *testing.T) {
+func TestRefreshActiveModeForThemeChange_Idle(t *testing.T) {
 	overlay := &portmocks.MockOverlayPort{}
 
 	handler := newHandlerWithState(handlerState{
@@ -150,30 +129,25 @@ func TestRefreshActiveModeForThemeChange_LeavesTheOverlayAloneWhileIdle(t *testi
 	}
 }
 
-// The fixture values a screen-change refresh is driven with. They are named
-// rather than repeated so that what a test is varying (the mode, the
-// configuration gate) is the only thing that reads as significant.
+// Fixture values for screen-change refresh tests.
 const (
-	// screenChangeFilterRole is a role a hint session was activated with.
-	// Exiting the mode resets it, which is the state a concurrent refresh
-	// reads.
+	// screenChangeFilterRole is a role a hint session was activated with. A mode
+	// exit resets it.
 	screenChangeFilterRole = "button"
 
 	// screenChangeGridCharacters labels the cells of a rebuilt grid.
 	screenChangeGridCharacters = "ABCD"
 )
 
-// newScreenChangeHintsHandler builds a handler with hints mode active and
-// enough wiring for a screen-change refresh to run end to end: a hint service
-// to regenerate against, a hints context holding the session's flags, and the
-// cursor and scroll state a mode exit resets.
+// newScreenChangeHintsHandler builds a handler in hints mode with what a full
+// screen-change refresh reads.
 func newScreenChangeHintsHandler(
 	regenerations *atomic.Int64,
 	overlay *portmocks.MockOverlayPort,
 ) *Handler {
 	accessibility := &portmocks.MockAccessibilityPort{
-		// The first thing regenerating the labels does is ask what is
-		// focused, so this counts the refreshes that reached the session.
+		// Regenerating labels asks for focus first, so this counts refreshes that
+		// reached the session.
 		FocusedAppBundleIDFunc: func(context.Context) (string, error) {
 			regenerations.Add(1)
 
@@ -208,30 +182,14 @@ func newScreenChangeHintsHandler(
 	return handler
 }
 
-// TestRefreshActiveModeForScreenChange_ReadsTheModeSessionUnderTheHandlerLock
-// is the concurrency test the modes area guide asks of a locking change. It
-// must fail under -race if the screen-change dispatch reads a mode's session
-// outside h.mu.
-//
-// The app layer used to snapshot the active mode unlocked, hand that snapshot
-// to whichever of three per-mode functions matched, and have each of them lock
-// for itself and re-check the mode. Now one hold covers the read, the selection
-// and the work, and the session state on either side of it is the same state a
-// concurrent mode exit clears. Exiting hints resets the filter roles and
-// overrides that regenerating the labels reads.
-//
-// How often the two loops below actually meet is the scheduler's business, so
-// the refresh is proven to reach a session up front rather than by asserting on
-// a count the scheduler decides.
-func TestRefreshActiveModeForScreenChange_ReadsTheModeSessionUnderTheHandlerLock(t *testing.T) {
+// TestRefreshActiveModeForScreenChange_Lock
+// needs -race to catch a read outside h.mu.
+func TestRefreshActiveModeForScreenChange_Lock(t *testing.T) {
 	var regenerations atomic.Int64
 
 	handler := newScreenChangeHintsHandler(&regenerations, &portmocks.MockOverlayPort{})
 
-	// A refresh reaches the session at all. That is asserted on its own, before
-	// the two loops below, because whether either of them ever catches the other
-	// mid-round is up to the scheduler. Without this the whole test could pass
-	// on a dispatch that never reached a session.
+	// The loops below may never overlap, so first check a refresh gets through.
 	handler.RefreshActiveModeForScreenChange(context.Background())
 
 	if regenerations.Load() == 0 {
@@ -253,9 +211,7 @@ func TestRefreshActiveModeForScreenChange_ReadsTheModeSessionUnderTheHandlerLock
 		defer close(done)
 
 		for range rounds {
-			// Re-enter hints so the next exit has a session to tear down, the
-			// way a repeating activation does. Both sides of the round are
-			// locked writers (an activation and an exit), and the exit resets
+			// Re-enter hints so the next exit has a session to tear down. The exit resets
 			// the session flags the refresh reads.
 			handler.mu.Lock()
 			handler.appState.SetMode(domain.ModeHints)
@@ -266,9 +222,8 @@ func TestRefreshActiveModeForScreenChange_ReadsTheModeSessionUnderTheHandlerLock
 		}
 	})
 
-	// The refresher runs flat out for as long as the mode is being entered and
-	// exited, rather than for a round count of its own. Under the race detector
-	// the exit side is much the slower of the two.
+	// Refresh until the enter/exit loop finishes. Under -race the exit side is
+	// the slower one.
 	waitGroup.Go(func() {
 		<-start
 
@@ -286,11 +241,8 @@ func TestRefreshActiveModeForScreenChange_ReadsTheModeSessionUnderTheHandlerLock
 	close(start)
 	waitGroup.Wait()
 
-	// Reported rather than asserted. The exit side re-locks the moment it
-	// unlocks, so how many of the concurrent refreshes find a session open is
-	// the scheduler's decision. Asserting on it makes the test flaky rather
-	// than strict. The guarantee that a refresh reaches a session at all is
-	// the one made before the loops started.
+	// Only logged. How many refreshes find a session open is up to the
+	// scheduler, and asserting on it would be flaky.
 	t.Logf("%d of the concurrent refreshes reached an open session", regenerations.Load())
 
 	if got := handler.appState.CurrentMode(); got != domain.ModeIdle {
@@ -298,15 +250,7 @@ func TestRefreshActiveModeForScreenChange_ReadsTheModeSessionUnderTheHandlerLock
 	}
 }
 
-// TestRefreshActiveModeForScreenChange_ScrollDeclinesAndSaysSo pins the mode
-// that carries this axis by not implementing it. Scroll holds no drawing built
-// for the bounds that changed, so there is nothing to rebuild. But it is on
-// screen, so the overlay is still resized for it, which is what the app layer's
-// three per-mode functions used to say by all returning false.
-//
-// Because the axis is an effect rather than a getter, "my mode rebuilt nothing"
-// is answerable from the debug log instead of by reading the dispatch.
-func TestRefreshActiveModeForScreenChange_ScrollDeclinesAndSaysSo(t *testing.T) {
+func TestRefreshActiveModeForScreenChange_ScrollDeclines(t *testing.T) {
 	core, logs := observer.New(zap.DebugLevel)
 
 	overlay := &portmocks.MockOverlayPort{}
@@ -343,14 +287,7 @@ func TestRefreshActiveModeForScreenChange_ScrollDeclinesAndSaysSo(t *testing.T) 
 	}
 }
 
-// TestRefreshActiveModeForScreenChange_GridDisabledInConfigIsNotRefreshed pins
-// the per-mode configuration gate that used to sit in the app layer, one copy
-// per mode.
-//
-// A user who has switched grid off in configuration while a grid session is
-// still open must not have it rebuilt underneath them. The overlay is left for
-// the caller to resize, exactly as the app-layer gate left it.
-func TestRefreshActiveModeForScreenChange_GridDisabledInConfigIsNotRefreshed(t *testing.T) {
+func TestRefreshActiveModeForScreenChange_GridDisabled(t *testing.T) {
 	for _, testCase := range []struct {
 		name            string
 		enabled         bool
@@ -363,8 +300,7 @@ func TestRefreshActiveModeForScreenChange_GridDisabledInConfigIsNotRefreshed(t *
 		t.Run(testCase.name, func(t *testing.T) {
 			overlay := &portmocks.MockOverlayPort{}
 
-			// The grid a session holds lives behind a pointer the component
-			// owns, which is what rebuilding it writes through.
+			// The rebuild writes through this pointer.
 			var gridInstance *domainGrid.Grid
 
 			gridContext := &gridcomponent.Context{}
@@ -405,12 +341,7 @@ func TestRefreshActiveModeForScreenChange_GridDisabledInConfigIsNotRefreshed(t *
 	}
 }
 
-// TestRefreshActiveModeForThemeChange_ScrollDeclinesAndSaysSo pins the other
-// mode that carries this axis by not implementing it. Scroll draws nothing of
-// its own, so a theme change leaves the screen alone. Because the axis is
-// an effect rather than a getter, "the overlay stayed as it was" is answerable
-// from the debug log instead of by reading the dispatch.
-func TestRefreshActiveModeForThemeChange_ScrollDeclinesAndSaysSo(t *testing.T) {
+func TestRefreshActiveModeForThemeChange_ScrollDeclines(t *testing.T) {
 	core, logs := observer.New(zap.DebugLevel)
 
 	overlay := &portmocks.MockOverlayPort{}

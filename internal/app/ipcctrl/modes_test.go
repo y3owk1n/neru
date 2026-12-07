@@ -18,14 +18,12 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// What a mode command may say is the grammar's business, in
-// internal/domain/modecmd, and that is where the rules are asserted. These
-// cases cover what is left over here: that every mode command goes through the
-// grammar, that a refusal reaches the caller with its own words, and that it
-// carries the response code a script branches on.
+// The mode grammar lives in internal/domain/modecmd. These cases test that
+// mode commands go through it and that a refusal keeps the grammar's message
+// and response code.
 
-// newModeTestController builds a controller over the real registration path, so
-// these cases exercise the wiring rather than a handler called directly.
+// newModeTestController builds a controller through the real registration
+// path, so these cases test the wiring.
 func newModeTestController(cfg *config.Config) *ipcctrl.Controller {
 	return newModeTestControllerWith(
 		cfg,
@@ -36,8 +34,8 @@ func newModeTestController(cfg *config.Config) *ipcctrl.Controller {
 }
 
 // newModeTestControllerWith is newModeTestController over given ports and app
-// state, for a case that needs the focused app, secure input or the screens,
-// or reads the mode back.
+// state, for cases that need the focused app, secure input or screens, or read
+// the mode back.
 func newModeTestControllerWith(
 	cfg *config.Config,
 	accessibility *portmocks.MockAccessibilityPort,
@@ -63,10 +61,7 @@ func newModeTestControllerWith(
 	})
 }
 
-// TestHandleCommand_EveryModeCommandReadsTheGrammar pins that no mode is an
-// exception. Each of the eight answers a command it cannot read with a refusal
-// of its own rather than with "unknown command" or a silent success.
-func TestHandleCommand_EveryModeCommandReadsTheGrammar(t *testing.T) {
+func TestHandleCommand_ModeGrammar(t *testing.T) {
 	controller := newModeTestController(config.DefaultConfig())
 
 	for _, mode := range []domain.Mode{
@@ -102,13 +97,7 @@ func TestHandleCommand_EveryModeCommandReadsTheGrammar(t *testing.T) {
 	}
 }
 
-// TestHandleCommand_RefusalsCarryTheGrammarsWording pins that the daemon passes
-// the grammar's own sentence on, without the error code the domain error
-// carries for callers and without a wording of its own.
-//
-// --on-exit without an action is the one a user notices. It was refused when
-// typed and accepted over the wire, where the steps were stored and never run.
-func TestHandleCommand_RefusalsCarryTheGrammarsWording(t *testing.T) {
+func TestHandleCommand_GrammarWording(t *testing.T) {
 	controller := newModeTestController(config.DefaultConfig())
 
 	tests := []struct {
@@ -160,14 +149,7 @@ func TestHandleCommand_RefusalsCarryTheGrammarsWording(t *testing.T) {
 	}
 }
 
-// TestHandleCommand_ModeCommandEntersItsMode pins the other half of the
-// delegation. A command the grammar accepts reaches the mode handler and is
-// answered as done.
-//
-// Idle is the mode used here because leaving one needs nothing of the platform.
-// That a flag reaches the mode it was written for is pinned end to end by the
-// journeys in internal/app, which drive a real activation.
-func TestHandleCommand_ModeCommandEntersItsMode(t *testing.T) {
+func TestHandleCommand_EntersMode(t *testing.T) {
 	controller := newModeTestController(config.DefaultConfig())
 
 	tests := []struct {
@@ -181,8 +163,7 @@ func TestHandleCommand_ModeCommandEntersItsMode(t *testing.T) {
 			want: "idle mode activated",
 		},
 		{
-			// A caller modeled on the CLI's own traffic repeats the mode name
-			// inside the arguments. Anything written that way has to keep
+			// CLI traffic repeats the mode name in the arguments, which must keep
 			// working.
 			name: "the mode name repeated in the arguments",
 			cmd:  ipc.Command{Action: actionIdle, Args: []string{actionIdle}},
@@ -209,11 +190,7 @@ func TestHandleCommand_ModeCommandEntersItsMode(t *testing.T) {
 	}
 }
 
-// TestHandleCommand_RefusesADisabledMode pins the answer a script gets for a
-// mode switched off in the configuration. The daemon used to answer
-// "activated" with code OK while the activation did nothing, so a script read
-// a no-op as success.
-func TestHandleCommand_RefusesADisabledMode(t *testing.T) {
+func TestHandleCommand_DisabledMode(t *testing.T) {
 	tests := []struct {
 		mode    domain.Mode
 		disable func(*config.Config)
@@ -252,11 +229,7 @@ func TestHandleCommand_RefusesADisabledMode(t *testing.T) {
 	}
 }
 
-// TestHandleCommand_ReportsWhyAModeDidNotOpen pins the answer for a mode that
-// is enabled but refuses or fails to open. The daemon used to answer
-// "activated" with code OK while nothing opened, so a script read the refusal
-// as success.
-func TestHandleCommand_ReportsWhyAModeDidNotOpen(t *testing.T) {
+func TestHandleCommand_RefusalReason(t *testing.T) {
 	const excludedApp = "com.example.excluded"
 
 	tests := []struct {
@@ -280,14 +253,14 @@ func TestHandleCommand_ReportsWhyAModeDidNotOpen(t *testing.T) {
 			name:        "secure input is on",
 			action:      actionGrid,
 			secureInput: true,
-			wantMessage: "secure input is enabled - a password field may be focused",
+			wantMessage: "secure input is enabled, so a password field may be focused",
 			wantCode:    ipc.CodeActionFailed,
 		},
 		{
 			name:        "neru is stopped",
 			action:      actionGrid,
 			stopped:     true,
-			wantMessage: "neru is stopped; run `neru start` first",
+			wantMessage: "neru is stopped. Run `neru start` first",
 			wantCode:    ipc.CodeNotRunning,
 		},
 		{
@@ -345,9 +318,7 @@ func TestHandleCommand_ReportsWhyAModeDidNotOpen(t *testing.T) {
 	}
 }
 
-// TestHandleCommand_ARefusalDoesNotCarryOver pins that the reason one command
-// did not open is not reported again for the next command, which opens.
-func TestHandleCommand_ARefusalDoesNotCarryOver(t *testing.T) {
+func TestHandleCommand_RefusalNotSticky(t *testing.T) {
 	const excludedApp = "com.example.excluded"
 
 	cfg := config.DefaultConfig()

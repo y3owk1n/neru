@@ -12,9 +12,8 @@ func NewSystemPort() (ports.SystemPort, error) {
 	return windows.NewSystemAdapter(), nil
 }
 
-// NewFontResolver returns a Windows-backed FontResolver that maps generic
-// aliases to native Windows font families and checks the rest against the
-// fonts GDI has installed.
+// NewFontResolver returns a FontResolver that maps generic aliases to Windows
+// families and checks the rest against installed GDI fonts.
 func NewFontResolver() ports.FontResolver {
 	return windows.NewFontResolver()
 }

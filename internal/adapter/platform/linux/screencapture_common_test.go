@@ -11,12 +11,6 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// TestResolveCaptureRegion covers the one piece of capture logic that is not
-// native: turning the caller's request into the concrete rectangle the backends
-// receive. An empty rectangle is the port's CaptureScreen contract ("the
-// current screen"), and anything else is a region the caller wants honored.
-// Grabbing the whole display for a focused window is the difference between
-// usable and not on a 4K screen.
 func TestResolveCaptureRegion(t *testing.T) {
 	screen := image.Rect(0, 0, 3840, 2160)
 	errNoOutputs := derrors.New(derrors.CodeActionFailed, "no outputs")
@@ -99,12 +93,7 @@ func TestResolveCaptureRegion(t *testing.T) {
 	}
 }
 
-// TestCaptureScreenRegion_UnknownBackendReportsNotSupported pins the loud-stub
-// rule for the one axis capture cannot answer: a display server with no capture
-// mechanism Neru implements. The error has to name the backend, because "screen
-// capture failed" on GNOME and "screen capture failed" on a session with no
-// display server send a user to two different places.
-func TestCaptureScreenRegion_UnknownBackendReportsNotSupported(t *testing.T) {
+func TestCaptureScreenRegion_UnknownBackend(t *testing.T) {
 	tests := []struct {
 		name    string
 		backend string
@@ -112,9 +101,8 @@ func TestCaptureScreenRegion_UnknownBackendReportsNotSupported(t *testing.T) {
 	}{
 		{name: "other wayland", backend: "wayland-other", want: "wayland-other"},
 		{name: "no backend detected", backend: "", want: "no display backend"},
-		// What DetectLinuxBackend actually returns for a session it could not
-		// identify. It is the label the production caller passes, and the one an
-		// earlier version of this code missed.
+		// What DetectLinuxBackend returns for an unidentified session, and the label
+		// production passes.
 		{name: "detection answered unknown", backend: "unknown", want: "no display backend"},
 	}
 
@@ -151,17 +139,13 @@ func TestCaptureScreenRegion_UnknownBackendReportsNotSupported(t *testing.T) {
 	}
 }
 
-// TestCaptureScreenRegion_HeadlessSessionFailsLoudly checks the implemented
-// backends refuse rather than return an empty image when there is no session to
-// capture. This is what the CI runner exercises: no DISPLAY, no
-// WAYLAND_DISPLAY.
-func TestCaptureScreenRegion_HeadlessSessionFailsLoudly(t *testing.T) {
+// TestCaptureScreenRegion_Headless runs in CI with no DISPLAY
+// and no WAYLAND_DISPLAY.
+func TestCaptureScreenRegion_Headless(t *testing.T) {
 	t.Setenv("DISPLAY", "")
 	t.Setenv("WAYLAND_DISPLAY", "")
-	// KDE reads its pixels through the portal rather than the display server, so
-	// "headless" for that backend means no stored screen-sharing grant. Pointing
-	// the state directory at a throwaway guarantees that, on a developer machine
-	// that has one as much as on the CI runner that does not.
+	// KDE captures through the portal, so headless there means no stored grant. A
+	// throwaway state dir makes that true on dev machines too.
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 
 	for _, backend := range []string{"x11", "wayland-wlroots", "wayland-kde", "wayland-cosmic", "wayland-gnome"} {
@@ -178,13 +162,8 @@ func TestCaptureScreenRegion_HeadlessSessionFailsLoudly(t *testing.T) {
 	}
 }
 
-// TestCaptureError covers the only part of a failed capture a user ever sees:
-// the sentence. Each native status has to arrive as a distinguishable error,
-// and the ones that mean "this display server will never do this" have to be
-// CodeNotSupported so callers degrade instead of retrying.
-//
-// Nothing in this repository can run any of the three display servers these
-// sentences describe, so this pins the sentence rather than the session.
+// TestCaptureError tests only the sentences. None of the three display servers
+// run here.
 func TestCaptureError(t *testing.T) {
 	tests := []struct {
 		name             string
@@ -266,14 +245,7 @@ func TestCaptureError(t *testing.T) {
 	}
 }
 
-// TestCaptureScreenRegion_GivesUpWhenTheDeadlinePassesWhileTheOverlayComesOff
-// pins the check each capture makes once the overlay is off. Taking the
-// overlay off waits for its render lock, which can outlast the caller's
-// deadline. A capture that read the screen anyway would hold that lock past
-// the deadline too. The hider here ends ctx before it runs the capture.
-// With no display set, a capture that skipped the check would answer
-// CodeNotSupported instead.
-func TestCaptureScreenRegion_GivesUpWhenTheDeadlinePassesWhileTheOverlayComesOff(t *testing.T) {
+func TestCaptureScreenRegion_OverlayDeadline(t *testing.T) {
 	t.Setenv("DISPLAY", "")
 	t.Setenv("WAYLAND_DISPLAY", "")
 

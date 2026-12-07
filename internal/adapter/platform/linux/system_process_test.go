@@ -8,15 +8,14 @@ import (
 	"testing"
 )
 
-// taskCommLen is the kernel's TASK_COMM_LEN minus the terminating NUL, the
-// most of the executable's name /proc/<pid>/comm keeps.
+// taskCommLen is TASK_COMM_LEN minus the NUL, the most of the name
+// /proc/<pid>/comm keeps.
 const taskCommLen = 15
 
 func TestLinuxApplicationNameByPID(t *testing.T) {
 	t.Parallel()
 
-	// The test process itself is a guaranteed-live PID with a readable
-	// /proc/<pid>/comm on any Linux backend, CGO or not.
+	// The test process is always live with a readable /proc/<pid>/comm.
 	name, err := linuxApplicationNameByPID(os.Getpid())
 	if err != nil {
 		t.Fatalf("linuxApplicationNameByPID(self) error: %v", err)
@@ -40,7 +39,7 @@ func TestLinuxApplicationBundleIDByPID(t *testing.T) {
 		t.Fatalf("linuxApplicationBundleIDByPID(self) error: %v", err)
 	}
 
-	// Per-app config matches on the basename of argv[0], not its full path.
+	// Per-app config matches the basename of argv[0].
 	if want := filepath.Base(os.Args[0]); bundleID != want {
 		t.Fatalf("linuxApplicationBundleIDByPID(self) = %q, want %q", bundleID, want)
 	}
@@ -49,8 +48,7 @@ func TestLinuxApplicationBundleIDByPID(t *testing.T) {
 func TestLinuxApplicationNameByPID_InvalidPID(t *testing.T) {
 	t.Parallel()
 
-	// PID -1 has no /proc entry, so the read must surface an error rather than
-	// a bogus name.
+	// PID -1 has no /proc entry, so the read must error.
 	_, err := linuxApplicationNameByPID(-1)
 	if err == nil {
 		t.Fatal("linuxApplicationNameByPID(-1) expected an error, got nil")

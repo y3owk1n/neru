@@ -28,9 +28,9 @@ func ActiveScreenBounds() image.Rectangle {
 	)
 }
 
-// Screens returns every connected screen, localized name and bounds together,
-// in NSScreen order. Names repeat when two identical monitors are connected,
-// so callers keep the entry they picked rather than looking one up by name.
+// Screens returns every connected screen's localized name and bounds, in
+// NSScreen order. Identical monitors share a name, so callers keep the entry
+// they picked and don't look it up by name.
 func Screens() []ports.Screen {
 	var count C.int
 
@@ -58,20 +58,17 @@ func Screens() []ports.Screen {
 	return screens
 }
 
-// IsScreenZoomed reports whether the macOS Accessibility Zoom feature is
-// currently zoomed in. Cursor positioning does not depend on this, because
-// synthetic mouse events are posted at the session tap and so bypass the window
-// server's zoom coordinate transform. It is useful when diagnosing pointer bugs.
+// IsScreenZoomed reports whether Accessibility Zoom is zoomed in. For
+// diagnostics only. Synthetic events post at the session tap and skip the zoom
+// transform, so cursor placement doesn't need it.
 func IsScreenZoomed() bool {
 	return bool(C.NeruIsScreenZoomed())
 }
 
-// ZoomViewportAt returns the region that Accessibility Zoom currently shows on
-// the display containing point, in global CG coordinates. The viewport edges are
-// fractional, so this is the smallest integer rectangle that fully contains it.
-// The second return value is false when that display is not magnified, or when
-// the SkyLight zoom SPI that backs it is unavailable. A display is not magnified
-// when zoom is off, zoomed all the way out, or magnifying a different display.
+// ZoomViewportAt returns the region Accessibility Zoom shows on the display
+// containing point, in global CG coordinates, rounded out to whole pixels.
+// Returns false when that display isn't magnified or the SkyLight zoom SPI is
+// missing.
 func ZoomViewportAt(point image.Point) (image.Rectangle, bool) {
 	var viewport C.CGRect
 
@@ -88,9 +85,8 @@ func ZoomViewportAt(point image.Point) (image.Rectangle, bool) {
 	), true
 }
 
-// FocusedWindowBounds returns the bounds of the focused (frontmost) window.
-// Returns the bounds and true if a window was found, or a zero rectangle and
-// false if no focused window exists (e.g. the desktop is focused).
+// FocusedWindowBounds returns the focused window's bounds, or false when none
+// is focused (the desktop, say).
 func FocusedWindowBounds() (image.Rectangle, bool) {
 	rect := C.NeruGetFocusedWindowFrame()
 

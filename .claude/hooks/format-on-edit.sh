@@ -1,6 +1,6 @@
 #!/bin/bash
 # Format files changed by an agent with the project's configured formatters.
-# Stdin is the tool hook payload (JSON). Failures must never block the edit.
+# Stdin is the tool hook payload (JSON). Failures don't block the edit.
 
 set -u
 
@@ -27,7 +27,7 @@ format_repo_file() {
 		*) candidate="$HOOK_CWD/$input_path" ;;
 	esac
 
-	# Never follow an edited symlink outside the repository.
+	# Don't follow an edited symlink outside the repository.
 	[[ -f "$candidate" && ! -L "$candidate" ]] || return 0
 	candidate_dir=$(cd -P "$(dirname "$candidate")" 2> /dev/null && pwd) || return 0
 	resolved="$candidate_dir/$(basename "$candidate")"
@@ -37,7 +37,7 @@ format_repo_file() {
 	esac
 
 	case "$resolved" in
-		# Generated Wayland bindings: never reformat, never touch.
+		# Generated Wayland bindings, leave them alone.
 		"$PROJECT_ROOT"/internal/adapter/platform/linux/wlr_protocol/*)
 			return 0
 			;;

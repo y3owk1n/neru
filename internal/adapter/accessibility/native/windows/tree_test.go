@@ -8,10 +8,7 @@ import (
 	"testing"
 )
 
-// TestDefaultClickableRoles_ResolvesToUIANames checks the enumeration fallback
-// used when a caller supplies no role filter. It must resolve to real UIA
-// control-type names, otherwise hints are blank whenever the role set is empty.
-func TestDefaultClickableRoles_ResolvesToUIANames(t *testing.T) {
+func TestDefaultClickableRoles_UIANames(t *testing.T) {
 	t.Parallel()
 
 	if len(defaultClickableRoles) == 0 {

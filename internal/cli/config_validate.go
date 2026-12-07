@@ -6,8 +6,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// errConfigValidationFailed is returned when config validation fails.
-// The detailed error is already printed to stderr by runConfigValidate.
+// errConfigValidationFailed is returned when validation fails.
+// runConfigValidate has already printed the details to stderr.
 var errConfigValidationFailed = errors.New("config validation failed")
 
 // configValidateCmd is the CLI config validate command.
@@ -16,7 +16,6 @@ var configValidateCmd = &cobra.Command{
 	Short: "Validate configuration file",
 	Long: `Validate the Neru configuration file without starting the daemon.
 Checks for syntax errors, invalid values, and configuration conflicts.
-Useful for verifying config changes before reloading.
 By default, searches for config in standard locations for your platform
 (e.g. %APPDATA%/neru/config.toml then ~/.config/neru/config.toml on Windows,
 or $XDG_CONFIG_HOME/neru/config.toml on Unix).
@@ -65,13 +64,9 @@ func runConfigValidate(cmd *cobra.Command) error {
 	return nil
 }
 
-// printValidationWarnings says what loaded and will not do what it says, or
-// is deprecated.
-//
-// This is the whole reason a warning is worth telling apart from a refusal. It
-// does not stop the configuration loading, so without a line here it would
-// exist only in the daemon's log, invisible to the command people run to check
-// their configuration.
+// printValidationWarnings prints settings that load but do nothing here, or
+// are deprecated. Warnings don't stop loading, so otherwise they'd only reach
+// the daemon log.
 func printValidationWarnings(cmd *cobra.Command, warnings []string) {
 	if len(warnings) == 0 {
 		cmd.Println("Configuration is valid")

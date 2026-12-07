@@ -8,18 +8,10 @@ import (
 	"github.com/y3owk1n/neru/internal/config"
 )
 
-// stepGridSearch is a binding step that loads and does not do what it says,
-// because grid makes a selection by coordinates and has no search of its own.
+// stepGridSearch loads but does nothing, since grid has no search.
 const stepGridSearch = "grid --search"
 
-// TestValidateModeCommands_WarnsWithoutRefusing pins the severity split where a
-// user meets it. A binding that works minus one flag keeps loading, and what it
-// will not do is reported instead.
-//
-// Refusing these would replace the whole configuration with the defaults, so
-// one inert flag would cost the user every binding, theme and setting they
-// wrote.
-func TestValidateModeCommands_WarnsWithoutRefusing(t *testing.T) {
+func TestValidateModeCommands_Warns(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -42,8 +34,7 @@ func TestValidateModeCommands_WarnsWithoutRefusing(t *testing.T) {
 			want: []string{"hotkeys.h: --repeat requires --action"},
 		},
 		{
-			// Every table a mode command can be written in is read, not only
-			// the global one.
+			// Mode hotkey tables are read too.
 			name: "a mode's own hotkey table",
 			breakIt: func(cfg *config.Config) {
 				cfg.Hints.Hotkeys["q"] = config.StringOrStringArray{stepGridSearch}
@@ -82,11 +73,7 @@ func TestValidateModeCommands_WarnsWithoutRefusing(t *testing.T) {
 	}
 }
 
-// TestValidateModeCommands_RefusesAnUnreadableCommand pins the other tier. A
-// binding naming a flag nothing knows never activated anything, so refusing it
-// takes away nothing that worked. An unknown *command* in a binding already
-// fails the whole load, so this extends a rule rather than inventing one.
-func TestValidateModeCommands_RefusesAnUnreadableCommand(t *testing.T) {
+func TestValidateModeCommands_Unreadable(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -136,11 +123,7 @@ func TestValidateModeCommands_RefusesAnUnreadableCommand(t *testing.T) {
 	}
 }
 
-// TestValidateModeCommands_LeavesMacroPlaceholdersAlone pins that a macro body
-// is not judged on the arguments it has not been given yet. A placeholder only
-// ever stands in for a flag's value, and what fills it is known when the macro
-// is called, not when it is written.
-func TestValidateModeCommands_LeavesMacroPlaceholdersAlone(t *testing.T) {
+func TestValidateModeCommands_Placeholders(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.DefaultConfig()
@@ -159,10 +142,7 @@ func TestValidateModeCommands_LeavesMacroPlaceholdersAlone(t *testing.T) {
 	}
 }
 
-// TestValidateModeCommands_AcceptsTheDefaults pins that a configuration nobody
-// has broken reports as valid with nothing to say. The defaults are the one
-// configuration every user starts from, so a warning here would reach everyone.
-func TestValidateModeCommands_AcceptsTheDefaults(t *testing.T) {
+func TestValidateModeCommands_Defaults(t *testing.T) {
 	t.Parallel()
 
 	warnings := &config.Warnings{}

@@ -17,9 +17,8 @@ var (
 	counterFrequency = queryCounter(procQueryPerformanceFrequency)
 )
 
-// keyClock reads the performance counter, which moves in tens of nanoseconds.
-// Go's clock on Windows moves in steps of 0.34 ms or more, coarser than the
-// segments a key is split into.
+// keyClock reads the performance counter (tens of ns). Go's Windows clock
+// ticks at 0.34 ms or coarser, too coarse for key timing.
 func keyClock() time.Duration {
 	count := queryCounter(procQueryPerformanceCounter)
 
@@ -35,6 +34,6 @@ func queryCounter(proc *windows.LazyProc) int64 {
 	return value
 }
 
-// discardCall drops a proc's results. The counter cannot fail on any Windows
-// Neru runs on.
+// discardCall drops a proc's results. The counter can't fail on supported
+// Windows versions.
 func discardCall(uintptr, uintptr, error) {}

@@ -13,14 +13,11 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// systemCapabilityProbe pairs a capability with a cheap, side-effect-free call
-// that exercises the same subsystem, so the declared status can be compared
-// against what the adapter really does.
-//
-// Only read-only probes belong here. Capabilities whose only entry point has a
-// side effect (moving the cursor, showing an overlay, injecting a key) are
-// deliberately absent. TestCapabilities_ProbeCoverageIsDocumented pins exactly
-// which ones are and are not covered so the gap cannot widen silently.
+// systemCapabilityProbe pairs a capability with a cheap read-only call into
+// the same subsystem, to check the declared status against real behavior.
+// Capabilities with only side-effecting entry points (cursor moves, overlays,
+// key injection) are left out. TestCapabilities_ProbeCoverage
+// lists which.
 type systemCapabilityProbe struct {
 	key   ports.CapabilityKey
 	read  func(ports.PlatformCapabilities) ports.FeatureCapability
@@ -59,19 +56,9 @@ func systemCapabilityProbes() []systemCapabilityProbe {
 	}
 }
 
-// newSystemPort builds the platform's real SystemPort, or skips when the
-// environment genuinely cannot provide one.
-//
-// On Linux, NewSystemPort refuses to construct an adapter when no display
-// server is detected, as on a headless CI runner, in a container or over SSH,
-// and reports that as CodeNotSupported. That is correct behavior, not a failure, so
-// these tests skip rather than fail there. The skip is visible in the test
-// output, unlike a silently-passing assertion.
-//
-// The Linux capabilities are not left unchecked by that skip. Their
-// backend-by-backend contract is asserted in the linux package itself, where
-// adapters are constructed directly and need no display. Any other error from
-// NewSystemPort is a real failure.
+// newSystemPort builds the platform's real SystemPort. On Linux with no
+// display server (headless CI, containers, SSH) it skips on CodeNotSupported.
+// Any other error fails.
 func newSystemPort(t *testing.T) ports.SystemPort {
 	t.Helper()
 
@@ -89,15 +76,7 @@ func newSystemPort(t *testing.T) ports.SystemPort {
 	return nil
 }
 
-// TestCapabilities_DeclaredStatusMatchesAdapterBehavior checks the hand-written
-// capability matrix against what the adapters actually do. Declared supported
-// must not answer CodeNotSupported, declared stub must. The matrix is the
-// external contract that `neru doctor` prints, and nothing else ties it to
-// behavior. Each CI platform checks its own declaration, so adding a stub
-// without downgrading its status, or implementing one without promoting it,
-// fails there. Strictness works because adapters report what is reachable at
-// runtime, not what the build target intends.
-func TestCapabilities_DeclaredStatusMatchesAdapterBehavior(t *testing.T) {
+func TestCapabilities_StatusMatchesAdapter(t *testing.T) {
 	systemPort := newSystemPort(t)
 	capabilities := systemPort.Capabilities()
 	ctx := context.Background()
@@ -135,14 +114,7 @@ func TestCapabilities_DeclaredStatusMatchesAdapterBehavior(t *testing.T) {
 	}
 }
 
-// TestCapabilities_DowngradedEntriesExplainThemselves checks that a capability
-// reported as stubbed on a platform whose static preset calls it supported
-// carries a detail saying why, and what to do.
-//
-// A bare "stub" in `neru doctor` tells a user their feature is missing but not
-// whether that is fixable, which is the only thing they can act on. The fix may
-// be installing a portal, using a CGO build, or switching compositor.
-func TestCapabilities_DowngradedEntriesExplainThemselves(t *testing.T) {
+func TestCapabilities_DowngradedExplained(t *testing.T) {
 	live := newSystemPort(t).Capabilities()
 
 	staticPresets := map[string]ports.PlatformCapabilities{
@@ -172,8 +144,7 @@ func TestCapabilities_DowngradedEntriesExplainThemselves(t *testing.T) {
 		}
 
 		// Downgraded at runtime. The detail must differ from the static one,
-		// or the user is being shown a description of a feature that is not
-		// actually available to them.
+		// which describes a working feature.
 		if entry.Detail == declared[entry.Key].Detail {
 			t.Errorf(
 				"capability %q was downgraded to stub at runtime but still carries the "+
@@ -188,15 +159,7 @@ func TestCapabilities_DowngradedEntriesExplainThemselves(t *testing.T) {
 	}
 }
 
-// TestCapabilities_PlatformLabelMatchesBuildTarget guards against a
-// copy-paste slip in the presets. A preset returning another platform's label
-// would make `neru doctor` misreport what it is running on.
-//
-// The label is either the bare GOOS or GOOS with a backend suffix. Linux
-// refines it to "linux/x11", "linux/wayland-wlroots" and so on, because which
-// backend is live is the first thing that matters when diagnosing Linux. The
-// test accepts both shapes, and rejects a different GOOS.
-func TestCapabilities_PlatformLabelMatchesBuildTarget(t *testing.T) {
+func TestCapabilities_PlatformLabel(t *testing.T) {
 	platform := newSystemPort(t).Capabilities().Platform
 
 	if platform == runtime.GOOS {
@@ -216,11 +179,7 @@ func TestCapabilities_PlatformLabelMatchesBuildTarget(t *testing.T) {
 	}
 }
 
-// TestCapabilities_EveryEntryHasAStatusAndDetail checks the entries that
-// reach users. An entry with an empty status serializes as an empty
-// string in the IPC response, and one with no detail leaves `neru doctor`
-// printing a capability name with no explanation of what it means here.
-func TestCapabilities_EveryEntryHasAStatusAndDetail(t *testing.T) {
+func TestCapabilities_StatusAndDetail(t *testing.T) {
 	entries := newSystemPort(t).Capabilities().Entries()
 
 	if len(entries) == 0 {
@@ -250,18 +209,11 @@ func TestCapabilities_EveryEntryHasAStatusAndDetail(t *testing.T) {
 	}
 }
 
-// TestCapabilities_ProbeCoverageIsDocumented records exactly which capabilities
-// the behavioral cross-check above covers and which it does not.
-//
-// It exists so the uncovered set is a deliberate, visible list rather than an
-// accident. Adding a capability without deciding whether it can be probed fails
-// here, which is the prompt to either write a probe or add it to the documented
-// exclusions with a reason.
-func TestCapabilities_ProbeCoverageIsDocumented(t *testing.T) {
-	// Capabilities with no side-effect-free entry point on SystemPort. Each
-	// needs a heavier fixture (a live overlay manager, an AX client, a uinput
-	// device) or has only a mutating entry point, so it is checked by that
-	// subsystem's own tests instead of here.
+// TestCapabilities_ProbeCoverage fails for a new capability until it
+// gets a probe or an exclusion with a reason.
+func TestCapabilities_ProbeCoverage(t *testing.T) {
+	// No read-only entry point on SystemPort. Their subsystem tests check
+	// these.
 	uncovered := map[ports.CapabilityKey]string{
 		ports.CapabilityScroll:        "injects a real scroll into the focused app",
 		ports.CapabilityMouseButtons:  "injects a real click into the focused app",
@@ -296,7 +248,7 @@ func TestCapabilities_ProbeCoverageIsDocumented(t *testing.T) {
 
 		case !covered[entry.Key] && !excused:
 			t.Errorf(
-				"capability %q is neither probed by TestCapabilities_DeclaredStatusMatchesAdapterBehavior "+
+				"capability %q is neither probed by TestCapabilities_StatusMatchesAdapter "+
 					"nor listed in the documented exclusions. Add a side-effect-free probe, or add it to "+
 					"`uncovered` with the reason it cannot have one.",
 				entry.Key,
@@ -307,8 +259,7 @@ func TestCapabilities_ProbeCoverageIsDocumented(t *testing.T) {
 		}
 	}
 
-	// The exclusion list must not name capabilities that no longer exist.
-	// Otherwise a renamed capability would silently become unprobed.
+	// No stale names here, or a renamed capability silently goes unprobed.
 	known := make(map[ports.CapabilityKey]bool)
 	for _, entry := range newSystemPort(t).Capabilities().Entries() {
 		known[entry.Key] = true
@@ -321,12 +272,7 @@ func TestCapabilities_ProbeCoverageIsDocumented(t *testing.T) {
 	}
 }
 
-// TestNewSystemPort_HidesTheCursorWhereHideCursorIsDeclared checks that the
-// platform's system port can hide the cursor exactly where the hide_cursor
-// action is declared to work. The modes handler finds that ability by type
-// assertion, so a Linux or Windows adapter that gained no-op versions of the
-// methods would turn hide_cursor into a success that does nothing.
-func TestNewSystemPort_HidesTheCursorWhereHideCursorIsDeclared(t *testing.T) {
+func TestNewSystemPort_HideCursor(t *testing.T) {
 	current, declared := parity.Current()
 	if !declared {
 		t.Skipf("no platform column for %s", runtime.GOOS)

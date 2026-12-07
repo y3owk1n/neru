@@ -130,7 +130,7 @@ func (p PrimaryModifierConfig) selectWithModifiers(key string) (string, bool) {
 // ValidateSelectWith refuses a select_with entry that could never run: a key
 // that is not a set of modifiers, two keys naming the same set, an empty or
 // malformed step, or a modifier set whose chord with a hint character is
-// already bound, since that binding answers the key before any label sees it.
+// already bound. That binding takes the key before any label sees it.
 func (c *Config) ValidateSelectWith() error {
 	err := c.validateSelectWithTable("hints.select_with", c.Hints.SelectWith, false)
 	if err != nil {
@@ -217,12 +217,11 @@ func (c *Config) validateSelectWithTable(
 }
 
 // refuseShadowedSelectWith refuses a modifier set whose chord with a hint
-// character is bound, in the hints table, the global one, or either of them
-// as an app's overrides leave it. The binding would answer that chord first,
-// so the entry could never select a label ending in that character.
+// character is bound in the hints or global keymap, with or without an app's
+// overrides. The binding would take that chord first.
 //
-// Each focus that can change the answer is checked on its own: no app, every
-// [[hints.app_configs]] entry and every [[app_configs]] entry.
+// It checks each focus separately: no app, every [[hints.app_configs]] entry
+// and every [[app_configs]] entry.
 func (c *Config) refuseShadowedSelectWith() error {
 	if len(c.Hints.SelectWith) == 0 && !c.Hints.HasAppSelectWithOverrides() {
 		return nil

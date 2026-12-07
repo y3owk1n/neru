@@ -4,10 +4,8 @@ package linux
 
 import "github.com/y3owk1n/neru/internal/derrors"
 
-// libeiEnsure reports that libei input is unavailable.
-//
-// This is the KDE Plasma input slot built without CGO. libei injection needs
-// it, so every entry point here refuses.
+// libeiEnsure reports that libei input needs CGO. Every entry point here
+// refuses.
 func libeiEnsure() error {
 	return derrors.New(
 		derrors.CodeNotSupported,

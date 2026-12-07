@@ -20,15 +20,9 @@ const (
 	hintPlacementMacroPrefix = "HINT_PLACEMENT_"
 )
 
-// TestHintPlacementTranslationMatchesTheVocabulary checks which macro each
-// configured placement becomes on macOS. The Objective-C enum takes its values
-// from the HINT_PLACEMENT_* macros, so the native numbers cannot disagree.
-// Swapping two arms of hintPlacementValue would still compile, and hints would
-// draw above the elements they should sit below.
-//
-// It reads the switch rather than calling it, because the function is behind a
-// darwin build tag and cgo, and this package has to reach it from any host.
-func TestHintPlacementTranslationMatchesTheVocabulary(t *testing.T) {
+// Swapped arms in hintPlacementValue would compile and draw hints in the wrong
+// place. The switch is parsed since the function is darwin and cgo only.
+func TestHintPlacementVocabulary(t *testing.T) {
 	t.Parallel()
 
 	translated := parseHintPlacementSwitch(t)
@@ -57,13 +51,9 @@ func TestHintPlacementTranslationMatchesTheVocabulary(t *testing.T) {
 	}
 }
 
-// parseHintPlacementSwitch returns the placement constant each case of
-// hintPlacementValue returns a macro for, keyed by the config constant's name
-// ("HintPlacementTop") and valued by the macro's ("HINT_PLACEMENT_TOP"). The
-// default case has no config constant to key on and is skipped. It is the
-// branch that refuses a placement outside the vocabulary, and the unset value
-// is settled to the documented default before the switch. Both are pinned by
-// the darwin-only tests in the renderer's own package.
+// parseHintPlacementSwitch maps each config constant in hintPlacementValue's
+// cases ("HintPlacementTop") to the macro it returns ("HINT_PLACEMENT_TOP").
+// The default case is skipped (the renderer's darwin tests check it).
 func parseHintPlacementSwitch(t *testing.T) map[string]string {
 	t.Helper()
 

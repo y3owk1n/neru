@@ -21,18 +21,19 @@ Supported on Plasma 6.
 > [the fix](#key-feeding-unavailable-the-remotedesktop-portal-session-did-not-grant-a-keyboard-device).
 
 Neru keeps the grant in `remote-desktop.<desktop>.token` under
-`$XDG_STATE_HOME/neru/`, by default `~/.local/state/neru/`, where `<desktop>`
-is the backend `neru doctor` shows as `display_server`, such as
-`wayland-kde`. Each desktop keeps its own grant, so switching between them
-does not prompt again. Delete that file, or revoke the permission in System
-Settings, to see the prompt again.
+`$XDG_STATE_HOME/neru/`, by default `~/.local/state/neru/`. `<desktop>` is the
+backend `neru doctor` shows as `display_server`, such as `wayland-kde`.
+
+Each desktop has a separate grant, so switching between them does not prompt
+again. To see the prompt again, delete that file or revoke the permission in
+System Settings.
 
 ### Screen-sharing consent
 
 The `vision`, `contour` and `segment` hint strategies read the screen. The first time
-one needs a frame, KDE shows a source picker. Pick every screen Neru may read,
-because hints on an unshared screen fail. Neru asks for monitors only, not
-the pointer, and a capture never raises the picker by itself.
+one needs a frame, KDE shows a source picker. Pick each screen Neru may read.
+Hints on an unshared screen fail. Neru asks for monitors only, without the
+pointer. A capture never raises the picker by itself.
 
 Neru keeps this grant in `screen-cast.<desktop>.token` in the same directory.
 Delete that file, or revoke it in **System Settings > Apps & Window Management >
@@ -97,9 +98,10 @@ Hints read window positions from the compositor.
 - **River, Wayfire, labwc:** the compositor reports no positions, so Neru
   places hints in native apps relative to the window, not the screen.
 
-On River, Wayfire and labwc, `--capture-scope window` covers the whole screen
-instead of the window, for grid modes, `vision`, `contour` and `segment` alike. Neru logs
-a warning each time, and `neru query window` and `move_mouse --window` refuse.
+On River, Wayfire and labwc, `--capture-scope window` falls back to the full
+screen. This applies to grid modes, `vision`, `contour` and `segment` alike.
+Neru logs a warning each time. `neru query window` and `move_mouse --window`
+refuse.
 Grid modes with the default screen scope are not affected. See also
 [Known gaps](../reference/platform-support.md#known-gaps).
 
@@ -136,7 +138,8 @@ The extension `neru@y3owk1n.github.io` tells Neru which window has focus, its
 app id, title and position. It reads only the focused window, and neither logs
 nor stores anything. Neru installs it in
 `$XDG_DATA_HOME/gnome-shell/extensions/neru@y3owk1n.github.io/`. Neru rewrites
-it only when a release changes it, and never re-enables it if you disable it.
+it only when a release changes it. If you disable it, Neru does not re-enable
+it.
 
 ### The overlay is offset on a scaled monitor
 

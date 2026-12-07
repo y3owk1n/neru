@@ -7,13 +7,8 @@ import (
 	"testing"
 )
 
-// The classifier's answer is a native role name, so every case here runs
-// against both vocabularies that have a vision backend: macOS's AX names and
-// Linux's AT-SPI names. Asserting a literal "AXButton" would pass on the
-// developer's machine and say nothing about the platform the OCR backend runs
-// on, which is the bug classifier_roles.go exists to prevent. Each case names
-// the field it expects rather than the string, and the vocabulary supplies the
-// string.
+// classifierVocabularies holds the vocabularies that have a vision backend.
+// Each case picks a field and runs once per vocabulary.
 var classifierVocabularies = map[string]classifierRoles{
 	"ax":    axClassifierRoles,
 	"atspi": atspiClassifierRoles,
@@ -63,14 +58,14 @@ func TestRegionClassifier_Classify(t *testing.T) {
 			clickable: false,
 		},
 		{
-			// A 32x32 square icon: not a checkbox (too big), not a large image.
+			// A 32x32 square icon. Too big for a checkbox, too small for an image.
 			name:      "small square icon",
 			region:    DetectedRegion{Bounds: image.Rect(0, 0, 32, 32), Score: 0.4},
 			want:      func(r classifierRoles) string { return r.Button },
 			clickable: true,
 		},
 		{
-			// A 64x64 region is large enough to be an actual image, not an icon.
+			// A 64x64 region is large enough to count as an image.
 			name:      "large square region",
 			region:    DetectedRegion{Bounds: image.Rect(0, 0, 64, 64), Score: 0.5},
 			want:      func(r classifierRoles) string { return r.Image },
@@ -83,9 +78,8 @@ func TestRegionClassifier_Classify(t *testing.T) {
 			clickable: true,
 		},
 		{
-			// A region with no area is a bug in the caller rather than a
-			// finding about the screen, and the classifier says so instead of
-			// guessing.
+			// A region with no area is a caller bug, so the classifier reports
+			// it and doesn't guess.
 			name: "degenerate region",
 			region: DetectedRegion{
 				Bounds: image.Rect(10, 10, 10, 10),

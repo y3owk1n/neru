@@ -1,8 +1,8 @@
 # Configuring Neru
 
-How to create, edit and apply your Neru config. Neru reads one TOML file, and
-anything the file leaves out keeps its built-in default, so write only what
-you want to change. Every option is in the
+How to create, edit and apply your Neru config. Neru reads one TOML file. Any
+option the file leaves out keeps its built-in default, so write only what you
+want to change. All options are in the
 [configuration reference](../reference/configuration.md).
 
 ## Create the file
@@ -11,11 +11,12 @@ you want to change. Every option is in the
 neru config init
 ```
 
-This writes the default config, with every option set to its default value,
-to the first path in [Where Neru looks for the file](#where-neru-looks-for-the-file)
-that applies to you. Since a missing key keeps its default, you can delete
-every line you do not change. On Linux the `[hotkeys]` table is commented
-out. See [Bind your first hotkey](getting-started.md#bind-your-first-hotkey).
+This writes the default config, with each option set to its default value.
+It goes to the first path in [Where Neru looks for the file](#where-neru-looks-for-the-file)
+that applies to you. A missing key keeps its default, so you can delete the
+lines you do not change.
+
+On Linux the `[hotkeys]` table is commented out. See [Bind your first hotkey](getting-started.md#bind-your-first-hotkey).
 The flags are under [`neru config init`](../reference/cli.md#neru-config-init).
 
 The file starts with a `#:schema` line, which lets Taplo and the Even Better
@@ -52,7 +53,7 @@ neru config validate   # check the file, no daemon needed
 neru config reload     # apply it to the running daemon
 ```
 
-Run `neru config validate` after every edit. Besides errors, it prints
+Run `neru config validate` after each edit. Besides errors, it prints
 warnings for unknown keys, options that do nothing on this platform, and
 deprecated keys. The file still loads with them, and a reload only writes
 them to the log.
@@ -86,7 +87,8 @@ neru config reload
 ```
 
 `neru config dump` prints the running config as nested JSON. The command
-below lists the dotted path of every value it holds, with lists and per-theme colors whole:
+below lists the dotted path of each value in it. A list or a per-theme color
+counts as one value:
 
 ```bash
 neru config dump | jq -r 'def p: if type == "object" and (.light | type) != "string"
@@ -105,11 +107,11 @@ Each layer overrides the one before it:
 
 1. Built-in defaults for your platform.
 2. `config.toml`, the file you edit.
-3. The override file, which holds every `neru config set` change. It sits next
+3. The override file, which holds all your `neru config set` changes. It sits next
    to your config and takes its name, so `config.toml` gets
    `config.override.toml`.
 
-To drop every `neru config set` change, delete the override file and run
+To drop all `neru config set` changes, delete the override file and run
 `neru config reload`.
 
 ## Next steps
@@ -117,4 +119,4 @@ To drop every `neru config set` change, delete the override file and run
 - [Recipes](recipes.md) for ready-made configs.
 - [How bindings work](../concepts/bindings.md) before writing your own
   hotkey tables.
-- [Configuration reference](../reference/configuration.md) for every option.
+- [Configuration reference](../reference/configuration.md) for all options.

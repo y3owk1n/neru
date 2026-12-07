@@ -10,11 +10,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// TestRunConfigValidate_ReportsWhatLoadedAndWhatWillNotRun pins the reason a
-// warning is told apart from a refusal at all. It does not stop the
-// configuration loading, so unless this command prints it, it exists only in
-// the daemon's log and never reaches the person checking their config.
-func TestRunConfigValidate_ReportsWhatLoadedAndWhatWillNotRun(t *testing.T) {
+func TestRunConfigValidate(t *testing.T) {
 	tests := []struct {
 		name      string
 		config    string
@@ -61,9 +57,7 @@ func TestRunConfigValidate_ReportsWhatLoadedAndWhatWillNotRun(t *testing.T) {
 				t.Fatalf("WriteFile: %v", writeErr)
 			}
 
-			// The command reads the file named by the global --config flag,
-			// which is the only way to point it at one. It is restored so the
-			// next test finds it as it was.
+			// The command reads the global --config flag, restored after the test.
 			previous := configPath
 			configPath = path
 

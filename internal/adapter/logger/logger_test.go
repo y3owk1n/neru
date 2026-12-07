@@ -17,7 +17,7 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/logger"
 )
 
-func TestInit_ConsoleWritesOneLinePerEntry(t *testing.T) {
+func TestInit_ConsoleOneLinePerEntry(t *testing.T) {
 	const timestamp = `^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}(Z|[+-]\d{2}:\d{2}) `
 
 	tests := []struct {
@@ -72,12 +72,11 @@ func TestInit_ConsoleWritesOneLinePerEntry(t *testing.T) {
 	}
 }
 
-// errSinkFailed stands in for a sink that genuinely failed to flush.
+// errSinkFailed is the error from a sink that failed to flush.
 var errSinkFailed = errors.New("sink failed to flush")
 
-// syncStubWriter is a console sink whose Sync always fails with syncErr. It
-// implements zapcore.WriteSyncer, so Init installs it verbatim and the failure
-// surfaces through the package's own Sync/Close.
+// syncStubWriter is a console sink whose Sync always fails with syncErr. Init
+// uses a zapcore.WriteSyncer as is, so Sync and Close see the failure.
 type syncStubWriter struct {
 	syncErr error
 }
@@ -86,17 +85,15 @@ func (w syncStubWriter) Write(p []byte) (int, error) { return len(p), nil }
 
 func (w syncStubWriter) Sync() error { return w.syncErr }
 
-// stdStreamSyncErr is what os.Stderr.Sync() returns when stderr is a pipe
-// rather than a flushable destination. This is the zap-on-stderr caveat that
-// floods test teardown with warnings.
+// stdStreamSyncErr is what os.Stderr.Sync() returns when stderr is a pipe.
+// Unfiltered, zap floods test teardown with it.
 func stdStreamSyncErr(errno syscall.Errno) error {
 	return &fs.PathError{Op: "sync", Path: os.Stderr.Name(), Err: errno}
 }
 
-// requirePipedStderr skips a test whose premise is that this binary's stderr
-// cannot be flushed. That holds for the pipe or terminal a test run normally
-// has. A run redirected straight to a file is the case where such a failure is
-// real and reported, so there is nothing to assert here.
+// requirePipedStderr skips unless this binary's stderr can't be flushed, as with
+// the usual pipe or terminal. Redirected to a file, the failure is real and gets
+// reported.
 func requirePipedStderr(t *testing.T) {
 	t.Helper()
 
@@ -106,7 +103,7 @@ func requirePipedStderr(t *testing.T) {
 	}
 }
 
-func TestSyncAndClose_IgnoreStandardStreamSyncFailure(t *testing.T) {
+func TestSyncAndClose_StdStreamFailure(t *testing.T) {
 	tests := []struct {
 		name  string
 		errno syscall.Errno
@@ -144,7 +141,7 @@ func TestSyncAndClose_IgnoreStandardStreamSyncFailure(t *testing.T) {
 	}
 }
 
-func TestSyncAndClose_ReportGenuineSinkFailure(t *testing.T) {
+func TestSyncAndClose_GenuineFailure(t *testing.T) {
 	logger.Reset()
 	t.Cleanup(logger.Reset)
 
@@ -164,10 +161,7 @@ func TestSyncAndClose_ReportGenuineSinkFailure(t *testing.T) {
 	}
 }
 
-// A log-file sink that fails to sync stays a real failure even when its errno
-// matches the standard-stream caveat. Only the standard streams get the benefit
-// of the doubt.
-func TestSyncAndClose_ReportFileSinkFailureWithSameErrno(t *testing.T) {
+func TestSyncAndClose_FileSinkSameErrno(t *testing.T) {
 	fileSyncErr := &fs.PathError{
 		Op:   "sync",
 		Path: filepath.Join(t.TempDir(), "neru.log"),
@@ -193,10 +187,7 @@ func TestSyncAndClose_ReportFileSinkFailureWithSameErrno(t *testing.T) {
 	}
 }
 
-// This is the teardown path that floods the gate. Get() builds a fallback development
-// logger on os.Stderr, and closing it must stay quiet even when the test
-// binary's stderr is a pipe that cannot be synced.
-func TestClose_QuietOnFallbackStderrLogger(t *testing.T) {
+func TestClose_FallbackStderr(t *testing.T) {
 	logger.Reset()
 	t.Cleanup(logger.Reset)
 
@@ -248,9 +239,8 @@ func TestRaceCondition(t *testing.T) {
 
 	waitGroup.Wait()
 
-	// The race detector is the primary check. Also assert the package still
-	// hands out a usable logger afterwards, so the test is not vacuous without
-	// -race.
+	// The race detector does most of the checking. This keeps the test useful
+	// without -race.
 	if logger.Get() == nil {
 		t.Fatal("Get() returned nil after concurrent init/close")
 	}

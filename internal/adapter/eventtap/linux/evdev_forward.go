@@ -2,44 +2,29 @@
 
 package linux
 
-// evdevKeyCodeCount is KEY_CNT: one past the highest evdev key code.
+// evdevKeyCodeCount is KEY_CNT, one past the highest evdev key code.
 const evdevKeyCodeCount = 0x300
 
-// evdevBitsPerWord is the width of one word of a key bitmap, as in the
-// kernel's EVIOCGKEY answer.
+// evdevBitsPerWord is the word width of an EVIOCGKEY key bitmap.
 const evdevBitsPerWord = 64
 
-// forwardRule decides, per key event, whether the proxy re-emits it to the
-// compositor or keeps it. It counts, per key code, the forwarded presses
-// still down across every keyboard.
-//
-// One invariant makes an instant grab safe. A release is forwarded exactly
-// when its press was. A press is forwarded when no mode is capturing
-// and withheld otherwise, except a modifier's press, which always is
-// (handleKey). Repeats and the release follow the press. So a mode starting
-// under a held activation chord costs nothing, and the compositor's picture
-// of the keyboard is never wrong. The earlier design waited for the chord to
-// come up before grabbing, and the mode's first input went to the focused
-// app (#1087).
-//
-// A count, not a bit, because the proxy stands in for several keyboards. The
-// same key held on two is one key down to the compositor, released when the
-// last lets go, so only that release is forwarded.
-//
-// Pure Go with no lock, because the run goroutine is the only caller.
+// forwardRule decides per key event whether the proxy forwards it to the
+// compositor. A release is forwarded exactly when its press was, so a mode can
+// start under a held chord without stuck keys (#1087). Counts are per code
+// across keyboards. Only the run goroutine calls it.
 type forwardRule struct {
 	down [evdevKeyCodeCount]uint8
 }
 
-// seed counts code as down and forwarded without an event, because the proxy
-// re-emitted the press itself (forwardWithheld) and owes the release.
+// seed counts code as forwarded and down after forwardWithheld re-emitted the
+// press, so its release is owed.
 func (r *forwardRule) seed(code uint16) {
 	r.add(code)
 }
 
-// press decides a key-down. withhold is whether a consumer wants the press. A
-// key already forwarded and down (pressed on a second keyboard) is forwarded
-// regardless, because its release will be.
+// press decides a key down. withhold means a consumer wants it. A key already
+// forwarded and down on another keyboard is forwarded anyway, since its
+// release will be.
 func (r *forwardRule) press(code uint16, withhold bool) bool {
 	if withhold && !r.isDown(code) {
 		return false
@@ -50,13 +35,13 @@ func (r *forwardRule) press(code uint16, withhold bool) bool {
 	return true
 }
 
-// repeat decides a kernel auto-repeat, which goes wherever the press went.
+// repeat decides a kernel repeat, which follows the press.
 func (r *forwardRule) repeat(code uint16) bool {
 	return r.isDown(code)
 }
 
-// release decides a key-up. It is forwarded exactly when the press was, and
-// for a key held on several keyboards only for the last to let go.
+// release decides a key up. Forwarded when the press was, and only for the
+// last keyboard holding it.
 func (r *forwardRule) release(code uint16) bool {
 	if !r.isDown(code) {
 		return false

@@ -12,22 +12,20 @@ import (
 	"github.com/y3owk1n/neru/internal/config/loader"
 )
 
-// testSurface is a theme surface no default palette uses, so a derived color
-// carrying it can only have come from the layer under test.
+// testSurface is a surface no default palette uses, so a derived color with it
+// came from the layer under test.
 const (
 	testSurface           = "#123456"
 	testSurfaceBackground = "#F2123456"
 )
 
-// themeConfig is a config file that sets nothing but the light surface, so the
-// component colors a load produces are the derivation under test.
+// themeConfig returns a config file that sets only the light surface.
 func themeConfig(surface string) string {
 	return "[theme.light]\nsurface = \"" + surface + "\"\n"
 }
 
-// loadWithOverride writes a config file and its override file, loads them, and
-// hands back the result. Both files are the whole configuration each layer
-// contributes. Neither is merged by the test.
+// loadWithOverride writes the config file and override file, loads them, and
+// returns the result.
 func loadWithOverride(t *testing.T, base, override string) *config.LoadResult {
 	t.Helper()
 
@@ -58,13 +56,7 @@ func loadWithOverride(t *testing.T, base, override string) *config.LoadResult {
 	return result
 }
 
-// TestLoadResolvesThemeAfterOverrides is the theme half of the ordering
-// TestLoadResolvesGridLabelsAfterOverrides pins for grid labels. Component
-// colors resolved before the override layer are resolved from a palette the
-// daemon does not run on. Because every component color comes out of that
-// first pass non-empty, the second pass has nothing left to fill, so a theme in
-// the override file used to reach nothing at all.
-func TestLoadResolvesThemeAfterOverrides(t *testing.T) {
+func TestLoad_ThemeOverride(t *testing.T) {
 	result := loadWithOverride(t, "[general]\nlog_level = \"info\"\n", themeConfig(testSurface))
 
 	if got := result.Config.Theme.Light.Surface; got != testSurface {
@@ -79,11 +71,7 @@ func TestLoadResolvesThemeAfterOverrides(t *testing.T) {
 	}
 }
 
-// TestLoadReportsWhatTheUserWrote pins the second half of a load. Beside the
-// configuration the daemon runs on is the one it was derived from, which is
-// what lets a later field change derive again instead of re-deriving from its
-// own output.
-func TestLoadReportsWhatTheUserWrote(t *testing.T) {
+func TestLoad_Written(t *testing.T) {
 	result := loadWithOverride(t, gridConfigWithCharacters(testGridChars), "")
 
 	if result.Written == nil {
@@ -106,13 +94,7 @@ func TestLoadReportsWhatTheUserWrote(t *testing.T) {
 	}
 }
 
-// TestApplyFieldChangeReinfersGridLabels is the bug this pair exists for.
-// `neru config set` applies in memory rather than re-reading the file, so
-// before the written configuration was kept beside the resolved one, a change
-// to grid.characters landed on labels that were already settled. Settled
-// labels are indistinguishable from labels a user typed, so the grid kept
-// drawing the alphabet inferred from the characters it no longer uses.
-func TestApplyFieldChangeReinfersGridLabels(t *testing.T) {
+func TestApplyFieldChange_GridLabels(t *testing.T) {
 	result := loadWithOverride(t, gridConfigWithCharacters(testGridChars), "")
 
 	running, written, err := loader.ApplyFieldChange(
@@ -137,9 +119,7 @@ func TestApplyFieldChangeReinfersGridLabels(t *testing.T) {
 	}
 }
 
-// TestApplyFieldChangeReinfersThemeColors is the same class one derived value
-// over. A theme change has to reach the component colors derived from it.
-func TestApplyFieldChangeReinfersThemeColors(t *testing.T) {
+func TestApplyFieldChange_ThemeColors(t *testing.T) {
 	result := loadWithOverride(t, "[general]\nlog_level = \"info\"\n", "")
 
 	running, _, err := loader.ApplyFieldChange(result.Written, "theme.light.surface", testSurface)
@@ -155,10 +135,7 @@ func TestApplyFieldChangeReinfersThemeColors(t *testing.T) {
 	}
 }
 
-// TestApplyFieldChangeNormalizesADerivedField guards the other direction.
-// Setting the derived option itself still records what was typed and settles
-// it, rather than being overwritten by an inference.
-func TestApplyFieldChangeNormalizesADerivedField(t *testing.T) {
+func TestApplyFieldChange_DerivedField(t *testing.T) {
 	result := loadWithOverride(t, gridConfigWithCharacters(testGridChars), "")
 
 	running, written, err := loader.ApplyFieldChange(result.Written, "grid.row_labels", "xy")
@@ -179,11 +156,9 @@ func TestApplyFieldChangeNormalizesADerivedField(t *testing.T) {
 	}
 }
 
-// TestApplyFieldChangeLeavesTheSourceAlone pins that the pair handed in is not
-// the pair handed back. `neru config set` can fail validation after the change
-// is applied, and the configuration the daemon is running on has to survive
-// that unchanged.
-func TestApplyFieldChangeLeavesTheSourceAlone(t *testing.T) {
+// `neru config set` can fail validation after applying, and the running config
+// must stay as it was.
+func TestApplyFieldChange_SourceUnchanged(t *testing.T) {
 	result := loadWithOverride(t, gridConfigWithCharacters(testGridChars), "")
 
 	_, _, err := loader.ApplyFieldChange(result.Written, "grid.characters", testGridCharsAlt)
@@ -196,9 +171,7 @@ func TestApplyFieldChangeLeavesTheSourceAlone(t *testing.T) {
 	}
 }
 
-// TestApplyFieldChangeRejectsAnUnknownField keeps the failure at the field
-// change rather than at the resolution behind it.
-func TestApplyFieldChangeRejectsAnUnknownField(t *testing.T) {
+func TestApplyFieldChange_UnknownField(t *testing.T) {
 	result := loadWithOverride(t, gridConfigWithCharacters(testGridChars), "")
 
 	_, _, err := loader.ApplyFieldChange(result.Written, "grid.no_such_option", "1")
@@ -207,14 +180,9 @@ func TestApplyFieldChangeRejectsAnUnknownField(t *testing.T) {
 	}
 }
 
-// TestLoadValidatesTheLayeredConfiguration pins which configuration a refusal
-// is a judgement of. The layers used to be validated one at a time, so a config
-// file that was invalid on its own dropped the daemon to the defaults even when
-// the override file answered for it. That was a reading of a configuration
-// that was never going to run. There is one reading now, of the one that will.
-func TestLoadValidatesTheLayeredConfiguration(t *testing.T) {
-	// grid.characters must not be blank while grid is enabled, and the override
-	// answers for it.
+func TestLoad_ValidatesLayered(t *testing.T) {
+	// grid.characters must not be blank while grid is enabled. The override
+	// sets it.
 	result := loadWithOverride(
 		t,
 		"[grid]\nenabled = true\ncharacters = \"\"\n",
@@ -230,16 +198,8 @@ func TestLoadValidatesTheLayeredConfiguration(t *testing.T) {
 	}
 }
 
-// TestApplyFieldChangeDropsLaunchersForADisabledMode covers the derivation that
-// is the loader's rather than the schema's. Switching a mode off at runtime has
-// to take its launcher binding with it, the way a reload does, and switching
-// it back on has to bring the binding back, which only works because the
-// written configuration still has it.
-func TestApplyFieldChangeDropsLaunchersForADisabledMode(t *testing.T) {
-	// The binding comes from the file rather than from the defaults. The Linux
-	// defaults ship none, because they would collide with terminal shortcuts,
-	// and this is a question about any launcher, not about which ones a
-	// platform starts with.
+func TestApplyFieldChange_DisabledMode(t *testing.T) {
+	// The binding comes from the file, since Linux ships no default launchers.
 	contents := gridConfigWithCharacters(testGridChars) +
 		"\n[hotkeys]\n\"Primary+Shift+G\" = \"grid\"\n"
 

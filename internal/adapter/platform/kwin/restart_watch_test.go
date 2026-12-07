@@ -12,30 +12,15 @@ import (
 )
 
 const (
-	// testKWinOwner is a bus name KWin could hold. Only whether it is empty
-	// matters.
+	// testKWinOwner is a bus name KWin could hold. Only emptiness matters.
 	testKWinOwner = ":1.42"
 
 	// installScheduleWait bounds how long a scheduled install may take to reach
-	// its installer. It is a failure deadline, not a delay. The happy path
-	// returns as soon as the goroutine runs.
+	// its installer. A failure deadline, so the happy path returns at once.
 	installScheduleWait = 2 * time.Second
 )
 
-// TestGeometry_KWinLeavingTheBusReportsWhyRatherThanEmptying covers the
-// staleness a restart causes, and what has to be said about it.
-//
-// The script lives inside KWin, so `kwin --replace` or a Plasma crash takes it
-// with it. Nothing would arrive again, and an installed bridge never retries,
-// so without this the cache would stay frozen at the last rectangle and serve
-// it as the truth for the rest of the daemon's life, which is the same
-// confidently wrong answer reached by a different route.
-//
-// Emptying it is only half the answer. An empty cache with no reason means the
-// bridge works and nothing is focused, which would send a caller to the active
-// screen believing it had asked and been told. That is the silent widening this
-// bridge exists to end. A compositor that is not on the bus has to say so.
-func TestGeometry_KWinLeavingTheBusReportsWhyRatherThanEmptying(t *testing.T) {
+func TestGeometry_KWinLeavesBus(t *testing.T) {
 	geometry := newGeometry(zap.NewNop())
 
 	geometry.beginStart()
@@ -60,25 +45,11 @@ func TestGeometry_KWinLeavingTheBusReportsWhyRatherThanEmptying(t *testing.T) {
 	}
 }
 
-// TestGeometry_AnInstallFromBeforeADepartureIsNotBelieved closes the race that
-// would undo everything the departure just recorded.
-//
-// An install is several D-Bus round trips, so KWin can release its name while
-// one is still running, which is exactly what `kwin --replace` during daemon
-// startup does. That attempt can then succeed, and if it were believed it would
-// mark the bridge installed and clear the reason, leaving an empty cache with no
-// error: "the bridge works and nothing is focused", for a compositor that is not
-// there. Callers would widen to the active screen believing they had asked.
-//
-// It must also leave nothing installed, so the next caller starts an attempt
-// about the compositor that is actually there rather than being told one is
-// already in place.
-func TestGeometry_AnInstallFromBeforeADepartureIsNotBelieved(t *testing.T) {
+func TestGeometry_StaleInstall(t *testing.T) {
 	geometry := newGeometry(zap.NewNop())
 
-	// The replacement the retired attempt schedules is held at the door, so
-	// what is asserted below is the state the departure left rather than
-	// whatever that replacement went on to publish.
+	// Hold the replacement the retired attempt schedules, so the asserts see the
+	// state the departure left.
 	scheduled, release := make(chan struct{}, 1), make(chan struct{})
 	geometry.installer = func() error {
 		scheduled <- struct{}{}
@@ -97,7 +68,7 @@ func TestGeometry_AnInstallFromBeforeADepartureIsNotBelieved(t *testing.T) {
 
 	geometry.kwinOwnerChanged("")
 
-	// The attempt that was already in flight now finishes, successfully.
+	// The in-flight attempt now finishes successfully.
 	geometry.endStart(stale, nil)
 
 	select {
@@ -118,15 +89,7 @@ func TestGeometry_AnInstallFromBeforeADepartureIsNotBelieved(t *testing.T) {
 	}
 }
 
-// TestGeometry_ARetiredInstallSchedulesTheOneItBlocked covers a compositor that
-// leaves and comes back while an install is still running.
-//
-// The return finds the claim held by the attempt that is now stale, so it cannot
-// start the replacement itself and nothing else is coming. The stale attempt is
-// therefore the one that has to schedule it on its way out. Otherwise the
-// bridge sits uninstalled, reporting the departure as the reason, until some
-// request happens along and pays for the discovery.
-func TestGeometry_ARetiredInstallSchedulesTheOneItBlocked(t *testing.T) {
+func TestGeometry_RetiredInstall(t *testing.T) {
 	geometry := newGeometry(zap.NewNop())
 
 	installs := make(chan struct{}, 1)
@@ -154,17 +117,13 @@ func TestGeometry_ARetiredInstallSchedulesTheOneItBlocked(t *testing.T) {
 	}
 }
 
-// TestGeometry_KWinReturningToTheBusClearsTheReason keeps the departure from
-// outliving itself. A compositor that came back is not an absent one, and the
-// reinstall that follows is what says so.
-func TestGeometry_KWinReturningToTheBusClearsTheReason(t *testing.T) {
+func TestGeometry_KWinReturns(t *testing.T) {
 	geometry := newGeometry(zap.NewNop())
 
 	geometry.kwinOwnerChanged("")
 
-	// The reinstall that follows a return is about the compositor that is there
-	// now, so it carries the generation the return put the bridge on and is
-	// believed, unlike the stale attempt in the test above.
+	// This reinstall has the generation set by the return. It's believed, unlike
+	// the stale attempt above.
 	generation, _ := geometry.beginStart()
 	geometry.endStart(generation, nil)
 
@@ -175,15 +134,9 @@ func TestGeometry_KWinReturningToTheBusClearsTheReason(t *testing.T) {
 	}
 }
 
-// TestKWinOwnerFrom_ReadsOnlyKWinOwnerChanges keeps the restart watch from
-// acting on somebody else's traffic.
-//
-// The match rule is a request to the bus, not a guarantee about what arrives.
-// The connection is the bridge's own, but the bus still sends it signals no
-// match rule asked for, such as NameAcquired for the bridge's name, and godbus
-// delivers them here too. A stray signal read as "KWin restarted" would empty
-// a good cache and reinstall the script for no reason.
-func TestKWinOwnerFrom_ReadsOnlyKWinOwnerChanges(t *testing.T) {
+// TestKWinOwnerFrom_KWinOnly exists because a match rule doesn't filter
+// delivery. godbus still delivers NameAcquired for our own name.
+func TestKWinOwnerFrom_KWinOnly(t *testing.T) {
 	cases := []struct {
 		name      string
 		signal    *dbus.Signal
@@ -246,12 +199,7 @@ func TestKWinOwnerFrom_ReadsOnlyKWinOwnerChanges(t *testing.T) {
 	}
 }
 
-// TestClaim_TakeAdmitsOneHolderPerConnection pins what keeps the installer's
-// retries and every later reinstall from each adding a match rule and a
-// goroutine that live as long as the daemon does, while still letting an
-// arming that failed be tried again, and letting a replacement connection arm
-// its own watch while the retired one is still winding down.
-func TestClaim_TakeAdmitsOneHolderPerConnection(t *testing.T) {
+func TestClaim_OnePerConnection(t *testing.T) {
 	var watching claim
 
 	first, second := &dbus.Conn{}, &dbus.Conn{}

@@ -12,10 +12,7 @@ import (
 	"github.com/y3owk1n/neru/internal/config/loader"
 )
 
-// TestLoad_ReadsVimKeymapsCaseSensitively pins [vim.keymaps] as written: H and
-// h are different keys to vim, and the override file adds to the main file's
-// mappings rather than replacing the table.
-func TestLoad_ReadsVimKeymapsCaseSensitively(t *testing.T) {
+func TestLoad_VimKeymapCase(t *testing.T) {
 	t.Parallel()
 
 	result := loadWithOverride(t, `
@@ -43,9 +40,7 @@ func TestLoad_ReadsVimKeymapsCaseSensitively(t *testing.T) {
 	}
 }
 
-// TestLoad_RefusesAVimMappingVimModeCannotMake covers the mappings a load
-// refuses, each naming the table and the keys.
-func TestLoad_RefusesAVimMappingVimModeCannotMake(t *testing.T) {
+func TestLoad_BadVimMapping(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {

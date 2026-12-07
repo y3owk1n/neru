@@ -7,9 +7,8 @@ import (
 	"math"
 )
 
-// Software rasterizer for the GDI surface. Every primitive composites straight
-// into a premultiplied BGRA buffer. The DirectComposition surface paints the
-// same commands on the GPU and never reaches this file.
+// Software rasterizer for the GDI surface. Primitives composite into a
+// premultiplied BGRA buffer. DirectComposition paints on the GPU and skips this.
 
 // Bit offsets for the channels of an AARRGGBB packed color.
 const (
@@ -19,8 +18,7 @@ const (
 )
 
 // paintCommand rasterizes one command into pixels and returns the rectangle it
-// touched, clipped to the buffer. Text is painted through text, which owns the
-// GDI objects the glyphs come from.
+// touched, clipped to the buffer. Text goes through text.
 func paintCommand(
 	pixels []byte,
 	bufW, bufH int,
@@ -59,11 +57,8 @@ func zeroRect(pixels []byte, bufW, bufH int, rect image.Rectangle) {
 	}
 }
 
-// alphaFillRect composites a semi-transparent ARGB fill over the pixel buffer.
-//
-// An opaque fill is a row copy. The first row is composed pixel by pixel and
-// every row below it copies that one, which is what a grid of several hundred
-// cells spends most of its paint on.
+// alphaFillRect composites an ARGB fill over the pixel buffer. Opaque fills
+// take the fast row copy path.
 func alphaFillRect(pixels []byte, bufW, bufH int, rect image.Rectangle, color uint32) {
 	colA := color >> alphaShift
 	if colA == 0 {
@@ -137,9 +132,8 @@ func fillOpaqueRows(pixels []byte, bufW, startX, endX, startY, endY int, color u
 	}
 }
 
-// alphaStrokeRect composites a stroked rectangle border over the pixel buffer:
-// two horizontal bands and two vertical ones, each lineWidth deep, so the
-// corners are painted once.
+// alphaStrokeRect composites a rectangle border as four bands, each lineWidth
+// deep, so corners are painted once.
 func alphaStrokeRect(
 	pixels []byte,
 	bufW, bufH int,
@@ -190,14 +184,10 @@ func alphaStrokeRect(
 	)
 }
 
-// triangleCoverage returns how much of the pixel at (col, row) the triangle
-// covers, as a fraction of 1, by testing a triangleSamples x triangleSamples
-// grid of points inside it against the triangle's three edges.
-//
-// A point is inside when it is on the same side of all three directed edges.
-// The winding is unknown, so both all-non-negative and all-non-positive count.
-// A degenerate triangle (three collinear points) has every cross product zero
-// and would read as fully covered, so the caller drops it before sampling.
+// triangleCoverage returns the fraction (0 to 1) of the pixel at (col, row)
+// inside the triangle, sampling a triangleSamples x triangleSamples grid.
+// Either winding counts. The caller must skip degenerate triangles because
+// they read as fully inside.
 func triangleCoverage(vertices [triangleVertices]image.Point, col, row int) float64 {
 	step := 1.0 / float64(triangleSamples)
 	inside := 0
@@ -235,10 +225,8 @@ func triangleCoverage(vertices [triangleVertices]image.Point, col, row int) floa
 	return float64(inside) / float64(triangleSamples*triangleSamples)
 }
 
-// alphaFillTriangle composites an anti-aliased filled triangle over the pixel
-// buffer. It is what draws the connector arrow between an offset hint badge and
-// the element it labels. The Cairo and Quartz backends get the same shape from
-// a path primitive they already have.
+// alphaFillTriangle composites an anti-aliased filled triangle. It draws the
+// connector arrow between an offset hint badge and its element.
 func alphaFillTriangle(
 	pixels []byte,
 	bufW, bufH int,
@@ -250,8 +238,7 @@ func alphaFillTriangle(
 		return
 	}
 
-	// A triangle with no area covers nothing. Sampling it would read every
-	// point as "inside" because all three cross products are zero.
+	// Sampling a zero area triangle would read every point as inside.
 	area := (vertices[1].X-vertices[0].X)*(vertices[2].Y-vertices[0].Y) -
 		(vertices[1].Y-vertices[0].Y)*(vertices[2].X-vertices[0].X)
 	if area == 0 {
@@ -325,11 +312,8 @@ func sdRoundedBox(ptX, ptY, halfW, halfH, radius float64) float64 {
 	return outside + inside
 }
 
-// alphaFillRoundedRect composites an anti-aliased rounded rectangle fill
-// using signed-distance-function edge smoothing.
-//
-// Only the corner squares are evaluated through the distance field. The
-// middle of every row, and every row between the corner bands, is a plain
+// alphaFillRoundedRect composites an anti-aliased rounded rectangle fill.
+// Only the corner squares go through the distance field. The rest is a plain
 // rectangle fill.
 func alphaFillRoundedRect(
 	pixels []byte,
@@ -418,11 +402,8 @@ func alphaFillRoundedRegion(
 	}
 }
 
-// alphaStrokeRoundedRect composites an anti-aliased rounded rectangle stroke
-// using signed-distance-function edge smoothing at both outer and inner edges.
-//
-// Only the ring of the stroke is walked. The interior beyond the line width
-// is skipped row by row rather than tested pixel by pixel.
+// alphaStrokeRoundedRect composites an anti-aliased rounded rectangle stroke,
+// smoothing both outer and inner edges. Only the stroke ring is walked.
 func alphaStrokeRoundedRect(
 	pixels []byte,
 	bufW, bufH int,
@@ -454,8 +435,8 @@ func alphaStrokeRoundedRect(
 	innerHalfW := math.Max(halfW-strokeW, 0)
 	innerHalfH := math.Max(halfH-strokeW, 0)
 
-	// Rows and columns further than this from the edge are wholly inside the
-	// hole, beyond the anti-aliasing fringe of the inner edge.
+	// Rows and columns further than this from the edge are inside the hole,
+	// past the inner edge's anti-aliasing.
 	band := lineWidth + int(math.Ceil(radius)) + 2 //nolint:mnd // fringe
 
 	startY := clamp(rect.Min.Y, bufH)
@@ -502,10 +483,9 @@ func alphaStrokeRoundedRect(
 	}
 }
 
-// alphaCompositeTextAt composites a text coverage bitmap of size (texW x texH)
-// with the given row stride at position (offX, offY) in the main pixel buffer
-// using the given ARGB color. Coverage is read from the red channel, which is
-// where GDI put the white glyphs.
+// alphaCompositeTextAt composites a texW x texH text coverage bitmap at
+// (offX, offY) in color. Coverage comes from the red channel of the white
+// GDI glyphs.
 func alphaCompositeTextAt(
 	pixels []byte,
 	bufW, bufH int,

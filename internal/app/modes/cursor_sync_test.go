@@ -21,10 +21,9 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// syncOrderSystem is a SystemPort that also implements ports.CursorSynchronizer
-// and records the order in which the cursor sync and the ScreenBounds read
-// happen. On Wayland ScreenBounds answers from a cursor cache the sync
-// refreshes, so a read before the sync selects a stale monitor (#1279).
+// syncOrderSystem is a SystemPort and ports.CursorSynchronizer that records the
+// order of cursor syncs and ScreenBounds reads. On Wayland ScreenBounds reads
+// a cursor cache that the sync refreshes (#1279).
 type syncOrderSystem struct {
 	portmocks.MockSystemPort
 
@@ -45,8 +44,8 @@ func (s *syncOrderSystem) SyncCursorPosition(context.Context) error {
 	return nil
 }
 
-// record appends an event under the fixture's own lock. The race test drives
-// this system from three goroutines at once.
+// record appends an event under the fixture's lock. The race test calls it
+// from three goroutines.
 func (s *syncOrderSystem) record(event string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -62,8 +61,8 @@ func (s *syncOrderSystem) recorded() []string {
 	return append([]string(nil), s.events...)
 }
 
-// newSyncOrderSystem builds the recording system over two monitors, so both
-// the activation path and a move_monitor step can resolve a screen.
+// newSyncOrderSystem builds the recording system over two monitors, so
+// activation and move_monitor can both resolve a screen.
 func newSyncOrderSystem() *syncOrderSystem {
 	system := &syncOrderSystem{}
 	screens := map[string]image.Rectangle{
@@ -86,8 +85,7 @@ func newSyncOrderSystem() *syncOrderSystem {
 	return system
 }
 
-// syncOrderConfig enables both grid modes with enough layout for their
-// managers to build.
+// syncOrderConfig enables both grid modes with enough layout to build.
 func syncOrderConfig() *config.Config {
 	return &config.Config{
 		Grid: config.GridConfig{
@@ -105,8 +103,8 @@ func syncOrderConfig() *config.Config {
 	}
 }
 
-// newSyncOrderHandler builds a handler with enough wiring for a full grid or
-// recursive-grid activation to run end to end against the recording system.
+// newSyncOrderHandler builds a handler wired for a full grid or
+// recursive-grid activation against the recording system.
 func newSyncOrderHandler(system *syncOrderSystem) *Handler {
 	handler := newHandlerWithState(handlerState{
 		ctx:           context.Background(),
@@ -128,9 +126,8 @@ func newSyncOrderHandler(system *syncOrderSystem) *Handler {
 		scroll: &components.ScrollComponent{Context: &scroll.Context{}},
 	})
 
-	// The grid context stores the instance through a cell the component factory
-	// wires. Give the test context one the same way. The recursive-grid
-	// component self-initializes on activation.
+	// Grid stores its instance through a cell the component factory wires, so
+	// give the test context one. Recursive grid initializes itself on activation.
 	gridInstance := new(*domainGrid.Grid)
 	handler.grid.Context.SetGridInstance(gridInstance)
 
@@ -171,13 +168,7 @@ func assertSyncBeforeScreenBounds(t *testing.T, events []string) {
 	}
 }
 
-// TestActivateMode_Grid_SyncsCursorBeforeReadingScreenBounds pins the order the
-// Wayland cache contract depends on. Activation refreshes the platform's
-// cursor cache before ScreenBounds decides which monitor the grid comes up on.
-// Read the other way around, a user who physically moved the mouse since the
-// last Neru-driven move gets the grid on the monitor Neru last put the cursor
-// on, not the one they are looking at (#1279).
-func TestActivateMode_Grid_SyncsCursorBeforeReadingScreenBounds(t *testing.T) {
+func TestActivateMode_GridCursorSync(t *testing.T) {
 	system := newSyncOrderSystem()
 	handler := newSyncOrderHandler(system)
 
@@ -190,10 +181,7 @@ func TestActivateMode_Grid_SyncsCursorBeforeReadingScreenBounds(t *testing.T) {
 	assertSyncBeforeScreenBounds(t, system.recorded())
 }
 
-// TestActivateMode_RecursiveGrid_SyncsCursorBeforeReadingScreenBounds pins the
-// same order for the other mode #1279 names. Recursive-grid reads ScreenBounds
-// on its own activation path, and must do so only after the cache refresh.
-func TestActivateMode_RecursiveGrid_SyncsCursorBeforeReadingScreenBounds(t *testing.T) {
+func TestActivateMode_RecursiveCursorSync(t *testing.T) {
 	system := newSyncOrderSystem()
 	handler := newSyncOrderHandler(system)
 
@@ -206,11 +194,7 @@ func TestActivateMode_RecursiveGrid_SyncsCursorBeforeReadingScreenBounds(t *test
 	assertSyncBeforeScreenBounds(t, system.recorded())
 }
 
-// TestMoveMonitor_SyncsCursorBeforeResolvingCurrentMonitor pins the same order
-// for the directional move. "next" is relative to the monitor under the
-// cursor, and resolving it from the stale cache steps from wherever Neru last
-// warped the cursor rather than from where the user's mouse is (#1279).
-func TestMoveMonitor_SyncsCursorBeforeResolvingCurrentMonitor(t *testing.T) {
+func TestMoveMonitor_CursorSync(t *testing.T) {
 	system := newSyncOrderSystem()
 	handler := newSyncOrderHandler(system)
 
@@ -222,11 +206,7 @@ func TestMoveMonitor_SyncsCursorBeforeResolvingCurrentMonitor(t *testing.T) {
 	assertSyncBeforeScreenBounds(t, system.recorded())
 }
 
-// TestMoveMonitorByName_SyncsCursorBeforeReadingTheDisplayItLeaves pins the
-// order for the named move. Whether it reports a monitor_move depends on the
-// display under the cursor, and the stale cache names the display Neru last
-// warped to rather than the one the user's mouse is on.
-func TestMoveMonitorByName_SyncsCursorBeforeReadingTheDisplayItLeaves(t *testing.T) {
+func TestMoveMonitorByName_CursorSync(t *testing.T) {
 	system := newSyncOrderSystem()
 	handler := newSyncOrderHandler(system)
 
@@ -238,13 +218,9 @@ func TestMoveMonitorByName_SyncsCursorBeforeReadingTheDisplayItLeaves(t *testing
 	assertSyncBeforeScreenBounds(t, system.recorded())
 }
 
-// TestMoveMonitor_SyncRacesActivationAndReload is the -race guard on
-// syncCursorPosition's dual lock context. MoveMonitor calls it under only
-// moveMonitorMu, so it may run concurrently with an activation and a config
-// reload, both of which mutate handler state under h.mu. It stays race-free
-// only while the sync touches construction-time-only fields. An edit that
-// makes it read h.config or a mode component fails here under -race.
-func TestMoveMonitor_SyncRacesActivationAndReload(t *testing.T) {
+// MoveMonitor syncs holding only moveMonitorMu. Under -race this fails if the
+// sync reads h.config or a mode component.
+func TestMoveMonitor_SyncRace(t *testing.T) {
 	system := newSyncOrderSystem()
 	handler := newSyncOrderHandler(system)
 
@@ -275,8 +251,7 @@ func TestMoveMonitor_SyncRacesActivationAndReload(t *testing.T) {
 		<-start
 
 		for range rounds {
-			// The move's outcome is the other goroutines' business. What this
-			// loop asserts is that the sync it runs unlocked races cleanly.
+			// Only the unlocked sync's race behavior matters here.
 			_ = handler.MoveMonitor(context.Background(), MonitorDirectionNext)
 		}
 	})
@@ -284,12 +259,8 @@ func TestMoveMonitor_SyncRacesActivationAndReload(t *testing.T) {
 	close(start)
 	waitGroup.Wait()
 
-	// The race detector is the point of this test. These assertions are the
-	// deterministic floor under it. The activation goroutine's last
-	// mode-changing call is an exit, and neither a monitor move nor a reload
-	// changes the mode, so the handler must end idle, and both racing entry
-	// points must actually have reached the sync for the race to have been
-	// exercised at all.
+	// The activation loop ends with an exit, so the handler ends idle. Both
+	// racing entry points must have called the sync.
 	if got := handler.appState.CurrentMode(); got != domain.ModeIdle {
 		t.Fatalf("mode after the last exit = %v, want idle", got)
 	}

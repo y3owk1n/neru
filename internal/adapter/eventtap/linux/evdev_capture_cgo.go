@@ -1,5 +1,5 @@
-// The device layer of the evdev proxy: scanning /dev/input for keyboards,
-// grabbing them, and reading them onto one channel for the proxy's run loop.
+// Device layer of the evdev proxy. Finds keyboards in /dev/input, grabs them
+// and reads them onto one channel for the run loop.
 
 //go:build linux && cgo
 
@@ -29,8 +29,8 @@ type waylandEvdevCapture struct {
 	events chan waylandEvdevEvent
 	logger *zap.Logger
 
-	// grab is whether devices are taken exclusively (EVIOCGRAB) when opened.
-	// A passive capture, with no uinput device to re-emit through, does not.
+	// grab is whether devices are opened with EVIOCGRAB. False when there is no
+	// uinput device to re-emit through.
 	grab bool
 
 	closeOnce sync.Once
@@ -43,70 +43,57 @@ type waylandEvdevCapture struct {
 	hotplugOnce   sync.Once
 	hotplugWg     sync.WaitGroup
 
-	// xkbState is a C xkb_state from the compositor's keymap, used to resolve
-	// scan codes to key names that respect XKB options. It can be non-nil
-	// with no keymap yet, such as while the seat has no keyboard, and every
-	// lookup then falls back to the evdev tables.
+	// xkbState is a C xkb_state from the compositor's keymap, for key names
+	// that respect XKB options. It may have no keymap yet, and lookups then
+	// fall back to the evdev tables.
 	xkbState unsafe.Pointer // *C.neru_xkb_state
 
-	// appliedLayout is the requestedKeyboardLayout value last handed to
-	// xkbState, so a change is noticed by pointer.
+	// appliedLayout is the requestedKeyboardLayout last applied to xkbState.
+	// Compared by pointer.
 	appliedLayout *string
 
-	// devices is what the capture knows about each tracked file beyond its
-	// path. deviceMu guards it, as it does files.
+	// devices holds per file state. Access it and files under deviceMu.
 	devices map[*os.File]trackedDevice
 
-	// pending is the keyboards the constructor found with a key down, whose
-	// grab waits for them to go idle. startReaders launches those waits.
+	// pending lists keyboards found with a key down at construction.
+	// startReaders starts their idle waits.
 	pending []string
 
-	// pendingPaths is the keyboards whose wait is in flight, so overlapping
-	// scans start one wait each and a session can be refused by name.
-	// deviceMu guards it.
+	// pendingPaths lists keyboards with an idle wait running, so overlapping
+	// scans start one each. Access it under deviceMu.
 	pendingPaths map[string]struct{}
 
-	// sessionActive is whether a mode session is capturing keys, kept under
-	// deviceMu so a yield letting a keyboard go (releaseIfIdle) and a session
-	// starting (beginSession) cannot cross. yielded counts keyboards let go and
-	// not yet claimed or taken back, during which a session is refused.
-	// deviceMu guards it too.
+	// sessionActive is whether a mode session captures keys. yielded counts
+	// keyboards let go and not yet taken back, and sessions are refused while
+	// it is nonzero. Both are accessed under deviceMu, so releaseIfIdle and
+	// beginSession can't interleave.
 	sessionActive bool
 	yielded       int
 
-	// pointer is the pointer proxy, the uinput mouse a grabbed keyboard's
-	// relative motion and buttons are re-emitted on, or nil until one needs
-	// it. Created under deviceMu by the scan that grabs the first such
-	// keyboard, read without it by the run goroutine.
+	// pointer is the uinput mouse that re-emits a grabbed keyboard's motion
+	// and buttons, nil until needed. Created under deviceMu, read without it
+	// by the run goroutine.
 	pointer atomic.Pointer[pointerProxy]
 }
 
-// pointerProxy is the pointer half of the proxy device, held by its uinput fd.
+// pointerProxy is the pointer half of the proxy, by its uinput fd.
 type pointerProxy struct {
 	fd C.int
 }
 
 type trackedDevice struct {
-	// virtual is whether the device is another process's uinput keyboard, a
-	// remapper's output. Only physical keyboards are yielded
-	// (yieldPhysicalKeyboards).
+	// virtual is whether the device is another process's uinput keyboard, such
+	// as a remapper's output. yieldPhysicalKeyboards skips these.
 	virtual bool
 
-	// released is whether this capture let go of the file on purpose
-	// (yieldDevice), so its reader's exit is not taken for a vanished device.
+	// released is set when yieldDevice let go of the file, so the reader's exit
+	// isn't treated as a vanished device.
 	released bool
 }
 
-// newWaylandEvdevCapture opens every keyboard under /dev/input. With grab set,
-// each is taken exclusively, but only while no key on it is down (deviceBusy).
-// A keyboard with a key held is grabbed once it goes idle.
-//
-// A device another process holds (a remapper such as kanata or keyd) refuses
-// the grab and is skipped, and the remapper's output keyboard is taken
-// instead. A remapper that starts later finds its keyboards held, so they are
-// yielded when its output device arrives (yieldPhysicalKeyboards). That
-// device may also carry mouse motion and buttons, which go to the pointer
-// proxy, created the first time such a keyboard is grabbed.
+// newWaylandEvdevCapture opens every keyboard under /dev/input, grabbing each
+// once no key on it is down if grab is set. Devices a remapper (kanata, keyd)
+// holds are skipped and its output is grabbed.
 func newWaylandEvdevCapture(logger *zap.Logger, grab bool) (*waylandEvdevCapture, error) {
 	paths, err := filepath.Glob("/dev/input/event*")
 	if err != nil {
@@ -157,8 +144,7 @@ func (capture *waylandEvdevCapture) Close() {
 	capture.closeOnce.Do(func() {
 		close(capture.stopCh)
 
-		// Stop the hotplug watcher first. Closing the inotify fd ends
-		// hotplugLoop.
+		// Closing the inotify fd ends hotplugLoop.
 		capture.stopHotplugWatcher()
 
 		capture.deviceMu.Lock()
@@ -178,9 +164,7 @@ func (capture *waylandEvdevCapture) Close() {
 
 		capture.deviceMu.Unlock()
 
-		// Wait for every reader so none can send on the events channel after
-		// it closes. A reader blocked in read returns on the next event or the
-		// closed fd, and one blocked sending returns on stopCh.
+		// Wait for every reader so none sends on events after it closes.
 		capture.done.Wait()
 
 		close(capture.events)
@@ -196,28 +180,25 @@ func (capture *waylandEvdevCapture) Close() {
 	})
 }
 
-// deviceOutcome is what addDeviceLocked made of a path.
+// deviceOutcome is the result of addDeviceLocked.
 type deviceOutcome int
 
 const (
-	// deviceSkipped is a node that is not a keyboard this capture reads, one
-	// it already has, or one another grabber owns.
+	// deviceSkipped is not a keyboard to read, already tracked, or owned by
+	// another grabber.
 	deviceSkipped deviceOutcome = iota
-	// deviceAdopted is a keyboard now tracked, grabbed when the capture grabs.
+	// deviceAdopted is now tracked, and grabbed if the capture grabs.
 	deviceAdopted
-	// deviceBusy is a keyboard with a key down, which the capture will not
-	// hold. libinput keeps that key down until a release arrives on the same
-	// device, and one re-emitted on the proxy is discarded (ADR 0014). It is
-	// grabbed once idle instead (waitIdle).
+	// deviceBusy has a key down, so it isn't grabbed yet. libinput drops a
+	// release that arrives on the proxy for a press on the physical device
+	// (ADR 0014). waitIdle grabs it later.
 	deviceBusy
 )
 
-// addDeviceLocked opens path and keeps it when it is a keyboard this capture
-// should read with no key down. The caller holds deviceMu, or is the
-// constructor before anyone else can.
+// addDeviceLocked opens path and keeps it if it is a keyboard to read with no
+// key down. Caller holds deviceMu, or is the constructor.
 func (capture *waylandEvdevCapture) addDeviceLocked(path string) (*os.File, deviceOutcome) {
-	// Read-write so the compositor's LED changes can be written back. A
-	// read-only node is still a keyboard to read.
+	// Read write so LED changes can be written back. Fall back to read only.
 	file, openErr := os.OpenFile(path, os.O_RDWR, 0)
 	if openErr != nil {
 		file, openErr = os.Open(path)
@@ -236,8 +217,8 @@ func (capture *waylandEvdevCapture) addDeviceLocked(path string) (*os.File, devi
 
 	name := C.GoString(&deviceName[0])
 
-	// A Neru device is known by vendor id as well as name, so the proxy never
-	// grabs its own output even when the name did not read.
+	// skipReason also checks the vendor ID, so Neru's devices are skipped even
+	// without a name.
 	if reason := skipReason(descriptor, name); reason != "" {
 		_ = file.Close()
 
@@ -262,8 +243,8 @@ func (capture *waylandEvdevCapture) addDeviceLocked(path string) (*os.File, devi
 
 	if capture.grab {
 		if C.neru_evdev_grab(descriptor, 1) != 0 {
-			// Owned by another grabber, which is what a remapper looks like.
-			// Debug, not warn, because its output device is captured instead.
+			// Owned by another grabber, likely a remapper. Debug level, since its
+			// output device gets captured.
 			if capture.logger != nil {
 				capture.logger.Debug(
 					"Keyboard device refused the grab; leaving it to its owner",
@@ -276,10 +257,8 @@ func (capture *waylandEvdevCapture) addDeviceLocked(path string) (*os.File, devi
 			return nil, deviceSkipped
 		}
 
-		// A keyboard with relative motion is kept only if that motion has
-		// somewhere to go, otherwise it goes back to the compositor whole.
-		// Checked after the grab, so a keyboard another grabber owns creates
-		// no pointer proxy.
+		// Keep a keyboard with relative motion only if the pointer proxy exists.
+		// Checked after the grab so a keyboard owned elsewhere creates no proxy.
 		if C.neru_evdev_has_rel_axes(descriptor) != 0 && !capture.ensurePointerProxyLocked(path) {
 			C.neru_evdev_grab(descriptor, 0)
 			_ = file.Close()
@@ -287,9 +266,8 @@ func (capture *waylandEvdevCapture) addDeviceLocked(path string) (*os.File, devi
 			return nil, deviceSkipped
 		}
 
-		// Asked under the grab, so no press lands between answer and grab. A
-		// key found down lets the grab go at once, so its release reaches the
-		// compositor as the press did.
+		// Checked under the grab so no press slips in. With a key down, ungrab
+		// so its release goes to the compositor like the press did.
 		held, heldErr := keysHeld(descriptor)
 		if held || heldErr != nil {
 			C.neru_evdev_grab(descriptor, 0)
@@ -305,8 +283,8 @@ func (capture *waylandEvdevCapture) addDeviceLocked(path string) (*os.File, devi
 	return file, deviceAdopted
 }
 
-// ensurePointerProxyLocked creates the pointer proxy if there is none yet and
-// reports whether there is one. The caller holds deviceMu.
+// ensurePointerProxyLocked creates the pointer proxy if missing and reports
+// whether one exists. Caller holds deviceMu.
 func (capture *waylandEvdevCapture) ensurePointerProxyLocked(path string) bool {
 	if capture.pointer.Load() != nil {
 		return true
@@ -339,9 +317,8 @@ func (capture *waylandEvdevCapture) ensurePointerProxyLocked(path string) bool {
 	return true
 }
 
-// skipReason names why the node behind descriptor is not a keyboard this
-// capture reads, or is empty when it is one. The name is for the log, never
-// the device's title.
+// skipReason says why descriptor is not a keyboard to capture, or returns "".
+// For the log, and never the device name.
 func skipReason(descriptor C.int, name string) string {
 	switch {
 	case C.neru_evdev_is_keyboard(descriptor) == 0:
@@ -355,8 +332,8 @@ func skipReason(descriptor C.int, name string) string {
 	return ""
 }
 
-// touchSurface reports whether the node behind fd carries position axes
-// (hasPointerAxes). A node whose axes cannot be read is not called one.
+// touchSurface reports whether fd has position axes. False if they can't be
+// read.
 func touchSurface(fd C.int) bool {
 	var bits C.ulong
 
@@ -367,8 +344,8 @@ func touchSurface(fd C.int) bool {
 	return hasPointerAxes(uint64(bits))
 }
 
-// keysHeld reports whether the kernel has any key down on fd. An error means
-// the device is gone.
+// keysHeld reports whether any key is down on fd. An error means the device is
+// gone.
 func keysHeld(fd C.int) (bool, error) {
 	var bits [evdevKeyCodeCount / evdevBitsPerWord]C.ulong
 
@@ -386,14 +363,9 @@ func keysHeld(fd C.int) (bool, error) {
 	return false, nil
 }
 
-// startReaders launches a reader per captured keyboard, the idle waits for
-// keyboards found with a key down, and the hotplug watcher, all for the
-// capture's lifetime.
-//
-// A remapper output found by the scan may belong to a remapper still in its
-// startup delay, whose inputs the scan just took, so they are yielded as if
-// the output had arrived later. A remapper long up already holds its inputs,
-// so the yield costs nothing.
+// startReaders starts a reader per keyboard, the idle waits and the hotplug
+// watcher. If the scan found a remapper output, its remapper may still be
+// starting, so the physical keyboards are yielded to it.
 func (capture *waylandEvdevCapture) startReaders() {
 	capture.deviceMu.Lock()
 
@@ -419,8 +391,8 @@ func (capture *waylandEvdevCapture) startReaders() {
 	capture.startHotplugWatcher()
 }
 
-// grabWhenIdleLocked starts the wait that grabs a busy keyboard once idle,
-// unless one is already waiting. The caller holds deviceMu.
+// grabWhenIdleLocked starts an idle wait for a busy keyboard, unless one is
+// running. Caller holds deviceMu.
 func (capture *waylandEvdevCapture) grabWhenIdleLocked(path string) {
 	if _, waiting := capture.pendingPaths[path]; waiting {
 		return
@@ -438,10 +410,8 @@ func (capture *waylandEvdevCapture) grabWhenIdleLocked(path string) {
 	go capture.waitIdle(path)
 }
 
-// waitIdle adopts path once the kernel reports no key down on it. The wait is
-// forgotten before adopt runs, not deferred past it, because a key pressed in
-// the gap makes adopt register a replacement wait that a later cleanup would
-// erase.
+// waitIdle adopts path once no key is down on it. waitDone runs before adopt,
+// since adopt may start a new wait that a deferred cleanup would erase.
 func (capture *waylandEvdevCapture) waitIdle(path string) {
 	idle := capture.pollUntilIdle(path)
 
@@ -452,10 +422,9 @@ func (capture *waylandEvdevCapture) waitIdle(path string) {
 	}
 }
 
-// pollUntilIdle reports whether path reached a state with no key down. It
-// polls key state rather than reading, so it takes nothing from the device's
-// owner. The poll cost is paid once per device, never per activation. False
-// means the device is gone or the capture is closing.
+// pollUntilIdle polls key state until no key is down on path. Polling reads no
+// events, so the owner loses none. False means the device is gone or the
+// capture is closing.
 func (capture *waylandEvdevCapture) pollUntilIdle(path string) bool {
 	file, err := os.Open(path)
 	if err != nil {
@@ -494,7 +463,7 @@ func (capture *waylandEvdevCapture) waitDone(path string) {
 	capture.deviceMu.Unlock()
 }
 
-// pendingCount is how many keyboards are waiting to go idle to be grabbed.
+// pendingCount is how many keyboards wait to go idle.
 func (capture *waylandEvdevCapture) pendingCount() int {
 	if capture == nil {
 		return 0
@@ -511,15 +480,9 @@ func (capture *waylandEvdevCapture) startReader(file *os.File) {
 	go capture.readLoop(file)
 }
 
-// readLoop hands every event the device produces to the proxy. The send
-// blocks rather than drops, because on a grabbed device a dropped event is a
-// keypress that reaches nothing.
-//
-// It tracks which keys are down, because a device can vanish without
-// reporting their release. The kernel queues one on unregister, but a read
-// after the device is gone fails first, as a reader frozen across a suspend
-// finds. releaseHeld sends the releases instead. Without them a modifier held
-// into a suspend stays down on the proxy and chords every later key.
+// readLoop sends every device event to the proxy, blocking, since a dropped
+// event on a grabbed device is a lost key. It tracks held keys so releaseHeld
+// can release them if the device vanishes, for example across suspend.
 func (capture *waylandEvdevCapture) readLoop(file *os.File) {
 	defer capture.done.Done()
 
@@ -539,8 +502,7 @@ func (capture *waylandEvdevCapture) readLoop(file *os.File) {
 				)
 			}
 
-			// The device disconnected. Untrack it so nothing writes LEDs to a
-			// stale fd.
+			// Disconnected. Untrack it so no LED write hits a stale fd.
 			capture.deviceMu.Lock()
 			device := capture.devices[file]
 			capture.removeFileLocked(file)
@@ -549,9 +511,8 @@ func (capture *waylandEvdevCapture) readLoop(file *os.File) {
 
 			capture.releaseHeld(held)
 
-			// A vanished remapper output also freed the keyboards it held, so
-			// pick those up. Not for a device this capture let go itself, which
-			// its remapper wants.
+			// A vanished remapper output frees its keyboards, so rescan. Skip it
+			// for a device we yielded.
 			if device.released {
 				return
 			}
@@ -588,8 +549,8 @@ func (capture *waylandEvdevCapture) readLoop(file *os.File) {
 	}
 }
 
-// releaseHeld sends the proxy a release for each key a vanished device still
-// had down, then a sync report, as if the user had let go.
+// releaseHeld sends a release for each key a vanished device had down, then a
+// sync report.
 func (capture *waylandEvdevCapture) releaseHeld(held map[uint16]struct{}) {
 	if len(held) == 0 {
 		return
@@ -614,8 +575,7 @@ func (capture *waylandEvdevCapture) releaseHeld(held map[uint16]struct{}) {
 	}
 }
 
-// removeFileLocked removes file from the tracked files. The caller holds
-// capture.deviceMu.
+// removeFileLocked untracks file. Caller holds deviceMu.
 func (capture *waylandEvdevCapture) removeFileLocked(file *os.File) {
 	delete(capture.devices, file)
 
@@ -628,16 +588,10 @@ func (capture *waylandEvdevCapture) removeFileLocked(file *os.File) {
 	}
 }
 
-// yieldPhysicalKeyboards hands every physical keyboard this capture holds to
-// the remapper whose output device just arrived and is about to grab them.
-// Each is let go only once no key on it is down (yieldDevice), and taken back
-// after the remapper's grab window if unclaimed. Virtual keyboards stay.
-//
-// Any other process's uinput keyboard looks like a remapper output, so a key
-// injector costs the same window, with keys unremapped and hotkeys silent
-// until the keyboards are taken back. A mode never pays it. No keyboard is let
-// go during a session (releaseIfIdle), and a session asked for while yielded
-// is refused (beginSession), so the mode falls back to overlay focus.
+// yieldPhysicalKeyboards lets go of every physical keyboard for a remapper
+// whose output just appeared, and takes back any left unclaimed. Any uinput
+// keyboard triggers this. No keyboard is yielded during a session, and
+// beginSession refuses while yielded.
 func (capture *waylandEvdevCapture) yieldPhysicalKeyboards() {
 	capture.deviceMu.Lock()
 
@@ -678,8 +632,8 @@ func (capture *waylandEvdevCapture) yieldPhysicalKeyboards() {
 	}
 }
 
-// beginSession records that a mode session is capturing keys, or refuses it
-// while a keyboard is yielded, because its keys would reach the focused app.
+// beginSession marks a mode session active. It fails while a keyboard is
+// yielded, since its keys would go to the focused app.
 func (capture *waylandEvdevCapture) beginSession() error {
 	capture.deviceMu.Lock()
 	defer capture.deviceMu.Unlock()
@@ -700,11 +654,9 @@ func (capture *waylandEvdevCapture) endSession() {
 	capture.sessionActive = false
 }
 
-// yieldDevice lets go of one held keyboard once no key on it is down and no
-// mode session is capturing, so a forwarded press never loses its release
-// (the ADR 0014 invariant) and a mode's keys never reach the focused app. The
-// ungrab and revoke wake the reader with ENODEV so the remapper's grab
-// succeeds. After the grace the device is adopted again if still free.
+// yieldDevice lets go of a keyboard once no key is down and no session is
+// active, so no forwarded press loses its release (ADR 0014). The revoke wakes
+// the reader with ENODEV. After the grace it is adopted again if still free.
 func (capture *waylandEvdevCapture) yieldDevice(file *os.File) {
 	ticker := time.NewTicker(waylandEvdevIdlePollInterval)
 	defer ticker.Stop()
@@ -739,12 +691,9 @@ func (capture *waylandEvdevCapture) yieldDevice(file *os.File) {
 	capture.deviceMu.Unlock()
 }
 
-// releaseIfIdle ungrabs and revokes file if no key on it is down and no mode
-// session is capturing, and reports whether it did and whether the device is
-// gone. It runs under deviceMu after checking the file is still tracked. The
-// reader removes a vanished device under that lock before closing it, so the
-// fd cannot close under the ioctl, and beginSession takes the same lock, so a
-// session cannot slip in between check and release.
+// releaseIfIdle ungrabs and revokes file if no key is down and no session is
+// active. Returns (released, gone). Holding deviceMu keeps the reader from
+// closing the fd under the ioctl and keeps beginSession out.
 func (capture *waylandEvdevCapture) releaseIfIdle(file *os.File) (bool, bool) {
 	capture.deviceMu.Lock()
 	defer capture.deviceMu.Unlock()
@@ -775,8 +724,8 @@ func (capture *waylandEvdevCapture) releaseIfIdle(file *os.File) (bool, bool) {
 	return true, false
 }
 
-// ungrabAll hands every device back to the compositor and stops grabbing new
-// ones. It is the proxy failing open, with nothing to re-emit through.
+// ungrabAll gives every device back to the compositor and stops grabbing new
+// ones. Used when there is nothing to re-emit through.
 func (capture *waylandEvdevCapture) ungrabAll() {
 	capture.deviceMu.Lock()
 	defer capture.deviceMu.Unlock()
@@ -803,8 +752,8 @@ func (capture *waylandEvdevCapture) deviceCount() int {
 	return len(capture.files)
 }
 
-// writeToDevices writes one event to every captured device, carrying the
-// compositor's LED changes from the proxy keyboard to the physical lights.
+// writeToDevices writes one event to every captured device, to pass LED
+// changes on to the physical keyboards.
 func (capture *waylandEvdevCapture) writeToDevices(event *C.struct_input_event) {
 	capture.deviceMu.Lock()
 	defer capture.deviceMu.Unlock()

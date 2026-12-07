@@ -28,9 +28,8 @@ const (
 //
 //	2026-10-03 14:02:11.482+08:00  INFO app.eventtap: mode activated mode=hints elapsed=3.1ms
 //
-// It is a Core rather than an Encoder so it can hold context fields as a slice
-// in the order they were added, instead of implementing every ObjectEncoder
-// method to record them.
+// It's a Core so it can keep context fields in insertion order without
+// implementing every ObjectEncoder method.
 type consoleCore struct {
 	zapcore.LevelEnabler
 
@@ -106,9 +105,8 @@ func (c *consoleCore) Sync() error {
 	return c.out.Sync() //nolint:wrapcheck // genuineSyncFailure inspects the raw error.
 }
 
-// writeFields appends each field as key=value. Each field goes through a
-// MapObjectEncoder, so errors, durations, objects and namespaces produce the
-// same values zap's own encoders would.
+// writeFields appends each field as key=value. Going through a
+// MapObjectEncoder renders values the same way zap's encoders do.
 func (c *consoleCore) writeFields(line *strings.Builder, fields []zapcore.Field) {
 	for _, field := range fields {
 		enc := zapcore.NewMapObjectEncoder()
@@ -144,8 +142,8 @@ func levelColor(level zapcore.Level) string {
 	return ansiBold + ansiRed
 }
 
-// formatValue renders a field value the way logfmt does. Scalars print bare
-// unless they hold spaces, quotes or '=', and composites print as JSON.
+// formatValue renders a value logfmt style. Scalars are quoted only when they
+// hold spaces, quotes or '='. Composites print as JSON.
 func formatValue(value any) string {
 	switch typed := value.(type) {
 	case string:

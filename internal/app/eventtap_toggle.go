@@ -28,8 +28,7 @@ func (a *App) disableEventTap() {
 		return
 	}
 
-	// Use Background context since this may be called during cleanup,
-	// after a.ctx has already been canceled.
+	// Background, since cleanup may call this after a.ctx is canceled.
 	err := a.eventTap.Disable(context.Background())
 	if err != nil && a.logger != nil {
 		a.logger.Error("Failed to disable event tap", zap.Error(err))

@@ -4,11 +4,8 @@ package linux
 
 import "testing"
 
-// X11 keysym values for the navigation keys, from X11/keysym.h. The production
-// lookup names them through cgo, which a test file cannot do (`go test` rejects
-// cgo in in-package test files), so the protocol constants are pinned here as
-// literals, since they are frozen X11 protocol numbers. Untyped constants convert to
-// the cgo parameter type at the call site.
+// X11 keysym values for the navigation keys, from X11/keysym.h. Literals
+// because `go test` rejects cgo in in-package test files.
 const (
 	x11KeysymHome     = 0xFF50 // XK_Home
 	x11KeysymPageUp   = 0xFF55 // XK_Prior / XK_Page_Up
@@ -17,7 +14,7 @@ const (
 	x11KeysymInsert   = 0xFF63 // XK_Insert
 )
 
-// The keypad keysyms X11 reports while NumLock is off, pinned the same way.
+// Keypad keysyms X11 reports while NumLock is off.
 const (
 	x11KeysymKPHome     = 0xFF95 // XK_KP_Home
 	x11KeysymKPLeft     = 0xFF96 // XK_KP_Left
@@ -35,12 +32,7 @@ const (
 	x11KeysymKP9        = 0xFFB9 // XK_KP_9
 )
 
-// TestX11KeyFromLookupNavigationKeys pins the navigation keys on the X11 tap.
-// XLookupString yields no character for them, so the keysym lookup is the only
-// path by which they reach the handler, and the name it returns has to be the
-// spelling config validation accepts. The evdev backend is checked against the
-// same literal so both Linux taps keep emitting the one spelling.
-func TestX11KeyFromLookupNavigationKeys(t *testing.T) {
+func TestX11KeyFromLookupNavigation(t *testing.T) {
 	t.Parallel()
 
 	testCases := []struct {
@@ -97,13 +89,7 @@ func TestX11KeyFromLookupNavigationKeys(t *testing.T) {
 	}
 }
 
-// TestX11KeyFromLookupKeypadNavigationKeys checks the X11 names for the keypad
-// navigation keys against the Wayland keymap. With NumLock off the keypad
-// reports its own KP_ keysyms, and XLookupString yields no character for them,
-// so the keysym lookup is the only way they reach the handler. A name that
-// differs from what neru_xkb_keysym_name gives the same keysym sends one
-// physical key to a different binding under X11.
-func TestX11KeyFromLookupKeypadNavigationKeys(t *testing.T) {
+func TestX11KeyFromLookupKeypadNav(t *testing.T) {
 	t.Parallel()
 
 	testCases := []struct {
@@ -187,12 +173,6 @@ func TestX11KeyFromLookupKeypadNavigationKeys(t *testing.T) {
 	}
 }
 
-// TestX11KeyFromLookupKeypadDigits pins the other half of the NumLock
-// question. With NumLock on the keypad reports KP_0 through KP_9, and
-// XLookupString resolves those to digit characters, so the digit a person
-// types comes from the character branch of x11KeyFromLookup, never from the
-// keysym lookup. The lookup must therefore stay silent on them. A name here
-// would let the fold speak for a key the character branch already answers.
 func TestX11KeyFromLookupKeypadDigits(t *testing.T) {
 	t.Parallel()
 

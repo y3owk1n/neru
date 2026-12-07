@@ -80,19 +80,8 @@ func TestHandleRecursiveGridKey_CompleteSelectionDoesNotMoveWhenCursorFollowSele
 	}
 }
 
-// TestRecursiveGridFrame_NonSquareGridKeepsRowsAndColumnsApart pins the one
-// conversion left on the recursive-grid draw path. The mode layer is where the
-// manager's separate row and column counts are paired up into the
-// domain.GridDimensions the port carries all the way to the division (#1313).
-//
-// Everything downstream now takes that value whole, so writing the counts under
-// each other's names here would transpose every recursive-grid cell on every
-// backend and nothing else would notice. The grid is deliberately non-square,
-// and its next depth a different non-square shape, so a swap cannot survive
-// either conversion. The cells the frame's dimensions divide into are
-// checked too, because a transposition is only a bug for what it does to the
-// screen.
-func TestRecursiveGridFrame_NonSquareGridKeepsRowsAndColumnsApart(t *testing.T) {
+// #1313. The two depths use different non-square shapes.
+func TestRecursiveGridFrame_NonSquare(t *testing.T) {
 	overlay := &portmocks.MockOverlayPort{}
 
 	handler := newHandlerWithState(handlerState{
@@ -150,20 +139,8 @@ func TestRecursiveGridFrame_NonSquareGridKeepsRowsAndColumnsApart(t *testing.T) 
 	}
 }
 
-// TestRecursiveGridFrame_DegenerateShapeReachesEveryBackendAsTheDefault is what
-// makes "every backend draws the same thing" true for a shape that cannot
-// narrow anything (#1345).
-//
-// Only macOS corrects such a shape in its draw. Linux and Windows guard the
-// division and nothing more. A side of zero or less stops their draw entirely,
-// and a 1x1 divides into one cell over the whole region that no key can narrow.
-// That difference is unreachable, and this is where it is held unreachable. The
-// manager replaces an unusable shape before anything is drawn, so the frame
-// every backend is handed already carries a usable one and the key mapping that
-// fits it. If the fallback ever moved out of the domain and into the macOS draw
-// alone, this fails rather than the two other platforms quietly drawing
-// something a person cannot navigate.
-func TestRecursiveGridFrame_DegenerateShapeReachesEveryBackendAsTheDefault(t *testing.T) {
+// #1345. Only the macOS draw corrects a degenerate shape itself.
+func TestRecursiveGridFrame_DegenerateShape(t *testing.T) {
 	testCases := []struct {
 		name string
 		cols int
@@ -222,9 +199,8 @@ func TestRecursiveGridFrame_DegenerateShapeReachesEveryBackendAsTheDefault(t *te
 				t.Errorf("Layout.Keys = %q, want %q", got, want)
 			}
 
-			// The division is what a backend actually paints, and every
-			// backend runs this same one over the frame's dimensions. A
-			// 300x300 screen in the default 3x3 gives nine 100x100 cells.
+			// Every backend paints this division. A 300x300 screen in the
+			// default 3x3 gives nine 100x100 cells.
 			cells := recursivegrid.ComputeGridCells(frame.Bounds, frame.Layout.Dimensions)
 			if len(cells) != 9 {
 				t.Fatalf("the frame's dimensions divide into %d cells, want 9", len(cells))
@@ -241,7 +217,7 @@ func TestRecursiveGridFrame_DegenerateShapeReachesEveryBackendAsTheDefault(t *te
 	}
 }
 
-func TestResetCurrentMode_RecursiveGridPreservesHoldMode(t *testing.T) {
+func TestResetCurrentMode_RecursiveGridHold(t *testing.T) {
 	moveCount := 0
 
 	appState := state.NewAppState()
@@ -302,10 +278,7 @@ func TestResetCurrentMode_RecursiveGridPreservesHoldMode(t *testing.T) {
 	}
 }
 
-// TestApplyRecursiveGridFlags_TellsAbsentOnExitFromEmptyOne is the same
-// --on-exit contract as grid's, asserted on the mode that stores its own copy
-// of it.
-func TestApplyRecursiveGridFlags_TellsAbsentOnExitFromEmptyOne(t *testing.T) {
+func TestApplyRecursiveGridFlags_EmptyOnExit(t *testing.T) {
 	stored := []string{"exec done"}
 
 	tests := []struct {

@@ -13,21 +13,19 @@ import (
 	"image"
 	"os"
 
-	// Blank-import to link the wayland-scanner generated protocol objects
-	// (zwlr_screencopy_manager_v1, zxdg_output_manager_v1).
+	// Links the generated protocol objects (zwlr_screencopy_manager_v1,
+	// zxdg_output_manager_v1).
 	_ "github.com/y3owk1n/neru/internal/adapter/platform/linux/wlr_protocol"
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// wlrootsCaptureRegion reads region back through wlr-screencopy-unstable-v1.
-// Only wlroots reaches here. KWin advertises no screencopy manager, so
-// CaptureScreenRegion sends KDE to the portal backend first. budgetMS bounds
-// the whole exchange.
+// wlrootsCaptureRegion reads region through wlr-screencopy-unstable-v1. Only
+// wlroots gets here, KDE goes to the portal. budgetMS bounds the exchange.
 func wlrootsCaptureRegion(region image.Rectangle, budgetMS int) (*image.RGBA, error) {
 	if os.Getenv("WAYLAND_DISPLAY") == "" {
 		return nil, derrors.New(
 			derrors.CodeNotSupported,
-			"WAYLAND_DISPLAY is not set; Wayland screen capture is unavailable",
+			"WAYLAND_DISPLAY is not set, so Wayland screen capture is unavailable",
 		)
 	}
 

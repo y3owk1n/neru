@@ -10,7 +10,7 @@ import (
 
 const forbiddenImport = "github.com/y3owk1n/neru/internal/adapter/platform/darwin"
 
-func TestNonDarwinFilesDoNotImportDarwinPlatformPackage(t *testing.T) {
+func TestDarwinImportBoundary(t *testing.T) {
 	repoRoot := findRepoRoot(t)
 	fileSet := token.NewFileSet()
 	checked := 0
@@ -20,12 +20,9 @@ func TestNonDarwinFilesDoNotImportDarwinPlatformPackage(t *testing.T) {
 			return
 		}
 
-		// A file may reach the darwin bridge when it is darwin-only, and there
-		// are two ways to be darwin-only: the filename says so, or the whole
-		// directory does. Matching the directory rather than naming packages
-		// means a new darwin backend needs no edit here, and
-		// TestPlatformPackagesTagEveryFile is what keeps such a directory
-		// honest. Every file in it must carry the build tag.
+		// Darwin files may import the bridge, by file name or by a darwin
+		// directory. TestPlatformPackageTags requires the build tag
+		// in such a directory.
 		if strings.Contains(file.rel, "/darwin/") ||
 			strings.HasSuffix(file.rel, "_darwin.go") ||
 			strings.HasSuffix(file.rel, "integration_darwin_test.go") {

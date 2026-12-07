@@ -4,12 +4,8 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
 )
 
-// The overlay vocabulary lives in the manager package so the per-platform
-// backends can satisfy the contract without importing this one, which selects
-// them. These aliases keep the name the application layer already uses.
-// overlay.Mode and overlay.ManagerInterface are what the modes, services and
-// mode handler say, and there is no reason for a package split beneath them to
-// reach up and rename anything.
+// Aliases for the manager package vocabulary, which lives there so backends
+// don't import this package. The app layer keeps using overlay.Mode and friends.
 type (
 	// ManagerInterface is the overlay window management contract.
 	ManagerInterface = manager.Interface
@@ -19,20 +15,17 @@ type (
 	StateChange = manager.StateChange
 	// MonitorSelectStyle styles the monitor-select overlay.
 	MonitorSelectStyle = manager.MonitorSelectStyle
-	// PointerAppearance is the resolved virtual-pointer look a configuration
-	// notification carries to the render components.
+	// PointerAppearance is the resolved virtual pointer look.
 	PointerAppearance = manager.PointerAppearance
 	// MonitorSelectTarget is one labeled monitor.
 	MonitorSelectTarget = manager.MonitorSelectTarget
-	// MonitorSelector is the optional capability a backend declares when it
-	// can draw the monitor picker.
+	// MonitorSelector is implemented by backends that draw the monitor picker.
 	MonitorSelector = manager.MonitorSelector
 	// CapabilityReporter reports a manager's runtime support state.
 	CapabilityReporter = manager.CapabilityReporter
 	// HeadlessReporter declares a manager that has no surface to render on.
 	HeadlessReporter = manager.HeadlessReporter
-	// VimDrawer is the optional capability a backend declares when it can
-	// draw the vim surface.
+	// VimDrawer is implemented by backends that draw the vim surface.
 	VimDrawer = manager.VimDrawer
 	// VimStyle styles the vim surface.
 	VimStyle = manager.VimStyle

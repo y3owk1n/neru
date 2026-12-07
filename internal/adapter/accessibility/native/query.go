@@ -10,8 +10,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
-// MenuBarClickableElements retrieves clickable UI elements from the focused application's menu bar.
-// If maxDepth is > 0, it overrides the configured tree depth.
+// MenuBarClickableElements returns the clickable elements in the focused app's
+// menu bar. A maxDepth above 0 overrides the configured depth.
 func MenuBarClickableElements(
 	ctx context.Context,
 	logger *zap.Logger,
@@ -77,15 +77,14 @@ func MenuBarClickableElements(
 		ignoreClickableCheck,
 	)
 
-	// Release tree nodes that are not part of the result to avoid
-	// leaking CFRetain'd AXUIElementRefs from the native child lookups.
+	// Release the nodes not returned, or their retained AXUIElementRefs leak.
 	ReleaseTreeExcept(tree, elements)
 
 	return elements, nil
 }
 
-// ClickableElementsFromBundleID retrieves clickable UI elements from the application identified by bundle ID.
-// If maxDepth is > 0, it overrides the configured tree depth (useful for flat supplementary sources).
+// ClickableElementsFromBundleID returns the clickable elements of the app with
+// bundleID. A maxDepth above 0 overrides the configured depth.
 func ClickableElementsFromBundleID(
 	ctx context.Context,
 	bundleID string,
@@ -148,17 +147,15 @@ func ClickableElementsFromBundleID(
 		ignoreClickableCheck,
 	)
 
-	// Release tree nodes that are not part of the result to avoid
-	// leaking CFRetain'd AXUIElementRefs from the native child lookups.
+	// Release the nodes not returned, or their retained AXUIElementRefs leak.
 	ReleaseTreeExcept(tree, elements)
 
 	return elements, nil
 }
 
-// isAdditionalMenuBarElement reports whether the tree walk keeps an element of
-// an additional menu bar target. It keeps windows and groups because macOS 27
-// MenuBarAgent puts each menu extra inside an AXWindow and two AXGroups, with
-// no AXMenuBar above it.
+// isAdditionalMenuBarElement filters the walk of an extra menu bar target. It
+// keeps windows and groups because macOS 27 MenuBarAgent nests each menu extra
+// in an AXWindow and two AXGroups, with no AXMenuBar above.
 func isAdditionalMenuBarElement(info *ElementInfo) bool {
 	//nolint:exhaustive
 	switch element.Role(info.Role()) {

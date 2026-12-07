@@ -2,10 +2,8 @@ package config
 
 import "strings"
 
-// ModeSection holds the parts of a built-in mode's section that code reading
-// across modes uses: its name, enabled switch, hotkey table and per-app
-// entries. The fields point into the Config, so writing through one writes the
-// section.
+// ModeSection holds the parts of a built-in mode's section shared across
+// modes. The fields point into the Config, so writes go through.
 type ModeSection struct {
 	Name string
 	// Enabled is nil for a mode with no switch, which is always enabled.
@@ -34,7 +32,7 @@ func (c *Config) ModeSections() []ModeSection {
 	}
 }
 
-// modeSection is the built-in section named name, if there is one.
+// modeSection returns the built-in section named name, if any.
 func (c *Config) modeSection(name string) (ModeSection, bool) {
 	for _, section := range c.ModeSections() {
 		if section.Name == name {
@@ -45,9 +43,8 @@ func (c *Config) modeSection(name string) (ModeSection, bool) {
 	return ModeSection{}, false
 }
 
-// appConfigForBundleID is the entry for bundleID, nil when none matches.
-// Bundle IDs match case-insensitively after trimming whitespace, for every
-// section.
+// appConfigForBundleID returns the entry for bundleID, or nil. Matching is
+// case-insensitive and trims whitespace.
 func appConfigForBundleID(appConfigs []AppConfig, bundleID string) *AppConfig {
 	lowerBundleID := strings.ToLower(strings.TrimSpace(bundleID))
 

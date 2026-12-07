@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs a command in website/ with the Node toolchain website/oku.toml pins.
-# The just recipes start from the repo root, whose oku.toml carries no Node.
+# Runs a command in website/ with the Node from website/oku.toml. The just
+# recipes start from the repo root, whose oku.toml has no Node.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

@@ -10,9 +10,8 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform/compositorcli"
 )
 
-// Hyprland window-origin source. `hyprctl -j activewindow` reports the focused
-// window's absolute position ("at") and size ("size"), which give the screen
-// origin directly.
+// hyprlandOriginSource reads the screen origin from `hyprctl -j
+// activewindow`.
 type hyprlandOriginSource struct {
 	logger *zap.Logger
 }
@@ -27,8 +26,8 @@ func newHyprlandOriginSource(logger *zap.Logger) *hyprlandOriginSource {
 
 func (h *hyprlandOriginSource) start() {}
 
-// hyprlandWindow mirrors the fields of `hyprctl -j activewindow` we use.
-// "at" is [x, y] and "size" is [w, h], both in absolute screen pixels.
+// hyprlandWindow mirrors the fields of `hyprctl -j activewindow` we use. "at"
+// is [x, y] and "size" is [w, h], in screen pixels.
 type hyprlandWindow struct {
 	At   []int `json:"at"`
 	Size []int `json:"size"`
@@ -47,8 +46,8 @@ func (h *hyprlandOriginSource) originFor(frame windowFrame) (image.Point, bool, 
 	return origin, ok, nil
 }
 
-// hyprlandComputeOrigin derives the focused window's screen origin from
-// `hyprctl activewindow` data, rejecting a size mismatch with the AT-SPI frame.
+// hyprlandComputeOrigin returns the window's screen origin, rejecting a size
+// mismatch with the AT-SPI frame.
 func hyprlandComputeOrigin(
 	win hyprlandWindow,
 	frameW, frameH int,

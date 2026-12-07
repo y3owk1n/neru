@@ -77,7 +77,7 @@ func TestGrid_EmptyCharacters(t *testing.T) {
 	bounds := image.Rect(0, 0, 300, 300)
 	fallback := strings.ToUpper(grid.DefaultCharacters)
 
-	// Empty characters should default to the fallback alphabet
+	// Empty characters fall back to the default alphabet.
 	gridInstance := grid.NewGrid("", bounds, logger)
 	if gridInstance.Characters() != fallback {
 		t.Errorf(
@@ -86,7 +86,7 @@ func TestGrid_EmptyCharacters(t *testing.T) {
 		)
 	}
 
-	// Single character should also default
+	// So does a single character.
 	gridInstance = grid.NewGrid("A", bounds, logger)
 	if gridInstance.Characters() != fallback {
 		t.Errorf(
@@ -96,11 +96,6 @@ func TestGrid_EmptyCharacters(t *testing.T) {
 	}
 }
 
-// TestGrid_RepeatedCharactersLabelOnce pins what a coordinate set that lists a
-// character twice builds: the grid the distinct characters build. A repeat used
-// to widen the alphabet the labeling pass counted on, which drew coordinates
-// twice over and left every cell past the first one carrying them unreachable.
-// `characters = "aab"` put 16 different cells under `AAAA`.
 func TestGrid_RepeatedCharactersLabelOnce(t *testing.T) {
 	log := logger.Get()
 	bounds := image.Rect(0, 0, 1000, 800)
@@ -123,10 +118,7 @@ func TestGrid_RepeatedCharactersLabelOnce(t *testing.T) {
 	}
 }
 
-// TestGrid_RepeatsCanLeaveTooFewCharacters covers the floor the dedupe lands on.
-// A set that is only repeats has one distinct character, which cannot label a
-// grid at all, so it falls back like any other set too short to label with.
-func TestGrid_RepeatsCanLeaveTooFewCharacters(t *testing.T) {
+func TestGrid_RepeatsTooFewChars(t *testing.T) {
 	gridInstance := grid.NewGrid("aA", image.Rect(0, 0, 300, 300), logger.Get())
 
 	if want := strings.ToUpper(grid.DefaultCharacters); gridInstance.Characters() != want {
@@ -171,8 +163,8 @@ func TestGrid_CustomLabelsWithSymbols(t *testing.T) {
 		}
 	}
 
-	// The column labels above are all in characters, so check column labels
-	// that share nothing with them are typeable too.
+	// The column labels above are all in characters, so also check disjoint ones
+	// are typeable.
 	disjoint := grid.NewGridWithLabels(testCharacters, "123", "XYZ", bounds, logger)
 	for _, r := range "123XYZ" {
 		if !strings.ContainsRune(disjoint.ValidCharacters(), r) {
@@ -181,12 +173,9 @@ func TestGrid_CustomLabelsWithSymbols(t *testing.T) {
 	}
 }
 
-// TestGrid_MaxLabelLengthCapsCoarseSelection pins the issue #1536 workflow.
-// The main region is selected in at most two keypresses, then the existing
-// subgrid supplies the local refinement key. The two grids deliberately share
-// every cache input except the label limit, so this also catches a cache key
-// that would return the old geometry after a config change.
-func TestGrid_MaxLabelLengthCapsCoarseSelection(t *testing.T) {
+// Issue #1536. The grids differ only in the label limit, which catches a
+// stale cache key.
+func TestGrid_MaxLabelLength(t *testing.T) {
 	bounds := image.Rect(0, 0, 1920, 1080)
 	log := logger.Get()
 
@@ -252,9 +241,8 @@ func TestGrid_MaxLabelLengthCapsCoarseSelection(t *testing.T) {
 	}
 }
 
-// assertGridPrefixesFormRectangles keeps the first key spatially meaningful.
-// Every cell sharing it forms one solid coarse region rather than scattered
-// cells that merely happen to have square final geometry.
+// assertGridPrefixesFormRectangles checks the cells sharing a first key form
+// one solid region.
 func assertGridPrefixesFormRectangles(t *testing.T, cells []*grid.Cell) {
 	t.Helper()
 

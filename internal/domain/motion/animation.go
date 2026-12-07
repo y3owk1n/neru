@@ -1,15 +1,13 @@
 package motion
 
-// MinCursorAnimationDuration is the floor for every smooth cursor animation
-// in ms. The animators raise shorter animations to it. It is also the
-// smallest accepted smooth_cursor.relative_movement_duration. Anything below
-// would be silently rounded up rather than honored, so the validator rejects
-// it.
+// MinCursorAnimationDuration is the floor for smooth cursor animations in ms.
+// Animators raise shorter ones to it, so the validator rejects a lower
+// smooth_cursor.relative_movement_duration.
 const MinCursorAnimationDuration = 10
 
-// SmoothCursor is how the cursor animates a move. Durations are in ms. The
-// fields match the smooth_cursor table one for one. Config converts to it
-// directly, so a field added to only one side fails to compile.
+// SmoothCursor is how the cursor animates a move. Durations are in ms. Fields
+// match the smooth_cursor table one for one, and config converts directly, so
+// a mismatch fails to compile.
 type SmoothCursor struct {
 	MoveMouseEnabled         bool
 	Steps                    int
@@ -34,7 +32,6 @@ type Animation struct {
 	Scroll SmoothScroll
 }
 
-// AnimationSource returns the current Animation, and false when there is none
-// yet. A platform adapter calls it on each move rather than keeping a copy,
-// so a configuration reload takes effect on the next one.
+// AnimationSource returns the current Animation, or false when there is none
+// yet. Adapters call it on each move, so a reload applies on the next one.
 type AnimationSource func() (Animation, bool)

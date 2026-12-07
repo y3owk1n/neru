@@ -8,10 +8,8 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// MatchesFilter checks if an element matches the given filter criteria.
-// NOTE: Filter search strings (TitleContains, DescriptionContains, ValueContains,
-// and TextContainsList) must be pre-lowercased by the caller before invoking MatchesFilter
-// to ensure case-insensitive matching without redundant allocations.
+// MatchesFilter reports whether elem matches filter. The caller must lowercase
+// TitleContains, DescriptionContains, ValueContains and TextContainsList first.
 func (a *Adapter) MatchesFilter(
 	elem *element.Element,
 	filter ports.ElementFilter,
@@ -80,7 +78,7 @@ func (a *Adapter) MatchesFilter(
 		}
 	}
 
-	// Match if any of title, description, or value matches (OR logic)
+	// Any of title, description or value may match.
 	if filter.TitleContains != "" || filter.DescriptionContains != "" ||
 		filter.ValueContains != "" || len(filter.TextContainsList) > 0 {
 		if !titleMatched && !descMatched && !valueMatched && !textListMatched {

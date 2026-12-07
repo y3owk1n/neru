@@ -12,9 +12,9 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
-// cursorRecorder stands in for the window server. It captures every move the
-// animator posts, and answers pos() with the last posted point so a glide
-// composes across requests the way a real cursor does.
+// cursorRecorder is a fake window server. It records each posted move and
+// returns the last one from pos(). Glides then compose across requests like a
+// real cursor.
 type cursorRecorder struct {
 	mu     sync.Mutex
 	posted []image.Point
@@ -66,15 +66,14 @@ func (r *cursorRecorder) postedEvents() [][2]uint32 {
 	return append([][2]uint32(nil), r.events...)
 }
 
-// workerAnimator returns an animator backed by a real worker goroutine, with
-// the cursor position and the move post routed into rec instead of cgo.
+// workerAnimator returns an animator with a real worker, with cursor reads and
+// move posts routed to rec.
 func workerAnimator(rec *cursorRecorder) *smoothCursorAnimator {
 	return newSmoothCursorAnimator(rec.pos, rec.post)
 }
 
-// testAnimator returns an animator whose request channel exists but has no
-// worker goroutine behind it. submitLocked then only queues (and drops), since
-// nothing consumes the requests, so no mouse events are posted during tests.
+// testAnimator returns an animator with a request channel but no worker.
+// submitLocked only queues and drops, so tests post no mouse events.
 func testAnimator() *smoothCursorAnimator {
 	animator := newSmoothCursorAnimator(
 		func() image.Point { return image.Point{} },
@@ -85,8 +84,8 @@ func testAnimator() *smoothCursorAnimator {
 	return animator
 }
 
-// submitForTest queues one target and hands back the completion of the session
-// it joined, so a test can assert on when waiters are released.
+// submitForTest queues one target and returns the completion of the session it
+// joined.
 func (a *smoothCursorAnimator) submitForTest(end image.Point) *cursorAnimationDone {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -96,9 +95,8 @@ func (a *smoothCursorAnimator) submitForTest(end image.Point) *cursorAnimationDo
 	return a.done
 }
 
-// animateForTest submits an animation with explicit timing. It stands in for
-// animateTo, which reads max_duration / duration_per_pixel from the process
-// config. A test needs to choose them so the glide reliably outlives the
+// animateForTest submits with explicit timing. animateTo reads max_duration and
+// duration_per_pixel from config, and tests need the glide to outlive the
 // requests that supersede it.
 func (a *smoothCursorAnimator) animateForTest(
 	end image.Point,
@@ -116,11 +114,6 @@ func (a *smoothCursorAnimator) animateForTest(
 	})
 }
 
-// TestCursorAnimator_FinishOrNext guards the completion path. Reaching a
-// target ends the session only when nothing newer is queued. A target that
-// superseded this one continues the same session, keeping its waiters
-// attached, and a worker left over from a canceled session must not close a
-// newer session's completion.
 func TestCursorAnimator_FinishOrNext(t *testing.T) {
 	animator := testAnimator()
 	animator.stopCh = make(chan struct{})
@@ -130,7 +123,7 @@ func TestCursorAnimator_FinishOrNext(t *testing.T) {
 	newerEnd := image.Point{X: 20, Y: 20}
 	done := animator.submitForTest(newerEnd)
 
-	// A worker whose session was already canceled must leave this one alone.
+	// A worker from a canceled session must leave this one alone.
 	if _, ok := animator.finishOrNext(animator.reqCh, make(chan struct{})); ok {
 		t.Fatal("a superseded worker was handed the current session's next target")
 	}
@@ -150,7 +143,7 @@ func TestCursorAnimator_FinishOrNext(t *testing.T) {
 	default:
 	}
 
-	// The queued newer target continues the session rather than ending it.
+	// The queued newer target continues the session.
 	next, continued := animator.finishOrNext(animator.reqCh, animator.stopCh)
 	if !continued || next.end != newerEnd {
 		t.Fatalf(
@@ -167,7 +160,7 @@ func TestCursorAnimator_FinishOrNext(t *testing.T) {
 	default:
 	}
 
-	// Nothing is left to animate, so the session ends and its waiters are released.
+	// Nothing left, so the session ends and waiters are released.
 	if _, ok := animator.finishOrNext(animator.reqCh, animator.stopCh); ok {
 		t.Fatal("finishOrNext() handed back a target on an empty queue")
 	}
@@ -183,11 +176,7 @@ func TestCursorAnimator_FinishOrNext(t *testing.T) {
 	}
 }
 
-// TestCursorAnimator_AnimateRelativeBy_NoopKeepsAnimation pins the no-op
-// guard. A move whose endpoint equals the pending one must not cancel and
-// resubmit the animation already heading there. That happens on a zero delta,
-// or a delta the screen-edge clamp ate.
-func TestCursorAnimator_AnimateRelativeBy_NoopKeepsAnimation(t *testing.T) {
+func TestCursorAnimator_RelativeNoop(t *testing.T) {
 	animator := testAnimator()
 
 	end := image.Point{X: 10, Y: 10}
@@ -219,16 +208,13 @@ func TestCursorAnimator_AnimateRelativeBy_NoopKeepsAnimation(t *testing.T) {
 	}
 }
 
-// TestCursorAnimator_AnimateRelativeBy_ConcurrentDeltasCompose pins the
-// single-lock read-modify-write of animateRelativeBy. Deltas from concurrent
-// movers (mode held-repeat and hotkey held-repeat are independent goroutines)
-// must all end up in the pending endpoint, none silently overwritten. Run
-// under -race, this also covers the submit/pendingTarget interleavings.
-func TestCursorAnimator_AnimateRelativeBy_ConcurrentDeltasCompose(t *testing.T) {
+// TestCursorAnimator_RelativeConcurrent is meant to run
+// under -race.
+func TestCursorAnimator_RelativeConcurrent(t *testing.T) {
 	animator := testAnimator()
 
-	// Seed a pending animation so every animateRelativeBy extends the endpoint
-	// rather than reading the live cursor position.
+	// Seed a pending animation so each animateRelativeBy extends it and skips the
+	// live cursor read.
 	animator.submitForTest(image.Point{})
 
 	const movers = 8
@@ -259,12 +245,6 @@ func TestCursorAnimator_AnimateRelativeBy_ConcurrentDeltasCompose(t *testing.T) 
 	}
 }
 
-// TestCursorAnimator_TakePendingForSettle pins the state transition behind
-// settle(). It hands back the in-flight endpoint exactly once, releases
-// waiters, invalidates queued steps, and reports ok == false on an idle
-// animator so no settle warp is posted when there is nothing to finish.
-// stop() clears the pending endpoint the same way, or a relative move after
-// it would extend an animation that no longer exists.
 func TestCursorAnimator_TakePendingForSettle(t *testing.T) {
 	animator := testAnimator()
 
@@ -303,18 +283,12 @@ func TestCursorAnimator_TakePendingForSettle(t *testing.T) {
 	}
 }
 
-// TestCursorAnimator_WaiterTracksSupersedingTarget guards the coalescing race,
-// mirroring Linux's TestSmoothCursorAnimatorWaiterTracksSupersedingTarget. A
-// waiter that attaches
-// while an earlier target animates must not be released until the cursor
-// reaches the *latest* target, even when the queued target is superseded
-// mid-flight. With per-request completion this waiter returned early at the
-// intermediate/previous position, and ActionService, which moves, waits, then
-// acts, performed its action at a point the cursor had already left.
-func TestCursorAnimator_WaiterTracksSupersedingTarget(t *testing.T) {
+// TestCursorAnimator_WaiterSuperseded mirrors
+// TestAnimatorWaiterSuperseded in cursoranim.
+func TestCursorAnimator_WaiterSuperseded(t *testing.T) {
 	rec := &cursorRecorder{}
 
-	// Slow the posts so the animation spans the follow-up submissions.
+	// Slow the posts so the glide spans the follow-up submissions.
 	slowPost := func(point image.Point, eventType, button uint32) {
 		time.Sleep(2 * time.Millisecond)
 		rec.post(point, eventType, button)
@@ -325,7 +299,7 @@ func TestCursorAnimator_WaiterTracksSupersedingTarget(t *testing.T) {
 
 	final := image.Point{X: 900, Y: 900}
 
-	// Start a long first animation, then attach a waiter mid-flight.
+	// Start a long glide, then attach a waiter mid flight.
 	animator.animateForTest(image.Point{X: 120, Y: 120}, 20, 400, 1.0, 0, 0)
 
 	waitResult := make(chan error, 1)
@@ -337,7 +311,7 @@ func TestCursorAnimator_WaiterTracksSupersedingTarget(t *testing.T) {
 		waitResult <- animator.wait(ctx)
 	}()
 
-	// Supersede the target twice while the session is still animating.
+	// Supersede the target twice mid glide.
 	time.Sleep(6 * time.Millisecond)
 	animator.animateForTest(image.Point{X: 500, Y: 500}, 20, 400, 1.0, 0, 0)
 	time.Sleep(6 * time.Millisecond)
@@ -362,10 +336,7 @@ func TestCursorAnimator_WaiterTracksSupersedingTarget(t *testing.T) {
 	}
 }
 
-// TestCursorAnimator_WaitAfterSettledReturnsImmediately pins that a waiter
-// attaching after the cursor has come to rest is not left blocking on the
-// completed session.
-func TestCursorAnimator_WaitAfterSettledReturnsImmediately(t *testing.T) {
+func TestCursorAnimator_WaitAfterSettled(t *testing.T) {
 	rec := &cursorRecorder{}
 	animator := workerAnimator(rec)
 
@@ -386,7 +357,7 @@ func TestCursorAnimator_WaitAfterSettledReturnsImmediately(t *testing.T) {
 		t.Fatalf("animation landed on %v, %v, want %v, true", last, ok, target)
 	}
 
-	// The session is over, so a late waiter must not block on it.
+	// The session is over, so a late waiter must not block.
 	lateCtx, lateCancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer lateCancel()
 
@@ -396,15 +367,11 @@ func TestCursorAnimator_WaitAfterSettledReturnsImmediately(t *testing.T) {
 	}
 }
 
-// TestCursorAnimator_StopHaltsPostsAndReleasesWaiter pins the cancellation
-// window. A waiter already blocked on the running session is released by
-// stop() rather than left hanging, and once stop() returns no further step
-// from the canceled animation may reach the window server.
-func TestCursorAnimator_StopHaltsPostsAndReleasesWaiter(t *testing.T) {
+func TestCursorAnimator_StopReleasesWaiter(t *testing.T) {
 	rec := &cursorRecorder{}
 	animator := workerAnimator(rec)
 
-	// Long glide so the waiter attaches, and stop() lands, mid-animation.
+	// Long enough that the waiter attaches and stop() runs mid animation.
 	animator.animateForTest(image.Point{X: 5000, Y: 5000}, 200, 5000, 5.0, 0, 0)
 
 	waitResult := make(chan error, 1)
@@ -416,8 +383,7 @@ func TestCursorAnimator_StopHaltsPostsAndReleasesWaiter(t *testing.T) {
 		waitResult <- animator.wait(ctx)
 	}()
 
-	// The session is still running, so the waiter must still be blocked.
-	// Otherwise stop() releasing it below would prove nothing.
+	// The waiter must still be blocked here, or the release below proves nothing.
 	select {
 	case err := <-waitResult:
 		t.Fatalf("wait returned %v while the animation was still in flight", err)
@@ -444,16 +410,13 @@ func TestCursorAnimator_StopHaltsPostsAndReleasesWaiter(t *testing.T) {
 	}
 }
 
-// TestCursorAnimator_DragEventTypeReachesEveryStep pins the darwin-only drag
-// path. A move issued while a mouse button is held must post every step as a
-// drag of that button, or the application never sees the drag.
-func TestCursorAnimator_DragEventTypeReachesEveryStep(t *testing.T) {
+func TestCursorAnimator_DragEventType(t *testing.T) {
 	rec := &cursorRecorder{}
 	animator := workerAnimator(rec)
 
 	defer animator.stop()
 
-	// The pair MoveMouse threads through while a button is held.
+	// The pair MoveMouse passes while a button is held.
 	drag := eventsForButton(action.ButtonRight)
 	want := [2]uint32{uint32(drag.dragged), uint32(drag.button)}
 

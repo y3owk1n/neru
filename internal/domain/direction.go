@@ -6,9 +6,8 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Direction identifies one of the four cardinal directions used to slide the
-// current selection to a neighboring cell without changing the active layer.
-// It is shared by grid and recursive-grid navigation.
+// Direction is one of four directions for sliding the grid or recursive grid
+// selection to a neighboring cell on the same layer.
 type Direction uint8
 
 const (
@@ -58,8 +57,8 @@ func (d Direction) Delta() (int, int) {
 	}
 }
 
-// ParseDirection parses a user-supplied direction name. Parsing is
-// case-insensitive and tolerant of surrounding whitespace.
+// ParseDirection parses a direction name, ignoring case and surrounding
+// whitespace.
 func ParseDirection(name string) (Direction, error) {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "left":

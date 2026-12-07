@@ -11,7 +11,7 @@ const ctrlModifier = "ctrl"
 
 var errReleaseFailed = errors.New("release failed")
 
-func TestWlrootsModifierDispatcherDeduplicatesNestedUsage(t *testing.T) {
+func TestWlrootsModifierDispatcherNested(t *testing.T) {
 	t.Parallel()
 
 	type event struct {
@@ -67,7 +67,7 @@ func TestWlrootsModifierDispatcherDeduplicatesNestedUsage(t *testing.T) {
 	}
 }
 
-func TestWlrootsModifierDispatcherRetriesFailedFinalRelease(t *testing.T) {
+func TestWlrootsModifierDispatcherRetry(t *testing.T) {
 	t.Parallel()
 
 	failRelease := true
@@ -111,7 +111,7 @@ func TestWlrootsModifierDispatcherRetriesFailedFinalRelease(t *testing.T) {
 	}
 }
 
-func TestWlrootsModifierDispatcherAllowsCleanupReleaseWithoutTrackedDown(t *testing.T) {
+func TestWlrootsModifierDispatcherCleanup(t *testing.T) {
 	t.Parallel()
 
 	calls := 0

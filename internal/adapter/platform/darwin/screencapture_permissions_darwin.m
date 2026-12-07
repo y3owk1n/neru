@@ -39,7 +39,7 @@ static void resetScreenCapturePermissionDecision(void) {
 	}
 }
 
-/// Check if screen capture permissions are granted
+/// Whether screen capture is granted.
 /// @return 1 if permissions are granted, 0 otherwise
 int NeruCheckScreenCapturePermissions(void) {
 	@autoreleasepool {
@@ -50,7 +50,7 @@ int NeruCheckScreenCapturePermissions(void) {
 	}
 }
 
-/// Request screen capture permissions from macOS
+/// Reset the TCC decision and ask again.
 /// @return 1 if permissions are granted after the request, 0 otherwise
 int NeruRequestScreenCapturePermissions(void) {
 	@autoreleasepool {
@@ -100,7 +100,7 @@ static int showScreenCapturePermissionAlertOnMainThread(void) {
 			if (NeruCheckScreenCapturePermissions() == 1) {
 				return 1;  // Granted
 			} else {
-				// Show a confirmation alert explaining the restart requirement
+				// Granting takes effect only after a restart.
 				NSAlert *restartAlert = [[NSAlert alloc] init];
 				restartAlert.messageText = @"Neru Restart Required";
 				restartAlert.informativeText =
@@ -128,8 +128,8 @@ static int showScreenCapturePermissionAlertOnMainThread(void) {
 	return 1;  // Granted
 }
 
-/// Show the startup screen capture permission guidance alert.
-/// The alert lets the user request permission and then dismiss it with Granted.
+/// Show the permission alert until permission is granted or the user cancels
+/// or quits.
 /// @return 1 if permission is granted, 2 if the user cancelled (exit mode), 3 if the user chose Quit/Restart.
 int NeruShowScreenCapturePermissionAlert(void) {
 	@autoreleasepool {

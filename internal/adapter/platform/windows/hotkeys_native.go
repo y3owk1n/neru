@@ -19,9 +19,8 @@ import (
 const (
 	wmHotkey = 0x0312
 
-	// modNoRepeat is MOD_NOREPEAT: one WM_HOTKEY per press, however long the
-	// key is held, instead of one per autorepeat. The hold is reported by the
-	// release watcher instead, the way the macOS tap folds autorepeat.
+	// modNoRepeat is MOD_NOREPEAT, one WM_HOTKEY per press with no autorepeat.
+	// The release watcher reports the hold, like the macOS tap.
 	modNoRepeat = 0x4000
 
 	hotkeyPollInterval   = 10 * time.Millisecond
@@ -40,8 +39,8 @@ type hotkeyRegistration struct {
 	virtualKey uint32
 }
 
-// hotkeyCallbacks is what one registration fires: press on WM_HOTKEY, and
-// release (nil for Register) once the key reads up after it.
+// hotkeyCallbacks fires press on WM_HOTKEY and release (nil for Register) once
+// the key reads up.
 type hotkeyCallbacks struct {
 	press   func()
 	release func()
@@ -64,12 +63,10 @@ type hotkeyUnregisterRequest struct {
 	id int
 }
 
-// hotkeyHold is one press's release watcher. released is set the moment the
-// key reads up, and done is closed once the release callback has run (or the
-// watcher was stopped), so a WM_HOTKEY that arrives between the two is told
-// apart from an autorepeat and waits for the release to land before it is a
-// new press. Delivered the other way round, the stale release would cancel the
-// repeat the new press had just started.
+// hotkeyHold is one press's release watcher. released is set when the key
+// reads up, and done closes after the release callback runs or the watcher
+// stops. A WM_HOTKEY between the two is a new press and waits on done, so the
+// stale release can't cancel the repeat the new press starts.
 type hotkeyHold struct {
 	stop     chan struct{}
 	done     chan struct{}
@@ -80,12 +77,11 @@ type hotkeyHold struct {
 type HotkeyRegistry struct {
 	mu        sync.Mutex
 	callbacks map[int]hotkeyCallbacks
-	// held is the release watcher for each hotkey whose key is down, by
-	// registry id. A WM_HOTKEY for an id already here is the key still held
-	// and fires nothing.
+	// held maps registry id to the release watcher of each held hotkey. A
+	// WM_HOTKEY for an id in here is the key still held and fires nothing.
 	held map[int]*hotkeyHold
-	// keyDown reads whether a virtual key is down right now. A test stands in
-	// for GetAsyncKeyState here.
+	// keyDown reports whether a virtual key is down. Tests replace
+	// GetAsyncKeyState here.
 	keyDown      func(vk uint32) bool
 	threadDone   chan struct{}
 	threadStop   chan struct{}
@@ -108,8 +104,7 @@ var (
 
 // GlobalHotkeyRegistry returns the process-wide hotkey registry.
 //
-// The error result is retained for API symmetry with other platforms. The
-// Windows registry starts its message thread lazily and never fails here.
+// The error matches other platforms. It's always nil on Windows.
 func GlobalHotkeyRegistry() (*HotkeyRegistry, error) {
 	globalHotkeyOnce.Do(func() {
 		registry := &HotkeyRegistry{
@@ -155,13 +150,10 @@ func (r *HotkeyRegistry) Register(keyString string, callback func()) (int, error
 // RegisterWithRelease binds a hotkey string to a press callback and an optional
 // release callback, and returns a registry id.
 //
-// RegisterHotKey reports the press only, so the release is found by reading
-// the key's state (GetAsyncKeyState) every hotkeyPollInterval from the
-// WM_HOTKEY until it reads up. The poll runs only while a hotkey is held, which
-// is why it is preferred over the other source of releases, the WH_KEYBOARD_LL
-// hook. That hook sits on every keystroke for as long as it is installed, and
-// installing it for the daemon's lifetime would put a hook procedure on the
-// idle path to pay for a release that only a held hotkey needs.
+// RegisterHotKey reports only the press, so the release comes from polling
+// GetAsyncKeyState every hotkeyPollInterval until the key reads up. The poll
+// runs only while a hotkey is held. A permanent WH_KEYBOARD_LL hook would sit
+// on every keystroke while idle.
 func (r *HotkeyRegistry) RegisterWithRelease(keyString string, press, release func()) (int, error) {
 	if press == nil {
 		return 0, errHotkeyCallbackNil
@@ -287,7 +279,7 @@ func (r *HotkeyRegistry) handleRegister(req hotkeyRegisterRequest) {
 	hotkeyID := r.nextID
 	r.nextID++
 
-	// A NULL hwnd posts WM_HOTKEY to this thread's queue. UnregisterHotKey must pass the same.
+	// NULL hwnd posts WM_HOTKEY to this thread. UnregisterHotKey must match.
 	ret, _, regErr := procRegisterHotKey.Call(
 		0,
 		uintptr(hotkeyID),
@@ -330,8 +322,7 @@ func (r *HotkeyRegistry) handleUnregister(req hotkeyUnregisterRequest) {
 	delete(r.callbacks, req.id)
 	delete(r.registered, req.id)
 
-	// A hotkey unregistered while held owes no release, because the binder stops
-	// every repeat before it unregisters.
+	// No release owed. The binder stops every repeat before unregistering.
 	if hold, held := r.held[req.id]; held {
 		close(hold.stop)
 		delete(r.held, req.id)
@@ -358,15 +349,13 @@ func (r *HotkeyRegistry) handleHotkeyMessage(hotkeyID int) {
 	)
 
 	if held {
-		// The key is still down from the press that started the watcher, so
-		// this is an autorepeat MOD_NOREPEAT did not fold, and the hold is
-		// already being reported.
+		// Still held from the first press. An autorepeat MOD_NOREPEAT missed.
 		if !previous.released.Load() {
 			return
 		}
 
-		// The key came up and went down again while its release was being
-		// delivered. The release lands first.
+		// Pressed again while the release was being delivered. Let the
+		// release land first.
 		<-previous.done
 	}
 
@@ -387,9 +376,8 @@ func (r *HotkeyRegistry) handleHotkeyMessage(hotkeyID int) {
 	}
 }
 
-// watchRelease reads the key every hotkeyPollInterval until it is up, then
-// fires release, unless the hold is stopped first (the hotkey was
-// unregistered).
+// watchRelease polls the key every hotkeyPollInterval and fires release once
+// it's up, unless the hold is stopped first by an unregister.
 func (r *HotkeyRegistry) watchRelease(
 	hotkeyID int,
 	virtualKey uint32,

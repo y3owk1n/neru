@@ -29,10 +29,7 @@ const (
 	waitForModeExit = "wait_for_mode_exit"
 )
 
-// TestParseActionArgs_StoresEachFlagsValue pins where each flag lands. Presence
-// is checked separately (TestParseActionArgs_MarksEveryFlagPresent), so this
-// compares every field to catch a flag written to the wrong one.
-func TestParseActionArgs_StoresEachFlagsValue(t *testing.T) {
+func TestParseActionArgs_FlagValues(t *testing.T) {
 	tests := []struct {
 		name         string
 		args         []string
@@ -187,7 +184,7 @@ func TestParseCSV(t *testing.T) {
 	}
 }
 
-func TestHandleAction_MoveMouseSelectionWithoutActiveSelectionErrors(t *testing.T) {
+func TestHandleAction_MoveMouseNoSelection(t *testing.T) {
 	controller := &ActionsHandler{
 		appState: state.NewAppState(),
 		logger:   zap.NewNop(),
@@ -207,7 +204,7 @@ func TestHandleAction_MoveMouseSelectionWithoutActiveSelectionErrors(t *testing.
 	}
 }
 
-func TestHandleAction_MoveMouseRejectsCenterAndWindow(t *testing.T) {
+func TestHandleAction_MoveMouseCenterWindow(t *testing.T) {
 	controller := &ActionsHandler{
 		appState: state.NewAppState(),
 		logger:   zap.NewNop(),
@@ -227,7 +224,7 @@ func TestHandleAction_MoveMouseRejectsCenterAndWindow(t *testing.T) {
 	}
 }
 
-func TestHandleAction_ScrollSelectionWithoutActiveSelectionErrors(t *testing.T) {
+func TestHandleAction_ScrollNoSelection(t *testing.T) {
 	controller := &ActionsHandler{
 		appState: state.NewAppState(),
 		logger:   zap.NewNop(),
@@ -254,8 +251,8 @@ func TestHandleAction_ScrollSelectionWithoutActiveSelectionErrors(t *testing.T) 
 	}
 }
 
-// scrollControllerWithModifierCapture builds a controller whose scroll service
-// records the modifier set that reached the mouse port.
+// scrollControllerWithModifierCapture builds a controller whose scroll
+// service records the modifiers that reached the mouse port.
 func scrollControllerWithModifierCapture(
 	got *action.Modifiers,
 ) *ActionsHandler {
@@ -280,10 +277,8 @@ func scrollControllerWithModifierCapture(
 	}
 }
 
-// TestHandleAction_ScrollAcceptsModifier pins issue #1448. Every scroll
-// sub-action takes --modifier and hands the parsed set to the scroll service,
-// which is what makes ctrl + scroll_up zoom instead of pan.
-func TestHandleAction_ScrollAcceptsModifier(t *testing.T) {
+// #1448 (ctrl + scroll_up zooms).
+func TestHandleAction_ScrollModifier(t *testing.T) {
 	scrollActions := []string{
 		scrollUp, scrollDown, "scroll_left", "scroll_right",
 		"go_top", "go_bottom", "page_up", "page_down",
@@ -311,9 +306,7 @@ func TestHandleAction_ScrollAcceptsModifier(t *testing.T) {
 	}
 }
 
-// TestHandleAction_ScrollRejectsUnknownModifier keeps a typo loud. An
-// unparseable modifier must refuse the action rather than scroll without it.
-func TestHandleAction_ScrollRejectsUnknownModifier(t *testing.T) {
+func TestHandleAction_ScrollBadModifier(t *testing.T) {
 	var got action.Modifiers
 
 	controller := scrollControllerWithModifierCapture(&got)
@@ -336,7 +329,7 @@ func TestHandleAction_ScrollRejectsUnknownModifier(t *testing.T) {
 	}
 }
 
-func TestShouldClearSelectionAfterMoveMouse(t *testing.T) {
+func TestShouldClearSelection(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -491,7 +484,7 @@ func TestParseSleepDuration(t *testing.T) {
 	}
 }
 
-func TestHandleAction_WaitForModeExitBail_NoSelection(t *testing.T) {
+func TestHandleAction_BailNoSelection(t *testing.T) {
 	appState := state.NewAppState()
 	appState.SetMode(domain.ModeIdle)
 
@@ -514,7 +507,7 @@ func TestHandleAction_WaitForModeExitBail_NoSelection(t *testing.T) {
 	}
 }
 
-func TestHandleAction_WaitForModeExitBail_WithSelection(t *testing.T) {
+func TestHandleAction_BailWithSelection(t *testing.T) {
 	appState := state.NewAppState()
 	appState.SetMode(domain.ModeMonitorSelect)
 
@@ -547,7 +540,7 @@ func TestHandleAction_WaitForModeExitBail_WithSelection(t *testing.T) {
 	}
 }
 
-func TestHandleAction_ChainRejectsNonPointerActions(t *testing.T) {
+func TestHandleAction_ChainNonPointer(t *testing.T) {
 	controller := &ActionsHandler{
 		appState: state.NewAppState(),
 		logger:   zap.NewNop(),
@@ -578,6 +571,5 @@ func TestHandleAction_ChainRejectsNonPointerActions(t *testing.T) {
 	}
 }
 
-// builtInRetinaDisplay is the display name the action tests use when they need
-// a screen that exists on every Mac.
+// builtInRetinaDisplay is a display name every Mac has.
 const builtInRetinaDisplay = "Built-in Retina Display"

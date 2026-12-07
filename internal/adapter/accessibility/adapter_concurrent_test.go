@@ -24,7 +24,7 @@ func TestMain(m *testing.M) {
 	goleak.VerifyTestMain(m)
 }
 
-func TestProcessClickableNodesConcurrent_CancelledBeforeStart(t *testing.T) {
+func TestProcessClickableNodesConcurrent_PreCancel(t *testing.T) {
 	logger := zap.NewNop()
 	adapter := NewAdapter(logger, &MockAXClient{}, false)
 
@@ -52,8 +52,8 @@ func TestProcessClickableNodesConcurrent_CancelledBeforeStart(t *testing.T) {
 	}
 }
 
-// holdNode blocks on Bounds() until released, guaranteeing a worker is
-// mid-processing when we cancel the context.
+// holdNode blocks on Bounds() until released, so a worker is busy when the
+// context is canceled.
 type holdNode struct {
 	MockNode
 
@@ -70,7 +70,7 @@ func (n *holdNode) Bounds() image.Rectangle {
 	return n.MockBounds
 }
 
-func TestProcessClickableNodesConcurrent_CancelledMidProcessing(t *testing.T) {
+func TestProcessClickableNodesConcurrent_MidCancel(t *testing.T) {
 	logger := zap.NewNop()
 	adapter := NewAdapter(logger, &MockAXClient{}, false)
 
@@ -78,8 +78,8 @@ func TestProcessClickableNodesConcurrent_CancelledMidProcessing(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})
 
-	// First node is a holdNode that blocks until we release it, ensuring
-	// the worker is still running when we cancel the context.
+	// First node blocks until released, so the worker is still running at
+	// cancel.
 	baseNode := &MockNode{
 		MockID:     "test-id",
 		MockBounds: image.Rect(0, 0, 100, 100),
@@ -111,11 +111,8 @@ func TestProcessClickableNodesConcurrent_CancelledMidProcessing(t *testing.T) {
 		close(done)
 	}()
 
-	// Wait for a worker to begin processing a node, then cancel mid-flight
-	// while the worker is still blocked on Bounds(). Both waits are bounded, because
-	// "no worker ever started" and "the call never returned after cancellation"
-	// are precisely the regressions under test, and a bare receive would turn
-	// either into a hang that takes down the whole test binary.
+	// Wait for a worker to block on Bounds(), then cancel. Both waits are
+	// bounded so either regression fails the test without hanging the binary.
 	select {
 	case <-started:
 	case <-time.After(10 * time.Second):
@@ -124,7 +121,7 @@ func TestProcessClickableNodesConcurrent_CancelledMidProcessing(t *testing.T) {
 
 	cancel()
 
-	// Release the blocked worker so it can observe the canceled context.
+	// Release the worker so it sees the canceled context.
 	close(release)
 
 	select {

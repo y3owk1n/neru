@@ -26,12 +26,8 @@ func cellsOf(side int) []image.Rectangle {
 	return cells
 }
 
-// TestStyle_FitDraw_ShrinksTheLabelWithTheCells is #1691, where font_size 20 drew at
-// the first depth and nothing by the third. It now shrinks with the cells and
-// hides only under min_font_size. The 2x row fits in font units. The rule
-// this replaces compared a logical font size with a device-pixel cell, so at
-// 2x it kept labels the drawn font had outgrown.
-func TestStyle_FitDraw_ShrinksTheLabelWithTheCells(t *testing.T) {
+// #1691.
+func TestStyle_FitDrawShrinks(t *testing.T) {
 	style := NewStyle(StyleOptions{
 		FontSize:                20,
 		MinFontSize:             6,
@@ -97,15 +93,14 @@ func TestStyle_FitDraw_ShrinksTheLabelWithTheCells(t *testing.T) {
 	}
 }
 
-func TestStyle_FitDraw_EveryLabelSharesTheSizeTheSmallestCellFits(t *testing.T) {
+func TestStyle_FitDrawSmallestCell(t *testing.T) {
 	style := NewStyle(StyleOptions{
 		FontSize:                20,
 		MinFontSize:             6,
 		LabelAutohideMultiplier: 1.5,
 	})
 
-	// The first cell alone would fit the configured 20, so only a fit across
-	// every cell lands on the smallest one's 12.
+	// The first cell alone fits 20. Fitting all the cells gives 12.
 	cells := []image.Rectangle{image.Rect(0, 0, 480, 480), image.Rect(480, 0, 498, 18)}
 
 	fitted := style.FitDraw(1, cells, domain.GridDimensions{})
@@ -114,7 +109,7 @@ func TestStyle_FitDraw_EveryLabelSharesTheSizeTheSmallestCellFits(t *testing.T) 
 	}
 }
 
-func TestStyle_FitTransition_HoldsTheSizeBothEndsFit(t *testing.T) {
+func TestStyle_FitTransition(t *testing.T) {
 	style := NewStyle(StyleOptions{
 		FontSize:                20,
 		MinFontSize:             6,
@@ -147,7 +142,7 @@ func TestStyle_FitTransition_HoldsTheSizeBothEndsFit(t *testing.T) {
 	})
 }
 
-func TestStyle_FitDraw_PreviewFitsItsSubCell(t *testing.T) {
+func TestStyle_FitDrawPreview(t *testing.T) {
 	style := NewStyle(StyleOptions{
 		FontSize:                        20,
 		MinFontSize:                     6,
@@ -200,7 +195,7 @@ func TestStyle_FitDraw_PreviewFitsItsSubCell(t *testing.T) {
 	})
 }
 
-func TestBuildStyle_MeasuresTheLabelItWillDraw(t *testing.T) {
+func TestBuildStyle_MeasuresLabel(t *testing.T) {
 	ports.SetTextMeasurer(squareMeasurer{})
 	t.Cleanup(func() { ports.SetTextMeasurer(nil) })
 

@@ -15,19 +15,16 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Real GDI capture tests. They need an interactive desktop. A session-0
-// service, which is what a headless runner may be, has no desktop to read and
-// the overlay refuses to open there, so every test here skips on that answer.
+// Real GDI capture tests. They need an interactive desktop and skip in a
+// session-0 service.
 // Run with: go test -tags=integration ./internal/adapter/platform/windows/
 
 // dpiAwarenessContextPerMonitorV2 is DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2.
 const dpiAwarenessContextPerMonitorV2 = ^uintptr(3) // (DPI_AWARENESS_CONTEXT)-4
 
-// captureTestDPIOnce makes the test process per-monitor-v2 DPI aware, which
-// the shipped exe gets from its manifest and a go test binary does not. It is
-// what makes the mixed-DPI assertion below mean something. An unaware process
-// sees every monitor virtualized to 96 DPI, and the coordinates then agree by
-// construction. Failing is fine. It means the context was already set.
+// captureTestDPIOnce makes the test process per-monitor-v2 DPI aware like the
+// shipped exe's manifest. Without it the mixed-DPI test passes trivially. A
+// failed call means it was already set.
 var captureTestDPIOnce = sync.OnceFunc(func() {
 	proc := user32.NewProc("SetProcessDpiAwarenessContext")
 	if proc.Find() != nil {
@@ -37,8 +34,8 @@ var captureTestDPIOnce = sync.OnceFunc(func() {
 	discardCall(proc.Call(dpiAwarenessContextPerMonitorV2))
 })
 
-// paintedOverlay opens the overlay, paints one opaque rectangle and presents
-// it, skipping when there is no desktop to paint on.
+// paintedOverlay opens the overlay and presents one opaque rectangle, skipping
+// when there's no desktop.
 func paintedOverlay(t *testing.T, rect image.Rectangle, argb uint32) *OverlayWindow {
 	t.Helper()
 	captureTestDPIOnce()
@@ -66,19 +63,13 @@ func paintedOverlay(t *testing.T, rect image.Rectangle, argb uint32) *OverlayWin
 		t.Fatalf("Flush: %v", flushErr)
 	}
 
-	// UpdateLayeredWindow hands the frame to the compositor. Give it a vblank
-	// or two before reading it back.
+	// Give the compositor a vblank or two before reading back.
 	time.Sleep(100 * time.Millisecond)
 
 	return overlay
 }
 
-// TestBitBltRegion_ReadsBackAKnownColor is the acceptance check. A rectangle
-// painted one color reads back as that color at the expected pixel, in the
-// RGBA layout image.RGBA promises. It reads through the raw copy, because the
-// painted rectangle is one of Neru's own windows and CaptureScreenRegion
-// leaves those out.
-func TestBitBltRegion_ReadsBackAKnownColor(t *testing.T) {
+func TestBitBltRegion_KnownColor(t *testing.T) {
 	screen, err := activeScreenBounds()
 	if err != nil {
 		t.Skipf("no active screen: %v", err)
@@ -115,11 +106,7 @@ func TestBitBltRegion_ReadsBackAKnownColor(t *testing.T) {
 	}
 }
 
-// TestCaptureScreenRegion_LeavesNerusOwnWindowsOut pins what a capture reads
-// while an overlay is drawn. The raw copy sees the painted overlay, and
-// CaptureScreenRegion does not, every time, so a pixel detector run while a
-// mode is on screen never reads the overlay as part of the interface.
-func TestCaptureScreenRegion_LeavesNerusOwnWindowsOut(t *testing.T) {
+func TestCaptureScreenRegion_ExcludesOwnWindows(t *testing.T) {
 	if !CaptureExcludesOwnWindows() {
 		t.Skip("skipping: leaving windows out of a capture needs Windows 10 version 2004")
 	}
@@ -179,11 +166,7 @@ func TestCaptureScreenRegion_LeavesNerusOwnWindowsOut(t *testing.T) {
 		elapsed/20, rawElapsed/20)
 }
 
-// TestWithOwnWindowsExcluded_LeavesOutAWindowShownDuringTheCapture pins that
-// a Neru window shown while a capture runs, such as an indicator appearing,
-// stays out of it. The test hides the window before the capture starts and
-// shows it again just before the copy.
-func TestWithOwnWindowsExcluded_LeavesOutAWindowShownDuringTheCapture(t *testing.T) {
+func TestWithOwnWindowsExcluded_MidCapture(t *testing.T) {
 	if !CaptureExcludesOwnWindows() {
 		t.Skip("skipping: leaving windows out of a capture needs Windows 10 version 2004")
 	}
@@ -240,9 +223,8 @@ func isMagenta(img *image.RGBA) bool {
 	return pixel.R == 0xFF && pixel.G == 0x00 && pixel.B == 0xFF
 }
 
-// sameShare is the share of pixels in got within a few levels of want on
-// every channel, so a capture that blacked a window out instead of leaving it
-// out fails where the desktop behind it shows.
+// sameShare is the share of pixels in got within a few levels of want on every
+// channel.
 func sameShare(got, want *image.RGBA) float64 {
 	const tolerance = 8
 
@@ -266,12 +248,7 @@ func sameShare(got, want *image.RGBA) float64 {
 	return float64(same) / float64(total)
 }
 
-// TestSetOwnWindowsHiddenFromCapture_KeepsTheOverlayOutOfEveryCapture pins
-// hiding from screen shares. While it is on, the raw copy, which stands in for
-// a screen share or screenshot, leaves out an overlay opened afterwards, and a
-// capture does not undo that. Once it is off, the overlay is back in the raw
-// copy.
-func TestSetOwnWindowsHiddenFromCapture_KeepsTheOverlayOutOfEveryCapture(t *testing.T) {
+func TestSetOwnWindowsHiddenFromCapture_EveryCapture(t *testing.T) {
 	if !CaptureExcludesOwnWindows() {
 		t.Skip("skipping: leaving windows out of a capture needs Windows 10 version 2004")
 	}
@@ -339,11 +316,7 @@ func TestSetOwnWindowsHiddenFromCapture_KeepsTheOverlayOutOfEveryCapture(t *test
 	}
 }
 
-// TestSetOwnWindowsHiddenFromCapture_HidesAnOverlayAlreadyShown pins that
-// hiding waits for the compositor before it returns. An overlay already on
-// screen is out of the next copy, so a capture queued behind the change
-// cannot read it.
-func TestSetOwnWindowsHiddenFromCapture_HidesAnOverlayAlreadyShown(t *testing.T) {
+func TestSetOwnWindowsHiddenFromCapture_AlreadyShown(t *testing.T) {
 	if !CaptureExcludesOwnWindows() {
 		t.Skip("skipping: leaving windows out of a capture needs Windows 10 version 2004")
 	}
@@ -396,11 +369,7 @@ func TestSetOwnWindowsHiddenFromCapture_HidesAnOverlayAlreadyShown(t *testing.T)
 	}
 }
 
-// TestCaptureScreenRegion_ConcurrentCapturesLeaveTheOverlayOut pins why the
-// captures take turns. Two captures running at once must both leave the
-// overlay out, so one restoring the affinity never uncovers it while the other
-// is still reading.
-func TestCaptureScreenRegion_ConcurrentCapturesLeaveTheOverlayOut(t *testing.T) {
+func TestCaptureScreenRegion_Concurrent(t *testing.T) {
 	if !CaptureExcludesOwnWindows() {
 		t.Skip("skipping: leaving windows out of a capture needs Windows 10 version 2004")
 	}
@@ -450,11 +419,9 @@ func TestCaptureScreenRegion_ConcurrentCapturesLeaveTheOverlayOut(t *testing.T) 
 	}
 }
 
-// TestCaptureScreenRegion_DoesNotWaitOnTheOverlayThread pins that leaving the
-// overlay out of a capture never waits on the thread that owns its windows. A
-// capture can run under the mode handler's lock, and the overlay thread can be
-// busy, so a capture that waited on it would stall the handler.
-func TestCaptureScreenRegion_DoesNotWaitOnTheOverlayThread(t *testing.T) {
+// TestCaptureScreenRegion_NoOverlayWait matters because
+// captures can run under the mode handler's lock.
+func TestCaptureScreenRegion_NoOverlayWait(t *testing.T) {
 	if !CaptureExcludesOwnWindows() {
 		t.Skip("skipping: leaving windows out of a capture needs Windows 10 version 2004")
 	}
@@ -496,12 +463,9 @@ func TestCaptureScreenRegion_DoesNotWaitOnTheOverlayThread(t *testing.T) {
 	}
 }
 
-// TestCaptureScreenRegion_MatchesEnumDisplayMonitors pins the DPI contract. On
-// a mixed-DPI arrangement, capturing each monitor's reported bounds yields a
-// frame of exactly those dimensions. Under per-monitor-v2 both answers are
-// physical pixels. A process that lost that awareness would read a scaled
-// monitor back at the wrong size, and every hint on it would land off target.
-func TestCaptureScreenRegion_MatchesEnumDisplayMonitors(t *testing.T) {
+// TestCaptureScreenRegion_MatchesMonitors expects both sizes in
+// physical pixels, which needs per-monitor-v2 DPI awareness.
+func TestCaptureScreenRegion_MatchesMonitors(t *testing.T) {
 	captureTestDPIOnce()
 
 	monitors, err := enumerateMonitors()
@@ -529,9 +493,7 @@ func TestCaptureScreenRegion_MatchesEnumDisplayMonitors(t *testing.T) {
 	}
 }
 
-// TestCaptureScreenRegion_ZeroRegionIsTheActiveScreen pins what the zero
-// rectangle means: the monitor under the cursor, whole.
-func TestCaptureScreenRegion_ZeroRegionIsTheActiveScreen(t *testing.T) {
+func TestCaptureScreenRegion_ZeroRegion(t *testing.T) {
 	captureTestDPIOnce()
 
 	screen, err := activeScreenBounds()
@@ -553,10 +515,7 @@ func TestCaptureScreenRegion_ZeroRegionIsTheActiveScreen(t *testing.T) {
 	}
 }
 
-// TestCaptureScreenRegion_RejectsARegionOffTheScreen pins the exact-region
-// contract. A rectangle that leaves every monitor fails rather than coming
-// back clipped, and a degenerate one is refused rather than widened.
-func TestCaptureScreenRegion_RejectsARegionOffTheScreen(t *testing.T) {
+func TestCaptureScreenRegion_OffScreen(t *testing.T) {
 	tests := []struct {
 		name   string
 		region image.Rectangle
@@ -579,11 +538,7 @@ func TestCaptureScreenRegion_RejectsARegionOffTheScreen(t *testing.T) {
 	}
 }
 
-// TestClipToScreen_KeepsAWindowOnScreen pins the clip the focused window gets.
-// The bounds a capture strategy is handed never leave the virtual screen. It
-// uses the desktop window, which every session has and which spans the
-// primary monitor exactly, widened by the border a maximized window overhangs.
-func TestClipToScreen_KeepsAWindowOnScreen(t *testing.T) {
+func TestClipToScreen_KeepsOnScreen(t *testing.T) {
 	captureTestDPIOnce()
 
 	desktop := windows.GetDesktopWindow()

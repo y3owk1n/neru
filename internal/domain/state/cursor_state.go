@@ -3,7 +3,7 @@ package state
 import "sync"
 
 // CursorState tracks per-session cursor flags, such as whether a click was
-// performed and so needs a settle delay before the cursor moves again.
+// performed and needs a delay before the cursor moves again.
 type CursorState struct {
 	mu sync.RWMutex
 
@@ -23,9 +23,9 @@ func (c *CursorState) Reset() {
 	c.actionPerformed = false
 }
 
-// MarkActionPerformed records that a click/mouse action was just executed.
-// handleCursorRestoration uses this to insert a settling delay before moving
-// the cursor, giving the target application time to finish processing the click.
+// MarkActionPerformed records that a click or mouse action just ran. A
+// --repeat re-activation waits for the app to handle the click before it moves
+// the cursor.
 func (c *CursorState) MarkActionPerformed() {
 	c.mu.Lock()
 	defer c.mu.Unlock()

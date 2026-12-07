@@ -14,7 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-// neru_x11_badge_paint paints what the badge holds into its window.
+// Paints the badge's look into its window.
 static void neru_x11_badge_paint(NeruX11Badge *badge) {
 	cairo_t *cr = cairo_create(badge->surface);
 	neru_badge_paint(cr, &badge->look);
@@ -30,8 +30,7 @@ static Visual *neru_x11_argb_visual(Display *display, int screen) {
 	return DefaultVisual(display, screen);
 }
 
-// neru_x11_overlay_window_height is the X window's height for a screen of
-// the given height: one more, see the note at XCreateWindow below.
+// X window height for a screen height. One row more, see XCreateWindow below.
 static unsigned int neru_x11_overlay_window_height(int height) { return (unsigned int)height + 1u; }
 
 NeruX11Overlay *neru_x11_overlay_new(void) {
@@ -58,23 +57,21 @@ NeruX11Overlay *neru_x11_overlay_new(void) {
 	attrs.colormap = overlay->colormap;
 	attrs.background_pixel = 0;
 	attrs.border_pixel = 0;
-	// Select no events. Nothing reads this connection's queue, so an Expose
-	// would pile up there on every map and resize.
+	// No events. Nothing reads this queue, so Expose events would pile up on
+	// every map and resize.
 	attrs.event_mask = NoEventMask;
 
-	// One row taller than the screen, on purpose. Mutter treats an
-	// override-redirect window whose rectangle equals a monitor as a
-	// fullscreen window, and GNOME Shell then hides its top bar for as long
-	// as the overlay is mapped. The extra row hangs off the bottom edge and
-	// draws nothing, and every other server ignores it.
+	// One row taller than the screen on purpose. Mutter treats an override
+	// redirect window matching a monitor as fullscreen, and GNOME Shell hides
+	// its top bar while it's mapped. The extra row hangs off the bottom.
 	overlay->window = XCreateWindow(
 	    display, overlay->root, 0, 0, overlay->width, neru_x11_overlay_window_height(overlay->height), 0, 32,
 	    InputOutput, overlay->visual, CWOverrideRedirect | CWColormap | CWBackPixel | CWBorderPixel | CWEventMask,
 	    &attrs);
 
-	// WM_CLASS and a name so compositors, picom rules and window-manager
-	// scripts can target the overlay. Every backend exposes the same
-	// "neru-overlay" identity (docs/contributing/platform-internals.md, Window identity).
+	// WM_CLASS and a name so compositors, picom rules and WM scripts can
+	// target the overlay. Same "neru-overlay" identity on every backend
+	// (docs/contributing/platform-internals.md, Window identity).
 	XClassHint class_hint = {.res_name = "neru-overlay", .res_class = "neru-overlay"};
 	XSetClassHint(display, overlay->window, &class_hint);
 	XStoreName(display, overlay->window, "neru-overlay");
@@ -131,7 +128,7 @@ void neru_x11_overlay_destroy(NeruX11Overlay *overlay) {
 void neru_x11_overlay_show(NeruX11Overlay *overlay) {
 	XMapRaised(overlay->display, overlay->window);
 	overlay->mapped = 1;
-	// Raising the overlay put it over the badges, which belong above it.
+	// Raising the overlay covered the badges, so raise them back above it.
 	for (int b = 0; b < NERU_BADGE_SLOTS; b++) {
 		if (overlay->badges[b].visible)
 			XRaiseWindow(overlay->display, overlay->badges[b].window);
@@ -139,13 +136,12 @@ void neru_x11_overlay_show(NeruX11Overlay *overlay) {
 	XFlush(overlay->display);
 }
 
-// The hide is synced rather than flushed. A screen capture reads the root
-// window on a connection of its own, and only a round trip makes the server
-// unmap the overlay before it answers that capture.
+// Synced, since a capture reads the root window on another connection and
+// only a round trip makes the server unmap first.
 void neru_x11_overlay_hide(NeruX11Overlay *overlay) {
 	XUnmapWindow(overlay->display, overlay->window);
 	overlay->mapped = 0;
-	// A badge is a window of its own, so it does not go with the overlay.
+	// Badges are separate windows, so hide them too.
 	for (int b = 0; b < NERU_BADGE_SLOTS; b++) {
 		NeruX11Badge *badge = &overlay->badges[b];
 		if (badge->visible)
@@ -156,9 +152,8 @@ void neru_x11_overlay_hide(NeruX11Overlay *overlay) {
 	XSync(overlay->display, False);
 }
 
-// neru_x11_overlay_composited reports whether a compositing manager owns the
-// screen's _NET_WM_CM_S<n> selection. A capture then reads what it painted,
-// which lags the server by a repaint.
+// Reports whether a compositing manager owns _NET_WM_CM_S<n>. Captures then
+// read its painted output, which lags the server by a repaint.
 int neru_x11_overlay_composited(NeruX11Overlay *overlay) {
 	char name[32];
 	snprintf(name, sizeof(name), "_NET_WM_CM_S%d", overlay->screen);
@@ -180,8 +175,8 @@ cairo_surface_t *neru_x11_overlay_blank(
 		return NULL;
 	}
 
-	// The copy stays on the server, a pixmap like the window, so no screen
-	// image crosses the connection.
+	// The copy stays on the server as a pixmap, so no screen image crosses
+	// the connection.
 	cairo_surface_flush(overlay->surface);
 	cairo_surface_t *saved = cairo_surface_create_similar(
 	    overlay->surface, CAIRO_CONTENT_COLOR_ALPHA, overlay->width,
@@ -194,8 +189,8 @@ cairo_surface_t *neru_x11_overlay_blank(
 	cairo_destroy(cr);
 	cairo_surface_flush(saved);
 
-	// Without a good copy there would be nothing to put back, so the window
-	// stays as it is and the capture fails.
+	// Without a good copy there's nothing to restore, so leave the window and
+	// fail the capture.
 	if (copied != CAIRO_STATUS_SUCCESS || cairo_surface_status(saved) != CAIRO_STATUS_SUCCESS) {
 		cairo_surface_destroy(saved);
 		*failed = 1;
@@ -207,10 +202,8 @@ cairo_surface_t *neru_x11_overlay_blank(
 		neru_x11_overlay_clear_rect(overlay, x, y, width, height);
 	else
 		neru_x11_overlay_clear(overlay);
-	// Clearing the overlay leaves the badges, which are windows of their own,
-	// so every one the capture would see is cleared too. Cleared rather than
-	// unmapped, as the overlay is, because a compositor may fade an unmap out
-	// across the capture.
+	// Badges are separate windows, so clear each one too. Clear them since a
+	// compositor may fade an unmap across the capture.
 	for (int b = 0; b < NERU_BADGE_SLOTS; b++) {
 		NeruX11Badge *badge = &overlay->badges[b];
 		if (!badge->visible)
@@ -238,8 +231,8 @@ void neru_x11_overlay_unblank(NeruX11Overlay *overlay, cairo_surface_t *saved) {
 		return;
 	}
 
-	// A context of its own, because overlay->cr carries the HiDPI scale and
-	// the copy is already in device pixels.
+	// Separate context, since overlay->cr has the HiDPI scale and the copy is
+	// in device pixels.
 	cairo_t *cr = cairo_create(overlay->surface);
 	cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
 	cairo_set_source_surface(cr, saved, 0, 0);
@@ -290,10 +283,9 @@ void neru_x11_overlay_clear_rect(NeruX11Overlay *overlay, int x, int y, int widt
 }
 
 void neru_x11_overlay_resize(NeruX11Overlay *overlay) {
-	// Ask the server rather than DisplayWidth/DisplayHeight. Those read
-	// Xlib's copy of the root size, which only XRRUpdateConfiguration
-	// refreshes, and nothing reads RandR events on this connection, so a
-	// monitor attached after startup would stay outside the overlay.
+	// Ask the server. DisplayWidth/DisplayHeight read Xlib's cached root size,
+	// which only XRRUpdateConfiguration refreshes, and nothing reads RandR
+	// events here, so a monitor added later would sit outside the overlay.
 	Window root;
 	int x, y;
 	unsigned int root_width, root_height, border, depth;
@@ -366,13 +358,11 @@ void neru_x11_overlay_rounded_rect(
 	cairo_restore(cr);
 }
 
-// neru_x11_hint_badge_path builds a rounded-rectangle path with an optional
-// triangular tail merged into one edge, as a single closed outline. edge: 0 =
-// no tail, 1 = tail on the top edge (apex above), 2 = tail on the bottom edge
-// (apex below). The tail base (a_left..a_right) is clamped to the edge's flat
-// span, and the tail is dropped if no room remains. One path lets the caller
-// fill and stroke once, avoiding the seam a separate translucent triangle
-// leaves.
+// Builds a rounded rectangle with an optional triangular tail merged into one
+// edge, as one closed outline. edge 0 is no tail, 1 a tail on top (apex
+// above), 2 on the bottom (apex below). The tail base (a_left..a_right) is
+// clamped to the edge's flat span and dropped if nothing is left. One path
+// means one fill and stroke, with no seam from a separate translucent triangle.
 static void neru_x11_hint_badge_path(
     cairo_t *cr, double x, double y, double w, double h, double radius, int edge, double a_left, double a_right,
     double tip_x, double tip_y) {
@@ -422,8 +412,8 @@ static void neru_x11_hint_badge_path(
 	cairo_close_path(cr);
 }
 
-// neru_x11_overlay_hint_badge fills and strokes a hint badge with an optional
-// connector tail as one continuous outline (see neru_x11_hint_badge_path).
+// Fills and strokes a hint badge and optional tail as one outline (see
+// neru_x11_hint_badge_path).
 void neru_x11_overlay_hint_badge(
     NeruX11Overlay *overlay, double x, double y, double width, double height, double radius, int edge, double a_left,
     double a_right, double tip_x, double tip_y, unsigned int fill, unsigned int stroke, double stroke_width) {
@@ -461,9 +451,8 @@ void neru_x11_overlay_flush(NeruX11Overlay *overlay) {
 	XFlush(overlay->display);
 }
 
-// neru_x11_overlay_scale is neru_x11_display_scale for the overlay's display.
-// Positions are already device pixels. Callers multiply font sizes and stroke
-// widths by it so the overlay stays legible on HiDPI screens.
+// neru_x11_display_scale for the overlay's display. Positions are already
+// device pixels. Callers scale font sizes and stroke widths by it for HiDPI.
 double neru_x11_overlay_scale(NeruX11Overlay *overlay) {
 	if (overlay == NULL) {
 		return 1.0;
@@ -485,9 +474,8 @@ static int neru_x11_badge_create(NeruX11Overlay *overlay, NeruX11Badge *badge, i
 	if (badge->window == 0)
 		return 0;
 
-	// The overlay's identity and window type, so a compositor rule written
-	// for the overlay, such as one that turns off shadows, covers its badges
-	// too.
+	// Same identity and window type as the overlay, so compositor rules for
+	// it (no shadows, say) cover badges too.
 	XClassHint class_hint = {.res_name = "neru-overlay", .res_class = "neru-overlay"};
 	XSetClassHint(overlay->display, badge->window, &class_hint);
 	XStoreName(overlay->display, badge->window, "neru-overlay");
@@ -523,7 +511,7 @@ int neru_x11_overlay_badge(NeruX11Overlay *overlay, int slot, int x, int y, cons
 	if (badge->window == 0 && !neru_x11_badge_create(overlay, badge, x, y, width, height))
 		return 0;
 
-	// Compared as asked, so a badge that did not change resolves no font.
+	// Compare against what was asked, so an unchanged badge resolves no font.
 	int resized = !badge->painted || look->width != badge->look.width || look->height != badge->look.height ||
 	              look->pad != badge->look.pad;
 	int repaint = !badge->painted || !neru_badge_look_equal(look, &badge->asked);
@@ -552,8 +540,7 @@ int neru_x11_overlay_badge(NeruX11Overlay *overlay, int slot, int x, int y, cons
 	badge->visible = 1;
 	badge->blanked = 0;
 
-	// A window keeps its pixels when it moves, but not across an unmap or a
-	// resize, so those paint again too.
+	// A window loses its pixels on unmap or resize, so repaint for those.
 	if (repaint || resized || !was_visible) {
 		neru_x11_badge_paint(badge);
 		badge->painted = 1;

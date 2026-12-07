@@ -15,12 +15,7 @@ func (m *mockThemeProvider) IsDarkMode() bool {
 	return m.darkMode
 }
 
-// TestBuildStyle_ResolvesThemeColors pins that each color comes from the
-// configured value for the active theme.
-//
-// The style is one type on every platform, so this runs in every job rather
-// than only where a particular backend is built.
-func TestBuildStyle_ResolvesThemeColors(t *testing.T) {
+func TestBuildStyle_ThemeColors(t *testing.T) {
 	cfg := config.DefaultConfig().Grid
 
 	tests := []struct {
@@ -72,10 +67,7 @@ func TestBuildStyle_ResolvesThemeColors(t *testing.T) {
 	}
 }
 
-// TestStyle_ARGBAccessorsMatchTheHexValues pins the conversion the Cairo and GDI
-// backends rely on. The packed form of a color must be the packed form of the
-// hex string beside it.
-func TestStyle_ARGBAccessorsMatchTheHexValues(t *testing.T) {
+func TestStyle_ARGBAccessors(t *testing.T) {
 	style := BuildStyle(config.DefaultConfig().Grid, &mockThemeProvider{darkMode: false})
 
 	pairs := []struct {
@@ -98,10 +90,8 @@ func TestStyle_ARGBAccessorsMatchTheHexValues(t *testing.T) {
 	}
 }
 
-// TestStyle_LineWidthKeepsAHairlineVisible pins the lower bound on stroke width.
-// A zero-width stroke rounds away to nothing on the backends that draw in
-// floats, so a border configured at zero still has to render.
-func TestStyle_LineWidthKeepsAHairlineVisible(t *testing.T) {
+// Float backends round a zero stroke away.
+func TestStyle_LineWidthHairline(t *testing.T) {
 	cfg := config.DefaultConfig().Grid
 	cfg.UI.BorderWidth = 0
 

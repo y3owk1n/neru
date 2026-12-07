@@ -2,18 +2,14 @@
 
 package app_test
 
-// The simulation journeys cannot prove that the app builds and runs against
-// the real macOS adapters. This constructs the app WITHOUT
-// injecting the system port, accessibility port, or event tap, so the real
-// platform implementations are exercised, such as permission checks, AX client
-// setup, and event tap creation (which degrades gracefully without Input Monitoring).
+// Builds the app with the real macOS system port, accessibility port and
+// event tap. Event tap creation degrades without Input Monitoring.
 //
-// Everything behavioral (mode journeys, hint selection, clicks, scrolling)
-// lives in the simulation journeys in simulation_journey_test.go. Keep this
-// file to construction, startup, one real-AX mode activation, and shutdown.
+// Behavior tests go in simulation_journey_test.go. This file is for
+// construction, startup, one real-AX mode activation, and shutdown.
 //
-// Skipped under -short (the CI profile), because hints activation drives the real
-// accessibility tree, which needs Accessibility permission and a real desktop.
+// Skipped under -short (the CI profile). Hints needs Accessibility
+// permission and a real desktop.
 
 import (
 	"context"
@@ -29,9 +25,9 @@ import (
 	"github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// requireDesktop skips unless this run opted into tests that drive the real
-// desktop (cursor, keyboard, overlays). `just test-desktop` sets the variable;
-// plain `just test` stays hands-off the machine.
+// requireDesktop skips unless the run opted into driving the real desktop
+// (cursor, keyboard, overlays). `just test-desktop` opts in, plain `just test`
+// doesn't.
 func requireDesktop(t *testing.T) {
 	t.Helper()
 
@@ -51,10 +47,8 @@ func TestRealComponents_StartupModesShutdown(t *testing.T) {
 
 	cfg := config.DefaultConfig()
 
-	// Overlay, IPC, watcher and hotkeys stay mocked, because they would create native
-	// windows, bind sockets, and register global hotkeys on the developer's
-	// machine. System port, accessibility, mouse and event tap stay real, since
-	// that is what this test exists to cover.
+	// Overlay, IPC, watcher and hotkeys are mocked so the test opens no
+	// windows, sockets or global hotkeys.
 	application, err := app.New(
 		app.WithConfig(cfg),
 		app.WithConfigPath(""),

@@ -16,17 +16,17 @@
 #include <unistd.h>
 #include <wayland-client.h>
 
-// The manager is bound at version 1 on purpose. Versions 2 and 3 add damage
-// tracking and dmabuf negotiation, which a one-shot shm grab has no use for,
-// and version 1 sends "buffer" without the buffer_done handshake.
+// Manager version 1 on purpose. Versions 2 and 3 add damage tracking and
+// dmabuf, useless for a one shot shm grab, and v1 sends "buffer" without the
+// buffer_done handshake.
 #define NERU_SCREENCOPY_MANAGER_VERSION 1
 
-// Only reached when a caller passes a non-positive budget. The Go wrapper
-// always passes what is left of the caller's deadline, at least 1 ms.
+// Used only for a non-positive budget. Go always passes the remaining
+// deadline, at least 1 ms.
 #define NERU_SCREENCOPY_FALLBACK_TIMEOUT_MS 2000
 
-// Largest frame dimension accepted from the compositor. Far above any real
-// display, and small enough that width * height * 4 cannot overflow.
+// Largest frame dimension accepted. Far above any display, and small enough
+// that width * height * 4 can't overflow.
 #define NERU_SCREENCOPY_MAX_DIMENSION 32768
 
 typedef struct {
@@ -38,7 +38,7 @@ typedef struct {
 	int h;
 	int has_position;
 	int has_size;
-	// transform is the output's wl_output.transform, which the caller undoes.
+	// The output's wl_output.transform, for the caller to undo.
 	int32_t transform;
 } NeruScreencopyOutput;
 
@@ -52,7 +52,7 @@ typedef struct {
 	NeruScreencopyOutput outputs[NERU_MAX_OUTPUTS];
 	int nr_outputs;
 
-	// Frame state, all written from listener callbacks on this thread.
+	// Frame state, written from listener callbacks on this thread.
 	uint32_t format;
 	uint32_t width;
 	uint32_t height;
@@ -71,9 +71,9 @@ static int64_t neru_screencopy_now_ms(void) {
 	return (int64_t)ts.tv_sec * 1000 + (int64_t)ts.tv_nsec / 1000000;
 }
 
-// Every event gets a correctly typed handler, even unused ones, because a NULL
-// listener slot crashes on a compositor that sends it. One shared no-op cast
-// into each slot would be an incompatible function-pointer call, which is UB.
+// Every event gets a correctly typed handler, since a NULL slot crashes when a
+// compositor sends that event. One shared no-op cast into each slot would be
+// an incompatible function pointer call, which is UB.
 static void neru_screencopy_xdg_done(void *data, struct zxdg_output_v1 *xdg_output) {
 	(void)data;
 	(void)xdg_output;
@@ -164,7 +164,7 @@ static void neru_screencopy_frame_buffer(
 	NeruScreencopyCtx *ctx = (NeruScreencopyCtx *)data;
 
 	if (ctx->has_buffer) {
-		// Version 1 sends exactly one buffer event. Keep the first regardless.
+		// Version 1 sends one buffer event. Keep the first.
 		return;
 	}
 
@@ -262,8 +262,8 @@ static void neru_screencopy_registry_global_remove(void *data, struct wl_registr
 	(void)data;
 	(void)registry;
 	(void)name;
-	// The connection lives for one capture, and a hotplug mid-capture surfaces as a
-	// failed frame rather than needing bookkeeping here.
+	// The connection lives for one capture. A hotplug mid capture shows up as
+	// a failed frame.
 }
 
 static const struct wl_registry_listener neru_screencopy_registry_listener = {
@@ -271,9 +271,8 @@ static const struct wl_registry_listener neru_screencopy_registry_listener = {
     .global_remove = neru_screencopy_registry_global_remove,
 };
 
-// neru_screencopy_wait dispatches until *flag is set, the frame failed, or the
-// deadline passes. Single-threaded: this connection has no dispatch thread, so
-// prepare_read/read_events bookkeeping is not needed.
+// Dispatches until *flag is set, the frame fails, or the deadline passes.
+// Single threaded, so no prepare_read/read_events bookkeeping.
 static int neru_screencopy_wait(NeruScreencopyCtx *ctx, const int *flag, int64_t deadline) {
 	struct pollfd pfd = {.fd = wl_display_get_fd(ctx->display), .events = POLLIN, .revents = 0};
 
@@ -316,9 +315,9 @@ static int neru_screencopy_wait(NeruScreencopyCtx *ctx, const int *flag, int64_t
 	return *flag ? 1 : 0;
 }
 
-// The sync callback only flips a flag. The caller owns the wl_callback and
-// destroys it either way, so a timed-out roundtrip cannot leave a listener
-// pointing at a stack variable that has gone.
+// Only flips a flag. The caller owns the wl_callback and destroys it either
+// way, so a timed out roundtrip can't leave a listener on a dead stack
+// variable.
 static void neru_screencopy_sync_done(void *data, struct wl_callback *callback, uint32_t serial) {
 	(void)callback;
 	(void)serial;
@@ -330,9 +329,8 @@ static const struct wl_callback_listener neru_screencopy_sync_listener = {
     .done = neru_screencopy_sync_done,
 };
 
-// neru_screencopy_roundtrip is wl_display_roundtrip with the caller's deadline.
-// The library version blocks forever, so a compositor that stops answering
-// during discovery would hang the capture past Go's budget.
+// wl_display_roundtrip with a deadline. The library one blocks forever, so a
+// silent compositor would hang the capture past Go's budget.
 static int neru_screencopy_roundtrip(NeruScreencopyCtx *ctx, int64_t deadline) {
 	int done = 0;
 
@@ -350,12 +348,9 @@ static int neru_screencopy_roundtrip(NeruScreencopyCtx *ctx, int64_t deadline) {
 	return ok;
 }
 
-// neru_screencopy_select_output finds the output that wholly contains the
-// requested region and writes the region in that output's local logical
-// coordinates. Returns NULL when no single output contains it. A spanning
-// region could only be answered by cropping, which hands back a frame whose
-// top-left is not the caller's with nothing to say so. Stitching outputs is
-// work no caller needs yet.
+// Finds the output wholly containing the region and writes the region in its
+// local logical coordinates. NULL when no single output contains it. Cropping
+// would return a frame whose top left isn't the caller's without saying so.
 static NeruScreencopyOutput *neru_screencopy_select_output(
     NeruScreencopyCtx *ctx, int x, int y, int w, int h, int *local_x, int *local_y) {
 	for (int i = 0; i < ctx->nr_outputs; i++) {
@@ -378,7 +373,7 @@ static NeruScreencopyOutput *neru_screencopy_select_output(
 	return NULL;
 }
 
-// neru_screencopy_convert turns the mapped shm buffer into packed RGBA8888.
+// Converts the mapped shm buffer to packed RGBA8888.
 static int neru_screencopy_convert(const NeruScreencopyCtx *ctx, const unsigned char *src, NeruCapture *out) {
 	int red_offset;
 	int blue_offset;
@@ -386,14 +381,14 @@ static int neru_screencopy_convert(const NeruScreencopyCtx *ctx, const unsigned 
 	switch (ctx->format) {
 	case WL_SHM_FORMAT_ARGB8888:
 	case WL_SHM_FORMAT_XRGB8888:
-		// Little-endian 0xAARRGGBB: bytes are B, G, R, A.
+		// Little endian 0xAARRGGBB, bytes B, G, R, A.
 		red_offset = 2;
 		blue_offset = 0;
 
 		break;
 	case WL_SHM_FORMAT_ABGR8888:
 	case WL_SHM_FORMAT_XBGR8888:
-		// Little-endian 0xAABBGGRR: bytes are R, G, B, A.
+		// Little endian 0xAABBGGRR, bytes R, G, B, A.
 		red_offset = 0;
 		blue_offset = 2;
 
@@ -464,13 +459,13 @@ static void neru_screencopy_teardown(NeruScreencopyCtx *ctx) {
 	}
 }
 
-// neru_screencopy_copy_frame runs the copy half: allocate the shm buffer the
-// compositor asked for, hand it over, wait for the result, convert.
+// Copy half: allocate the shm buffer the compositor asked for, hand it over,
+// wait, convert.
 static int neru_screencopy_copy_frame(
     NeruScreencopyCtx *ctx, struct zwlr_screencopy_frame_v1 *frame, int64_t deadline, NeruCapture *out) {
-	// Frame metadata comes from the compositor, so the dimensions are capped and
-	// every product is 64-bit. Otherwise a width near UINT32_MAX wraps width * 4,
-	// passes the stride check, and the loop reads past the mapping.
+	// Dimensions come from the compositor, so they're capped and products are
+	// 64 bit. Otherwise a width near UINT32_MAX wraps width * 4, passes the
+	// stride check, and the loop reads past the mapping.
 	if (ctx->width == 0 || ctx->height == 0 || ctx->width > NERU_SCREENCOPY_MAX_DIMENSION ||
 	    ctx->height > NERU_SCREENCOPY_MAX_DIMENSION) {
 		return NERU_CAPTURE_ERR_FORMAT;
@@ -518,8 +513,7 @@ static int neru_screencopy_copy_frame(
 
 	wl_buffer_destroy(buffer);
 
-	// The mapping held screen pixels. Wipe before unmapping so the pages go
-	// back to the kernel blank.
+	// The mapping held screen pixels. Wipe before unmapping.
 	neru_capture_wipe(data, size);
 	munmap(data, size);
 
@@ -533,8 +527,8 @@ int neru_screencopy_capture_region(int x, int y, int w, int h, int timeout_ms, N
 	}
 
 	if (timeout_ms <= 0) {
-		// Go owns the real budget (captureBudgetMS). This only keeps a direct C
-		// caller from waiting forever.
+		// Go sets the real budget (captureBudgetMS). This only stops a direct C
+		// caller waiting forever.
 		timeout_ms = NERU_SCREENCOPY_FALLBACK_TIMEOUT_MS;
 	}
 

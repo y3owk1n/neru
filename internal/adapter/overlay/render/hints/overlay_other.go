@@ -11,10 +11,9 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// Overlay is the non-darwin hints overlay. Drawing happens in the overlay
-// manager's native surface (Cairo on Linux, GDI on Windows), so what is
-// held here is the configuration and the window handle the manager draws
-// into.
+// Overlay is the non-darwin hints overlay. The overlay manager draws on its
+// native surface (Cairo on Linux, GDI on Windows), so this only holds config
+// and the window handle.
 type Overlay struct {
 	window unsafe.Pointer
 	config config.HintsConfig
@@ -34,9 +33,8 @@ func NewOverlayWithWindow(
 	}, nil
 }
 
-// DrawHints reports CodeNotSupported. Off darwin this type owns no surface, so
-// there is nothing here that can paint a label. The manager's backend draws
-// them.
+// DrawHints returns CodeNotSupported. Off darwin the manager's backend draws
+// the labels.
 func (o *Overlay) DrawHints(_ []*Hint, _ StyleMode) error {
 	return derrors.New(
 		derrors.CodeNotSupported,

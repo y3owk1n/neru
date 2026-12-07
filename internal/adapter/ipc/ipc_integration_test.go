@@ -22,11 +22,7 @@ const (
 	testWireVersion     = "1.2.3"
 )
 
-// TestIsServerRunning asserts the probe tracks a real server's lifecycle.
-//
-// It previously called IsServerRunning and discarded the result, so it could
-// not fail. The probe reads a process-wide socket, so this skips when a daemon
-// already owns it rather than fighting for the path.
+// TestIsServerRunning skips when a running daemon already holds the socket.
 func TestIsServerRunning(t *testing.T) {
 	if ipc.IsServerRunning() {
 		t.Skip("a neru daemon already owns the IPC socket; skipping lifecycle assertions")
@@ -48,7 +44,7 @@ func TestIsServerRunning(t *testing.T) {
 		_ = server.Stop()
 	})
 
-	// Start is asynchronous, so poll rather than assuming the listener is up.
+	// Start is async, so poll for the listener.
 	deadline := time.Now().Add(3 * time.Second)
 	for !ipc.IsServerRunning() && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
@@ -193,9 +189,8 @@ func TestClientSendWithTimeout(t *testing.T) {
 	}
 }
 
-// TestCommandJSON pins the wire keys a Command marshals to. A newer CLI talks
-// to an older daemon over this format, so a renamed json tag must fail here
-// rather than round-trip cleanly through the same struct.
+// TestCommandJSON fails on a renamed json tag, since a newer CLI talks to an
+// older daemon.
 func TestCommandJSON(t *testing.T) {
 	cmd := ipc.Command{
 		Version:  testWireVersion,
@@ -212,8 +207,6 @@ func TestCommandJSON(t *testing.T) {
 	})
 }
 
-// TestResponseJSON pins the wire keys a Response marshals to, for the same
-// cross-version reason as TestCommandJSON.
 func TestResponseJSON(t *testing.T) {
 	response := ipc.Response{
 		Version:  testWireVersion,
@@ -269,9 +262,7 @@ func TestClientSend_ServerNotRunning(t *testing.T) {
 	}
 }
 
-// TestClient_Stream_EndsCleanlyWhenTheDaemonStops runs a stream over the real
-// transport, the Unix socket or the Windows named pipe, from the client's side.
-func TestClient_Stream_EndsCleanlyWhenTheDaemonStops(t *testing.T) {
+func TestClient_StreamDaemonStops(t *testing.T) {
 	if ipc.IsServerRunning() {
 		t.Skip("a neru daemon already owns the IPC socket")
 	}

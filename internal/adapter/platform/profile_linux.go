@@ -2,10 +2,8 @@
 
 package platform
 
-// Runtime Linux profile selection for doctor/status output. It does not probe
-// capabilities or alter backend selection. It reads the one detector, because
-// re-reading the environment to name the stack is how the profile came to
-// disagree with what NewSystemPort drives (#1429).
+// linuxProfileForCurrentBackend picks the profile for doctor output from the
+// shared detector, never the environment (#1429). It probes nothing.
 func linuxProfileForCurrentBackend() Profile {
 	backend := DetectLinuxBackend()
 	if backend == BackendWaylandKDE {
@@ -23,8 +21,8 @@ func linuxProfileForCurrentBackend() Profile {
 	return linuxProfile(backend.displayServer())
 }
 
-// Every plan here carries a Name only. This profile describes one live stack to
-// its user, so the contributor-facing BuildMode/Notes pair has nothing to add.
+// linuxKDEProfile describes the live KDE stack. Plans carry a Name only, since
+// BuildMode and Notes are for contributors.
 func linuxKDEProfile() Profile {
 	return Profile{
 		OS:              Linux,
@@ -34,7 +32,7 @@ func linuxKDEProfile() Profile {
 			Name: "AT-SPI over D-Bus (hints corrected via KWin geometry bridge)",
 		},
 		Hotkeys: BackendPlan{
-			Name: "evdev from /dev/input (requires input group; bind triggers in KDE System Settings)",
+			Name: "evdev from /dev/input (requires input group, bind triggers in KDE System Settings)",
 		},
 		KeyboardCapture: BackendPlan{
 			Name: "evdev capture + key injection via uinput when /dev/uinput is writable, " +
@@ -50,9 +48,8 @@ func linuxKDEProfile() Profile {
 	}
 }
 
-// linuxCOSMICProfile describes the COSMIC stack the way linuxKDEProfile does
-// KDE's: the same portal-driven pointer and layer-shell overlay, with window
-// geometry read off cosmic-comp's own toplevel protocol instead of a bridge.
+// linuxCOSMICProfile describes the live COSMIC stack. Window geometry comes
+// from the cosmic-comp toplevel protocol.
 func linuxCOSMICProfile() Profile {
 	return Profile{
 		OS:              Linux,
@@ -62,11 +59,11 @@ func linuxCOSMICProfile() Profile {
 			Name: "AT-SPI over D-Bus (hints corrected via cosmic-comp toplevel geometry)",
 		},
 		Hotkeys: BackendPlan{
-			Name: "evdev from /dev/input (requires input group; bind triggers in COSMIC Settings)",
+			Name: "evdev from /dev/input (requires input group, bind triggers in COSMIC Settings)",
 		},
 		KeyboardCapture: BackendPlan{
 			Name: "evdev capture + key injection via uinput when /dev/uinput is writable, " +
-				"else zwp_virtual_keyboard_v1; pointer via libei through the RemoteDesktop " +
+				"else zwp_virtual_keyboard_v1, and pointer via libei through the RemoteDesktop " +
 				"portal (xdg-desktop-portal-cosmic 1.7 or later, one-time consent)",
 		},
 		Overlay: BackendPlan{
@@ -78,9 +75,8 @@ func linuxCOSMICProfile() Profile {
 	}
 }
 
-// linuxGNOMEProfile describes the GNOME stack: the portal-driven pointer KDE
-// and COSMIC use, the overlay on Xwayland because Mutter has no layer shell,
-// and window geometry from the Neru GNOME Shell extension.
+// linuxGNOMEProfile describes the live GNOME stack. The overlay is on Xwayland
+// and window geometry comes from the Neru GNOME Shell extension.
 func linuxGNOMEProfile() Profile {
 	return Profile{
 		OS:              Linux,
@@ -90,11 +86,11 @@ func linuxGNOMEProfile() Profile {
 			Name: "AT-SPI over D-Bus (hints corrected via the Neru GNOME Shell extension)",
 		},
 		Hotkeys: BackendPlan{
-			Name: "evdev from /dev/input (requires input group; or bind triggers in GNOME Settings > Keyboard)",
+			Name: "evdev from /dev/input (requires input group, or bind triggers in GNOME Settings > Keyboard)",
 		},
 		KeyboardCapture: BackendPlan{
 			Name: "evdev capture + key injection via uinput when /dev/uinput is writable, " +
-				"else libei via RemoteDesktop portal; pointer via libei through the " +
+				"else libei via RemoteDesktop portal, and pointer via libei through the " +
 				"RemoteDesktop portal (one-time consent, restored from a stored grant)",
 		},
 		Overlay: BackendPlan{

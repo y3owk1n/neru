@@ -9,17 +9,9 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
 )
 
-// TestWatchObserver_SoakReturnsToIdleEveryCycle drives the real observer
-// bridge through many watch/unwatch cycles and asserts that every cycle returns
-// to idle, with no Core Foundation object retained and the run-loop thread
-// stopped.
-//
-// Registration only succeeds when the test process is accessibility-trusted. A
-// plain `go test` process is not, so AXObserverAddNotification is refused and
-// the watch tears itself down inside the bridge. The idle invariant must hold
-// on that failure path too, and this soak pins it. When the process is
-// trusted, it also checks the live-object counts while a process is watched.
-func TestWatchObserver_SoakReturnsToIdleEveryCycle(t *testing.T) {
+// TestWatchObserver_Soak also runs untrusted. A plain `go test` process isn't
+// AX trusted, so the watch tears down inside the bridge.
+func TestWatchObserver_Soak(t *testing.T) {
 	pid := os.Getpid()
 	watchedAtLeastOnce := false
 
@@ -37,7 +29,7 @@ func TestWatchObserver_SoakReturnsToIdleEveryCycle(t *testing.T) {
 				t.Fatalf("iteration %d: watching but run-loop thread not running", cycle)
 			}
 
-			// Re-watching the watched pid is a success no-op and creates no objects.
+			// Re-watching the same pid succeeds and creates no objects.
 			obsBefore, appElBefore := darwin.ObserverLiveCounts()
 
 			if !darwin.WatchObserver(pid, 0.25) {
@@ -78,9 +70,7 @@ func TestWatchObserver_SoakReturnsToIdleEveryCycle(t *testing.T) {
 	}
 }
 
-// TestWatchObserver_RejectsAnInvalidPID confirms a watch for a pid that cannot
-// name a process fails and leaks nothing.
-func TestWatchObserver_RejectsAnInvalidPID(t *testing.T) {
+func TestWatchObserver_InvalidPID(t *testing.T) {
 	if darwin.WatchObserver(0, 0.25) {
 		t.Error("watch with pid 0 should fail")
 	}
@@ -98,9 +88,7 @@ func TestWatchObserver_RejectsAnInvalidPID(t *testing.T) {
 	}
 }
 
-// TestUnwatchObserver_IsSafeWhenIdle confirms unwatch is safe to call with
-// nothing watched and no thread running.
-func TestUnwatchObserver_IsSafeWhenIdle(t *testing.T) {
+func TestUnwatchObserver_Idle(t *testing.T) {
 	darwin.UnwatchObserver()
 
 	if obs, appEl := darwin.ObserverLiveCounts(); obs != 0 || appEl != 0 {
@@ -112,11 +100,7 @@ func TestUnwatchObserver_IsSafeWhenIdle(t *testing.T) {
 	}
 }
 
-// TestWatchFocusedAppInBackground_RunsInOrderAndReturnsToIdle queues many
-// background watches and unwatches, then waits behind them with one more
-// unwatch. They run in the order queued, so the last unwatch leaves the
-// observer idle with nothing retained.
-func TestWatchFocusedAppInBackground_RunsInOrderAndReturnsToIdle(t *testing.T) {
+func TestWatchFocusedAppInBackground_Order(t *testing.T) {
 	for range 100 {
 		darwin.WatchFocusedAppInBackground(0.25)
 		darwin.UnwatchInBackground()

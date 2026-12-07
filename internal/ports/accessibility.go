@@ -7,9 +7,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
-// AccessibilityPort is the interface for interacting with the platform
-// accessibility API (AXUIElement on macOS, AT-SPI on Linux, UIA on Windows).
-// Implementations handle all platform-specific bridge complexity and live in
+// AccessibilityPort wraps the platform accessibility API (AXUIElement on
+// macOS, AT-SPI on Linux, UIA on Windows). Implementations live in
 // internal/adapter/accessibility/.
 type AccessibilityPort interface {
 	// Health returns nil if the component is healthy, or an error if it is not.
@@ -21,10 +20,9 @@ type AccessibilityPort interface {
 	// UpdateClickableRoles replaces the set of roles treated as clickable.
 	// Config reload calls it when hints.clickable_roles changes.
 	//
-	// roles are native platform role names (AXButton, push-button,
-	// ControlType.Button), already resolved from the semantic vocabulary by
-	// element.RoleVocabulary. Backends that do not filter by role, because the
-	// tree walk decides clickability another way, accept and ignore them.
+	// roles are native role names (AXButton, push-button, ControlType.Button)
+	// resolved by element.RoleVocabulary. Backends that don't filter by role
+	// ignore them.
 	UpdateClickableRoles(roles []string)
 
 	// UpdateMissionControlDetection turns hints' Mission Control check on or
@@ -32,17 +30,16 @@ type AccessibilityPort interface {
 	// Backends with no Mission Control accept and ignore it.
 	UpdateMissionControlDetection(enabled bool)
 
-	// FocusedAppBundleID returns the platform application identifier of the
-	// currently focused application. On macOS this is a bundle ID
-	// (e.g. "com.apple.Safari"). On Linux this will be a desktop ID or
-	// executable name, and on Windows an AppUserModelID or executable path.
+	// FocusedAppBundleID returns the focused app's platform identifier. A
+	// bundle ID on macOS ("com.apple.Safari"), a desktop ID or executable name
+	// on Linux, an AppUserModelID or executable path on Windows.
 	FocusedAppBundleID(ctx context.Context) (string, error)
 
 	// PrimeApplication reports whether bundleID has an accessibility tree to
-	// hint against, waiting briefly for one. Exists for macOS, where Electron,
-	// Chromium and Gecko build their tree asynchronously. Eager backends
-	// report true immediately (a genuine "nothing to do", never
-	// CodeNotSupported). Safe to retry, off the event-tap thread.
+	// hint against, waiting briefly for one. For macOS, where Electron,
+	// Chromium and Gecko build their tree asynchronously. Other backends return
+	// true at once, never CodeNotSupported. Safe to retry. Call off the event
+	// tap thread.
 	PrimeApplication(ctx context.Context, bundleID string) (bool, error)
 }
 
@@ -51,10 +48,9 @@ type ElementFilter struct {
 	// Roles specifies which accessibility roles to include.
 	Roles []element.Role
 
-	// SkipWindowElements skips querying the frontmost window for elements.
-	// When true, only supplementary elements (menubar, dock, NC, etc.) are
-	// collected. Used by the vision strategy where the frontmost window
-	// is detected via Vision Framework instead of the AX tree.
+	// SkipWindowElements collects only supplementary elements (menubar, dock,
+	// NC, etc.). The vision strategy sets it, since it reads the frontmost
+	// window with Vision Framework.
 	SkipWindowElements bool
 
 	// MinSize specifies the minimum element size to include.
@@ -103,17 +99,14 @@ type ElementFilter struct {
 	// ValueContains filters elements whose value contains this substring (case-insensitive).
 	ValueContains string
 
-	// ReadElementState asks for each element's identifier and focused state,
-	// which only `neru query hints` reports. A backend that would make extra
-	// reads for them skips those reads when it is false, so a Linux or Windows
-	// element scanned without it reports unfocused and no identifier whatever
-	// its real state.
+	// ReadElementState reads each element's identifier and focused state, for
+	// `neru query hints`. When false, Linux and Windows skip those reads and
+	// report unfocused with no identifier.
 	ReadElementState bool
 
-	// TextContainsList is a list of additional text substrings to match against (OR logic).
-	// This is used when multiple text matches are needed - elements matching any of these
-	// will be included. The first string should be set in TitleContains, DescriptionContains,
-	// and ValueContains, with additional strings in this list.
+	// TextContainsList holds extra text substrings, matched with OR. Put the
+	// first string in TitleContains, DescriptionContains and ValueContains, and
+	// the rest here.
 	TextContainsList []string
 }
 

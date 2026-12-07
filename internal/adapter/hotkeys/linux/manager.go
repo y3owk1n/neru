@@ -16,16 +16,15 @@ import (
 
 const waylandStopTimeout = 3 * time.Second
 
-// hotkeyCallbacks is what one registration fires: press once when the chord
-// goes down, and release (nil for Register) once when its key comes up.
+// hotkeyCallbacks fire once on chord down (press) and once on key up
+// (release, nil for Register).
 type hotkeyCallbacks struct {
 	press   ports.HotkeyCallback
 	release ports.HotkeyCallback
 }
 
-// waylandListener is the part of the evdev hotkey listener the manager uses.
-// It is an interface so the health check can be tested against a running
-// listener without a keyboard.
+// waylandListener is the part of the evdev hotkey listener the manager uses,
+// an interface so tests can run without a keyboard.
 type waylandListener interface {
 	SetBinding(chord string, press, release func())
 	ClearBindings()
@@ -34,7 +33,7 @@ type waylandListener interface {
 	StopWithTimeout(timeout time.Duration) bool
 }
 
-// Manager handles the registration, unregistration, and dispatching of global hotkeys.
+// Manager registers global hotkeys and dispatches their callbacks.
 type Manager struct {
 	callbacks map[ports.HotkeyID]hotkeyCallbacks
 	keys      map[ports.HotkeyID]string
@@ -44,13 +43,11 @@ type Manager struct {
 	backend   platform.LinuxBackend
 	mu        sync.RWMutex
 
-	// waylandHotkeys matches config chords on the evdev keyboard proxy,
-	// because Wayland compositors expose no global hotkeys to clients.
+	// waylandHotkeys matches chords on the evdev proxy, since Wayland has no
+	// global hotkey API.
 	waylandHotkeys waylandListener
 	waylandStarted bool
-	// waylandUnsupportedLogged latches the CodeNotSupported warning, which is
-	// fixed at compile time but would otherwise repeat for every hotkey and
-	// every recovery retry.
+	// waylandUnsupportedLogged limits the CodeNotSupported warning to once.
 	waylandUnsupportedLogged bool
 }
 
@@ -84,14 +81,13 @@ func (m *Manager) Register(
 	return m.RegisterWithRelease(keyString, callback, nil)
 }
 
-// Both backends see the key come up (the evdev proxy reads every release, and
-// XGrabKey delivers KeyRelease). The binder type-asserts this, so drift would
-// silently make every hotkey press-only.
+// Both backends see key up (evdev reads every release, XGrabKey delivers
+// KeyRelease). The binder type-asserts this, so check it at compile time.
 var _ ports.HotkeyReleaseRegistrar = (*Manager)(nil)
 
 // RegisterWithRelease adds a global hotkey with press and optional release
-// callbacks. A held chord is one press and one release, because the backends
-// report the hold as repeats, which fire nothing.
+// callbacks. A held chord gives one press and one release, repeats fire
+// nothing.
 func (m *Manager) RegisterWithRelease(
 	keyString string,
 	pressCallback ports.HotkeyCallback,
@@ -173,16 +169,13 @@ func (m *Manager) UnregisterAll() {
 	}
 }
 
-// The sleep/resume handler and the liveness watcher type-assert this, so drift
-// would silently stop re-registering hotkeys after an X11 restart or compositor
-// reload.
+// The sleep/resume handler and liveness watcher type-assert this, so check it
+// at compile time.
 var _ ports.HotkeyHealthReporter = (*Manager)(nil)
 
-// HealthCheck returns true when the global hotkey listener is healthy. It is
-// always true on X11, which has no evdev listener. A running listener with no
-// keyboards is healthy too. Its hotplug watcher adds a keyboard that is plugged
-// in later, and a restart would fail until one is. The sleep/resume handler and
-// the liveness watcher register the hotkeys again on false.
+// HealthCheck reports whether the global hotkey listener is healthy. Always
+// true on X11. A running listener with no keyboards is healthy, since hotplug
+// adds them later. On false, callers register the hotkeys again.
 func (m *Manager) HealthCheck() bool {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -206,8 +199,8 @@ func (m *Manager) HealthCheck() bool {
 	return m.waylandHotkeys.IsRunning()
 }
 
-// rebuildWaylandBindings re-syncs the evdev listener with the current set of
-// registered hotkeys. Callers must hold m.mu.
+// rebuildWaylandBindings syncs the evdev listener with the registered
+// hotkeys. Caller must hold m.mu.
 func (m *Manager) rebuildWaylandBindings() {
 	if m.waylandHotkeys == nil {
 		return
@@ -221,8 +214,8 @@ func (m *Manager) rebuildWaylandBindings() {
 	}
 }
 
-// ensureWaylandStarted lazily starts the evdev listener on first registration.
-// Callers must hold m.mu.
+// ensureWaylandStarted starts the evdev listener on first registration.
+// Caller must hold m.mu.
 func (m *Manager) ensureWaylandStarted() {
 	if m.waylandHotkeys == nil {
 		return
@@ -248,13 +241,9 @@ func (m *Manager) ensureWaylandStarted() {
 	m.logger.Info("Wayland global hotkeys enabled via evdev; config keybindings are active")
 }
 
-// logWaylandStartFailure explains a failed Start in terms the user can act on.
-// Callers must hold m.mu.
-//
-// A CodeNotSupported refusal means a build without cgo and no evdev reader,
-// so `input` group advice cannot help, and the answer never changes, so it is
-// said once. Any other failure is a listener that could not read
-// `/dev/input`, which permissions can fix, so it warns per attempt.
+// logWaylandStartFailure logs a failed Start with advice. Caller must hold
+// m.mu. CodeNotSupported (no cgo) warns once. Other failures mean
+// `/dev/input` is unreadable and warn per attempt.
 func (m *Manager) logWaylandStartFailure(err error) {
 	if derrors.IsNotSupported(err) {
 		if m.waylandUnsupportedLogged {

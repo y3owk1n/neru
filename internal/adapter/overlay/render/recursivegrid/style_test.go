@@ -16,12 +16,7 @@ func (m *mockThemeProvider) IsDarkMode() bool {
 	return m.darkMode
 }
 
-// TestBuildStyle_ResolvesThemeColors pins that each color comes from the
-// configured value for the active theme.
-//
-// The style is one type on every platform, so this runs in every job rather
-// than only where a particular backend is built.
-func TestBuildStyle_ResolvesThemeColors(t *testing.T) {
+func TestBuildStyle_ThemeColors(t *testing.T) {
 	cfg := config.DefaultConfig().RecursiveGrid
 
 	tests := []struct {
@@ -66,12 +61,8 @@ func TestBuildStyle_ResolvesThemeColors(t *testing.T) {
 	}
 }
 
-// TestBuildStyle_CarriesTheToggles pins that the boolean options come from the
-// configuration rather than from a hard-coded default.
-//
-// It sets them explicitly rather than reading DefaultConfig, whose values for
-// these two differ by platform.
-func TestBuildStyle_CarriesTheToggles(t *testing.T) {
+// Sets the toggles explicitly because DefaultConfig differs by platform.
+func TestBuildStyle_Toggles(t *testing.T) {
 	for _, want := range []bool{true, false} {
 		cfg := config.DefaultConfig().RecursiveGrid
 		cfg.UI.LabelBackground = want
@@ -89,10 +80,7 @@ func TestBuildStyle_CarriesTheToggles(t *testing.T) {
 	}
 }
 
-// TestBuildStyle_UsesUserSpecifiedLabelBackgroundColors pins that the label
-// plate options reach the style with the user's values in both themes, and
-// that turning the plate on leaves a custom highlight color alone.
-func TestBuildStyle_UsesUserSpecifiedLabelBackgroundColors(t *testing.T) {
+func TestBuildStyle_LabelBackground(t *testing.T) {
 	cfg := config.DefaultConfig().RecursiveGrid
 	cfg.UI.LabelBackground = true
 	cfg.UI.LabelBackgroundColor = config.Color{Light: "#11223344", Dark: "#55667788"}
@@ -161,16 +149,8 @@ func TestBuildStyle_UsesUserSpecifiedLabelBackgroundColors(t *testing.T) {
 	}
 }
 
-// TestStyle_LabelFontSizeIn_NeverShrinkAnswersAsTheOldAutohideRule pins what
-// min_font_size = font_size promises. The label is drawn at the configured
-// size or not at all, and it hides exactly where the old autohide rule hid it.
-// That rule compared label_autohide_multiplier x the label font size against
-// both cell dimensions, and a non-positive multiplier meant "always show". The
-// cases are that rule's own, unchanged.
-//
-// Every backend calls this, so the cases run in every job rather than only
-// where a particular backend is built.
-func TestStyle_LabelFontSizeIn_NeverShrinkAnswersAsTheOldAutohideRule(t *testing.T) {
+// The cases come from the old autohide rule.
+func TestStyle_LabelFontSizeIn(t *testing.T) {
 	tests := []struct {
 		name       string
 		cell       image.Rectangle
@@ -266,10 +246,7 @@ func TestStyle_LabelFontSizeIn_NeverShrinkAnswersAsTheOldAutohideRule(t *testing
 	}
 }
 
-// TestStyle_ARGBAccessorsMatchTheHexValues pins the conversion the Cairo and GDI
-// backends rely on. The packed form of a color must be the packed form of the
-// hex string beside it.
-func TestStyle_ARGBAccessorsMatchTheHexValues(t *testing.T) {
+func TestStyle_ARGBAccessors(t *testing.T) {
 	style := BuildStyle(config.DefaultConfig().RecursiveGrid, &mockThemeProvider{})
 
 	pairs := []struct {

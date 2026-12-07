@@ -11,11 +11,8 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// Adapter implements ports.KeyFeedPort.
-//
-// Normalization is shared and lives here. Only the final injection differs per
-// platform, behind the unexported postKey dispatch (keyfeed_darwin.go,
-// keyfeed_linux.go, keyfeed_windows.go, keyfeed_other.go).
+// Adapter implements ports.KeyFeedPort. Normalization is shared. Only postKey
+// is per platform.
 type Adapter struct {
 	logger *zap.Logger
 }
@@ -47,13 +44,10 @@ func (a *Adapter) Feed(ctx context.Context, key string) error {
 	return postKey(normalized)
 }
 
-// Ensure Adapter implements ports.KeyFeedPort.
 var _ ports.KeyFeedPort = (*Adapter)(nil)
 
-// NormalizeKeyForFeed normalizes a key string for feeding to the OS.
-//
-// A single uppercase letter (A-Z) with no explicit modifier gets Shift injected
-// so it produces the uppercase character rather than the lowercase one.
+// NormalizeKeyForFeed normalizes a key for posting. A lone uppercase letter
+// with no modifier gets Shift added so it types uppercase.
 func NormalizeKeyForFeed(key string) (string, error) {
 	trimmed := strings.TrimSpace(key)
 

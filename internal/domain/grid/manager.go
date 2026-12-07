@@ -19,8 +19,8 @@ type Manager struct {
 	onUpdate      func(redraw bool) // redraw is only used for exiting subgrid
 	onShowSub     func(cell *Cell)
 	inSubgrid     bool
-	// subgridOff completes a selection at the cell's center as soon as its
-	// label is typed, rather than opening the subgrid.
+	// subgridOff completes a selection at the cell's center once its label is
+	// typed. The subgrid never opens.
 	subgridOff   bool
 	selectedCell *Cell
 	// Subgrid configuration
@@ -30,11 +30,8 @@ type Manager struct {
 
 // NewManager creates a new grid manager with the specified configuration.
 //
-// subDims is the shape of the subgrid a cell opens into. It is one value rather
-// than a row count beside a column count because it is handed straight to
-// SubgridCells, which decides where a subgrid key sends the cursor. An adjacent
-// pair here would bring back, one call up, the transposition SubgridCells no
-// longer has (#1294).
+// subDims is the subgrid shape, passed as one value so rows and cols can't be
+// swapped on the way to SubgridCells (#1294).
 func NewManager(
 	grid *Grid,
 	subDims domain.GridDimensions,
@@ -43,7 +40,6 @@ func NewManager(
 	onShowSub func(cell *Cell),
 	logger *zap.Logger,
 ) *Manager {
-	// Determine label length from first cell (if grid exists)
 	labelLength := 3 // Default
 	if grid != nil && len(grid.Cells()) > 0 {
 		labelLength = len(grid.Cells()[0].Coordinate())
@@ -60,12 +56,10 @@ func NewManager(
 	}
 }
 
-// HandleInput processes variable-length coordinate input and returns the target point when complete.
-// Handles reset key, backspace, subgrid selection, input validation, and main grid navigation.
-// Completion occurs when labelLength characters are entered or a subgrid selection is made.
-// Returns (point, true) when selection is complete, (zero point, false) otherwise.
+// HandleInput takes one coordinate key. It returns the target point and true
+// when the selection completes, else a zero point and false.
 func (m *Manager) HandleInput(key string) (image.Point, bool) {
-	// Ignore keys that are not single characters or not in the configured characters.
+	// Ignore keys that aren't one valid character.
 	upper := strings.ToUpper(key)
 
 	allowed := false
@@ -87,7 +81,6 @@ func (m *Manager) HandleInput(key string) (image.Point, bool) {
 		}
 	}
 
-	// If in subgrid mode, delegate to subgrid selection handler
 	if m.inSubgrid && m.selectedCell != nil {
 		return m.handleSubgridSelection(upper)
 	}
@@ -153,15 +146,13 @@ func (m *Manager) Grid() *Grid {
 // UpdateGrid updates the grid used by the manager.
 func (m *Manager) UpdateGrid(g *Grid) {
 	m.grid = g
-	// Update label length based on new grid
 	if g != nil && len(g.Cells()) > 0 {
 		m.labelLength = len(g.Cells()[0].Coordinate())
 	}
 }
 
-// UpdateSubKeys updates the subgrid keys used for subgrid selection. It keeps
-// the set an overlay draws (SubgridKeys), so the keys accepted here are the
-// keys the user can see.
+// UpdateSubKeys sets the subgrid keys, capped the way overlays draw them
+// (SubgridKeys), so accepted keys match the visible ones.
 func (m *Manager) UpdateSubKeys(subKeys string) {
 	m.subKeys = string(SubgridKeys(subKeys, m.subDims.CellCount()))
 }
@@ -185,7 +176,7 @@ func (m *Manager) HandleBackspace() (image.Point, bool) {
 		return image.Point{}, false
 	}
 
-	// If in subgrid, backspace exits subgrid and back to main grid
+	// With no input left, backspace leaves the subgrid.
 	if m.inSubgrid {
 		m.inSubgrid = false
 		m.selectedCell = nil
@@ -202,11 +193,9 @@ func (m *Manager) HandleBackspace() (image.Point, bool) {
 	return image.Point{}, false
 }
 
-// MoveDirection slides the selected cell count cells in dir and redraws the
-// subgrid over the new cell. It only applies while a subgrid is open, because
-// before that no cell is selected and there is nothing to move.
-//
-// Returns the resulting cell center and whether anything moved.
+// MoveDirection moves the selected cell count cells in dir and redraws the
+// subgrid over it. Only works while a subgrid is open. Returns the new cell
+// center and whether anything moved.
 func (m *Manager) MoveDirection(dir domain.Direction, count int) (image.Point, bool) {
 	if !m.inSubgrid || m.selectedCell == nil || m.grid == nil {
 		return image.Point{}, false
@@ -223,8 +212,8 @@ func (m *Manager) MoveDirection(dir domain.Direction, count int) (image.Point, b
 		}
 
 		m.selectedCell = next
-		// Backspace out of a subgrid restores the main-grid input from
-		// mainGridInput, so it has to track the cell we actually landed on.
+		// Backspace restores the main-grid input from this, so track the new
+		// cell.
 		m.mainGridInput = next.Coordinate()
 		moved = true
 	}
@@ -252,7 +241,7 @@ func (m *Manager) MoveDirection(dir domain.Direction, count int) (image.Point, b
 }
 
 // neighbourCell returns the cell one cell-width from cell in dir, or nil when
-// that lands outside the grid.
+// that is outside the grid.
 func (m *Manager) neighbourCell(cell *Cell, dir domain.Direction) *Cell {
 	bounds := cell.Bounds()
 	if bounds.Empty() {
@@ -262,9 +251,8 @@ func (m *Manager) neighbourCell(cell *Cell, dir domain.Direction) *Cell {
 	deltaX, deltaY := dir.Delta()
 	next := bounds.Add(image.Point{X: deltaX * bounds.Dx(), Y: deltaY * bounds.Dy()})
 
-	// Probe the middle of the shifted rectangle. Truncating division rather
-	// than the cell's stored center, which rounds up and would sit outside a
-	// one-pixel-wide or one-pixel-tall rectangle and resolve to the wrong cell.
+	// Probe the middle of the shifted rect with truncating division. The stored
+	// center rounds up and can fall outside a one pixel rect.
 	target := image.Point{
 		X: next.Min.X + next.Dx()/CenterDivisor,
 		Y: next.Min.Y + next.Dy()/CenterDivisor,
@@ -325,23 +313,19 @@ func (m *Manager) handleLabelLengthReached() (image.Point, bool) {
 	return cell.center, false
 }
 
-// handleSubgridSelection handles subgrid selection.
-// Maps the input key to a subgrid position, calculates the precise point within the selected cell,
-// and returns the final target coordinates. Completes the selection process.
+// handleSubgridSelection completes the selection at the center of the subgrid
+// cell for key.
 func (m *Manager) handleSubgridSelection(key string) (image.Point, bool) {
 	keyIndex := strings.Index(m.subKeys, key)
 	if keyIndex < 0 {
 		return image.Point{}, false
 	}
-	// The cells this subgrid is divided into, which are the cells every overlay
-	// backend draws (internal/domain/grid/subgrid_cells.go), so the cursor
-	// lands in the cell the key was written on.
+	// Overlays draw these same cells (internal/domain/grid/subgrid_cells.go).
+	// The cursor goes to where the key was drawn.
 	cells := SubgridCells(m.selectedCell.bounds, m.subDims)
 
-	// A key past the last cell names nothing. The bound is this manager's own
-	// cell count rather than the shipped subgrid's, because the manager is
-	// built with the row and column count it was handed. A fixed bound would
-	// refuse keys a larger subgrid had drawn.
+	// A key past the last cell selects nothing. Use this manager's cell count,
+	// since its subgrid can be larger than the shipped one.
 	if keyIndex >= len(cells) {
 		return image.Point{}, false
 	}

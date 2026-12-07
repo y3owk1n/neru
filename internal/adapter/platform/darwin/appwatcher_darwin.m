@@ -22,17 +22,13 @@ extern void handleFrontAppSwitched(const char *appName, const char *bundleID);
 extern void handleMenuTrackingChanged(void);
 extern void handleScreenParametersChanged(void);
 
-/// Neru activates itself to show an alert or a permission prompt. That is not
-/// the user switching applications, so the watcher does not forward Neru's own
-/// activations.
+/// Neru activates itself for alerts and permission prompts. Those aren't app
+/// switches, so they aren't forwarded.
 static BOOL isNeruProcess(NSRunningApplication *app) { return app.processIdentifier == getpid(); }
 
-/// lastForwardedActivation is the process whose activation the watcher forwarded
-/// last. When Neru's alert or prompt closes, the application the user was in
-/// activates again. The watcher dropped Neru's own activation in between, so
-/// this is the same application, and forwarding it would announce a focus
-/// change that did not happen. It is atomic because a notification can arrive off the main
-/// thread.
+/// Last forwarded activation. When a Neru alert closes, the previous app
+/// reactivates, and forwarding that would report a focus change that didn't
+/// happen. Atomic since notifications can arrive off the main thread.
 static _Atomic(pid_t) lastForwardedActivation = 0;
 
 #pragma mark - App Watcher Delegate Implementation
@@ -214,10 +210,9 @@ static _Atomic(pid_t) lastForwardedActivation = 0;
 
 #pragma mark - Front Application Switch (Carbon)
 
-// The Carbon front-application-switch event fires whenever the process owning
-// key focus changes. Unlike the NSWorkspace activation notifications above, it
-// also fires for UI agents (Notification Center, Control Center, menu bar
-// extras), which take key focus without a workspace-level activation.
+// The Carbon front app switch event fires whenever key focus changes process,
+// including UI agents (Notification Center, Control Center, menu bar extras)
+// that NSWorkspace activation misses.
 static EventHandlerRef gFrontAppSwitchHandler = NULL;
 
 static OSStatus neruFrontAppSwitched(EventHandlerCallRef call, EventRef event, void *userData) {
@@ -233,8 +228,7 @@ static OSStatus neruFrontAppSwitched(EventHandlerCallRef call, EventRef event, v
 		}
 
 		pid_t pid = 0;
-// The Process Manager PSN-to-pid conversion is deprecated, but the front-switch
-// event only carries a PSN, so it is the one way to identify the new front app.
+// Deprecated, but the event only has a PSN.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 		err = GetProcessPID(&psn, &pid);
@@ -245,7 +239,7 @@ static OSStatus neruFrontAppSwitched(EventHandlerCallRef call, EventRef event, v
 
 		NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
 
-		// An overlay panel of Neru's own taking key focus is not a switch.
+		// A Neru overlay panel taking key focus isn't a switch.
 		if (app == nil || isNeruProcess(app)) {
 			return noErr;
 		}
@@ -261,12 +255,9 @@ static OSStatus neruFrontAppSwitched(EventHandlerCallRef call, EventRef event, v
 
 #pragma mark - Menu Tracking
 
-/// Receives the system-wide menu tracking notifications. HIToolbox posts one
-/// distributed notification when any menu-tracking session begins and another
-/// when it ends. That covers every menu bar menu, third-party status item
-/// menus, Control Center panels and the Notification Center panel, which open
-/// and close as menu-tracking sessions without any workspace or accessibility
-/// event.
+/// Receives HIToolbox's distributed begin and end menu tracking
+/// notifications. They cover menu bar menus, status item menus, Control Center
+/// and Notification Center, which fire no workspace or AX events.
 @interface NeruMenuTrackingObserver : NSObject
 @end
 
@@ -281,11 +272,9 @@ static OSStatus neruFrontAppSwitched(EventHandlerCallRef call, EventRef event, v
 
 #pragma mark - UI Change Sources
 
-// The menu tracking observer is nil while the sources are off, as
-// gFrontAppSwitchHandler is NULL. Both are read and written on the main queue
-// only. The application event target's dispatcher runs there, and the
-// distributed center delivers on the registering thread's run loop, which the
-// watcher queue does not have.
+// nil while the sources are off, like gFrontAppSwitchHandler. Both are main
+// queue only, since the Carbon dispatcher and distributed delivery need its
+// run loop.
 static NeruMenuTrackingObserver *gMenuTrackingObserver = nil;
 
 void NeruStartUIChangeSources(void) {
@@ -300,9 +289,8 @@ void NeruStartUIChangeSources(void) {
 			return;
 		}
 
-		// The names are the literal strings HIToolbox posts, which have no
-		// public constant. Deliver-immediately keeps delivery live while Neru
-		// runs as a background agent.
+		// HIToolbox has no public constants for these names. Deliver
+		// immediately so a background agent still gets them.
 		gMenuTrackingObserver = [[NeruMenuTrackingObserver alloc] init];
 		NSDistributedNotificationCenter *distCenter = [NSDistributedNotificationCenter defaultCenter];
 		for (NSString *name in @[
@@ -394,11 +382,8 @@ void NeruStartAppWatcher(void) {
 		                                             name:NSApplicationDidChangeScreenParametersNotification
 		                                           object:nil];
 
-		// Synchronize the cached Mission Control state at startup.
-		// If detection is disabled (the default), this is a cheap no-op that
-		// resets the cache to false. When detection is later enabled via
-		// NeruSetDetectMissionControlEnabled, the queue, timer, and space-change
-		// observer are initialized lazily at that point.
+		// Sync the cached Mission Control state. With detection off (the
+		// default) this just resets it to false.
 		NeruUpdateMissionControlState();
 	});
 }
@@ -412,7 +397,7 @@ void NeruStopAppWatcher(void) {
 		if (delegate == nil)
 			return;
 
-		// Cancel any pending debounce timer synchronously before tearing down
+		// Cancel the pending debounce timer before tearing down
 		dispatch_sync(delegate.timerQueue, ^{
 			if (delegate.debounceTimer) {
 				dispatch_source_cancel(delegate.debounceTimer);

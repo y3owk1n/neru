@@ -12,7 +12,7 @@ const (
 	mainDocsCLISuffix = "/main/docs/reference/cli.md"
 )
 
-func TestDocsURLUsesVersionTagOrMain(t *testing.T) {
+func TestDocsURL(t *testing.T) {
 	testCases := []struct {
 		name       string
 		version    string
@@ -78,9 +78,9 @@ func TestDocsURLUsesVersionTagOrMain(t *testing.T) {
 	}
 }
 
-// TestRawURLUsesTheSameTreeAsDocsURL pins that a config's #:schema line names
-// the schema from the tree its build's docs link to.
-func TestRawURLUsesTheSameTreeAsDocsURL(t *testing.T) {
+// A config's #:schema line names the schema from the tree its build's docs
+// link to.
+func TestRawURLMatchesDocsURL(t *testing.T) {
 	testCases := []struct {
 		version string
 		want    string

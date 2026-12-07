@@ -14,9 +14,9 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/parity"
 )
 
-// SetField sets a field on a Config by dotted path (e.g. "hints.hint_characters").
-// Path elements use TOML tag names. Returns an error if the path is unknown or
-// the value cannot be converted.
+// SetField sets a Config field by dotted TOML path (e.g.
+// "hints.hint_characters"). It fails on an unknown path or a value that won't
+// convert.
 func SetField(cfg *config.Config, path, value string) error {
 	parts := strings.Split(path, ".")
 	if len(parts) == 0 || parts[0] == "" {
@@ -58,8 +58,8 @@ func SetField(cfg *config.Config, path, value string) error {
 // perPlatformType is what every config.PerPlatform option implements.
 var perPlatformType = reflect.TypeFor[interface{ PlatformValueType() reflect.Type }]()
 
-// setEveryPlatform gives each platform of a PerPlatform option the one value,
-// as the single-value form in a config file does.
+// setEveryPlatform sets value on every platform of a PerPlatform option, like
+// the single value form in a config file.
 func setEveryPlatform(field reflect.Value, value string) error {
 	for _, platform := range []parity.Platform{parity.Darwin, parity.Linux, parity.Windows} {
 		err := setLeafValue(findFieldByTomlTag(field, string(platform)), value)
@@ -71,7 +71,7 @@ func setEveryPlatform(field reflect.Value, value string) error {
 	return nil
 }
 
-// DeepCopyConfig returns a deep copy of cfg via JSON round-trip.
+// DeepCopyConfig returns a deep copy of cfg via a JSON round trip.
 func DeepCopyConfig(cfg *config.Config) (*config.Config, error) {
 	data, err := json.Marshal(cfg)
 	if err != nil {
@@ -122,10 +122,8 @@ func derefStruct(field reflect.Value) reflect.Value {
 	return field
 }
 
-// setLeafValue handles only config-relevant reflect.Kind variants (String,
-// Int, Float, Bool, Slice, Struct). All others are unreachable in valid config
-// paths. The exhaustive linter is suppressed because adding every Kind would be
-// noise.
+// setLeafValue handles the kinds config uses (String, Int, Float, Bool, Slice,
+// Struct). Others can't appear in a valid path.
 //
 //nolint:exhaustive
 func setLeafValue(field reflect.Value, value string) error {
@@ -189,7 +187,7 @@ func setLeafValue(field reflect.Value, value string) error {
 		if field.Type().Name() != "Color" {
 			return derrors.Newf(
 				derrors.CodeInvalidConfig,
-				"cannot set struct field %q directly; use a dotted path to a leaf field or provide a JSON object",
+				"cannot set struct field %q directly. Use a dotted path to a leaf field or provide a JSON object",
 				field.Type().Name(),
 			)
 		}
@@ -207,10 +205,9 @@ func setLeafValue(field reflect.Value, value string) error {
 	return nil
 }
 
-// parseSteps reads a list of binding steps the way the config file does: one
-// step, or a TOML array of them. Unlike other string lists it never splits on a
-// comma, because a step is a command line that can contain one. A step starts
-// with its command word, so only an array starts with "[".
+// parseSteps reads binding steps like the config file does, one step or a
+// TOML array. It never splits on commas since steps can contain them. Only an
+// array starts with "[".
 func parseSteps(value string) (config.StringOrStringArray, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
@@ -287,11 +284,9 @@ func parseColorValue(value string) config.Color {
 	return config.Color{Light: value, Dark: value}
 }
 
-// ValidateConfigSetField checks that path names a settable field and that
-// value parses as its type, by performing the mutation on a throwaway copy.
-// The CLI runs it before sending a change to the daemon. It skips the full
-// validation, because that depends on the user's other settings. Only the
-// daemon has those, and it validates the merged config itself.
+// ValidateConfigSetField checks that path is settable and value parses, by
+// setting it on a scratch default config. The CLI runs it before sending the
+// change. The daemon does full validation.
 func ValidateConfigSetField(path, value string) error {
 	return SetField(config.DefaultConfig(), path, value)
 }
@@ -313,9 +308,8 @@ func ConfigFieldType(path string) string {
 			return unknownField
 		}
 
-		// Intermediate path elements must resolve to structs so the next
-		// iteration can call findFieldByTomlTag without panicking on
-		// NumField of a non-struct type.
+		// Middle elements must be structs, or findFieldByTomlTag panics on
+		// NumField.
 		if partIdx < len(parts)-1 {
 			target = derefStruct(field)
 			if target.Kind() != reflect.Struct {
