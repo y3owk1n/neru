@@ -276,7 +276,7 @@ func TestVisionAdapter_ReadLinesAnswersWhetherLinesCanBeRead(t *testing.T) {
 		t.Fatalf("ReadLines(empty) = %v, %v, want nothing and an error", lines, err)
 	}
 
-	engine := platformwindows.OCRHealth()
+	engine := platformwindows.OCRHealth(t.Context())
 	if engine != nil && derrors.GetCode(err) != derrors.GetCode(engine) {
 		t.Fatalf(
 			"ReadLines(empty) = %v with no OCR engine (%v), want the engine's answer",

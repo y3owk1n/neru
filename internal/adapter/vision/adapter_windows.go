@@ -65,7 +65,7 @@ func (a *Adapter) DetectElements(
 	// activation only to be told there is nothing to read it with. After the
 	// first call this is a cached handle.
 	if cfg.DetectText {
-		engineErr := platformwindows.OCRHealth()
+		engineErr := platformwindows.OCRHealth(ctx)
 		if engineErr != nil {
 			return nil, engineErr
 		}
@@ -297,7 +297,7 @@ func (a *Adapter) Health(ctx context.Context) error {
 	default:
 	}
 
-	return platformwindows.OCRHealth()
+	return platformwindows.OCRHealth(ctx)
 }
 
 // captureProbe captures region for the captures that watch a region settle.
@@ -405,7 +405,7 @@ func (a *Adapter) ReadLines(
 	level ports.TextLevel,
 ) ([][]ports.TextPiece, error) {
 	if region.Empty() {
-		err := platformwindows.OCRHealth()
+		err := platformwindows.OCRHealth(ctx)
 		if err != nil {
 			return nil, err
 		}
