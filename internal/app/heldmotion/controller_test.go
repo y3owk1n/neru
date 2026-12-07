@@ -209,12 +209,10 @@ func TestGroup_ShortTap(t *testing.T) {
 
 	keys.Press("h", motion.Direction{X: -1}, 10)
 	keys.Release("h")
+	// A loaded machine can post the tap after waitQuiet's first window.
+	waitMoved(t, rec, 0)
 
-	last, count := waitQuiet(t, rec)
-	if count == 0 {
-		t.Fatal("a tap posted no cursor move")
-	}
-
+	last, _ := waitQuiet(t, rec)
 	if last.X < 88 || last.X > 92 || last.Y != 100 {
 		t.Fatalf("tap landed at %v, want about (90, 100)", last)
 	}
@@ -232,12 +230,9 @@ func TestGroup_TapAcrossTicks(t *testing.T) {
 	keys.Press("h", motion.Direction{X: -1}, 10)
 	time.Sleep(60 * time.Millisecond)
 	keys.Release("h")
+	waitMoved(t, rec, 0)
 
-	last, count := waitQuiet(t, rec)
-	if count == 0 {
-		t.Fatal("a tap posted no cursor move")
-	}
-
+	last, _ := waitQuiet(t, rec)
 	if last.X != 90 || last.Y != 100 {
 		t.Fatalf("tap landed at %v, want (90, 100)", last)
 	}
