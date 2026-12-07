@@ -232,24 +232,24 @@ func (a *Adapter) scanWindow(
 	defer func() { <-scan.sem }()
 	defer window.Release()
 
-	nodes, nodesErr := a.client.ClickableNodes(ctx, window, stringRoles(filter.Roles), 0,
+	elements, elementsErr := a.client.ClickableNodes(ctx, window, stringRoles(filter.Roles), 0,
 		filter.ReadElementState)
-	if nodesErr != nil {
-		a.logger.Warn("Failed to collect clickable nodes from window", zap.Error(nodesErr))
-		scan.recordFailure(nodesErr)
+	if elementsErr != nil {
+		a.logger.Warn("Failed to collect clickable elements from window", zap.Error(elementsErr))
+		scan.recordFailure(elementsErr)
 
 		return
 	}
 
-	elements, processErr := a.processClickableNodes(ctx, nodes, filter)
-	if processErr != nil {
-		a.logger.Warn("Failed to process clickable nodes from window", zap.Error(processErr))
-		scan.recordFailure(processErr)
+	// A canceled scan returns a partial window, so report the cancel instead.
+	ctxErr := a.checkContext(ctx)
+	if ctxErr != nil {
+		scan.recordFailure(ctxErr)
 
 		return
 	}
 
-	scan.add(elements)
+	scan.add(a.filterElements(elements, filter))
 }
 
 // supplementarySource is a surface outside the frontmost window.

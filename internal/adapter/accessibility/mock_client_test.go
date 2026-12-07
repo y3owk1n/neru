@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/y3owk1n/neru/internal/adapter/accessibility/ax"
+	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
 // MockAXClient is a mock implementation of ax.Client for testing.
@@ -20,13 +21,13 @@ type MockAXClient struct {
 	MockFocusedApp    ax.App
 	MockFocusedAppErr error
 
-	MockClickableNodes    []ax.Node
+	MockClickableNodes    []*MockNode
 	MockClickableNodesErr error
 
-	MockMenuBarNodes    []ax.Node
+	MockMenuBarNodes    []*MockNode
 	MockMenuBarNodesErr error
 
-	MockBundleNodes    []ax.Node
+	MockBundleNodes    []*MockNode
 	MockBundleNodesErr error
 
 	MockActionErr error
@@ -88,20 +89,20 @@ func (m *MockAXClient) ClickableNodes(
 	roles []string,
 	_ int,
 	_ bool,
-) ([]ax.Node, error) {
+) ([]*element.Element, error) {
 	m.mu.Lock()
 	m.LastClickableNodesRoles = roles
 	m.ClickableNodesRolesHistory = append(m.ClickableNodesRolesHistory, roles)
 	m.mu.Unlock()
 
-	return m.MockClickableNodes, m.MockClickableNodesErr
+	return mockElements(m.MockClickableNodes), m.MockClickableNodesErr
 }
 
 // MenuBarClickableElements returns the configured menu bar nodes or error.
 func (m *MockAXClient) MenuBarClickableElements(
 	_ context.Context,
 	maxDepth int,
-) ([]ax.Node, error) {
+) ([]*element.Element, error) {
 	m.mu.Lock()
 	m.LastCalledMaxDepth = maxDepth
 	m.mu.Unlock()
@@ -110,11 +111,14 @@ func (m *MockAXClient) MenuBarClickableElements(
 		m.OnMenuBarRead()
 	}
 
-	return m.MockMenuBarNodes, m.MockMenuBarNodesErr
+	return mockElements(m.MockMenuBarNodes), m.MockMenuBarNodesErr
 }
 
 // MissionControlClickableNodes counts the call and returns no nodes.
-func (m *MockAXClient) MissionControlClickableNodes(_ context.Context, _ int) ([]ax.Node, error) {
+func (m *MockAXClient) MissionControlClickableNodes(
+	_ context.Context,
+	_ int,
+) ([]*element.Element, error) {
 	m.mu.Lock()
 	m.MissionControlCalls++
 	m.mu.Unlock()
@@ -128,7 +132,7 @@ func (m *MockAXClient) ClickableElementsFromBundleID(
 	bundleID string,
 	roles []string,
 	maxDepth int,
-) ([]ax.Node, error) {
+) ([]*element.Element, error) {
 	m.mu.Lock()
 	m.LastCalledBundleID = bundleID
 	m.LastCalledMaxDepth = maxDepth
@@ -139,7 +143,7 @@ func (m *MockAXClient) ClickableElementsFromBundleID(
 		m.OnBundleRead()
 	}
 
-	return m.MockBundleNodes, m.MockBundleNodesErr
+	return mockElements(m.MockBundleNodes), m.MockBundleNodesErr
 }
 
 // CheckPermissions returns the configured permissions state.
@@ -202,9 +206,8 @@ func (a *MockApp) Info() (*ax.AppInfo, error) {
 	return a.MockInfo, nil
 }
 
-var _ ax.Node = (*MockNode)(nil)
-
-// MockNode is a mock implementation of ax.Node.
+// MockNode is one element a mock client returns. Like the real clients, the
+// mock drops nodes with no area.
 type MockNode struct {
 	MockID          string
 	MockBounds      image.Rectangle
@@ -218,55 +221,26 @@ type MockNode struct {
 	MockClickable   bool
 }
 
-// ID returns the configured ID.
-func (n *MockNode) ID() string {
-	return n.MockID
-}
+func mockElements(nodes []*MockNode) []*element.Element {
+	elements := make([]*element.Element, 0, len(nodes))
 
-// Bounds returns the configured bounds.
-func (n *MockNode) Bounds() image.Rectangle {
-	return n.MockBounds
-}
+	for _, node := range nodes {
+		converted, err := element.NewElement(
+			element.ID(node.MockID),
+			node.MockBounds,
+			element.Role(node.MockRole),
+			element.WithClickable(node.MockClickable),
+			element.WithTitle(node.MockTitle),
+			element.WithDescription(node.MockDescription),
+			element.WithValue(node.MockValue),
+			element.WithSearchText(node.MockSearchText),
+			element.WithFocused(node.MockFocused),
+			element.WithIdentifier(node.MockIdentifier),
+		)
+		if err == nil {
+			elements = append(elements, converted)
+		}
+	}
 
-// Role returns the configured role.
-func (n *MockNode) Role() string {
-	return n.MockRole
+	return elements
 }
-
-// Title returns the configured title.
-func (n *MockNode) Title() string {
-	return n.MockTitle
-}
-
-// Description returns the configured description.
-func (n *MockNode) Description() string {
-	return n.MockDescription
-}
-
-// Value returns the configured value.
-func (n *MockNode) Value() string {
-	return n.MockValue
-}
-
-// SearchText returns the configured search text.
-func (n *MockNode) SearchText() string {
-	return n.MockSearchText
-}
-
-// IsFocused returns the configured focused state.
-func (n *MockNode) IsFocused() bool {
-	return n.MockFocused
-}
-
-// Identifier returns the configured identifier.
-func (n *MockNode) Identifier() string {
-	return n.MockIdentifier
-}
-
-// IsClickable returns the configured clickable state.
-func (n *MockNode) IsClickable() bool {
-	return n.MockClickable
-}
-
-// Release is a no-op for mock nodes.
-func (n *MockNode) Release() {}

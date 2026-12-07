@@ -4,6 +4,8 @@ package atspi
 
 import (
 	"image"
+
+	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
 // atspiWindow implements ax.Window for an AT-SPI frame.
@@ -21,7 +23,8 @@ func (w *atspiWindow) Release() {}
 
 func (w *atspiWindow) Role() string { return atspiRoleFrame }
 
-// atspiNode implements ax.Node for a clickable AT-SPI element.
+// atspiNode is one clickable element a scan read. The visibility check and
+// the UI watch use ref.
 type atspiNode struct {
 	ref         accRef
 	id          string
@@ -34,22 +37,26 @@ type atspiNode struct {
 	rect        image.Rectangle
 }
 
-func (n *atspiNode) ID() string { return n.id }
+// elementsFrom converts a scan's nodes, dropping any with no area.
+func elementsFrom(nodes []*atspiNode) []*element.Element {
+	elements := make([]*element.Element, 0, len(nodes))
 
-func (n *atspiNode) Bounds() image.Rectangle { return n.rect }
+	for _, node := range nodes {
+		converted, err := element.NewElement(
+			element.ID(node.id),
+			node.rect,
+			element.Role(node.role),
+			element.WithClickable(true),
+			element.WithTitle(node.title),
+			element.WithDescription(node.description),
+			element.WithValue(node.value),
+			element.WithFocused(node.focused),
+			element.WithIdentifier(node.identifier),
+		)
+		if err == nil {
+			elements = append(elements, converted)
+		}
+	}
 
-func (n *atspiNode) Role() string { return n.role }
-
-func (n *atspiNode) Title() string { return n.title }
-
-func (n *atspiNode) Description() string { return n.description }
-
-func (n *atspiNode) Value() string { return n.value }
-
-func (n *atspiNode) IsFocused() bool { return n.focused }
-
-func (n *atspiNode) Identifier() string { return n.identifier }
-
-func (n *atspiNode) IsClickable() bool { return true }
-
-func (n *atspiNode) Release() {}
+	return elements
+}

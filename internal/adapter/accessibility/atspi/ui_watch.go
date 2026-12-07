@@ -13,7 +13,6 @@ import (
 	"github.com/godbus/dbus/v5"
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/accessibility/ax"
 	"github.com/y3owk1n/neru/internal/derrors"
 	"github.com/y3owk1n/neru/internal/ports"
 )
@@ -118,13 +117,12 @@ func (c *Client) noteWatchFrame(reachable bool, frame accRef) {
 
 // noteWatchNodes records other bus names a scan of frame found elements on,
 // such as a browser page in a separate process.
-func (c *Client) noteWatchNodes(frame accRef, nodes []ax.Node) {
+func (c *Client) noteWatchNodes(frame accRef, nodes []*atspiNode) {
 	var names []string
 
 	for _, node := range nodes {
-		n, ok := node.(*atspiNode)
-		if ok && n.ref.Name != frame.Name && !slices.Contains(names, n.ref.Name) {
-			names = append(names, n.ref.Name)
+		if node.ref.Name != frame.Name && !slices.Contains(names, node.ref.Name) {
+			names = append(names, node.ref.Name)
 		}
 	}
 

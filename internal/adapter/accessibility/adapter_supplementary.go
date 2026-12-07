@@ -48,7 +48,7 @@ func (a *Adapter) addMenubarElements(
 	collectAdditionalTarget := func(bundleID string) {
 		defer waitGroup.Done()
 
-		additionalNodes, err := a.client.ClickableElementsFromBundleID(
+		additional, err := a.client.ClickableElementsFromBundleID(
 			ctx,
 			bundleID,
 			menubarRoles,
@@ -62,25 +62,7 @@ func (a *Adapter) addMenubarElements(
 			return
 		}
 
-		var localElements []*element.Element
-
-		failed := 0
-
-		for _, node := range additionalNodes {
-			elem, elemErr := a.convertToDomainElement(node)
-
-			node.Release()
-
-			if elemErr != nil {
-				failed++
-
-				continue
-			}
-
-			if a.MatchesFilter(elem, filter) {
-				localElements = append(localElements, elem)
-			}
-		}
+		localElements := a.filterElements(additional, filter)
 
 		resultsMutex.Lock()
 
@@ -89,8 +71,7 @@ func (a *Adapter) addMenubarElements(
 
 		a.logger.Debug("Included additional menubar elements",
 			zap.String("bundle_id", bundleID),
-			zap.Int("count", len(localElements)),
-			zap.Int("failed", failed))
+			zap.Int("count", len(localElements)))
 	}
 
 	// Each target is its own process, so read them alongside the focused app's
@@ -101,30 +82,13 @@ func (a *Adapter) addMenubarElements(
 		go collectAdditionalTarget(bundleID)
 	}
 
-	menubarNodes, menubarNodesErr := a.client.MenuBarClickableElements(ctx, menubarTreeDepth)
-	if menubarNodesErr != nil {
-		a.logger.Warn("Failed to get menubar elements", zap.Error(menubarNodesErr))
+	menubarElements, menubarElementsErr := a.client.MenuBarClickableElements(ctx, menubarTreeDepth)
+	if menubarElementsErr != nil {
+		a.logger.Warn("Failed to get menubar elements", zap.Error(menubarElementsErr))
 	} else {
-		failed := 0
+		elements = append(elements, a.filterElements(menubarElements, filter)...)
 
-		for _, node := range menubarNodes {
-			element, elementErr := a.convertToDomainElement(node)
-
-			node.Release()
-
-			if elementErr != nil {
-				failed++
-
-				continue
-			}
-
-			if a.MatchesFilter(element, filter) {
-				elements = append(elements, element)
-			}
-		}
-
-		a.logger.Debug("Included menubar elements", zap.Int("count", len(menubarNodes)),
-			zap.Int("failed", failed))
+		a.logger.Debug("Included menubar elements", zap.Int("count", len(menubarElements)))
 	}
 
 	waitGroup.Wait()
@@ -169,37 +133,22 @@ func (a *Adapter) addDockElements(
 		return elements
 	}
 
-	dockNodes, dockNodesErr := a.client.ClickableNodes(
+	dockElements, dockElementsErr := a.client.ClickableNodes(
 		ctx,
 		dockApp,
 		dockRoles,
 		dockTreeDepth,
 		false,
 	)
-	if dockNodesErr != nil {
-		a.logger.Warn("Failed to get dock elements", zap.Error(dockNodesErr))
+	if dockElementsErr != nil {
+		a.logger.Warn("Failed to get dock elements", zap.Error(dockElementsErr))
 
 		return elements
 	}
 
-	failed := 0
+	elements = append(elements, dockElements...)
 
-	for _, node := range dockNodes {
-		element, elementErr := a.convertToDomainElement(node)
-
-		node.Release()
-
-		if elementErr != nil {
-			failed++
-
-			continue
-		}
-
-		elements = append(elements, element)
-	}
-
-	a.logger.Debug("Included dock elements", zap.Int("count", len(dockNodes)),
-		zap.Int("failed", failed))
+	a.logger.Debug("Included dock elements", zap.Int("count", len(dockElements)))
 
 	return elements
 }
@@ -217,36 +166,21 @@ func (a *Adapter) addNotificationCenterElements(
 	copy(ncRoles, originalRoles)
 	ncRoles[len(originalRoles)] = string(element.RoleGroup)
 
-	ncNodes, ncNodesErr := a.client.ClickableElementsFromBundleID(
+	ncElements, ncElementsErr := a.client.ClickableElementsFromBundleID(
 		ctx,
 		ncBundleID,
 		ncRoles,
 		0,
 	)
-	if ncNodesErr != nil {
-		a.logger.Warn("Failed to get notification center elements", zap.Error(ncNodesErr))
+	if ncElementsErr != nil {
+		a.logger.Warn("Failed to get notification center elements", zap.Error(ncElementsErr))
 
 		return elements
 	}
 
-	failed := 0
+	elements = append(elements, ncElements...)
 
-	for _, node := range ncNodes {
-		element, elementErr := a.convertToDomainElement(node)
-
-		node.Release()
-
-		if elementErr != nil {
-			failed++
-
-			continue
-		}
-
-		elements = append(elements, element)
-	}
-
-	a.logger.Debug("Included notification center elements", zap.Int("count", len(ncNodes)),
-		zap.Int("failed", failed))
+	a.logger.Debug("Included notification center elements", zap.Int("count", len(ncElements)))
 
 	return elements
 }
@@ -281,31 +215,22 @@ func (a *Adapter) addStageManagerElements(
 		return elements
 	}
 
-	wmNodes, wmNodesErr := a.client.ClickableNodes(ctx, wmApp, nil, stageManagerTreeDepth, false)
-	if wmNodesErr != nil {
-		a.logger.Warn("Failed to get window manager elements", zap.Error(wmNodesErr))
+	wmElements, wmElementsErr := a.client.ClickableNodes(
+		ctx,
+		wmApp,
+		nil,
+		stageManagerTreeDepth,
+		false,
+	)
+	if wmElementsErr != nil {
+		a.logger.Warn("Failed to get window manager elements", zap.Error(wmElementsErr))
 
 		return elements
 	}
 
-	failed := 0
+	elements = append(elements, wmElements...)
 
-	for _, node := range wmNodes {
-		element, elementErr := a.convertToDomainElement(node)
-
-		node.Release()
-
-		if elementErr != nil {
-			failed++
-
-			continue
-		}
-
-		elements = append(elements, element)
-	}
-
-	a.logger.Debug("Included window manager elements", zap.Int("count", len(wmNodes)),
-		zap.Int("failed", failed))
+	a.logger.Debug("Included window manager elements", zap.Int("count", len(wmElements)))
 
 	return elements
 }
@@ -317,36 +242,21 @@ func (a *Adapter) addPIPElements(
 ) []*element.Element {
 	const pipBundleID = "com.apple.PIPAgent"
 
-	pipNodes, pipNodesErr := a.client.ClickableElementsFromBundleID(
+	pipElements, pipElementsErr := a.client.ClickableElementsFromBundleID(
 		ctx,
 		pipBundleID,
 		nil,
 		flatAppTreeDepth,
 	)
-	if pipNodesErr != nil {
-		a.logger.Warn("Failed to get Picture in Picture elements", zap.Error(pipNodesErr))
+	if pipElementsErr != nil {
+		a.logger.Warn("Failed to get Picture in Picture elements", zap.Error(pipElementsErr))
 
 		return elements
 	}
 
-	failed := 0
+	elements = append(elements, pipElements...)
 
-	for _, node := range pipNodes {
-		element, elementErr := a.convertToDomainElement(node)
-
-		node.Release()
-
-		if elementErr != nil {
-			failed++
-
-			continue
-		}
-
-		elements = append(elements, element)
-	}
-
-	a.logger.Debug("Included Picture in Picture elements", zap.Int("count", len(pipNodes)),
-		zap.Int("failed", failed))
+	a.logger.Debug("Included Picture in Picture elements", zap.Int("count", len(pipElements)))
 
 	return elements
 }
@@ -358,36 +268,21 @@ func (a *Adapter) addScreenCaptureElements(
 ) []*element.Element {
 	const screenCaptureBundleID = "com.apple.screencaptureui"
 
-	screenCaptureNodes, screenCaptureNodesErr := a.client.ClickableElementsFromBundleID(
+	screenCaptureElements, screenCaptureElementsErr := a.client.ClickableElementsFromBundleID(
 		ctx,
 		screenCaptureBundleID,
 		nil,
 		flatAppTreeDepth,
 	)
-	if screenCaptureNodesErr != nil {
-		a.logger.Warn("Failed to get Screen Capture elements", zap.Error(screenCaptureNodesErr))
+	if screenCaptureElementsErr != nil {
+		a.logger.Warn("Failed to get Screen Capture elements", zap.Error(screenCaptureElementsErr))
 
 		return elements
 	}
 
-	failed := 0
+	elements = append(elements, screenCaptureElements...)
 
-	for _, node := range screenCaptureNodes {
-		element, elementErr := a.convertToDomainElement(node)
-
-		node.Release()
-
-		if elementErr != nil {
-			failed++
-
-			continue
-		}
-
-		elements = append(elements, element)
-	}
-
-	a.logger.Debug("Included Screen Capture elements", zap.Int("count", len(screenCaptureNodes)),
-		zap.Int("failed", failed))
+	a.logger.Debug("Included Screen Capture elements", zap.Int("count", len(screenCaptureElements)))
 
 	return elements
 }
@@ -395,32 +290,14 @@ func (a *Adapter) addScreenCaptureElements(
 // addMissionControlElements adds the current desktop's windows and, when
 // expanded, the Spaces bar.
 func (a *Adapter) addMissionControlElements(ctx context.Context) []*element.Element {
-	nodes, nodesErr := a.client.MissionControlClickableNodes(ctx, missionControlTreeDepth)
-	if nodesErr != nil {
-		a.logger.Warn("Failed to get Mission Control elements", zap.Error(nodesErr))
+	elements, elementsErr := a.client.MissionControlClickableNodes(ctx, missionControlTreeDepth)
+	if elementsErr != nil {
+		a.logger.Warn("Failed to get Mission Control elements", zap.Error(elementsErr))
 
 		return nil
 	}
 
-	elements := make([]*element.Element, 0, len(nodes))
-	failed := 0
-
-	for _, node := range nodes {
-		converted, convertErr := a.convertToDomainElement(node)
-
-		node.Release()
-
-		if convertErr != nil {
-			failed++
-
-			continue
-		}
-
-		elements = append(elements, converted)
-	}
-
-	a.logger.Debug("Included Mission Control elements", zap.Int("count", len(nodes)),
-		zap.Int("failed", failed))
+	a.logger.Debug("Included Mission Control elements", zap.Int("count", len(elements)))
 
 	return elements
 }

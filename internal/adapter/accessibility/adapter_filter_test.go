@@ -9,7 +9,6 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/y3owk1n/neru/internal/adapter/accessibility"
-	"github.com/y3owk1n/neru/internal/adapter/accessibility/ax"
 	"github.com/y3owk1n/neru/internal/domain/element"
 	"github.com/y3owk1n/neru/internal/ports"
 )
@@ -24,23 +23,23 @@ const (
 
 // filterTestNodes is the AX node set the filter cases run against. Each filter
 // field singles out some node, and the constraints vary independently.
-func filterTestNodes() []ax.Node {
-	return []ax.Node{
-		&accessibility.MockNode{
+func filterTestNodes() []*accessibility.MockNode {
+	return []*accessibility.MockNode{
+		{
 			MockID:        idBigButton,
 			MockBounds:    image.Rect(0, 0, 100, 40),
 			MockRole:      axButtonRole,
 			MockTitle:     "Save",
 			MockClickable: true,
 		},
-		&accessibility.MockNode{
+		{
 			MockID:        idTinyButton,
 			MockBounds:    image.Rect(0, 0, 4, 4),
 			MockRole:      axButtonRole,
 			MockTitle:     "x",
 			MockClickable: true,
 		},
-		&accessibility.MockNode{
+		{
 			MockID:         idBigLink,
 			MockBounds:     image.Rect(0, 0, 200, 30),
 			MockRole:       axLinkRole,
@@ -48,7 +47,7 @@ func filterTestNodes() []ax.Node {
 			MockSearchText: "Apple Notes row",
 			MockClickable:  true,
 		},
-		&accessibility.MockNode{
+		{
 			MockID:        idWideFlatLink,
 			MockBounds:    image.Rect(0, 0, 300, 4),
 			MockRole:      axLinkRole,
