@@ -450,10 +450,10 @@ func normalizeMaxLabelLength(maxLabelLength int) int {
 	return min(max(maxLabelLength, MinLabelLength), DefaultMaxLabelLength)
 }
 
-// normalizeDisplayScale returns 1 for an unset scale or one below 1. Below 1
-// would mean a screen smaller than its own pixels.
+// normalizeDisplayScale returns 1 for an unset, NaN or infinite scale, or one
+// below 1. Below 1 would mean a screen smaller than its own pixels.
 func normalizeDisplayScale(scale float64) float64 {
-	if scale < 1 {
+	if math.IsNaN(scale) || math.IsInf(scale, 0) || scale < 1 {
 		return 1
 	}
 
