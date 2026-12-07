@@ -130,9 +130,15 @@ type ElementInfo struct {
 }
 
 // NewElementInfo builds an ElementInfo from attribute values, so the shell's
-// menu bar filter can be tested without a live tree.
-func NewElementInfo(role, subrole, title string) ElementInfo {
-	return ElementInfo{role: role, subrole: subrole, title: title}
+// menu bar filters can be tested without a live tree.
+func NewElementInfo(role, subrole, title string, frame image.Rectangle) ElementInfo {
+	return ElementInfo{
+		role:     role,
+		subrole:  subrole,
+		title:    title,
+		position: frame.Min,
+		size:     frame.Size(),
+	}
 }
 
 // Position returns the element position.
