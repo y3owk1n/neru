@@ -159,23 +159,32 @@ func TestGroup_Press_AfterConcurrentChurnRestartsTheLoop(t *testing.T) {
 
 	_, before := waitQuiet(t, rec)
 
-	keys.Press("l", motion.Direction{X: 1}, 10)
+	// The churn's taps carry the cursor to the right edge, and a loaded
+	// machine can make the press join that loop before its last tick. The
+	// press heads left, so it moves either way.
+	keys.Press("h", motion.Direction{X: -1}, 10)
+	waitMoved(t, rec, before)
+	keys.Release("h")
+}
+
+// waitMoved blocks until the recorder holds more than before posts. It fails
+// the test when no new post arrives within a second.
+func waitMoved(t *testing.T, rec *recorder, before int) {
+	t.Helper()
 
 	deadline := time.Now().Add(time.Second)
 
 	for {
 		if _, after := rec.last(); after > before {
-			break
+			return
 		}
 
 		if time.Now().After(deadline) {
-			t.Fatal("cursor did not move after a fresh press following the churn")
+			t.Fatalf("cursor did not move within a second: still %d posts", before)
 		}
 
 		time.Sleep(heldmotion.TickInterval)
 	}
-
-	keys.Release("l")
 }
 
 // waitQuiet blocks until the recorder has seen no new post across a window of
@@ -314,15 +323,11 @@ func TestGroup_Press_TwoKeysGlideDiagonallyUntilReleased(t *testing.T) {
 	keys.Press("j", motion.Direction{Y: 1}, 10)
 	close(gate)
 
-	time.Sleep(100 * time.Millisecond)
-
+	// A long hold owes no tap, so release only once the glide has moved.
+	waitMoved(t, rec, 0)
 	keys.ReleaseAll()
 
-	last, count := waitQuiet(t, rec)
-	if count == 0 {
-		t.Fatal("no cursor moves posted while keys were held")
-	}
-
+	last, _ := waitQuiet(t, rec)
 	if last.X <= 100 || last.Y <= 100 {
 		t.Fatalf("last position %v, want down-right of the start", last)
 	}
