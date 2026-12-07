@@ -22,9 +22,8 @@ import (
 // CodeNotSupported and that counts as not reaching the screen. A handler built
 // without a port is a test, which has no screen to miss.
 //
-// The caller must hold h.mu. A draw may block, which is why every caller here
-// is either a mode transition or one of the documented locked-context
-// exceptions (`internal/app/modes/AGENTS.md`).
+// The caller must hold h.mu. A draw may block, and every mode surface draws
+// from locked context (`internal/app/modes/AGENTS.md`).
 func (h *handlerState) showFrame(frame ports.Frame, operation string) bool {
 	if h.overlayPort == nil {
 		return true
