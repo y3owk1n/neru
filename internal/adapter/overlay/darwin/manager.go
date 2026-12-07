@@ -290,6 +290,13 @@ func (m *Manager) Destroy() {
 		m.UseStickyModifiersOverlay(nil)
 	}
 
+	// The virtual pointer owns its own window too. This manager's own setter
+	// takes shareMu, which Destroy already holds, so Base's setter forgets it.
+	if m.VirtualPointerOverlay() != nil {
+		m.VirtualPointerOverlay().Destroy()
+		m.Base.UseVirtualPointerOverlay(nil)
+	}
+
 	// Forget the handle before releasing it, so a second Destroy cannot hand
 	// the same pointer to CFBridgingRelease twice.
 	window := m.window

@@ -615,6 +615,38 @@ func (m *Manager) DrawModeIndicator(cursorX, cursorY int) {
 	m.indicatorWin.Show()
 }
 
+// HideIndicator takes an indicator off the screen. The mode and sticky badges
+// are windows this manager owns, and their render components are stubs, so
+// Base's hide reaches nothing and this hides the window itself.
+func (m *Manager) HideIndicator(indicator ports.Indicator) {
+	m.Base.HideIndicator(indicator)
+
+	// Windows draws no cursor-following virtual pointer, so there is nothing to
+	// hide. Return before the lock, because the cursor-visibility path calls
+	// this with the mode handler's lock held and every draw contends renderMu.
+	if indicator == ports.VirtualPointerIndicator {
+		return
+	}
+
+	m.renderMu.Lock()
+	defer m.renderMu.Unlock()
+
+	// The poller hides an idle badge on every tick, and a hide waits on the
+	// overlay UI thread, so this skips a window that is hidden or never made.
+	switch indicator {
+	case ports.ModeIndicator:
+		if m.indicatorWin.Visible() {
+			m.indicatorWin.Hide()
+		}
+	case ports.StickyModifiersIndicator:
+		if m.stickyWin.Visible() {
+			m.stickyWin.Hide()
+		}
+	case ports.VirtualPointerIndicator:
+		// Returned above.
+	}
+}
+
 // DrawStickyModifiersIndicator renders a sticky modifiers indicator badge in
 // its own dedicated layered window, following the cursor without touching the
 // shared overlay.
