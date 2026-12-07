@@ -9,6 +9,7 @@ import (
 
 	"github.com/y3owk1n/neru/internal/adapter/accessibility/ax"
 	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
 // Client implements ax.Client using the infrastructure layer.
@@ -76,7 +77,7 @@ func (c *Client) ClickableNodes(
 	roles []string,
 	maxDepth int,
 	readState bool,
-) ([]ax.Node, error) {
+) ([]*element.Element, error) {
 	element, extractErr := c.extractElement(root)
 	if extractErr != nil {
 		return nil, extractErr
@@ -103,17 +104,7 @@ func (c *Client) ClickableNodes(
 	// Release the nodes not returned, or their retained AXUIElementRefs leak.
 	ReleaseTreeExcept(tree, clickableNodes)
 
-	clickableNodesResult := make([]ax.Node, len(clickableNodes))
-
-	for i, node := range clickableNodes {
-		clickableNodesResult[i] = &InfraNode{
-			node:           node,
-			clickable:      true,
-			settingsSource: c.settingsSource,
-		}
-	}
-
-	return clickableNodesResult, nil
+	return c.elementsFrom(clickableNodes), nil
 }
 
 // ApplicationByBundleID returns the application with the given bundle ID.
@@ -131,7 +122,7 @@ func (c *Client) ApplicationByBundleID(_ context.Context, bundleID string) (ax.A
 func (c *Client) MenuBarClickableElements(
 	ctx context.Context,
 	maxDepth int,
-) ([]ax.Node, error) {
+) ([]*element.Element, error) {
 	nodes, nodesErr := MenuBarClickableElements(
 		ctx,
 		c.logger,
@@ -146,16 +137,7 @@ func (c *Client) MenuBarClickableElements(
 		)
 	}
 
-	nodesResult := make([]ax.Node, len(nodes))
-	for index, node := range nodes {
-		nodesResult[index] = &InfraNode{
-			node:           node,
-			clickable:      true,
-			settingsSource: c.settingsSource,
-		}
-	}
-
-	return nodesResult, nil
+	return c.elementsFrom(nodes), nil
 }
 
 // MissionControlClickableNodes returns the clickable elements Mission Control
@@ -163,7 +145,7 @@ func (c *Client) MenuBarClickableElements(
 func (c *Client) MissionControlClickableNodes(
 	ctx context.Context,
 	maxDepth int,
-) ([]ax.Node, error) {
+) ([]*element.Element, error) {
 	nodes, nodesErr := MissionControlClickableElements(ctx, c.logger, c.settingsSource, maxDepth)
 	if nodesErr != nil {
 		if derrors.IsNotSupported(nodesErr) {
@@ -177,16 +159,7 @@ func (c *Client) MissionControlClickableNodes(
 		)
 	}
 
-	nodesResult := make([]ax.Node, len(nodes))
-	for index, node := range nodes {
-		nodesResult[index] = &InfraNode{
-			node:           node,
-			clickable:      true,
-			settingsSource: c.settingsSource,
-		}
-	}
-
-	return nodesResult, nil
+	return c.elementsFrom(nodes), nil
 }
 
 // ClickableElementsFromBundleID returns clickable elements of the app with
@@ -196,7 +169,7 @@ func (c *Client) ClickableElementsFromBundleID(
 	bundleID string,
 	roles []string,
 	maxDepth int,
-) ([]ax.Node, error) {
+) ([]*element.Element, error) {
 	nodes, nodesErr := ClickableElementsFromBundleID(
 		ctx,
 		bundleID,
@@ -213,16 +186,7 @@ func (c *Client) ClickableElementsFromBundleID(
 		)
 	}
 
-	nodesResult := make([]ax.Node, len(nodes))
-	for index, node := range nodes {
-		nodesResult[index] = &InfraNode{
-			node:           node,
-			clickable:      true,
-			settingsSource: c.settingsSource,
-		}
-	}
-
-	return nodesResult, nil
+	return c.elementsFrom(nodes), nil
 }
 
 // CheckPermissions checks if accessibility permissions are granted.
@@ -375,119 +339,51 @@ func (a *InfraApp) Info() (*ax.AppInfo, error) {
 	}, nil
 }
 
-// InfraNode wraps a TreeNode.
-type InfraNode struct {
-	node           *TreeNode
-	clickable      bool
-	settingsSource ax.SettingsSource
-}
+// elementsFrom converts tree nodes and releases each native handle. Nodes with
+// no area or no attributes are dropped.
+func (c *Client) elementsFrom(nodes []*TreeNode) []*element.Element {
+	elements := make([]*element.Element, 0, len(nodes))
 
-// ID returns the node ID.
-func (n *InfraNode) ID() string {
-	if n.node == nil {
-		return ""
+	for _, node := range nodes {
+		converted, err := elementFrom(node)
+
+		if handle := node.Element(); handle != nil {
+			handle.Release()
+		}
+
+		if err == nil {
+			elements = append(elements, converted)
+		}
 	}
 
-	return fmt.Sprintf("elem_%p", n.node.Element())
-}
-
-// Bounds returns the node bounds.
-func (n *InfraNode) Bounds() image.Rectangle {
-	if n.node == nil || n.node.Info() == nil {
-		return image.Rectangle{}
+	if dropped := len(nodes) - len(elements); dropped > 0 {
+		c.logger.Debug("Dropped clickable elements with no area or attributes",
+			zap.Int("dropped", dropped), zap.Int("node_count", len(nodes)))
 	}
 
-	info := n.node.Info()
+	return elements
+}
+
+// elementFrom builds the domain element for one clickable tree node.
+func elementFrom(node *TreeNode) (*element.Element, error) {
+	info := node.Info()
+	if info == nil {
+		return nil, derrors.New(derrors.CodeInvalidInput, "node has no attributes")
+	}
+
 	pos := info.Position()
 	size := info.Size()
 
-	return image.Rect(
-		pos.X,
-		pos.Y,
-		pos.X+size.X,
-		pos.Y+size.Y,
+	return element.NewElement(
+		element.ID(fmt.Sprintf("elem_%p", node.Element())),
+		image.Rect(pos.X, pos.Y, pos.X+size.X, pos.Y+size.Y),
+		element.Role(info.Role()),
+		element.WithClickable(true),
+		element.WithTitle(info.Title()),
+		element.WithDescription(info.Description()),
+		element.WithValue(info.Value()),
+		element.WithSearchText(info.SearchText()),
+		element.WithFocused(info.IsFocused()),
+		element.WithIdentifier(info.Identifier()),
 	)
-}
-
-// Role returns the node role.
-func (n *InfraNode) Role() string {
-	if n.node == nil || n.node.Info() == nil {
-		return ""
-	}
-
-	return n.node.Info().Role()
-}
-
-// Title returns the node title.
-func (n *InfraNode) Title() string {
-	if n.node == nil || n.node.Info() == nil {
-		return ""
-	}
-
-	return n.node.Info().Title()
-}
-
-// Description returns the node description.
-func (n *InfraNode) Description() string {
-	if n.node == nil || n.node.Info() == nil {
-		return ""
-	}
-
-	return n.node.Info().Description()
-}
-
-// Value returns the node value.
-func (n *InfraNode) Value() string {
-	if n.node == nil || n.node.Info() == nil {
-		return ""
-	}
-
-	return n.node.Info().Value()
-}
-
-// SearchText returns additional text collected from the node subtree.
-func (n *InfraNode) SearchText() string {
-	if n.node == nil || n.node.Info() == nil {
-		return ""
-	}
-
-	return n.node.Info().SearchText()
-}
-
-// IsFocused returns whether the node has keyboard focus.
-func (n *InfraNode) IsFocused() bool {
-	if n.node == nil || n.node.Info() == nil {
-		return false
-	}
-
-	return n.node.Info().IsFocused()
-}
-
-// Identifier returns the identifier the app's developer gave the node.
-func (n *InfraNode) Identifier() string {
-	if n.node == nil || n.node.Info() == nil {
-		return ""
-	}
-
-	return n.node.Info().Identifier()
-}
-
-// IsClickable returns true if the node is clickable.
-func (n *InfraNode) IsClickable() bool {
-	if n.clickable {
-		return true
-	}
-
-	if n.node == nil || n.node.Element() == nil {
-		return false
-	}
-
-	return n.node.Element().IsClickable(n.node.Info(), nil, n.settingsSource, false)
-}
-
-// Release releases the underlying AXUIElementRef held by this node.
-func (n *InfraNode) Release() {
-	if n.node != nil && n.node.Element() != nil {
-		n.node.Element().Release()
-	}
 }

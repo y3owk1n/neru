@@ -206,7 +206,7 @@ func TestClient_ScanEditableText(t *testing.T) {
 
 				got := make(map[string]string)
 				for _, node := range scan(New(zap.NewNop(), nil), roles) {
-					got[fixtureName(node)] = node.Role()
+					got[fixtureName(node)] = node.role
 				}
 
 				if !maps.Equal(got, test.want) {
@@ -258,7 +258,7 @@ func TestClient_ScanNameAndValue(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			got := make(map[string][3]string)
 			for _, node := range scan(New(zap.NewNop(), nil), roles) {
-				got[fixtureName(node)] = [3]string{node.Title(), node.Description(), node.Value()}
+				got[fixtureName(node)] = [3]string{node.title, node.description, node.value}
 			}
 
 			if !maps.Equal(got, want) {
@@ -423,7 +423,7 @@ func TestClient_WalkGTK4Sensitive(t *testing.T) {
 
 	exportFixture(t, app, frame)
 
-	var out []ax.Node
+	var out []*atspiNode
 
 	visited := 0
 	New(zap.NewNop(), nil).walk(t.Context(), scanner, frame.ref,
@@ -515,7 +515,7 @@ func TestClient_PlacementFor(t *testing.T) {
 
 			place, _ := client.placementFor(t.Context(), scanner, &atspiWindow{ref: test.frame.ref})
 
-			var out []ax.Node
+			var out []*atspiNode
 
 			visited := 0
 			client.walk(
@@ -536,7 +536,7 @@ func TestClient_PlacementFor(t *testing.T) {
 
 			got := make([]image.Point, 0, len(out))
 			for _, node := range out {
-				got = append(got, node.Bounds().Min)
+				got = append(got, node.rect.Min)
 			}
 
 			if !slices.Equal(got, []image.Point{test.want}) {
@@ -622,7 +622,7 @@ func TestClient_ScanStateOnDemand(t *testing.T) {
 
 				got := make(map[string]state)
 				for _, node := range scan(New(zap.NewNop(), nil), roles) {
-					got[fixtureName(node)] = state{node.Identifier(), node.IsFocused()}
+					got[fixtureName(node)] = state{node.identifier, node.focused}
 				}
 
 				if !maps.Equal(got, test.want) {
@@ -903,9 +903,9 @@ func TestClient_VisibleNodes(t *testing.T) {
 	place := placement{coordType: atspiCoordWindow, offset: image.Pt(100, 50)}
 	screen := image.Rect(110, 60, 130, 80)
 
-	nodes := []ax.Node{
-		&atspiNode{ref: shown.ref, id: "shown", rect: screen},
-		&atspiNode{ref: covered.ref, id: "covered", rect: screen},
+	nodes := []*atspiNode{
+		{ref: shown.ref, id: "shown", rect: screen},
+		{ref: covered.ref, id: "covered", rect: screen},
 	}
 
 	// Both buttons share a center, and the lookup there returns shown, so
@@ -914,7 +914,7 @@ func TestClient_VisibleNodes(t *testing.T) {
 
 	got := make([]string, 0, len(kept))
 	for _, node := range kept {
-		got = append(got, node.ID())
+		got = append(got, node.id)
 	}
 
 	if !slices.Equal(got, []string{"shown"}) {
@@ -951,12 +951,12 @@ func scanPaths(
 	scanner *dbus.Conn,
 	frame *fakeAccessible,
 	readState bool,
-) map[string]func(*Client, map[string]struct{}) []ax.Node {
+) map[string]func(*Client, map[string]struct{}) []*atspiNode {
 	t.Helper()
 
-	return map[string]func(*Client, map[string]struct{}) []ax.Node{
-		"walk": func(client *Client, roles map[string]struct{}) []ax.Node {
-			var out []ax.Node
+	return map[string]func(*Client, map[string]struct{}) []*atspiNode{
+		"walk": func(client *Client, roles map[string]struct{}) []*atspiNode {
+			var out []*atspiNode
 
 			visited := 0
 			client.walk(
@@ -975,7 +975,7 @@ func scanPaths(
 
 			return out
 		},
-		"collection": func(client *Client, roles map[string]struct{}) []ax.Node {
+		"collection": func(client *Client, roles map[string]struct{}) []*atspiNode {
 			out, ok := client.collectViaCollection(
 				t.Context(), scanner, frame.ref, roles, false, placement{}, readState)
 			if !ok {
@@ -988,8 +988,8 @@ func scanPaths(
 }
 
 // fixtureName returns the fixture name in a node's object path.
-func fixtureName(node ax.Node) string {
-	return strings.TrimPrefix(strings.Split(node.ID(), "@")[0], "/fixture/")
+func fixtureName(node *atspiNode) string {
+	return strings.TrimPrefix(strings.Split(node.id, "@")[0], "/fixture/")
 }
 
 // startPrivateBus runs a dbus-daemon for this test alone and returns its

@@ -265,7 +265,7 @@ func (c *Client) ClickableNodes(
 	roles []string,
 	maxDepth int,
 	readState bool,
-) ([]ax.Node, error) {
+) ([]*element.Element, error) {
 	win, ok := root.(*atspiWindow)
 	if !ok || !win.valid {
 		return nil, nil
@@ -317,7 +317,7 @@ func (c *Client) ClickableNodes(
 		zap.Duration("elapsed", time.Since(start)))
 
 	if path == scanPathCollection {
-		return out, nil
+		return elementsFrom(out), nil
 	}
 
 	// Report an empty result caused by fatal read errors. A partial result is
@@ -329,7 +329,7 @@ func (c *Client) ClickableNodes(
 		}
 	}
 
-	return out, nil
+	return elementsFrom(out), nil
 }
 
 // atspiMatchRule mirrors the Collection MatchRule struct (aiia{ss}iaiiasib).
@@ -493,7 +493,7 @@ func (c *Client) scan(
 	depth int,
 	place placement,
 	readState bool,
-) ([]ax.Node, string, int) {
+) ([]*atspiNode, string, int) {
 	// Try one Collection.GetMatches call first. It has no depth limit, so a limit
 	// below the default goes straight to the walk.
 	if depth == 0 || depth >= element.DefaultMaxDepth {
@@ -508,7 +508,7 @@ func (c *Client) scan(
 		limit = atspiWalkDepthCeiling
 	}
 
-	out := make([]ax.Node, 0, atspiClickableNodesCap)
+	out := make([]*atspiNode, 0, atspiClickableNodesCap)
 	visited := 0
 	c.walk(ctx, conn, root, roles, anyState, 0, limit, &out, &visited, place, readState)
 
@@ -557,7 +557,7 @@ func (c *Client) collectViaCollection(
 	anyState bool,
 	place placement,
 	readState bool,
-) ([]ax.Node, bool) {
+) ([]*atspiNode, bool) {
 	if os.Getenv("NERU_ATSPI_NO_COLLECTION") != "" {
 		return nil, false
 	}
@@ -644,7 +644,7 @@ func (c *Client) collectViaCollection(
 
 	waitGroup.Wait()
 
-	out := make([]ax.Node, 0, len(results))
+	out := make([]*atspiNode, 0, len(results))
 
 	for _, node := range results {
 		if node == nil {
@@ -976,7 +976,7 @@ func (c *Client) walk(
 	anyState bool,
 	depth int,
 	maxDepth int,
-	out *[]ax.Node,
+	out *[]*atspiNode,
 	visited *int,
 	place placement,
 	readState bool,

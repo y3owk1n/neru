@@ -8,8 +8,6 @@ import (
 	"sync"
 
 	"github.com/godbus/dbus/v5"
-
-	"github.com/y3owk1n/neru/internal/adapter/accessibility/ax"
 )
 
 // atspiMaxHitSteps bounds the hit test descent and the walk back up. It only
@@ -39,17 +37,16 @@ func (c *Client) visibleNodes(
 	ctx context.Context,
 	conn *dbus.Conn,
 	frame accRef,
-	nodes []ax.Node,
+	nodes []*atspiNode,
 	place placement,
-) []ax.Node {
+) []*atspiNode {
 	keep := make([]bool, len(nodes))
 	sem := make(chan struct{}, collectionMaxWorkers)
 
 	var waitGroup sync.WaitGroup
 
 	for index, node := range nodes {
-		atspi, ok := node.(*atspiNode)
-		if !ok || ctx.Err() != nil {
+		if ctx.Err() != nil {
 			keep[index] = true
 
 			continue
@@ -74,7 +71,7 @@ func (c *Client) visibleNodes(
 			center := image.Pt(bounds.Min.X+bounds.Dx()/2, bounds.Min.Y+bounds.Dy()/2)
 
 			keep[slot] = c.hitReaches(ctx, conn, frame, node.ref, center, place.coordType)
-		}(index, atspi)
+		}(index, node)
 	}
 
 	waitGroup.Wait()

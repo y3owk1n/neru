@@ -726,8 +726,8 @@ func (n *TreeNode) Release(keep map[*Element]struct{}) {
 			return
 		}
 		if _, kept := keep[node.element]; kept {
-			// Drop pointers to recycled nodes. InfraNode needs only Element()
-			// and Info().
+			// Drop pointers to recycled nodes. The client's conversion needs
+			// only Element() and Info().
 			node.children = nil
 			node.parent = nil
 

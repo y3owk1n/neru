@@ -2,7 +2,8 @@ package ax
 
 import (
 	"context"
-	"image"
+
+	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
 // Element is a generic accessibility element.
@@ -23,27 +24,28 @@ type Client interface {
 	FrontmostAndPopoverWindows(ctx context.Context) ([]Window, error)
 	FocusedApplication(ctx context.Context) (App, error)
 	ApplicationByBundleID(ctx context.Context, bundleID string) (App, error)
-	// ClickableNodes returns the clickable nodes under root. readState asks
-	// for each node's identifier and focused state (see
-	// ports.ElementFilter.ReadElementState).
+	// ClickableNodes returns the clickable elements under root. readState asks
+	// for each element's identifier and focused state (see
+	// ports.ElementFilter.ReadElementState). These methods release every native
+	// handle before they return and drop elements with no area.
 	ClickableNodes(
 		ctx context.Context,
 		root Element,
 		roles []string,
 		maxDepth int,
 		readState bool,
-	) ([]Node, error)
-	MenuBarClickableElements(ctx context.Context, maxDepth int) ([]Node, error)
+	) ([]*element.Element, error)
+	MenuBarClickableElements(ctx context.Context, maxDepth int) ([]*element.Element, error)
 	// MissionControlClickableNodes returns the hintable nodes Mission Control
 	// shows: the current desktop's windows, and the Spaces bar while expanded.
 	// CodeNotSupported off macOS.
-	MissionControlClickableNodes(ctx context.Context, maxDepth int) ([]Node, error)
+	MissionControlClickableNodes(ctx context.Context, maxDepth int) ([]*element.Element, error)
 	ClickableElementsFromBundleID(
 		ctx context.Context,
 		bundleID string,
 		roles []string,
 		maxDepth int,
-	) ([]Node, error)
+	) ([]*element.Element, error)
 
 	// System
 	CheckPermissions() bool
@@ -71,18 +73,4 @@ type App interface {
 	Element
 	BundleIdentifier() string
 	Info() (*AppInfo, error)
-}
-
-// Node is a node in the accessibility tree.
-type Node interface {
-	ID() string
-	Bounds() image.Rectangle
-	Role() string
-	Title() string
-	Description() string
-	Value() string
-	IsFocused() bool
-	Identifier() string
-	IsClickable() bool
-	Release()
 }

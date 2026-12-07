@@ -3,8 +3,14 @@ package accessibility
 import (
 	"testing"
 
+	"go.uber.org/goleak"
+
 	"github.com/y3owk1n/neru/internal/ports"
 )
+
+func TestMain(m *testing.M) {
+	goleak.VerifyTestMain(m)
+}
 
 func TestLowerFilter_LowercasesText(t *testing.T) {
 	lowered := lowerFilter(ports.ElementFilter{
