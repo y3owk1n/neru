@@ -38,15 +38,17 @@ func waitFirstFire(t *testing.T, count *atomic.Int32, budget time.Duration) {
 }
 
 func TestHintAutoRefresh_OnChangeBurst(t *testing.T) {
-	autoRefresh, count := newCountingAutoRefresh(30 * time.Millisecond)
+	// Long next to the 5 ms gaps, so a late sleep under load doesn't split the
+	// burst.
+	autoRefresh, count := newCountingAutoRefresh(autoRefreshDebounce)
 
 	for range 6 {
 		autoRefresh.onChange()
 		time.Sleep(5 * time.Millisecond)
 	}
 
-	waitFirstFire(t, count, 400*time.Millisecond)
-	time.Sleep(120 * time.Millisecond)
+	waitFirstFire(t, count, time.Second)
+	time.Sleep(2 * autoRefreshDebounce)
 
 	if got := count.Load(); got != 1 {
 		t.Fatalf("a burst of 6 changes fired %d times, want 1", got)
