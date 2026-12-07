@@ -69,11 +69,11 @@ func (capture *waylandEvdevCapture) startHotplugWatcher() {
 	capture.deviceMu.Unlock()
 
 	capture.hotplugWg.Add(1)
-	go capture.hotplugLoop()
+	go capture.hotplugLoop(inotifyFd)
 }
 
-// stopHotplugWatcher stops hotplugLoop, closes the inotify fd, and waits for
-// the goroutine.
+// stopHotplugWatcher stops hotplugLoop and waits for it before closing the
+// inotify fd, so the loop never reads a closed or reused fd.
 func (capture *waylandEvdevCapture) stopHotplugWatcher() {
 	capture.deviceMu.Lock()
 	inotifyFd := capture.inotifyFd
@@ -86,16 +86,16 @@ func (capture *waylandEvdevCapture) stopHotplugWatcher() {
 		}
 	})
 
+	capture.hotplugWg.Wait()
+
 	if inotifyFd != -1 {
 		_ = syscall.Close(inotifyFd)
 	}
-
-	capture.hotplugWg.Wait()
 }
 
-// hotplugLoop reads inotify without blocking, with a ticker between EAGAINs.
-// hotplugStopCh ends it without relying on the fd close.
-func (capture *waylandEvdevCapture) hotplugLoop() {
+// hotplugLoop reads inotifyFd without blocking, with a ticker between EAGAINs.
+// hotplugStopCh ends it.
+func (capture *waylandEvdevCapture) hotplugLoop(inotifyFd int) {
 	defer capture.hotplugWg.Done()
 
 	buf := make([]byte, waylandEvdevHotplugBufSize)
@@ -104,7 +104,7 @@ func (capture *waylandEvdevCapture) hotplugLoop() {
 	defer ticker.Stop()
 
 	for {
-		nread, err := syscall.Read(capture.inotifyFd, buf)
+		nread, err := syscall.Read(inotifyFd, buf)
 		if err != nil {
 			if errors.Is(err, syscall.EAGAIN) || errors.Is(err, syscall.EWOULDBLOCK) {
 				select {
