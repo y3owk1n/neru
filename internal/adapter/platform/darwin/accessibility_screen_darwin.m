@@ -175,12 +175,71 @@ int NeruScrollAtPoint(CGPoint pos, int deltaX, int deltaY, CGEventFlags flags) {
 /// How long one Dock query may take before detection gives up on it.
 static const float kNeruDockQueryTimeout = 0.25f;
 
-/// Whether Mission Control is up. Only then does the Dock's AX tree have a
-/// child with identifier "mc" (App Expose, Show Desktop and the Apps launcher
-/// don't). The window list can't tell, since the Dock's full-display window is
-/// always on screen. A timed-out read returns the last known state.
+/// macOS 27 window layers. WindowManager covers each display at the shield
+/// layer for Mission Control and App Expose, and draws the Spaces bar across
+/// the top at the Spaces bar layer for Mission Control alone.
+static const int kNeruExposeShieldLayer = 19;
+static const int kNeruSpacesBarLayer = 14;
+
+/// Whether a WindowManager window list shows Mission Control on some display:
+/// a shield covering the display and a Spaces bar along its top edge.
+static bool windowListShowsMissionControl(void) {
+	@autoreleasepool {
+		NSArray *list = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, kCGNullWindowID));
+		NSMutableArray<NSValue *> *shields = [NSMutableArray array];
+		NSMutableArray<NSValue *> *bars = [NSMutableArray array];
+
+		for (NSDictionary *info in list) {
+			if (![info[(id)kCGWindowOwnerName] isEqualToString:@"WindowManager"]) {
+				continue;
+			}
+
+			int layer = [info[(id)kCGWindowLayer] intValue];
+			if (layer != kNeruExposeShieldLayer && layer != kNeruSpacesBarLayer) {
+				continue;
+			}
+
+			CGRect bounds;
+			if (!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)info[(id)kCGWindowBounds], &bounds)) {
+				continue;
+			}
+
+			[(layer == kNeruExposeShieldLayer ? shields : bars)
+			    addObject:[NSValue valueWithRect:NSRectFromCGRect(bounds)]];
+		}
+
+		for (NSValue *shieldValue in shields) {
+			CGRect shield = NSRectToCGRect(shieldValue.rectValue);
+			CGDirectDisplayID display;
+			uint32_t count = 0;
+			if (CGGetDisplaysWithRect(shield, 1, &display, &count) != kCGErrorSuccess || count == 0 ||
+			    !CGRectEqualToRect(shield, CGDisplayBounds(display))) {
+				continue;
+			}
+
+			for (NSValue *barValue in bars) {
+				CGRect bar = NSRectToCGRect(barValue.rectValue);
+				if (CGPointEqualToPoint(bar.origin, shield.origin) && bar.size.width == shield.size.width) {
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+}
+
+/// Whether Mission Control is up. macOS 27 shows it in the window list and
+/// never in the Dock. On macOS 26 the Dock's AX tree has a child with
+/// identifier "mc" then. App Expose, Show Desktop and the Apps launcher don't
+/// add it. A timed-out Dock read returns the last known state.
 /// @return true if Mission Control is active, false otherwise
 static bool detectMissionControlActive(void) {
+	static const NSOperatingSystemVersion macOS27 = {27, 0, 0};
+	if ([[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:macOS27]) {
+		return windowListShowsMissionControl();
+	}
+
 	@autoreleasepool {
 		NSRunningApplication *dock =
 		    [[NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.apple.dock"] firstObject];
