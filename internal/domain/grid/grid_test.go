@@ -2,6 +2,7 @@ package grid_test
 
 import (
 	"image"
+	"math"
 	"strings"
 	"testing"
 
@@ -274,6 +275,23 @@ func assertGridPrefixesFormRectangles(t *testing.T, cells []*grid.Cell) {
 				region.area,
 				want,
 			)
+		}
+	}
+}
+
+func TestNewGridWithOptions_BadDisplayScale(t *testing.T) {
+	bounds := image.Rect(0, 0, 1920, 1080)
+	want := grid.NewGridWithOptions(grid.Options{Characters: testCharacters}, bounds, nil).Cells()
+
+	for _, scale := range []float64{math.Inf(1), math.NaN()} {
+		got := grid.NewGridWithOptions(
+			grid.Options{Characters: testCharacters, DisplayScale: scale},
+			bounds,
+			nil,
+		).Cells()
+
+		if len(got) != len(want) {
+			t.Errorf("scale %v: got %d cells, want %d like scale 1", scale, len(got), len(want))
 		}
 	}
 }
