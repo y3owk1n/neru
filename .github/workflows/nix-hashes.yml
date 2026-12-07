@@ -25,7 +25,7 @@ jobs:
               with:
                   ref: main
                   token: ${{ secrets.MY_RELEASE_PLEASE_TOKEN }}
-            - uses: "DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a" # v3.24.3
+            - uses: "DeterminateSystems/determinate-nix-action@dc616ff0f765e3d16f5719801515cdfbddd37cd2" # v3.24.4
             - name: Update hashes
               env:
                   GH_TOKEN: ${{ secrets.MY_RELEASE_PLEASE_TOKEN }}

@@ -17,7 +17,7 @@ jobs:
             # `id-token: write` and they could publish a flake as this repo. Tags and
             # branches can move. The first has a version comment so Dependabot can bump
             # it. The second can't, see below.
-            - uses: "DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a" # v3.24.3
+            - uses: "DeterminateSystems/determinate-nix-action@dc616ff0f765e3d16f5719801515cdfbddd37cd2" # v3.24.4
             # flakehub-push has no maintained major tag. Upstream's README uses `@main`,
             # and its newest release (v6, Jul 2025) is 147 commits behind `main` and
             # still on `using: node20`. So this uses the commit `main` pointed at. With no
