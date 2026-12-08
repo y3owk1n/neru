@@ -215,6 +215,42 @@ func TestScrollChunks_GranularCap(t *testing.T) {
 	}
 }
 
+func TestWholePixelChunks(t *testing.T) {
+	tests := []struct {
+		name  string
+		delta float64
+		steps int
+		want  []float64
+	}{
+		{name: "rounds the eased position", delta: 10, steps: 4, want: []float64{6, 3, 1, 0}},
+		{name: "negative tie rounds away from zero", delta: -4, steps: 2, want: []float64{-4, 0}},
+		{name: "one step", delta: 7, steps: 1, want: []float64{7}},
+		{name: "zero", delta: 0, steps: 3, want: []float64{0, 0, 0}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := wholePixelChunks(test.delta, test.steps)
+			if len(got) != len(test.want) {
+				t.Fatalf(
+					"wholePixelChunks(%v, %d) = %v, want %v",
+					test.delta,
+					test.steps,
+					got,
+					test.want,
+				)
+			}
+
+			for index := range got {
+				if got[index] != test.want[index] {
+					t.Fatalf("wholePixelChunks(%v, %d) = %v, want %v",
+						test.delta, test.steps, got, test.want)
+				}
+			}
+		})
+	}
+}
+
 func TestAnimator_AnimateDistance(t *testing.T) {
 	session := &fakeScrollSession{}
 	animator := New(

@@ -330,7 +330,7 @@ func MouseUp(button action.MouseButton) error {
 func ScrollAtCursor(deltaX, deltaY int, modifiers action.Modifiers) error {
 	anim, ok := currentAnimation()
 	if ok && anim.Scroll.Enabled {
-		scrollAnim.animate(
+		scrollAnim.Animate(
 			deltaX,
 			deltaY,
 			modifiers,
@@ -342,7 +342,7 @@ func ScrollAtCursor(deltaX, deltaY int, modifiers action.Modifiers) error {
 		return nil
 	}
 
-	scrollAnim.stop()
+	scrollAnim.Stop()
 
 	pos := CursorPosition()
 	cgPos := C.CGPoint{x: C.double(pos.X), y: C.double(pos.Y)}
