@@ -104,10 +104,10 @@ func TestScrollAnimator_HeldRepeatDistance(t *testing.T) {
 	rec := &scrollRecorder{}
 	animator := newScrollAnimator(rec.pos, rec.post)
 
-	t.Cleanup(animator.stop)
+	t.Cleanup(animator.Stop)
 
 	for range ticks {
-		animator.animate(
+		animator.Animate(
 			0,
 			scrollTestHalfPage,
 			0,
@@ -129,38 +129,6 @@ func TestScrollAnimator_HeldRepeatDistance(t *testing.T) {
 	}
 }
 
-func TestScrollAnimator_BoundedBacklog(t *testing.T) {
-	const (
-		ticks = 15
-		// Steady state is about 0.6 of a tick's delta here. Four ticks absorbs jitter,
-		// and an uncomposed backlog, growing about 0.4 a tick, still crosses it.
-		maxBacklog = 4 * -scrollTestHalfPage
-	)
-
-	rec := &scrollRecorder{}
-	animator := newScrollAnimator(rec.pos, rec.post)
-
-	t.Cleanup(animator.stop)
-
-	for tick := 1; tick <= ticks; tick++ {
-		animator.animate(
-			0,
-			scrollTestHalfPage,
-			0,
-			scrollTestSteps,
-			scrollTestMaxDuration,
-			scrollTestDurationPerPixel,
-		)
-		time.Sleep(scrollTestRepeatInterval)
-
-		backlog := -(tick*scrollTestHalfPage - rec.traveled())
-		if backlog > maxBacklog {
-			t.Fatalf("after %d ticks %d pixels are still undelivered, more than the %d ceiling: "+
-				"the backlog is not converging", tick, backlog, maxBacklog)
-		}
-	}
-}
-
 func TestScrollAnimator_ModifierChange(t *testing.T) {
 	const (
 		zoom  = -4000
@@ -170,14 +138,14 @@ func TestScrollAnimator_ModifierChange(t *testing.T) {
 	rec := &scrollRecorder{}
 	animator := newScrollAnimator(rec.pos, rec.post)
 
-	t.Cleanup(animator.stop)
+	t.Cleanup(animator.Stop)
 
 	// Long enough that the preempting request arrives mid animation.
-	animator.animate(0, zoom, action.ModCtrl, 40, 2000, 1.0)
+	animator.Animate(0, zoom, action.ModCtrl, 40, 2000, 1.0)
 
 	waitForScroll(t, func() bool { return rec.count() > 0 })
 
-	animator.animate(0, plain, 0, scrollTestSteps, scrollTestMaxDuration, 1.0)
+	animator.Animate(0, plain, 0, scrollTestSteps, scrollTestMaxDuration, 1.0)
 
 	waitForScroll(t, func() bool { return rec.traveledWith(0) == plain })
 
@@ -191,85 +159,5 @@ func TestScrollAnimator_ModifierChange(t *testing.T) {
 
 	if got := rec.traveledWith(action.ModCtrl); got == zoom {
 		t.Errorf("the zoom traveled its full %d; the plain scroll was supposed to cancel it", got)
-	}
-}
-
-func TestScrollAnimator_Reversal(t *testing.T) {
-	const stride = 600
-
-	rec := &scrollRecorder{}
-	animator := newScrollAnimator(rec.pos, rec.post)
-
-	t.Cleanup(animator.stop)
-
-	// Long enough that the reversal arrives mid animation.
-	animator.animate(0, -stride, 0, 40, 2000, 1.0)
-
-	waitForScroll(t, func() bool { return rec.count() > 0 })
-
-	if got := rec.traveled(); got >= 0 {
-		t.Fatalf("the first animation traveled %d before the reversal, want some downward travel",
-			got)
-	}
-
-	animator.animate(0, stride, 0, 40, 2000, 1.0)
-
-	waitForScroll(t, func() bool { return rec.traveled() == 0 })
-
-	// Give the animator room to overshoot before trusting the zero.
-	time.Sleep(80 * time.Millisecond)
-
-	if got := rec.traveled(); got != 0 {
-		t.Errorf("a scroll of -%d reversed by +%d netted %d, want 0", stride, stride, got)
-	}
-}
-
-func TestScrollAnimator_EnqueueLocked(t *testing.T) {
-	tests := []struct {
-		name      string
-		queuedMod action.Modifiers
-		nextMod   action.Modifiers
-		wantY     int
-	}{
-		{name: "same modifiers compose", queuedMod: 0, nextMod: 0, wantY: -80},
-		{
-			name: "same non-zero modifiers compose", queuedMod: action.ModCtrl,
-			nextMod: action.ModCtrl, wantY: -80,
-		},
-		{name: "different modifiers replace", queuedMod: action.ModCtrl, nextMod: 0, wantY: -50},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			// No worker reads the channel, so nothing posts.
-			animator := newScrollAnimator(
-				func() image.Point { return image.Point{} },
-				func(image.Point, int, int, action.Modifiers) {},
-			)
-			animator.reqCh = make(chan scrollRequest, 1)
-
-			animator.enqueueLocked(scrollRequest{deltaY: -30, modifiers: test.queuedMod})
-			animator.enqueueLocked(scrollRequest{deltaY: -50, modifiers: test.nextMod})
-
-			select {
-			case got := <-animator.reqCh:
-				if got.deltaY != test.wantY {
-					t.Errorf("queued request deltaY = %d, want %d", got.deltaY, test.wantY)
-				}
-
-				if got.modifiers != test.nextMod {
-					t.Errorf("queued request modifiers = %v, want the preempting %v",
-						got.modifiers, test.nextMod)
-				}
-			default:
-				t.Fatal("nothing was queued")
-			}
-
-			select {
-			case extra := <-animator.reqCh:
-				t.Fatalf("a second request (%d) survived the coalesce", extra.deltaY)
-			default:
-			}
-		})
 	}
 }

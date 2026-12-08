@@ -9,12 +9,11 @@ import (
 )
 
 const (
-	// minScrollAnimationDuration floors the animation length, in ms. Same as
-	// darwin.
+	// minScrollAnimationDuration floors the animation length, in ms.
 	minScrollAnimationDuration = 10
 	// minScrollStepDelay is the shortest gap between steps, in ms.
 	minScrollStepDelay = 1
-	// easeOutCubicExponent shapes the ease out curve. Same as darwin.
+	// easeOutCubicExponent shapes the ease out curve.
 	easeOutCubicExponent = 3
 	// defaultScrollSteps replaces a step count <= 0. Config can't reach it
 	// (ValidateSmoothScroll).
@@ -93,8 +92,28 @@ func scrollChunks(delta float64, steps int, granularity float64, maxUnits int) [
 	return chunks
 }
 
+// wholePixelChunks splits one axis of a scroll for a backend that posts
+// whole pixels. Each step sends the change in the rounded eased position, so
+// the chunks and any unsent remainder stay whole.
+func wholePixelChunks(delta float64, steps int) []float64 {
+	chunks := make([]float64, steps)
+
+	var sent float64
+
+	for step := 1; step <= steps; step++ {
+		progress := float64(step) / float64(steps)
+		eased := 1 - math.Pow(1-progress, easeOutCubicExponent)
+
+		target := math.Round(delta * eased)
+		chunks[step-1] = target - sent
+		sent = target
+	}
+
+	return chunks
+}
+
 // scrollRequest is one animated scroll. A new request preempts the one in
-// flight, so a plain scroll during a zoom cancels it, as on darwin.
+// flight, so a plain scroll during a zoom cancels it.
 type scrollRequest struct {
 	deltaX, deltaY   float64
 	modifiers        action.Modifiers
@@ -118,13 +137,16 @@ func composeUndelivered(next, inflight scrollRequest, remX, remY float64) scroll
 }
 
 // Animator spreads a scroll over time on one worker goroutine. The latest
-// request wins, as on darwin.
+// request wins.
 type Animator struct {
 	// begin opens a session on the live backend.
 	begin func(action.Modifiers) (Session, error)
 	// maxUnits caps one request's travel in units of Granularity. Zero means
 	// uncapped.
 	maxUnits int
+	// wholePixels splits requests with wholePixelChunks and ignores
+	// Granularity.
+	wholePixels bool
 
 	mu     sync.Mutex
 	reqCh  chan scrollRequest
@@ -142,6 +164,15 @@ type Animator struct {
 // errors are dropped, so callers must check the backend before Animate.
 func New(begin func(action.Modifiers) (Session, error), maxUnits int) *Animator {
 	return &Animator{begin: begin, maxUnits: maxUnits, injectSem: make(chan struct{}, 1)}
+}
+
+// NewWholePixels is New for a backend that posts whole pixels, as macOS
+// does. A held key then travels exactly as far as the same presses.
+func NewWholePixels(begin func(action.Modifiers) (Session, error)) *Animator {
+	animator := New(begin, 0)
+	animator.wholePixels = true
+
+	return animator
 }
 
 // Stop cancels any animation in flight and waits for its current chunk.
@@ -295,7 +326,7 @@ func (a *Animator) runOnce(
 
 	if err != nil {
 		// The backend broke after the caller checked it (lost portal grant or
-		// compositor). Unreported, as on darwin.
+		// compositor). Unreported.
 		return scrollRequest{}, false
 	}
 
@@ -304,9 +335,16 @@ func (a *Animator) runOnce(
 
 	steps, stepDelay := scrollScheduleTiming(req)
 
-	granularity := session.Granularity()
-	chunksX := scrollChunks(req.deltaX, steps, granularity, a.maxUnits)
-	chunksY := scrollChunks(req.deltaY, steps, granularity, a.maxUnits)
+	var chunksX, chunksY []float64
+
+	if a.wholePixels {
+		chunksX = wholePixelChunks(req.deltaX, steps)
+		chunksY = wholePixelChunks(req.deltaY, steps)
+	} else {
+		granularity := session.Granularity()
+		chunksX = scrollChunks(req.deltaX, steps, granularity, a.maxUnits)
+		chunksY = scrollChunks(req.deltaY, steps, granularity, a.maxUnits)
+	}
 
 	for step := range steps {
 		select {
@@ -373,8 +411,7 @@ func sumFrom(chunks []float64, from int) float64 {
 	return total
 }
 
-// scrollScheduleTiming returns the step count and step gap for req, using the
-// same math as darwin.
+// scrollScheduleTiming returns the step count and step gap for req.
 func scrollScheduleTiming(req scrollRequest) (int, time.Duration) {
 	magnitude := math.Hypot(req.deltaX, req.deltaY)
 
