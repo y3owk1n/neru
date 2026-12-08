@@ -16,9 +16,7 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/grid"
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/hints"
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/modeindicator"
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/recursivegrid"
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/stickyindicator"
 	"github.com/y3owk1n/neru/internal/adapter/platform"
 	platformlinux "github.com/y3owk1n/neru/internal/adapter/platform/linux"
 	"github.com/y3owk1n/neru/internal/config"
@@ -539,13 +537,12 @@ func (m *Manager) DrawModeIndicator(posX, posY int) {
 		return
 	}
 
-	label, colors, style, ok := resolveModeIndicatorAppearance(
-		string(mode),
-		m.ModeIndicatorOverlay(),
-	)
+	label, indicator, ok := manager.ModeIndicatorBadge(string(mode), m.ModeIndicatorOverlay())
 	if !ok {
 		return
 	}
+
+	colors, style := badgeAppearance(indicator)
 
 	m.renderMu.Lock()
 	defer m.renderMu.Unlock()
@@ -574,10 +571,7 @@ func (m *Manager) DrawStickyModifiersIndicator(posX, posY int, symbols string) {
 		return
 	}
 
-	colors, style, ok := resolveStickyIndicatorAppearance(m.StickyModifiersOverlay())
-	if !ok {
-		return
-	}
+	colors, style := badgeAppearance(manager.StickyIndicatorBadge(m.StickyModifiersOverlay()))
 
 	m.stickyBadgeRect = expandRect(
 		badgeBounds(posX, posY, symbols, scaleBadgeFont(style, m.overlayScale())),
@@ -1191,112 +1185,22 @@ func (m *Manager) badgeRectsLocked() []image.Rectangle {
 	return rects
 }
 
-func resolveModeIndicatorAppearance(
-	mode string,
-	overlay *modeindicator.Overlay,
-) (string, overlayColors, overlayBadgeStyle, bool) {
-	if overlay == nil {
-		return "", overlayColors{}, overlayBadgeStyle{}, false
+// badgeAppearance splits a shared indicator badge into the colors and
+// style drawBadgeLocked takes.
+func badgeAppearance(indicator manager.IndicatorBadge) (overlayColors, overlayBadgeStyle) {
+	return overlayColors{
+		background: indicator.Background,
+		border:     indicator.Border,
+		text:       indicator.Text,
+	}, overlayBadgeStyle{
+		fontFamily:  indicator.FontFamily,
+		fontSize:    float64(indicator.FontSize),
+		paddingX:    indicator.PaddingX,
+		paddingY:    indicator.PaddingY,
+		borderWidth: float64(indicator.BorderWidth),
+		offsetX:     indicator.OffsetX,
+		offsetY:     indicator.OffsetY,
 	}
-
-	label := overlay.ResolveLabelText(mode)
-	if label == "" {
-		return "", overlayColors{}, overlayBadgeStyle{}, false
-	}
-
-	modeCfg, ok := overlay.ResolveModeConfig(mode)
-	if !ok || !modeCfg.Enabled {
-		return "", overlayColors{}, overlayBadgeStyle{}, false
-	}
-
-	cfg := overlay.IndicatorConfig()
-	theme := overlay.ThemeProvider()
-
-	colors := overlayColors{
-		background: badge.ParseHexARGB(
-			modeCfg.BackgroundColor.ForThemeWithOverride(
-				cfg.UI.BackgroundColor,
-				theme,
-				config.ModeIndicatorBackgroundColorLight,
-				config.ModeIndicatorBackgroundColorDark,
-			),
-		),
-		border: badge.ParseHexARGB(
-			modeCfg.BorderColor.ForThemeWithOverride(
-				cfg.UI.BorderColor,
-				theme,
-				config.ModeIndicatorBorderColorLight,
-				config.ModeIndicatorBorderColorDark,
-			),
-		),
-		text: badge.ParseHexARGB(
-			modeCfg.TextColor.ForThemeWithOverride(
-				cfg.UI.TextColor,
-				theme,
-				config.ModeIndicatorTextColorLight,
-				config.ModeIndicatorTextColorDark,
-			),
-		),
-	}
-
-	style := overlayBadgeStyle{
-		fontFamily:  ports.ResolveFont(cfg.UI.FontFamily),
-		fontSize:    float64(max(cfg.UI.FontSize, 1)),
-		paddingX:    cfg.UI.PaddingX,
-		paddingY:    cfg.UI.PaddingY,
-		borderWidth: float64(max(cfg.UI.BorderWidth, 0)),
-		offsetX:     cfg.UI.IndicatorXOffset,
-		offsetY:     cfg.UI.IndicatorYOffset,
-	}
-
-	return label, colors, style, true
-}
-
-func resolveStickyIndicatorAppearance(
-	overlay *stickyindicator.Overlay,
-) (overlayColors, overlayBadgeStyle, bool) {
-	if overlay == nil {
-		return overlayColors{}, overlayBadgeStyle{}, false
-	}
-
-	cfg := overlay.UIConfig()
-	theme := overlay.ThemeProvider()
-
-	colors := overlayColors{
-		background: badge.ParseHexARGB(
-			cfg.BackgroundColor.ForTheme(
-				theme,
-				config.StickyModifiersBackgroundColorLight,
-				config.StickyModifiersBackgroundColorDark,
-			),
-		),
-		border: badge.ParseHexARGB(
-			cfg.BorderColor.ForTheme(
-				theme,
-				config.StickyModifiersBorderColorLight,
-				config.StickyModifiersBorderColorDark,
-			),
-		),
-		text: badge.ParseHexARGB(
-			cfg.TextColor.ForTheme(
-				theme,
-				config.StickyModifiersTextColorLight,
-				config.StickyModifiersTextColorDark,
-			),
-		),
-	}
-
-	style := overlayBadgeStyle{
-		fontFamily:  ports.ResolveFont(cfg.FontFamily),
-		fontSize:    float64(max(cfg.FontSize, 1)),
-		paddingX:    cfg.PaddingX,
-		paddingY:    cfg.PaddingY,
-		borderWidth: float64(max(cfg.BorderWidth, 0)),
-		offsetX:     cfg.IndicatorXOffset,
-		offsetY:     cfg.IndicatorYOffset,
-	}
-
-	return colors, style, true
 }
 
 func badgeBounds(posX, posY int, text string, style overlayBadgeStyle) image.Rectangle {

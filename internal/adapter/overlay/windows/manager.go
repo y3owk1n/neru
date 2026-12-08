@@ -470,116 +470,17 @@ func (m *Manager) DrawModeIndicator(cursorX, cursorY int) {
 		return
 	}
 
-	cfg := m.ModeIndicatorOverlay().IndicatorConfig()
-
-	label := m.ModeIndicatorOverlay().ResolveLabelText(string(mode))
-	if label == "" {
+	label, indicator, ok := manager.ModeIndicatorBadge(string(mode), m.ModeIndicatorOverlay())
+	if !ok {
 		return
 	}
 
-	m.renderMu.Lock()
-	defer m.renderMu.Unlock()
-
-	// Scale for the cursor's monitor.
-	scale := winplatform.DPIScaleAt(image.Pt(cursorX, cursorY))
-	offsetX := cfg.UI.IndicatorXOffset
-	offsetY := cfg.UI.IndicatorYOffset
-	fontSize := float64(max(cfg.UI.FontSize, 1)) * scale
-
-	paddingX := badge.AutoPadding(fontSize, scaledConfig(cfg.UI.PaddingX, scale), true)
-	paddingY := badge.AutoPadding(fontSize, scaledConfig(cfg.UI.PaddingY, scale), false)
-	badgeWidth := badge.TextWidth(
-		label, ports.ResolveFont(cfg.UI.FontFamily), fontSize, true,
-	) + paddingX*winPaddingMultiplier
-	badgeHeight := badge.EstimateTextHeight(fontSize) + paddingY*winPaddingMultiplier
-	borderWidth := scaledInt(max(cfg.UI.BorderWidth, 0), scale)
-
-	posX := cursorX + offsetX - borderWidth
-	posY := cursorY + offsetY - borderWidth
-	sizeX := badgeWidth + borderWidth*2  //nolint:mnd // simple arithmetic
-	sizeY := badgeHeight + borderWidth*2 //nolint:mnd // simple arithmetic
-
-	if m.indicatorWin == nil || !m.indicatorWin.Healthy() {
-		if m.indicatorWin != nil {
-			m.indicatorWin.Destroy()
-		}
-
-		win, err := winplatform.NewOverlayWindowAt(posX, posY, sizeX, sizeY)
-		if err != nil {
-			m.indicatorFailure.Warn(
-				m.logger,
-				"",
-				"Failed to create indicator overlay window",
-				zap.Error(err),
-			)
-
-			return
-		}
-
-		m.indicatorWin = win
-	} else {
-		_ = m.indicatorWin.ResizeTo(posX, posY, sizeX, sizeY)
-	}
-
-	m.indicatorWin.Clear()
-
-	// ResolveLabelText already returned non-empty, so the mode config exists.
-	modeCfg, _ := m.ModeIndicatorOverlay().ResolveModeConfig(string(mode))
-	bgColor := modeCfg.BackgroundColor.ForThemeWithOverride(
-		cfg.UI.BackgroundColor,
-		m.ModeIndicatorOverlay().ThemeProvider(),
-		config.ModeIndicatorBackgroundColorLight,
-		config.ModeIndicatorBackgroundColorDark,
-	)
-	textColor := modeCfg.TextColor.ForThemeWithOverride(
-		cfg.UI.TextColor,
-		m.ModeIndicatorOverlay().ThemeProvider(),
-		config.ModeIndicatorTextColorLight,
-		config.ModeIndicatorTextColorDark,
-	)
-	borderColor := modeCfg.BorderColor.ForThemeWithOverride(
-		cfg.UI.BorderColor,
-		m.ModeIndicatorOverlay().ThemeProvider(),
-		config.ModeIndicatorBorderColorLight,
-		config.ModeIndicatorBorderColorDark,
-	)
-
-	badgeBounds := image.Rect(
-		borderWidth,
-		borderWidth,
-		badgeWidth+borderWidth,
-		badgeHeight+borderWidth,
-	)
-
-	indicatorRadius := badge.BorderRadius(
-		scaledConfig(cfg.UI.BorderRadius, scale), badgeBounds, winAutoRadiusBadgeCap*scale,
-	)
-	m.indicatorWin.FillRoundedRect(badgeBounds, indicatorRadius, badge.ParseHexARGB(bgColor))
-
-	if borderWidth > 0 {
-		m.indicatorWin.StrokeRoundedRect(
-			badgeBounds, indicatorRadius, badge.ParseHexARGB(borderColor), float64(borderWidth),
-		)
-	}
-
-	m.indicatorWin.DrawTextCentered(
-		label,
-		badgeBounds,
-		ports.ResolveFont(cfg.UI.FontFamily),
-		fontSize,
-		badge.ParseHexARGB(textColor),
-		true,
-	)
-
-	// Flush before Show, so the window appears with the badge drawn.
-	err := m.indicatorWin.Flush()
-	if err != nil {
-		m.indicatorFailure.Warn(m.logger, "", "Indicator flush failed", zap.Error(err))
-	} else {
-		m.indicatorFailure.Reset()
-	}
-
-	m.indicatorWin.Show()
+	m.drawBadgeWindow(badgeWindow{
+		win:          &m.indicatorWin,
+		failure:      &m.indicatorFailure,
+		createFailed: "Failed to create indicator overlay window",
+		flushFailed:  "Indicator flush failed",
+	}, cursorX, cursorY, label, indicator)
 }
 
 // HideIndicator hides an indicator. The mode and sticky badge windows belong
@@ -619,109 +520,12 @@ func (m *Manager) DrawStickyModifiersIndicator(cursorX, cursorY int, symbols str
 		return
 	}
 
-	indicatorUI := m.StickyModifiersOverlay().UIConfig()
-	scale := winplatform.DPIScaleAt(image.Pt(cursorX, cursorY))
-	fontSize := float64(max(indicatorUI.FontSize, 1)) * scale
-
-	paddingX := badge.AutoPadding(fontSize, scaledConfig(indicatorUI.PaddingX, scale), true)
-	paddingY := badge.AutoPadding(fontSize, scaledConfig(indicatorUI.PaddingY, scale), false)
-	badgeWidth := badge.TextWidth(
-		symbols, ports.ResolveFont(indicatorUI.FontFamily), fontSize, true,
-	) + paddingX*winPaddingMultiplier
-	badgeHeight := badge.EstimateTextHeight(fontSize) + paddingY*winPaddingMultiplier
-	borderWidth := scaledInt(max(indicatorUI.BorderWidth, 0), scale)
-
-	offsetX := indicatorUI.IndicatorXOffset
-	offsetY := indicatorUI.IndicatorYOffset
-
-	posX := cursorX + offsetX - borderWidth
-	posY := cursorY + offsetY - borderWidth
-	sizeX := badgeWidth + borderWidth*2  //nolint:mnd // simple arithmetic
-	sizeY := badgeHeight + borderWidth*2 //nolint:mnd // simple arithmetic
-
-	m.renderMu.Lock()
-	defer m.renderMu.Unlock()
-
-	if m.stickyWin == nil || !m.stickyWin.Healthy() {
-		if m.stickyWin != nil {
-			m.stickyWin.Destroy()
-		}
-
-		win, err := winplatform.NewOverlayWindowAt(posX, posY, sizeX, sizeY)
-		if err != nil {
-			m.stickyFailure.Warn(
-				m.logger,
-				"",
-				"Failed to create sticky overlay window",
-				zap.Error(err),
-			)
-
-			return
-		}
-
-		m.stickyWin = win
-	} else {
-		_ = m.stickyWin.ResizeTo(posX, posY, sizeX, sizeY)
-	}
-
-	m.stickyWin.Clear()
-
-	bgColor := indicatorUI.BackgroundColor.ForTheme(
-		m.StickyModifiersOverlay().ThemeProvider(),
-		config.StickyModifiersBackgroundColorLight,
-		config.StickyModifiersBackgroundColorDark,
-	)
-	textColor := indicatorUI.TextColor.ForTheme(
-		m.StickyModifiersOverlay().ThemeProvider(),
-		config.StickyModifiersTextColorLight,
-		config.StickyModifiersTextColorDark,
-	)
-	borderColor := indicatorUI.BorderColor.ForTheme(
-		m.StickyModifiersOverlay().ThemeProvider(),
-		config.StickyModifiersBorderColorLight,
-		config.StickyModifiersBorderColorDark,
-	)
-
-	badgeBounds := image.Rect(
-		borderWidth,
-		borderWidth,
-		badgeWidth+borderWidth,
-		badgeHeight+borderWidth,
-	)
-
-	stickyRadius := badge.BorderRadius(
-		scaledConfig(indicatorUI.BorderRadius, scale),
-		badgeBounds,
-		winAutoRadiusBadgeCap*scale,
-	)
-	m.stickyWin.FillRoundedRect(badgeBounds, stickyRadius, badge.ParseHexARGB(bgColor))
-
-	if borderWidth > 0 {
-		m.stickyWin.StrokeRoundedRect(
-			badgeBounds,
-			stickyRadius,
-			badge.ParseHexARGB(borderColor),
-			float64(borderWidth),
-		)
-	}
-
-	m.stickyWin.DrawTextCentered(
-		symbols,
-		badgeBounds,
-		ports.ResolveFont(indicatorUI.FontFamily),
-		fontSize,
-		badge.ParseHexARGB(textColor),
-		true,
-	)
-
-	err := m.stickyWin.Flush()
-	if err != nil {
-		m.stickyFailure.Warn(m.logger, "", "Sticky flush failed", zap.Error(err))
-	} else {
-		m.stickyFailure.Reset()
-	}
-
-	m.stickyWin.Show()
+	m.drawBadgeWindow(badgeWindow{
+		win:          &m.stickyWin,
+		failure:      &m.stickyFailure,
+		createFailed: "Failed to create sticky overlay window",
+		flushFailed:  "Sticky flush failed",
+	}, cursorX, cursorY, symbols, manager.StickyIndicatorBadge(m.StickyModifiersOverlay()))
 }
 
 // DrawVirtualPointer draws the virtual pointer that follows the cursor.
@@ -1199,4 +1003,89 @@ func (m *Manager) syncSublayerKeysLocked() {
 func (m *Manager) stopVimSpinLocked() {
 	m.vimSpin.Stop()
 	m.vimSpin = nil
+}
+
+// badgeWindow holds one indicator's layered window, its failure latch and
+// its log messages.
+type badgeWindow struct {
+	win                       **winplatform.OverlayWindow
+	failure                   *logonce.Latch
+	createFailed, flushFailed string
+}
+
+// drawBadgeWindow draws label as a badge in target's window at the cursor,
+// scaled for the cursor's monitor. It makes the window on first use and
+// again once the old one is unhealthy.
+func (m *Manager) drawBadgeWindow(
+	target badgeWindow,
+	cursorX, cursorY int,
+	label string,
+	indicator manager.IndicatorBadge,
+) {
+	scale := winplatform.DPIScaleAt(image.Pt(cursorX, cursorY))
+	fontSize := float64(indicator.FontSize) * scale
+
+	paddingX := badge.AutoPadding(fontSize, scaledConfig(indicator.PaddingX, scale), true)
+	paddingY := badge.AutoPadding(fontSize, scaledConfig(indicator.PaddingY, scale), false)
+	badgeWidth := badge.TextWidth(label, indicator.FontFamily, fontSize, true) +
+		paddingX*winPaddingMultiplier
+	badgeHeight := badge.EstimateTextHeight(fontSize) + paddingY*winPaddingMultiplier
+	borderWidth := scaledInt(indicator.BorderWidth, scale)
+
+	posX := cursorX + indicator.OffsetX - borderWidth
+	posY := cursorY + indicator.OffsetY - borderWidth
+	sizeX := badgeWidth + borderWidth*2  //nolint:mnd // simple arithmetic
+	sizeY := badgeHeight + borderWidth*2 //nolint:mnd // simple arithmetic
+
+	m.renderMu.Lock()
+	defer m.renderMu.Unlock()
+
+	win := *target.win
+	if win == nil || !win.Healthy() {
+		if win != nil {
+			win.Destroy()
+		}
+
+		created, err := winplatform.NewOverlayWindowAt(posX, posY, sizeX, sizeY)
+		if err != nil {
+			target.failure.Warn(m.logger, "", target.createFailed, zap.Error(err))
+
+			return
+		}
+
+		win = created
+		*target.win = win
+	} else {
+		_ = win.ResizeTo(posX, posY, sizeX, sizeY)
+	}
+
+	win.Clear()
+
+	badgeBounds := image.Rect(
+		borderWidth,
+		borderWidth,
+		badgeWidth+borderWidth,
+		badgeHeight+borderWidth,
+	)
+
+	radius := badge.BorderRadius(
+		scaledConfig(indicator.BorderRadius, scale), badgeBounds, winAutoRadiusBadgeCap*scale,
+	)
+	win.FillRoundedRect(badgeBounds, radius, indicator.Background)
+
+	if borderWidth > 0 {
+		win.StrokeRoundedRect(badgeBounds, radius, indicator.Border, float64(borderWidth))
+	}
+
+	win.DrawTextCentered(label, badgeBounds, indicator.FontFamily, fontSize, indicator.Text, true)
+
+	// Flush before Show, so the window appears with the badge drawn.
+	err := win.Flush()
+	if err != nil {
+		target.failure.Warn(m.logger, "", target.flushFailed, zap.Error(err))
+	} else {
+		target.failure.Reset()
+	}
+
+	win.Show()
 }
