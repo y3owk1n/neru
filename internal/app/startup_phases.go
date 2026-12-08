@@ -400,7 +400,7 @@ func initializeIPCController(app *App) {
 	// The binder needs the executor.
 	app.hotkeys = keybinding.New(hotkeyBinderDeps(app))
 
-	// The setter also sets it on the info handler built in New.
+	// SetConfigField needs the fully built app, so New can't take it.
 	app.ipcController.SetConfigFieldCallback(app.SetConfigField)
 }
 

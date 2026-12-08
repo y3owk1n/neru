@@ -108,11 +108,7 @@ func rejectUnsupportedFlags(actionName string, parsed parsedActionArgs) *ipc.Res
 			continue
 		}
 
-		return &ipc.Response{
-			Success: false,
-			Message: unsupportedFlagMessage(actionName, flag),
-			Code:    ipc.CodeInvalidInput,
-		}
+		return new(refuseAction(unsupportedFlagMessage(actionName, flag)))
 	}
 
 	return nil

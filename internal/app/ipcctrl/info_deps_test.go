@@ -20,7 +20,7 @@ func TestIPCControllerInfoDeps_ZeroValue(t *testing.T) {
 	cfg := config.DefaultConfig()
 	logger := zap.NewNop()
 
-	handler := ipcctrl.NewInfoHandler(ipcctrl.InfoHandlerDeps{
+	controller := ipcctrl.New(ipcctrl.Deps{
 		ConfigService: loader.NewService(cfg, "", logger, nil),
 		AppState:      state.NewAppState(),
 		Config:        cfg,
@@ -29,12 +29,7 @@ func TestIPCControllerInfoDeps_ZeroValue(t *testing.T) {
 		// SetConfigField are omitted on purpose.
 	})
 
-	if handler == nil {
-		t.Fatal("NewInfoHandler() = nil")
-	}
-
-	handlers := make(map[string]func(context.Context, ipc.Command) ipc.Response)
-	handler.RegisterHandlers(handlers)
+	handlers := controller.Handlers
 
 	for _, action := range []string{
 		domain.CommandStatus,
@@ -48,7 +43,7 @@ func TestIPCControllerInfoDeps_ZeroValue(t *testing.T) {
 		domain.CommandQueryApp,
 	} {
 		if handlers[action] == nil {
-			t.Errorf("RegisterHandlers() registered no handler for %q", action)
+			t.Errorf("New() registered no handler for %q", action)
 		}
 	}
 

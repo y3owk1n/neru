@@ -23,15 +23,14 @@ const (
 func TestHandleRun_NoSteps(t *testing.T) {
 	t.Parallel()
 
-	handler := NewSequenceHandler(
-		func(context.Context, string, []string, sequence.Policy) sequence.Outcome {
+	handler := &Controller{
+		ExecuteSequence: func(context.Context, string, []string, sequence.Policy) sequence.Outcome {
 			t.Fatal("the executor must not run for an empty sequence")
 
 			return sequence.Outcome{}
 		},
-		nil,
-		zap.NewNop(),
-	)
+		Logger: zap.NewNop(),
+	}
 
 	for _, args := range [][]string{nil, {}, {"  ", ""}} {
 		resp := handler.handleRun(context.Background(), ipc.Command{Args: args})
@@ -45,7 +44,7 @@ func TestHandleRun_NoSteps(t *testing.T) {
 func TestHandleRun_NoExecutor(t *testing.T) {
 	t.Parallel()
 
-	handler := NewSequenceHandler(nil, nil, zap.NewNop())
+	handler := &Controller{Logger: zap.NewNop()}
 
 	resp := handler.handleRun(context.Background(), ipc.Command{Args: []string{"idle"}})
 
@@ -59,15 +58,14 @@ func TestHandleRun_TrimmedSteps(t *testing.T) {
 
 	var got []string
 
-	handler := NewSequenceHandler(
-		func(_ context.Context, _ string, steps []string, _ sequence.Policy) sequence.Outcome {
+	handler := &Controller{
+		ExecuteSequence: func(_ context.Context, _ string, steps []string, _ sequence.Policy) sequence.Outcome {
 			got = slices.Clone(steps)
 
 			return sequence.Outcome{Executed: len(steps)}
 		},
-		nil,
-		zap.NewNop(),
-	)
+		Logger: zap.NewNop(),
+	}
 
 	resp := handler.handleRun(context.Background(), ipc.Command{
 		Args: []string{" " + leftClickStep + " ", "", hintsStep},
@@ -118,13 +116,12 @@ func TestHandleRun_BailAndFailure(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			handler := NewSequenceHandler(
-				func(context.Context, string, []string, sequence.Policy) sequence.Outcome {
+			handler := &Controller{
+				ExecuteSequence: func(context.Context, string, []string, sequence.Policy) sequence.Outcome {
 					return testCase.outcome
 				},
-				nil,
-				zap.NewNop(),
-			)
+				Logger: zap.NewNop(),
+			}
 
 			resp := handler.handleRun(context.Background(), ipc.Command{Args: []string{"a", "b"}})
 
@@ -146,7 +143,7 @@ func TestHandleRun_BailAndFailure(t *testing.T) {
 func TestHandleSleepAction_Cancel(t *testing.T) {
 	t.Parallel()
 
-	handler := &ActionsHandler{logger: zap.NewNop()}
+	handler := &Controller{Logger: zap.NewNop()}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -175,16 +172,15 @@ func TestHandleRun_StopOnErrorPolicy(t *testing.T) {
 		gotPolicy sequence.Policy
 	)
 
-	handler := NewSequenceHandler(
-		func(_ context.Context, _ string, steps []string, policy sequence.Policy) sequence.Outcome {
+	handler := &Controller{
+		ExecuteSequence: func(_ context.Context, _ string, steps []string, policy sequence.Policy) sequence.Outcome {
 			gotSteps = slices.Clone(steps)
 			gotPolicy = policy
 
 			return sequence.Outcome{Executed: len(steps)}
 		},
-		nil,
-		zap.NewNop(),
-	)
+		Logger: zap.NewNop(),
+	}
 
 	resp := handler.handleRun(context.Background(), ipc.Command{
 		Args: []string{stopOnErrorFlag, leftClickStep, hintsStep},
@@ -207,15 +203,14 @@ func TestHandleRun_StopOnErrorPolicy(t *testing.T) {
 func TestHandleRun_StopOnErrorAlone(t *testing.T) {
 	t.Parallel()
 
-	handler := NewSequenceHandler(
-		func(context.Context, string, []string, sequence.Policy) sequence.Outcome {
+	handler := &Controller{
+		ExecuteSequence: func(context.Context, string, []string, sequence.Policy) sequence.Outcome {
 			t.Fatal("the executor must not run when the flag is the only argument")
 
 			return sequence.Outcome{}
 		},
-		nil,
-		zap.NewNop(),
-	)
+		Logger: zap.NewNop(),
+	}
 
 	resp := handler.handleRun(context.Background(), ipc.Command{Args: []string{stopOnErrorFlag}})
 
@@ -227,16 +222,15 @@ func TestHandleRun_StopOnErrorAlone(t *testing.T) {
 func TestHandleRun_NeverStarted(t *testing.T) {
 	t.Parallel()
 
-	handler := NewSequenceHandler(
-		func(context.Context, string, []string, sequence.Policy) sequence.Outcome {
+	handler := &Controller{
+		ExecuteSequence: func(context.Context, string, []string, sequence.Policy) sequence.Outcome {
 			return sequence.Outcome{
 				Err:     derrors.New(derrors.CodeInvalidInput, "action sequence nested too deeply"),
 				Stopped: true,
 			}
 		},
-		nil,
-		zap.NewNop(),
-	)
+		Logger: zap.NewNop(),
+	}
 
 	resp := handler.handleRun(context.Background(), ipc.Command{Args: []string{leftClickStep}})
 
@@ -252,8 +246,8 @@ func TestHandleRun_NeverStarted(t *testing.T) {
 func TestHandleRun_NoLaterSteps(t *testing.T) {
 	t.Parallel()
 
-	handler := NewSequenceHandler(
-		func(context.Context, string, []string, sequence.Policy) sequence.Outcome {
+	handler := &Controller{
+		ExecuteSequence: func(context.Context, string, []string, sequence.Policy) sequence.Outcome {
 			return sequence.Outcome{
 				Err:         derrors.New(derrors.CodeIPCFailed, "boom"),
 				FailedStep:  leftClickStep,
@@ -261,9 +255,8 @@ func TestHandleRun_NoLaterSteps(t *testing.T) {
 				Executed:    1,
 			}
 		},
-		nil,
-		zap.NewNop(),
-	)
+		Logger: zap.NewNop(),
+	}
 
 	resp := handler.handleRun(context.Background(), ipc.Command{Args: []string{leftClickStep}})
 
@@ -275,15 +268,14 @@ func TestHandleRun_NoLaterSteps(t *testing.T) {
 func TestHandleMacro_NoName(t *testing.T) {
 	t.Parallel()
 
-	handler := NewSequenceHandler(
-		nil,
-		func(context.Context, string, []string) error {
+	handler := &Controller{
+		ExecuteMacro: func(context.Context, string, []string) error {
 			t.Fatal("the macro runner must not run without a name")
 
 			return nil
 		},
-		zap.NewNop(),
-	)
+		Logger: zap.NewNop(),
+	}
 
 	for _, args := range [][]string{nil, {}, {"  ", ""}} {
 		resp := handler.handleMacro(context.Background(), ipc.Command{Args: args})
@@ -297,7 +289,7 @@ func TestHandleMacro_NoName(t *testing.T) {
 func TestHandleMacro_NoRunner(t *testing.T) {
 	t.Parallel()
 
-	handler := NewSequenceHandler(nil, nil, zap.NewNop())
+	handler := &Controller{Logger: zap.NewNop()}
 
 	resp := handler.handleMacro(context.Background(), ipc.Command{Args: []string{"zoom"}})
 
@@ -337,13 +329,12 @@ func TestHandleMacro_FailureCode(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			handler := NewSequenceHandler(
-				nil,
-				func(context.Context, string, []string) error {
+			handler := &Controller{
+				ExecuteMacro: func(context.Context, string, []string) error {
 					return testCase.err
 				},
-				zap.NewNop(),
-			)
+				Logger: zap.NewNop(),
+			}
 
 			resp := handler.handleMacro(context.Background(), ipc.Command{Args: []string{"m"}})
 
@@ -386,15 +377,14 @@ func TestHandleMacro_VerbatimArgs(t *testing.T) {
 				gotArgs []string
 			)
 
-			handler := NewSequenceHandler(
-				nil,
-				func(_ context.Context, name string, args []string) error {
+			handler := &Controller{
+				ExecuteMacro: func(_ context.Context, name string, args []string) error {
 					gotName, gotArgs = name, slices.Clone(args)
 
 					return nil
 				},
-				zap.NewNop(),
-			)
+				Logger: zap.NewNop(),
+			}
 
 			resp := handler.handleMacro(context.Background(), ipc.Command{Args: testCase.args})
 			if !resp.Success {

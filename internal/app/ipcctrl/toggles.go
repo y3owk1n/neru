@@ -103,32 +103,24 @@ func applyToggleStateWithResult(
 
 // toggleStateValueResponse reports a --state that named no valid state.
 func toggleStateValueResponse(command string) *ipc.Response {
-	return &ipc.Response{
-		Success: false,
-		Message: fmt.Sprintf(
-			"%s --state requires %s, %s, or %s",
-			command,
-			toggleStateOn,
-			toggleStateOff,
-			toggleStateToggle,
-		),
-		Code: ipc.CodeInvalidInput,
-	}
+	return new(refuseAction(fmt.Sprintf(
+		"%s --state requires %s, %s, or %s",
+		command,
+		toggleStateOn,
+		toggleStateOff,
+		toggleStateToggle,
+	)))
 }
 
 // unknownToggleArgResponse reports an argument a toggle command does not take.
 func unknownToggleArgResponse(command, arg string) *ipc.Response {
-	return &ipc.Response{
-		Success: false,
-		Message: fmt.Sprintf(
-			"%s does not accept %q (only %s %s|%s|%s)",
-			command,
-			arg,
-			toggleStateFlag,
-			toggleStateOn,
-			toggleStateOff,
-			toggleStateToggle,
-		),
-		Code: ipc.CodeInvalidInput,
-	}
+	return new(refuseAction(fmt.Sprintf(
+		"%s does not accept %q (only %s %s|%s|%s)",
+		command,
+		arg,
+		toggleStateFlag,
+		toggleStateOn,
+		toggleStateOff,
+		toggleStateToggle,
+	)))
 }

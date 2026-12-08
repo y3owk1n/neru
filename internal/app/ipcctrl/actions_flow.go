@@ -23,7 +23,7 @@ const modeExitPollInterval = 10 * time.Millisecond
 // mode doesn't leak the goroutine.
 const modeExitTimeout = 5 * time.Minute
 
-func (h *ActionsHandler) handleSleepAction(
+func (c *Controller) handleSleepAction(
 	ctx context.Context,
 	args []string,
 ) ipc.Response {
@@ -46,14 +46,10 @@ func (h *ActionsHandler) handleSleepAction(
 
 	duration, err := parseSleepDuration(durationStr)
 	if err != nil {
-		return ipc.Response{
-			Success: false,
-			Message: err.Error(),
-			Code:    ipc.CodeInvalidInput,
-		}
+		return refuseAction(err.Error())
 	}
 
-	h.logger.Debug("Sleep action waiting", zap.Duration("duration", duration))
+	c.Logger.Debug("Sleep action waiting", zap.Duration("duration", duration))
 
 	// A timer, so daemon shutdown cancels a long sleep.
 	timer := time.NewTimer(duration)
@@ -61,19 +57,11 @@ func (h *ActionsHandler) handleSleepAction(
 
 	select {
 	case <-ctx.Done():
-		return ipc.Response{
-			Success: false,
-			Message: "sleep canceled: " + ctx.Err().Error(),
-			Code:    ipc.CodeActionFailed,
-		}
+		return failAction("sleep canceled: " + ctx.Err().Error())
 	case <-timer.C:
 	}
 
-	return ipc.Response{
-		Success: true,
-		Message: "sleep performed",
-		Code:    ipc.CodeOK,
-	}
+	return succeed("sleep performed")
 }
 
 func parseSleepDuration(durationStr string) (time.Duration, error) {
@@ -117,30 +105,22 @@ func parseSleepDuration(durationStr string) (time.Duration, error) {
 	return time.Duration(secs * float64(time.Second)), nil
 }
 
-func (h *ActionsHandler) handleResetAction() ipc.Response {
-	if h.modesHandler == nil {
-		return ipc.Response{
-			Success: false,
-			Message: msgModesHandlerNotAvailable,
-			Code:    ipc.CodeActionFailed,
-		}
+func (c *Controller) handleResetAction() ipc.Response {
+	if c.Modes == nil {
+		return failAction(msgModesHandlerNotAvailable)
 	}
 
-	h.modesHandler.ResetCurrentMode()
+	c.Modes.ResetCurrentMode()
 
-	return ipc.Response{Success: true, Message: "mode reset", Code: ipc.CodeOK}
+	return succeed("mode reset")
 }
 
-func (h *ActionsHandler) handleWaitForModeExitAction(
+func (c *Controller) handleWaitForModeExitAction(
 	ctx context.Context,
 	parsed parsedActionArgs,
 ) ipc.Response {
-	if h.appState == nil {
-		return ipc.Response{
-			Success: false,
-			Message: "app state not available",
-			Code:    ipc.CodeActionFailed,
-		}
+	if c.AppState == nil {
+		return failAction("app state not available")
 	}
 
 	deadline := time.After(modeExitTimeout)
@@ -148,41 +128,29 @@ func (h *ActionsHandler) handleWaitForModeExitAction(
 	ticker := time.NewTicker(modeExitPollInterval)
 	defer ticker.Stop()
 
-	for h.appState.CurrentMode() != domain.ModeIdle {
+	for c.AppState.CurrentMode() != domain.ModeIdle {
 		select {
 		case <-ctx.Done():
-			return ipc.Response{
-				Success: false,
-				Message: "wait_for_mode_exit canceled: " + ctx.Err().Error(),
-				Code:    ipc.CodeActionFailed,
-			}
+			return failAction("wait_for_mode_exit canceled: " + ctx.Err().Error())
 		case <-deadline:
-			return ipc.Response{
-				Success: false,
-				Message: "wait_for_mode_exit timed out after " + modeExitTimeout.String(),
-				Code:    ipc.CodeActionFailed,
-			}
+			return failAction("wait_for_mode_exit timed out after " + modeExitTimeout.String())
 		case <-ticker.C:
 		}
 	}
 
 	// Always consume the exit reason so a later --bail doesn't read a stale one.
-	reason := h.appState.ConsumeModeExitReason()
+	reason := c.AppState.ConsumeModeExitReason()
 
 	if parsed.useBail && reason != state.ModeExitReasonCompleted {
-		return ipc.Response{
-			Success: false,
-			Message: "mode exited without selection",
-			Code:    ipc.CodeChainBail,
-		}
+		return failWith(ipc.CodeChainBail, "mode exited without selection")
 	}
 
-	return ipc.Response{Success: true, Message: "mode exited", Code: ipc.CodeOK}
+	return succeed("mode exited")
 }
 
 // handleActionChain runs a comma separated chain of mouse button actions at
 // one point. "left_click,left_click" is a double click.
-func (h *ActionsHandler) handleActionChain(
+func (c *Controller) handleActionChain(
 	ctx context.Context,
 	cmd ipc.Command,
 	parsed parsedActionArgs,
@@ -199,29 +167,29 @@ func (h *ActionsHandler) handleActionChain(
 		return refuseAction(modErr.Error())
 	}
 
-	if h.modesHandler != nil {
-		modifiers |= h.modesHandler.StickyModifiers()
+	if c.Modes != nil {
+		modifiers |= c.Modes.StickyModifiers()
 	}
 
 	if parsed.useSelection && parsed.useBare {
 		return refuseAction(msgSelectionAndBareCannotBeUsedTogether)
 	}
 
-	if h.actionService == nil {
+	if c.ActionService == nil {
 		return failAction(msgActionServiceNotAvailable)
 	}
 
 	// One target point for the whole chain.
-	targetPoint, pointErrResp := h.resolveMouseActionPoint(ctx, parsed)
+	targetPoint, pointErrResp := c.resolveMouseActionPoint(ctx, parsed)
 	if pointErrResp != nil {
 		return *pointErrResp
 	}
 
-	if resp := h.moveToSelectionTarget(ctx, parsed, targetPoint); resp != nil {
+	if resp := c.moveToSelectionTarget(ctx, parsed, targetPoint); resp != nil {
 		return *resp
 	}
 
-	return h.performActionChain(ctx, actionName, actions, targetPoint, modifiers)
+	return c.performActionChain(ctx, actionName, actions, targetPoint, modifiers)
 }
 
 // validateActionChain refuses a chain containing anything but known mouse
@@ -230,41 +198,33 @@ func validateActionChain(actions []string) *ipc.Response {
 	for actionIdx, a := range actions {
 		trimmed := strings.TrimSpace(a)
 		if trimmed == "" {
-			resp := refuseAction(fmt.Sprintf(
+			return new(refuseAction(fmt.Sprintf(
 				"invalid action at position %d: empty action in comma-separated list",
 				actionIdx,
-			))
-
-			return &resp
+			)))
 		}
 
 		if !action.IsKnownName(action.Name(trimmed)) {
-			resp := refuseAction(fmt.Sprintf(
+			return new(refuseAction(fmt.Sprintf(
 				"invalid action: %s. Supported actions: %s",
 				trimmed,
 				action.SupportedNamesString(),
-			))
-
-			return &resp
+			)))
 		}
 
 		if action.IsScrollSubAction(trimmed) {
-			resp := refuseAction(fmt.Sprintf(
+			return new(refuseAction(fmt.Sprintf(
 				"scroll sub-action %q cannot be used in an action chain",
 				trimmed,
-			))
-
-			return &resp
+			)))
 		}
 
 		actType, err := action.Name(trimmed).ToType()
 		if err != nil || !actType.IsMouseButton() {
-			resp := refuseAction(fmt.Sprintf(
+			return new(refuseAction(fmt.Sprintf(
 				"%q cannot be used in an action chain, which takes only mouse button actions",
 				trimmed,
-			))
-
-			return &resp
+			)))
 		}
 	}
 
@@ -273,14 +233,14 @@ func validateActionChain(actions []string) *ipc.Response {
 
 // moveToSelectionTarget moves the cursor to the target when it is the mode
 // selection, and waits for it to land so the clicks hit the right spot.
-func (h *ActionsHandler) moveToSelectionTarget(
+func (c *Controller) moveToSelectionTarget(
 	ctx context.Context,
 	parsed parsedActionArgs,
 	targetPoint image.Point,
 ) *ipc.Response {
 	targetsSelection := parsed.useSelection
 	if !targetsSelection && !parsed.useBare {
-		if selectionPoint, ok := h.currentSelectionPoint(); ok &&
+		if selectionPoint, ok := c.currentSelectionPoint(); ok &&
 			targetPoint == selectionPoint {
 			targetsSelection = true
 		}
@@ -290,13 +250,11 @@ func (h *ActionsHandler) moveToSelectionTarget(
 		return nil
 	}
 
-	moveErr := h.actionService.MoveCursorToPointAndWait(ctx, targetPoint)
+	moveErr := c.ActionService.MoveCursorToPointAndWait(ctx, targetPoint)
 	if moveErr != nil {
-		h.logger.Debug("Failed to move cursor to mode selection", zap.Error(moveErr))
+		c.Logger.Debug("Failed to move cursor to mode selection", zap.Error(moveErr))
 
-		resp := failAction("failed to perform action: " + moveErr.Error())
-
-		return &resp
+		return new(failAction("failed to perform action: " + moveErr.Error()))
 	}
 
 	return nil
@@ -304,7 +262,7 @@ func (h *ActionsHandler) moveToSelectionTarget(
 
 // performActionChain fires each action at the same point with the same
 // modifiers.
-func (h *ActionsHandler) performActionChain(
+func (c *Controller) performActionChain(
 	ctx context.Context,
 	actionName string,
 	actions []string,
@@ -322,14 +280,14 @@ func (h *ActionsHandler) performActionChain(
 			time.Sleep(interActionDelay)
 		}
 
-		performErr := h.actionService.PerformActionAtPoint(
+		performErr := c.ActionService.PerformActionAtPoint(
 			ctx,
 			trimmed,
 			targetPoint,
 			modifiers,
 		)
 		if performErr != nil {
-			h.logger.Debug("Failed to perform action in chain",
+			c.Logger.Debug("Failed to perform action in chain",
 				zap.Error(performErr),
 				zap.String("action", trimmed))
 
@@ -337,5 +295,5 @@ func (h *ActionsHandler) performActionChain(
 		}
 	}
 
-	return ipc.Response{Success: true, Message: actionName + " performed", Code: ipc.CodeOK}
+	return succeed(actionName + " performed")
 }

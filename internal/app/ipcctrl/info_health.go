@@ -17,14 +17,14 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-func (h *InfoHandler) handleHealth(ctx context.Context, _ ipc.Command) ipc.Response {
+func (c *Controller) handleHealth(ctx context.Context, _ ipc.Command) ipc.Response {
 	hasErrors := false
 	// Components.
 	components := make(map[string]string)
-	capabilities := capabilitiesMap(h.systemCapabilities())
+	capabilities := capabilitiesMap(c.systemCapabilities())
 	// The tap is only on during a mode, so off while idle is healthy.
-	if h.eventTap != nil {
-		status, ok := eventTapStatus(h.eventTap)
+	if c.EventTap != nil {
+		status, ok := eventTapStatus(c.EventTap)
 		components["event_tap"] = status
 		hasErrors = hasErrors || !ok
 	} else {
@@ -32,8 +32,8 @@ func (h *InfoHandler) handleHealth(ctx context.Context, _ ipc.Command) ipc.Respo
 		hasErrors = true
 	}
 	// The IPC server is answering, but check anyway.
-	if h.ipcServer != nil {
-		if h.ipcServer.IsRunning() {
+	if c.IPCServer != nil {
+		if c.IPCServer.IsRunning() {
 			components["ipc_server"] = "ok"
 		} else {
 			components["ipc_server"] = "not running"
@@ -44,13 +44,13 @@ func (h *InfoHandler) handleHealth(ctx context.Context, _ ipc.Command) ipc.Respo
 		hasErrors = true
 	}
 
-	if h.appState != nil {
-		status, ok := hotkeysStatus(h.appState, h.hotkeys)
+	if c.AppState != nil {
+		status, ok := hotkeysStatus(c.AppState, c.Hotkeys)
 		components["hotkeys"] = status
 		hasErrors = hasErrors || !ok
 	}
 
-	cfg := h.configSnapshot()
+	cfg := c.configSnapshot()
 	if cfg != nil {
 		validateErr := cfg.Validate()
 		if validateErr != nil {
@@ -64,7 +64,7 @@ func (h *InfoHandler) handleHealth(ctx context.Context, _ ipc.Command) ipc.Respo
 		hasErrors = true
 	}
 
-	if reporter, ok := h.eventTap.(ports.KeyboardLayoutReporter); ok {
+	if reporter, ok := c.EventTap.(ports.KeyboardLayoutReporter); ok {
 		var requested string
 		if cfg != nil {
 			requested = strings.TrimSpace(cfg.General.KBLayoutToUse.ForOS(runtime.GOOS))
@@ -90,29 +90,29 @@ func (h *InfoHandler) handleHealth(ctx context.Context, _ ipc.Command) ipc.Respo
 	}
 	// Per service accessibility and overlay checks.
 	serviceChecks := map[string]map[string]error{}
-	if h.hintService != nil {
-		serviceChecks["hints"] = h.hintService.Health(ctx)
+	if c.HintService != nil {
+		serviceChecks["hints"] = c.HintService.Health(ctx)
 	} else {
 		components["hints"] = healthNotInitialized
 		hasErrors = true
 	}
 
-	if h.gridService != nil {
-		serviceChecks["grid"] = h.gridService.Health(ctx)
+	if c.GridService != nil {
+		serviceChecks["grid"] = c.GridService.Health(ctx)
 	} else {
 		components["grid"] = healthNotInitialized
 		hasErrors = true
 	}
 
-	if h.actionService != nil {
-		serviceChecks["action"] = h.actionService.Health(ctx)
+	if c.ActionService != nil {
+		serviceChecks["action"] = c.ActionService.Health(ctx)
 	} else {
 		components["action"] = healthNotInitialized
 		hasErrors = true
 	}
 
-	if h.scrollService != nil {
-		serviceChecks["scroll"] = h.scrollService.Health(ctx)
+	if c.ScrollService != nil {
+		serviceChecks["scroll"] = c.ScrollService.Health(ctx)
 	} else {
 		components["scroll"] = healthNotInitialized
 		hasErrors = true
@@ -126,7 +126,7 @@ func (h *InfoHandler) handleHealth(ctx context.Context, _ ipc.Command) ipc.Respo
 				components[key] = err.Error()
 				hasErrors = true
 
-				h.logger.Debug("Health check failed",
+				c.Logger.Debug("Health check failed",
 					zap.String("service", service),
 					zap.String("check", check),
 					zap.Error(err))
@@ -137,11 +137,11 @@ func (h *InfoHandler) handleHealth(ctx context.Context, _ ipc.Command) ipc.Respo
 	}
 
 	// Metadata.
-	configPath := h.ResolveConfigPath()
+	configPath := c.ResolveConfigPath()
 
 	mode := ""
-	if h.appState != nil {
-		mode = h.appState.ModeName()
+	if c.AppState != nil {
+		mode = c.AppState.ModeName()
 	}
 
 	data := map[string]any{
@@ -168,14 +168,14 @@ func (h *InfoHandler) handleHealth(ctx context.Context, _ ipc.Command) ipc.Respo
 
 // systemCapabilities is the platform preset with the overlay row taken from
 // the live overlay. On Windows that says Direct2D or the GDI fallback.
-func (h *InfoHandler) systemCapabilities() ports.PlatformCapabilities {
-	if h.systemPort == nil {
+func (c *Controller) systemCapabilities() ports.PlatformCapabilities {
+	if c.System == nil {
 		return ports.PlatformCapabilities{}
 	}
 
-	capabilities := h.systemPort.Capabilities()
+	capabilities := c.System.Capabilities()
 
-	if reporter, ok := h.overlay.(ports.OverlayCapabilityReporter); ok {
+	if reporter, ok := c.Overlay.(ports.OverlayCapabilityReporter); ok {
 		capabilities.Overlay = reporter.OverlayCapabilities()
 	}
 

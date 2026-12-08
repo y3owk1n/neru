@@ -16,7 +16,7 @@ const (
 )
 
 func TestHandleAction_MoveCellBadDirection(t *testing.T) {
-	controller := &ActionsHandler{logger: zap.NewNop()}
+	controller := &Controller{Logger: zap.NewNop()}
 
 	resp := controller.handleAction(context.Background(), ipc.Command{
 		Action: ActionCommand,

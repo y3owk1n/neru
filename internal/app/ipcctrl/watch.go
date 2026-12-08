@@ -175,7 +175,7 @@ func (c *Controller) snapshotLine() (ipc.WatchLine, error) {
 // snapshotAt is the current status as a snapshot covering events up to seq.
 // An event published since may show in both.
 func (c *Controller) snapshotAt(seq uint64) (ipc.WatchLine, error) {
-	status, ok := c.infoHandler.statusData()
+	status, ok := c.statusData()
 	if !ok {
 		return ipc.WatchLine{}, derrors.New(derrors.CodeActionFailed, "config not available")
 	}

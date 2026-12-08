@@ -66,7 +66,7 @@ func queryHandlers(
 	cfg := config.DefaultConfig()
 	logger := zap.NewNop()
 
-	handler := ipcctrl.NewInfoHandler(ipcctrl.InfoHandlerDeps{
+	controller := ipcctrl.New(ipcctrl.Deps{
 		ConfigService: loader.NewService(cfg, "", logger, nil),
 		AppState:      state.NewAppState(),
 		Config:        cfg,
@@ -81,10 +81,7 @@ func queryHandlers(
 		Logger: logger,
 	})
 
-	handlers := make(map[string]func(context.Context, ipc.Command) ipc.Response)
-	handler.RegisterHandlers(handlers)
-
-	return handlers
+	return controller.Handlers
 }
 
 func query(t *testing.T, system ports.SystemPort, action string) ipc.Response {

@@ -16,7 +16,7 @@ import (
 // cursorSlotHarness drives the two cursor actions against a fake pointer, so a
 // test sets the cursor and sees where a restore put it.
 type cursorSlotHarness struct {
-	handler *ActionsHandler
+	handler *Controller
 	// position is what the next save captures.
 	position image.Point
 	// moves records every point a restore moved to.
@@ -39,22 +39,18 @@ func newCursorSlotHarness(t *testing.T) *cursorSlotHarness {
 		},
 	}
 
-	harness.handler = NewActionsHandler(
-		services.NewActionService(
+	harness.handler = &Controller{
+		ActionService: services.NewActionService(
 			&portmocks.MockAccessibilityPort{},
 			&portmocks.MockMousePort{},
 			&portmocks.MockOverlayPort{},
 			system,
 			zap.NewNop(),
 		),
-		nil,
-		nil,
-		state.NewAppState(),
-		nil,
-		nil,
-		state.NewCursorSlots(),
-		zap.NewNop(),
-	)
+		AppState:    state.NewAppState(),
+		cursorSlots: state.NewCursorSlots(),
+		Logger:      zap.NewNop(),
+	}
 
 	return harness
 }

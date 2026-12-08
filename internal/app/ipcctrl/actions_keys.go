@@ -14,41 +14,35 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/keyvocab"
 )
 
-func (h *ActionsHandler) handleFeedAction(
+func (c *Controller) handleFeedAction(
 	ctx context.Context,
 	args []string,
 ) ipc.Response {
 	if len(args) == 0 {
-		return ipc.Response{
-			Success: false,
-			Message: "feed requires at least one key (e.g., action feed o, action feed ctrl+c)",
-			Code:    ipc.CodeInvalidInput,
-		}
+		return refuseAction(
+			"feed requires at least one key (e.g., action feed o, action feed ctrl+c)",
+		)
 	}
 
 	// --mode arrives here from hotkey action strings. Cobra strips it on the CLI.
 	if args[0] == "--mode" {
-		return h.handleFeedToModeAction(args[1:])
+		return c.handleFeedToModeAction(args[1:])
 	}
 
 	keys := make([]string, 0, len(args))
 	for _, arg := range args {
 		key := strings.TrimSpace(arg)
 		if key == "" {
-			return ipc.Response{
-				Success: false,
-				Message: "feed keys cannot be empty",
-				Code:    ipc.CodeInvalidInput,
-			}
+			return refuseAction("feed keys cannot be empty")
 		}
 
 		keys = append(keys, key)
 	}
 
-	h.logger.Debug("Feeding keys via IPC", zap.Int("key_count", len(keys)))
+	c.Logger.Debug("Feeding keys via IPC", zap.Int("key_count", len(keys)))
 
 	for index, key := range keys {
-		err := h.keyFeed.Feed(ctx, key)
+		err := c.KeyFeed.Feed(ctx, key)
 		if err != nil {
 			code := ipc.CodeActionFailed
 			if derrors.IsCode(err, derrors.CodeInvalidInput) {
@@ -57,116 +51,76 @@ func (h *ActionsHandler) handleFeedAction(
 
 			// Fed keys are a keystream. Log neither the key nor the error, which
 			// can quote it.
-			h.logger.Debug("Failed to feed key", zap.Int("index", index))
+			c.Logger.Debug("Failed to feed key", zap.Int("index", index))
 
-			return ipc.Response{
-				Success: false,
-				Message: fmt.Sprintf("failed to feed key %s: %s", key, err.Error()),
-				Code:    code,
-			}
+			return failWith(code, fmt.Sprintf("failed to feed key %s: %s", key, err.Error()))
 		}
 	}
 
-	return ipc.Response{
-		Success: true,
-		Message: "feed performed",
-		Code:    ipc.CodeOK,
-	}
+	return succeed("feed performed")
 }
 
-func (h *ActionsHandler) handleFeedToModeAction(args []string) ipc.Response {
+func (c *Controller) handleFeedToModeAction(args []string) ipc.Response {
 	if len(args) == 0 {
-		return ipc.Response{
-			Success: false,
-			Message: "feed-mode requires at least one key (e.g., action feed --mode o, action feed --mode ctrl+c)",
-			Code:    ipc.CodeInvalidInput,
-		}
+		return refuseAction(
+			"feed-mode requires at least one key (e.g., action feed --mode o, action feed --mode ctrl+c)",
+		)
 	}
 
-	if h.modesHandler == nil {
-		return ipc.Response{
-			Success: false,
-			Message: msgModesHandlerNotAvailable,
-			Code:    ipc.CodeActionFailed,
-		}
+	if c.Modes == nil {
+		return failAction(msgModesHandlerNotAvailable)
 	}
 
 	keys := make([]string, 0, len(args))
 	for _, arg := range args {
 		key := strings.TrimSpace(arg)
 		if key == "" {
-			return ipc.Response{
-				Success: false,
-				Message: "feed-mode keys cannot be empty",
-				Code:    ipc.CodeInvalidInput,
-			}
+			return refuseAction("feed-mode keys cannot be empty")
 		}
 
 		keys = append(keys, key)
 	}
 
-	h.logger.Debug("Feeding keys to mode system", zap.Int("key_count", len(keys)))
+	c.Logger.Debug("Feeding keys to mode system", zap.Int("key_count", len(keys)))
 
 	for _, key := range keys {
 		normalized := keyvocab.CanonicalHotkeyForPlatform(key)
 		if normalized == "" {
-			return ipc.Response{
-				Success: false,
-				Message: fmt.Sprintf("invalid key: %q", key),
-				Code:    ipc.CodeInvalidInput,
-			}
+			return refuseAction(fmt.Sprintf("invalid key: %q", key))
 		}
 
-		h.modesHandler.HandleFedKeyPress(normalized)
+		c.Modes.HandleFedKeyPress(normalized)
 	}
 
-	return ipc.Response{
-		Success: true,
-		Message: "feed-mode performed",
-		Code:    ipc.CodeOK,
-	}
+	return succeed("feed-mode performed")
 }
 
-func (h *ActionsHandler) handleBackspaceAction() ipc.Response {
-	if h.modesHandler == nil {
-		return ipc.Response{
-			Success: false,
-			Message: msgModesHandlerNotAvailable,
-			Code:    ipc.CodeActionFailed,
-		}
+func (c *Controller) handleBackspaceAction() ipc.Response {
+	if c.Modes == nil {
+		return failAction(msgModesHandlerNotAvailable)
 	}
 
-	h.modesHandler.BackspaceCurrentMode()
+	c.Modes.BackspaceCurrentMode()
 
-	return ipc.Response{Success: true, Message: "mode backspace", Code: ipc.CodeOK}
+	return succeed("mode backspace")
 }
 
 // handleBisectAction keeps the half or quadrant of the bisect region the
 // action names, --count times over as one press.
-func (h *ActionsHandler) handleBisectAction(parsed parsedActionArgs) ipc.Response {
+func (c *Controller) handleBisectAction(parsed parsedActionArgs) ipc.Response {
 	if !parsed.hasDirection {
-		return ipc.Response{
-			Success: false,
-			Message: "bisect requires --direction (" + strings.Join(bisect.CutNames, ", ") + ")",
-			Code:    ipc.CodeInvalidInput,
-		}
+		return refuseAction(
+			"bisect requires --direction (" + strings.Join(bisect.CutNames, ", ") + ")",
+		)
 	}
 
 	cut, cutErr := bisect.ParseCut(parsed.directionStr)
 	if cutErr != nil {
-		return ipc.Response{
-			Success: false,
-			Message: cutErr.Error(),
-			Code:    ipc.CodeInvalidInput,
-		}
+		return refuseAction(cutErr.Error())
 	}
 
-	if h.modesHandler == nil {
-		return ipc.Response{
-			Success: false,
-			Message: msgModesHandlerNotAvailable,
-			Code:    ipc.CodeActionFailed,
-		}
+	if c.Modes == nil {
+		return failAction(msgModesHandlerNotAvailable)
 	}
 
 	count := 1
@@ -174,41 +128,25 @@ func (h *ActionsHandler) handleBisectAction(parsed parsedActionArgs) ipc.Respons
 		count = parsed.countVal
 	}
 
-	h.modesHandler.BisectCurrentMode(cut, count)
+	c.Modes.BisectCurrentMode(cut, count)
 
-	return ipc.Response{
-		Success: true,
-		Message: "bisect " + cut.String(),
-		Code:    ipc.CodeOK,
-	}
+	return succeed("bisect " + cut.String())
 }
 
 // handleMoveCellAction slides the active mode's selection to a neighboring
 // cell on the same layer.
-func (h *ActionsHandler) handleMoveCellAction(parsed parsedActionArgs) ipc.Response {
+func (c *Controller) handleMoveCellAction(parsed parsedActionArgs) ipc.Response {
 	if !parsed.hasDirection {
-		return ipc.Response{
-			Success: false,
-			Message: "move_cell requires --direction (left, right, up, or down)",
-			Code:    ipc.CodeInvalidInput,
-		}
+		return refuseAction("move_cell requires --direction (left, right, up, or down)")
 	}
 
 	direction, dirErr := domain.ParseDirection(parsed.directionStr)
 	if dirErr != nil {
-		return ipc.Response{
-			Success: false,
-			Message: dirErr.Error(),
-			Code:    ipc.CodeInvalidInput,
-		}
+		return refuseAction(dirErr.Error())
 	}
 
-	if h.modesHandler == nil {
-		return ipc.Response{
-			Success: false,
-			Message: msgModesHandlerNotAvailable,
-			Code:    ipc.CodeActionFailed,
-		}
+	if c.Modes == nil {
+		return failAction(msgModesHandlerNotAvailable)
 	}
 
 	count := 1
@@ -216,131 +154,87 @@ func (h *ActionsHandler) handleMoveCellAction(parsed parsedActionArgs) ipc.Respo
 		count = parsed.countVal
 	}
 
-	h.modesHandler.MoveCellCurrentMode(direction, count)
+	c.Modes.MoveCellCurrentMode(direction, count)
 
-	return ipc.Response{
-		Success: true,
-		Message: "mode cell move " + direction.String(),
-		Code:    ipc.CodeOK,
-	}
+	return succeed("mode cell move " + direction.String())
 }
 
 // handleCycleHintAction cycles through visible hints in hints mode.
-func (h *ActionsHandler) handleCycleHintAction(
+func (c *Controller) handleCycleHintAction(
 	ctx context.Context,
 	parsed parsedActionArgs,
 ) ipc.Response {
-	if h.modesHandler == nil {
-		return ipc.Response{
-			Success: false,
-			Message: msgModesHandlerNotAvailable,
-			Code:    ipc.CodeActionFailed,
-		}
+	if c.Modes == nil {
+		return failAction(msgModesHandlerNotAvailable)
 	}
 
-	h.logger.Debug("Cycling hints via IPC",
+	c.Logger.Debug("Cycling hints via IPC",
 		zap.Bool("backward", parsed.useBackward),
 	)
 
-	err := h.modesHandler.CycleHint(ctx, parsed.useBackward, false)
+	err := c.Modes.CycleHint(ctx, parsed.useBackward, false)
 	if err != nil {
-		h.logger.Debug("Failed to cycle hints", zap.Error(err))
+		c.Logger.Debug("Failed to cycle hints", zap.Error(err))
 
-		return ipc.Response{
-			Success: false,
-			Message: "failed to cycle hints: " + err.Error(),
-			Code:    ipc.CodeActionFailed,
-		}
+		return failAction("failed to cycle hints: " + err.Error())
 	}
 
-	return ipc.Response{
-		Success: true,
-		Message: "cycle_hint performed",
-		Code:    ipc.CodeOK,
-	}
+	return succeed("cycle_hint performed")
 }
 
 // handleRefreshHintsAction rescans the open hints session with its flags.
-func (h *ActionsHandler) handleRefreshHintsAction() ipc.Response {
-	if h.modesHandler == nil {
-		return ipc.Response{
-			Success: false,
-			Message: msgModesHandlerNotAvailable,
-			Code:    ipc.CodeActionFailed,
-		}
+func (c *Controller) handleRefreshHintsAction() ipc.Response {
+	if c.Modes == nil {
+		return failAction(msgModesHandlerNotAvailable)
 	}
 
-	err := h.modesHandler.RefreshHints()
+	err := c.Modes.RefreshHints()
 	if err != nil {
-		h.logger.Debug("Failed to refresh hints", zap.Error(err))
+		c.Logger.Debug("Failed to refresh hints", zap.Error(err))
 
-		return ipc.Response{
-			Success: false,
-			Message: "failed to refresh hints: " + err.Error(),
-			Code:    ipc.CodeActionFailed,
-		}
+		return failAction("failed to refresh hints: " + err.Error())
 	}
 
-	return ipc.Response{
-		Success: true,
-		Message: "refresh_hints performed",
-		Code:    ipc.CodeOK,
-	}
+	return succeed("refresh_hints performed")
 }
 
 // handleSessionAction runs the open hints session's --action at the cursor. In
 // a copy_text session it copies the hint's text like copy_text.
-func (h *ActionsHandler) handleSessionAction(ctx context.Context) ipc.Response {
-	if h.modesHandler == nil {
-		return ipc.Response{
-			Success: false,
-			Message: msgModesHandlerNotAvailable,
-			Code:    ipc.CodeActionFailed,
-		}
+func (c *Controller) handleSessionAction(ctx context.Context) ipc.Response {
+	if c.Modes == nil {
+		return failAction(msgModesHandlerNotAvailable)
 	}
 
-	text, copyText, err := h.modesHandler.SessionAction(ctx)
+	text, copyText, err := c.Modes.SessionAction(ctx)
 	if copyText {
-		return h.copyTextResponse(ctx, text, err)
+		return c.copyTextResponse(ctx, text, err)
 	}
 
 	if err != nil {
-		h.logger.Debug("Failed to run the session action", zap.Error(err))
+		c.Logger.Debug("Failed to run the session action", zap.Error(err))
 
-		return ipc.Response{
-			Success: false,
-			Message: "failed to run the session action: " + err.Error(),
-			Code:    ipc.CodeActionFailed,
-		}
+		return failAction("failed to run the session action: " + err.Error())
 	}
 
-	return ipc.Response{
-		Success: true,
-		Message: "session_action performed",
-		Code:    ipc.CodeOK,
-	}
+	return succeed("session_action performed")
 }
 
 // handleCopyTextAction copies the last selected hint's text. It writes the
 // clipboard after the mode handler's lock is released, so a slow clipboard
 // tool doesn't block key handling.
-func (h *ActionsHandler) handleCopyTextAction(ctx context.Context) ipc.Response {
-	if h.modesHandler == nil {
-		return ipc.Response{
-			Success: false,
-			Message: msgModesHandlerNotAvailable,
-			Code:    ipc.CodeActionFailed,
-		}
+func (c *Controller) handleCopyTextAction(ctx context.Context) ipc.Response {
+	if c.Modes == nil {
+		return failAction(msgModesHandlerNotAvailable)
 	}
 
-	text, err := h.modesHandler.HintTextToCopy(ctx)
+	text, err := c.Modes.HintTextToCopy(ctx)
 
-	return h.copyTextResponse(ctx, text, err)
+	return c.copyTextResponse(ctx, text, err)
 }
 
 // copyTextResponse writes text to the clipboard, or reports err from reading
 // it, for copy_text and for session_action in a copy_text session.
-func (h *ActionsHandler) copyTextResponse(
+func (c *Controller) copyTextResponse(
 	ctx context.Context,
 	text string,
 	err error,
@@ -351,60 +245,36 @@ func (h *ActionsHandler) copyTextResponse(
 			code = ipc.CodeInvalidInput
 		}
 
-		return ipc.Response{
-			Success: false,
-			Message: "failed to copy text: " + derrors.Message(err),
-			Code:    code,
-		}
+		return failWith(code, "failed to copy text: "+derrors.Message(err))
 	}
 
-	err = h.clipboard.WriteText(ctx, text)
+	err = c.Clipboard.WriteText(ctx, text)
 	if err != nil {
-		h.logger.Debug("Failed to write the clipboard", zap.Error(err))
+		c.Logger.Debug("Failed to write the clipboard", zap.Error(err))
 
 		code := ipc.CodeActionFailed
 		if derrors.IsNotSupported(err) {
 			code = ipc.CodeNotSupported
 		}
 
-		return ipc.Response{
-			Success: false,
-			Message: "failed to copy text: " + derrors.Message(err),
-			Code:    code,
-		}
+		return failWith(code, "failed to copy text: "+derrors.Message(err))
 	}
 
-	return ipc.Response{
-		Success: true,
-		Message: "copy_text performed",
-		Code:    ipc.CodeOK,
-	}
+	return succeed("copy_text performed")
 }
 
 // handleSearchHintsAction activates text search in hints mode.
-func (h *ActionsHandler) handleSearchHintsAction(parsed parsedActionArgs) ipc.Response {
-	if h.modesHandler == nil {
-		return ipc.Response{
-			Success: false,
-			Message: msgModesHandlerNotAvailable,
-			Code:    ipc.CodeActionFailed,
-		}
+func (c *Controller) handleSearchHintsAction(parsed parsedActionArgs) ipc.Response {
+	if c.Modes == nil {
+		return failAction(msgModesHandlerNotAvailable)
 	}
 
-	err := h.modesHandler.StartHintSearch(parsed.confirmOnLabel)
+	err := c.Modes.StartHintSearch(parsed.confirmOnLabel)
 	if err != nil {
-		h.logger.Debug("Failed to start hint search", zap.Error(err))
+		c.Logger.Debug("Failed to start hint search", zap.Error(err))
 
-		return ipc.Response{
-			Success: false,
-			Message: "failed to start hint search: " + err.Error(),
-			Code:    ipc.CodeActionFailed,
-		}
+		return failAction("failed to start hint search: " + err.Error())
 	}
 
-	return ipc.Response{
-		Success: true,
-		Message: "search_hints activated",
-		Code:    ipc.CodeOK,
-	}
+	return succeed("search_hints activated")
 }

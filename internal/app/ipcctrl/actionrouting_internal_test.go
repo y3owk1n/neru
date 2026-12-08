@@ -276,7 +276,7 @@ func routeCases() []routeCase {
 }
 
 func TestHandleAction_Routing(t *testing.T) {
-	handler := &ActionsHandler{logger: zap.NewNop()}
+	handler := &Controller{Logger: zap.NewNop()}
 
 	for _, testCase := range routeCases() {
 		name := "no arguments"
@@ -314,7 +314,7 @@ func TestHandleAction_Routing(t *testing.T) {
 
 // servedHandler is a handler with a working action service, so a move can
 // succeed.
-func servedHandler() *ActionsHandler {
+func servedHandler() *Controller {
 	screen := image.Rect(0, 0, 1000, 800)
 
 	system := &mocks.MockSystemPort{
@@ -323,9 +323,9 @@ func servedHandler() *ActionsHandler {
 		},
 	}
 
-	return &ActionsHandler{
-		logger: zap.NewNop(),
-		actionService: services.NewActionService(
+	return &Controller{
+		Logger: zap.NewNop(),
+		ActionService: services.NewActionService(
 			&mocks.MockAccessibilityPort{},
 			&mocks.MockMousePort{},
 			&mocks.MockOverlayPort{},
@@ -374,7 +374,7 @@ func TestHandleAction_ReplyName(t *testing.T) {
 }
 
 func TestHandleAction_MissingServiceFirst(t *testing.T) {
-	unserved := &ActionsHandler{logger: zap.NewNop()}
+	unserved := &Controller{Logger: zap.NewNop()}
 
 	resp := unserved.handleAction(context.Background(), ipc.Command{
 		Action: ActionCommand,

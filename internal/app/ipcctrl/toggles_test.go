@@ -133,7 +133,7 @@ func TestHandleToggleScrollInvert_Converges(t *testing.T) {
 			appState := state.NewAppState()
 			appState.SetScrollInverted(testCase.initial)
 
-			handler := NewScrollHandler(appState, nil, zap.NewNop())
+			handler := &Controller{AppState: appState, Logger: zap.NewNop()}
 
 			resp := handler.handleToggleScrollInvert(
 				context.Background(),
@@ -158,7 +158,7 @@ func TestHandleToggleScrollInvert_BadState(t *testing.T) {
 	appState := state.NewAppState()
 	appState.SetScrollInverted(true)
 
-	handler := NewScrollHandler(appState, nil, zap.NewNop())
+	handler := &Controller{AppState: appState, Logger: zap.NewNop()}
 
 	resp := handler.handleToggleScrollInvert(
 		context.Background(),
@@ -204,7 +204,11 @@ func TestHandleToggleScreenShare_Converges(t *testing.T) {
 			appState := state.NewAppState()
 			appState.SetHiddenForScreenShare(testCase.initial)
 
-			handler := NewOverlayHandler(appState, zap.NewNop())
+			handler := &Controller{
+				AppState: appState,
+				Logger:   zap.NewNop(),
+				platform: parity.Current,
+			}
 			handler.platform = func() (parity.Platform, bool) { return parity.Darwin, true }
 
 			resp := handler.handleToggleScreenShare(
@@ -229,7 +233,7 @@ func TestHandleToggleScreenShare_OnLinux(t *testing.T) {
 
 	appState := state.NewAppState()
 
-	handler := NewOverlayHandler(appState, zap.NewNop())
+	handler := &Controller{AppState: appState, Logger: zap.NewNop(), platform: parity.Current}
 	handler.platform = func() (parity.Platform, bool) { return parity.Linux, true }
 
 	resp := handler.handleToggleScreenShare(context.Background(), ipc.Command{})
