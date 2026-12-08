@@ -68,7 +68,6 @@ type cursorRequest struct {
 type Animator struct {
 	pos  func() image.Point
 	move func(image.Point) error
-	warp func(image.Point) error
 
 	mu     sync.Mutex
 	reqCh  chan cursorRequest
@@ -88,25 +87,14 @@ type Animator struct {
 }
 
 // New returns an animator that reads the cursor with pos and injects each
-// step, and the warp to a settled endpoint, with move.
+// step with move.
 func New(
 	pos func() image.Point,
 	move func(image.Point) error,
 ) *Animator {
-	return NewWithWarp(pos, move, move)
-}
-
-// NewWithWarp is New with a separate move for Settle's warp, for a backend
-// whose warp must wait until apps see it.
-func NewWithWarp(
-	pos func() image.Point,
-	move func(image.Point) error,
-	warp func(image.Point) error,
-) *Animator {
 	return &Animator{
 		pos:       pos,
 		move:      move,
-		warp:      warp,
 		injectSem: make(chan struct{}, 1),
 	}
 }
@@ -165,7 +153,7 @@ func (a *Animator) Settle() {
 
 	a.injectSem <- struct{}{}
 
-	_ = a.warp(end)
+	_ = a.move(end)
 
 	<-a.injectSem
 }

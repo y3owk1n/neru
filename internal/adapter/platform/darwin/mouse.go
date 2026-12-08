@@ -22,7 +22,7 @@ var heldButtons mousestate.Tracker
 
 var (
 	postCursorStep = cursorStep(postCursorMoveEvent)
-	cursorAnimator = cursoranim.NewWithWarp(CursorPosition, postCursorStep, warpCursor)
+	cursorAnimator = cursoranim.New(CursorPosition, postCursorStep)
 )
 
 // postCursorMoveEvent posts one cursor move or drag event through CoreGraphics.
@@ -40,16 +40,6 @@ func cursorStep(post func(point image.Point, eventType, button uint32)) func(ima
 
 		return nil
 	}
-}
-
-// warpCursor moves to point and spins the run loop until apps see the move, so
-// a click right after lands there.
-func warpCursor(point image.Point) error {
-	eventType, button := dragEventType()
-	pos := C.CGPoint{x: C.double(point.X), y: C.double(point.Y)}
-	C.NeruMoveMouseWithTypeAndButton(pos, eventType, button)
-
-	return nil
 }
 
 // cgButtonEvents holds the CGEvent types and button number for a mouse button.
@@ -123,14 +113,12 @@ func MoveMouse(point image.Point, bypassSmooth bool) {
 	if ok && anim.Cursor.MoveMouseEnabled && !bypassSmooth {
 		MoveMouseSmooth(point, anim.Cursor.Steps)
 	} else {
-		cursorAnimator.Stop()
-		_ = warpCursor(point)
+		PostMouseMove(point)
 	}
 }
 
 // PostMouseMove posts one absolute move (a drag while a button is held) and
-// returns at once. No animation or run loop spin, so a motion loop can call it
-// every tick.
+// returns at once. No animation, so a motion loop can call it every tick.
 func PostMouseMove(point image.Point) {
 	cursorAnimator.Stop()
 

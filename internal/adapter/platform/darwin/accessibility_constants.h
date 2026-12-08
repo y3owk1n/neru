@@ -27,17 +27,6 @@ static const CGEventTapLocation kNeruMouseEventTapLocation = kCGSessionEventTap;
 /// clipped.
 static const CGFloat kNeruZoomViewportMarginPoints = 8.0;
 
-#pragma mark - Mouse Timing Constants
-
-/// Delay between mouse down and mouse up events during a click (seconds)
-static const CFTimeInterval kNeruMouseClickDownUpDelay = 0.008;
-
-/// Delay after click processing before restoring cursor (seconds)
-static const CFTimeInterval kNeruMouseClickProcessingDelay = 0.05;
-
-/// Delay after mouse move to allow event processing (seconds)
-static const CFTimeInterval kNeruMouseMoveDelay = 0.01;
-
 #pragma mark - Click Detection Constants
 
 /// Maximum time between clicks to be considered a multi-click sequence (milliseconds)
