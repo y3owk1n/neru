@@ -9,14 +9,14 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
 )
 
-func TestMonitorSelectPanelLayout_OddWidth(t *testing.T) {
+func TestLayoutMonitorSelectPanel_OddWidth(t *testing.T) {
 	t.Parallel()
 
 	monitor := image.Rect(0, 0, 100, 100)
 	style := manager.MonitorSelectStyle{FontSize: 10}
 
-	panel, labelRect, subtitleRect, radius := monitorSelectPanelLayout(
-		monitor, "A", "", style, 1,
+	panel, labelRect, subtitleRect, radius := manager.LayoutMonitorSelectPanel(
+		monitor, "A", "", style, 1, truncatePixels,
 	)
 
 	// Label 7 px wide, 14 px tall, no padding: a 7x14 panel centered on (50, 50).

@@ -765,7 +765,7 @@ func (o *sharedOverlay) drawBadge(
 }
 
 // drawMonitorSelect draws one labeled panel per monitor, sized from the scaled
-// font (see monitorSelectPanelLayout).
+// font (see manager.LayoutMonitorSelectPanel).
 func (o *sharedOverlay) drawMonitorSelect(
 	targets []manager.MonitorSelectTarget,
 	style manager.MonitorSelectStyle,
@@ -790,11 +790,17 @@ func (o *sharedOverlay) drawMonitorSelect(
 			o.drawRect(target.Bounds, spec.backdrop, 0, 0)
 		}
 
-		// Fit text per monitor, then lay out from the fitted style.
+		// Fit text per monitor, then lay out from the fitted style. The scale
+		// is Xft.dpi on X11 and 1 on Wayland, where the compositor scales.
 		fitted := style.FittedTo(target, o.srf.surfaceScale())
 
-		panel, labelRect, subtitleRect, radius := monitorSelectPanelLayout(
-			target.Bounds, target.Label, target.Subtitle, fitted, o.srf.surfaceScale(),
+		panel, labelRect, subtitleRect, radius := manager.LayoutMonitorSelectPanel(
+			target.Bounds,
+			target.Label,
+			target.Subtitle,
+			fitted,
+			o.srf.surfaceScale(),
+			truncatePixels,
 		)
 		o.drawRoundedRect(panel, radius, spec.background, spec.border, spec.borderWidth)
 

@@ -14,10 +14,8 @@ import (
 )
 
 // Overlay is the non-darwin grid overlay. The overlay manager draws on its
-// native surface (Cairo on Linux, GDI on Windows), so this only holds config
-// and the window handle.
+// native surface (Cairo on Linux, GDI on Windows), so this only holds config.
 type Overlay struct {
-	window unsafe.Pointer
 	config config.GridConfig
 	logger *zap.Logger
 }
@@ -26,12 +24,11 @@ type Overlay struct {
 func NewOverlayWithWindow(
 	cfg config.GridConfig,
 	logger *zap.Logger,
-	windowPtr unsafe.Pointer,
+	_ unsafe.Pointer,
 ) *Overlay {
 	return &Overlay{
 		config: cfg,
 		logger: logger,
-		window: windowPtr,
 	}
 }
 
@@ -43,18 +40,6 @@ func (o *Overlay) DrawGrid(_ *domainGrid.Grid) error {
 		"grid drawing is handled by the overlay manager's native surface off darwin",
 	)
 }
-
-// Show shows the grid overlay (non-darwin stub).
-func (o *Overlay) Show() {}
-
-// Hide hides the grid overlay (non-darwin stub).
-func (o *Overlay) Hide() {}
-
-// Destroy destroys the grid overlay (non-darwin stub).
-func (o *Overlay) Destroy() {}
-
-// Clear clears the grid overlay (non-darwin stub).
-func (o *Overlay) Clear() {}
 
 // ShowVirtualPointer is a non-darwin stub.
 func (o *Overlay) ShowVirtualPointer(_ image.Point, _ int, _ string) {}
@@ -73,9 +58,4 @@ func (o *Overlay) SetVirtualPointerConfig(_ config.VirtualPointerUI, _ string) {
 // Config returns the grid configuration (non-darwin stub).
 func (o *Overlay) Config() config.GridConfig {
 	return o.config
-}
-
-// Window returns the overlay window (non-darwin stub).
-func (o *Overlay) Window() unsafe.Pointer {
-	return o.window
 }

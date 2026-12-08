@@ -4,7 +4,6 @@ package windows
 
 import (
 	"image"
-	"math"
 	"strings"
 
 	"go.uber.org/zap"
@@ -16,106 +15,6 @@ import (
 
 // Manager implements the optional monitor select extension.
 var _ manager.MonitorSelector = (*Manager)(nil)
-
-const (
-	// Match monitor_select_overlay_darwin.m and the Linux panels.
-	monitorSelectLabelGap       = 4
-	monitorSelectAutoPadXMin    = 24
-	monitorSelectAutoPadYMin    = 12
-	monitorSelectAutoPadXRatio  = 0.3
-	monitorSelectAutoPadYRatio  = 0.15
-	monitorSelectMaxFraction    = 0.8
-	monitorSelectMaxRadius      = 16.0
-	monitorSelectDefaultFont    = 96
-	monitorSelectDefaultSubFont = 18
-	monitorSelectHalfDivisor    = 2
-)
-
-// monitorSelectFontOr returns value, or fallback when value <= 0.
-func monitorSelectFontOr(value, fallback int) float64 {
-	if value <= 0 {
-		return float64(fallback)
-	}
-
-	return float64(value)
-}
-
-// monitorSelectPanelLayout returns, in global physical pixels, the panel rect
-// centered on monitor, the label and subtitle rects, and the corner radius.
-// Same layout as Linux. scale is the monitor's DPI factor. Padding and radius
-// take -1 as "auto".
-func monitorSelectPanelLayout(
-	monitor image.Rectangle,
-	label, subtitle string,
-	style manager.MonitorSelectStyle,
-	scale float64,
-) (image.Rectangle, image.Rectangle, image.Rectangle, float64) {
-	labelFont := monitorSelectFontOr(style.FontSize, monitorSelectDefaultFont) * scale
-	subFont := monitorSelectFontOr(style.SubtitleFontSize, monitorSelectDefaultSubFont) * scale
-
-	padX := scaledInt(style.PaddingX, scale)
-	if style.PaddingX < 0 {
-		padX = max(
-			scaledInt(monitorSelectAutoPadXMin, scale),
-			int(math.Round(labelFont*monitorSelectAutoPadXRatio)),
-		)
-	}
-
-	padY := scaledInt(style.PaddingY, scale)
-	if style.PaddingY < 0 {
-		padY = max(
-			scaledInt(monitorSelectAutoPadYMin, scale),
-			int(math.Round(labelFont*monitorSelectAutoPadYRatio)),
-		)
-	}
-
-	labelW := badge.TextWidth(label, style.FontFamily, labelFont, true)
-	labelH := badge.EstimateTextHeight(labelFont)
-
-	subW, subH, gap := 0, 0, 0
-	if subtitle != "" {
-		subW = badge.TextWidth(subtitle, style.SubtitleFontFamily, subFont, false)
-		subH = badge.EstimateTextHeight(subFont)
-		gap = scaledInt(monitorSelectLabelGap, scale)
-	}
-
-	panelW := max(labelW, subW) + padX*winPaddingMultiplier
-
-	panelH := labelH + padY*winPaddingMultiplier
-	if subtitle != "" {
-		panelH += subH + gap
-	}
-
-	panelW = min(panelW, int(float64(monitor.Dx())*monitorSelectMaxFraction))
-	panelH = min(panelH, int(float64(monitor.Dy())*monitorSelectMaxFraction))
-
-	center := image.Pt(
-		monitor.Min.X+monitor.Dx()/monitorSelectHalfDivisor,
-		monitor.Min.Y+monitor.Dy()/monitorSelectHalfDivisor,
-	)
-	panel := badge.CenteredOn(center, panelW, panelH)
-
-	radius := float64(style.BorderRadius) * scale
-	if style.BorderRadius < 0 {
-		radius = math.Min(float64(panelH)/monitorSelectHalfDivisor, monitorSelectMaxRadius*scale)
-	}
-
-	totalTextH := labelH
-	if subtitle != "" {
-		totalTextH += gap + subH
-	}
-
-	textTop := panel.Min.Y + (panelH-totalTextH)/monitorSelectHalfDivisor
-	labelRect := image.Rect(panel.Min.X, textTop, panel.Max.X, textTop+labelH)
-
-	subtitleRect := image.Rectangle{}
-	if subtitle != "" {
-		subTop := labelRect.Max.Y + gap
-		subtitleRect = image.Rect(panel.Min.X, subTop, panel.Max.X, subTop+subH)
-	}
-
-	return panel, labelRect, subtitleRect, radius
-}
 
 // DrawMonitorSelect draws one labeled panel per monitor, each in a layered
 // window covering that monitor, like the NSPanel per display on macOS. Windows
@@ -167,8 +66,8 @@ func (m *Manager) DrawMonitorSelect(
 		labelFont := float64(fitted.FontSize) * scale
 		subtitleFont := float64(fitted.SubtitleFontSize) * scale
 
-		panel, labelRect, subtitleRect, radius := monitorSelectPanelLayout(
-			target.Bounds, target.Label, target.Subtitle, fitted, scale,
+		panel, labelRect, subtitleRect, radius := manager.LayoutMonitorSelectPanel(
+			target.Bounds, target.Label, target.Subtitle, fitted, scale, roundPixels,
 		)
 		panel = panel.Sub(target.Bounds.Min)
 		labelRect = labelRect.Sub(target.Bounds.Min)
