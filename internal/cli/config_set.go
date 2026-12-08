@@ -41,10 +41,8 @@ Examples:
 
 Use "neru config reload" after setting multiple fields with --no-reload.
 Use "neru config dump | jq" to explore all available keys.`,
-	Args: cobra.ExactArgs(commandArgCount),
-	PreRunE: func(_ *cobra.Command, _ []string) error {
-		return requiresRunningInstance()
-	},
+	Args:    cobra.ExactArgs(commandArgCount),
+	PreRunE: needsDaemon,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		key := args[0]
 		value := args[1]

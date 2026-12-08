@@ -86,51 +86,13 @@ func (s *AppState) SetEnabled(enabled bool) {
 // just before the change, so readers never see the announcement without the
 // state. announce must not call back into s. Nil is skipped.
 func (s *AppState) SetEnabledAnnounced(enabled bool, announce func()) {
-	s.mu.Lock()
-
-	if announce != nil {
-		announce()
-	}
-
-	oldEnabled := s.enabled
-	s.enabled = enabled
-	// Copy callbacks to slice for iteration outside lock
-	callbacks := make([]func(bool), 0, len(s.enabledStateCallbacks))
-	for _, cb := range s.enabledStateCallbacks {
-		callbacks = append(callbacks, cb)
-	}
-
-	s.mu.Unlock()
-
-	// Notify all callbacks if state actually changed
-	if oldEnabled != enabled {
-		for _, callback := range callbacks {
-			// Call callback outside of lock to avoid deadlocks
-			go callback(enabled)
-		}
-	}
+	s.flip(&s.enabled, func(bool) bool { return enabled }, announce, "", s.enabledStateCallbacks)
 }
 
 // OnEnabledStateChanged registers a callback for when the enabled state changes.
 // Returns a subscription ID that can be used to unsubscribe later.
 func (s *AppState) OnEnabledStateChanged(callback func(bool)) uint64 {
-	if callback == nil {
-		return 0
-	}
-
-	s.mu.Lock()
-
-	nextCallbackID := s.nextCallbackID
-	s.nextCallbackID++
-	s.enabledStateCallbacks[nextCallbackID] = callback
-	currentState := s.enabled
-
-	s.mu.Unlock()
-
-	// Fire initial callback via goroutine for consistency with SetEnabled
-	go callback(currentState)
-
-	return nextCallbackID
+	return s.subscribe(s.enabledStateCallbacks, &s.enabled, callback)
 }
 
 // OffEnabledStateChanged unsubscribes a callback using the ID returned by OnEnabledStateChanged.
@@ -139,31 +101,13 @@ func (s *AppState) OnEnabledStateChanged(callback func(bool)) uint64 {
 // A callback may still fire once after this if SetEnabled ran just before, so
 // callbacks should be idempotent.
 func (s *AppState) OffEnabledStateChanged(id uint64) {
-	s.mu.Lock()
-	delete(s.enabledStateCallbacks, id)
-	s.mu.Unlock()
+	s.unsubscribe(s.enabledStateCallbacks, id)
 }
 
 // ToggleEnabled atomically toggles the enabled state and notifies callbacks.
 // Avoids the race of IsEnabled() then SetEnabled().
 func (s *AppState) ToggleEnabled() {
-	s.mu.Lock()
-	oldEnabled := s.enabled
-	s.enabled = !oldEnabled
-	newEnabled := s.enabled
-
-	// Copy callbacks to slice for iteration outside lock
-	callbacks := make([]func(bool), 0, len(s.enabledStateCallbacks))
-	for _, cb := range s.enabledStateCallbacks {
-		callbacks = append(callbacks, cb)
-	}
-
-	s.mu.Unlock()
-
-	// State always changes in a toggle, notify all callbacks
-	for _, callback := range callbacks {
-		go callback(newEnabled)
-	}
+	s.flip(&s.enabled, not, nil, "", s.enabledStateCallbacks)
 }
 
 // Enable enables the application.
@@ -195,82 +139,31 @@ func (s *AppState) PublishTo(bus *event.Bus) {
 
 // SetHiddenForScreenShare sets whether the overlay should be hidden from screen sharing.
 func (s *AppState) SetHiddenForScreenShare(hidden bool) {
-	s.mu.Lock()
-	oldHidden := s.hiddenForScreenShare
-	s.hiddenForScreenShare = hidden
-
-	if oldHidden != hidden {
-		s.events.Publish(event.Event{Name: event.ScreenShareHide, On: hidden})
-	}
-	// Copy callbacks to slice for iteration outside lock
-	callbacks := make([]func(bool), 0, len(s.screenShareStateCallbacks))
-	for _, cb := range s.screenShareStateCallbacks {
-		callbacks = append(callbacks, cb)
-	}
-
-	s.mu.Unlock()
-
-	// Notify all callbacks if state actually changed
-	if oldHidden != hidden {
-		for _, callback := range callbacks {
-			// Call callback outside of lock to avoid deadlocks
-			go callback(hidden)
-		}
-	}
+	s.flip(&s.hiddenForScreenShare, func(bool) bool { return hidden }, nil, event.ScreenShareHide,
+		s.screenShareStateCallbacks)
 }
 
 // ToggleHiddenForScreenShare atomically toggles the screen share hidden state and notifies callbacks.
 // Avoids the race of IsHiddenForScreenShare() then SetHiddenForScreenShare().
 func (s *AppState) ToggleHiddenForScreenShare() bool {
-	s.mu.Lock()
-	oldHidden := s.hiddenForScreenShare
-	s.hiddenForScreenShare = !oldHidden
-	newHidden := s.hiddenForScreenShare
-	s.events.Publish(event.Event{Name: event.ScreenShareHide, On: newHidden})
-
-	// Copy callbacks to slice for iteration outside lock
-	callbacks := make([]func(bool), 0, len(s.screenShareStateCallbacks))
-	for _, cb := range s.screenShareStateCallbacks {
-		callbacks = append(callbacks, cb)
-	}
-
-	s.mu.Unlock()
-
-	// State always changes in a toggle, notify all callbacks
-	for _, callback := range callbacks {
-		go callback(newHidden)
-	}
-
-	return newHidden
+	return s.flip(
+		&s.hiddenForScreenShare,
+		not,
+		nil,
+		event.ScreenShareHide,
+		s.screenShareStateCallbacks,
+	)
 }
 
 // OnScreenShareStateChanged registers a callback for when the screen share state changes.
 // Returns a subscription ID that can be used to unsubscribe later.
 func (s *AppState) OnScreenShareStateChanged(callback func(bool)) uint64 {
-	if callback == nil {
-		return 0
-	}
-
-	s.mu.Lock()
-
-	nextCallbackID := s.nextCallbackID
-	s.nextCallbackID++
-	s.screenShareStateCallbacks[nextCallbackID] = callback
-	currentState := s.hiddenForScreenShare
-
-	s.mu.Unlock()
-
-	// Fire initial callback via goroutine for consistency with SetHiddenForScreenShare
-	go callback(currentState)
-
-	return nextCallbackID
+	return s.subscribe(s.screenShareStateCallbacks, &s.hiddenForScreenShare, callback)
 }
 
 // OffScreenShareStateChanged unsubscribes a callback using the ID returned by OnScreenShareStateChanged.
 func (s *AppState) OffScreenShareStateChanged(id uint64) {
-	s.mu.Lock()
-	delete(s.screenShareStateCallbacks, id)
-	s.mu.Unlock()
+	s.unsubscribe(s.screenShareStateCallbacks, id)
 }
 
 // IsScrollInverted returns whether scroll direction inversion is enabled.
@@ -283,80 +176,25 @@ func (s *AppState) IsScrollInverted() bool {
 
 // SetScrollInverted sets whether scroll direction inversion is enabled.
 func (s *AppState) SetScrollInverted(inverted bool) {
-	s.mu.Lock()
-	oldInverted := s.scrollInverted
-	s.scrollInverted = inverted
-
-	if oldInverted != inverted {
-		s.events.Publish(event.Event{Name: event.ScrollInvert, On: inverted})
-	}
-
-	callbacks := make([]func(bool), 0, len(s.scrollInvertStateCallbacks))
-	for _, cb := range s.scrollInvertStateCallbacks {
-		callbacks = append(callbacks, cb)
-	}
-
-	s.mu.Unlock()
-
-	if oldInverted != inverted {
-		for _, callback := range callbacks {
-			go callback(inverted)
-		}
-	}
+	s.flip(&s.scrollInverted, func(bool) bool { return inverted }, nil, event.ScrollInvert,
+		s.scrollInvertStateCallbacks)
 }
 
 // ToggleScrollInverted atomically toggles the scroll invert state and notifies callbacks.
 // Avoids the race of IsScrollInverted() then SetScrollInverted().
 func (s *AppState) ToggleScrollInverted() bool {
-	s.mu.Lock()
-	oldInverted := s.scrollInverted
-	s.scrollInverted = !oldInverted
-	newInverted := s.scrollInverted
-	s.events.Publish(event.Event{Name: event.ScrollInvert, On: newInverted})
-
-	// Copy callbacks to slice for iteration outside lock
-	callbacks := make([]func(bool), 0, len(s.scrollInvertStateCallbacks))
-	for _, cb := range s.scrollInvertStateCallbacks {
-		callbacks = append(callbacks, cb)
-	}
-
-	s.mu.Unlock()
-
-	// State always changes in a toggle, notify all callbacks
-	for _, callback := range callbacks {
-		go callback(newInverted)
-	}
-
-	return newInverted
+	return s.flip(&s.scrollInverted, not, nil, event.ScrollInvert, s.scrollInvertStateCallbacks)
 }
 
 // OnScrollInvertStateChanged registers a callback for when the scroll invert state changes.
 // Returns a subscription ID that can be used to unsubscribe later.
 func (s *AppState) OnScrollInvertStateChanged(callback func(bool)) uint64 {
-	if callback == nil {
-		return 0
-	}
-
-	s.mu.Lock()
-
-	nextCallbackID := s.nextCallbackID
-	s.nextCallbackID++
-	s.scrollInvertStateCallbacks[nextCallbackID] = callback
-	currentState := s.scrollInverted
-
-	s.mu.Unlock()
-
-	// Fire initial callback via goroutine for consistency with SetScrollInverted
-	go callback(currentState)
-
-	return nextCallbackID
+	return s.subscribe(s.scrollInvertStateCallbacks, &s.scrollInverted, callback)
 }
 
 // OffScrollInvertStateChanged unsubscribes a callback using the ID returned by OnScrollInvertStateChanged.
 func (s *AppState) OffScrollInvertStateChanged(id uint64) {
-	s.mu.Lock()
-	delete(s.scrollInvertStateCallbacks, id)
-	s.mu.Unlock()
+	s.unsubscribe(s.scrollInvertStateCallbacks, id)
 }
 
 // CurrentMode returns the current application mode.
@@ -552,4 +390,84 @@ func (s *AppState) SetHotkeyRefreshPending(pending bool) {
 	defer s.mu.Unlock()
 
 	s.hotkeyRefreshPending = pending
+}
+
+// flip sets a switch to next(old) under mu and returns the new value.
+// announce, when set, runs under the lock just before the write. On a change
+// it publishes name under the lock, unless name is empty. After release it
+// runs each callback on its own goroutine.
+func (s *AppState) flip(
+	flag *bool,
+	next func(bool) bool,
+	announce func(),
+	name event.Name,
+	callbacks map[uint64]func(bool),
+) bool {
+	s.mu.Lock()
+
+	if announce != nil {
+		announce()
+	}
+
+	old := *flag
+	value := next(old)
+	*flag = value
+	changed := old != value
+
+	if changed && name != "" {
+		s.events.Publish(event.Event{Name: name, On: value})
+	}
+
+	pending := make([]func(bool), 0, len(callbacks))
+	for _, cb := range callbacks {
+		pending = append(pending, cb)
+	}
+
+	s.mu.Unlock()
+
+	if changed {
+		for _, callback := range pending {
+			go callback(value)
+		}
+	}
+
+	return value
+}
+
+// subscribe adds callback to callbacks and runs it once with the switch's
+// current value on a goroutine. It returns the ID to unsubscribe with, or 0
+// for a nil callback.
+func (s *AppState) subscribe(
+	callbacks map[uint64]func(bool),
+	flag *bool,
+	callback func(bool),
+) uint64 {
+	if callback == nil {
+		return 0
+	}
+
+	s.mu.Lock()
+
+	subscriptionID := s.nextCallbackID
+	s.nextCallbackID++
+	callbacks[subscriptionID] = callback
+	current := *flag
+
+	s.mu.Unlock()
+
+	go callback(current)
+
+	return subscriptionID
+}
+
+// unsubscribe removes the callback with id. An unknown id does nothing.
+func (s *AppState) unsubscribe(callbacks map[uint64]func(bool), id uint64) {
+	s.mu.Lock()
+	delete(callbacks, id)
+	s.mu.Unlock()
+}
+
+// not returns the opposite of value.
+func not(value bool) bool {
+	return !value
 }

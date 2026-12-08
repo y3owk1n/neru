@@ -50,9 +50,7 @@ Examples:
   neru action move_cell --direction right       Slide the selection one cell
   neru action feed ctrl+c                        Send Ctrl+C keystroke`,
 	DisableFlagParsing: true,
-	PreRunE: func(cmd *cobra.Command, args []string) error {
-		return requiresRunningInstance()
-	},
+	PreRunE:            needsDaemon,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if len(args) > 0 && strings.Contains(args[0], ",") {
 			// A comma-separated chain ("left_click,left_click") matches no
@@ -254,9 +252,7 @@ var ActionWaitForModeExitCmd = func() *cobra.Command {
 
 Use --bail in an action chain to abort the chain when the mode exits
 without a completed selection (e.g. user presses Escape).`,
-		PreRunE: func(_ *cobra.Command, _ []string) error {
-			return requiresRunningInstance()
-		},
+		PreRunE: needsDaemon,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			args := []string{"wait_for_mode_exit"}
 			if bail {
@@ -285,12 +281,10 @@ func BuildCursorSlotActionCommand(use, short, long string, params []string) *cob
 	var slot string
 
 	cmd := &cobra.Command{
-		Use:   use,
-		Short: short,
-		Long:  long,
-		PreRunE: func(_ *cobra.Command, _ []string) error {
-			return requiresRunningInstance()
-		},
+		Use:     use,
+		Short:   short,
+		Long:    long,
+		PreRunE: needsDaemon,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			args := make([]string, 0, len(params)+1)
 			args = append(args, params...)

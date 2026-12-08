@@ -188,6 +188,11 @@ func sendCommand(cmd *cobra.Command, action string, args []string) error {
 	return communicator.SendAndHandle(cmd, action, args)
 }
 
+// needsDaemon is the PreRunE of a command that talks to the running daemon.
+func needsDaemon(_ *cobra.Command, _ []string) error {
+	return requiresRunningInstance()
+}
+
 func requiresRunningInstance() error {
 	if !ipc.IsServerRunning() {
 		return derrors.New(

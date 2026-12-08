@@ -18,18 +18,6 @@ type namedPredicate struct {
 
 func namedPredicates() []namedPredicate {
 	return []namedPredicate{
-		{action.NameReset, action.IsResetAction},
-		{action.NameBackspace, action.IsBackspaceAction},
-		{action.NameWaitForModeExit, action.IsWaitForModeExitAction},
-		{action.NameSaveCursorPos, action.IsSaveCursorPosAction},
-		{action.NameRestoreCursorPos, action.IsRestoreCursorPosAction},
-		{action.NameHideCursor, action.IsHideCursorAction},
-		{action.NameShowCursor, action.IsShowCursorAction},
-		{action.NameMoveMonitor, action.IsMoveMonitorAction},
-		{action.NameCycleHint, action.IsCycleHintAction},
-		{action.NameSearchHints, action.IsSearchHintsAction},
-		{action.NameRefreshHints, action.IsRefreshHintsAction},
-		{action.NameSnap, action.IsSnapAction},
 		{action.NameFeed, action.IsFeedAction},
 	}
 }

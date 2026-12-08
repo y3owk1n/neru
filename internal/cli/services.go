@@ -32,16 +32,7 @@ var ServicesInstallCmd = &cobra.Command{
 	Use:   "install",
 	Short: "Install and load the system service",
 	Long:  `Install the Neru service so it starts automatically on login: a launchd plist loaded with launchctl on macOS, a systemd user unit enabled with systemctl --user on Linux, a Task Scheduler logon task on Windows.`,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		err := installService()
-		if err != nil {
-			return err
-		}
-
-		cmd.Println("Service installed and loaded successfully")
-
-		return nil
-	},
+	RunE:  runService(installService, "Service installed and loaded successfully"),
 }
 
 // ServicesUninstallCmd is the CLI uninstall subcommand.
@@ -49,16 +40,7 @@ var ServicesUninstallCmd = &cobra.Command{
 	Use:   "uninstall",
 	Short: "Unload and remove the system service",
 	Long:  `Unload the Neru service and remove what describes it: the launchd plist on macOS, the systemd user unit on Linux, the Task Scheduler task on Windows. Neru will no longer start automatically on login.`,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		err := uninstallService()
-		if err != nil {
-			return err
-		}
-
-		cmd.Println("Service uninstalled successfully")
-
-		return nil
-	},
+	RunE:  runService(uninstallService, "Service uninstalled successfully"),
 }
 
 // ServicesStartCmd is the CLI start subcommand.
@@ -66,16 +48,7 @@ var ServicesStartCmd = &cobra.Command{
 	Use:   "start",
 	Short: "Start the system service",
 	Long:  `Start the installed Neru service, including one that 'neru services stop' stopped. It turns the service back on at login too, and the daemon begins running in the background.`,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		err := startService()
-		if err != nil {
-			return err
-		}
-
-		cmd.Println("Service started")
-
-		return nil
-	},
+	RunE:  runService(startService, "Service started"),
 }
 
 // ServicesStopCmd is the CLI stop subcommand.
@@ -83,16 +56,7 @@ var ServicesStopCmd = &cobra.Command{
 	Use:   "stop",
 	Short: "Stop the system service",
 	Long:  `Stop the Neru service and keep it stopped, across logins too, until 'neru services start'. Neru exits and the service stays installed.`,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		err := stopService()
-		if err != nil {
-			return err
-		}
-
-		cmd.Println("Service stopped")
-
-		return nil
-	},
+	RunE:  runService(stopService, "Service stopped"),
 }
 
 // ServicesRestartCmd is the CLI restart subcommand.
@@ -100,16 +64,21 @@ var ServicesRestartCmd = &cobra.Command{
 	Use:   "restart",
 	Short: "Restart the system service",
 	Long:  `Stop then immediately start the running Neru service. Useful after configuration changes or to recover from an unresponsive state. Restart refuses a service that 'neru services stop' stopped. Run 'neru services start' instead.`,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		err := restartService()
+	RunE:  runService(restartService, "Service restarted"),
+}
+
+// runService runs one service step and prints done when it succeeds.
+func runService(step func() error, done string) func(*cobra.Command, []string) error {
+	return func(cmd *cobra.Command, _ []string) error {
+		err := step()
 		if err != nil {
 			return err
 		}
 
-		cmd.Println("Service restarted")
+		cmd.Println(done)
 
 		return nil
-	},
+	}
 }
 
 // serviceStatus is what `neru services status` reports. Message is the human

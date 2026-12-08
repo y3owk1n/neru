@@ -44,10 +44,8 @@ apart.
 Examples:
   neru query displays
   neru query displays --json`,
-	Args: cobra.NoArgs,
-	PreRunE: func(_ *cobra.Command, _ []string) error {
-		return requiresRunningInstance()
-	},
+	Args:    cobra.NoArgs,
+	PreRunE: needsDaemon,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		return runQuery(cmd, domain.CommandQueryDisplays, nil, printDisplays)
 	},
@@ -65,10 +63,8 @@ cursor.
 Examples:
   neru query cursor
   neru query cursor --json`,
-	Args: cobra.NoArgs,
-	PreRunE: func(_ *cobra.Command, _ []string) error {
-		return requiresRunningInstance()
-	},
+	Args:    cobra.NoArgs,
+	PreRunE: needsDaemon,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		return runQuery(cmd, domain.CommandQueryCursor, nil, printCursor)
 	},
@@ -85,10 +81,8 @@ When no window has focus, such as when the desktop does, it says so, and
 Examples:
   neru query window
   neru query window --json`,
-	Args: cobra.NoArgs,
-	PreRunE: func(_ *cobra.Command, _ []string) error {
-		return requiresRunningInstance()
-	},
+	Args:    cobra.NoArgs,
+	PreRunE: needsDaemon,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		return runQuery(cmd, domain.CommandQueryWindow, nil, printWindow)
 	},
@@ -104,10 +98,8 @@ per-mode app_configs table.
 Examples:
   neru query app
   neru query app --json`,
-	Args: cobra.NoArgs,
-	PreRunE: func(_ *cobra.Command, _ []string) error {
-		return requiresRunningInstance()
-	},
+	Args:    cobra.NoArgs,
+	PreRunE: needsDaemon,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		return runQuery(cmd, domain.CommandQueryApp, nil, printApp)
 	},
@@ -148,10 +140,8 @@ Examples:
   neru query hints
   neru query hints --role button --json
   neru query hints --strategy vision`,
-	Args: cobra.NoArgs,
-	PreRunE: func(_ *cobra.Command, _ []string) error {
-		return requiresRunningInstance()
-	},
+	Args:    cobra.NoArgs,
+	PreRunE: needsDaemon,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		activation, err := readActivation(cmd, domain.ModeHints)
 		if err != nil {

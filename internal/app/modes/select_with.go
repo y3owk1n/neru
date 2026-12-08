@@ -314,8 +314,8 @@ func copiesBeforeOtherSteps(steps []string, sessionCopies bool) bool {
 	for _, step := range steps {
 		fields := strings.Fields(step)
 		copies := len(fields) == 2 && fields[0] == domain.CommandAction &&
-			(action.IsCopyTextAction(fields[1]) ||
-				sessionCopies && action.IsSessionActionAction(fields[1]))
+			(action.Name(fields[1]) == action.NameCopyText ||
+				sessionCopies && action.Name(fields[1]) == action.NameSessionAction)
 
 		if copies && otherRan {
 			return false
@@ -405,5 +405,6 @@ func (h *handlerState) textToCopy(ctx context.Context, hint hintCopy) (string, e
 
 // isCopyTextAction reports whether a session's --action is copy_text.
 func isCopyTextAction(pendingAction *string) bool {
-	return pendingAction != nil && action.IsCopyTextAction(strings.TrimSpace(*pendingAction))
+	return pendingAction != nil &&
+		action.Name(strings.TrimSpace(*pendingAction)) == action.NameCopyText
 }

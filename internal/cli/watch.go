@@ -36,9 +36,7 @@ Examples:
   neru watch
   neru watch --event mode_enter,mode_exit
   neru watch | jq --unbuffered -r 'select(.event == "mode_enter").mode'`,
-	PreRunE: func(_ *cobra.Command, _ []string) error {
-		return requiresRunningInstance()
-	},
+	PreRunE: needsDaemon,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		out := cmd.OutOrStdout()
 

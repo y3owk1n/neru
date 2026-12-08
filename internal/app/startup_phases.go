@@ -14,7 +14,6 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/platform"
 	infrasystray "github.com/y3owk1n/neru/internal/adapter/systray"
 	visionAdapter "github.com/y3owk1n/neru/internal/adapter/vision"
-	"github.com/y3owk1n/neru/internal/app/components"
 	"github.com/y3owk1n/neru/internal/app/components/systray"
 	"github.com/y3owk1n/neru/internal/app/heldmotion"
 	"github.com/y3owk1n/neru/internal/app/ipcctrl"
@@ -259,102 +258,34 @@ func configureRenderComponents(app *App) {
 // initializeModeHandler creates the held motion controller and the mode
 // handler.
 func initializeModeHandler(app *App) {
-	cfg := app.config
-	logger := app.logger
-
-	deps := struct {
-		config      *config.Config
-		logger      *zap.Logger
-		appState    *state.AppState
-		cursorState *state.CursorState
-		overlayPort ports.OverlayPort
-		services    struct {
-			hint       *services.HintService
-			grid       *services.GridService
-			action     *services.ActionService
-			scroll     *services.ScrollService
-			indicators indicatorServices
-		}
-		components struct {
-			hints         *components.HintsComponent
-			grid          *components.GridComponent
-			scroll        *components.ScrollComponent
-			recursivegrid *components.RecursiveGridComponent
-			bisect        *components.BisectComponent
-		}
-		callbacks struct {
-			refreshHotkeys        func()
-			executeActionSequence func(source string, steps []string, env []string)
-		}
-	}{
-		config:      cfg,
-		logger:      logger,
-		appState:    app.appState,
-		cursorState: app.cursorState,
-		overlayPort: app.overlayPort,
-		services: struct {
-			hint       *services.HintService
-			grid       *services.GridService
-			action     *services.ActionService
-			scroll     *services.ScrollService
-			indicators indicatorServices
-		}{
-			hint:       app.hintService,
-			grid:       app.gridService,
-			action:     app.actionService,
-			scroll:     app.scrollService,
-			indicators: app.indicators,
-		},
-		components: struct {
-			hints         *components.HintsComponent
-			grid          *components.GridComponent
-			scroll        *components.ScrollComponent
-			recursivegrid *components.RecursiveGridComponent
-			bisect        *components.BisectComponent
-		}{
-			hints:         app.hintsComponent,
-			grid:          app.gridComponent,
-			scroll:        app.scrollComponent,
-			recursivegrid: app.recursiveGridComponent,
-			bisect:        app.bisectComponent,
-		},
-		callbacks: struct {
-			refreshHotkeys        func()
-			executeActionSequence func(source string, steps []string, env []string)
-		}{
-			refreshHotkeys:        func() { app.hotkeys.RefreshFor("") },
-			executeActionSequence: app.runActionSequenceWithEnv,
-		},
-	}
-
 	app.motion = heldmotion.New(
 		app.ctx,
 		app.systemPort,
 		func() motion.Ramp { return app.configSnapshot().HeldRepeat.Ramp() },
-		deps.logger,
+		app.logger,
 	)
 
 	app.modes = modes.NewHandler(modes.HandlerDeps{
 		Ctx:                    app.ctx,
-		Config:                 deps.config,
-		Logger:                 deps.logger,
-		AppState:               deps.appState,
-		CursorState:            deps.cursorState,
-		OverlayPort:            deps.overlayPort,
-		HintService:            deps.services.hint,
-		GridService:            deps.services.grid,
-		ActionService:          deps.services.action,
-		ScrollService:          deps.services.scroll,
-		ModeIndicatorService:   deps.services.indicators.mode,
-		StickyIndicatorService: deps.services.indicators.sticky,
-		VirtualPointerService:  deps.services.indicators.virtualPointer,
-		HintsComponent:         deps.components.hints,
-		GridComponent:          deps.components.grid,
-		ScrollComponent:        deps.components.scroll,
-		RecursiveGridComponent: deps.components.recursivegrid,
-		BisectComponent:        deps.components.bisect,
-		RefreshHotkeys:         deps.callbacks.refreshHotkeys,
-		ExecuteActionSequence:  deps.callbacks.executeActionSequence,
+		Config:                 app.config,
+		Logger:                 app.logger,
+		AppState:               app.appState,
+		CursorState:            app.cursorState,
+		OverlayPort:            app.overlayPort,
+		HintService:            app.hintService,
+		GridService:            app.gridService,
+		ActionService:          app.actionService,
+		ScrollService:          app.scrollService,
+		ModeIndicatorService:   app.indicators.mode,
+		StickyIndicatorService: app.indicators.sticky,
+		VirtualPointerService:  app.indicators.virtualPointer,
+		HintsComponent:         app.hintsComponent,
+		GridComponent:          app.gridComponent,
+		ScrollComponent:        app.scrollComponent,
+		RecursiveGridComponent: app.recursiveGridComponent,
+		BisectComponent:        app.bisectComponent,
+		RefreshHotkeys:         func() { app.hotkeys.RefreshFor("") },
+		ExecuteActionSequence:  app.runActionSequenceWithEnv,
 		Shutdown:               app.Quit,
 		System:                 app.systemPort,
 		Clipboard:              app.clipboard,

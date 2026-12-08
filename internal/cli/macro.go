@@ -36,10 +36,8 @@ Examples:
   neru macro window_click
   neru macro zoom_click 3
   neru macro open_and_click Safari left_click`,
-	Args: validateMacroArgs,
-	PreRunE: func(_ *cobra.Command, _ []string) error {
-		return requiresRunningInstance()
-	},
+	Args:    validateMacroArgs,
+	PreRunE: needsDaemon,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return sendCommand(cmd, domain.CommandMacro, args)
 	},
