@@ -580,10 +580,10 @@ func TestIsValidNamedKey_FunctionKeys(t *testing.T) {
 				t.Errorf("IsValidNamedKey(%q) = false, want true", lower)
 			}
 
-			canonical, recognized := config.CanonicalNamedKeyForm(lower)
+			canonical, recognized := keyvocab.NamedKeyDisplay(lower)
 			if !recognized || canonical != display {
 				t.Errorf(
-					"CanonicalNamedKeyForm(%q) = (%q, %t), want (%q, true)",
+					"NamedKeyDisplay(%q) = (%q, %t), want (%q, true)",
 					lower,
 					canonical,
 					recognized,
