@@ -13,7 +13,6 @@ import (
 
 // Overlay manages the rendering of recursive_grid overlays using native platform APIs (non-darwin stub).
 type Overlay struct {
-	window unsafe.Pointer
 	config config.RecursiveGridConfig
 	logger *zap.Logger
 }
@@ -22,18 +21,12 @@ type Overlay struct {
 func NewOverlayWithWindow(
 	cfg config.RecursiveGridConfig,
 	logger *zap.Logger,
-	windowPtr unsafe.Pointer,
+	_ unsafe.Pointer,
 ) *Overlay {
 	return &Overlay{
 		config: cfg,
 		logger: logger,
-		window: windowPtr,
 	}
-}
-
-// Window returns the overlay window (non-darwin stub).
-func (o *Overlay) Window() unsafe.Pointer {
-	return o.window
 }
 
 // Config returns the recursive_grid config (non-darwin stub).
@@ -46,25 +39,8 @@ func (o *Overlay) SetConfig(cfg config.RecursiveGridConfig) {
 	o.config = cfg
 }
 
-// SetRecursiveGridConfig updates the recursive_grid configuration (non-darwin stub).
-func (o *Overlay) SetRecursiveGridConfig(cfg config.RecursiveGridConfig) {
-	o.SetConfig(cfg)
-}
-
 // SetVirtualPointerConfig stores the virtual pointer UI config (non-darwin stub).
 func (o *Overlay) SetVirtualPointerConfig(_ config.VirtualPointerUI, _ string) {}
-
-// Show shows the recursive_grid overlay (non-darwin stub).
-func (o *Overlay) Show() {}
-
-// Hide hides the recursive_grid overlay (non-darwin stub).
-func (o *Overlay) Hide() {}
-
-// Destroy destroys the recursive_grid overlay (non-darwin stub).
-func (o *Overlay) Destroy() {}
-
-// Clear clears the recursive_grid overlay (non-darwin stub).
-func (o *Overlay) Clear() {}
 
 // ShowVirtualPointer is a non-darwin stub.
 func (o *Overlay) ShowVirtualPointer(_ image.Point, _ int, _ string) {}

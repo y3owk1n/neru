@@ -59,9 +59,6 @@ func (o *Overlay) Clear() {}
 // ResizeToActiveScreen resizes the mode indicator overlay to the active screen (non-darwin stub).
 func (o *Overlay) ResizeToActiveScreen() {}
 
-// Destroy destroys the mode indicator overlay (non-darwin stub).
-func (o *Overlay) Destroy() {}
-
 // SetConfig updates the indicator configuration and the labels of the declared
 // modes (non-darwin stub).
 func (o *Overlay) SetConfig(cfg config.ModeIndicatorConfig, customLabels map[string]string) {

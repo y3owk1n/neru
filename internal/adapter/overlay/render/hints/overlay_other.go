@@ -42,18 +42,6 @@ func (o *Overlay) DrawHints(_ []*Hint, _ StyleMode) error {
 	)
 }
 
-// Show shows the hint overlay (non-darwin stub).
-func (o *Overlay) Show() {}
-
-// Hide hides the hint overlay (non-darwin stub).
-func (o *Overlay) Hide() {}
-
-// Destroy destroys the hint overlay (non-darwin stub).
-func (o *Overlay) Destroy() {}
-
-// Clear clears the hint overlay (non-darwin stub).
-func (o *Overlay) Clear() {}
-
 // SetConfig updates the hints configuration (non-darwin stub).
 func (o *Overlay) SetConfig(cfg config.HintsConfig) {
 	o.config = cfg

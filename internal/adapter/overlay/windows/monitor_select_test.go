@@ -9,13 +9,20 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
 )
 
-func TestMonitorSelectPanelLayout_OddWidth(t *testing.T) {
+func TestLayoutMonitorSelectPanel_OddWidth(t *testing.T) {
 	t.Parallel()
 
 	monitor := image.Rect(0, 0, 100, 100)
 	style := manager.MonitorSelectStyle{FontSize: 10}
 
-	panel, labelRect, subtitleRect, radius := monitorSelectPanelLayout(monitor, "A", "", style, 1)
+	panel, labelRect, subtitleRect, radius := manager.LayoutMonitorSelectPanel(
+		monitor,
+		"A",
+		"",
+		style,
+		1,
+		roundPixels,
+	)
 
 	// Label 7 by 14 px with no padding, so a 7x14 panel centered on (50, 50).
 	if want := image.Rect(47, 43, 54, 57); panel != want {
@@ -35,14 +42,21 @@ func TestMonitorSelectPanelLayout_OddWidth(t *testing.T) {
 	}
 }
 
-func TestMonitorSelectPanelLayout_OwnMonitor(t *testing.T) {
+func TestLayoutMonitorSelectPanel_OwnMonitor(t *testing.T) {
 	t.Parallel()
 
 	// With a second display right of the first, the panel goes on the second.
 	monitor := image.Rect(1920, 0, 3840, 1080)
 	style := manager.MonitorSelectStyle{FontSize: 10}
 
-	panel, labelRect, _, _ := monitorSelectPanelLayout(monitor, "A", "", style, 1)
+	panel, labelRect, _, _ := manager.LayoutMonitorSelectPanel(
+		monitor,
+		"A",
+		"",
+		style,
+		1,
+		roundPixels,
+	)
 
 	if want := image.Rect(2877, 533, 2884, 547); panel != want {
 		t.Errorf("panel = %v, want %v", panel, want)

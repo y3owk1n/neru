@@ -1,14 +1,14 @@
 package manager
 
 import (
+	"image"
 	"math"
 
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
 )
 
-// Monitor select panel sizing. Repeated from the backend layouts
-// (monitor_select_overlay_darwin.m, Linux, Windows) since text is fitted before
-// layout.
+// Monitor select panel sizing. These mirror monitor_select_overlay_darwin.m.
+// Linux and Windows lay out with LayoutMonitorSelectPanel.
 const (
 	monitorSelectDefaultFontSize         = 96
 	monitorSelectDefaultSubtitleFontSize = 18
@@ -18,6 +18,11 @@ const (
 	monitorSelectAutoPadXRatio           = 0.3
 	monitorSelectAutoPadYRatio           = 0.15
 	monitorSelectMaxFraction             = 0.8
+	monitorSelectMaxRadius               = 16
+	// monitorSelectSides counts a padding once on each side, and
+	// monitorSelectHalves halves a size to center it.
+	monitorSelectSides  = 2
+	monitorSelectHalves = 2
 )
 
 // FittedTo returns the style with label and subtitle sizes shrunk to fit the
@@ -61,4 +66,98 @@ func (s MonitorSelectStyle) FittedTo(target MonitorSelectTarget, scale float64) 
 	fitted.SubtitleFontSize = max(int(fittedSubtitle), 1)
 
 	return fitted
+}
+
+// LayoutMonitorSelectPanel returns the panel centered on monitor, the label
+// and subtitle rects and the corner radius, in device pixels. It mirrors
+// macOS, including its -1 auto values. scale is device pixels per font unit.
+// toPixels turns a scaled padding into whole pixels (Linux truncates,
+// Windows rounds).
+func LayoutMonitorSelectPanel(
+	monitor image.Rectangle,
+	label, subtitle string,
+	style MonitorSelectStyle,
+	scale float64,
+	toPixels func(float64) int,
+) (image.Rectangle, image.Rectangle, image.Rectangle, float64) {
+	labelFont := monitorSelectSize(style.FontSize, monitorSelectDefaultFontSize) * scale
+	subFont := monitorSelectSize(
+		style.SubtitleFontSize,
+		monitorSelectDefaultSubtitleFontSize,
+	) * scale
+
+	padX := toPixels(float64(style.PaddingX) * scale)
+	if style.PaddingX < 0 {
+		padX = toPixels(math.Max(
+			monitorSelectAutoPadXMin*scale,
+			math.Round(labelFont*monitorSelectAutoPadXRatio),
+		))
+	}
+
+	padY := toPixels(float64(style.PaddingY) * scale)
+	if style.PaddingY < 0 {
+		padY = toPixels(math.Max(
+			monitorSelectAutoPadYMin*scale,
+			math.Round(labelFont*monitorSelectAutoPadYRatio),
+		))
+	}
+
+	labelW := badge.TextWidth(label, style.FontFamily, labelFont, true)
+	labelH := badge.EstimateTextHeight(labelFont)
+
+	subW, subH, gap := 0, 0, 0
+	if subtitle != "" {
+		subW = badge.TextWidth(subtitle, style.SubtitleFontFamily, subFont, false)
+		subH = badge.EstimateTextHeight(subFont)
+		gap = int(math.Round(monitorSelectLabelGap * scale))
+	}
+
+	panelW := max(labelW, subW) + padX*monitorSelectSides
+
+	panelH := labelH + padY*monitorSelectSides
+	if subtitle != "" {
+		panelH += subH + gap
+	}
+
+	// Cap the panel to a fraction of the monitor, as on darwin.
+	panelW = min(panelW, int(float64(monitor.Dx())*monitorSelectMaxFraction))
+	panelH = min(panelH, int(float64(monitor.Dy())*monitorSelectMaxFraction))
+
+	center := image.Pt(
+		monitor.Min.X+monitor.Dx()/monitorSelectHalves,
+		monitor.Min.Y+monitor.Dy()/monitorSelectHalves,
+	)
+	panel := badge.CenteredOn(center, panelW, panelH)
+
+	// Auto radius is min(panelH/2, 16), as on darwin.
+	radius := float64(style.BorderRadius) * scale
+	if style.BorderRadius < 0 {
+		radius = math.Min(float64(panelH)/monitorSelectHalves, monitorSelectMaxRadius*scale)
+	}
+
+	// Center the label and subtitle vertically.
+	totalTextH := labelH
+	if subtitle != "" {
+		totalTextH += gap + subH
+	}
+
+	textTop := panel.Min.Y + (panelH-totalTextH)/monitorSelectHalves
+	labelRect := image.Rect(panel.Min.X, textTop, panel.Max.X, textTop+labelH)
+
+	subtitleRect := image.Rectangle{}
+	if subtitle != "" {
+		subTop := labelRect.Max.Y + gap
+		subtitleRect = image.Rect(panel.Min.X, subTop, panel.Max.X, subTop+subH)
+	}
+
+	return panel, labelRect, subtitleRect, radius
+}
+
+// monitorSelectSize returns size, or fallback when size <= 0.
+func monitorSelectSize(size, fallback int) float64 {
+	if size <= 0 {
+		return float64(fallback)
+	}
+
+	return float64(size)
 }

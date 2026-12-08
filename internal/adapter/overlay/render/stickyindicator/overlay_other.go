@@ -32,9 +32,6 @@ func NewOverlay(
 	}, nil
 }
 
-// Draw draws the sticky modifiers indicator at the specified position (non-darwin stub).
-func (o *Overlay) Draw(x, y int, symbols string) {}
-
 // Show shows the sticky modifiers indicator overlay (non-darwin stub).
 func (o *Overlay) Show() {}
 
@@ -46,15 +43,6 @@ func (o *Overlay) Clear() {}
 
 // ResizeToActiveScreen resizes the sticky modifiers indicator overlay to the active screen (non-darwin stub).
 func (o *Overlay) ResizeToActiveScreen() {}
-
-// Destroy destroys the sticky modifiers indicator overlay (non-darwin stub).
-func (o *Overlay) Destroy() {}
-
-// Cleanup frees Go-side resources (non-darwin stub).
-func (o *Overlay) Cleanup() {}
-
-// SetSharingType sets the window sharing type for screen sharing visibility (non-darwin stub).
-func (o *Overlay) SetSharingType(_ bool) {}
 
 // SetConfig updates the overlay configuration (non-darwin stub).
 func (o *Overlay) SetConfig(cfg config.StickyModifiersUI) {
