@@ -18,38 +18,12 @@ func wlrootsMoveMouseToPoint(point image.Point) error {
 	)
 }
 
-func wlrootsCurrentCursorPosition() image.Point { return image.Point{} }
-
-func wlrootsLeftClickAtPoint(
+func wlrootsClickAtPoint(
 	point image.Point,
-	restoreCursor bool,
+	button action.MouseButton,
 	modifiers action.Modifiers,
 ) error {
-	_, _, _ = point, restoreCursor, modifiers
-	return derrors.New(
-		derrors.CodeNotSupported,
-		"wlroots backend requires CGO-enabled Linux builds",
-	)
-}
-
-func wlrootsRightClickAtPoint(
-	point image.Point,
-	restoreCursor bool,
-	modifiers action.Modifiers,
-) error {
-	_, _, _ = point, restoreCursor, modifiers
-	return derrors.New(
-		derrors.CodeNotSupported,
-		"wlroots backend requires CGO-enabled Linux builds",
-	)
-}
-
-func wlrootsMiddleClickAtPoint(
-	point image.Point,
-	restoreCursor bool,
-	modifiers action.Modifiers,
-) error {
-	_, _, _ = point, restoreCursor, modifiers
+	_, _, _ = point, button, modifiers
 	return derrors.New(
 		derrors.CodeNotSupported,
 		"wlroots backend requires CGO-enabled Linux builds",

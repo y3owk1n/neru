@@ -16,11 +16,6 @@ func WaylandMoveCursorToPoint(point image.Point) error {
 	return waylandMoveCursorToPoint(point)
 }
 
-// WaylandCursorPosition returns the cached cursor position.
-func WaylandCursorPosition() (image.Point, error) {
-	return waylandCursorPosition()
-}
-
 // WaylandClick presses and releases button at point.
 func WaylandClick(point image.Point, button int) error {
 	return waylandClick(point, button)

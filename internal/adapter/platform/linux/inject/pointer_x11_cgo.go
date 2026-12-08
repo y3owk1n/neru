@@ -47,33 +47,6 @@ func x11MoveMouseToPoint(point image.Point) error {
 	return nil
 }
 
-// x11PointerPosition reads the pointer position on the caller's display. It
-// reports false when the server didn't answer.
-func x11PointerPosition(display *C.Display) (image.Point, bool) {
-	var x, y C.int
-	if C.neru_ax_query_pointer(display, &x, &y) == 0 {
-		return image.Point{}, false
-	}
-
-	return image.Point{X: int(x), Y: int(y)}, true
-}
-
-func x11LeftClickAtPoint(point image.Point, restoreCursor bool, modifiers action.Modifiers) error {
-	return x11ClickButtonAtPoint(point, restoreCursor, modifiers, mouseButtonLeft)
-}
-
-func x11RightClickAtPoint(point image.Point, restoreCursor bool, modifiers action.Modifiers) error {
-	return x11ClickButtonAtPoint(point, restoreCursor, modifiers, mouseButtonRight)
-}
-
-func x11MiddleClickAtPoint(
-	point image.Point,
-	restoreCursor bool,
-	modifiers action.Modifiers,
-) error {
-	return x11ClickButtonAtPoint(point, restoreCursor, modifiers, mouseButtonMiddle)
-}
-
 // x11Button maps a domain mouse button to its X11 button number.
 func x11Button(button action.MouseButton) C.uint {
 	switch button {
@@ -93,7 +66,7 @@ func x11MouseDownAtPoint(
 	button action.MouseButton,
 	modifiers action.Modifiers,
 ) error {
-	return x11MouseButtonAtPoint(point, modifiers, x11Button(button), true, false)
+	return x11MouseButtonAtPoint(point, modifiers, x11Button(button), true)
 }
 
 func x11MouseUpAtPoint(
@@ -101,7 +74,7 @@ func x11MouseUpAtPoint(
 	button action.MouseButton,
 	modifiers action.Modifiers,
 ) error {
-	return x11MouseButtonAtPoint(point, modifiers, x11Button(button), false, false)
+	return x11MouseButtonAtPoint(point, modifiers, x11Button(button), false)
 }
 
 // x11MouseUp releases button at the cursor and undoes its press's modifier
@@ -264,11 +237,10 @@ func (s *x11ScrollSession) clickAxis(delta float64, positive, negative C.uint) e
 	return nil
 }
 
-func x11ClickButtonAtPoint(
+func x11ClickAtPoint(
 	point image.Point,
-	restoreCursor bool,
+	button action.MouseButton,
 	modifiers action.Modifiers,
-	button C.uint,
 ) error {
 	display, err := x11ActionDisplay()
 	if err != nil {
@@ -276,13 +248,6 @@ func x11ClickButtonAtPoint(
 	}
 
 	defer C.neru_ax_close_display(display)
-
-	var original image.Point
-
-	restore := false
-	if restoreCursor {
-		original, restore = x11PointerPosition(display)
-	}
 
 	// Released before the display closes (defers run LIFO).
 	hold := x11HoldModifiers(display, modifiers)
@@ -297,16 +262,12 @@ func x11ClickButtonAtPoint(
 		)
 	}
 
-	if C.neru_ax_button(display, button, 1) == 0 ||
-		C.neru_ax_button(display, button, 0) == 0 {
+	x11Btn := x11Button(button)
+	if C.neru_ax_button(display, x11Btn, 1) == 0 || C.neru_ax_button(display, x11Btn, 0) == 0 {
 		return derrors.New(
 			derrors.CodeActionFailed,
 			"failed to dispatch X11 button click",
 		)
-	}
-
-	if restore {
-		_ = C.neru_ax_move_pointer(display, C.int(original.X), C.int(original.Y))
 	}
 
 	return nil
@@ -317,20 +278,12 @@ func x11MouseButtonAtPoint(
 	modifiers action.Modifiers,
 	button C.uint,
 	isDown bool,
-	restoreCursor bool,
 ) error {
 	display, err := x11ActionDisplay()
 	if err != nil {
 		return err
 	}
 	defer C.neru_ax_close_display(display)
-
-	var original image.Point
-
-	restore := false
-	if restoreCursor {
-		original, restore = x11PointerPosition(display)
-	}
 
 	// A press takes the hold and its release picks it up, so the whole drag
 	// has the same modifiers. Only a release undoes it.
@@ -378,10 +331,6 @@ func x11MouseButtonAtPoint(
 	// The release picks up the hold.
 	if isDown {
 		hold.keepForRelease(button)
-	}
-
-	if restore {
-		_ = C.neru_ax_move_pointer(display, C.int(original.X), C.int(original.Y))
 	}
 
 	return nil

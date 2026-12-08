@@ -29,9 +29,12 @@ func TestMouseActions_NoBackend(t *testing.T) {
 		name string
 		call func() error
 	}{
-		{"left click", func() error { return inject.LeftClickAtPoint(point, false, 0) }},
-		{"right click", func() error { return inject.RightClickAtPoint(point, false, 0) }},
-		{"middle click", func() error { return inject.MiddleClickAtPoint(point, false, 0) }},
+		{"left click", func() error { return inject.ClickAtPoint(point, action.ButtonLeft, 0) }},
+		{"right click", func() error { return inject.ClickAtPoint(point, action.ButtonRight, 0) }},
+		{
+			"middle click",
+			func() error { return inject.ClickAtPoint(point, action.ButtonMiddle, 0) },
+		},
 		{
 			"mouse down",
 			func() error { return inject.MouseDownAtPoint(point, action.ButtonLeft, 0) },
