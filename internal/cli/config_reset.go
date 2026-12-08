@@ -27,10 +27,8 @@ Examples:
   neru config reset --no-reload recursive_grid.grid_rows
   neru config reset --no-reload recursive_grid.keys
   neru config reload`,
-	Args: cobra.ExactArgs(minConfigResetArgs),
-	PreRunE: func(_ *cobra.Command, _ []string) error {
-		return requiresRunningInstance()
-	},
+	Args:    cobra.ExactArgs(minConfigResetArgs),
+	PreRunE: needsDaemon,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		key := args[0]
 		noReload, _ := cmd.Flags().GetBool(noReloadFlagName)

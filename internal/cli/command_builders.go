@@ -19,12 +19,10 @@ import (
 // BuildSimpleCommand creates a cobra command that sends action.
 func BuildSimpleCommand(use, short, long string, action string) *cobra.Command {
 	return &cobra.Command{
-		Use:   use,
-		Short: short,
-		Long:  long,
-		PreRunE: func(_ *cobra.Command, _ []string) error {
-			return requiresRunningInstance()
-		},
+		Use:     use,
+		Short:   short,
+		Long:    long,
+		PreRunE: needsDaemon,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return sendCommand(cmd, action, args)
 		},
@@ -38,13 +36,11 @@ func BuildToggleCommand(use, short, long string, action string) *cobra.Command {
 	var state string
 
 	cmd := &cobra.Command{
-		Use:   use,
-		Short: short,
-		Long:  long,
-		Args:  cobra.NoArgs,
-		PreRunE: func(_ *cobra.Command, _ []string) error {
-			return requiresRunningInstance()
-		},
+		Use:     use,
+		Short:   short,
+		Long:    long,
+		Args:    cobra.NoArgs,
+		PreRunE: needsDaemon,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if state == "" {
 				return sendCommand(cmd, action, nil)
@@ -100,12 +96,10 @@ func buildActionCommand(
 	)
 
 	cmd := &cobra.Command{
-		Use:   use,
-		Short: short,
-		Long:  long,
-		PreRunE: func(_ *cobra.Command, _ []string) error {
-			return requiresRunningInstance()
-		},
+		Use:     use,
+		Short:   short,
+		Long:    long,
+		PreRunE: needsDaemon,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if selection && bare {
 				return derrors.New(
@@ -212,9 +206,7 @@ When --window is used, the cursor moves to the center of the focused window.
 If --x and --y are also provided with --center or --window, they act as offsets from center.
 Without coordinates, move_mouse targets the active mode selection by default when one exists.
 Use --bare to force current-cursor targeting.`,
-		PreRunE: func(_ *cobra.Command, _ []string) error {
-			return requiresRunningInstance()
-		},
+		PreRunE: needsDaemon,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if selection &&
 				(center || window || cmd.Flags().Changed("x") || cmd.Flags().Changed("y")) {
@@ -303,12 +295,10 @@ func BuildScrollActionCommand(use, short, long string, supportSteps bool) *cobra
 	)
 
 	cmd := &cobra.Command{
-		Use:   use,
-		Short: short,
-		Long:  long,
-		PreRunE: func(_ *cobra.Command, _ []string) error {
-			return requiresRunningInstance()
-		},
+		Use:     use,
+		Short:   short,
+		Long:    long,
+		PreRunE: needsDaemon,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if selection && bare {
 				return derrors.New(
@@ -383,9 +373,7 @@ Display", "DELL U2720Q", "DP-1") and match case-insensitively. On Windows, when
 several displays share a driver name such as "Generic PnP Monitor", each gets
 its device name as a suffix, e.g. "Generic PnP Monitor (DISPLAY5)". A name that
 does not exist fails with the list of available names.`,
-		PreRunE: func(_ *cobra.Command, _ []string) error {
-			return requiresRunningInstance()
-		},
+		PreRunE: needsDaemon,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			hasName := cmd.Flags().Changed("name")
 
@@ -435,9 +423,7 @@ func BuildMoveMouseRelativeCommand() *cobra.Command {
 		Short: "Move mouse cursor relatively",
 		Long: `Move the mouse cursor by the specified delta from current position.
 Positive values move right/down, negative values move left/up.`,
-		PreRunE: func(_ *cobra.Command, _ []string) error {
-			return requiresRunningInstance()
-		},
+		PreRunE: needsDaemon,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return sendCommand(
 				cmd,
@@ -483,9 +469,7 @@ modes that have no cell selection.
 Examples:
   neru action move_cell --direction right
   neru action move_cell --direction up --count 3`,
-		PreRunE: func(_ *cobra.Command, _ []string) error {
-			return requiresRunningInstance()
-		},
+		PreRunE: needsDaemon,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			_, dirErr := domain.ParseDirection(direction)
 			if dirErr != nil {
@@ -539,9 +523,7 @@ Examples:
   neru action bisect --direction right
   neru action bisect --direction up_left
   neru action bisect --direction left --count 2`,
-		PreRunE: func(_ *cobra.Command, _ []string) error {
-			return requiresRunningInstance()
-		},
+		PreRunE: needsDaemon,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			_, cutErr := bisect.ParseCut(direction)
 			if cutErr != nil {
@@ -586,9 +568,7 @@ func BuildCycleHintCommand() *cobra.Command {
 
 Cycles forward through hints (or backward with --backward), wrapping at the end.
 Requires hints mode to be active.`,
-		PreRunE: func(_ *cobra.Command, _ []string) error {
-			return requiresRunningInstance()
-		},
+		PreRunE: needsDaemon,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			actionArgs := []string{"cycle_hint"}
 
@@ -662,10 +642,8 @@ Examples:
   neru action snap --role text_field
   neru action snap --text Save
   neru action snap --strategy contour --json`,
-		Args: cobra.NoArgs,
-		PreRunE: func(_ *cobra.Command, _ []string) error {
-			return requiresRunningInstance()
-		},
+		Args:    cobra.NoArgs,
+		PreRunE: needsDaemon,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			actionArgs := []string{"snap"}
 

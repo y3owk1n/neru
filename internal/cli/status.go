@@ -15,9 +15,7 @@ configuration state (running or paused).
 
 Use --json to print the same information as a JSON object, for scripts and
 other tools that drive Neru.`,
-	PreRunE: func(_ *cobra.Command, _ []string) error {
-		return requiresRunningInstance()
-	},
+	PreRunE: needsDaemon,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		asJSON, flagErr := cmd.Flags().GetBool("json")
 		if flagErr != nil {

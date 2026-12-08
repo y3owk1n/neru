@@ -26,10 +26,8 @@ Examples:
   neru action feed --mode o
   neru action feed --mode Escape
   neru action feed --mode Cmd+Shift+p`,
-	Args: validateActionFeedArgs,
-	PreRunE: func(_ *cobra.Command, _ []string) error {
-		return requiresRunningInstance()
-	},
+	Args:    validateActionFeedArgs,
+	PreRunE: needsDaemon,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		toMode, _ := cmd.Flags().GetBool("mode")
 

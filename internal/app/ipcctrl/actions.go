@@ -109,56 +109,58 @@ func (c *Controller) dispatchByName(
 	actionName string,
 	parsed parsedActionArgs,
 ) (ipc.Response, bool) {
+	name := action.Name(actionName)
+
 	switch {
 	// Scrolling needs only the scroll service, so it goes before the action
 	// service checks.
 	case action.IsScrollSubAction(actionName):
 		return c.handleScrollAction(ctx, actionName, parsed), true
 
-	case action.IsResetAction(actionName):
+	case name == action.NameReset:
 		return c.handleResetAction(), true
 
-	case action.IsBackspaceAction(actionName):
+	case name == action.NameBackspace:
 		return c.handleBackspaceAction(), true
 
-	case action.IsMoveCellAction(actionName):
+	case name == action.NameMoveCell:
 		return c.handleMoveCellAction(parsed), true
 
-	case action.IsBisectAction(actionName):
+	case name == action.NameBisect:
 		return c.handleBisectAction(parsed), true
 
-	case action.IsWaitForModeExitAction(actionName):
+	case name == action.NameWaitForModeExit:
 		return c.handleWaitForModeExitAction(ctx, parsed), true
 
-	case action.IsSaveCursorPosAction(actionName):
+	case name == action.NameSaveCursorPos:
 		return c.handleSaveCursorPosAction(ctx, parsed), true
 
-	case action.IsRestoreCursorPosAction(actionName):
+	case name == action.NameRestoreCursorPos:
 		return c.handleRestoreCursorPosAction(ctx, parsed), true
 
-	case action.IsMoveMonitorAction(actionName):
+	case name == action.NameMoveMonitor:
 		return c.handleMoveMonitorAction(ctx, parsed), true
 
-	case action.IsCycleHintAction(actionName):
+	case name == action.NameCycleHint:
 		return c.handleCycleHintAction(ctx, parsed), true
 
-	case action.IsSearchHintsAction(actionName):
+	case name == action.NameSearchHints:
 		return c.handleSearchHintsAction(parsed), true
 
-	case action.IsRefreshHintsAction(actionName):
+	case name == action.NameRefreshHints:
 		return c.handleRefreshHintsAction(), true
 
-	case action.IsSessionActionAction(actionName):
+	case name == action.NameSessionAction:
 		return c.handleSessionAction(ctx), true
 
-	case action.IsCopyTextAction(actionName):
+	case name == action.NameCopyText:
 		return c.handleCopyTextAction(ctx), true
 
-	case action.IsSnapAction(actionName):
+	case name == action.NameSnap:
 		return c.handleSnapAction(ctx, parsed), true
 
-	case action.IsHideCursorAction(actionName) || action.IsShowCursorAction(actionName):
-		return c.handleCursorVisibilityAction(action.IsHideCursorAction(actionName)), true
+	case name == action.NameHideCursor || name == action.NameShowCursor:
+		return c.handleCursorVisibilityAction(name == action.NameHideCursor), true
 
 	// A comma separated chain is a multi click. Mouse buttons only.
 	case strings.Contains(actionName, ","):

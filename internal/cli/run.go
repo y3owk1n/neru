@@ -37,10 +37,8 @@ Examples:
   neru run "hints --action left_click" "action wait_for_mode_exit --bail" "exec say done"
   neru run "action left_click --bail-on-error" idle
   neru run --stop-on-error "action left_click" "action restore_cursor_pos"`,
-	Args: validateRunArgs,
-	PreRunE: func(_ *cobra.Command, _ []string) error {
-		return requiresRunningInstance()
-	},
+	Args:    validateRunArgs,
+	PreRunE: needsDaemon,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		stopOnError, err := cmd.Flags().GetBool("stop-on-error")
 		if err != nil {

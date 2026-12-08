@@ -466,41 +466,6 @@ func ModeActionNamesString() string {
 	return strings.Join(names, ", ")
 }
 
-// IsResetAction reports whether the given action is reset.
-func IsResetAction(name string) bool {
-	return Name(name) == NameReset
-}
-
-// IsBackspaceAction reports whether the given action is backspace.
-func IsBackspaceAction(name string) bool {
-	return Name(name) == NameBackspace
-}
-
-// IsMoveCellAction reports whether the given action is move_cell.
-func IsMoveCellAction(name string) bool {
-	return Name(name) == NameMoveCell
-}
-
-// IsBisectAction reports whether the given action is bisect.
-func IsBisectAction(name string) bool {
-	return Name(name) == NameBisect
-}
-
-// IsWaitForModeExitAction reports whether the given action is wait_for_mode_exit.
-func IsWaitForModeExitAction(name string) bool {
-	return Name(name) == NameWaitForModeExit
-}
-
-// IsSaveCursorPosAction reports whether the given action is save_cursor_pos.
-func IsSaveCursorPosAction(name string) bool {
-	return Name(name) == NameSaveCursorPos
-}
-
-// IsRestoreCursorPosAction reports whether the given action is restore_cursor_pos.
-func IsRestoreCursorPosAction(name string) bool {
-	return Name(name) == NameRestoreCursorPos
-}
-
 // cursorSlotNamePattern matches a valid --slot value. Same rule as macro
 // names. It also makes a mistyped flag (`--slot --center`) an error.
 var cursorSlotNamePattern = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]*$`)
@@ -508,51 +473,6 @@ var cursorSlotNamePattern = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]*$`)
 // IsValidCursorSlotName reports whether name may be used as a cursor slot.
 func IsValidCursorSlotName(name string) bool {
 	return cursorSlotNamePattern.MatchString(name)
-}
-
-// IsHideCursorAction reports whether the given action is hide_cursor.
-func IsHideCursorAction(name string) bool {
-	return Name(name) == NameHideCursor
-}
-
-// IsShowCursorAction reports whether the given action is show_cursor.
-func IsShowCursorAction(name string) bool {
-	return Name(name) == NameShowCursor
-}
-
-// IsMoveMonitorAction reports whether the given action is move_monitor.
-func IsMoveMonitorAction(name string) bool {
-	return Name(name) == NameMoveMonitor
-}
-
-// IsCycleHintAction reports whether the given action is cycle_hint.
-func IsCycleHintAction(name string) bool {
-	return Name(name) == NameCycleHint
-}
-
-// IsRefreshHintsAction reports whether the given action is refresh_hints.
-func IsRefreshHintsAction(name string) bool {
-	return Name(name) == NameRefreshHints
-}
-
-// IsSessionActionAction reports whether the given action is session_action.
-func IsSessionActionAction(name string) bool {
-	return Name(name) == NameSessionAction
-}
-
-// IsCopyTextAction reports whether the given action is copy_text.
-func IsCopyTextAction(name string) bool {
-	return Name(name) == NameCopyText
-}
-
-// IsSnapAction reports whether the given action is snap.
-func IsSnapAction(name string) bool {
-	return Name(name) == NameSnap
-}
-
-// IsSearchHintsAction reports whether the given action is search_hints.
-func IsSearchHintsAction(name string) bool {
-	return Name(name) == NameSearchHints
 }
 
 // IsKnownName reports whether name is any recognized action, a superset of

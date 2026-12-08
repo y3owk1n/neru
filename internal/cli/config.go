@@ -27,12 +27,10 @@ See 'neru config <subcommand> --help' for details on each.`,
 }
 
 var configDumpCmd = &cobra.Command{
-	Use:   "dump",
-	Short: "Print the active configuration as JSON",
-	Long:  "Print the currently active Neru configuration (as resolved by the running daemon) as pretty-printed JSON.",
-	PreRunE: func(_ *cobra.Command, _ []string) error {
-		return requiresRunningInstance()
-	},
+	Use:     "dump",
+	Short:   "Print the active configuration as JSON",
+	Long:    "Print the currently active Neru configuration (as resolved by the running daemon) as pretty-printed JSON.",
+	PreRunE: needsDaemon,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		ipcClient := ipc.NewClient()
 
@@ -66,12 +64,10 @@ var configDumpCmd = &cobra.Command{
 }
 
 var configReloadCmd = &cobra.Command{
-	Use:   "reload",
-	Short: "Reload configuration from disk",
-	Long:  "Reload the Neru configuration file from disk without restarting the running daemon. Changes to hotkeys, colors, and behavior take effect immediately.",
-	PreRunE: func(_ *cobra.Command, _ []string) error {
-		return requiresRunningInstance()
-	},
+	Use:     "reload",
+	Short:   "Reload configuration from disk",
+	Long:    "Reload the Neru configuration file from disk without restarting the running daemon. Changes to hotkeys, colors, and behavior take effect immediately.",
+	PreRunE: needsDaemon,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		return sendCommand(cmd, domain.CommandReloadConfig, []string{})
 	},

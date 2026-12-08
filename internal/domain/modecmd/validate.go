@@ -225,7 +225,7 @@ func validateAction(activation Activation) error {
 			)
 		}
 
-		if action.IsCopyTextAction(name) {
+		if action.Name(name) == action.NameCopyText {
 			if activation.Mode != domain.ModeHints {
 				return derrors.New(
 					derrors.CodeInvalidInput,
@@ -282,7 +282,7 @@ func isTrue(value *bool) bool {
 
 // copiesText reports whether an action chain is copy_text.
 func copiesText(chain *string) bool {
-	return chain != nil && action.IsCopyTextAction(strings.TrimSpace(*chain))
+	return chain != nil && action.Name(strings.TrimSpace(*chain)) == action.NameCopyText
 }
 
 // movesOnly reports whether every entry of an action chain is move_mouse.

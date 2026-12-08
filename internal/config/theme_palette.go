@@ -243,156 +243,59 @@ func solidThemedColor(lightBase, darkBase string) Color {
 // ResolveThemeDefaults derives component color defaults from the configured
 // light/dark theme palettes. Explicit component colors are preserved.
 func (c *Config) ResolveThemeDefaults() {
-	mergeColorWithDefault(&c.Hints.UI.BackgroundColor, themedColor(
-		c.Theme.Light.Surface, c.Theme.Dark.Surface, "F2",
-	))
-	mergeColorWithDefault(&c.Hints.UI.TextColor, solidThemedColor(
-		c.Theme.Light.Text, c.Theme.Dark.Text,
-	))
-	mergeColorWithDefault(&c.Hints.UI.MatchedTextColor, solidThemedColor(
-		c.Theme.Light.AccentAlt, c.Theme.Dark.AccentAlt,
-	))
-	mergeColorWithDefault(&c.Hints.UI.BorderColor, solidThemedColor(
-		c.Theme.Light.Accent, c.Theme.Dark.Accent,
-	))
-	mergeColorWithDefault(&c.Hints.SearchInputUI.BackgroundColor, themedColor(
-		c.Theme.Light.Surface, c.Theme.Dark.Surface, "F2",
-	))
-	mergeColorWithDefault(&c.Hints.SearchInputUI.TextColor, solidThemedColor(
-		c.Theme.Light.Text, c.Theme.Dark.Text,
-	))
-	mergeColorWithDefault(&c.Hints.SearchInputUI.BorderColor, solidThemedColor(
-		c.Theme.Light.Accent, c.Theme.Dark.Accent,
-	))
-	mergeColorWithDefault(&c.Hints.BoundaryHighlight.BackgroundColor, themedColor(
-		c.Theme.Light.Accent, c.Theme.Dark.AccentAlt, "1A",
-	))
-	mergeColorWithDefault(&c.Hints.BoundaryHighlight.BorderColor, themedColor(
-		c.Theme.Light.Accent, c.Theme.Dark.AccentAlt, "73",
-	))
+	light, dark := c.Theme.Light, c.Theme.Dark
 
-	mergeColorWithDefault(&c.Grid.UI.BackgroundColor, themedColor(
-		c.Theme.Light.Surface, c.Theme.Dark.Surface, "99",
-	))
-	mergeColorWithDefault(&c.Grid.UI.TextColor, solidThemedColor(
-		c.Theme.Light.Text, c.Theme.Dark.Text,
-	))
-	mergeColorWithDefault(&c.Grid.UI.MatchedTextColor, Color{
-		Light: solidRGBHex(c.Theme.Light.OnAccentAlt),
-		Dark:  solidRGBHex(c.Theme.Dark.OnAccentAlt),
-	})
-	mergeColorWithDefault(&c.Grid.UI.MatchedBackgroundColor, Color{
-		Light: applyAlpha(c.Theme.Light.Accent, "73"),
-		Dark:  applyAlpha(c.Theme.Dark.AccentAlt, "B3"),
-	})
-	mergeColorWithDefault(&c.Grid.UI.MatchedBorderColor, Color{
-		Light: applyAlpha(c.Theme.Light.Accent, "99"),
-		Dark:  applyAlpha(c.Theme.Dark.AccentAlt, "B3"),
-	})
-	mergeColorWithDefault(&c.Grid.UI.BorderColor, themedColor(
-		c.Theme.Light.Accent, c.Theme.Dark.Accent, "99",
-	))
-
-	mergeColorWithDefault(&c.RecursiveGrid.UI.LineColor, solidThemedColor(
-		c.Theme.Light.Accent, c.Theme.Dark.Accent,
-	))
-	mergeColorWithDefault(&c.RecursiveGrid.UI.HighlightColor, themedColor(
-		c.Theme.Light.AccentAlt, c.Theme.Dark.AccentAlt, "4D",
-	))
-	mergeColorWithDefault(&c.RecursiveGrid.UI.TextColor, solidThemedColor(
-		c.Theme.Light.Accent, c.Theme.Dark.Accent,
-	))
-	mergeColorWithDefault(&c.RecursiveGrid.UI.LabelBackgroundColor, solidThemedColor(
-		c.Theme.Light.Surface, c.Theme.Dark.Surface,
-	))
-	mergeColorWithDefault(&c.RecursiveGrid.UI.SubKeyPreviewTextColor, solidThemedColor(
-		c.Theme.Light.Accent, c.Theme.Dark.Accent,
-	))
-
-	mergeColorWithDefault(&c.Bisect.UI.LineColor, solidThemedColor(
-		c.Theme.Light.Accent, c.Theme.Dark.Accent,
-	))
-	mergeColorWithDefault(&c.Bisect.UI.HighlightColor, themedColor(
-		c.Theme.Light.AccentAlt, c.Theme.Dark.AccentAlt, "4D",
-	))
-	mergeColorWithDefault(&c.Bisect.UI.TextColor, solidThemedColor(
-		c.Theme.Light.Accent, c.Theme.Dark.Accent,
-	))
-	mergeColorWithDefault(&c.Bisect.UI.LabelBackgroundColor, solidThemedColor(
-		c.Theme.Light.Surface, c.Theme.Dark.Surface,
-	))
-	mergeColorWithDefault(&c.Bisect.UI.SubKeyPreviewTextColor, solidThemedColor(
-		c.Theme.Light.Accent, c.Theme.Dark.Accent,
-	))
-
-	mergeColorWithDefault(&c.VirtualPointer.UI.TextColor, solidThemedColor(
-		c.Theme.Light.AccentAlt, c.Theme.Dark.AccentAlt,
-	))
-
-	mergeColorWithDefault(&c.ModeIndicator.UI.BackgroundColor, themedColor(
-		c.Theme.Light.Surface, c.Theme.Dark.Surface, "F2",
-	))
-	mergeColorWithDefault(&c.ModeIndicator.UI.TextColor, solidThemedColor(
-		c.Theme.Light.Text, c.Theme.Dark.Text,
-	))
-	mergeColorWithDefault(&c.ModeIndicator.UI.BorderColor, solidThemedColor(
-		c.Theme.Light.Accent, c.Theme.Dark.Accent,
-	))
-
-	mergeColorWithDefault(&c.MouseAction.UI.BackgroundColor, themedColor(
-		c.Theme.Light.AccentAlt, c.Theme.Dark.AccentAlt, "30",
-	))
-	mergeColorWithDefault(&c.MouseAction.UI.BorderColor, solidThemedColor(
-		c.Theme.Light.AccentAlt, c.Theme.Dark.AccentAlt,
-	))
-
-	mergeColorWithDefault(&c.StickyModifiers.UI.BackgroundColor, themedColor(
-		c.Theme.Light.Surface, c.Theme.Dark.Surface, "F2",
-	))
-	mergeColorWithDefault(&c.StickyModifiers.UI.TextColor, solidThemedColor(
-		c.Theme.Light.Text, c.Theme.Dark.Text,
-	))
-	mergeColorWithDefault(&c.StickyModifiers.UI.BorderColor, solidThemedColor(
-		c.Theme.Light.Accent, c.Theme.Dark.Accent,
-	))
-
-	mergeColorWithDefault(&c.MonitorSelect.UI.BackgroundColor, themedColor(
-		c.Theme.Light.Surface, c.Theme.Dark.Surface, "F2",
-	))
-	mergeColorWithDefault(&c.MonitorSelect.UI.TextColor, solidThemedColor(
-		c.Theme.Light.Text, c.Theme.Dark.Text,
-	))
-	mergeColorWithDefault(&c.MonitorSelect.UI.MatchedTextColor, solidThemedColor(
-		c.Theme.Light.AccentAlt, c.Theme.Dark.AccentAlt,
-	))
-	mergeColorWithDefault(&c.MonitorSelect.UI.BorderColor, solidThemedColor(
-		c.Theme.Light.Accent, c.Theme.Dark.Accent,
-	))
-	mergeColorWithDefault(&c.MonitorSelect.UI.BackdropColor, Color{
-		Light: applyAlpha("#000000", "33"),
-		Dark:  applyAlpha("#000000", "66"),
-	})
-	mergeColorWithDefault(&c.MonitorSelect.UI.SubtitleTextColor, Color{
-		Light: applyAlpha(c.Theme.Light.Text, "B3"),
-		Dark:  applyAlpha(c.Theme.Dark.Text, "B3"),
-	})
-
-	mergeColorWithDefault(&c.Vim.UI.CursorColor, solidThemedColor(
-		c.Theme.Light.Accent, c.Theme.Dark.AccentAlt,
-	))
-	mergeColorWithDefault(&c.Vim.UI.SelectionColor, themedColor(
-		c.Theme.Light.Accent, c.Theme.Dark.AccentAlt, "40",
-	))
-	mergeColorWithDefault(&c.Vim.UI.MatchColor, themedColor(
-		c.Theme.Light.AccentAlt, c.Theme.Dark.AccentAlt, "CC",
-	))
-	mergeColorWithDefault(&c.Vim.UI.ContainerColor, themedColor(
-		c.Theme.Light.Accent, c.Theme.Dark.AccentAlt, "73",
-	))
-	mergeColorWithDefault(&c.Vim.UI.StatusBackgroundColor, themedColor(
-		c.Theme.Light.Surface, c.Theme.Dark.Surface, "F2",
-	))
-	mergeColorWithDefault(&c.Vim.UI.StatusTextColor, solidThemedColor(
-		c.Theme.Light.Text, c.Theme.Dark.Text,
-	))
+	for _, row := range []struct {
+		target   *Color
+		fallback Color
+	}{
+		{&c.Hints.UI.BackgroundColor, themedColor(light.Surface, dark.Surface, "F2")},
+		{&c.Hints.UI.TextColor, solidThemedColor(light.Text, dark.Text)},
+		{&c.Hints.UI.MatchedTextColor, solidThemedColor(light.AccentAlt, dark.AccentAlt)},
+		{&c.Hints.UI.BorderColor, solidThemedColor(light.Accent, dark.Accent)},
+		{&c.Hints.SearchInputUI.BackgroundColor, themedColor(light.Surface, dark.Surface, "F2")},
+		{&c.Hints.SearchInputUI.TextColor, solidThemedColor(light.Text, dark.Text)},
+		{&c.Hints.SearchInputUI.BorderColor, solidThemedColor(light.Accent, dark.Accent)},
+		{&c.Hints.BoundaryHighlight.BackgroundColor, themedColor(light.Accent, dark.AccentAlt, "1A")},
+		{&c.Hints.BoundaryHighlight.BorderColor, themedColor(light.Accent, dark.AccentAlt, "73")},
+		{&c.Grid.UI.BackgroundColor, themedColor(light.Surface, dark.Surface, "99")},
+		{&c.Grid.UI.TextColor, solidThemedColor(light.Text, dark.Text)},
+		{&c.Grid.UI.MatchedTextColor, Color{Light: solidRGBHex(light.OnAccentAlt), Dark: solidRGBHex(dark.OnAccentAlt)}},
+		{&c.Grid.UI.MatchedBackgroundColor, Color{Light: applyAlpha(light.Accent, "73"), Dark: applyAlpha(dark.AccentAlt, "B3")}},
+		{&c.Grid.UI.MatchedBorderColor, Color{Light: applyAlpha(light.Accent, "99"), Dark: applyAlpha(dark.AccentAlt, "B3")}},
+		{&c.Grid.UI.BorderColor, themedColor(light.Accent, dark.Accent, "99")},
+		{&c.RecursiveGrid.UI.LineColor, solidThemedColor(light.Accent, dark.Accent)},
+		{&c.RecursiveGrid.UI.HighlightColor, themedColor(light.AccentAlt, dark.AccentAlt, "4D")},
+		{&c.RecursiveGrid.UI.TextColor, solidThemedColor(light.Accent, dark.Accent)},
+		{&c.RecursiveGrid.UI.LabelBackgroundColor, solidThemedColor(light.Surface, dark.Surface)},
+		{&c.RecursiveGrid.UI.SubKeyPreviewTextColor, solidThemedColor(light.Accent, dark.Accent)},
+		{&c.Bisect.UI.LineColor, solidThemedColor(light.Accent, dark.Accent)},
+		{&c.Bisect.UI.HighlightColor, themedColor(light.AccentAlt, dark.AccentAlt, "4D")},
+		{&c.Bisect.UI.TextColor, solidThemedColor(light.Accent, dark.Accent)},
+		{&c.Bisect.UI.LabelBackgroundColor, solidThemedColor(light.Surface, dark.Surface)},
+		{&c.Bisect.UI.SubKeyPreviewTextColor, solidThemedColor(light.Accent, dark.Accent)},
+		{&c.VirtualPointer.UI.TextColor, solidThemedColor(light.AccentAlt, dark.AccentAlt)},
+		{&c.ModeIndicator.UI.BackgroundColor, themedColor(light.Surface, dark.Surface, "F2")},
+		{&c.ModeIndicator.UI.TextColor, solidThemedColor(light.Text, dark.Text)},
+		{&c.ModeIndicator.UI.BorderColor, solidThemedColor(light.Accent, dark.Accent)},
+		{&c.MouseAction.UI.BackgroundColor, themedColor(light.AccentAlt, dark.AccentAlt, "30")},
+		{&c.MouseAction.UI.BorderColor, solidThemedColor(light.AccentAlt, dark.AccentAlt)},
+		{&c.StickyModifiers.UI.BackgroundColor, themedColor(light.Surface, dark.Surface, "F2")},
+		{&c.StickyModifiers.UI.TextColor, solidThemedColor(light.Text, dark.Text)},
+		{&c.StickyModifiers.UI.BorderColor, solidThemedColor(light.Accent, dark.Accent)},
+		{&c.MonitorSelect.UI.BackgroundColor, themedColor(light.Surface, dark.Surface, "F2")},
+		{&c.MonitorSelect.UI.TextColor, solidThemedColor(light.Text, dark.Text)},
+		{&c.MonitorSelect.UI.MatchedTextColor, solidThemedColor(light.AccentAlt, dark.AccentAlt)},
+		{&c.MonitorSelect.UI.BorderColor, solidThemedColor(light.Accent, dark.Accent)},
+		{&c.MonitorSelect.UI.BackdropColor, Color{Light: applyAlpha("#000000", "33"), Dark: applyAlpha("#000000", "66")}},
+		{&c.MonitorSelect.UI.SubtitleTextColor, Color{Light: applyAlpha(light.Text, "B3"), Dark: applyAlpha(dark.Text, "B3")}},
+		{&c.Vim.UI.CursorColor, solidThemedColor(light.Accent, dark.AccentAlt)},
+		{&c.Vim.UI.SelectionColor, themedColor(light.Accent, dark.AccentAlt, "40")},
+		{&c.Vim.UI.MatchColor, themedColor(light.AccentAlt, dark.AccentAlt, "CC")},
+		{&c.Vim.UI.ContainerColor, themedColor(light.Accent, dark.AccentAlt, "73")},
+		{&c.Vim.UI.StatusBackgroundColor, themedColor(light.Surface, dark.Surface, "F2")},
+		{&c.Vim.UI.StatusTextColor, solidThemedColor(light.Text, dark.Text)},
+	} {
+		mergeColorWithDefault(row.target, row.fallback)
+	}
 }

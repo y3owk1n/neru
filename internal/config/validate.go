@@ -24,149 +24,50 @@ func (c *Config) ValidateWithWarnings(warnings *Warnings, written WrittenConfig)
 		return derrors.New(derrors.CodeInvalidConfig, "configuration cannot be nil")
 	}
 
-	err := c.ValidateFinite()
-	if err != nil {
-		return err
+	for _, step := range []func() error{
+		func() error { return c.ValidateFinite() },
+		func() error { return c.ValidateGeneral(warnings) },
+		func() error { return c.ValidateTheme() },
+		func() error { return c.ValidateModes() },
+		func() error { return c.ValidateMonitorSelect() },
+		func() error { return c.ValidateModeIndicator() },
+		func() error { return c.ValidateHints(warnings) },
+		func() error { return c.ValidateLogging() },
+		func() error { return c.ValidateScroll() },
+		func() error { return c.ValidateAppConfigs() },
+		func() error { return validateHotkeysAppConfigs("app_configs", c.AppConfigs) },
+		func() error { return c.ValidateGrid(warnings, written) },
+		func() error { return c.ValidateRecursiveGrid() },
+		func() error { return c.ValidateBisect() },
+		func() error { return c.ValidateVim() },
+		func() error { return c.ValidateVirtualPointer() },
+		func() error { return c.ValidateMouseAction() },
+		func() error { return c.ValidateStickyModifiers() },
+		func() error { return c.ValidateSmoothCursor() },
+		func() error { return c.ValidateSmoothScroll() },
+		func() error { return c.ValidateHeldRepeat(warnings) },
+		func() error { return c.ValidateHotkeyBindings() },
+		// Declared modes are checked before their tables. A table error can then
+		// refer to a mode that is already known to be valid.
+		func() error { return c.ValidateCustomModes() },
+		func() error { return c.ValidateHotkeys() },
+		func() error { return c.ValidateHooks(warnings) },
+		// After the hotkey tables, which it reads for chords that shadow a label.
+		func() error { return c.ValidateSelectWith() },
+		// The two config walks go last. Both read action strings through
+		// eachBindingAction, which needs the tables checked for shape first. Their
+		// relative order doesn't matter. TestBindingWalksEndLadder in
+		// internal/architecture fails if a step runs after them.
+		func() error { return c.ValidateMacros() },
+		func() error { return c.ValidateModeCommands(warnings) },
+	} {
+		err := step()
+		if err != nil {
+			return err
+		}
 	}
 
-	err = c.ValidateGeneral(warnings)
-	if err != nil {
-		return err
-	}
-
-	err = c.ValidateTheme()
-	if err != nil {
-		return err
-	}
-
-	err = c.ValidateModes()
-	if err != nil {
-		return err
-	}
-
-	err = c.ValidateMonitorSelect()
-	if err != nil {
-		return err
-	}
-
-	err = c.ValidateModeIndicator()
-	if err != nil {
-		return err
-	}
-
-	err = c.ValidateHints(warnings)
-	if err != nil {
-		return err
-	}
-
-	err = c.ValidateLogging()
-	if err != nil {
-		return err
-	}
-
-	err = c.ValidateScroll()
-	if err != nil {
-		return err
-	}
-
-	err = c.ValidateAppConfigs()
-	if err != nil {
-		return err
-	}
-
-	err = validateHotkeysAppConfigs("app_configs", c.AppConfigs)
-	if err != nil {
-		return err
-	}
-
-	err = c.ValidateGrid(warnings, written)
-	if err != nil {
-		return err
-	}
-
-	err = c.ValidateRecursiveGrid()
-	if err != nil {
-		return err
-	}
-
-	err = c.ValidateBisect()
-	if err != nil {
-		return err
-	}
-
-	err = c.ValidateVim()
-	if err != nil {
-		return err
-	}
-
-	err = c.ValidateVirtualPointer()
-	if err != nil {
-		return err
-	}
-
-	err = c.ValidateMouseAction()
-	if err != nil {
-		return err
-	}
-
-	err = c.ValidateStickyModifiers()
-	if err != nil {
-		return err
-	}
-
-	err = c.ValidateSmoothCursor()
-	if err != nil {
-		return err
-	}
-
-	err = c.ValidateSmoothScroll()
-	if err != nil {
-		return err
-	}
-
-	err = c.ValidateHeldRepeat(warnings)
-	if err != nil {
-		return err
-	}
-
-	err = c.ValidateHotkeyBindings()
-	if err != nil {
-		return err
-	}
-
-	// Declared modes are checked before their tables. A table error can then
-	// refer to a mode that is already known to be valid.
-	err = c.ValidateCustomModes()
-	if err != nil {
-		return err
-	}
-
-	err = c.ValidateHotkeys()
-	if err != nil {
-		return err
-	}
-
-	err = c.ValidateHooks(warnings)
-	if err != nil {
-		return err
-	}
-
-	// After the hotkey tables, which it reads for chords that shadow a label.
-	err = c.ValidateSelectWith()
-	if err != nil {
-		return err
-	}
-
-	// The two config walks go last. Both read action strings through
-	// eachBindingAction, which needs the tables checked for shape first. Their
-	// relative order doesn't matter. TestBindingWalksEndLadder in
-	// internal/architecture fails if a step runs after them.
-	err = c.ValidateMacros()
-	if err != nil {
-		return err
-	}
-
-	return c.ValidateModeCommands(warnings)
+	return nil
 }
 
 // ValidateHotkeyBindings validates the top-level [hotkeys] key format and action strings.
