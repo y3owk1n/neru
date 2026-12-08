@@ -23,7 +23,7 @@ type probeOptions struct {
 // extractProbeOptions reads a probe request's flags. Unknown flags are
 // refused, so an activation flag doesn't silently do nothing. Flag names come
 // from the modecmd grammar.
-func (h *ModesHandler) extractProbeOptions(cmd ipc.Command) (probeOptions, *ipc.Response) {
+func (c *Controller) extractProbeOptions(cmd ipc.Command) (probeOptions, *ipc.Response) {
 	var opts probeOptions
 
 	args := newProbeArgs(cmd)
@@ -143,17 +143,17 @@ func valueMessage(flag modecmd.Flag) string {
 
 // handleQueryHints handles `neru query hints`. It returns what hints mode
 // would label in the focused window, without drawing or entering a mode.
-func (h *ModesHandler) handleQueryHints(ctx context.Context, cmd ipc.Command) ipc.Response {
-	if h.modes == nil {
-		return h.modesUnavailableResponse()
+func (c *Controller) handleQueryHints(ctx context.Context, cmd ipc.Command) ipc.Response {
+	if c.Modes == nil {
+		return c.modesUnavailableResponse()
 	}
 
-	opts, errResp := h.extractProbeOptions(cmd)
+	opts, errResp := c.extractProbeOptions(cmd)
 	if errResp != nil {
 		return *errResp
 	}
 
-	hints, probeErr := h.modes.ProbeHints(
+	hints, probeErr := c.Modes.ProbeHints(
 		ctx,
 		opts.FilterRoles,
 		opts.FilterTextContains,

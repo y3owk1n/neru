@@ -15,7 +15,7 @@ func probeCommand(args ...string) ipc.Command {
 }
 
 func TestExtractProbeOptions_CollectFlags(t *testing.T) {
-	handler := &ModesHandler{}
+	handler := &Controller{}
 
 	opts, resp := handler.extractProbeOptions(probeCommand(
 		"--role=AXButton,AXLink",
@@ -50,7 +50,7 @@ func TestExtractProbeOptions_CollectFlags(t *testing.T) {
 }
 
 func TestExtractProbeOptions_ActivateFlags(t *testing.T) {
-	handler := &ModesHandler{}
+	handler := &Controller{}
 
 	for _, arg := range []string{
 		"--action=left_click",
@@ -71,7 +71,7 @@ func TestExtractProbeOptions_ActivateFlags(t *testing.T) {
 }
 
 func TestExtractProbeOptions_MissingValue(t *testing.T) {
-	handler := &ModesHandler{}
+	handler := &Controller{}
 
 	for _, arg := range []string{"--role", "--text", "--strategy", "--label-direction"} {
 		t.Run(arg, func(t *testing.T) {
@@ -84,7 +84,7 @@ func TestExtractProbeOptions_MissingValue(t *testing.T) {
 }
 
 func TestExtractProbeOptions_InvalidValue(t *testing.T) {
-	handler := &ModesHandler{}
+	handler := &Controller{}
 
 	for _, arg := range []string{"--strategy=telepathy", "--label-direction=sideways"} {
 		t.Run(arg, func(t *testing.T) {

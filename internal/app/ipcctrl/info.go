@@ -4,19 +4,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"sync"
-
-	"go.uber.org/zap"
 
 	"github.com/y3owk1n/neru/internal/adapter/ipc"
 	"github.com/y3owk1n/neru/internal/adapter/platform"
-	"github.com/y3owk1n/neru/internal/app/modes"
-	"github.com/y3owk1n/neru/internal/app/services"
 	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/config/loader"
 	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/state"
-	"github.com/y3owk1n/neru/internal/ports"
 )
 
 // healthNotInitialized is the status for components that weren't initialized.
@@ -30,105 +22,9 @@ const detailSuffix = "_detail"
 // minConfigSetArgs is the config-set argument count (key and value).
 const minConfigSetArgs = 2
 
-// InfoHandler handles info and config-related IPC commands.
-type InfoHandler struct {
-	configService *loader.Service
-	appState      *state.AppState
-	config        *config.Config
-	modes         *modes.Handler
-	hintService   *services.HintService
-	gridService   *services.GridService
-	actionService *services.ActionService
-	scrollService *services.ScrollService
-	systemPort    ports.SystemPort
-	overlay       ports.OverlayPort
-	eventTap      ports.EventTapPort
-	ipcServer     ports.IPCPort
-	hotkeys       ports.HotkeyPort
-	reloadConfig  func(ctx context.Context, configPath string) error
-	cursorSlots   *state.CursorSlots
-	logger        *zap.Logger
-
-	// configMu protects config from concurrent read/write.
-	configMu sync.RWMutex
-
-	// setConfigField applies a config field change across the app. If nil only
-	// the in-memory config changes.
-	setConfigField func(ctx context.Context, key, value string) error
-}
-
-// InfoHandlerDeps collects everything NewInfoHandler needs. Zero values are
-// valid, as in Deps.
-type InfoHandlerDeps struct {
-	ConfigService *loader.Service
-	AppState      *state.AppState
-	Config        *config.Config
-	Modes         *modes.Handler
-
-	HintService   *services.HintService
-	GridService   *services.GridService
-	ActionService *services.ActionService
-	ScrollService *services.ScrollService
-
-	System    ports.SystemPort
-	Overlay   ports.OverlayPort
-	EventTap  ports.EventTapPort
-	IPCServer ports.IPCPort
-	Hotkeys   ports.HotkeyPort
-
-	// ReloadConfig does a full app level config reload.
-	ReloadConfig func(ctx context.Context, configPath string) error
-	// SetConfigField applies a runtime config field change.
-	SetConfigField func(ctx context.Context, key, value string) error
-
-	// CursorSlots is the store save_cursor_pos writes to, reported by status.
-	CursorSlots *state.CursorSlots
-
-	Logger *zap.Logger
-}
-
-// NewInfoHandler creates the info/config command handler.
-func NewInfoHandler(deps InfoHandlerDeps) *InfoHandler {
-	return &InfoHandler{
-		configService:  deps.ConfigService,
-		appState:       deps.AppState,
-		config:         deps.Config,
-		modes:          deps.Modes,
-		hintService:    deps.HintService,
-		gridService:    deps.GridService,
-		actionService:  deps.ActionService,
-		scrollService:  deps.ScrollService,
-		systemPort:     deps.System,
-		overlay:        deps.Overlay,
-		eventTap:       deps.EventTap,
-		ipcServer:      deps.IPCServer,
-		hotkeys:        deps.Hotkeys,
-		reloadConfig:   deps.ReloadConfig,
-		setConfigField: deps.SetConfigField,
-		cursorSlots:    deps.CursorSlots,
-		logger:         deps.Logger,
-	}
-}
-
-// RegisterHandlers registers info/config command handlers.
-func (h *InfoHandler) RegisterHandlers(
-	handlers map[string]func(context.Context, ipc.Command) ipc.Response,
-) {
-	handlers[domain.CommandStatus] = h.handleStatus
-	handlers[domain.CommandConfig] = h.handleConfig
-	handlers[domain.CommandReloadConfig] = h.handleReloadConfig
-	handlers[domain.CommandHealth] = h.handleHealth
-	handlers[domain.CommandConfigSet] = h.handleConfigSet
-	handlers[domain.CommandQueryDisplays] = h.handleQueryDisplays
-	handlers[domain.CommandQueryCursor] = h.handleQueryCursor
-	handlers[domain.CommandQueryWindow] = h.handleQueryWindow
-	handlers[domain.CommandQueryApp] = h.handleQueryApp
-	handlers[domain.CommandDescribe] = h.handleDescribe
-}
-
 // ResolveConfigPath determines the configuration file path for status reporting.
-func (h *InfoHandler) ResolveConfigPath() string {
-	configPath := h.configService.GetConfigPath()
+func (c *Controller) ResolveConfigPath() string {
+	configPath := c.ConfigService.GetConfigPath()
 
 	if configPath == "" {
 		return "using default config"
@@ -148,27 +44,27 @@ func (h *InfoHandler) ResolveConfigPath() string {
 }
 
 // UpdateConfig updates the stored config.
-func (h *InfoHandler) UpdateConfig(cfg *config.Config) {
-	h.configMu.Lock()
-	defer h.configMu.Unlock()
+func (c *Controller) UpdateConfig(cfg *config.Config) {
+	c.configMu.Lock()
+	defer c.configMu.Unlock()
 
-	h.config = cfg
+	c.config = cfg
 }
 
 // configSnapshot returns the current config pointer under a read lock.
-func (h *InfoHandler) configSnapshot() *config.Config {
-	h.configMu.RLock()
-	defer h.configMu.RUnlock()
+func (c *Controller) configSnapshot() *config.Config {
+	c.configMu.RLock()
+	defer c.configMu.RUnlock()
 
-	return h.config
+	return c.config
 }
 
-func (h *InfoHandler) handleStatus(_ context.Context, _ ipc.Command) ipc.Response {
-	status, ok := h.statusData()
+func (c *Controller) handleStatus(_ context.Context, _ ipc.Command) ipc.Response {
+	status, ok := c.statusData()
 	if !ok {
-		h.logger.Debug("Config is nil in handleStatus")
+		c.Logger.Debug("Config is nil in handleStatus")
 
-		return h.configNotAvailableResponse()
+		return c.configNotAvailableResponse()
 	}
 
 	return ipc.Response{
@@ -181,50 +77,50 @@ func (h *InfoHandler) handleStatus(_ context.Context, _ ipc.Command) ipc.Respons
 
 // statusData is what `neru status --json` prints and what the watch stream
 // opens with. False while no config is loaded.
-func (h *InfoHandler) statusData() (ipc.StatusData, bool) {
-	cfg := h.configSnapshot()
+func (c *Controller) statusData() (ipc.StatusData, bool) {
+	cfg := c.configSnapshot()
 	if cfg == nil {
 		return ipc.StatusData{}, false
 	}
 
 	return ipc.StatusData{
-		Enabled:              h.appState.IsEnabled(),
-		Mode:                 h.appState.ModeName(),
-		Config:               h.ResolveConfigPath(),
+		Enabled:              c.AppState.IsEnabled(),
+		Mode:                 c.AppState.ModeName(),
+		Config:               c.ResolveConfigPath(),
 		HintsEnabled:         cfg.Hints.Enabled,
 		GridEnabled:          cfg.Grid.Enabled,
 		RecursiveGridEnabled: cfg.RecursiveGrid.Enabled,
 		BisectEnabled:        cfg.Bisect.Enabled,
-		Capabilities:         capabilitiesMap(h.systemCapabilities()),
+		Capabilities:         capabilitiesMap(c.systemCapabilities()),
 		Profile:              profileMap(platform.CurrentProfile()),
 
 		// Runtime toggles, named as their toggle-* commands name them.
-		ScrollInverted:        h.appState.IsScrollInverted(),
-		HiddenForScreenShare:  h.appState.IsHiddenForScreenShare(),
-		CursorFollowSelection: h.cursorFollowSelection(),
-		SavedCursorSlots:      h.savedCursorSlots(),
-		StickyModifiers:       h.stickyModifiers(),
+		ScrollInverted:        c.AppState.IsScrollInverted(),
+		HiddenForScreenShare:  c.AppState.IsHiddenForScreenShare(),
+		CursorFollowSelection: c.cursorFollowSelection(),
+		SavedCursorSlots:      c.savedCursorSlots(),
+		StickyModifiers:       c.stickyModifiers(),
 	}, true
 }
 
 // stickyModifiers reports the sticky modifiers held, as the sticky_modifiers
 // event names them.
-func (h *InfoHandler) stickyModifiers() string {
-	if h.modes == nil {
+func (c *Controller) stickyModifiers() string {
+	if c.Modes == nil {
 		return ""
 	}
 
-	return h.modes.StickyModifiers().Canonical()
+	return c.Modes.StickyModifiers().Canonical()
 }
 
 // cursorFollowSelection reports the active mode's cursor follow selection
 // setting, or nil when no mode has one. Nil means no mode, false means off.
-func (h *InfoHandler) cursorFollowSelection() *bool {
-	if h.modes == nil {
+func (c *Controller) cursorFollowSelection() *bool {
+	if c.Modes == nil {
 		return nil
 	}
 
-	enabled, ok := h.modes.CursorFollowSelection()
+	enabled, ok := c.Modes.CursorFollowSelection()
 	if !ok {
 		return nil
 	}
@@ -234,51 +130,47 @@ func (h *InfoHandler) cursorFollowSelection() *bool {
 
 // savedCursorSlots reports the occupied cursor slots by name. Points use
 // lowercase x and y to match the snake_case payload.
-func (h *InfoHandler) savedCursorSlots() map[string]ipc.CursorSlotData {
+func (c *Controller) savedCursorSlots() map[string]ipc.CursorSlotData {
 	slots := map[string]ipc.CursorSlotData{}
 
-	if h.cursorSlots == nil {
+	if c.cursorSlots == nil {
 		return slots
 	}
 
-	for name, pos := range h.cursorSlots.Snapshot() {
+	for name, pos := range c.cursorSlots.Snapshot() {
 		slots[name] = ipc.CursorSlotData{X: pos.X, Y: pos.Y}
 	}
 
 	return slots
 }
 
-func (h *InfoHandler) handleConfig(ctx context.Context, cmd ipc.Command) ipc.Response {
+func (c *Controller) handleConfig(ctx context.Context, cmd ipc.Command) ipc.Response {
 	// Subcommands such as "config set ..." come from hotkey bindings.
 	if len(cmd.Args) > 0 {
 		switch cmd.Args[0] {
 		case "set":
-			return h.handleConfigSet(ctx, ipc.Command{
+			return c.handleConfigSet(ctx, ipc.Command{
 				Action: domain.CommandConfigSet,
 				Args:   cmd.Args[1:],
 			})
 		case "reset":
-			return h.handleConfigReset(ctx, ipc.Command{
+			return c.handleConfigReset(ctx, ipc.Command{
 				Action: "config-reset",
 				Args:   cmd.Args[1:],
 			})
 		case "reload":
-			return h.handleReloadConfig(ctx, ipc.Command{})
+			return c.handleReloadConfig(ctx, ipc.Command{})
 		default:
-			return ipc.Response{
-				Success: false,
-				Message: "unknown config subcommand: " + cmd.Args[0],
-				Code:    ipc.CodeInvalidInput,
-			}
+			return refuseAction("unknown config subcommand: " + cmd.Args[0])
 		}
 	}
 
 	// Default: dump the full config, as config.toml writes it.
-	cfg := h.configSnapshot()
+	cfg := c.configSnapshot()
 	if cfg == nil {
-		h.logger.Debug("Config is nil in handleConfig")
+		c.Logger.Debug("Config is nil in handleConfig")
 
-		return h.configNotAvailableResponse()
+		return c.configNotAvailableResponse()
 	}
 
 	return ipc.Response{
@@ -288,34 +180,22 @@ func (h *InfoHandler) handleConfig(ctx context.Context, cmd ipc.Command) ipc.Res
 	}
 }
 
-func (h *InfoHandler) handleReloadConfig(ctx context.Context, _ ipc.Command) ipc.Response {
-	if h.reloadConfig == nil {
-		h.logger.Debug("Reload config callback is not set")
+func (c *Controller) handleReloadConfig(ctx context.Context, _ ipc.Command) ipc.Response {
+	if c.ReloadConfig == nil {
+		c.Logger.Debug("Reload config callback is not set")
 
-		return ipc.Response{
-			Success: false,
-			Message: "reload config not available",
-			Code:    ipc.CodeActionFailed,
-		}
+		return failAction("reload config not available")
 	}
 
-	configPath := h.configService.GetConfigPath()
+	configPath := c.ConfigService.GetConfigPath()
 
-	err := h.reloadConfig(ctx, configPath)
+	err := c.ReloadConfig(ctx, configPath)
 	if err != nil {
 		// The error can quote config values, so only the client gets it.
-		h.logger.Warn("Failed to reload config, keeping the previous one")
+		c.Logger.Warn("Failed to reload config, keeping the previous one")
 
-		return ipc.Response{
-			Success: false,
-			Message: "failed to reload config: " + err.Error(),
-			Code:    ipc.CodeActionFailed,
-		}
+		return failAction("failed to reload config: " + err.Error())
 	}
 
-	return ipc.Response{
-		Success: true,
-		Message: "config reloaded successfully",
-		Code:    ipc.CodeOK,
-	}
+	return succeed("config reloaded successfully")
 }

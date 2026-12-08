@@ -185,9 +185,9 @@ func TestParseCSV(t *testing.T) {
 }
 
 func TestHandleAction_MoveMouseNoSelection(t *testing.T) {
-	controller := &ActionsHandler{
-		appState: state.NewAppState(),
-		logger:   zap.NewNop(),
+	controller := &Controller{
+		AppState: state.NewAppState(),
+		Logger:   zap.NewNop(),
 	}
 
 	resp := controller.handleAction(context.Background(), ipc.Command{
@@ -205,9 +205,9 @@ func TestHandleAction_MoveMouseNoSelection(t *testing.T) {
 }
 
 func TestHandleAction_MoveMouseCenterWindow(t *testing.T) {
-	controller := &ActionsHandler{
-		appState: state.NewAppState(),
-		logger:   zap.NewNop(),
+	controller := &Controller{
+		AppState: state.NewAppState(),
+		Logger:   zap.NewNop(),
 	}
 
 	resp := controller.handleAction(context.Background(), ipc.Command{
@@ -225,10 +225,10 @@ func TestHandleAction_MoveMouseCenterWindow(t *testing.T) {
 }
 
 func TestHandleAction_ScrollNoSelection(t *testing.T) {
-	controller := &ActionsHandler{
-		appState: state.NewAppState(),
-		logger:   zap.NewNop(),
-		scrollService: services.NewScrollService(
+	controller := &Controller{
+		AppState: state.NewAppState(),
+		Logger:   zap.NewNop(),
+		ScrollService: services.NewScrollService(
 			&portmocks.MockAccessibilityPort{},
 			&portmocks.MockMousePort{},
 			&portmocks.MockSystemPort{},
@@ -255,7 +255,7 @@ func TestHandleAction_ScrollNoSelection(t *testing.T) {
 // service records the modifiers that reached the mouse port.
 func scrollControllerWithModifierCapture(
 	got *action.Modifiers,
-) *ActionsHandler {
+) *Controller {
 	mouse := &portmocks.MockMousePort{
 		ScrollFunc: func(_ context.Context, _, _ int, modifiers action.Modifiers) error {
 			*got = modifiers
@@ -264,10 +264,10 @@ func scrollControllerWithModifierCapture(
 		},
 	}
 
-	return &ActionsHandler{
-		appState: state.NewAppState(),
-		logger:   zap.NewNop(),
-		scrollService: services.NewScrollService(
+	return &Controller{
+		AppState: state.NewAppState(),
+		Logger:   zap.NewNop(),
+		ScrollService: services.NewScrollService(
 			&portmocks.MockAccessibilityPort{},
 			mouse,
 			&portmocks.MockSystemPort{},
@@ -488,9 +488,9 @@ func TestHandleAction_BailNoSelection(t *testing.T) {
 	appState := state.NewAppState()
 	appState.SetMode(domain.ModeIdle)
 
-	controller := &ActionsHandler{
-		appState: appState,
-		logger:   zap.NewNop(),
+	controller := &Controller{
+		AppState: appState,
+		Logger:   zap.NewNop(),
 	}
 
 	resp := controller.handleAction(context.Background(), ipc.Command{
@@ -511,9 +511,9 @@ func TestHandleAction_BailWithSelection(t *testing.T) {
 	appState := state.NewAppState()
 	appState.SetMode(domain.ModeMonitorSelect)
 
-	controller := &ActionsHandler{
-		appState: appState,
-		logger:   zap.NewNop(),
+	controller := &Controller{
+		AppState: appState,
+		Logger:   zap.NewNop(),
 	}
 
 	respCh := make(chan ipc.Response, 1)
@@ -541,9 +541,9 @@ func TestHandleAction_BailWithSelection(t *testing.T) {
 }
 
 func TestHandleAction_ChainNonPointer(t *testing.T) {
-	controller := &ActionsHandler{
-		appState: state.NewAppState(),
-		logger:   zap.NewNop(),
+	controller := &Controller{
+		AppState: state.NewAppState(),
+		Logger:   zap.NewNop(),
 	}
 
 	resp := controller.handleAction(context.Background(), ipc.Command{

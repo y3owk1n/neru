@@ -20,10 +20,11 @@ call app code from `internal/cli`, even when it compiles.
 2. **IPC transport** is already generic (`internal/adapter/ipc`), so you only
    add an action string. Keep the wire shape in one place and reuse the
    request helpers in `internal/cli/cliutil`.
-3. **IPC handler** in `internal/app/ipcctrl`. Handlers register into
-   `Controller.Handlers` through the sub-controller for their family
-   (`lifecycle`, `modes`, `actions`, `info`, `overlay`, `scroll`, …). Extend
-   the matching `RegisterHandlers`. Don't add a case to the controller.
+3. **IPC handler** in `internal/app/ipcctrl`. Write it as a `Controller`
+   method in the file for its family (`lifecycle.go`, `modes.go`,
+   `actions*.go`, `info*.go`, …) and add one entry to the table in
+   `registerHandlers`. Build replies with `succeed`, `refuseAction`,
+   `failAction` or `failWith`.
 4. **The actual work** goes in `internal/app/services/*` or a mode, never in
    the handler. Handlers parse, delegate, and build the `ipc.Response`.
 5. **Man pages**: regenerate with `just genman` (backed by `./cmd/genman`).

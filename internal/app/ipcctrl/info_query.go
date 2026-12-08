@@ -12,19 +12,15 @@ import (
 
 // actionServiceMissing is the reply to a query when the action service isn't
 // wired.
-var actionServiceMissing = ipc.Response{
-	Success: false,
-	Message: msgActionServiceNotAvailable,
-	Code:    ipc.CodeActionFailed,
-}
+var actionServiceMissing = failAction(msgActionServiceNotAvailable)
 
 // handleQueryDisplays handles `neru query displays`.
-func (h *InfoHandler) handleQueryDisplays(ctx context.Context, _ ipc.Command) ipc.Response {
-	if h.actionService == nil {
+func (c *Controller) handleQueryDisplays(ctx context.Context, _ ipc.Command) ipc.Response {
+	if c.ActionService == nil {
 		return actionServiceMissing
 	}
 
-	displays, err := h.actionService.Displays(ctx)
+	displays, err := c.ActionService.Displays(ctx)
 	if err != nil {
 		return queryFailedResponse("displays", err)
 	}
@@ -46,17 +42,17 @@ func (h *InfoHandler) handleQueryDisplays(ctx context.Context, _ ipc.Command) ip
 
 // handleQueryCursor handles `neru query cursor`. It fails if displays can't be
 // listed, since every backend supports both or neither.
-func (h *InfoHandler) handleQueryCursor(ctx context.Context, _ ipc.Command) ipc.Response {
-	if h.actionService == nil {
+func (c *Controller) handleQueryCursor(ctx context.Context, _ ipc.Command) ipc.Response {
+	if c.ActionService == nil {
 		return actionServiceMissing
 	}
 
-	point, err := h.actionService.ObservedCursorPosition(ctx)
+	point, err := c.ActionService.ObservedCursorPosition(ctx)
 	if err != nil {
 		return queryFailedResponse("cursor", err)
 	}
 
-	displays, err := h.actionService.Displays(ctx)
+	displays, err := c.ActionService.Displays(ctx)
 	if err != nil {
 		return queryFailedResponse("cursor", err)
 	}
@@ -74,17 +70,17 @@ func (h *InfoHandler) handleQueryCursor(ctx context.Context, _ ipc.Command) ipc.
 
 // handleQueryWindow handles `neru query window`. The payload is null when no
 // window has focus.
-func (h *InfoHandler) handleQueryWindow(ctx context.Context, _ ipc.Command) ipc.Response {
-	if h.actionService == nil {
+func (c *Controller) handleQueryWindow(ctx context.Context, _ ipc.Command) ipc.Response {
+	if c.ActionService == nil {
 		return actionServiceMissing
 	}
 
-	bounds, found, err := h.actionService.FocusedWindowBounds(ctx)
+	bounds, found, err := c.ActionService.FocusedWindowBounds(ctx)
 	if err != nil {
 		return queryFailedResponse("window", err)
 	}
 
-	resp := ipc.Response{Success: true, Message: "window retrieved", Code: ipc.CodeOK}
+	resp := succeed("window retrieved")
 	if found {
 		resp.Data = ipc.WindowData{
 			X:      bounds.Min.X,
@@ -99,12 +95,12 @@ func (h *InfoHandler) handleQueryWindow(ctx context.Context, _ ipc.Command) ipc.
 
 // handleQueryApp handles `neru query app`. It returns the same identity that
 // per app config matches against.
-func (h *InfoHandler) handleQueryApp(ctx context.Context, _ ipc.Command) ipc.Response {
-	if h.actionService == nil {
+func (c *Controller) handleQueryApp(ctx context.Context, _ ipc.Command) ipc.Response {
+	if c.ActionService == nil {
 		return actionServiceMissing
 	}
 
-	bundleID, err := h.actionService.FocusedAppBundleID(ctx)
+	bundleID, err := c.ActionService.FocusedAppBundleID(ctx)
 	if err != nil {
 		return queryFailedResponse("app", err)
 	}
@@ -119,7 +115,7 @@ func (h *InfoHandler) handleQueryApp(ctx context.Context, _ ipc.Command) ipc.Res
 
 // handleDescribe handles `neru describe`. It returns every word this build
 // reads. It reads no state, so it works while stopped.
-func (h *InfoHandler) handleDescribe(_ context.Context, _ ipc.Command) ipc.Response {
+func (c *Controller) handleDescribe(_ context.Context, _ ipc.Command) ipc.Response {
 	return ipc.Response{
 		Success: true,
 		Message: "description retrieved",
@@ -148,9 +144,5 @@ func queryFailedResponse(query string, err error) ipc.Response {
 		code = ipc.CodeNotSupported
 	}
 
-	return ipc.Response{
-		Success: false,
-		Message: "failed to query " + query + ": " + err.Error(),
-		Code:    code,
-	}
+	return failWith(code, "failed to query "+query+": "+err.Error())
 }

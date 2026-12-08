@@ -56,11 +56,7 @@ func (m *probeArgs) take(missing string) (string, *ipc.Response) {
 	}
 
 	if m.index+1 >= len(m.args) {
-		return "", &ipc.Response{
-			Success: false,
-			Message: missing,
-			Code:    ipc.CodeInvalidInput,
-		}
+		return "", new(refuseAction(missing))
 	}
 
 	m.index++
@@ -70,9 +66,5 @@ func (m *probeArgs) take(missing string) (string, *ipc.Response) {
 
 // refuse builds the refusal a flag returns when its value is unusable.
 func refuse(message string) *ipc.Response {
-	return &ipc.Response{
-		Success: false,
-		Message: message,
-		Code:    ipc.CodeInvalidInput,
-	}
+	return new(refuseAction(message))
 }

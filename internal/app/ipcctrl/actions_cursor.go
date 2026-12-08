@@ -26,29 +26,17 @@ func resolveMouseButtonPhase(
 	}
 
 	if parsed.hasState && parsed.useToggle {
-		return "", &ipc.Response{
-			Success: false,
-			Message: "--state and --toggle cannot be used together",
-			Code:    ipc.CodeInvalidInput,
-		}
+		return "", new(refuseAction("--state and --toggle cannot be used together"))
 	}
 
 	actionType, typeErr := action.ParseType(actionName)
 	if typeErr != nil {
-		return "", &ipc.Response{
-			Success: false,
-			Message: msgStateOnlyOnClicks,
-			Code:    ipc.CodeInvalidInput,
-		}
+		return "", new(refuseAction(msgStateOnlyOnClicks))
 	}
 
 	button, phase, isMouseButton := actionType.MouseButtonPhase()
 	if !isMouseButton || phase != action.PhaseClick {
-		return "", &ipc.Response{
-			Success: false,
-			Message: msgStateOnlyOnClicks,
-			Code:    ipc.CodeInvalidInput,
-		}
+		return "", new(refuseAction(msgStateOnlyOnClicks))
 	}
 
 	targetPhase := action.PhaseToggle
@@ -56,11 +44,7 @@ func resolveMouseButtonPhase(
 	if parsed.hasState {
 		parsedPhase, phaseErr := action.ParsePhase(parsed.stateStr)
 		if phaseErr != nil {
-			return "", &ipc.Response{
-				Success: false,
-				Message: phaseErr.Error(),
-				Code:    ipc.CodeInvalidInput,
-			}
+			return "", new(refuseAction(phaseErr.Error()))
 		}
 
 		targetPhase = parsedPhase
@@ -68,205 +52,169 @@ func resolveMouseButtonPhase(
 
 	resolved, ok := action.MouseButtonName(button, targetPhase)
 	if !ok {
-		return "", &ipc.Response{
-			Success: false,
-			Message: msgStateOnlyOnClicks,
-			Code:    ipc.CodeInvalidInput,
-		}
+		return "", new(refuseAction(msgStateOnlyOnClicks))
 	}
 
 	return string(resolved), nil
 }
 
-func (h *ActionsHandler) handleMoveMouseAction(
+func (c *Controller) handleMoveMouseAction(
 	ctx context.Context,
 	parsed parsedActionArgs,
 ) (*ipc.Response, error) {
 	if parsed.hasX && parsed.hasY {
-		if h.actionService == nil {
-			return &ipc.Response{
-				Success: false,
-				Message: msgActionServiceNotAvailable,
-				Code:    ipc.CodeActionFailed,
-			}, nil
+		if c.ActionService == nil {
+			return new(failAction(msgActionServiceNotAvailable)), nil
 		}
 
-		moveErr := h.actionService.MoveMouseTo(ctx, parsed.xVal, parsed.yVal, false)
+		moveErr := c.ActionService.MoveMouseTo(ctx, parsed.xVal, parsed.yVal, false)
 		if moveErr == nil &&
-			h.modesHandler != nil &&
+			c.Modes != nil &&
 			shouldClearSelectionAfterMoveMouse(parsed, false) {
-			h.modesHandler.ClearCurrentSelectionPoint()
+			c.Modes.ClearCurrentSelectionPoint()
 		}
 
 		return nil, moveErr
 	}
 
-	if parsed.useBare && h.actionService == nil {
-		return &ipc.Response{
-			Success: false,
-			Message: msgActionServiceNotAvailable,
-			Code:    ipc.CodeActionFailed,
-		}, nil
+	if parsed.useBare && c.ActionService == nil {
+		return new(failAction(msgActionServiceNotAvailable)), nil
 	}
 
-	targetPoint, pointErrResp := h.resolveMoveMousePoint(ctx, parsed)
+	targetPoint, pointErrResp := c.resolveMoveMousePoint(ctx, parsed)
 	if pointErrResp != nil {
 		return pointErrResp, nil
 	}
 
 	targetsSelection := parsed.useSelection
 	if !targetsSelection && !parsed.useBare {
-		if selectionPoint, ok := h.currentSelectionPoint(); ok &&
+		if selectionPoint, ok := c.currentSelectionPoint(); ok &&
 			targetPoint == selectionPoint {
 			targetsSelection = true
 		}
 	}
 
-	if h.actionService == nil {
-		return &ipc.Response{
-			Success: false,
-			Message: msgActionServiceNotAvailable,
-			Code:    ipc.CodeActionFailed,
-		}, nil
+	if c.ActionService == nil {
+		return new(failAction(msgActionServiceNotAvailable)), nil
 	}
 
-	moveErr := h.actionService.MoveCursorToPointAndWait(ctx, targetPoint)
+	moveErr := c.ActionService.MoveCursorToPointAndWait(ctx, targetPoint)
 	if moveErr == nil &&
-		h.modesHandler != nil &&
+		c.Modes != nil &&
 		shouldClearSelectionAfterMoveMouse(parsed, targetsSelection) {
-		h.modesHandler.ClearCurrentSelectionPoint()
+		c.Modes.ClearCurrentSelectionPoint()
 	}
 
 	return nil, moveErr
 }
 
-func (h *ActionsHandler) handlePointTargetedAction(
+func (c *Controller) handlePointTargetedAction(
 	ctx context.Context,
 	actionName string,
 	parsed parsedActionArgs,
 	modifiers action.Modifiers,
 ) (*ipc.Response, error) {
-	if h.actionService == nil {
-		return &ipc.Response{
-			Success: false,
-			Message: msgActionServiceNotAvailable,
-			Code:    ipc.CodeActionFailed,
-		}, nil
+	if c.ActionService == nil {
+		return new(failAction(msgActionServiceNotAvailable)), nil
 	}
 
-	targetPoint, pointErrResp := h.resolveMouseActionPoint(ctx, parsed)
+	targetPoint, pointErrResp := c.resolveMouseActionPoint(ctx, parsed)
 	if pointErrResp != nil {
 		return pointErrResp, nil
 	}
 
 	targetsSelection := parsed.useSelection
 	if !targetsSelection && !parsed.useBare {
-		if selectionPoint, ok := h.currentSelectionPoint(); ok &&
+		if selectionPoint, ok := c.currentSelectionPoint(); ok &&
 			targetPoint == selectionPoint {
 			targetsSelection = true
 		}
 	}
 
 	if targetsSelection {
-		moveErr := h.actionService.MoveCursorToPointAndWait(ctx, targetPoint)
+		moveErr := c.ActionService.MoveCursorToPointAndWait(ctx, targetPoint)
 		if moveErr != nil {
-			h.logger.Debug("Failed to move cursor to mode selection", zap.Error(moveErr))
+			c.Logger.Debug("Failed to move cursor to mode selection", zap.Error(moveErr))
 
-			return &ipc.Response{
-				Success: false,
-				Message: "failed to perform action: " + moveErr.Error(),
-				Code:    ipc.CodeActionFailed,
-			}, nil
+			return new(failAction("failed to perform action: " + moveErr.Error())), nil
 		}
 	}
 
-	return nil, h.actionService.PerformActionAtPoint(ctx, actionName, targetPoint, modifiers)
+	return nil, c.ActionService.PerformActionAtPoint(ctx, actionName, targetPoint, modifiers)
 }
 
-func (h *ActionsHandler) resolveMoveMousePoint(
+func (c *Controller) resolveMoveMousePoint(
 	ctx context.Context,
 	parsed parsedActionArgs,
 ) (image.Point, *ipc.Response) {
 	if parsed.useSelection {
-		return h.resolveSelectionPoint()
+		return c.resolveSelectionPoint()
 	}
 
 	if parsed.useBare {
-		return h.resolveCurrentCursorPoint(ctx)
+		return c.resolveCurrentCursorPoint(ctx)
 	}
 
-	if targetPoint, ok := h.currentSelectionPoint(); ok {
+	if targetPoint, ok := c.currentSelectionPoint(); ok {
 		return targetPoint, nil
 	}
 
-	return image.Point{}, &ipc.Response{
-		Success: false,
-		Message: "move_mouse requires --x and --y flags, --center, --window, active selection, or --bare",
-		Code:    ipc.CodeInvalidInput,
-	}
+	return image.Point{}, new(
+		refuseAction(
+			"move_mouse requires --x and --y flags, --center, --window, active selection, or --bare",
+		),
+	)
 }
 
-func (h *ActionsHandler) resolveMouseActionPoint(
+func (c *Controller) resolveMouseActionPoint(
 	ctx context.Context,
 	parsed parsedActionArgs,
 ) (image.Point, *ipc.Response) {
 	if parsed.useSelection {
-		return h.resolveSelectionPoint()
+		return c.resolveSelectionPoint()
 	}
 
 	if !parsed.useBare {
-		if targetPoint, ok := h.currentSelectionPoint(); ok {
+		if targetPoint, ok := c.currentSelectionPoint(); ok {
 			return targetPoint, nil
 		}
 	}
 
-	return h.resolveCurrentCursorPoint(ctx)
+	return c.resolveCurrentCursorPoint(ctx)
 }
 
-func (h *ActionsHandler) resolveCurrentCursorPoint(
+func (c *Controller) resolveCurrentCursorPoint(
 	ctx context.Context,
 ) (image.Point, *ipc.Response) {
-	cursorPos, posErr := h.actionService.CursorPositionForAction(ctx)
+	cursorPos, posErr := c.ActionService.CursorPositionForAction(ctx)
 	if posErr != nil {
-		h.logger.Debug("Failed to get cursor position", zap.Error(posErr))
+		c.Logger.Debug("Failed to get cursor position", zap.Error(posErr))
 
-		return image.Point{}, &ipc.Response{
-			Success: false,
-			Message: "failed to get cursor position: " + posErr.Error(),
-			Code:    ipc.CodeActionFailed,
-		}
+		return image.Point{}, new(failAction("failed to get cursor position: " + posErr.Error()))
 	}
 
 	return cursorPos, nil
 }
 
-func (h *ActionsHandler) resolveSelectionPoint() (image.Point, *ipc.Response) {
-	if h.modesHandler == nil {
-		return image.Point{}, &ipc.Response{
-			Success: false,
-			Message: msgSelectionRequiresActiveSelection,
-			Code:    ipc.CodeInvalidInput,
-		}
+func (c *Controller) resolveSelectionPoint() (image.Point, *ipc.Response) {
+	if c.Modes == nil {
+		return image.Point{}, new(refuseAction(msgSelectionRequiresActiveSelection))
 	}
 
-	targetPoint, ok := h.modesHandler.CurrentSelectionPoint()
+	targetPoint, ok := c.Modes.CurrentSelectionPoint()
 	if !ok {
-		return image.Point{}, &ipc.Response{
-			Success: false,
-			Message: msgSelectionRequiresActiveSelection,
-			Code:    ipc.CodeInvalidInput,
-		}
+		return image.Point{}, new(refuseAction(msgSelectionRequiresActiveSelection))
 	}
 
 	return targetPoint, nil
 }
 
-func (h *ActionsHandler) currentSelectionPoint() (image.Point, bool) {
-	if h.modesHandler == nil {
+func (c *Controller) currentSelectionPoint() (image.Point, bool) {
+	if c.Modes == nil {
 		return image.Point{}, false
 	}
 
-	return h.modesHandler.CurrentSelectionPoint()
+	return c.Modes.CurrentSelectionPoint()
 }
 
 // resolveCursorSlot returns the named slot, or an error response for an
@@ -278,30 +226,22 @@ func resolveCursorSlot(parsed parsedActionArgs) (string, *ipc.Response) {
 
 	slot := strings.TrimSpace(parsed.slotName)
 	if !action.IsValidCursorSlotName(slot) {
-		return "", &ipc.Response{
-			Success: false,
-			Message: fmt.Sprintf(
-				"invalid --slot %q: names start with a letter and may contain "+
-					"letters, digits, underscores, and dashes",
-				parsed.slotName,
-			),
-			Code: ipc.CodeInvalidInput,
-		}
+		return "", new(refuseAction(fmt.Sprintf(
+			"invalid --slot %q: names start with a letter and may contain "+
+				"letters, digits, underscores, and dashes",
+			parsed.slotName,
+		)))
 	}
 
 	return slot, nil
 }
 
-func (h *ActionsHandler) handleSaveCursorPosAction(
+func (c *Controller) handleSaveCursorPosAction(
 	ctx context.Context,
 	parsed parsedActionArgs,
 ) ipc.Response {
-	if h.actionService == nil {
-		return ipc.Response{
-			Success: false,
-			Message: "action service not available",
-			Code:    ipc.CodeActionFailed,
-		}
+	if c.ActionService == nil {
+		return failAction("action service not available")
 	}
 
 	slot, slotErr := resolveCursorSlot(parsed)
@@ -310,16 +250,12 @@ func (h *ActionsHandler) handleSaveCursorPosAction(
 	}
 
 	// Settles any running animation first, so the saved point is the target.
-	pos, posErr := h.actionService.CursorPositionForAction(ctx)
+	pos, posErr := c.ActionService.CursorPositionForAction(ctx)
 	if posErr != nil {
-		return ipc.Response{
-			Success: false,
-			Message: "failed to capture cursor position: " + posErr.Error(),
-			Code:    ipc.CodeActionFailed,
-		}
+		return failAction("failed to capture cursor position: " + posErr.Error())
 	}
 
-	h.cursorSlots.Save(slot, pos)
+	c.cursorSlots.Save(slot, pos)
 
 	return ipc.Response{
 		Success: true,
@@ -329,16 +265,12 @@ func (h *ActionsHandler) handleSaveCursorPosAction(
 	}
 }
 
-func (h *ActionsHandler) handleRestoreCursorPosAction(
+func (c *Controller) handleRestoreCursorPosAction(
 	ctx context.Context,
 	parsed parsedActionArgs,
 ) ipc.Response {
-	if h.actionService == nil {
-		return ipc.Response{
-			Success: false,
-			Message: "action service not available",
-			Code:    ipc.CodeActionFailed,
-		}
+	if c.ActionService == nil {
+		return failAction("action service not available")
 	}
 
 	slot, slotErr := resolveCursorSlot(parsed)
@@ -348,7 +280,7 @@ func (h *ActionsHandler) handleRestoreCursorPosAction(
 
 	// Take reads and clears in one step, so two racing restores can't both
 	// move the cursor. The slot stays cleared if the move fails.
-	initialPos, present := h.cursorSlots.Take(slot)
+	initialPos, present := c.cursorSlots.Take(slot)
 	if !present {
 		return ipc.Response{
 			Success: true,
@@ -358,13 +290,9 @@ func (h *ActionsHandler) handleRestoreCursorPosAction(
 		}
 	}
 
-	moveErr := h.actionService.MoveCursorToPoint(ctx, initialPos)
+	moveErr := c.ActionService.MoveCursorToPoint(ctx, initialPos)
 	if moveErr != nil {
-		return ipc.Response{
-			Success: false,
-			Message: "failed to restore cursor position: " + moveErr.Error(),
-			Code:    ipc.CodeActionFailed,
-		}
+		return failAction("failed to restore cursor position: " + moveErr.Error())
 	}
 
 	return ipc.Response{
@@ -375,82 +303,58 @@ func (h *ActionsHandler) handleRestoreCursorPosAction(
 	}
 }
 
-func (h *ActionsHandler) handleCursorVisibilityAction(hide bool) ipc.Response {
-	if h.modesHandler == nil {
-		return ipc.Response{
-			Success: false,
-			Message: msgModesHandlerNotAvailable,
-			Code:    ipc.CodeActionFailed,
-		}
+func (c *Controller) handleCursorVisibilityAction(hide bool) ipc.Response {
+	if c.Modes == nil {
+		return failAction(msgModesHandlerNotAvailable)
 	}
 
-	if !h.modesHandler.CursorVisibilitySupported() {
+	if !c.Modes.CursorVisibilitySupported() {
 		actionName := "show_cursor"
 		if hide {
 			actionName = "hide_cursor"
 		}
 
-		return ipc.Response{
-			Success: false,
-			Message: actionName + " is not supported on this platform",
-			Code:    ipc.CodeNotSupported,
-		}
+		return failWith(ipc.CodeNotSupported, actionName+" is not supported on this platform")
 	}
 
 	if hide {
-		h.modesHandler.HideSystemCursor()
+		c.Modes.HideSystemCursor()
 
-		return ipc.Response{Success: true, Message: "system cursor hidden", Code: ipc.CodeOK}
+		return succeed("system cursor hidden")
 	}
 
-	h.modesHandler.ShowSystemCursor()
+	c.Modes.ShowSystemCursor()
 
-	return ipc.Response{Success: true, Message: "system cursor shown", Code: ipc.CodeOK}
+	return succeed("system cursor shown")
 }
 
 // handleMoveMonitorAction moves the cursor and any mode overlay to the monitor
 // named by --name, or cycles to the next one (--previous goes back).
-func (h *ActionsHandler) handleMoveMonitorAction(
+func (c *Controller) handleMoveMonitorAction(
 	ctx context.Context,
 	parsed parsedActionArgs,
 ) ipc.Response {
 	if parsed.hasMonitorName && parsed.usePrevious {
-		return ipc.Response{
-			Success: false,
-			Message: "--previous cannot be used with --name",
-			Code:    ipc.CodeInvalidInput,
-		}
+		return refuseAction("--previous cannot be used with --name")
 	}
 
-	if h.modesHandler == nil {
-		return ipc.Response{
-			Success: false,
-			Message: msgModesHandlerNotAvailable,
-			Code:    ipc.CodeActionFailed,
-		}
+	if c.Modes == nil {
+		return failAction(msgModesHandlerNotAvailable)
 	}
 
 	if parsed.hasMonitorName {
-		h.logger.Debug("Moving to monitor by name via IPC",
+		c.Logger.Debug("Moving to monitor by name via IPC",
 			zap.String("monitor", parsed.monitorName),
 		)
 
-		err := h.modesHandler.MoveMonitorByName(ctx, parsed.monitorName)
+		err := c.Modes.MoveMonitorByName(ctx, parsed.monitorName)
 		if err != nil {
-			h.logger.Debug("Failed to move to monitor by name", zap.Error(err))
+			c.Logger.Debug("Failed to move to monitor by name", zap.Error(err))
 
-			return ipc.Response{
-				Success: false,
-				Message: "failed to move to monitor: " + err.Error(),
-				Code:    ipc.CodeActionFailed,
-			}
+			return failAction("failed to move to monitor: " + err.Error())
 		}
 
-		return ipc.Response{
-			Success: true,
-			Message: "move_monitor performed",
-			Code:    ipc.CodeOK,
-		}
+		return succeed("move_monitor performed")
 	}
 
 	direction := modes.MonitorDirectionNext
@@ -458,24 +362,16 @@ func (h *ActionsHandler) handleMoveMonitorAction(
 		direction = modes.MonitorDirectionPrevious
 	}
 
-	h.logger.Debug("Cycling monitor via IPC",
+	c.Logger.Debug("Cycling monitor via IPC",
 		zap.Bool("previous", parsed.usePrevious),
 	)
 
-	err := h.modesHandler.MoveMonitor(ctx, direction)
+	err := c.Modes.MoveMonitor(ctx, direction)
 	if err != nil {
-		h.logger.Debug("Failed to cycle monitor", zap.Error(err))
+		c.Logger.Debug("Failed to cycle monitor", zap.Error(err))
 
-		return ipc.Response{
-			Success: false,
-			Message: "failed to cycle monitor: " + err.Error(),
-			Code:    ipc.CodeActionFailed,
-		}
+		return failAction("failed to cycle monitor: " + err.Error())
 	}
 
-	return ipc.Response{
-		Success: true,
-		Message: "move_monitor performed",
-		Code:    ipc.CodeOK,
-	}
+	return succeed("move_monitor performed")
 }

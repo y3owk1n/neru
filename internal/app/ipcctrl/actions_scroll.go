@@ -14,17 +14,13 @@ import (
 
 // handleScrollAction dispatches a scroll sub-action (scroll_up, page_down, etc.)
 // to the ScrollService.
-func (h *ActionsHandler) handleScrollAction(
+func (c *Controller) handleScrollAction(
 	ctx context.Context,
 	actionName string,
 	parsed parsedActionArgs,
 ) ipc.Response {
-	if h.scrollService == nil {
-		return ipc.Response{
-			Success: false,
-			Message: "scroll service not available",
-			Code:    ipc.CodeActionFailed,
-		}
+	if c.ScrollService == nil {
+		return failAction("scroll service not available")
 	}
 
 	// Scroll skips performTargetedAction, so validate here.
@@ -40,17 +36,13 @@ func (h *ActionsHandler) handleScrollAction(
 
 	// Sticky modifiers apply to scrolls like clicks, so sticky cmd zooms. The
 	// physically held chord is kept off the event by the backend.
-	if h.modesHandler != nil {
-		modifiers |= h.modesHandler.StickyModifiers()
+	if c.Modes != nil {
+		modifiers |= c.Modes.StickyModifiers()
 	}
 
 	direction, amount, ok := scrollActionMapping(actionName)
 	if !ok {
-		return ipc.Response{
-			Success: false,
-			Message: "unknown scroll action: " + actionName,
-			Code:    ipc.CodeInvalidInput,
-		}
+		return refuseAction("unknown scroll action: " + actionName)
 	}
 
 	targetsSelection := parsed.useSelection
@@ -59,41 +51,33 @@ func (h *ActionsHandler) handleScrollAction(
 	if parsed.useSelection {
 		var pointErrResp *ipc.Response
 
-		targetPoint, pointErrResp = h.resolveSelectionPoint()
+		targetPoint, pointErrResp = c.resolveSelectionPoint()
 		if pointErrResp != nil {
 			return *pointErrResp
 		}
 	} else if !parsed.useBare {
-		if selectionPoint, ok := h.currentSelectionPoint(); ok {
+		if selectionPoint, ok := c.currentSelectionPoint(); ok {
 			targetPoint = selectionPoint
 			targetsSelection = true
 		}
 	}
 
 	if targetsSelection {
-		if h.actionService == nil {
-			return ipc.Response{
-				Success: false,
-				Message: msgActionServiceNotAvailable,
-				Code:    ipc.CodeActionFailed,
-			}
+		if c.ActionService == nil {
+			return failAction(msgActionServiceNotAvailable)
 		}
 
-		moveErr := h.actionService.MoveCursorToPointAndWait(ctx, targetPoint)
+		moveErr := c.ActionService.MoveCursorToPointAndWait(ctx, targetPoint)
 		if moveErr != nil {
-			h.logger.Debug("Failed to move cursor to scroll target", zap.Error(moveErr))
+			c.Logger.Debug("Failed to move cursor to scroll target", zap.Error(moveErr))
 
-			return ipc.Response{
-				Success: false,
-				Message: "failed to perform scroll action: " + moveErr.Error(),
-				Code:    ipc.CodeActionFailed,
-			}
+			return failAction("failed to perform scroll action: " + moveErr.Error())
 		}
 	}
 
-	scrollErr := h.scrollService.Scroll(ctx, direction, amount, parsed.stepsOverride, modifiers)
+	scrollErr := c.ScrollService.Scroll(ctx, direction, amount, parsed.stepsOverride, modifiers)
 	if scrollErr != nil {
-		h.logger.Debug("Scroll action failed", zap.Error(scrollErr),
+		c.Logger.Debug("Scroll action failed", zap.Error(scrollErr),
 			zap.String("action", actionName))
 
 		// Report an unholdable modifier as not supported, so the user knows the
@@ -103,24 +87,16 @@ func (h *ActionsHandler) handleScrollAction(
 			code = ipc.CodeNotSupported
 		}
 
-		return ipc.Response{
-			Success: false,
-			Message: "failed to perform scroll action: " + scrollErr.Error(),
-			Code:    code,
-		}
+		return failWith(code, "failed to perform scroll action: "+scrollErr.Error())
 	}
 
 	// The scroll moved content under the hint labels. Auto-refresh rescans
 	// once it stops. A no-op outside hints.
-	if h.modesHandler != nil {
-		h.modesHandler.NoteUIChange()
+	if c.Modes != nil {
+		c.Modes.NoteUIChange()
 	}
 
-	return ipc.Response{
-		Success: true,
-		Message: actionName + " performed",
-		Code:    ipc.CodeOK,
-	}
+	return succeed(actionName + " performed")
 }
 
 // scrollActionMapping returns the direction, default amount, and validity for a scroll action name.

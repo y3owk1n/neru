@@ -2,6 +2,7 @@ package ipcctrl
 
 import (
 	"context"
+	"sync"
 
 	"go.uber.org/zap"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/y3owk1n/neru/internal/config/loader"
 	"github.com/y3owk1n/neru/internal/domain"
 	"github.com/y3owk1n/neru/internal/domain/event"
+	"github.com/y3owk1n/neru/internal/domain/parity"
 	"github.com/y3owk1n/neru/internal/domain/state"
 	"github.com/y3owk1n/neru/internal/ports"
 )
@@ -61,7 +63,15 @@ type Controller struct {
 	// Events is what `neru watch` streams. Nil refuses the stream.
 	Events *event.Bus
 
-	infoHandler *InfoHandler
+	// config is the live config, swapped by UpdateConfig under configMu.
+	config   *config.Config
+	configMu sync.RWMutex
+
+	// cursorSlots holds save_cursor_pos positions by slot name.
+	cursorSlots *state.CursorSlots
+
+	// platform returns the platform `neru toggle-screen-share` reports for.
+	platform func() (parity.Platform, bool)
 
 	Handlers map[string]func(context.Context, ipc.Command) ipc.Response
 
@@ -147,14 +157,18 @@ func New(deps Deps) *Controller {
 		SetEnabled:      deps.SetEnabled,
 		Events:          deps.Events,
 		Logger:          logger.Named("ipc.controller"),
-		Handlers:        make(map[string]func(context.Context, ipc.Command) ipc.Response),
+		config:          deps.Config,
+		cursorSlots:     state.NewCursorSlots(),
+		platform:        parity.Current,
 	}
+
+	ipcController.cursorSlots.PublishTo(deps.Events)
 
 	ipcController.Streams = map[string]ipc.StreamHandler{
 		domain.CommandWatch: ipcController.HandleWatch,
 	}
 
-	ipcController.registerHandlers(deps.Config)
+	ipcController.registerHandlers()
 
 	return ipcController
 }
@@ -168,21 +182,13 @@ func (c *Controller) HandleCommand(ctx context.Context, command ipc.Command) ipc
 
 	handler, ok := c.Handlers[command.Action]
 	if !ok {
-		return ipc.Response{
-			Success: false,
-			Message: "unknown command: " + command.Action,
-			Code:    ipc.CodeUnknownCommand,
-		}
+		return failWith(ipc.CodeUnknownCommand, "unknown command: "+command.Action)
 	}
 
 	// `neru stop` turns off every mode and action until `neru start`. CLI,
 	// hotkey, macro and --on-exit steps all pass through here.
 	if !c.AppState.IsEnabled() && !answeredWhilePaused[command.Action] {
-		return ipc.Response{
-			Success: false,
-			Message: "neru is stopped. Run `neru start` first",
-			Code:    ipc.CodeNotRunning,
-		}
+		return failWith(ipc.CodeNotRunning, "neru is stopped. Run `neru start` first")
 	}
 
 	return handler(ctx, command)
@@ -210,35 +216,19 @@ var answeredWhilePaused = map[string]bool{
 	domain.ModeString(domain.ModeIdle):        true,
 }
 
-// UpdateConfig updates the stored config.
-func (c *Controller) UpdateConfig(cfg *config.Config) {
-	if c.infoHandler != nil {
-		c.infoHandler.UpdateConfig(cfg)
-	}
-}
-
-// SetConfigFieldCallback sets the runtime config field callback on the
-// controller and its info handler. Call it after New, since the callback needs
-// the fully built app.
+// SetConfigFieldCallback sets the runtime config field callback. Call it after
+// New, since the callback needs the fully built app.
 func (c *Controller) SetConfigFieldCallback(
 	cb func(ctx context.Context, key, value string) error,
 ) {
 	c.SetConfigField = cb
-	if c.infoHandler != nil {
-		c.infoHandler.setConfigField = cb
-	}
 }
 
-// SetInfrastructure sets the event tap and IPC server on the controller and
-// its info handler. Called in startup phase 8, after New in phase 7.
+// SetInfrastructure sets the event tap and IPC server. Called in startup
+// phase 8, after New in phase 7.
 func (c *Controller) SetInfrastructure(eventTap ports.EventTapPort, ipcServer ports.IPCPort) {
 	c.EventTap = eventTap
-
 	c.IPCServer = ipcServer
-	if c.infoHandler != nil {
-		c.infoHandler.eventTap = eventTap
-		c.infoHandler.ipcServer = ipcServer
-	}
 }
 
 // setEnabled calls Deps.SetEnabled. When none was wired it flips the flag and
@@ -257,56 +247,37 @@ func (c *Controller) setEnabled(enabled bool) {
 	}
 }
 
-// registerHandlers registers all command handlers by delegating to sub-controllers.
-func (c *Controller) registerHandlers(cfg *config.Config) {
-	lifecycleHandler := NewLifecycleHandler(c.AppState, c.Modes, c.setEnabled, c.Logger)
-	modesHandler := NewModesHandler(c.Modes, c.Logger)
-	// The actions handler writes the slots and the info handler reports them.
-	cursorSlots := state.NewCursorSlots()
-	cursorSlots.PublishTo(c.Events)
+// registerHandlers maps every command to its handler.
+func (c *Controller) registerHandlers() {
+	c.Handlers = map[string]func(context.Context, ipc.Command) ipc.Response{
+		domain.CommandPing:  c.handlePing,
+		domain.CommandStart: c.handleStart,
+		domain.CommandStop:  c.handleStop,
 
-	actionsHandler := NewActionsHandler(
-		c.ActionService,
-		c.ScrollService,
-		c.Modes,
-		c.AppState,
-		c.KeyFeed,
-		c.Clipboard,
-		cursorSlots,
-		c.Logger,
-	)
-	// SetConfigFieldCallback fills SetConfigField in later.
-	c.infoHandler = NewInfoHandler(InfoHandlerDeps{
-		ConfigService: c.ConfigService,
-		AppState:      c.AppState,
-		Config:        cfg,
-		Modes:         c.Modes,
-		HintService:   c.HintService,
-		GridService:   c.GridService,
-		ActionService: c.ActionService,
-		ScrollService: c.ScrollService,
-		System:        c.System,
-		Overlay:       c.Overlay,
-		EventTap:      c.EventTap,
-		IPCServer:     c.IPCServer,
-		Hotkeys:       c.Hotkeys,
-		ReloadConfig:  c.ReloadConfig,
-		CursorSlots:   cursorSlots,
-		Logger:        c.Logger,
-	})
+		domain.CommandQueryHints:                  c.handleQueryHints,
+		domain.CommandToggleCursorFollowSelection: c.handleToggleCursorFollowSelection,
 
-	lifecycleHandler.RegisterHandlers(c.Handlers)
-	modesHandler.RegisterHandlers(c.Handlers)
-	actionsHandler.RegisterHandlers(c.Handlers)
+		ActionCommand: c.handleAction,
 
-	c.infoHandler.RegisterHandlers(c.Handlers)
+		domain.CommandStatus:        c.handleStatus,
+		domain.CommandConfig:        c.handleConfig,
+		domain.CommandReloadConfig:  c.handleReloadConfig,
+		domain.CommandHealth:        c.handleHealth,
+		domain.CommandConfigSet:     c.handleConfigSet,
+		domain.CommandQueryDisplays: c.handleQueryDisplays,
+		domain.CommandQueryCursor:   c.handleQueryCursor,
+		domain.CommandQueryWindow:   c.handleQueryWindow,
+		domain.CommandQueryApp:      c.handleQueryApp,
+		domain.CommandDescribe:      c.handleDescribe,
 
-	overlayHandler := NewOverlayHandler(c.AppState, c.Logger)
-	overlayHandler.RegisterHandlers(c.Handlers)
+		domain.CommandToggleScreenShare:  c.handleToggleScreenShare,
+		domain.CommandToggleScrollInvert: c.handleToggleScrollInvert,
 
-	scrollHandler := NewScrollHandler(c.AppState, c.ScrollService, c.Logger)
-	scrollHandler.RegisterHandlers(c.Handlers)
+		domain.CommandRun:   c.handleRun,
+		domain.CommandMacro: c.handleMacro,
+	}
 
-	sequenceHandler := NewSequenceHandler(c.ExecuteSequence, c.ExecuteMacro, c.Logger)
-	sequenceHandler.RegisterHandlers(c.Handlers)
+	for mode, activated := range activationMessages {
+		c.Handlers[domain.ModeString(mode)] = c.activationHandler(mode, activated)
+	}
 }

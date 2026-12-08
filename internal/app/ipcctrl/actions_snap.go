@@ -19,7 +19,7 @@ import (
 // Finding nothing is a plain failure, so the rest of a binding still runs (in
 // a grid the click hits the grid's selection). Use --bail-on-error to stop. A
 // snap dropped by a mode key during the scan returns a chain bail.
-func (h *ActionsHandler) handleSnapAction(
+func (c *Controller) handleSnapAction(
 	ctx context.Context,
 	parsed parsedActionArgs,
 ) ipc.Response {
@@ -28,13 +28,13 @@ func (h *ActionsHandler) handleSnapAction(
 		return *refusal
 	}
 
-	if h.modesHandler == nil {
+	if c.Modes == nil {
 		return failAction(msgModesHandlerNotAvailable)
 	}
 
-	target, err := h.modesHandler.Snap(ctx, opts)
+	target, err := c.Modes.Snap(ctx, opts)
 	if err != nil {
-		h.logger.Debug("Snap moved nothing", zap.Error(err))
+		c.Logger.Debug("Snap moved nothing", zap.Error(err))
 
 		code := ipc.CodeActionFailed
 
@@ -45,7 +45,7 @@ func (h *ActionsHandler) handleSnapAction(
 			code = ipc.CodeNotSupported
 		}
 
-		return ipc.Response{Success: false, Message: "snap: " + err.Error(), Code: code}
+		return failWith(code, "snap: "+err.Error())
 	}
 
 	bounds := target.Element.Bounds()

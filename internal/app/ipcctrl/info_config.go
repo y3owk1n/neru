@@ -14,13 +14,9 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-func (h *InfoHandler) handleConfigSet(ctx context.Context, cmd ipc.Command) ipc.Response {
+func (c *Controller) handleConfigSet(ctx context.Context, cmd ipc.Command) ipc.Response {
 	if len(cmd.Args) < minConfigSetArgs {
-		return ipc.Response{
-			Success: false,
-			Message: "config-set requires key and value arguments",
-			Code:    ipc.CodeInvalidInput,
-		}
+		return refuseAction("config-set requires key and value arguments")
 	}
 
 	key := cmd.Args[0]
@@ -30,36 +26,32 @@ func (h *InfoHandler) handleConfigSet(ctx context.Context, cmd ipc.Command) ipc.
 	if noReload {
 		// Update and persist without touching hotkeys or the mode, for
 		// batching. The caller runs "neru config reload" after.
-		return h.handleConfigSetNoReload(ctx, key, value)
+		return c.handleConfigSetNoReload(ctx, key, value)
 	}
 
 	// The app callback reconfigures components and hotkeys.
-	if h.setConfigField != nil {
-		err := h.setConfigField(ctx, key, value)
+	if c.SetConfigField != nil {
+		err := c.SetConfigField(ctx, key, value)
 		if err != nil {
 			return fieldChangeFailedResponse(err)
 		}
 
-		return ipc.Response{
-			Success: true,
-			Message: fmt.Sprintf("config %s set to %q", key, value),
-			Code:    ipc.CodeOK,
-		}
+		return succeed(fmt.Sprintf("config %s set to %q", key, value))
 	}
 
 	// No callback (tests). In-memory only.
-	return h.handleConfigSetInMemory(ctx, key, value)
+	return c.handleConfigSetInMemory(ctx, key, value)
 }
 
 // handleConfigSetNoReload updates the in-memory config and persists to the
 // override file without triggering mode exit or hotkey re-registration.
-func (h *InfoHandler) handleConfigSetNoReload(
+func (c *Controller) handleConfigSetNoReload(
 	_ context.Context,
 	key, value string,
 ) ipc.Response {
-	written := h.configService.Written()
+	written := c.ConfigService.Written()
 	if written == nil {
-		return h.configNotAvailableResponse()
+		return c.configNotAvailableResponse()
 	}
 
 	newCfg, newWritten, err := loader.ApplyFieldChange(written, key, value)
@@ -69,78 +61,54 @@ func (h *InfoHandler) handleConfigSetNoReload(
 
 	// Skip Validate() so dependent fields can change one at a time before
 	// "neru config reload".
-	h.configService.Replace(newCfg, newWritten)
-	h.configMu.Lock()
-	h.config = newCfg
-	h.configMu.Unlock()
+	c.ConfigService.Replace(newCfg, newWritten)
+	c.configMu.Lock()
+	c.config = newCfg
+	c.configMu.Unlock()
 
-	persistErr := h.configService.SaveOverrideField(key, value)
+	persistErr := c.ConfigService.SaveOverrideField(key, value)
 	if persistErr != nil {
-		return ipc.Response{
-			Success: false,
-			Message: "config set but failed to persist: " + persistErr.Error(),
-			Code:    ipc.CodeActionFailed,
-		}
+		return failAction("config set but failed to persist: " + persistErr.Error())
 	}
 
-	return ipc.Response{
-		Success: true,
-		Message: fmt.Sprintf("config %s set to %q (reload required to apply)", key, value),
-		Code:    ipc.CodeOK,
-	}
+	return succeed(fmt.Sprintf("config %s set to %q (reload required to apply)", key, value))
 }
 
 // handleConfigReset removes a field from the override file and reloads. With
 // --no-reload it skips the reload so callers can batch resets.
-func (h *InfoHandler) handleConfigReset(ctx context.Context, cmd ipc.Command) ipc.Response {
+func (c *Controller) handleConfigReset(ctx context.Context, cmd ipc.Command) ipc.Response {
 	if len(cmd.Args) < 1 {
-		return ipc.Response{
-			Success: false,
-			Message: "config-reset requires a key argument",
-			Code:    ipc.CodeInvalidInput,
-		}
+		return refuseAction("config-reset requires a key argument")
 	}
 
 	key := cmd.Args[0]
 	noReload := len(cmd.Args) > 1 && cmd.Args[1] == "--no-reload"
 
 	if loader.ConfigFieldType(key) == "unknown" {
-		return ipc.Response{
-			Success: false,
-			Message: "unknown config field: " + key,
-			Code:    ipc.CodeInvalidInput,
-		}
+		return refuseAction("unknown config field: " + key)
 	}
 
-	removeErr := h.configService.RemoveOverrideField(key)
+	removeErr := c.ConfigService.RemoveOverrideField(key)
 	if removeErr != nil {
-		return ipc.Response{
-			Success: false,
-			Message: "failed to remove override: " + removeErr.Error(),
-			Code:    ipc.CodeActionFailed,
-		}
+		return failAction("failed to remove override: " + removeErr.Error())
 	}
 
 	if noReload {
-		return ipc.Response{
-			Success: true,
-			Message: fmt.Sprintf("config %s reset (reload required to apply)", key),
-			Code:    ipc.CodeOK,
-		}
+		return succeed(fmt.Sprintf("config %s reset (reload required to apply)", key))
 	}
 
-	return h.handleReloadConfig(ctx, ipc.Command{})
+	return c.handleReloadConfig(ctx, ipc.Command{})
 }
 
 // handleConfigSetInMemory updates the in-memory config without persisting.
 // Used when no app callback is set (tests).
-func (h *InfoHandler) handleConfigSetInMemory(
+func (c *Controller) handleConfigSetInMemory(
 	_ context.Context,
 	key, value string,
 ) ipc.Response {
-	written := h.configService.Written()
+	written := c.ConfigService.Written()
 	if written == nil {
-		return h.configNotAvailableResponse()
+		return c.configNotAvailableResponse()
 	}
 
 	newCfg, newWritten, err := loader.ApplyFieldChange(written, key, value)
@@ -148,7 +116,7 @@ func (h *InfoHandler) handleConfigSetInMemory(
 		// Log only the copy failure. A bad key or value error quotes config
 		// content, which stays out of the log.
 		if derrors.IsCode(err, derrors.CodeSerializationFailed) {
-			h.logger.Debug("Failed to copy config for a field change",
+			c.Logger.Debug("Failed to copy config for a field change",
 				zap.String("key", key),
 				zap.Error(err))
 		}
@@ -156,26 +124,18 @@ func (h *InfoHandler) handleConfigSetInMemory(
 		return fieldChangeFailedResponse(err)
 	}
 
-	updateErr := h.configService.Update(newCfg, newWritten)
+	updateErr := c.ConfigService.Update(newCfg, newWritten)
 	if updateErr != nil {
-		h.logger.Debug("Failed to update config service", zap.Error(updateErr))
+		c.Logger.Debug("Failed to update config service", zap.Error(updateErr))
 
-		return ipc.Response{
-			Success: false,
-			Message: "failed to apply config: " + updateErr.Error(),
-			Code:    ipc.CodeActionFailed,
-		}
+		return failAction("failed to apply config: " + updateErr.Error())
 	}
 
-	h.configMu.Lock()
-	h.config = newCfg
-	h.configMu.Unlock()
+	c.configMu.Lock()
+	c.config = newCfg
+	c.configMu.Unlock()
 
-	return ipc.Response{
-		Success: true,
-		Message: fmt.Sprintf("config %s set to %q", key, value),
-		Code:    ipc.CodeOK,
-	}
+	return succeed(fmt.Sprintf("config %s set to %q", key, value))
 }
 
 // fieldChangeFailedResponse reports why a field change failed. A bad key or
@@ -187,18 +147,10 @@ func fieldChangeFailedResponse(err error) ipc.Response {
 		code = ipc.CodeActionFailed
 	}
 
-	return ipc.Response{
-		Success: false,
-		Message: err.Error(),
-		Code:    code,
-	}
+	return failWith(code, err.Error())
 }
 
 // configNotAvailableResponse returns the response for when the config is nil.
-func (h *InfoHandler) configNotAvailableResponse() ipc.Response {
-	return ipc.Response{
-		Success: false,
-		Message: "config not available",
-		Code:    ipc.CodeActionFailed,
-	}
+func (c *Controller) configNotAvailableResponse() ipc.Response {
+	return failAction("config not available")
 }

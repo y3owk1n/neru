@@ -285,7 +285,7 @@ func TestHandleAction_FormerlyIgnoredFlags(t *testing.T) {
 
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {
-			controller := &ActionsHandler{logger: zap.NewNop()}
+			controller := &Controller{Logger: zap.NewNop()}
 
 			resp := controller.handleAction(context.Background(), ipc.Command{
 				Action: ActionCommand,

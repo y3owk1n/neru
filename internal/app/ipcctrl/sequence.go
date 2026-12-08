@@ -30,76 +30,29 @@ type macroRunner func(ctx context.Context, name string, args []string) error
 // stopOnErrorFlag makes every step of a run fatal.
 const stopOnErrorFlag = "--stop-on-error"
 
-// SequenceHandler handles "run" and "macro". It exposes the hotkey sequence
-// executor over IPC, so tools like skhd, Hammerspoon or shell scripts can send
-// several steps in one call and keep bail handling.
-type SequenceHandler struct {
-	run      sequenceRunner
-	runMacro macroRunner
-	logger   *zap.Logger
-}
-
-// NewSequenceHandler creates a sequence command handler. A nil runner makes
-// its command report unavailable.
-func NewSequenceHandler(
-	run sequenceRunner,
-	runMacro macroRunner,
-	logger *zap.Logger,
-) *SequenceHandler {
-	if logger == nil {
-		logger = zap.NewNop()
-	}
-
-	return &SequenceHandler{run: run, runMacro: runMacro, logger: logger}
-}
-
-// RegisterHandlers registers the sequence command handlers.
-func (h *SequenceHandler) RegisterHandlers(
-	handlers map[string]func(context.Context, ipc.Command) ipc.Response,
-) {
-	handlers[domain.CommandRun] = h.handleRun
-	handlers[domain.CommandMacro] = h.handleMacro
-}
-
 // handleMacro runs the macro named by the first argument with the rest as its
 // arguments, passed through as given so spaces and quotes survive.
-func (h *SequenceHandler) handleMacro(ctx context.Context, cmd ipc.Command) ipc.Response {
+func (c *Controller) handleMacro(ctx context.Context, cmd ipc.Command) ipc.Response {
 	if len(cmd.Args) == 0 || strings.TrimSpace(cmd.Args[0]) == "" {
-		return ipc.Response{
-			Success: false,
-			Message: "macro requires a name (e.g., neru macro window_click)",
-			Code:    ipc.CodeInvalidInput,
-		}
+		return refuseAction("macro requires a name (e.g., neru macro window_click)")
 	}
 
-	if h.runMacro == nil {
-		return ipc.Response{
-			Success: false,
-			Message: "macros are not available",
-			Code:    ipc.CodeActionFailed,
-		}
+	if c.ExecuteMacro == nil {
+		return failAction("macros are not available")
 	}
 
 	// Trim only the name. Trimming or dropping arguments would change them or
 	// shift later ones onto the wrong placeholder.
 	name, macroArgs := strings.TrimSpace(cmd.Args[0]), cmd.Args[1:]
 
-	h.logger.Debug("Running macro", zap.Int("arg_count", len(macroArgs)))
+	c.Logger.Debug("Running macro", zap.Int("arg_count", len(macroArgs)))
 
-	macroErr := h.runMacro(ctx, name, macroArgs)
+	macroErr := c.ExecuteMacro(ctx, name, macroArgs)
 	if macroErr == nil {
-		return ipc.Response{
-			Success: true,
-			Message: fmt.Sprintf("ran macro %q", name),
-			Code:    ipc.CodeOK,
-		}
+		return succeed(fmt.Sprintf("ran macro %q", name))
 	}
 
-	return ipc.Response{
-		Success: false,
-		Message: macroErr.Error(),
-		Code:    macroFailureCode(macroErr),
-	}
+	return failWith(macroFailureCode(macroErr), macroErr.Error())
 }
 
 // macroFailureCode maps a macro failure to its IPC code. A bail is a canceled
@@ -117,61 +70,43 @@ func macroFailureCode(err error) string {
 }
 
 // handleRun executes the steps carried by the command, in order.
-func (h *SequenceHandler) handleRun(ctx context.Context, cmd ipc.Command) ipc.Response {
+func (c *Controller) handleRun(ctx context.Context, cmd ipc.Command) ipc.Response {
 	args, policy := splitSequencePolicy(cmd.Args)
 
 	steps := nonBlankSteps(args)
 	if len(steps) == 0 {
-		return ipc.Response{
-			Success: false,
-			Message: "run requires at least one action step (e.g., neru run 'action left_click' hints)",
-			Code:    ipc.CodeInvalidInput,
-		}
+		return refuseAction(
+			"run requires at least one action step (e.g., neru run 'action left_click' hints)",
+		)
 	}
 
-	if h.run == nil {
-		return ipc.Response{
-			Success: false,
-			Message: "action sequences are not available",
-			Code:    ipc.CodeActionFailed,
-		}
+	if c.ExecuteSequence == nil {
+		return failAction("action sequences are not available")
 	}
 
-	h.logger.Debug("Running action sequence", zap.Int("step_count", len(steps)))
+	c.Logger.Debug("Running action sequence", zap.Int("step_count", len(steps)))
 
-	outcome := h.run(ctx, domain.CommandRun, steps, policy)
+	outcome := c.ExecuteSequence(ctx, domain.CommandRun, steps, policy)
 
 	switch {
 	case outcome.FailedIndex == 0 && outcome.Err != nil:
 		// Refused before any step ran. Today only nesting too deep does this.
-		return ipc.Response{
-			Success: false,
-			Message: "sequence did not run: " + outcome.Err.Error(),
-			Code:    ipc.CodeInvalidInput,
-		}
+		return refuseAction("sequence did not run: " + outcome.Err.Error())
 	case outcome.Bailed:
-		return ipc.Response{
-			Success: false,
-			Message: fmt.Sprintf(
-				"sequence stopped at step %d (%s): %s",
-				outcome.FailedIndex,
-				outcome.FailedStep,
-				outcome.Err,
-			),
-			Code: ipc.CodeChainBail,
-		}
+		return failWith(ipc.CodeChainBail, fmt.Sprintf(
+			"sequence stopped at step %d (%s): %s",
+			outcome.FailedIndex,
+			outcome.FailedStep,
+			outcome.Err,
+		))
 	case outcome.Stopped:
 		// Later steps didn't run, unlike the case below.
-		return ipc.Response{
-			Success: false,
-			Message: fmt.Sprintf(
-				"sequence stopped at step %d (%s): %s",
-				outcome.FailedIndex,
-				outcome.FailedStep,
-				outcome.Err,
-			),
-			Code: ipc.CodeActionFailed,
-		}
+		return failAction(fmt.Sprintf(
+			"sequence stopped at step %d (%s): %s",
+			outcome.FailedIndex,
+			outcome.FailedStep,
+			outcome.Err,
+		))
 	case outcome.Err != nil:
 		// Say later steps ran only if there were any.
 		tail := ""
@@ -179,23 +114,15 @@ func (h *SequenceHandler) handleRun(ctx context.Context, cmd ipc.Command) ipc.Re
 			tail = ", later steps still ran"
 		}
 
-		return ipc.Response{
-			Success: false,
-			Message: fmt.Sprintf(
-				"step %d (%s) failed%s: %s",
-				outcome.FailedIndex,
-				outcome.FailedStep,
-				tail,
-				outcome.Err,
-			),
-			Code: ipc.CodeActionFailed,
-		}
+		return failAction(fmt.Sprintf(
+			"step %d (%s) failed%s: %s",
+			outcome.FailedIndex,
+			outcome.FailedStep,
+			tail,
+			outcome.Err,
+		))
 	default:
-		return ipc.Response{
-			Success: true,
-			Message: fmt.Sprintf("ran %d step(s)", outcome.Executed),
-			Code:    ipc.CodeOK,
-		}
+		return succeed(fmt.Sprintf("ran %d step(s)", outcome.Executed))
 	}
 }
 

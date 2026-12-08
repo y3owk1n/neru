@@ -273,38 +273,26 @@ func validateActionFlags(
 	isMoveMouse := actionName == string(action.NameMoveMouse)
 
 	if parsed.hasCenter && parsed.hasWindow {
-		return &ipc.Response{
-			Success: false,
-			Message: "--center and --window cannot be used together",
-			Code:    ipc.CodeInvalidInput,
-		}
+		return new(refuseAction("--center and --window cannot be used together"))
 	}
 
 	if parsed.useSelection && parsed.useBare {
-		return &ipc.Response{
-			Success: false,
-			Message: msgSelectionAndBareCannotBeUsedTogether,
-			Code:    ipc.CodeInvalidInput,
-		}
+		return new(refuseAction(msgSelectionAndBareCannotBeUsedTogether))
 	}
 
 	if parsed.useSelection &&
 		(parsed.hasCenter || parsed.hasWindow || parsed.hasX || parsed.hasY) {
-		return &ipc.Response{
-			Success: false,
-			Message: "--selection cannot be combined with --x, --y, --center, or --window",
-			Code:    ipc.CodeInvalidInput,
-		}
+		return new(
+			refuseAction("--selection cannot be combined with --x, --y, --center, or --window"),
+		)
 	}
 
 	if isMoveMouse && !parsed.hasCenter && !parsed.hasWindow &&
 		!parsed.useSelection &&
 		((parsed.hasX && !parsed.hasY) || (!parsed.hasX && parsed.hasY)) {
-		return &ipc.Response{
-			Success: false,
-			Message: "move_mouse requires both --x and --y when using absolute coordinates",
-			Code:    ipc.CodeInvalidInput,
-		}
+		return new(
+			refuseAction("move_mouse requires both --x and --y when using absolute coordinates"),
+		)
 	}
 
 	return nil
