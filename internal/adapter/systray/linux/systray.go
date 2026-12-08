@@ -11,6 +11,7 @@ import (
 	"github.com/godbus/dbus/v5"
 
 	"github.com/y3owk1n/neru/internal/adapter/systray/icon"
+	"github.com/y3owk1n/neru/internal/adapter/systray/menuitem"
 )
 
 // Linux tray API: menu tree and item state, served by the SNI and dbusmenu
@@ -55,35 +56,17 @@ var (
 
 // MenuItem is a menu item in the system tray (Linux).
 type MenuItem struct {
+	*menuitem.State
+
 	ClickedCh chan struct{}
 	id        int
 	parentID  int
 	isSep     bool
 	children  []int
 
-	mu       sync.RWMutex
-	title    string
-	disabled bool
-	checked  bool
-	hidden   bool
-	icon     []byte
-}
-
-// Checked returns whether the menu item is checked (Linux).
-func (m *MenuItem) Checked() bool {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-
-	return m.checked
-}
-
-// SetTitle sets the menu item title (Linux).
-func (m *MenuItem) SetTitle(title string) {
-	m.mu.Lock()
-	m.title = title
-	m.mu.Unlock()
-
-	bumpMenu()
+	// mu guards icon. children is under menuItemsLock.
+	mu   sync.RWMutex
+	icon []byte
 }
 
 // SetTooltip does nothing since dbusmenu has no per-item tooltip (Linux).
@@ -99,65 +82,11 @@ func (m *MenuItem) SetIcon(icon []byte) {
 	bumpMenu()
 }
 
-// Enable enables the menu item (Linux).
-func (m *MenuItem) Enable() {
-	m.mu.Lock()
-	m.disabled = false
-	m.mu.Unlock()
-
-	bumpMenu()
-}
-
-// Disable disables the menu item (Linux).
-func (m *MenuItem) Disable() {
-	m.mu.Lock()
-	m.disabled = true
-	m.mu.Unlock()
-
-	bumpMenu()
-}
-
-// Check checks the menu item (Linux).
-func (m *MenuItem) Check() {
-	m.mu.Lock()
-	m.checked = true
-	m.mu.Unlock()
-
-	bumpMenu()
-}
-
-// Uncheck unchecks the menu item (Linux).
-func (m *MenuItem) Uncheck() {
-	m.mu.Lock()
-	m.checked = false
-	m.mu.Unlock()
-
-	bumpMenu()
-}
-
-// Show shows the menu item (Linux).
-func (m *MenuItem) Show() {
-	m.mu.Lock()
-	m.hidden = false
-	m.mu.Unlock()
-
-	bumpMenu()
-}
-
-// Hide hides the menu item (Linux).
-func (m *MenuItem) Hide() {
-	m.mu.Lock()
-	m.hidden = true
-	m.mu.Unlock()
-
-	bumpMenu()
-}
-
 // AddSubMenuItem adds a sub menu item to the menu item (Linux).
 func (m *MenuItem) AddSubMenuItem(title string) *MenuItem {
 	item := &MenuItem{
+		State:     menuitem.New(title, bumpMenu),
 		ClickedCh: make(chan struct{}, 1),
-		title:     title,
 		parentID:  m.id,
 	}
 
@@ -174,6 +103,7 @@ func (m *MenuItem) AddSubMenuItem(title string) *MenuItem {
 // AddSeparator adds a separator to the menu item (Linux).
 func (m *MenuItem) AddSeparator() {
 	sep := &MenuItem{
+		State:    menuitem.New("", bumpMenu),
 		isSep:    true,
 		parentID: m.id,
 	}
@@ -189,11 +119,13 @@ func (m *MenuItem) AddSeparator() {
 // props returns the dbusmenu property dict for this item. A nil filter
 // returns all of them.
 func (m *MenuItem) props(filter []string) map[string]dbus.Variant {
+	state := m.Snapshot()
+
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
 	all := map[string]dbus.Variant{
-		"visible": dbus.MakeVariant(!m.hidden),
+		"visible": dbus.MakeVariant(!state.Hidden),
 	}
 
 	if m.isSep {
@@ -203,14 +135,14 @@ func (m *MenuItem) props(filter []string) map[string]dbus.Variant {
 	}
 
 	all["type"] = dbus.MakeVariant("standard")
-	all["label"] = dbus.MakeVariant(m.title)
-	all["enabled"] = dbus.MakeVariant(!m.disabled)
+	all["label"] = dbus.MakeVariant(state.Title)
+	all["enabled"] = dbus.MakeVariant(!state.Disabled)
 
 	if len(m.children) > 0 {
 		all["children-display"] = dbus.MakeVariant("submenu")
 	}
 
-	if m.checked {
+	if state.Checked {
 		all["toggle-type"] = dbus.MakeVariant("checkmark")
 		all["toggle-state"] = dbus.MakeVariant(int32(1))
 	}
@@ -363,8 +295,8 @@ func SetTemplateIcon(iconBytes []byte, template bool) {
 // AddMenuItem adds a menu item to the system tray (Linux).
 func AddMenuItem(title string) *MenuItem {
 	item := &MenuItem{
+		State:     menuitem.New(title, bumpMenu),
 		ClickedCh: make(chan struct{}, 1),
-		title:     title,
 		parentID:  0,
 	}
 
@@ -381,6 +313,7 @@ func AddMenuItem(title string) *MenuItem {
 // AddSeparator adds a separator to the system tray (Linux).
 func AddSeparator() {
 	sep := &MenuItem{
+		State:    menuitem.New("", bumpMenu),
 		isSep:    true,
 		parentID: 0,
 	}

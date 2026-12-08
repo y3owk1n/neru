@@ -13,6 +13,7 @@ import (
 	"unsafe"
 
 	"github.com/y3owk1n/neru/internal/adapter/systray/icon"
+	"github.com/y3owk1n/neru/internal/adapter/systray/menuitem"
 	"github.com/y3owk1n/neru/internal/derrors"
 )
 
@@ -178,13 +179,11 @@ type menuNode struct {
 
 // MenuItem is a menu item in the system tray.
 type MenuItem struct {
+	*menuitem.State
+
 	ClickedCh chan struct{}
 	id        int
 	mu        sync.RWMutex
-	title     string
-	disabled  bool
-	checked   bool
-	hidden    bool
 	children  []*menuNode
 }
 
@@ -206,68 +205,11 @@ var (
 	wndProcCallback = syscall.NewCallback(trayWndProc)
 )
 
-// Checked returns whether the menu item is checked.
-func (m *MenuItem) Checked() bool {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-
-	return m.checked
-}
-
-// SetTitle sets the menu item title.
-func (m *MenuItem) SetTitle(title string) {
-	m.mu.Lock()
-	m.title = title
-	m.mu.Unlock()
-}
-
 // SetTooltip sets the menu item tooltip (unused on Windows popup menus).
 func (m *MenuItem) SetTooltip(tooltip string) {}
 
 // SetIcon sets the menu item icon (per-item icons unsupported on Windows).
 func (m *MenuItem) SetIcon(icon []byte) {}
-
-// Enable enables the menu item.
-func (m *MenuItem) Enable() {
-	m.mu.Lock()
-	m.disabled = false
-	m.mu.Unlock()
-}
-
-// Disable disables the menu item.
-func (m *MenuItem) Disable() {
-	m.mu.Lock()
-	m.disabled = true
-	m.mu.Unlock()
-}
-
-// Check checks the menu item.
-func (m *MenuItem) Check() {
-	m.mu.Lock()
-	m.checked = true
-	m.mu.Unlock()
-}
-
-// Uncheck unchecks the menu item.
-func (m *MenuItem) Uncheck() {
-	m.mu.Lock()
-	m.checked = false
-	m.mu.Unlock()
-}
-
-// Show shows the menu item.
-func (m *MenuItem) Show() {
-	m.mu.Lock()
-	m.hidden = false
-	m.mu.Unlock()
-}
-
-// Hide hides the menu item.
-func (m *MenuItem) Hide() {
-	m.mu.Lock()
-	m.hidden = true
-	m.mu.Unlock()
-}
 
 // AddSubMenuItem adds a sub menu item to the menu item.
 func (m *MenuItem) AddSubMenuItem(title string) *MenuItem {
@@ -481,8 +423,8 @@ func AddSeparator() {
 
 func newMenuItem(title string) *MenuItem {
 	item := &MenuItem{
+		State:     menuitem.New(title, nil),
 		ClickedCh: make(chan struct{}, 1),
-		title:     title,
 	}
 	item.id = registerMenuItem(item)
 
@@ -734,26 +676,23 @@ func buildMenu(nodes []*menuNode) uintptr {
 		}
 
 		item := node.item
+		state := item.Snapshot()
 		item.mu.RLock()
-		hidden := item.hidden
-		disabled := item.disabled
-		checked := item.checked
-		title := item.title
 		children := append([]*menuNode(nil), item.children...)
 		itemID := item.id
 		item.mu.RUnlock()
 
-		if hidden {
+		if state.Hidden {
 			continue
 		}
 
-		text := utf16Ptr(title)
+		text := utf16Ptr(state.Title)
 
 		if len(children) > 0 {
 			sub := buildMenu(children)
 
 			flags := uintptr(mfString | mfPopup)
-			if disabled {
+			if state.Disabled {
 				flags |= mfGrayed
 			}
 
@@ -763,11 +702,11 @@ func buildMenu(nodes []*menuNode) uintptr {
 		}
 
 		flags := uintptr(mfString)
-		if disabled {
+		if state.Disabled {
 			flags |= mfGrayed
 		}
 
-		if checked {
+		if state.Checked {
 			flags |= mfChecked
 		}
 
