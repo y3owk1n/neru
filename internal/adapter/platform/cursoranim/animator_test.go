@@ -559,3 +559,48 @@ func TestAnimatorRelativeConcurrent(t *testing.T) {
 			last.X, want, want)
 	}
 }
+
+func TestAnimatorSettle(t *testing.T) {
+	t.Parallel()
+
+	rec := &recorder{}
+	warps := &recorder{}
+	animator := NewWithWarp(rec.pos, rec.move, warps.move)
+
+	animator.Settle()
+
+	if warps.count() != 0 {
+		t.Fatal("settle warped with no animation in flight")
+	}
+
+	target := image.Point{X: 5000, Y: 5000}
+	animator.AnimateTo(target, 200, 5000, 5.0)
+
+	time.Sleep(20 * time.Millisecond)
+	animator.Settle()
+
+	if got, ok := warps.last(); !ok || got != target || warps.count() != 1 {
+		t.Fatalf(
+			"settle warped %d time(s), last to %v, want once to %v",
+			warps.count(),
+			got,
+			target,
+		)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+
+	err := animator.Wait(ctx)
+	if err != nil {
+		t.Fatalf("Wait after settle returned %v", err)
+	}
+
+	settled := rec.count()
+
+	time.Sleep(50 * time.Millisecond)
+
+	if got := rec.count(); got != settled {
+		t.Fatalf("%d step(s) injected after settle, want none", got-settled)
+	}
+}

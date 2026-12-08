@@ -128,7 +128,7 @@ func (s *SystemAdapter) MoveCursorInstantly(ctx context.Context, point image.Poi
 
 // WaitForCursorIdle blocks until any in-flight cursor movement animation finishes.
 func (s *SystemAdapter) WaitForCursorIdle(ctx context.Context) error {
-	return cursorAnimator.wait(ctx)
+	return cursorAnimator.Wait(ctx)
 }
 
 // CursorPosition returns the current cursor position on macOS. Mid-animation it
@@ -142,7 +142,7 @@ func (s *SystemAdapter) CursorPosition(ctx context.Context) (image.Point, error)
 // call it before reading the cursor, so a click right after an animated move
 // goes where the user aimed without waiting the animation out.
 func (s *SystemAdapter) SettleCursor(ctx context.Context) error {
-	cursorAnimator.settle()
+	cursorAnimator.Settle()
 
 	return nil
 }

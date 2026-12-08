@@ -238,7 +238,7 @@ bindings (`x/sys/windows` or syscall). Do not add more Windows backend naming
 without a real need. User Interface Privilege Isolation keeps elevated windows
 out of reach of `SendInput` and the `WH_KEYBOARD_LL` hook
 ([Known Gaps](../reference/platform-support.md#known-gaps)). Smooth cursor
-animation uses the same animator as Linux
+animation uses the animator every platform shares
 ([cursoranim](../../internal/adapter/platform/cursoranim/animator.go)) and
 stays off unless `smooth_cursor.move_mouse_enabled` is set.
 
