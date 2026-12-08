@@ -28,12 +28,6 @@ func WrapActionFailed(err error, action string) error {
 		fmt.Sprintf("failed to perform %s action", action))
 }
 
-// WrapOverlayFailed wraps an overlay-related error with a standardized message.
-func WrapOverlayFailed(err error, operation string) error {
-	return Wrap(err, CodeOverlayFailed,
-		fmt.Sprintf("overlay %s failed", operation))
-}
-
 // WrapAccessibilityFailed wraps an accessibility-related error with a standardized message.
 func WrapAccessibilityFailed(err error, operation string) error {
 	return Wrap(err, CodeAccessibilityFailed,

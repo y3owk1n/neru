@@ -14,8 +14,6 @@ import (
 
 // Manager registers global hotkeys and dispatches their callbacks.
 type Manager struct {
-	callbacks map[ports.HotkeyID]ports.HotkeyCallback
-	keys      map[ports.HotkeyID]string
 	nativeIDs map[ports.HotkeyID]int
 	logger    *zap.Logger
 	nextID    ports.HotkeyID
@@ -37,8 +35,6 @@ func NewManager(logger *zap.Logger) *Manager {
 	}
 
 	return &Manager{
-		callbacks: make(map[ports.HotkeyID]ports.HotkeyCallback),
-		keys:      make(map[ports.HotkeyID]string),
 		nativeIDs: make(map[ports.HotkeyID]int),
 		logger:    logger.Named("hotkeys"),
 		nextID:    1,
@@ -84,8 +80,6 @@ func (m *Manager) RegisterWithRelease(
 		return 0, derrors.Wrap(err, derrors.CodeHotkeyRegisterFailed, "failed to register hotkey")
 	}
 
-	m.callbacks[hotkeyID] = pressCallback
-	m.keys[hotkeyID] = keyString
 	m.nativeIDs[hotkeyID] = nativeID
 
 	return hotkeyID, nil
@@ -95,8 +89,6 @@ func (m *Manager) RegisterWithRelease(
 func (m *Manager) Unregister(hotkeyID ports.HotkeyID) {
 	m.mu.Lock()
 	nativeID := m.nativeIDs[hotkeyID]
-	delete(m.callbacks, hotkeyID)
-	delete(m.keys, hotkeyID)
 	delete(m.nativeIDs, hotkeyID)
 	m.mu.Unlock()
 
@@ -114,8 +106,6 @@ func (m *Manager) UnregisterAll() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	m.callbacks = make(map[ports.HotkeyID]ports.HotkeyCallback)
-	m.keys = make(map[ports.HotkeyID]string)
 	m.nativeIDs = make(map[ports.HotkeyID]int)
 }
 

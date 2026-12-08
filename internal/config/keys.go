@@ -50,12 +50,6 @@ func IsValidNamedKey(key string) bool {
 	return keyvocab.IsNamedKey(key)
 }
 
-// CanonicalNamedKeyForm returns a named key's display form ("pagedown" gives
-// "PageDown", "f1" gives "F1"). Unknown keys come back unchanged with false.
-func CanonicalNamedKeyForm(key string) (string, bool) {
-	return keyvocab.NamedKeyDisplay(key)
-}
-
 // NormalizeKey is keyvocab.NormalizeKeyForComparison with Primary resolved by
 // this table, for comparing keys while a config loads or validates.
 func (p PrimaryModifierConfig) NormalizeKey(key string) string {
