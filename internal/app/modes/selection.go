@@ -5,6 +5,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/y3owk1n/neru/internal/app/components/session"
 	"github.com/y3owk1n/neru/internal/domain"
 	"github.com/y3owk1n/neru/internal/domain/geometry"
 	"github.com/y3owk1n/neru/internal/ports"
@@ -133,15 +134,7 @@ func (h *handlerState) refreshGridVirtualPointer() {
 // gridPointer is the pointer grid mode should show. The subgrid open reads it
 // too.
 func (h *handlerState) gridPointer() ports.GridPointer {
-	if h.grid == nil || h.grid.Context == nil {
-		return ports.GridPointer{}
-	}
-
-	return selectionPointer(
-		h.grid.Context.SelectionPoint,
-		h.grid.Context.CursorFollowSelection(),
-		h.screenBounds,
-	)
+	return h.sessionPointer(h.gridSession())
 }
 
 // refreshRecursiveGridVirtualPointer does the same for recursive-grid mode.
@@ -152,15 +145,7 @@ func (h *handlerState) refreshRecursiveGridVirtualPointer() {
 // recursiveGridPointer is the pointer recursive-grid mode should show. The
 // frame reads it too, since the backend paints the pointer with the cells.
 func (h *handlerState) recursiveGridPointer() ports.GridPointer {
-	if h.recursiveGrid == nil || h.recursiveGrid.Context == nil {
-		return ports.GridPointer{}
-	}
-
-	return selectionPointer(
-		h.recursiveGrid.Context.SelectionPoint,
-		h.recursiveGrid.Context.CursorFollowSelection(),
-		h.screenBounds,
-	)
+	return h.sessionPointer(h.recursiveGridSession())
 }
 
 // refreshBisectVirtualPointer does the same for bisect mode.
@@ -171,15 +156,17 @@ func (h *handlerState) refreshBisectVirtualPointer() {
 // bisectPointer is the pointer bisect mode should show. Each cut's frame
 // includes it.
 func (h *handlerState) bisectPointer() ports.GridPointer {
-	if h.bisect == nil || h.bisect.Context == nil {
+	return h.sessionPointer(h.bisectSession())
+}
+
+// sessionPointer returns the virtual pointer for sel, or no pointer when sel
+// is nil.
+func (h *handlerState) sessionPointer(sel *session.Selection) ports.GridPointer {
+	if sel == nil {
 		return ports.GridPointer{}
 	}
 
-	return selectionPointer(
-		h.bisect.Context.SelectionPoint,
-		h.bisect.Context.CursorFollowSelection(),
-		h.screenBounds,
-	)
+	return selectionPointer(sel.SelectionPoint, sel.CursorFollowSelection(), h.screenBounds)
 }
 
 // selectionPointer returns the pointer to draw, in screen local coordinates.

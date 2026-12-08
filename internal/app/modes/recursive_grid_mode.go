@@ -29,12 +29,17 @@ var (
 // RecursiveGridMode implements the Mode interface for recursive-grid navigation.
 type RecursiveGridMode struct {
 	baseMode
+	selectionMethods
 }
 
 // NewRecursiveGridMode creates a new recursive-grid mode instance.
 func NewRecursiveGridMode(handler *handlerState) *RecursiveGridMode {
 	return &RecursiveGridMode{
-		baseMode: newBaseMode(handler, "RecursiveGridMode"),
+		baseMode:       newBaseMode(handler, "RecursiveGridMode"),
+		owner:          handler,
+		session:        handler.recursiveGridSession,
+		refreshPointer: handler.refreshRecursiveGridVirtualPointer,
+		afterFollow:    handler.refreshRecursiveGridVirtualPointer,
 	}
 }
 
@@ -95,15 +100,6 @@ func (m *RecursiveGridMode) Exit() {
 	m.handler.cleanupRecursiveGridMode()
 }
 
-// SelectionWrites reports how many times this session has set its selection.
-func (m *RecursiveGridMode) SelectionWrites() uint64 {
-	if m.handler.recursiveGrid == nil || m.handler.recursiveGrid.Context == nil {
-		return 0
-	}
-
-	return m.handler.recursiveGrid.Context.SelectionWrites()
-}
-
 // SelectionRegion reports the region the zoom has reached, or the final cell
 // once the grid can't divide. False at the top level with no cell picked.
 func (m *RecursiveGridMode) SelectionRegion() (image.Rectangle, bool) {
@@ -117,49 +113,6 @@ func (m *RecursiveGridMode) SelectionRegion() (image.Rectangle, bool) {
 	}
 
 	return grid.EffectiveBounds().Add(m.handler.screenBounds.Min), true
-}
-
-// SelectionPoint reports the region center recursive-grid mode has selected.
-func (m *RecursiveGridMode) SelectionPoint() (image.Point, bool) {
-	if m.handler.recursiveGrid == nil || m.handler.recursiveGrid.Context == nil {
-		return image.Point{}, false
-	}
-
-	return m.handler.recursiveGrid.Context.SelectionPoint()
-}
-
-// ClearSelectionPoint clears the selected center and hides the virtual pointer.
-func (m *RecursiveGridMode) ClearSelectionPoint() bool {
-	if m.handler.recursiveGrid == nil || m.handler.recursiveGrid.Context == nil {
-		return false
-	}
-
-	m.handler.recursiveGrid.Context.ClearSelectionPoint()
-	m.handler.refreshRecursiveGridVirtualPointer()
-
-	return true
-}
-
-// PlaceSelectionPoint moves the selection onto point and the virtual pointer
-// with it.
-func (m *RecursiveGridMode) PlaceSelectionPoint(point image.Point) {
-	if m.handler.recursiveGrid == nil || m.handler.recursiveGrid.Context == nil {
-		return
-	}
-
-	m.handler.recursiveGrid.Context.SetSelectionPoint(point)
-	m.handler.refreshRecursiveGridVirtualPointer()
-}
-
-// SelectionAnchor returns the selected center while the cursor isn't following
-// the selection.
-func (m *RecursiveGridMode) SelectionAnchor() (image.Point, bool) {
-	if m.handler.recursiveGrid == nil || m.handler.recursiveGrid.Context == nil ||
-		m.handler.recursiveGrid.Context.CursorFollowSelection() {
-		return image.Point{}, false
-	}
-
-	return m.handler.recursiveGrid.Context.SelectionPoint()
 }
 
 // MoveCell moves the highlighted region at the current depth, crossing into a
@@ -193,34 +146,6 @@ func (m *RecursiveGridMode) MoveCell(dir domain.Direction, count int) {
 			zap.Error(err),
 		)
 	}
-}
-
-// CursorFollowSelection reports whether the real cursor follows the zoomed
-// region's center.
-func (m *RecursiveGridMode) CursorFollowSelection() (bool, bool) {
-	modeContext, ok := m.cursorFollowContext()
-	if !ok {
-		return false, false
-	}
-
-	return modeContext.CursorFollowSelection(), true
-}
-
-// ApplyCursorFollowSelection sets or toggles the preference. The virtual
-// pointer shows only while the cursor isn't following, and turning it on moves
-// the cursor to the selected center.
-func (m *RecursiveGridMode) ApplyCursorFollowSelection(desired *bool) (bool, bool) {
-	modeContext, ok := m.cursorFollowContext()
-	if !ok {
-		return false, false
-	}
-
-	enabled := applyCursorFollow(modeContext, desired)
-
-	m.handler.refreshRecursiveGridVirtualPointer()
-	m.handler.moveCursorToSelection(enabled, m.handler.recursiveGrid.Context.SelectionPoint)
-
-	return enabled, true
 }
 
 // ExitSteps reports the --on-exit steps this recursive-grid session was
@@ -262,24 +187,6 @@ func (m *RecursiveGridMode) HasAppHotkeyOverrides() bool {
 	}
 
 	return m.handler.config.RecursiveGrid.HasAppHotkeyOverrides()
-}
-
-// ActiveCaptureScope reports the scope the open recursive grid session started from.
-func (m *RecursiveGridMode) ActiveCaptureScope() string {
-	if m.handler.recursiveGrid == nil || m.handler.recursiveGrid.Context == nil {
-		return ""
-	}
-
-	return m.handler.recursiveGrid.Context.CaptureScope()
-}
-
-// cursorFollowContext returns the session's context, or false with no session.
-func (m *RecursiveGridMode) cursorFollowContext() (cursorFollowContext, bool) {
-	if m.handler.recursiveGrid == nil || m.handler.recursiveGrid.Context == nil {
-		return nil, false
-	}
-
-	return m.handler.recursiveGrid.Context, true
 }
 
 // settleAtCurrentCenter selects the current region's center, redraws, and

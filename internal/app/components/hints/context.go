@@ -1,17 +1,15 @@
 package hints
 
 import (
+	"github.com/y3owk1n/neru/internal/app/components/session"
 	domainHint "github.com/y3owk1n/neru/internal/domain/hint"
 	"github.com/y3owk1n/neru/internal/domain/modecmd"
 )
 
 // baseContext provides common functionality for mode component contexts.
 type baseContext struct {
-	pendingAction          *string
-	pendingModifier        *string
-	onExit                 []string
-	repeat                 bool
-	cursorFollowSelection  bool
+	session.Pending
+
 	filterRoles            []string
 	filterTextContains     []string
 	startWithSearch        bool
@@ -24,71 +22,9 @@ type baseContext struct {
 	targets                []modecmd.Target
 }
 
-// SetPendingAction sets the action to execute when mode selection is complete.
-func (c *baseContext) SetPendingAction(action *string) {
-	c.pendingAction = action
-}
-
-// PendingAction returns the pending action to execute.
-func (c *baseContext) PendingAction() *string {
-	return c.pendingAction
-}
-
-// SetOnExit sets the action steps to run when the pending action is fulfilled
-// and the mode exits back to idle through the action path.
-func (c *baseContext) SetOnExit(onExit []string) {
-	c.onExit = onExit
-}
-
-// OnExit returns the action steps to run once the pending action is fulfilled.
-func (c *baseContext) OnExit() []string {
-	return c.onExit
-}
-
-// SetPendingModifier sets the modifier keys to apply when the pending action fires.
-func (c *baseContext) SetPendingModifier(modifier *string) {
-	c.pendingModifier = modifier
-}
-
-// PendingModifier returns the modifier keys to apply when the pending action fires.
-func (c *baseContext) PendingModifier() *string {
-	return c.pendingModifier
-}
-
-// SetRepeat sets whether the mode should re-activate after performing the action.
-func (c *baseContext) SetRepeat(repeat bool) {
-	c.repeat = repeat
-}
-
-// Repeat returns whether the mode should re-activate after performing the action.
-func (c *baseContext) Repeat() bool {
-	return c.repeat
-}
-
-// SetCursorFollowSelection stores the session cursor-follow-selection preference.
-func (c *baseContext) SetCursorFollowSelection(cursorFollowSelection bool) {
-	c.cursorFollowSelection = cursorFollowSelection
-}
-
-// CursorFollowSelection returns the current session cursor-follow-selection preference.
-func (c *baseContext) CursorFollowSelection() bool {
-	return c.cursorFollowSelection
-}
-
-// ToggleCursorFollowSelection flips the session cursor-follow-selection preference.
-func (c *baseContext) ToggleCursorFollowSelection() bool {
-	c.cursorFollowSelection = !c.cursorFollowSelection
-
-	return c.cursorFollowSelection
-}
-
 // Reset resets the base context to its initial state.
 func (c *baseContext) Reset() {
-	c.pendingAction = nil
-	c.pendingModifier = nil
-	c.onExit = nil
-	c.repeat = false
-	c.cursorFollowSelection = false
+	c.Pending.Reset()
 	c.filterRoles = nil
 	c.filterTextContains = nil
 	c.startWithSearch = false

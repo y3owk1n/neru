@@ -27,12 +27,17 @@ var (
 // GridMode implements the Mode interface for grid navigation.
 type GridMode struct {
 	baseMode
+	selectionMethods
 }
 
 // NewGridMode creates a new grid mode implementation.
 func NewGridMode(handler *handlerState) *GridMode {
 	return &GridMode{
-		baseMode: newBaseMode(handler, "GridMode"),
+		baseMode:       newBaseMode(handler, "GridMode"),
+		owner:          handler,
+		session:        handler.gridSession,
+		refreshPointer: handler.refreshGridVirtualPointer,
+		afterFollow:    handler.refreshGridVirtualPointer,
 	}
 }
 
@@ -105,15 +110,6 @@ func (m *GridMode) Exit() {
 	m.handler.cleanupGridMode()
 }
 
-// SelectionWrites reports how many times this session has set its selection.
-func (m *GridMode) SelectionWrites() uint64 {
-	if m.handler.grid == nil || m.handler.grid.Context == nil {
-		return 0
-	}
-
-	return m.handler.grid.Context.SelectionWrites()
-}
-
 // SelectionRegion reports the selected cell, the one an open subgrid divides
 // or a full label picked with --no-subgrid. False before a pick.
 func (m *GridMode) SelectionRegion() (image.Rectangle, bool) {
@@ -129,50 +125,6 @@ func (m *GridMode) SelectionRegion() (image.Rectangle, bool) {
 	return cell.Bounds().Add(m.handler.screenBounds.Min), true
 }
 
-// SelectionPoint reports the cell grid mode currently has selected.
-func (m *GridMode) SelectionPoint() (image.Point, bool) {
-	if m.handler.grid == nil || m.handler.grid.Context == nil {
-		return image.Point{}, false
-	}
-
-	return m.handler.grid.Context.SelectionPoint()
-}
-
-// ClearSelectionPoint forgets the selected cell and hides the virtual
-// pointer.
-func (m *GridMode) ClearSelectionPoint() bool {
-	if m.handler.grid == nil || m.handler.grid.Context == nil {
-		return false
-	}
-
-	m.handler.grid.Context.ClearSelectionPoint()
-	m.handler.refreshGridVirtualPointer()
-
-	return true
-}
-
-// PlaceSelectionPoint moves the selection onto point and the virtual pointer
-// with it.
-func (m *GridMode) PlaceSelectionPoint(point image.Point) {
-	if m.handler.grid == nil || m.handler.grid.Context == nil {
-		return
-	}
-
-	m.handler.grid.Context.SetSelectionPoint(point)
-	m.handler.refreshGridVirtualPointer()
-}
-
-// SelectionAnchor returns the selected cell when the real cursor isn't
-// following the selection.
-func (m *GridMode) SelectionAnchor() (image.Point, bool) {
-	if m.handler.grid == nil || m.handler.grid.Context == nil ||
-		m.handler.grid.Context.CursorFollowSelection() {
-		return image.Point{}, false
-	}
-
-	return m.handler.grid.Context.SelectionPoint()
-}
-
 // MoveCell moves an open subgrid to a neighboring cell. The subgrid callback
 // does the rest.
 func (m *GridMode) MoveCell(dir domain.Direction, count int) {
@@ -181,34 +133,6 @@ func (m *GridMode) MoveCell(dir domain.Direction, count int) {
 	}
 
 	m.handler.grid.Manager.MoveDirection(dir, count)
-}
-
-// CursorFollowSelection reports whether the real cursor follows the selected
-// cell.
-func (m *GridMode) CursorFollowSelection() (bool, bool) {
-	modeContext, ok := m.cursorFollowContext()
-	if !ok {
-		return false, false
-	}
-
-	return modeContext.CursorFollowSelection(), true
-}
-
-// ApplyCursorFollowSelection sets or toggles the preference. The virtual
-// pointer shows only while the cursor stays put, and turning following on
-// moves the cursor to the selected cell.
-func (m *GridMode) ApplyCursorFollowSelection(desired *bool) (bool, bool) {
-	modeContext, ok := m.cursorFollowContext()
-	if !ok {
-		return false, false
-	}
-
-	enabled := applyCursorFollow(modeContext, desired)
-
-	m.handler.refreshGridVirtualPointer()
-	m.handler.moveCursorToSelection(enabled, m.handler.grid.Context.SelectionPoint)
-
-	return enabled, true
 }
 
 // ExitSteps reports the --on-exit steps this grid session was activated with.
@@ -267,23 +191,4 @@ func (m *GridMode) HasAppHotkeyOverrides() bool {
 	}
 
 	return m.handler.config.Grid.HasAppHotkeyOverrides()
-}
-
-// ActiveCaptureScope reports the scope the open grid session started from.
-func (m *GridMode) ActiveCaptureScope() string {
-	if m.handler.grid == nil || m.handler.grid.Context == nil {
-		return ""
-	}
-
-	return m.handler.grid.Context.CaptureScope()
-}
-
-// cursorFollowContext returns the grid session context, or false with no
-// session.
-func (m *GridMode) cursorFollowContext() (cursorFollowContext, bool) {
-	if m.handler.grid == nil || m.handler.grid.Context == nil {
-		return nil, false
-	}
-
-	return m.handler.grid.Context, true
 }

@@ -25,12 +25,17 @@ var (
 // BisectMode implements the Mode interface for bisection navigation.
 type BisectMode struct {
 	baseMode
+	selectionMethods
 }
 
 // NewBisectMode creates a new bisect mode implementation.
 func NewBisectMode(handler *handlerState) *BisectMode {
 	return &BisectMode{
-		baseMode: newBaseMode(handler, "BisectMode"),
+		baseMode:       newBaseMode(handler, "BisectMode"),
+		owner:          handler,
+		session:        handler.bisectSession,
+		refreshPointer: handler.refreshBisectVirtualPointer,
+		afterFollow:    handler.updateBisectOverlay,
 	}
 }
 
@@ -103,15 +108,6 @@ func (m *BisectMode) Backspace() {
 	m.handler.settleBisect("Failed to move cursor after bisect backspace")
 }
 
-// SelectionWrites reports how many times this session has set its selection.
-func (m *BisectMode) SelectionWrites() uint64 {
-	if m.handler.bisect == nil || m.handler.bisect.Context == nil {
-		return 0
-	}
-
-	return m.handler.bisect.Context.SelectionWrites()
-}
-
 // SelectionRegion reports the region the cuts left. False before the first
 // cut.
 func (m *BisectMode) SelectionRegion() (image.Rectangle, bool) {
@@ -123,76 +119,6 @@ func (m *BisectMode) SelectionRegion() (image.Rectangle, bool) {
 	return m.handler.bisect.Region.Bounds().Add(m.handler.screenBounds.Min), true
 }
 
-// SelectionPoint reports the region center bisect mode has selected.
-func (m *BisectMode) SelectionPoint() (image.Point, bool) {
-	if m.handler.bisect == nil || m.handler.bisect.Context == nil {
-		return image.Point{}, false
-	}
-
-	return m.handler.bisect.Context.SelectionPoint()
-}
-
-// ClearSelectionPoint forgets the selected center and hides the virtual
-// pointer.
-func (m *BisectMode) ClearSelectionPoint() bool {
-	if m.handler.bisect == nil || m.handler.bisect.Context == nil {
-		return false
-	}
-
-	m.handler.bisect.Context.ClearSelectionPoint()
-	m.handler.refreshBisectVirtualPointer()
-
-	return true
-}
-
-// PlaceSelectionPoint moves the selection onto point and the virtual pointer
-// with it.
-func (m *BisectMode) PlaceSelectionPoint(point image.Point) {
-	if m.handler.bisect == nil || m.handler.bisect.Context == nil {
-		return
-	}
-
-	m.handler.bisect.Context.SetSelectionPoint(point)
-	m.handler.refreshBisectVirtualPointer()
-}
-
-// SelectionAnchor returns the region center when the real cursor isn't
-// following the selection.
-func (m *BisectMode) SelectionAnchor() (image.Point, bool) {
-	if m.handler.bisect == nil || m.handler.bisect.Context == nil ||
-		m.handler.bisect.Context.CursorFollowSelection() {
-		return image.Point{}, false
-	}
-
-	return m.handler.bisect.Context.SelectionPoint()
-}
-
-// CursorFollowSelection reports whether the real cursor follows the region's
-// center.
-func (m *BisectMode) CursorFollowSelection() (bool, bool) {
-	if m.handler.bisect == nil || m.handler.bisect.Context == nil {
-		return false, false
-	}
-
-	return m.handler.bisect.Context.CursorFollowSelection(), true
-}
-
-// ApplyCursorFollowSelection sets or toggles the preference. The virtual
-// pointer shows only while the cursor stays put, and turning following on
-// moves the cursor to the center.
-func (m *BisectMode) ApplyCursorFollowSelection(desired *bool) (bool, bool) {
-	if m.handler.bisect == nil || m.handler.bisect.Context == nil {
-		return false, false
-	}
-
-	enabled := applyCursorFollow(m.handler.bisect.Context, desired)
-
-	m.handler.updateBisectOverlay()
-	m.handler.moveCursorToSelection(enabled, m.handler.bisect.Context.SelectionPoint)
-
-	return enabled, true
-}
-
 // HasAppHotkeyOverrides reports whether [bisect.app_configs] binds any
 // per-app hotkey.
 func (m *BisectMode) HasAppHotkeyOverrides() bool {
@@ -201,13 +127,4 @@ func (m *BisectMode) HasAppHotkeyOverrides() bool {
 	}
 
 	return m.handler.config.Bisect.HasAppHotkeyOverrides()
-}
-
-// ActiveCaptureScope reports the scope the open bisect session started from.
-func (m *BisectMode) ActiveCaptureScope() string {
-	if m.handler.bisect == nil || m.handler.bisect.Context == nil {
-		return ""
-	}
-
-	return m.handler.bisect.Context.CaptureScope()
 }
