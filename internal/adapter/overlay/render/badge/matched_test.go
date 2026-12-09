@@ -8,8 +8,9 @@ import (
 )
 
 // macOS colors only the typed prefix of a hint or grid label. With no text
-// layer installed a 10 px letter is 7 px wide.
-func TestMatchedParts(t *testing.T) {
+// layer installed a 10 px letter is 7 px wide, so a 3 letter label centered in
+// 40 px starts at 9.
+func TestMatchedSplit(t *testing.T) {
 	t.Parallel()
 
 	const label = "ASD"
@@ -20,46 +21,21 @@ func TestMatchedParts(t *testing.T) {
 	tests := map[string]struct {
 		label   string
 		matched int
-		want    []badge.LabelPart
+		want    int
 	}{
-		"nothing typed": {
-			label: label, matched: 0,
-			want: []badge.LabelPart{{Text: label, Bounds: bounds}},
-		},
-		"the whole label typed": {
-			label: label, matched: 3,
-			want: []badge.LabelPart{{Text: label, Bounds: bounds, Matched: true}},
-		},
-		"a prefix typed": {
-			label: label, matched: 1,
-			// 7 + 14 px centered in 40 starts at 9.
-			want: []badge.LabelPart{
-				{Text: "A", Bounds: image.Rect(9, 0, 16, 16), Matched: true},
-				{Text: "SD", Bounds: image.Rect(16, 0, 30, 16)},
-			},
-		},
-		"runes, not bytes": {
-			label: "ÄÖÜ", matched: 2,
-			want: []badge.LabelPart{
-				{Text: "ÄÖ", Bounds: image.Rect(9, 0, 23, 16), Matched: true},
-				{Text: "Ü", Bounds: image.Rect(23, 0, 30, 16)},
-			},
-		},
+		"nothing typed":         {label: label, matched: 0, want: 9},
+		"a prefix typed":        {label: label, matched: 1, want: 16},
+		"the whole label typed": {label: label, matched: 3, want: 30},
+		"more typed than shown": {label: label, matched: 5, want: 30},
+		"runes, not bytes":      {label: "ÄÖÜ", matched: 2, want: 23},
 	}
 
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			got := badge.MatchedParts(test.label, test.matched, bounds, font)
-			if len(got) != len(test.want) {
-				t.Fatalf("MatchedParts() = %+v, want %+v", got, test.want)
-			}
-
-			for i := range got {
-				if got[i] != test.want[i] {
-					t.Errorf("part %d = %+v, want %+v", i, got[i], test.want[i])
-				}
+			if got := badge.MatchedSplit(test.label, test.matched, bounds, font); got != test.want {
+				t.Errorf("MatchedSplit() = %d, want %d", got, test.want)
 			}
 		})
 	}

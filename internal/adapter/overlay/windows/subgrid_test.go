@@ -27,6 +27,10 @@ type recordingWindow struct {
 	// sizes is, per entry of texts, the font size it was painted at, in
 	// device pixels.
 	sizes []float64
+	// colors and clips are, per entry of texts, its color and clip. An
+	// unclipped paint has an empty clip.
+	colors []uint32
+	clips  []image.Rectangle
 	// rects is every rectangle filled or stroked, in order.
 	rects []image.Rectangle
 	// scale is what Scale returns. Zero means 1, a 100% display.
@@ -87,20 +91,41 @@ func (w *recordingWindow) FillTriangle(_, _, _ image.Point, _ uint32) {}
 
 func (w *recordingWindow) DrawTextCentered(
 	text string,
-	_ image.Rectangle,
+	bounds image.Rectangle,
+	fontFamily string,
+	fontSize float64,
+	color uint32,
+	bold bool,
+) {
+	w.DrawTextClipped(text, bounds, image.Rectangle{}, fontFamily, fontSize, color, bold)
+}
+
+func (w *recordingWindow) DrawTextClipped(
+	text string,
+	_, clip image.Rectangle,
 	_ string,
 	fontSize float64,
-	_ uint32,
+	color uint32,
 	bold bool,
 ) {
 	w.texts = append(w.texts, text)
 	w.bolds = append(w.bolds, bold)
 	w.sizes = append(w.sizes, fontSize)
+	w.colors = append(w.colors, color)
+	w.clips = append(w.clips, clip)
 }
 
-func (w *recordingWindow) DrawPointerGlyph(_ image.Point, _ int, char string, _ string, _ uint32) {
+func (w *recordingWindow) DrawPointerGlyph(
+	_ image.Point,
+	_ int,
+	char string,
+	_ string,
+	color uint32,
+) {
 	w.texts = append(w.texts, char)
 	w.bolds = append(w.bolds, false)
+	w.colors = append(w.colors, color)
+	w.clips = append(w.clips, image.Rectangle{})
 }
 
 func (w *recordingWindow) Flush() error { return nil }

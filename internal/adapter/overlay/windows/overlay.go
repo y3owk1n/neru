@@ -57,6 +57,14 @@ type overlayWindow interface {
 		color uint32,
 		bold bool,
 	)
+	DrawTextClipped(
+		text string,
+		bounds, clip image.Rectangle,
+		fontFamily string,
+		fontSize float64,
+		color uint32,
+		bold bool,
+	)
 	DrawPointerGlyph(center image.Point, size int, char string, fontFamily string, color uint32)
 	Flush() error
 }
@@ -621,12 +629,10 @@ func (o *winOverlay) drawCellBorder(
 	o.window.StrokeRect(bounds, border, lineWidth)
 }
 
-// glyphOverhang is the room each run of a matched label gets past its
-// measured width, since hinted and bold glyphs can ink beyond their advance.
-const glyphOverhang = 2
-
 // drawMatchedText draws label centered in bounds with its first matched runes
-// in matchedColor (badge.MatchedParts). fontSize is scaled.
+// in matchedColor. GDI and DirectWrite draw one color per call, so the label
+// is drawn once per color, each clipped to its side of the prefix
+// (badge.MatchedSplit). fontSize is scaled.
 func (o *winOverlay) drawMatchedText(
 	label string,
 	matched int,
@@ -636,17 +642,32 @@ func (o *winOverlay) drawMatchedText(
 	color, matchedColor uint32,
 	bold bool,
 ) {
-	font := badge.TextFont{Family: fontFamily, Size: fontSize, Bold: bold}
-	for _, part := range badge.MatchedParts(label, matched, bounds, font) {
-		partColor := color
-		if part.Matched {
-			partColor = matchedColor
-		}
+	if matched <= 0 {
+		o.drawTextCentered(label, bounds, fontFamily, fontSize, color, bold)
 
-		o.drawTextCentered(
-			part.Text, part.Bounds.Inset(-glyphOverhang), fontFamily, fontSize, partColor, bold,
-		)
+		return
 	}
+
+	if matched >= utf8.RuneCountInString(label) {
+		o.drawTextCentered(label, bounds, fontFamily, fontSize, matchedColor, bold)
+
+		return
+	}
+
+	if o == nil || o.window == nil {
+		return
+	}
+
+	split := badge.MatchedSplit(
+		label, matched, bounds, badge.TextFont{Family: fontFamily, Size: fontSize, Bold: bold},
+	)
+	// Glyphs can ink past bounds, so the outer edges reach well beyond it.
+	outer := bounds.Inset(-bounds.Dy())
+	prefix := image.Rect(outer.Min.X, outer.Min.Y, split, outer.Max.Y)
+	rest := image.Rect(split, outer.Min.Y, outer.Max.X, outer.Max.Y)
+
+	o.window.DrawTextClipped(label, bounds, prefix, fontFamily, fontSize, matchedColor, bold)
+	o.window.DrawTextClipped(label, bounds, rest, fontFamily, fontSize, color, bold)
 }
 
 // drawTextCentered draws text in fontFamily without resolving it. Families

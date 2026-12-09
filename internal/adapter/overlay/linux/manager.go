@@ -1235,6 +1235,12 @@ func badgeBounds(
 		posY+badge.Scaled(float64(style.offsetY), scale),
 	)
 
+	// The sticky badge can follow a selection on another screen. The overlay
+	// knows only the active one, so a badge anchored elsewhere isn't clamped.
+	if !anchor.In(screen) {
+		screen = image.Rectangle{}
+	}
+
 	return badge.IndicatorRect(
 		anchor, width, height, screen.Inset(badgeStrokePad(badgeStrokeWidth(style, scale))),
 	)
