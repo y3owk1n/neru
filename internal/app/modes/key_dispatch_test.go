@@ -114,6 +114,7 @@ func TestHandleKeyPress_NewKeymap(t *testing.T) {
 
 	handler.HandleKeyPress("j")
 	waitForStep(t, ran, "j:action scroll_down")
+	waitForFreeSlots(t, handler)
 
 	handler.UpdateConfig(configWithBinding("action scroll_up", "action go_top"))
 
@@ -132,6 +133,31 @@ func waitForStep(t *testing.T, ran <-chan string, want string) {
 		}
 	case <-time.After(time.Second):
 		t.Fatalf("timed out waiting for the key to run %q", want)
+	}
+}
+
+// waitForFreeSlots waits until every binding's sequence has released its
+// single-flight slot. A press of the same key before that is dropped as a
+// repeat.
+func waitForFreeSlots(t *testing.T, handler *Handler) {
+	t.Helper()
+
+	deadline := time.Now().Add(time.Second)
+
+	for {
+		handler.seqMu.Lock()
+		free := len(handler.seqInFlight) == 0
+		handler.seqMu.Unlock()
+
+		if free {
+			return
+		}
+
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting for a sequence to release its slot")
+		}
+
+		time.Sleep(time.Millisecond)
 	}
 }
 
