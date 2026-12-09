@@ -5,7 +5,6 @@ package windows
 import (
 	"context"
 	"image"
-	"strconv"
 	"sync"
 	"time"
 	"unsafe"
@@ -397,26 +396,17 @@ func (m *Manager) DrawHintSearchInput(
 		m.win.Clear()
 	}
 
-	pos := frame.Position()
-	width := frame.Width()
-
 	scale := m.win.scale()
 	fontSize := float64(max(style.FontSize(), 1)) * scale
-	paddingX := badge.AutoPadding(fontSize, scaledConfig(style.PaddingX(), scale), true)
-	paddingY := badge.AutoPadding(fontSize, scaledConfig(style.PaddingY(), scale), false)
-
-	// "/ query  count /"
-	label := "/ " + query
-	if resultCount >= 0 {
-		label += "  " + strconv.Itoa(resultCount) + " /"
-	} else {
-		label += " /"
-	}
-
-	badgeWidth := badge.TextWidth(label, style.FontFamily(), fontSize, false) +
-		paddingX*winPaddingMultiplier
-	badgeHeight := badge.EstimateTextHeight(fontSize) + paddingY*winPaddingMultiplier
-	bounds := image.Rect(pos.X, pos.Y, pos.X+max(badgeWidth, width), pos.Y+badgeHeight)
+	label := badge.SearchLabel(query, resultCount)
+	bounds := badge.SearchBounds(
+		frame.Position(),
+		frame.Width(),
+		label,
+		badge.TextFont{Family: style.FontFamily(), Size: fontSize},
+		scaledConfig(style.PaddingX(), scale),
+		scaledConfig(style.PaddingY(), scale),
+	)
 
 	m.win.drawFilledRect(
 		bounds,
