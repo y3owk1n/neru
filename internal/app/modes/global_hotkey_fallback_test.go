@@ -218,3 +218,42 @@ func TestHandleKeyPress_GlobalChordPerApp(t *testing.T) {
 		t.Errorf("the chord ran %q, want the focused app's override %q", steps, overridden)
 	}
 }
+
+// Linux named Shift chords by the typed character (Shift+:) before its key
+// names left Shift out. Both spellings run the binding.
+func TestHandleTypedKeyPress_ShiftedBinding(t *testing.T) {
+	t.Parallel()
+
+	for _, chord := range []string{"Shift+;", "Shift+:"} {
+		t.Run(chord, func(t *testing.T) {
+			t.Parallel()
+
+			handler, dispatched, _ := fallbackHandler(t, nil,
+				map[string]configpkg.StringOrStringArray{chord: {modeSteps}},
+			)
+
+			handler.HandleTypedKeyPress("Shift+;", ":")
+
+			if steps := waitForDispatch(t, dispatched); steps != modeSteps {
+				t.Errorf("the chord ran %q, want %q", steps, modeSteps)
+			}
+		})
+	}
+}
+
+// The mode's binding wins over a global one even when only the old spelling
+// names it.
+func TestHandleTypedKeyPress_ModeBeatsGlobal(t *testing.T) {
+	t.Parallel()
+
+	handler, dispatched, _ := fallbackHandler(t,
+		map[string][]string{"Shift+;": {fallbackSteps}},
+		map[string]configpkg.StringOrStringArray{"Shift+:": {modeSteps}},
+	)
+
+	handler.HandleTypedKeyPress("Shift+;", ":")
+
+	if steps := waitForDispatch(t, dispatched); steps != modeSteps {
+		t.Errorf("the chord ran %q, want the mode's own binding %q", steps, modeSteps)
+	}
+}

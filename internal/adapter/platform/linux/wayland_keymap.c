@@ -411,21 +411,66 @@ int neru_xkb_state_key_get_name(neru_xkb_state *state, uint16_t evdev_code, char
 	return neru_xkb_keysym_name(keysym, buf, buf_size);
 }
 
+uint32_t neru_xkb_shift_mask(struct xkb_keymap *keymap) {
+	xkb_mod_index_t shift = xkb_keymap_mod_get_index(keymap, XKB_MOD_NAME_SHIFT);
+	return shift == XKB_MOD_INVALID ? 0 : (xkb_mod_mask_t)1 << shift;
+}
+
+// command_keysym resolves evdev_code in the reference layout with the live
+// modifiers but those in drop. Without a command state it reads the live one.
+static xkb_keysym_t command_keysym(neru_xkb_state *state, uint16_t evdev_code, xkb_mod_mask_t drop) {
+	struct xkb_state *commands = state->kr.command_state;
+	if (!commands)
+		return xkb_state_key_get_one_sym(state->state, (xkb_keycode_t)evdev_code + 8);
+
+	xkb_layout_index_t layout = state->kr.reference_layout;
+	if (layout == XKB_LAYOUT_INVALID)
+		layout = xkb_state_serialize_layout(state->state, XKB_STATE_LAYOUT_EFFECTIVE);
+
+	xkb_state_update_mask(
+	    commands, xkb_state_serialize_mods(state->state, XKB_STATE_MODS_DEPRESSED) & ~drop,
+	    xkb_state_serialize_mods(state->state, XKB_STATE_MODS_LATCHED) & ~drop,
+	    xkb_state_serialize_mods(state->state, XKB_STATE_MODS_LOCKED) & ~drop, 0, 0, layout);
+	return xkb_state_key_get_one_sym(commands, (xkb_keycode_t)evdev_code + 8);
+}
+
 int neru_xkb_state_key_get_command_name(neru_xkb_state *state, uint16_t evdev_code, char *buf, size_t buf_size) {
 	if (!state || !state->state || !buf || buf_size == 0)
 		return -1;
 
-	if (state->kr.reference_layout == XKB_LAYOUT_INVALID)
-		return neru_xkb_state_key_get_name(state, evdev_code, buf, buf_size);
+	xkb_mod_mask_t shift = neru_xkb_shift_mask(xkb_state_get_keymap(state->state));
+	return neru_xkb_keysym_name(command_keysym(state, evdev_code, shift), buf, buf_size);
+}
 
-	struct xkb_state *commands = state->kr.command_state;
-	xkb_state_update_mask(
-	    commands, xkb_state_serialize_mods(state->state, XKB_STATE_MODS_DEPRESSED),
-	    xkb_state_serialize_mods(state->state, XKB_STATE_MODS_LATCHED),
-	    xkb_state_serialize_mods(state->state, XKB_STATE_MODS_LOCKED), 0, 0, state->kr.reference_layout);
-	xkb_keysym_t keysym = xkb_state_key_get_one_sym(commands, (xkb_keycode_t)evdev_code + 8);
+// neru_xkb_printable reports whether utf8 is one printable character, not
+// space or a control.
+static int neru_xkb_printable(const char *utf8) {
+	unsigned char first = (unsigned char)utf8[0];
+	if (first <= 0x20 || first == 0x7f)
+		return 0;
 
-	return neru_xkb_keysym_name(keysym, buf, buf_size);
+	// One character: a lead byte and its continuation bytes only.
+	size_t len = strlen(utf8);
+	size_t want = first < 0x80 ? 1 : first < 0xe0 ? 2 : first < 0xf0 ? 3 : 4;
+	return len == want;
+}
+
+int neru_xkb_keysym_text(uint32_t keysym, char *buf, size_t buf_size) {
+	if (!buf || buf_size == 0)
+		return -1;
+
+	int written = xkb_keysym_to_utf8(keysym, buf, buf_size);
+	if (written <= 1 || !neru_xkb_printable(buf))
+		return -1;
+
+	return 0;
+}
+
+int neru_xkb_state_key_get_text(neru_xkb_state *state, uint16_t evdev_code, char *buf, size_t buf_size) {
+	if (!state || !state->state)
+		return -1;
+
+	return neru_xkb_keysym_text(command_keysym(state, evdev_code, 0), buf, buf_size);
 }
 
 int neru_xkb_state_set_reference_layout(neru_xkb_state *state, const char *name) {

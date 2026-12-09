@@ -226,6 +226,10 @@ type handlerState struct {
 	// ctx is the app context, so handler work stops on app cancel.
 	ctx context.Context //nolint:containedctx
 
+	// typedText is the character the key being handled types, "" when the tap
+	// didn't send one. Set for one key, under h.mu (HandleTypedKeyPress).
+	typedText string
+
 	// heldRepeatingKey is the key held for custom repeat. While set, macOS
 	// native key down repeats for it are suppressed and a goroutine repeats at
 	// heldRepeatInterval.

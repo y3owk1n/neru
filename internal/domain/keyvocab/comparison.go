@@ -87,6 +87,23 @@ func HasPassthroughModifier(key string) bool {
 	return false
 }
 
+// TypedChord is key with its base key swapped for the character it types,
+// when a Shift chord types another character (Shift+; types ":"). Else "".
+// Linux named Shift chords that way before Shift left key names.
+func TypedChord(key, text string) string {
+	split := strings.LastIndex(key, "+")
+	if text == "" || text == "+" || split <= 0 ||
+		!strings.Contains(strings.ToLower(key[:split]), ModifierShift) {
+		return ""
+	}
+
+	if strings.EqualFold(key[split+1:], text) {
+		return ""
+	}
+
+	return key[:split+1] + text
+}
+
 // ComparisonModifier resolves a modifier spelling to its comparison token,
 // with "primary" resolving to primary. Unlike CanonicalModifier it knows sided
 // spellings ("leftcmd") and returns a non-modifier trimmed and lowercased.

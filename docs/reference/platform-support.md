@@ -96,9 +96,10 @@ recognized text.
 ³ **Hint search reads the keys Neru captures**, the same way on every
 platform, so an input method never sees them. You find text in another script
 by typing its romanization, so `shenzhen` finds 深圳 and `boris` finds Борис.
-Japanese kanji match by their Chinese reading. A shifted key types what a US
-layout puts on that key. A layout with other characters there, such as the
-digits on AZERTY, cannot type them.
+Japanese kanji match by their Chinese reading. On macOS and Windows a shifted
+key types what a US layout puts on that key. A layout with other characters
+there, such as the digits on AZERTY, cannot type them. Linux types what the
+key gives with Shift on the reference layout.
 
 ⁴ **Modified clicks on Wayland** need a writable `/dev/uinput`, see
 [Linux setup](../guide/linux.md#setup-steps).

@@ -66,6 +66,19 @@ func (h *Handler) HandleKeyPress(key string) {
 	h.trackSelection(func() { h.handleKeyPress(key) })
 }
 
+// HandleTypedKeyPress is HandleKeyPress with the character the key types, ""
+// for none. Hint search and vim type that character, and a binding written
+// with it (Shift+:, the old Linux name) still matches.
+func (h *Handler) HandleTypedKeyPress(key, text string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	h.typedText = text
+	defer func() { h.typedText = "" }()
+
+	h.trackSelection(func() { h.handleKeyPress(key) })
+}
+
 // handleKeyPress dispatches one key. Caller must hold h.mu.
 func (h *handlerState) handleKeyPress(key string) {
 	// Key ups carry the bare key name, so compare the base key, ignoring case.
@@ -129,6 +142,11 @@ func (h *handlerState) handleKeyPress(key string) {
 	activeMods := h.stickyModifiers()
 	if activeMods != 0 && !strings.HasPrefix(key, modifierTogglePrefix) {
 		key = h.stripStickyModifiersFromKey(key, activeMods)
+	}
+
+	// The typed character includes a sticky Shift, so drop it with the strip.
+	if rawKey != key {
+		h.typedText = ""
 	}
 
 	// A hint character with a select_with modifier held types into the label
@@ -288,19 +306,28 @@ func (h *handlerState) handleHotkey(key string) (
 		// through Phase 2/3.
 	}
 
-	// Phase 2: direct single-key match.
-	if binding, ok := keymap.Lookup(normalizedKey); ok {
-		h.dispatchHotkeyActions(currentModeName, binding.Key, key, binding.Steps)
-
-		return binding.Steps, binding.Key, currentModeName, true
+	// A binding may name the typed character (Shift+:), as Linux did before
+	// Shift left key names.
+	candidates := [...]string{normalizedKey, ""}
+	if chord := keyvocab.TypedChord(key, h.typedText); chord != "" {
+		candidates[1] = keyvocab.NormalizeKeyForComparison(chord)
 	}
 
-	// Phase 2b: a global [hotkeys] chord the mode doesn't bind. On Linux the
-	// exclusive capture means nothing else would run it (settledKeymaps).
-	if binding, ok := globalHotkeys.Lookup(normalizedKey); ok {
-		h.dispatchHotkeyActions(currentModeName, binding.Key, key, binding.Steps)
+	// Phase 2: direct single-key match. Phase 2b: a global [hotkeys] chord
+	// the mode doesn't bind. On Linux the exclusive capture means nothing
+	// else would run it (settledKeymaps).
+	for _, table := range [...]config.Keymap{keymap, globalHotkeys} {
+		for _, candidate := range candidates {
+			if candidate == "" {
+				continue
+			}
 
-		return binding.Steps, binding.Key, currentModeName, true
+			if binding, ok := table.Lookup(candidate); ok {
+				h.dispatchHotkeyActions(currentModeName, binding.Key, key, binding.Steps)
+
+				return binding.Steps, binding.Key, currentModeName, true
+			}
+		}
 	}
 
 	// Phase 3: start a new sequence for two-letter bindings.

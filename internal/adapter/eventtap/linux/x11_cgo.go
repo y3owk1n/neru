@@ -5,6 +5,7 @@ package linux
 /*
 #cgo linux pkg-config: x11 xtst
 #include <stdlib.h>
+#include "../../platform/linux/wayland_keymap.h"
 #include "../../platform/linux/x11_eventtap.h"
 */
 import "C"
@@ -225,13 +226,7 @@ func (et *EventTap) runX11() {
 
 		buffer := make([]C.char, x11KeyBufferSize)
 		var keysym C.KeySym
-		length := C.XLookupString(
-			xkey,
-			&buffer[0],
-			C.int(len(buffer)),
-			&keysym,
-			nil,
-		)
+		C.XLookupString(xkey, &buffer[0], C.int(len(buffer)), &keysym, nil)
 
 		if modifier := x11ModifierName(keysym); modifier != "" {
 			if repeat {
@@ -258,13 +253,18 @@ func (et *EventTap) runX11() {
 			continue
 		}
 
-		if group, ok := x11ReferenceGroup(
-			asciiGroups,
-			forcedGroup,
-			uint(xkey.state&x11GroupMask)>>x11GroupShift,
-		); ok {
-			length, keysym = x11LookupInGroup(xkey, group, buffer)
+		group := uint(xkey.state&x11GroupMask) >> x11GroupShift
+		if reference, ok := x11ReferenceGroup(asciiGroups, forcedGroup, group); ok {
+			group = reference
 		}
+
+		// The typed character keeps Shift, the name drops it, as on macOS:
+		// Shift+; types ":".
+		_, keysym = x11LookupInGroup(xkey, group, buffer)
+		text := x11KeysymText(uint32(keysym))
+
+		xkey.state &^= C.ShiftMask
+		length, keysym := x11LookupInGroup(xkey, group, buffer)
 
 		key := x11ChordFromLookup(&modState, length, buffer, keysym)
 		if key == "" {
@@ -280,8 +280,18 @@ func (et *EventTap) runX11() {
 			continue
 		}
 
-		et.dispatchKey(key)
+		et.dispatchTypedKey(key, text)
 	}
+}
+
+// x11KeysymText returns the character a keysym types, or "" for none.
+func x11KeysymText(keysym uint32) string {
+	var buf [16]C.char
+	if C.neru_xkb_keysym_text(C.uint32_t(keysym), &buf[0], C.size_t(len(buf))) != 0 {
+		return ""
+	}
+
+	return C.GoString(&buf[0])
 }
 
 // yieldX11Keyboard ungrabs for one YieldKeyboard request and regrabs once the
@@ -423,8 +433,8 @@ func x11LookupInGroup(xkey *C.XKeyEvent, group uint, buffer []C.char) (C.int, C.
 // Held modifiers come first in canonical order, then the key.
 //
 // The base key comes from the keysym, since with Ctrl held XLookupString gives
-// a control character (Ctrl+C is \x03). The keysym already has Shift applied,
-// matching xkb_state_key_get_one_sym on evdev.
+// a control character (Ctrl+C is \x03). The caller looks it up without Shift,
+// matching the evdev backend.
 //
 // Keysyms outside Latin-1 fall back to the server's character, unprefixed.
 func x11ChordFromLookup(

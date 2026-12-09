@@ -130,6 +130,7 @@ func TestShouldPassthroughChord(t *testing.T) {
 		blacklist   []string
 		intercepted []string
 		chord       string
+		text        string
 		want        bool
 	}{
 		{name: "disabled", enabled: false, chord: chordCtrlC, want: false},
@@ -167,6 +168,14 @@ func TestShouldPassthroughChord(t *testing.T) {
 			want:        false,
 		},
 		{
+			name:        "intercepted under the old shifted spelling",
+			enabled:     true,
+			intercepted: []string{"Ctrl+Shift+:"},
+			chord:       "Ctrl+Shift+;",
+			text:        ":",
+			want:        false,
+		},
+		{
 			name:      "non-blacklisted sibling passes",
 			enabled:   true,
 			blacklist: []string{chordCtrlC},
@@ -183,7 +192,10 @@ func TestShouldPassthroughChord(t *testing.T) {
 			eventTap.SetModifierPassthrough(testCase.enabled, testCase.blacklist)
 			eventTap.SetInterceptedModifierKeys(testCase.intercepted)
 
-			if got := eventTap.shouldPassthroughChord(testCase.chord); got != testCase.want {
+			if got := eventTap.shouldPassthroughChord(
+				testCase.chord,
+				testCase.text,
+			); got != testCase.want {
 				t.Fatalf(
 					"shouldPassthroughChord(%q) = %t, want %t",
 					testCase.chord,
@@ -203,42 +215,56 @@ func TestShouldPassthroughChord(t *testing.T) {
 func TestEventTap_DestroyInFlightKey(t *testing.T) {
 	t.Parallel()
 
-	var eventTap *EventTap
+	for _, test := range []struct {
+		name  string
+		typed bool
+	}{{name: "plain"}, {name: "typed", typed: true}} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 
-	callbackEntered := make(chan struct{})
-	releaseCallback := make(chan struct{})
+			var eventTap *EventTap
 
-	eventTap = NewEventTap(func(string) {
-		close(callbackEntered)
-		<-releaseCallback
+			callbackEntered := make(chan struct{})
+			releaseCallback := make(chan struct{})
 
-		// Blocks forever if Destroy holds et.mu across its wait.
-		eventTap.SetHotkeys(nil)
-	}, nil)
+			deliver := func() {
+				close(callbackEntered)
+				<-releaseCallback
 
-	eventTap.dispatchKey("u")
-	<-callbackEntered
+				// Blocks forever if Destroy holds et.mu across its wait.
+				eventTap.SetHotkeys(nil)
+			}
 
-	destroyReturned := make(chan struct{})
+			eventTap = NewEventTap(func(string) { deliver() }, nil)
+			if test.typed {
+				eventTap.SetTypedHandler(func(_, _ string) { deliver() })
+			}
 
-	go func() {
-		defer close(destroyReturned)
+			eventTap.dispatchTypedKey("u", "u")
+			<-callbackEntered
 
-		eventTap.Destroy()
-	}()
+			destroyReturned := make(chan struct{})
 
-	select {
-	case <-destroyReturned:
-		t.Fatal("Destroy returned while a key was still being delivered")
-	case <-time.After(50 * time.Millisecond):
-	}
+			go func() {
+				defer close(destroyReturned)
 
-	close(releaseCallback)
+				eventTap.Destroy()
+			}()
 
-	select {
-	case <-destroyReturned:
-	case <-time.After(2 * time.Second):
-		t.Fatal("Destroy never returned: the dispatcher is parked on a lock Destroy holds")
+			select {
+			case <-destroyReturned:
+				t.Fatal("Destroy returned while a key was still being delivered")
+			case <-time.After(50 * time.Millisecond):
+			}
+
+			close(releaseCallback)
+
+			select {
+			case <-destroyReturned:
+			case <-time.After(2 * time.Second):
+				t.Fatal("Destroy never returned: the dispatcher is parked on a lock Destroy holds")
+			}
+		})
 	}
 }
 

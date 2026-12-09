@@ -353,11 +353,13 @@ through uinput or the compositor gives no sign of when it has reached the app,
 so Neru cannot release the keyboard for it. There the tap reports that keys do
 not reach the app, and vim mode refuses each edit before it clicks or types.
 
-**One key, one name.** Each backend names a key by the character it types,
-or by keysym name when it types none. So `Shift+;` has the same name
-everywhere. On a non-QWERTY layout, a `[hotkeys]` chord binds the key with
-that character on the reference layout. A layout is ASCII-capable when its
-letter row types ASCII.
+**One key, one name.** Each backend names a key by the character it types
+without Shift, or by keysym name when it types none. So Shift plus the `;` key
+is `Shift+;` everywhere. The Linux taps also send the character the key types
+with Shift (`tap.TypedKeySource`). Hint search and vim type it, and a binding
+written with it (`Shift+:`) still matches. On a non-QWERTY layout, a
+`[hotkeys]` chord binds the key that types its character without Shift on the
+reference layout. A layout is ASCII-capable when its letter row types ASCII.
 
 - **X11**: the active layout if ASCII-capable, else the first ASCII-capable
   layout in the keymap, else the active layout. Read when a mode starts.
@@ -374,10 +376,10 @@ letter row types ASCII.
   on Windows.
 
 With `us,ru` or `ru,us`, bindings, hint labels and grid keys stay on their
-physical keys while Russian is active. Shift, Caps Lock, NumLock and AltGr
-still pick the level. Modifiers are read from the active layout, where remaps
-such as `ctrl:swapcaps` live. `ISO_Left_Tab` maps back to `Tab`, so the
-default `Shift+Tab` hint binding fires.
+physical keys while Russian is active. Caps Lock, NumLock and AltGr still pick
+the level, and Shift does for the typed character. Modifiers are read from the
+active layout, where remaps such as `ctrl:swapcaps` live. `ISO_Left_Tab` maps
+back to `Tab`, so the default `Shift+Tab` hint binding fires.
 
 **Modifier passthrough.** In a mode Neru captures the keyboard, so unbound
 shortcuts do not reach the app. `general.passthrough_unbounded_keys` lets

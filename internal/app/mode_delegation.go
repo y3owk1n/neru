@@ -40,3 +40,8 @@ func (a *App) SetModeIdle() { a.modes.SetModeIdle() }
 func (a *App) HandleKeyPress(key string) {
 	a.modes.HandleKeyPress(key)
 }
+
+// HandleTypedKeyPress is HandleKeyPress with the character the key types.
+func (a *App) HandleTypedKeyPress(key, text string) {
+	a.modes.HandleTypedKeyPress(key, text)
+}

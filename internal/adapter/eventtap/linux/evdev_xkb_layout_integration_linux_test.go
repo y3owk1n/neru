@@ -7,6 +7,7 @@ import "testing"
 // Scan codes the tests press that the proxy has no constant for, from
 // linux/input-event-codes.h.
 const (
+	testEvdevKey7        = 8
 	testEvdevKeyCapsLock = 58
 	testEvdevKeyNumLock  = 69
 )
@@ -51,6 +52,7 @@ func TestWaylandEvdevCapture_KeyName(t *testing.T) {
 		code    uint16
 		command string
 		live    string
+		text    string // the typed character, checked when set
 	}{
 		{
 			name:   "a Latin first layout names keys while it is active",
@@ -64,10 +66,22 @@ func TestWaylandEvdevCapture_KeyName(t *testing.T) {
 			code: evdevKeyQ, command: "q", live: "й",
 		},
 		{
-			name:   "Shift chooses the level inside the reference layout",
+			name:   "Shift is left out of the name and kept in the reference layout's character",
 			layout: testXkbLatinThenCyrillic, variant: testXkbDefaultVariants,
 			tap: []uint16{evdevKeyRightCtrl}, hold: []uint16{evdevKeyLeftShift},
-			code: evdevKeyQ, command: "Q", live: "Й",
+			code: evdevKeyQ, command: "q", live: "Й", text: "Q",
+		},
+		{
+			name:   "Shift with a symbol is named by its key and types the symbol",
+			layout: testXkbLatinThenCyrillic, variant: testXkbDefaultVariants,
+			hold: []uint16{evdevKeyLeftShift},
+			code: evdevKeySemicolon, command: ";", text: ":",
+		},
+		{
+			name:   "a non-US layout types its own symbol",
+			layout: "de", variant: "",
+			hold: []uint16{evdevKeyLeftShift},
+			code: testEvdevKey7, command: "7", text: "/",
 		},
 		{
 			name:   "Caps Lock chooses the level inside the reference layout",
@@ -136,6 +150,10 @@ func TestWaylandEvdevCapture_KeyName(t *testing.T) {
 
 			if got := capture.keyName(test.code); got != test.command {
 				t.Errorf("keyName(%d) = %q, want %q", test.code, got, test.command)
+			}
+
+			if got := capture.keyText(test.code); test.text != "" && got != test.text {
+				t.Errorf("keyText(%d) = %q, want %q", test.code, got, test.text)
 			}
 
 			if test.live == "" {

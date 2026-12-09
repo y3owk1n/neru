@@ -80,9 +80,11 @@ typedef struct {
 
 typedef struct {
 	char keys[NERU_KEY_RING_CAP][256];
+	char texts[NERU_KEY_RING_CAP][16];  // typed character, "" for none
 	int head;
 	int tail;
 	int count;
+	int last;  // slot neru_wayland_overlay_get_key returned last
 } NeruWaylandKeyRing;
 
 typedef struct {
@@ -100,6 +102,7 @@ typedef struct {
 
 	struct xkb_context *xkb_ctx;
 	struct xkb_state *xkb_state;
+	struct xkb_state *name_state;  // xkb_state without Shift, for key names
 
 	NeruWaylandOverlayScreen screens[NERU_MAX_OUTPUTS];
 	int nr_screens;
@@ -173,5 +176,8 @@ int neru_wayland_overlay_badge(NeruWaylandOverlay *overlay, int slot, int x, int
 void neru_wayland_overlay_hide_badge(NeruWaylandOverlay *overlay, int slot);
 int neru_wayland_overlay_poll(NeruWaylandOverlay *overlay);
 const char *neru_wayland_overlay_get_key(NeruWaylandOverlay *overlay);
+// The typed character of the key neru_wayland_overlay_get_key last returned,
+// "" for none.
+const char *neru_wayland_overlay_last_key_text(NeruWaylandOverlay *overlay);
 
 #endif /* OVERLAY_WAYLAND_H */

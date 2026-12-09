@@ -239,9 +239,15 @@ func ScaleVimStyle(style VimStyle, scale float64) VimStyle {
 	return style
 }
 
+// TypedKey is a key from the Wayland overlay keyboard: its name and the
+// character it types, "" for none.
+type TypedKey struct {
+	Name, Text string
+}
+
 // Interface is the overlay window management contract.
 type Interface interface {
-	WaylandKeyboardChannel() <-chan string
+	WaylandKeyboardChannel() <-chan TypedKey
 	Show()
 	Hide()
 	Clear()

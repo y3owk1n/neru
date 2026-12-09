@@ -201,6 +201,26 @@ func TestKey_VimNotation(t *testing.T) {
 	}
 }
 
+func TestTypedKey(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		key, text string
+		want      vim.Key
+	}{
+		{key: "Shift+7", text: "/", want: "/"},
+		{key: "Shift+5", want: "%"},
+		{key: "Ctrl+w", text: "w", want: "<C-w>"},
+	}
+
+	for _, tt := range tests {
+		got, ok := screentext.TypedKey(tt.key, tt.text)
+		if got != tt.want || !ok {
+			t.Errorf("TypedKey(%q, %q) = %q, %v, want %q", tt.key, tt.text, got, ok, tt.want)
+		}
+	}
+}
+
 func TestFeedKeys(t *testing.T) {
 	got, ok := screentext.FeedKeys("Hi $x\n")
 	want := []string{"H", "i", "Space", "Shift+4", "x", "Return"}

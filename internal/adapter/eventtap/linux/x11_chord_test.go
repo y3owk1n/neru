@@ -127,3 +127,28 @@ func TestX11ChordName(t *testing.T) {
 		})
 	}
 }
+
+func TestX11KeysymText(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		keysym uint32
+		want   string
+	}{
+		{name: "the shifted punctuation", keysym: x11KeysymColon, want: ":"},
+		{name: "a Unicode keysym", keysym: x11KeysymCyrillicA, want: "а"},
+		{name: "space types no character a binding reads", keysym: x11KeysymSpace, want: ""},
+		{name: "a named key types nothing", keysym: x11KeysymReturnKey, want: ""},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := x11KeysymText(testCase.keysym); got != testCase.want {
+				t.Errorf("x11KeysymText(%#x) = %q, want %q", testCase.keysym, got, testCase.want)
+			}
+		})
+	}
+}

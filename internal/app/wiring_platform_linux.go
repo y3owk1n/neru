@@ -13,10 +13,11 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// The factory only builds the Linux tap, so it must implement both.
+// The factory only builds the Linux tap, so it must implement all three.
 var (
 	_ tap.SyntheticModifierSink = (*eventtaplinux.EventTap)(nil)
 	_ tap.KeyboardYielder       = (*eventtaplinux.EventTap)(nil)
+	_ tap.TypedKeySource        = (*eventtaplinux.EventTap)(nil)
 )
 
 // initializePlatformLogger is a no-op on Linux.
@@ -69,6 +70,13 @@ func registerKeyboardYielder(built tap.Tap, logger *zap.Logger) {
 	}
 
 	inject.SetKeyboardYielder(yielder)
+}
+
+// registerTypedKeys has the tap send each key's typed character with it.
+func registerTypedKeys(built tap.Tap, app *App) {
+	if source, ok := built.(tap.TypedKeySource); ok {
+		source.SetTypedHandler(app.HandleTypedKeyPress)
+	}
 }
 
 // connectUIChangeSource hands the AT-SPI client to the app watcher for hints

@@ -54,6 +54,11 @@ func (c *Config) ValidateWithWarnings(warnings *Warnings, written WrittenConfig)
 		func() error { return c.ValidateHooks(warnings) },
 		// After the hotkey tables, which it reads for chords that shadow a label.
 		func() error { return c.ValidateSelectWith() },
+		func() error {
+			c.warnShiftedChords(warnings)
+
+			return nil
+		},
 		// The two config walks go last. Both read action strings through
 		// eachBindingAction, which needs the tables checked for shape first. Their
 		// relative order doesn't matter. TestBindingWalksEndLadder in
