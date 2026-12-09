@@ -159,10 +159,6 @@ func MouseUp(button action.MouseButton) error {
 	return noMouseBackend("mouse up")
 }
 
-// libeiFrameMs is the gap between the bursts of a long libei scroll, the
-// default smooth scroll frame (180 ms over 20 steps).
-const libeiFrameMs = 9
-
 // scrollPixelsPerNotch is the pixels per wheel notch, shared by every Linux
 // backend.
 const scrollPixelsPerNotch = 30
@@ -210,27 +206,21 @@ func ScrollAtCursor(deltaX, deltaY int, modifiers action.Modifiers) error {
 		return nil
 	}
 
-	frames := 0
-	if currentLinuxBackend() == linuxBackendWayland {
-		frames = linuxplatform.LibeiScrollFrames(float64(max(abs(deltaX), abs(deltaY))))
-	}
+	// Drop chunks scheduled before a reload turned animation off.
+	scrollAnim.Stop()
 
-	// A long libei scroll goes out a burst per frame, at smooth scroll's pace,
-	// so the compositor keeps up. A scroll sent meanwhile waits for it.
-	if frames > 0 || scrollAnim.Busy() {
+	long := currentLinuxBackend() == linuxBackendWayland &&
+		linuxplatform.LibeiScrollFrames(float64(max(abs(deltaX), abs(deltaY)))) > 0
+	if long || libeiScrolls.busy() {
 		err := scrollBackendAvailable()
 		if err != nil {
 			return err
 		}
 
-		frames = max(frames, 1)
-		scrollAnim.Queue(deltaX, deltaY, modifiers, frames, frames*libeiFrameMs, 1)
+		libeiScrolls.add(pacedScroll{deltaX: deltaX, deltaY: deltaY, modifiers: modifiers})
 
 		return nil
 	}
-
-	// Drop chunks scheduled before a reload turned animation off.
-	scrollAnim.Stop()
 
 	return scrollAtCursorNow(deltaX, deltaY, modifiers)
 }

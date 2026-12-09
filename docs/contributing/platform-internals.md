@@ -93,8 +93,9 @@ least one. On wlroots and libei an unanimated scroll sends the same deltas,
 in 30 px events (Firefox moves at most a page per event). When a scroll would
 take more than 1000 events, or 50 in one animation frame, each event carries
 more. libei sends a scroll of more than 50 events 50 at a time, 9 ms apart.
-After a longer burst KDE delivered the next scrolls late or not at all. A
-scroll sent meanwhile waits for it.
+After a longer burst KDE delivered the next scrolls late or not at all.
+Scrolls sent meanwhile wait and run in order. One going the same way as the
+scroll waiting before it joins that one.
 
 ⁴ **Screen capture.** X11, wlroots and Windows capture without a prompt. KWin
 supports neither protocol, so KDE uses the `org.freedesktop.portal.ScreenCast`

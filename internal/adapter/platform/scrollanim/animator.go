@@ -3,7 +3,6 @@ package scrollanim
 import (
 	"math"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/y3owk1n/neru/internal/domain/action"
@@ -114,15 +113,13 @@ func wholePixelChunks(delta float64, steps int) []float64 {
 }
 
 // scrollRequest is one animated scroll. A new request preempts the one in
-// flight, so a plain scroll during a zoom cancels it. A queued one finishes
-// first.
+// flight, so a plain scroll during a zoom cancels it.
 type scrollRequest struct {
 	deltaX, deltaY   float64
 	modifiers        action.Modifiers
 	steps            int
 	maxDuration      int
 	durationPerPixel float64
-	queued           bool
 }
 
 // composeUndelivered adds inflight's unsent remainder (remX, remY) to next
@@ -154,9 +151,6 @@ type Animator struct {
 	mu     sync.Mutex
 	reqCh  chan scrollRequest
 	stopCh chan struct{}
-
-	// running is set while the worker plays a request.
-	running atomic.Bool
 
 	// injectSem is a size-1 semaphore held across each session open, chunk
 	// and close. Once Stop holds it, no chunk is in flight or will start. It
@@ -209,45 +203,15 @@ func (a *Animator) Animate(
 	maxDuration int,
 	durationPerPixel float64,
 ) {
-	a.send(scrollRequest{
+	req := scrollRequest{
 		deltaX:           float64(deltaX),
 		deltaY:           float64(deltaY),
 		modifiers:        modifiers,
 		steps:            steps,
 		maxDuration:      maxDuration,
 		durationPerPixel: durationPerPixel,
-	})
-}
+	}
 
-// Queue is Animate for a request that no later one cuts short. The next
-// request waits for it, so an unanimated scroll paced over frames lands whole.
-func (a *Animator) Queue(
-	deltaX, deltaY int,
-	modifiers action.Modifiers,
-	steps int,
-	maxDuration int,
-	durationPerPixel float64,
-) {
-	a.send(scrollRequest{
-		deltaX:           float64(deltaX),
-		deltaY:           float64(deltaY),
-		modifiers:        modifiers,
-		steps:            steps,
-		maxDuration:      maxDuration,
-		durationPerPixel: durationPerPixel,
-		queued:           true,
-	})
-}
-
-// Busy reports whether a request is playing or waiting.
-func (a *Animator) Busy() bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-
-	return a.running.Load() || len(a.reqCh) > 0
-}
-
-func (a *Animator) send(req scrollRequest) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
@@ -272,14 +236,8 @@ func (a *Animator) enqueueLocked(req scrollRequest) {
 	}
 
 	select {
-	case waiting := <-a.reqCh:
-		req = composeUndelivered(req, waiting, waiting.deltaX, waiting.deltaY)
-		// A paced request keeps its frames when a short one folds into it.
-		if waiting.queued {
-			req.queued = true
-			req.steps = max(req.steps, waiting.steps)
-			req.maxDuration = max(req.maxDuration, waiting.maxDuration)
-		}
+	case queued := <-a.reqCh:
+		req = composeUndelivered(req, queued, queued.deltaX, queued.deltaY)
 	default:
 	}
 
@@ -319,9 +277,7 @@ func (a *Animator) run(reqCh <-chan scrollRequest, stopCh <-chan struct{}) {
 		case <-stopCh:
 			return
 		case req := <-reqCh:
-			a.running.Store(true)
 			a.runRequest(req, reqCh, stopCh, timer)
-			a.running.Store(false)
 		}
 	}
 }
@@ -390,17 +346,11 @@ func (a *Animator) runOnce(
 		chunksY = scrollChunks(req.deltaY, steps, granularity, a.maxUnits)
 	}
 
-	// A nil channel never receives, so a queued request isn't preempted.
-	preempt := reqCh
-	if req.queued {
-		preempt = nil
-	}
-
 	for step := range steps {
 		select {
 		case <-stopCh:
 			return scrollRequest{}, false
-		case next := <-preempt:
+		case next := <-reqCh:
 			// Chunks from step on haven't gone out.
 			return composeUndelivered(
 				next, req, sumFrom(chunksX, step), sumFrom(chunksY, step),
@@ -436,7 +386,7 @@ func (a *Animator) runOnce(
 			stopAndDrainTimer(timer)
 
 			return scrollRequest{}, false
-		case next := <-preempt:
+		case next := <-reqCh:
 			stopAndDrainTimer(timer)
 
 			// This chunk went out. The remainder starts at the next.

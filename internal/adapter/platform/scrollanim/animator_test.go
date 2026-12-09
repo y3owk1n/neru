@@ -683,42 +683,6 @@ func TestAnimator_AnimateReversal(t *testing.T) {
 	}
 }
 
-// A queued scroll lands whole before the scroll sent during it, as an
-// unanimated scroll would.
-func TestAnimator_Queue(t *testing.T) {
-	const stride = 600
-
-	log := &scrollLog{}
-	animator := New(log.begin, testMaxUnits)
-
-	t.Cleanup(animator.Stop)
-
-	animator.Queue(0, -stride, 0, 40, 400, 1.0)
-
-	waitFor(t, func() bool { return log.count() > 0 })
-
-	if !animator.Busy() {
-		t.Fatal("Busy() = false during a queued scroll, want true")
-	}
-
-	animator.Queue(0, stride/2, 0, 1, 9, 1.0)
-
-	waitFor(t, func() bool { return math.Abs(log.traveled()+stride/2) < 1e-6 })
-
-	log.mu.Lock()
-	lowest, sum := 0.0, 0.0
-
-	for _, chunk := range log.chunks {
-		sum += chunk.deltaY
-		lowest = min(lowest, sum)
-	}
-	log.mu.Unlock()
-
-	if math.Abs(lowest+stride) > 1e-6 {
-		t.Errorf("the queued scroll reached %v before the next one, want -%d", lowest, stride)
-	}
-}
-
 func TestAnimator_EnqueueLocked(t *testing.T) {
 	tests := []struct {
 		name      string
