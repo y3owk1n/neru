@@ -1547,7 +1547,12 @@ func (o *sharedOverlay) drawLabelBackground(
 		style.LabelBackgroundPaddingX(), style.LabelBackgroundPaddingY(),
 		scale,
 	)
-	rect := badge.CenteredIn(cell, width, height)
+
+	rect := badge.PlateRect(cell, width, height, scale)
+	if rect.Empty() {
+		return
+	}
+
 	o.drawRoundedRect(
 		rect,
 		badge.ScaledRadius(

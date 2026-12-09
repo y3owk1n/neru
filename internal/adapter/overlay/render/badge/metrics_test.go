@@ -1,6 +1,7 @@
 package badge_test
 
 import (
+	"image"
 	"testing"
 
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
@@ -78,6 +79,57 @@ func TestHintSize(t *testing.T) {
 			)
 			if width != test.wantW || height != test.wantH {
 				t.Errorf("HintSize() = %dx%d, want %dx%d", width, height, test.wantW, test.wantH)
+			}
+		})
+	}
+}
+
+// macOS keeps a grid label plate 4 pt inside its cell and drops it when the
+// cell has no room (gridBadgeRectInCellRect:).
+func TestPlateRect(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		cell          image.Rectangle
+		width, height int
+		scale         float64
+		want          image.Rectangle
+	}{
+		"fits": {
+			cell:   image.Rect(0, 0, 100, 100),
+			width:  20,
+			height: 16,
+			scale:  1,
+			want:   image.Rect(40, 42, 60, 58),
+		},
+		"clamped to the cell": {
+			cell:   image.Rect(0, 0, 40, 100),
+			width:  64,
+			height: 64,
+			scale:  1,
+			want:   image.Rect(2, 18, 38, 82),
+		},
+		"the inset is points": {
+			cell:   image.Rect(0, 0, 40, 100),
+			width:  64,
+			height: 64,
+			scale:  2,
+			want:   image.Rect(4, 18, 36, 82),
+		},
+		"no room draws no plate": {cell: image.Rect(0, 0, 4, 100), width: 20, height: 16, scale: 1},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := badge.PlateRect(
+				test.cell,
+				test.width,
+				test.height,
+				test.scale,
+			); got != test.want {
+				t.Errorf("PlateRect() = %v, want %v", got, test.want)
 			}
 		})
 	}

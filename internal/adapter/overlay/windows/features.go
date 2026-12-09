@@ -438,7 +438,11 @@ func (o *winOverlay) drawRecursiveLabelBackground(
 		style.LabelBackgroundPaddingX(), style.LabelBackgroundPaddingY(),
 		scale,
 	)
-	rect := badge.CenteredIn(cell, width, height)
+
+	rect := badge.PlateRect(cell, width, height, scale)
+	if rect.Empty() {
+		return
+	}
 
 	o.drawFilledRect(
 		rect,

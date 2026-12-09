@@ -28,6 +28,10 @@ const (
 	BadgeAutoRadiusCap  = 6
 	SearchAutoRadiusCap = 8
 
+	// PlateCellInset is how much smaller than its cell a grid label plate
+	// stays (gridBadgeRectInCellRect:).
+	PlateCellInset = 4
+
 	// lineHeightMultiplier is about the line height macOS measures for its
 	// system font.
 	lineHeightMultiplier = 1.2
@@ -78,6 +82,20 @@ func HintSize(text string, font TextFont, paddingX, paddingY int, scale float64)
 	width := TextWidth(text, font.Family, font.Size, font.Bold) + padX*paddingSideCount
 
 	return max(width, height), height
+}
+
+// PlateRect centers a width by height grid label plate in cell, clamped to
+// the cell less PlateCellInset points as macOS does. Empty when the cell has
+// no room, and the label draws without a plate.
+func PlateRect(cell image.Rectangle, width, height int, scale float64) image.Rectangle {
+	inset := Scaled(PlateCellInset, scale)
+
+	maxWidth, maxHeight := cell.Dx()-inset, cell.Dy()-inset
+	if maxWidth <= 0 || maxHeight <= 0 {
+		return image.Rectangle{}
+	}
+
+	return CenteredIn(cell, min(width, maxWidth), min(height, maxHeight))
 }
 
 // ScaledRadius is BorderRadius for a configured radius and auto cap in points.

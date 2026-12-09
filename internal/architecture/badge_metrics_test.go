@@ -39,6 +39,7 @@ func TestBadgeMetricsMatchDarwin(t *testing.T) {
 			float64(badge.SearchPaddingYMin), badge.SearchPaddingYRatio),
 		fmt.Sprintf("MIN(bodyRect.size.height / 2.0, %.1f)", float64(badge.BadgeAutoRadiusCap)),
 		fmt.Sprintf("MIN(boxRect.size.height / 2.0, %.1f)", float64(badge.SearchAutoRadiusCap)),
+		fmt.Sprintf("MAX(0.0, cellRect.size.width - %.1f)", float64(badge.PlateCellInset)),
 	} {
 		if !strings.Contains(source, want) {
 			t.Errorf(
