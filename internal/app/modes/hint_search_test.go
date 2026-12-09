@@ -128,3 +128,29 @@ func TestHandleSearchInputKey_Shift(t *testing.T) {
 		t.Error("Shift+Escape left the search open")
 	}
 }
+
+// A tap that sends the typed character (Linux) types the layout's own symbol.
+// German Shift+7 is "/", where the US table says "&".
+func TestHandleTypedKeyPress_HintSearch(t *testing.T) {
+	t.Parallel()
+
+	handler := newHintSearchTestHandler(t, &portmocks.MockOverlayPort{})
+
+	handler.mu.Lock()
+	err := handler.startHintSearch(false)
+	handler.mu.Unlock()
+
+	if err != nil {
+		t.Fatalf("startHintSearch() error = %v", err)
+	}
+
+	handler.HandleTypedKeyPress("Shift+7", "/")
+	handler.HandleKeyPress("Shift+7")
+
+	handler.mu.Lock()
+	defer handler.mu.Unlock()
+
+	if got := handler.hints.Context.SearchQuery(); got != "/&" {
+		t.Errorf("query = %q, want %q", got, "/&")
+	}
+}

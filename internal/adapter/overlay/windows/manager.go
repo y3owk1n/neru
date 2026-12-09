@@ -267,7 +267,7 @@ func (m *Manager) ConfigureComponents(cfg *config.Config, pointer manager.Pointe
 }
 
 // WaylandKeyboardChannel returns nil on Windows.
-func (m *Manager) WaylandKeyboardChannel() <-chan string {
+func (m *Manager) WaylandKeyboardChannel() <-chan manager.TypedKey {
 	return nil
 }
 

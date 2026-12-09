@@ -65,6 +65,7 @@ type EventTap struct {
 
 	mu                   sync.RWMutex
 	callback             tap.Callback
+	typedCallback        func(key, text string)
 	passthroughCallback  tap.PassthroughCallback
 	hotkeys              []string
 	stickyModifierToggle bool
@@ -113,10 +114,11 @@ type EventTap struct {
 	overlayCapture atomic.Bool
 }
 
-// dispatchedKey is a key queued for the callback. read is when the tap read
-// it, zero if untimed.
+// dispatchedKey is a key queued for the callback. text is the character it
+// types, "" for none. read is when the tap read it, zero if untimed.
 type dispatchedKey struct {
 	key  string
+	text string
 	read time.Duration
 }
 
@@ -209,6 +211,15 @@ func (et *EventTap) SetHandler(handler func(key string)) {
 	defer et.mu.Unlock()
 
 	et.callback = handler
+}
+
+// SetTypedHandler sets a callback that also gets the character each key
+// types. It replaces the SetHandler callback while set.
+func (et *EventTap) SetTypedHandler(handler func(key, text string)) {
+	et.mu.Lock()
+	defer et.mu.Unlock()
+
+	et.typedCallback = handler
 }
 
 // SetHotkeys configures the hotkey list.
@@ -427,7 +438,7 @@ func (et *EventTap) stickyDetectionArmed() bool {
 // shouldPassthroughChord reports whether an unbound modifier chord goes to
 // the focused app, as on macOS. Needs passthrough on, Ctrl, Alt or Cmd in the
 // chord (Shift alone stays in the mode), and not blacklisted or intercepted.
-func (et *EventTap) shouldPassthroughChord(chord string) bool {
+func (et *EventTap) shouldPassthroughChord(chord, text string) bool {
 	// Check enabled first so the default off case skips the allocation.
 	et.mu.RLock()
 	enabled := et.passthroughEnabled
@@ -437,17 +448,28 @@ func (et *EventTap) shouldPassthroughChord(chord string) bool {
 		return false
 	}
 
-	canonical := tap.CanonicalChord(chord)
+	// A binding may name the typed character (Shift+:). Deprecated, removed
+	// in v2.
+	names := [...]string{tap.CanonicalChord(chord), ""}
+	if typed := keyvocab.TypedChord(chord, text); typed != "" {
+		names[1] = tap.CanonicalChord(typed)
+	}
 
 	et.mu.RLock()
 	defer et.mu.RUnlock()
 
-	if _, ok := et.passthroughBlacklist[canonical]; ok {
-		return false
-	}
+	for _, name := range names {
+		if name == "" {
+			continue
+		}
 
-	if _, ok := et.interceptedChords[canonical]; ok {
-		return false
+		if _, ok := et.passthroughBlacklist[name]; ok {
+			return false
+		}
+
+		if _, ok := et.interceptedChords[name]; ok {
+			return false
+		}
 	}
 
 	return true
@@ -479,6 +501,11 @@ func (et *EventTap) run() {
 // dispatchKey enqueues a key for the dispatch goroutine, so the event-tap
 // goroutine never blocks on the callback (see dispatchCh).
 func (et *EventTap) dispatchKey(key string) {
+	et.dispatchTypedKey(key, "")
+}
+
+// dispatchTypedKey is dispatchKey with the character the key types.
+func (et *EventTap) dispatchTypedKey(key, text string) {
 	if key == "" {
 		return
 	}
@@ -492,7 +519,7 @@ func (et *EventTap) dispatchKey(key string) {
 	}
 
 	select {
-	case et.dispatchCh <- dispatchedKey{key: key, read: et.keyTimer.Stamp(key)}:
+	case et.dispatchCh <- dispatchedKey{key: key, text: text, read: et.keyTimer.Stamp(key)}:
 	default:
 		if et.logger != nil && et.dropWarned.CompareAndSwap(false, true) {
 			et.logger.Warn("Dispatch channel full, dropping keys")
@@ -508,12 +535,19 @@ func (et *EventTap) dispatchLoop() {
 		epoch := et.dispatchEpoch.Load()
 
 		et.mu.RLock()
-		cb := et.callback
+		plain := et.callback
+		typed := et.typedCallback
 		et.mu.RUnlock()
 
-		if cb != nil && et.dispatchEpoch.Load() == epoch {
+		if (plain != nil || typed != nil) && et.dispatchEpoch.Load() == epoch {
 			began := et.keyTimer.Begin(dispatched.read)
-			cb(dispatched.key)
+
+			if typed != nil {
+				typed(dispatched.key, dispatched.text)
+			} else {
+				plain(dispatched.key)
+			}
+
 			et.keyTimer.End(dispatched.read, began)
 		}
 

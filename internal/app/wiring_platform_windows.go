@@ -21,6 +21,9 @@ func registerSyntheticModifierSink(_ tap.Tap, _ *zap.Logger) {}
 // typed keys through.
 func registerKeyboardYielder(_ tap.Tap, _ *zap.Logger) {}
 
+// registerTypedKeys is a no-op on Windows, whose tap sends no typed character.
+func registerTypedKeys(_ tap.Tap, _ *App) {}
+
 // connectUIChangeSource is a no-op on Windows. The app watcher already
 // watches the focused app's UI.
 func connectUIChangeSource(_ *App) {}

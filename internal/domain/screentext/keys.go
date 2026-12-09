@@ -24,8 +24,8 @@ var namedKeys = map[string]vim.Key{
 	"home": "<Home>", "end": "<End>", "pageup": "<PageUp>", "pagedown": "<PageDown>",
 }
 
-// shifted maps a digit or symbol to its Shift character on a US layout. The
-// macOS and Windows taps send "Shift+4" for "$". The Linux taps send "Shift+$".
+// shifted maps a digit or symbol to its Shift character on a US layout. Every
+// tap sends "Shift+4" for "$". Linux also sends the typed character (TypedKey).
 var shifted = map[string]string{
 	"1": "!", "2": "@", "3": "#", "4": "$", "5": "%", "6": "^", "7": "&", "8": "*",
 	"9": "(", "0": ")", "-": "_", "=": "+", "[": "{", "]": "}", "\\": "|",
@@ -81,6 +81,21 @@ func Key(key string) (vim.Key, bool) {
 	}
 
 	return "", false
+}
+
+// TypedKey is Key for a tap that also sent the character the key types, ""
+// when it didn't. A key with no modifier but Shift types that character, so a
+// non-US layout gets its own symbols. Other keys go to Key.
+func TypedKey(key, text string) (vim.Key, bool) {
+	if text == "" || utf8.RuneCountInString(text) != 1 {
+		return Key(key)
+	}
+
+	if i := strings.LastIndex(key, "+"); i > 0 && !strings.EqualFold(key[:i], "Shift") {
+		return Key(key)
+	}
+
+	return vim.Key(text), true
 }
 
 // cutModifier strips a leading modifier, case insensitively, since Windows

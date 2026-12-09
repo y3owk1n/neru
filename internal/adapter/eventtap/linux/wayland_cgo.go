@@ -46,12 +46,12 @@ func (et *EventTap) runWayland() {
 		select {
 		case <-et.stopCh:
 			return
-		case key, ok := <-keyCh:
+		case typed, ok := <-keyCh:
 			if !ok {
 				return
 			}
 
-			key = keyvocab.NormalizeKey(key)
+			key := keyvocab.NormalizeKey(typed.Name)
 			if key == "" {
 				continue
 			}
@@ -62,7 +62,7 @@ func (et *EventTap) runWayland() {
 			// No consumeSyntheticModifierEvent here. Virtual keyboard modifiers
 			// send no wl_keyboard.key events, so they never reach keyCh.
 
-			et.dispatchKey(key)
+			et.dispatchTypedKey(key, typed.Text)
 		}
 	}
 }

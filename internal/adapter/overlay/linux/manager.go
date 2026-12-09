@@ -129,7 +129,7 @@ type Manager struct {
 var (
 	linuxManager      *Manager
 	linuxManagerOnce  sync.Once
-	wlrootsKeyboardCh chan string
+	wlrootsKeyboardCh chan manager.TypedKey
 )
 
 // NewOverlayManager creates a new overlay Manager.
@@ -184,7 +184,7 @@ func Init(logger *zap.Logger) *Manager {
 }
 
 // WaylandKeyboardChannel returns the keyboard input channel.
-func (m *Manager) WaylandKeyboardChannel() <-chan string {
+func (m *Manager) WaylandKeyboardChannel() <-chan manager.TypedKey {
 	return wlrootsKeyboardCh
 }
 

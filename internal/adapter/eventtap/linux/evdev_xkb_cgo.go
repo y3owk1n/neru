@@ -48,6 +48,26 @@ func (capture *waylandEvdevCapture) keyName(code uint16) string {
 	return evdevKeyName(code)
 }
 
+// keyText returns the character a scan code types in the reference layout
+// with the live modifiers, Shift included, or "" for none or without a keymap.
+func (capture *waylandEvdevCapture) keyText(code uint16) string {
+	if capture == nil || capture.xkbState == nil {
+		return ""
+	}
+
+	var buf [16]C.char
+	if C.neru_xkb_state_key_get_text(
+		(*C.neru_xkb_state)(capture.xkbState),
+		C.uint16_t(code),
+		&buf[0],
+		C.size_t(len(buf)),
+	) != 0 {
+		return ""
+	}
+
+	return C.GoString(&buf[0])
+}
+
 // applyRequestedLayout applies general.kb_layout_to_use to the xkb state when
 // it changed. Runs before every key, at the cost of one atomic load.
 func (capture *waylandEvdevCapture) applyRequestedLayout() {

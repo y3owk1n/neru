@@ -29,11 +29,27 @@ void neru_xkb_state_key(neru_xkb_state *state, uint16_t evdev_code, int is_press
 // success, -1 on failure.
 int neru_xkb_state_key_get_name(neru_xkb_state *state, uint16_t evdev_code, char *buf, size_t buf_size);
 
-// Writes the name a key has for Neru's bindings. Live modifiers apply in the
-// reference layout, the keymap's first ASCII capable one, whatever is active.
-// Without an ASCII capable layout it uses the live one. Same contract as
+// Writes the name a key has for Neru's bindings. Live modifiers but Shift
+// apply in the reference layout, the keymap's first ASCII capable one, whatever
+// is active. Shift is left out, as on macOS, so Shift+; is not Shift+:. Without
+// an ASCII capable layout it uses the live one. Same contract as
 // neru_xkb_state_key_get_name.
 int neru_xkb_state_key_get_command_name(neru_xkb_state *state, uint16_t evdev_code, char *buf, size_t buf_size);
+
+// Writes the character evdev_code types in the reference layout with every
+// live modifier, Shift included. That is the name Linux gave the key before
+// Shift left key names (":" for Shift+;). 0 on success, -1 when it types
+// nothing printable.
+int neru_xkb_state_key_get_text(neru_xkb_state *state, uint16_t evdev_code, char *buf, size_t buf_size);
+
+// Writes the character keysym types. 0 on success, -1 when it types nothing
+// printable. X11 keysyms are the same values.
+int neru_xkb_keysym_text(uint32_t keysym, char *buf, size_t buf_size);
+
+struct xkb_keymap;
+
+// Returns the Shift modifier's bit in keymap, 0 when it has none.
+uint32_t neru_xkb_shift_mask(struct xkb_keymap *keymap);
 
 // Forces the reference layout to the one whose XKB name matches name (case
 // insensitive). NULL or "" restores the automatic choice. The name is matched

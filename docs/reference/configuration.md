@@ -88,9 +88,10 @@ see [Getting started](../guide/getting-started.md#bind-your-first-hotkey).
 | Navigation | `Up`, `Down`, `Left`, `Right`, `Home`, `End`, `PageUp`, `PageDown`, `Insert` (Linux and Windows only) |
 | Function   | `F1` to `F24` (`F21` to `F24` on Linux and Windows only)                                              |
 
-- **Shift with a symbol** is written as the character Shift produces. On
-  Linux, `Shift` plus the `;` key is `"Shift+:"`, not `"Shift+;"`. Letters are
-  unaffected.
+- **Shift with a symbol** names the key, not the character Shift types.
+  `Shift` plus the `;` key is `"Shift+;"`, not `"Shift+:"`. Writing the
+  character is deprecated and is removed in v2. Until then such a chord loads
+  with a warning, and Linux still matches it, but macOS does not.
 - `Delete` and `Backspace` both name the key that erases to the left. The
   forward-delete key has no hotkey name.
 - The full key list with platform behavior is under

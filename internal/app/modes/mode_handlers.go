@@ -407,8 +407,8 @@ func (h *handlerState) handleSearchInputKey(key string) {
 		return
 	}
 
-	// screentext.Key maps a shifted key to its character (Shift+4 to $).
-	char, ok := screentext.Key(key)
+	// The typed character, else Shift+4 to $ on a US layout.
+	char, ok := screentext.TypedKey(key, h.typedText)
 	r, size := utf8.DecodeRuneInString(string(char))
 
 	if !ok || size != len(char) || !unicode.IsPrint(r) {

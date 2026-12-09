@@ -82,7 +82,7 @@ func (h *handlerState) handleVimKey(key string) {
 		return
 	}
 
-	vimKey, ok := screentext.Key(key)
+	vimKey, ok := screentext.TypedKey(key, h.typedText)
 	if !ok {
 		return
 	}

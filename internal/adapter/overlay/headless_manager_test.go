@@ -24,7 +24,7 @@ var (
 	_ overlay.HeadlessReporter = (*headlessManager)(nil)
 )
 
-func (n *headlessManager) WaylandKeyboardChannel() <-chan string { return nil }
+func (n *headlessManager) WaylandKeyboardChannel() <-chan overlaymanager.TypedKey { return nil }
 
 func (n *headlessManager) Show() {}
 

@@ -2,6 +2,7 @@
 
 #include "font_fallback.h"
 #include "shm_file.h"
+#include "wayland_keymap.h"
 #include "wlr_protocol/fractional-scale-v1.h"
 #include "wlr_protocol/layer-shell.h"
 #include "wlr_protocol/viewporter.h"
@@ -31,11 +32,12 @@ static void neru_badge_release(NeruWaylandBadge *badge);
 // keyboard poller, which holds it too.
 //
 // A ring since one roundtrip can dispatch several key events.
-static void neru_key_ring_push(NeruWaylandOverlay *overlay, const char *key) {
+static void neru_key_ring_push(NeruWaylandOverlay *overlay, const char *key, const char *text) {
 	if (!key || key[0] == '\0' || overlay->key_ring.count >= NERU_KEY_RING_CAP)
 		return;
 
 	snprintf(overlay->key_ring.keys[overlay->key_ring.head], sizeof(overlay->key_ring.keys[0]), "%s", key);
+	snprintf(overlay->key_ring.texts[overlay->key_ring.head], sizeof(overlay->key_ring.texts[0]), "%s", text);
 	overlay->key_ring.head = (overlay->key_ring.head + 1) % NERU_KEY_RING_CAP;
 	overlay->key_ring.count++;
 }
@@ -308,7 +310,10 @@ static void neru_keyboard_keymap(void *data, struct wl_keyboard *keyboard, uint3
 				if (keymap) {
 					if (overlay->xkb_state)
 						xkb_state_unref(overlay->xkb_state);
+					if (overlay->name_state)
+						xkb_state_unref(overlay->name_state);
 					overlay->xkb_state = xkb_state_new(keymap);
+					overlay->name_state = xkb_state_new(keymap);
 					xkb_keymap_unref(keymap);
 				}
 			}
@@ -331,7 +336,7 @@ static const char *neru_keyboard_base_key(
 	memset(buf, 0, buf_size);
 	memset(utf8_buf, 0, utf8_size);
 	xkb_keysym_get_name(keysym, buf, buf_size);
-	xkb_state_key_get_utf8(overlay->xkb_state, key + 8, utf8_buf, utf8_size);
+	xkb_state_key_get_utf8(overlay->name_state, key + 8, utf8_buf, utf8_size);
 
 	char *final_key = buf;
 
@@ -358,7 +363,7 @@ static const char *neru_keyboard_base_key(
 static void neru_keyboard_key(
     void *data, struct wl_keyboard *keyboard, uint32_t serial, uint32_t time, uint32_t key, uint32_t state) {
 	NeruWaylandOverlay *overlay = (NeruWaylandOverlay *)data;
-	if (!overlay->xkb_state)
+	if (!overlay->xkb_state || !overlay->name_state)
 		return;
 
 	xkb_keysym_t keysym = xkb_state_key_get_one_sym(overlay->xkb_state, key + 8);
@@ -368,14 +373,17 @@ static void neru_keyboard_key(
 		snprintf(
 		    modifier_key, sizeof(modifier_key), "__modifier_%s_%s", modifier_name,
 		    state == WL_KEYBOARD_KEY_STATE_PRESSED ? "down" : "up");
-		neru_key_ring_push(overlay, modifier_key);
+		neru_key_ring_push(overlay, modifier_key, "");
 
 		return;
 	}
 
+	// Named without Shift, as on macOS: Shift+; not Shift+:.
+	xkb_keysym_t name_keysym = xkb_state_key_get_one_sym(overlay->name_state, key + 8);
 	char buf[64] = {0};
 	char utf8_buf[64] = {0};
-	const char *final_key = neru_keyboard_base_key(overlay, key, keysym, buf, sizeof(buf), utf8_buf, sizeof(utf8_buf));
+	const char *final_key =
+	    neru_keyboard_base_key(overlay, key, name_keysym, buf, sizeof(buf), utf8_buf, sizeof(utf8_buf));
 	if (!final_key) {
 		return;
 	}
@@ -383,7 +391,7 @@ static void neru_keyboard_key(
 	if (state == WL_KEYBOARD_KEY_STATE_RELEASED) {
 		char release_key[128] = {0};
 		snprintf(release_key, sizeof(release_key), "__keyup_%s", final_key);
-		neru_key_ring_push(overlay, release_key);
+		neru_key_ring_push(overlay, release_key, "");
 
 		return;
 	}
@@ -408,7 +416,11 @@ static void neru_keyboard_key(
 
 	char full_key[128] = {0};
 	snprintf(full_key, sizeof(full_key), "%s%s", mod_prefix, final_key);
-	neru_key_ring_push(overlay, full_key);
+	// The typed character, from the keysym with Shift.
+	char text[16] = {0};
+	if (neru_xkb_keysym_text(keysym, text, sizeof(text)) != 0)
+		text[0] = '\0';
+	neru_key_ring_push(overlay, full_key, text);
 }
 
 static void neru_keyboard_modifiers(
@@ -417,6 +429,11 @@ static void neru_keyboard_modifiers(
 	NeruWaylandOverlay *overlay = (NeruWaylandOverlay *)data;
 	if (overlay->xkb_state) {
 		xkb_state_update_mask(overlay->xkb_state, mods_depressed, mods_latched, mods_locked, 0, 0, group);
+	}
+	if (overlay->name_state) {
+		uint32_t keep = ~neru_xkb_shift_mask(xkb_state_get_keymap(overlay->name_state));
+		xkb_state_update_mask(
+		    overlay->name_state, mods_depressed & keep, mods_latched & keep, mods_locked & keep, 0, 0, group);
 	}
 }
 
@@ -550,6 +567,8 @@ void neru_wayland_overlay_destroy(NeruWaylandOverlay *overlay) {
 
 	if (overlay->xkb_state)
 		xkb_state_unref(overlay->xkb_state);
+	if (overlay->name_state)
+		xkb_state_unref(overlay->name_state);
 	if (overlay->xkb_ctx)
 		xkb_context_unref(overlay->xkb_ctx);
 	if (overlay->subcompositor)
@@ -1537,7 +1556,12 @@ const char *neru_wayland_overlay_get_key(NeruWaylandOverlay *overlay) {
 	if (overlay->key_ring.count == 0)
 		return NULL;
 	const char *key = overlay->key_ring.keys[overlay->key_ring.tail];
+	overlay->key_ring.last = overlay->key_ring.tail;
 	overlay->key_ring.tail = (overlay->key_ring.tail + 1) % NERU_KEY_RING_CAP;
 	overlay->key_ring.count--;
 	return key;
+}
+
+const char *neru_wayland_overlay_last_key_text(NeruWaylandOverlay *overlay) {
+	return overlay->key_ring.texts[overlay->key_ring.last];
 }

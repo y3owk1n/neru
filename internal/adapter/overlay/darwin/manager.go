@@ -121,7 +121,7 @@ func (m *Manager) BuildComponents(
 }
 
 // WaylandKeyboardChannel returns nil for macOS (not applicable).
-func (m *Manager) WaylandKeyboardChannel() <-chan string {
+func (m *Manager) WaylandKeyboardChannel() <-chan manager.TypedKey {
 	return nil
 }
 

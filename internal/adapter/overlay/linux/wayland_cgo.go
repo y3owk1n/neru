@@ -16,6 +16,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
 	_ "github.com/y3owk1n/neru/internal/adapter/platform/linux"
 	_ "github.com/y3owk1n/neru/internal/adapter/platform/linux/wlr_protocol"
@@ -23,7 +24,7 @@ import (
 )
 
 func init() {
-	wlrootsKeyboardCh = make(chan string, keyboardChanBuffer)
+	wlrootsKeyboardCh = make(chan manager.TypedKey, keyboardChanBuffer)
 }
 
 // wlrootsOverlay is the wlroots layer shell backend: the cgo connection, the
@@ -138,7 +139,7 @@ func (o *wlrootsOverlay) keyboardPoller() {
 		default:
 		}
 
-		var keys []string
+		var keys []manager.TypedKey
 
 		if o.renderMu != nil {
 			o.renderMu.Lock()
@@ -164,7 +165,10 @@ func (o *wlrootsOverlay) keyboardPoller() {
 				break
 			}
 
-			keys = append(keys, C.GoString(key))
+			keys = append(keys, manager.TypedKey{
+				Name: C.GoString(key),
+				Text: C.GoString(C.neru_wayland_overlay_last_key_text(o.raw)),
+			})
 		}
 
 		if o.renderMu != nil {

@@ -408,6 +408,7 @@ func initializeEventTapAndIPC(app *App) error {
 			// the concrete tap is in reach here.
 			registerSyntheticModifierSink(tap, logger)
 			registerKeyboardYielder(tap, logger)
+			registerTypedKeys(tap, app)
 		}
 	}
 
