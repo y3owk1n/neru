@@ -11,119 +11,36 @@ const (
 	evdevValuePress   int32 = 1
 	evdevValueRepeat  int32 = 2
 
-	evdevKeyEsc        uint16 = 1
-	evdevKey1          uint16 = 2
-	evdevKey2          uint16 = 3
-	evdevKey3          uint16 = 4
-	evdevKey4          uint16 = 5
-	evdevKey5          uint16 = 6
-	evdevKey6          uint16 = 7
-	evdevKey7          uint16 = 8
-	evdevKey8          uint16 = 9
-	evdevKey9          uint16 = 10
-	evdevKey0          uint16 = 11
-	evdevKeyMinus      uint16 = 12
-	evdevKeyEqual      uint16 = 13
 	evdevKeyBackspace  uint16 = 14
-	evdevKeyTab        uint16 = 15
 	evdevKeyQ          uint16 = 16
-	evdevKeyW          uint16 = 17
-	evdevKeyE          uint16 = 18
-	evdevKeyR          uint16 = 19
-	evdevKeyT          uint16 = 20
-	evdevKeyY          uint16 = 21
 	evdevKeyU          uint16 = 22
-	evdevKeyI          uint16 = 23
-	evdevKeyO          uint16 = 24
-	evdevKeyP          uint16 = 25
-	evdevKeyLeftBrace  uint16 = 26
-	evdevKeyRightBrace uint16 = 27
 	evdevKeyEnter      uint16 = 28
 	evdevKeyLeftCtrl   uint16 = 29
 	evdevKeyA          uint16 = 30
-	evdevKeyS          uint16 = 31
-	evdevKeyD          uint16 = 32
-	evdevKeyF          uint16 = 33
-	evdevKeyG          uint16 = 34
-	evdevKeyH          uint16 = 35
 	evdevKeyJ          uint16 = 36
-	evdevKeyK          uint16 = 37
-	evdevKeyL          uint16 = 38
 	evdevKeySemicolon  uint16 = 39
-	evdevKeyApostrophe uint16 = 40
-	evdevKeyGrave      uint16 = 41
 	evdevKeyLeftShift  uint16 = 42
-	evdevKeyBackslash  uint16 = 43
-	evdevKeyZ          uint16 = 44
-	evdevKeyX          uint16 = 45
 	evdevKeyC          uint16 = 46
-	evdevKeyV          uint16 = 47
 	evdevKeyB          uint16 = 48
-	evdevKeyN          uint16 = 49
-	evdevKeyM          uint16 = 50
-	evdevKeyComma      uint16 = 51
-	evdevKeyDot        uint16 = 52
 	evdevKeySlash      uint16 = 53
 	evdevKeyRightShift uint16 = 54
-	evdevKeyKPAsterisk uint16 = 55
 	evdevKeyLeftAlt    uint16 = 56
-	evdevKeySpace      uint16 = 57
 	evdevKeyF1         uint16 = 59
-	evdevKeyF2         uint16 = 60
-	evdevKeyF3         uint16 = 61
-	evdevKeyF4         uint16 = 62
-	evdevKeyF5         uint16 = 63
-	evdevKeyF6         uint16 = 64
-	evdevKeyF7         uint16 = 65
-	evdevKeyF8         uint16 = 66
-	evdevKeyF9         uint16 = 67
-	evdevKeyF10        uint16 = 68
 	evdevKeyKP7        uint16 = 71
-	evdevKeyKP8        uint16 = 72
-	evdevKeyKP9        uint16 = 73
-	evdevKeyKPMinus    uint16 = 74
-	evdevKeyKP4        uint16 = 75
-	evdevKeyKP5        uint16 = 76
-	evdevKeyKP6        uint16 = 77
-	evdevKeyKPPlus     uint16 = 78
-	evdevKeyKP1        uint16 = 79
-	evdevKeyKP2        uint16 = 80
-	evdevKeyKP3        uint16 = 81
-	evdevKeyKP0        uint16 = 82
-	evdevKeyKPDot      uint16 = 83
-	evdevKeyF11        uint16 = 87
 	evdevKeyF12        uint16 = 88
-	evdevKeyKPEnter    uint16 = 96
 	evdevKeyRightCtrl  uint16 = 97
-	evdevKeyKPSlash    uint16 = 98
 	evdevKeyRightAlt   uint16 = 100
 	evdevKeyHome       uint16 = 102
-	evdevKeyUp         uint16 = 103
 	evdevKeyPageUp     uint16 = 104
 	evdevKeyLeft       uint16 = 105
-	evdevKeyRight      uint16 = 106
 	evdevKeyEnd        uint16 = 107
-	evdevKeyDown       uint16 = 108
 	evdevKeyPageDown   uint16 = 109
 	evdevKeyInsert     uint16 = 110
-	evdevKeyDelete     uint16 = 111
 	evdevKeyLeftMeta   uint16 = 125
 	evdevKeyRightMeta  uint16 = 126
 	// evdevKeyUnknown is KEY_UNKNOWN, with no symbol in any keymap.
 	// cancelModifierShortcut taps it.
 	evdevKeyUnknown uint16 = 240
-	evdevKeyF13     uint16 = 183
-	evdevKeyF14     uint16 = 184
-	evdevKeyF15     uint16 = 185
-	evdevKeyF16     uint16 = 186
-	evdevKeyF17     uint16 = 187
-	evdevKeyF18     uint16 = 188
-	evdevKeyF19     uint16 = 189
-	evdevKeyF20     uint16 = 190
-	evdevKeyF21     uint16 = 191
-	evdevKeyF22     uint16 = 192
-	evdevKeyF23     uint16 = 193
-	evdevKeyF24     uint16 = 194
 
 	evdevModifierShift = "shift"
 	evdevModifierCtrl  = "ctrl"
@@ -141,14 +58,12 @@ const (
 	evdevPrefixCmd   = "Cmd+"
 
 	evdevKeyNameReturn    = "Return"
-	evdevKeyNameSpace     = "Space"
 	evdevKeyNameTab       = "Tab"
 	evdevKeyNameEscape    = "Escape"
 	evdevKeyNameBackspace = "Backspace"
 	evdevKeyNameDelete    = "Delete"
 	evdevKeyNameLeft      = "Left"
 	evdevKeyNameRight     = "Right"
-	evdevKeyNameUp        = "Up"
 	evdevKeyNameDown      = "Down"
 	evdevKeyNameHome      = "Home"
 	evdevKeyNameEnd       = "End"
@@ -192,115 +107,33 @@ var evdevModifierNames = map[uint16]string{
 	evdevKeyRightMeta:  evdevModifierCmd,
 }
 
-// evdevKeyNames names evdev key codes with no layout, the fallback when xkb
-// state creation fails. Unlisted codes are dropped.
+// evdevKeyNames names linux/input-event-codes.h KEY_* codes with no layout,
+// the fallback when xkb state creation fails. Unlisted codes are dropped.
 var evdevKeyNames = map[uint16]string{
-	evdevKeyA:          "a",
-	evdevKeyB:          "b",
-	evdevKeyC:          "c",
-	evdevKeyD:          "d",
-	evdevKeyE:          "e",
-	evdevKeyF:          "f",
-	evdevKeyG:          "g",
-	evdevKeyH:          "h",
-	evdevKeyI:          "i",
-	evdevKeyJ:          "j",
-	evdevKeyK:          "k",
-	evdevKeyL:          "l",
-	evdevKeyM:          "m",
-	evdevKeyN:          "n",
-	evdevKeyO:          "o",
-	evdevKeyP:          "p",
-	evdevKeyQ:          "q",
-	evdevKeyR:          "r",
-	evdevKeyS:          "s",
-	evdevKeyT:          "t",
-	evdevKeyF1:         evdevKeyNameF1,
-	evdevKeyF2:         evdevKeyNameF2,
-	evdevKeyF3:         evdevKeyNameF3,
-	evdevKeyF4:         evdevKeyNameF4,
-	evdevKeyF5:         evdevKeyNameF5,
-	evdevKeyF6:         evdevKeyNameF6,
-	evdevKeyF7:         evdevKeyNameF7,
-	evdevKeyF8:         evdevKeyNameF8,
-	evdevKeyF9:         evdevKeyNameF9,
-	evdevKeyF10:        evdevKeyNameF10,
-	evdevKeyF11:        evdevKeyNameF11,
-	evdevKeyF12:        evdevKeyNameF12,
-	evdevKeyF13:        evdevKeyNameF13,
-	evdevKeyF14:        evdevKeyNameF14,
-	evdevKeyF15:        evdevKeyNameF15,
-	evdevKeyF16:        evdevKeyNameF16,
-	evdevKeyF17:        evdevKeyNameF17,
-	evdevKeyF18:        evdevKeyNameF18,
-	evdevKeyF19:        evdevKeyNameF19,
-	evdevKeyF20:        evdevKeyNameF20,
-	evdevKeyF21:        evdevKeyNameF21,
-	evdevKeyF22:        evdevKeyNameF22,
-	evdevKeyF23:        evdevKeyNameF23,
-	evdevKeyF24:        evdevKeyNameF24,
-	evdevKeyU:          "u",
-	evdevKeyV:          "v",
-	evdevKeyW:          "w",
-	evdevKeyX:          "x",
-	evdevKeyY:          "y",
-	evdevKeyZ:          "z",
-	evdevKey1:          "1",
-	evdevKey2:          "2",
-	evdevKey3:          "3",
-	evdevKey4:          "4",
-	evdevKey5:          "5",
-	evdevKey6:          "6",
-	evdevKey7:          "7",
-	evdevKey8:          "8",
-	evdevKey9:          "9",
-	evdevKey0:          "0",
-	evdevKeyMinus:      "-",
-	evdevKeyEqual:      "=",
-	evdevKeyLeftBrace:  "[",
-	evdevKeyRightBrace: "]",
-	evdevKeyBackslash:  "\\",
-	evdevKeySemicolon:  ";",
-	evdevKeyApostrophe: "'",
-	evdevKeyGrave:      "`",
-	evdevKeyComma:      ",",
-	evdevKeyDot:        ".",
-	evdevKeySlash:      "/",
-	evdevKeyEnter:      evdevKeyNameReturn,
-	evdevKeySpace:      evdevKeyNameSpace,
-	evdevKeyTab:        evdevKeyNameTab,
-	evdevKeyEsc:        evdevKeyNameEscape,
-	evdevKeyBackspace:  evdevKeyNameBackspace,
-	evdevKeyDelete:     evdevKeyNameDelete,
-	evdevKeyLeft:       evdevKeyNameLeft,
-	evdevKeyRight:      evdevKeyNameRight,
-	evdevKeyUp:         evdevKeyNameUp,
-	evdevKeyDown:       evdevKeyNameDown,
-	evdevKeyHome:       evdevKeyNameHome,
-	evdevKeyEnd:        evdevKeyNameEnd,
-	evdevKeyPageUp:     evdevKeyNamePageUp,
-	evdevKeyPageDown:   evdevKeyNamePageDown,
-	evdevKeyInsert:     evdevKeyNameInsert,
+	30: "a", 48: "b", 46: "c", 32: "d", 18: "e", 33: "f", 34: "g", 35: "h", 23: "i", 36: "j",
+	37: "k", 38: "l", 50: "m", 49: "n", 24: "o", 25: "p", 16: "q", 19: "r", 31: "s", 20: "t",
+	22: "u", 47: "v", 17: "w", 45: "x", 21: "y", 44: "z",
+	11: "0", 2: "1", 3: "2", 4: "3", 5: "4", 6: "5", 7: "6", 8: "7", 9: "8", 10: "9",
+	12: "-", 13: "=", 26: "[", 27: "]", 43: "\\", 39: ";", 40: "'", 41: "`", 51: ",", 52: ".",
+	53: "/", 28: evdevKeyNameReturn, 57: "Space", 15: evdevKeyNameTab, 1: evdevKeyNameEscape,
+	14: evdevKeyNameBackspace, 111: evdevKeyNameDelete, 105: evdevKeyNameLeft,
+	106: evdevKeyNameRight, 103: "Up", 108: evdevKeyNameDown, 102: evdevKeyNameHome,
+	107: evdevKeyNameEnd, 104: evdevKeyNamePageUp,
+	109: evdevKeyNamePageDown, 110: evdevKeyNameInsert,
+	59: evdevKeyNameF1, 60: evdevKeyNameF2, 61: evdevKeyNameF3, 62: evdevKeyNameF4,
+	63: evdevKeyNameF5, 64: evdevKeyNameF6, 65: evdevKeyNameF7, 66: evdevKeyNameF8,
+	67: evdevKeyNameF9, 68: evdevKeyNameF10, 87: evdevKeyNameF11, 88: evdevKeyNameF12,
+	183: evdevKeyNameF13, 184: evdevKeyNameF14, 185: evdevKeyNameF15, 186: evdevKeyNameF16,
+	187: evdevKeyNameF17, 188: evdevKeyNameF18, 189: evdevKeyNameF19, 190: evdevKeyNameF20,
+	191: evdevKeyNameF21, 192: evdevKeyNameF22, 193: evdevKeyNameF23, 194: evdevKeyNameF24,
 
 	// Keypad names match what neru_normalize_xkb_name gives with NumLock off
 	// (internal/adapter/platform/linux/wayland_keymap.c), so every Linux tap
 	// agrees. The ten dual function keys are wrong with NumLock on.
-	evdevKeyKPAsterisk: "*",
-	evdevKeyKPMinus:    "-",
-	evdevKeyKPPlus:     "+",
-	evdevKeyKPSlash:    "/",
-	evdevKeyKPEnter:    evdevKeyNameReturn,
-	evdevKeyKP5:        "5",
-	evdevKeyKP7:        evdevKeyNameHome,
-	evdevKeyKP8:        evdevKeyNameUp,
-	evdevKeyKP9:        evdevKeyNamePageUp,
-	evdevKeyKP4:        evdevKeyNameLeft,
-	evdevKeyKP6:        evdevKeyNameRight,
-	evdevKeyKP1:        evdevKeyNameEnd,
-	evdevKeyKP2:        evdevKeyNameDown,
-	evdevKeyKP3:        evdevKeyNamePageDown,
-	evdevKeyKP0:        evdevKeyNameInsert,
-	evdevKeyKPDot:      evdevKeyNameDelete,
+	55: "*", 74: "-", 78: "+", 98: "/", 96: evdevKeyNameReturn, 76: "5", 71: evdevKeyNameHome,
+	72: "Up", 73: evdevKeyNamePageUp, 75: evdevKeyNameLeft, 77: evdevKeyNameRight,
+	79: evdevKeyNameEnd,
+	80: evdevKeyNameDown, 81: evdevKeyNamePageDown, 82: evdevKeyNameInsert, 83: evdevKeyNameDelete,
 }
 
 type evdevModifierState struct {
