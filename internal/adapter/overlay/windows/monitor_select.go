@@ -67,7 +67,7 @@ func (m *Manager) DrawMonitorSelect(
 		subtitleFont := float64(fitted.SubtitleFontSize) * scale
 
 		panel, labelRect, subtitleRect, radius := manager.LayoutMonitorSelectPanel(
-			target.Bounds, target.Label, target.Subtitle, fitted, scale, roundPixels,
+			target.Bounds, target.Label, target.Subtitle, fitted, scale,
 		)
 		panel = panel.Sub(target.Bounds.Min)
 		labelRect = labelRect.Sub(target.Bounds.Min)

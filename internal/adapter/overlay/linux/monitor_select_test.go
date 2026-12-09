@@ -16,7 +16,7 @@ func TestLayoutMonitorSelectPanel_OddWidth(t *testing.T) {
 	style := manager.MonitorSelectStyle{FontSize: 10}
 
 	panel, labelRect, subtitleRect, radius := manager.LayoutMonitorSelectPanel(
-		monitor, "A", "", style, 1, truncatePixels,
+		monitor, "A", "", style, 1,
 	)
 
 	// Label 7 px wide, 14 px tall, no padding: a 7x14 panel centered on (50, 50).

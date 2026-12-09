@@ -800,7 +800,6 @@ func (o *sharedOverlay) drawMonitorSelect(
 			target.Subtitle,
 			fitted,
 			o.srf.surfaceScale(),
-			truncatePixels,
 		)
 		o.drawRoundedRect(panel, radius, spec.background, spec.border, spec.borderWidth)
 

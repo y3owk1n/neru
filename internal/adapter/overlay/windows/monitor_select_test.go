@@ -21,7 +21,6 @@ func TestLayoutMonitorSelectPanel_OddWidth(t *testing.T) {
 		"",
 		style,
 		1,
-		roundPixels,
 	)
 
 	// Label 7 by 14 px with no padding, so a 7x14 panel centered on (50, 50).
@@ -55,7 +54,6 @@ func TestLayoutMonitorSelectPanel_OwnMonitor(t *testing.T) {
 		"",
 		style,
 		1,
-		roundPixels,
 	)
 
 	if want := image.Rect(2877, 533, 2884, 547); panel != want {

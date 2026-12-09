@@ -788,10 +788,6 @@ func detectLinuxOverlayBackend() linuxOverlayBackend {
 	return linuxOverlayBackendUnknown
 }
 
-// truncatePixels drops the fraction of a scaled monitor-select padding, as
-// the Linux panels always have.
-func truncatePixels(value float64) int { return int(value) }
-
 // monitorSelectDrawSpec holds the parsed colors both backends'
 // DrawMonitorSelect use. Font sizes are fitted per target
 // (manager.MonitorSelectStyle.FittedTo). As on darwin, all labels share one
