@@ -1024,7 +1024,7 @@ func (o *sharedOverlay) startMouseActionAnimation(
 			return
 		}
 
-		eased := applyEasing(style.Easing, rawProgress)
+		eased := motion.Ease(style.Easing, rawProgress)
 		scale := max(motion.Lerp(style.StartScale, style.EndScale, eased), 0)
 		opacity := motion.Lerp(style.StartOpacity, style.EndOpacity, eased)
 		diameter := baseSize * scale

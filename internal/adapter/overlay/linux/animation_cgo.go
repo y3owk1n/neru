@@ -6,8 +6,6 @@ import (
 	"image"
 	"math"
 	"time"
-
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/motion"
 )
 
 const (
@@ -18,14 +16,6 @@ const (
 	defaultMouseActionDuration = 260 * time.Millisecond
 )
 
-// Easing curves the mouse action indicator config accepts.
-const (
-	easingLinear    = "linear"
-	easingEaseIn    = "ease_in"
-	easingEaseOut   = "ease_out"
-	easingEaseInOut = "ease_in_out"
-)
-
 // ARGB (0xAARRGGBB) layout for fading indicator colors.
 const (
 	alphaShift            = 24
@@ -33,34 +23,6 @@ const (
 	rgbMask        uint32 = 0x00FFFFFF
 	alphaRoundBias        = 0.5
 )
-
-// applyEasing maps progress in [0,1] through the named curve. Unknown names
-// get ease_out, the config default.
-func applyEasing(easing string, progress float64) float64 {
-	if progress <= 0 {
-		return 0
-	}
-
-	if progress >= 1 {
-		return 1
-	}
-
-	switch easing {
-	case easingLinear:
-		return progress
-	case easingEaseIn:
-		return progress * progress * progress
-	case easingEaseInOut:
-		return motion.EaseInOut(progress)
-	case easingEaseOut:
-		// Falls through to the default below.
-	}
-
-	// ease_out is `1 - (1-t)^3`.
-	inv := 1 - progress
-
-	return 1 - inv*inv*inv
-}
 
 // applyOpacity scales an ARGB color's alpha by opacity in [0,1].
 func applyOpacity(color uint32, opacity float64) uint32 {

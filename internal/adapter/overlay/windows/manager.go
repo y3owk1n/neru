@@ -17,6 +17,7 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/grid"
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/hints"
+	"github.com/y3owk1n/neru/internal/adapter/overlay/render/motion"
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/recursivegrid"
 	winplatform "github.com/y3owk1n/neru/internal/adapter/platform/windows"
 	"github.com/y3owk1n/neru/internal/config"
@@ -855,7 +856,7 @@ func (m *Manager) animateMouseAction(
 				progressFraction = 1.0
 			}
 
-			progress := ease(progressFraction, style.Easing)
+			progress := motion.Ease(style.Easing, progressFraction)
 			scale := style.StartScale + progress*(style.EndScale-style.StartScale)
 			opacity := style.StartOpacity + progress*(style.EndOpacity-style.StartOpacity)
 
@@ -915,38 +916,6 @@ func (m *Manager) animateMouseAction(
 				return
 			}
 		}
-	}
-}
-
-func ease(progressFraction float64, easing string) float64 {
-	switch easing {
-	case "ease_in":
-		res := progressFraction * progressFraction * progressFraction
-
-		return res
-
-	case "ease_out":
-		invT := 1.0 - progressFraction
-		res := 1.0 - invT*invT*invT
-
-		return res
-
-	case "ease_in_out":
-		if progressFraction < 0.5 { //nolint:mnd
-			res := 4.0 * progressFraction * progressFraction * progressFraction
-
-			return res
-		}
-
-		invT := 1.0 - progressFraction
-		res := 1.0 - 4.0*invT*invT*invT
-
-		return res
-
-	case "linear":
-		fallthrough
-	default:
-		return progressFraction
 	}
 }
 
