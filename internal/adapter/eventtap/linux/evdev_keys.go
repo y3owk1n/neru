@@ -63,6 +63,8 @@ const (
 	evdevKeyNameBackspace = "Backspace"
 	evdevKeyNameDelete    = "Delete"
 	evdevKeyNameLeft      = "Left"
+	evdevKeyNameRight     = "Right"
+	evdevKeyNameDown      = "Down"
 	evdevKeyNameHome      = "Home"
 	evdevKeyNameEnd       = "End"
 	evdevKeyNamePageUp    = "PageUp"
@@ -114,8 +116,9 @@ var evdevKeyNames = map[uint16]string{
 	11: "0", 2: "1", 3: "2", 4: "3", 5: "4", 6: "5", 7: "6", 8: "7", 9: "8", 10: "9",
 	12: "-", 13: "=", 26: "[", 27: "]", 43: "\\", 39: ";", 40: "'", 41: "`", 51: ",", 52: ".",
 	53: "/", 28: evdevKeyNameReturn, 57: "Space", 15: evdevKeyNameTab, 1: evdevKeyNameEscape,
-	14: evdevKeyNameBackspace, 111: evdevKeyNameDelete, 105: evdevKeyNameLeft, 106: "Right",
-	103: "Up", 108: "Down", 102: evdevKeyNameHome, 107: evdevKeyNameEnd, 104: evdevKeyNamePageUp,
+	14: evdevKeyNameBackspace, 111: evdevKeyNameDelete, 105: evdevKeyNameLeft,
+	106: evdevKeyNameRight, 103: "Up", 108: evdevKeyNameDown, 102: evdevKeyNameHome,
+	107: evdevKeyNameEnd, 104: evdevKeyNamePageUp,
 	109: evdevKeyNamePageDown, 110: evdevKeyNameInsert,
 	59: evdevKeyNameF1, 60: evdevKeyNameF2, 61: evdevKeyNameF3, 62: evdevKeyNameF4,
 	63: evdevKeyNameF5, 64: evdevKeyNameF6, 65: evdevKeyNameF7, 66: evdevKeyNameF8,
@@ -128,8 +131,9 @@ var evdevKeyNames = map[uint16]string{
 	// (internal/adapter/platform/linux/wayland_keymap.c), so every Linux tap
 	// agrees. The ten dual function keys are wrong with NumLock on.
 	55: "*", 74: "-", 78: "+", 98: "/", 96: evdevKeyNameReturn, 76: "5", 71: evdevKeyNameHome,
-	72: "Up", 73: evdevKeyNamePageUp, 75: evdevKeyNameLeft, 77: "Right", 79: evdevKeyNameEnd,
-	80: "Down", 81: evdevKeyNamePageDown, 82: evdevKeyNameInsert, 83: evdevKeyNameDelete,
+	72: "Up", 73: evdevKeyNamePageUp, 75: evdevKeyNameLeft, 77: evdevKeyNameRight,
+	79: evdevKeyNameEnd,
+	80: evdevKeyNameDown, 81: evdevKeyNamePageDown, 82: evdevKeyNameInsert, 83: evdevKeyNameDelete,
 }
 
 type evdevModifierState struct {
