@@ -4096,7 +4096,7 @@ func vimFrameShows(sim *simHarness, what string, cond func(ports.VimFrame) bool)
 }
 
 // TestSimulation_VimNoScreenRead uses a vision port that
-// reads no lines, like Linux without tesseract language data.
+// reads no lines, like a platform with no screen capture.
 func TestSimulation_VimNoScreenRead(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[vimHotkey] = []string{domain.ModeNameVim}

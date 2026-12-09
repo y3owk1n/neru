@@ -16,7 +16,7 @@ The exemptions are file shapes. A new darwin backend needs no edit anywhere, and
   - `platform/linux/system_stub_contract_test.go`
   - `overlay/linux/stub_contract_test.go`
   - `eventtap/linux/global_hotkey_stub_contract_nocgo_test.go`
-  - `vision/adapter_stub_contract_linux_test.go` and `vision/adapter_stub_contract_windows_test.go`. The port is implemented on both, so these check the *shape* of every result instead of a refusal. Capture and recognition each return a result or a reason, never neither and never both. On Windows the only `CodeNotSupported` recognition may return is for a missing OCR language pack, and it has to say so.
+  - `vision/adapter_stub_contract_linux_test.go` and `vision/adapter_stub_contract_windows_test.go`. The port is implemented on both, so these check the *shape* of every result instead of a refusal. Capture and recognition each return a result or a reason, never neither and never both. Recognition is compiled in and never returns `CodeNotSupported`.
   - `scroll_modifier_stub_contract_test.go`, `scroll_stub_contract_nocgo_test.go` and `click_stub_contract_test.go` in `platform/linux/inject`
   - `appwatcher/ui_watch_stub_contract_test.go`
   - `overlay_stub_contract_other_test.go` in each of `overlay/render/{grid,hints,modeindicator}`

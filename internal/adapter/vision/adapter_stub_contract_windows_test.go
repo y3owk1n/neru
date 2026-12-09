@@ -5,20 +5,18 @@ package vision_test
 import (
 	"context"
 	"image"
-	"strings"
 	"testing"
 
 	"golang.org/x/sys/windows"
 
-	platformwindows "github.com/y3owk1n/neru/internal/adapter/platform/windows"
 	"github.com/y3owk1n/neru/internal/adapter/vision"
 	"github.com/y3owk1n/neru/internal/config"
 	"github.com/y3owk1n/neru/internal/derrors"
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// The only CodeNotSupported recognition may return is a missing OCR language
-// pack. On headless CI, capture may fail and the pack may be missing.
+// Recognition is compiled in and never returns CodeNotSupported. On headless
+// CI, capture may fail.
 
 func TestVisionAdapter_RecognitionWindows(t *testing.T) {
 	adapter := vision.NewAdapter(nil)
@@ -71,9 +69,8 @@ func TestVisionAdapter_RecognitionWindows(t *testing.T) {
 				return
 			}
 
-			if derrors.IsNotSupported(err) && !strings.Contains(err.Error(), "language") {
-				t.Errorf("%s reports CodeNotSupported without naming the OCR language "+
-					"pack, which is the only thing Windows can be missing: %v",
+			if derrors.IsNotSupported(err) {
+				t.Errorf("%s reports CodeNotSupported, but text recognition is compiled in: %v",
 					testCase.name, err)
 			}
 		})
@@ -228,25 +225,13 @@ func TestVisionAdapter_OnceChangedWindows(t *testing.T) {
 }
 
 // TestVisionAdapter_ReadLines sends the empty
-// region vim mode uses as a probe before it captures.
+// region vim mode uses as a probe before it captures. Recognition is compiled
+// in, so it always answers CodeInvalidInput.
 func TestVisionAdapter_ReadLines(t *testing.T) {
 	lines, err := vision.NewAdapter(nil).ReadLines(
 		context.Background(), image.Rectangle{}, ports.TextFast,
 	)
-	if lines != nil || err == nil {
-		t.Fatalf("ReadLines(empty) = %v, %v, want nothing and an error", lines, err)
-	}
-
-	engine := platformwindows.OCRHealth(t.Context())
-	if engine != nil && derrors.GetCode(err) != derrors.GetCode(engine) {
-		t.Fatalf(
-			"ReadLines(empty) = %v with no OCR engine (%v), want the engine's answer",
-			err,
-			engine,
-		)
-	}
-
-	if engine == nil && derrors.GetCode(err) != derrors.CodeInvalidInput {
-		t.Fatalf("ReadLines(empty) = %v with an OCR engine, want CodeInvalidInput", err)
+	if lines != nil || derrors.GetCode(err) != derrors.CodeInvalidInput {
+		t.Fatalf("ReadLines(empty) = %v, %v, want nothing and CodeInvalidInput", lines, err)
 	}
 }

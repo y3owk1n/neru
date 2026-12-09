@@ -13,9 +13,6 @@ import (
 const (
 	noteScreenShareHide = "hiding the overlay from a screen share is an NSWindow sharing level " +
 		"on macOS and a display affinity on Windows, with no X11 or Wayland counterpart"
-	noteVisionConfidence = "Windows.Media.Ocr reports no per-word confidence, so every word " +
-		"scores one there and a floor keeps everything, while the Vision framework and tesseract " +
-		"score each word"
 	noteMacOSSurfaces = "the menu bar, the Dock, Notification Center, Stage Manager, " +
 		"picture-in-picture and the screen-capture chrome are macOS surfaces with no counterpart"
 	noteMissionControl = "Mission Control is a macOS concept, so the detection never fires " +
@@ -40,11 +37,10 @@ var captureScopeOptions = []string{
 	"app_configs.capture_scope",
 }
 
-// darwinOnly, darwinAndLinux and darwinAndWindows are the narrow columns in
-// use. Add a new one when an option needs it. Don't reuse the nearest fit.
+// darwinOnly and darwinAndWindows are the narrow columns in use. Add a new
+// one when an option needs it. Don't reuse the nearest fit.
 var (
 	darwinOnly       = parity.Platforms{parity.Darwin}
-	darwinAndLinux   = parity.Platforms{parity.Darwin, parity.Linux}
 	darwinAndWindows = parity.Platforms{parity.Darwin, parity.Windows}
 )
 
@@ -108,11 +104,6 @@ func PlatformSupport() parity.Declaration {
 			"mode_indicator.vim.border_color",
 		),
 
-		parity.On(parity.KindOption, darwinAndLinux, noteVisionConfidence,
-			"hints.vision.minimum_confidence",
-			"hints.vision.button_min_confidence",
-			"hints.vision.generic_clickable_min_confidence",
-		),
 		parity.Everywhere(parity.KindOption,
 			"recursive_grid.animation.enabled",
 			"recursive_grid.animation.duration_ms",
@@ -158,10 +149,13 @@ func PlatformSupport() parity.Declaration {
 		),
 
 		parity.Everywhere(parity.KindOption, captureScopeOptions...),
-		// Vision text runs everywhere: Vision on macOS, tesseract on Linux,
-		// Windows.Media.Ocr on Windows. The strategy value has no declaration.
+		// The vision strategy runs everywhere. yomi reads and scores text, and the
+		// contour detector finds shapes. The strategy value has no declaration.
 		parity.Everywhere(parity.KindOption,
 			"hints.vision.detect_text",
+			"hints.vision.minimum_confidence",
+			"hints.vision.button_min_confidence",
+			"hints.vision.generic_clickable_min_confidence",
 			"hints.vision.detect_rectangles",
 			"hints.vision.rectangle_max_candidates",
 			"hints.vision.rectangle_min_size",

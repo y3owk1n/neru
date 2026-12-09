@@ -138,8 +138,7 @@ Vim mode has no default hotkey, so bind one:
 
    The jump and search find text in another script by its romanization, so
    `shenzhen` finds 深圳 and `boris` finds Борис. This works once Neru has
-   read that script. On Linux, reading it needs the script's tesseract data
-   [installed](linux.md). The jump also finds the initials of words, so `sas`
+   read that script. The jump also finds the initials of words, so `sas`
    jumps to "Save As".
 3. Act on it. `Return` clicks the character under the cursor, `y` and a
    motion copy the text as read, and `i`, `c` or `d` edit the app's text in

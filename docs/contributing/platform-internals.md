@@ -66,7 +66,7 @@ the footnotes below give the mechanism behind its limits.
 | **`monitor_select` mode**     | native panels         | Cairo panels        | Cairo panels              | Cairo panels         | layered panels            |
 | **`vim` mode**                | CALayers on the shared window | Cairo on the shared overlay | Cairo on the shared overlay | Cairo on the shared overlay | the shared overlay window |
 | **Screen capture**            | ScreenCaptureKit      | `XGetImage`         | `wlr-screencopy`          | portal ScreenCast, consent ⁴ | `BitBlt` ⁴        |
-| **Vision / OCR detection**    | Vision framework      | tesseract and contour ⁵ | tesseract and contour ⁵ | tesseract and contour ⁵ | `Windows.Media.Ocr` and contour ⁵ |
+| **Vision / OCR detection**    | yomi and contour ⁵    | yomi and contour ⁵ | yomi and contour ⁵ | yomi and contour ⁵ | yomi and contour ⁵ |
 | **Key feed (`action feed`)** | `CGEventPost`         | XTest                | uinput / virtual-keyboard | uinput               | `SendInput`               |
 | **Service management (`neru services`)** | launchd user agent | systemd user unit only ² | systemd user unit only ² | systemd user unit only ² | Task Scheduler logon task |
 
@@ -138,59 +138,20 @@ How each platform handles Neru's own windows in a capture:
   labels before it captures, and snap refuses those strategies while a mode is
   open.
 
-⁵ **Vision.** Linux uses tesseract. It finds language data through
-`TESSDATA_PREFIX` and then the distribution paths. A missing
-`eng.traineddata` gets `ERR_NOT_SUPPORTED` naming that file.
+⁵ **Vision.** Every platform reads text with yomi, a pure-Go recognizer Neru
+links, with its models compiled in. It finds button shapes with the contour
+detector in the same frame, with its shipped thresholds. None uses the
+platform's own OCR.
 
-On Linux, a vim accurate read reads the frame a second time in the languages of other
-scripts the locale names, such as Chinese or Russian. With none named, vim
-keeps the fast read and reads nothing a second time. The second read runs on a
-separately locked engine, so the fast read a keystroke waits on does not
-queue behind it.
+One yomi engine holds every recognizer and a router that picks each line's
+script. So a read needs no language data, OCR pack or locale, and an accurate
+read reads nothing a fast one did not. `copy_text` keeps the text the hints
+pass read, since that read is already accurate.
 
-The second read's line replaces eng's where it has a wide character or mostly
-non-Latin letters and eng's has neither. A few Cyrillic lookalikes that a
-Russian read puts in an English line do not count.
-
-tesseract's boxes for
-Chinese and Japanese characters drift by most of a character. So a run of them
-becomes one word, cut into cells of even pitch at blank columns where possible.
-The second read scales the frame to two pixels a point, because at one
-tesseract keeps eng's reading of small Chinese.
-
-Windows uses `Windows.Media.Ocr`, which reports no per-word confidence. Its
-engine reads in the first account language with an OCR pack. A vim accurate
-read also reads the frame with an engine for the first Chinese, Japanese or
-Korean language in `GlobalizationPreferences.Languages`, built with
-`TryCreateFromLanguage`. It merges the lines as Linux does. With no such
-language, or when the first engine already reads it, vim keeps the fast read.
-
-Each engine runs on its own worker thread, and the accurate read has its own
-copy of the first engine. A fast read does not queue behind it.
-
-On Linux and Windows, the contour detector finds rectangles in the same frame,
-with its shipped thresholds.
-
-macOS places hints with Vision's fast recognizer over the whole frame. At that
-size it misreads small text. It reads only Latin script, so Chinese, Japanese
-or Korean comes out as Latin noise.
-
-On macOS, `copy_text` reads a screen-found hint again on a capture of only
-the hint's box. Once vim mode's accurate read is prepared, `copy_text` reads that capture
-with the accurate recognizer, in the helper process vim mode uses. The accurate
-recognizer reads all scripts and spells small text correctly.
-
-`copy_text` uses the fast recognizer in three cases: until the preparation is
-done, when the helper fails, and when the accurate read finds no text. It runs
-with language correction off, at three times the box's size in points.
-
-Any one fast read of that capture can still swap a letter. So Neru reads a
-one-line box at five heights from 80 to 120 pixels and keeps the most common
-result. That reads every line of the OCR fixtures word for word. One read at
-the captured size misread about one line in seven.
-
-A read that takes longer than 500 ms is dropped, and the copy uses the hints
-pass's text.
+yomi gives each word's characters in reading order with a box each. A run of
+Chinese or Japanese characters is cut into cells of even pitch from its ink.
+On Windows the frame is in physical pixels, and yomi reads it at the monitor's
+DPI scale.
 
 Recognized text is not logged or stored.
 
@@ -463,28 +424,11 @@ Mode logic is shared. Only these rows differ, by rendering or element discovery.
 | Mode              | Feature                        | macOS                      | Linux                      | Windows                     |
 | ----------------- | ------------------------------ | -------------------------- | -------------------------- | --------------------------- |
 | **Hints**         | Element discovery              | full AX tree            | AT-SPI, toolkit-dependent | UIA, control view only |
-| **Hints**         | `vision` strategy + per-app overrides | Vision framework, text and rectangles | tesseract for text, the contour detector for rectangles | `Windows.Media.Ocr` for text, the contour detector for rectangles, no confidence |
+| **Hints**         | `vision` strategy + per-app overrides | yomi for text, the contour detector for rectangles | yomi for text, the contour detector for rectangles | yomi for text, the contour detector for rectangles |
 | **Hints**         | Label arrow / tail             | NSBezierPath            | Cairo triangle          | triangle |
 | **Scroll**        | Smooth scroll animation        | continuous              | continuous (X11: whole notches) | 120ths of a notch |
 | **Monitor select**| Whole mode                     | native panels           | Cairo panels            | one layered window per display |
-| **Vim**           | Whole mode                     | Vision line reads with per-character boxes, CALayers on the shared window | tesseract character boxes placed by their ink, Cairo on the shared overlay | Windows.Media.Ocr word boxes split into characters by their ink, the shared overlay window |
-
-On macOS vim mode's accurate read runs in a helper process. It is the same
-binary, started with the hidden `read-text-lines` command for each read. The
-daemon sends it the captured pixels through a pipe.
-
-The first time Vision sees a script, it compiles a model for it. That takes
-seconds, and all other reads in the process wait for the compile. So the
-daemon itself runs only fast reads. Vision caches the compiled models, keyed
-by the app's bundle ID (or its executable's name) and the macOS build. So the
-compile runs again after an install, a macOS update or a renamed binary, but
-not after a rebuild.
-
-The vision adapter has the helper read a sample of Latin, Arabic, Devanagari
-and Chinese text, which compiles all of those models. This starts at launch
-when the configuration can open vim mode, and otherwise at the first vim
-session. Vim mode's accurate reads wait for it, so the same models are not
-compiled in a second process.
+| **Vim**           | Whole mode                     | yomi character boxes, Chinese and Japanese placed by their ink, CALayers on the shared window | yomi character boxes, Chinese and Japanese placed by their ink, Cairo on the shared overlay | yomi character boxes, Chinese and Japanese placed by their ink, the shared overlay window |
 
 The rest is the same on all three, including label placement, the
 search badge, label sizing, virtual pointer indicators, transition animations,

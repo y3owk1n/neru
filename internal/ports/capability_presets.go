@@ -45,7 +45,8 @@ func DarwinCapabilities() PlatformCapabilities {
 			"system dark mode detection available via Cocoa appearance APIs",
 		),
 		Vision: supportedCapability(
-			"OCR element detection available via the Vision framework and ScreenCaptureKit",
+			"vision element detection via yomi OCR over a ScreenCaptureKit capture, " +
+				"with button shapes from the contour detector over the same frame",
 		),
 		KeyFeed:   supportedCapability("key injection available via CGEventPost"),
 		Systray:   supportedCapability("tray icon available via NSStatusItem"),
@@ -125,17 +126,14 @@ func LinuxCapabilities() PlatformCapabilities {
 			"dark mode detection via freedesktop appearance portal (Settings.Read), with kdeglobals fallback",
 		),
 		// Static, so the detail lists what a machine can still lack: KDE's
-		// one-time screen sharing consent, the tesseract language data (a
-		// separate package) and an engine in the CGO-off build.
-		// VisionPort.Health checks the live session.
+		// one-time screen sharing consent. Recognition (yomi) is compiled in, and
+		// capture needs a cgo build. VisionPort.Health checks the live session.
 		Vision: supportedCapability(
-			"vision element detection via tesseract OCR over a screen capture " +
+			"vision element detection via yomi OCR over a screen capture " +
 				"(wlr-screencopy on wlroots, XGetImage on X11, the xdg-desktop-portal " +
 				"ScreenCast session on KDE and COSMIC, which asks for screen-sharing consent " +
-				"once), with button shapes from the contour detector over the same " +
-				"frame. Text needs a cgo build and the tesseract eng language data installed, " +
-				"which vim mode also reads a character at a time, with a second read in the " +
-				"languages of other scripts the locale names when their data is installed",
+				"once), with button shapes from the contour detector over the same frame. " +
+				"Capture needs a cgo build",
 		),
 		KeyFeed: supportedCapability(
 			"key injection via XTest on X11, and on Wayland a uinput virtual keyboard " +
@@ -205,10 +203,8 @@ func WindowsCapabilities() PlatformCapabilities {
 				"(Themes\\Personalize AppsUseLightTheme)",
 		),
 		Vision: supportedCapability(
-			"vision element detection via Windows.Media.Ocr over a BitBlt screen " +
-				"capture, with button shapes from the contour detector over the same " +
-				"frame. Text needs an OCR language pack for one of the account's languages, " +
-				"and vim mode splits each word it reads into characters by their ink",
+			"vision element detection via yomi OCR over a BitBlt screen capture, " +
+				"with button shapes from the contour detector over the same frame",
 		),
 		KeyFeed: supportedCapability("key injection available via SendInput"),
 		Systray: supportedCapability(

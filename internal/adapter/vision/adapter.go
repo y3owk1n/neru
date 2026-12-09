@@ -13,9 +13,6 @@ import (
 // adapter_linux.go, adapter_windows.go and adapter_other.go.
 type Adapter struct {
 	logger *zap.Logger
-	// linesHelper is the hidden command for accurate line reads in a child
-	// process. Empty reads in this process.
-	linesHelper string
 	// lastRead is the last fast read. ReadLinesOnceChanged waits for the
 	// screen to change from it.
 	lastRead lastRead
@@ -23,27 +20,13 @@ type Adapter struct {
 	accurateReady atomic.Pointer[chan struct{}]
 }
 
-// Option configures an Adapter.
-type Option func(*Adapter)
-
-// WithLinesHelper runs accurate line reads in a child process with the hidden
-// command. See lines_helper_darwin.go.
-func WithLinesHelper(command string) Option {
-	return func(a *Adapter) { a.linesHelper = command }
-}
-
 // NewAdapter creates a vision adapter.
-func NewAdapter(logger *zap.Logger, opts ...Option) ports.VisionPort {
+func NewAdapter(logger *zap.Logger) ports.VisionPort {
 	if logger == nil {
 		logger = zap.NewNop()
 	}
 
-	adapter := &Adapter{logger: logger.Named("vision")}
-	for _, opt := range opts {
-		opt(adapter)
-	}
-
-	return adapter
+	return &Adapter{logger: logger.Named("vision")}
 }
 
 // Every platform file satisfies ports.VisionPort, including adapter_other.go.
@@ -79,7 +62,7 @@ func (a *Adapter) PrepareAccurateRead() <-chan struct{} {
 }
 
 // prepareAccurateRead runs prepare and closes ready. On failure the first
-// accurate read compiles what it needs.
+// accurate read does that work itself.
 func (a *Adapter) prepareAccurateRead(ready chan struct{}, prepare func() error) {
 	defer close(ready)
 

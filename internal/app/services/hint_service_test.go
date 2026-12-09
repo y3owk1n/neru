@@ -156,10 +156,10 @@ func TestHintService_GenerateHintsVisionWithNilPortReturnsSupplementaryElements(
 	}
 }
 
-// Off macOS the overlay would be empty, so the user is told what to install
+// Off macOS the overlay would be empty, so the user is told what is missing
 // (ADR 0002).
 func TestHintService_VisionUnavailable(t *testing.T) {
-	const missing = "install the tesseract eng language data"
+	const missing = "no display server to capture"
 
 	notified := make(chan string, 4)
 

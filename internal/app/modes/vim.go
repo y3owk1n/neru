@@ -403,8 +403,7 @@ func (h *handlerState) startRefine() {
 
 // cancelYoungRefine cancels the accurate read in flight if it is still
 // preparing or younger than vimRefineLetFinish. Preparation keeps running.
-// Cancel stops tesseract, Windows OCR, macOS Vision, the macOS helper process
-// and the icon pass.
+// Cancel stops a yomi read and the icon pass.
 func (h *handlerState) cancelYoungRefine() {
 	session := h.vim
 	if session.refining &&
