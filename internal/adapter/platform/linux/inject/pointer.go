@@ -210,28 +210,27 @@ func ScrollAtCursor(deltaX, deltaY int, modifiers action.Modifiers) error {
 		return nil
 	}
 
-	// Drop chunks scheduled before a reload turned animation off.
-	scrollAnim.Stop()
-
 	frames := 0
 	if currentLinuxBackend() == linuxBackendWayland {
 		frames = linuxplatform.LibeiScrollFrames(float64(max(abs(deltaX), abs(deltaY))))
 	}
 
-	if frames > 0 {
+	// A long libei scroll goes out a burst per frame, at smooth scroll's pace,
+	// so the compositor keeps up. A scroll sent meanwhile waits for it.
+	if frames > 0 || scrollAnim.Busy() {
 		err := scrollBackendAvailable()
 		if err != nil {
 			return err
 		}
 
-		// A long libei scroll goes out a burst per frame, at smooth scroll's
-		// pace, so the compositor keeps up.
-		scrollAnim.Animate(
-			deltaX, deltaY, modifiers, frames, frames*libeiFrameMs, 1,
-		)
+		frames = max(frames, 1)
+		scrollAnim.Queue(deltaX, deltaY, modifiers, frames, frames*libeiFrameMs, 1)
 
 		return nil
 	}
+
+	// Drop chunks scheduled before a reload turned animation off.
+	scrollAnim.Stop()
 
 	return scrollAtCursorNow(deltaX, deltaY, modifiers)
 }
