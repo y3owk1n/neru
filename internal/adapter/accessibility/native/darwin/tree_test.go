@@ -7,34 +7,43 @@ import (
 	"testing"
 )
 
-func TestClipToWindow(t *testing.T) {
+func TestClipFrame(t *testing.T) {
 	t.Parallel()
 
-	window := image.Rect(100, 100, 500, 400)
+	window := image.Rect(0, 0, 600, 400)
+	scrollArea := image.Rect(500, 0, 600, 400)
 
 	tests := []struct {
-		name  string
-		frame image.Rectangle
-		want  image.Rectangle
+		name   string
+		bounds image.Rectangle
+		frame  image.Rectangle
+		want   image.Rectangle
 	}{
-		{"inside", image.Rect(150, 150, 250, 200), image.Rect(150, 150, 250, 200)},
-		{"past the right edge", image.Rect(400, 150, 700, 200), image.Rect(400, 150, 500, 200)},
-		{"past the top edge", image.Rect(150, 50, 250, 150), image.Rect(150, 100, 250, 150)},
-		{"no area", image.Rect(450, 150, 450, 200), image.Rect(450, 150, 450, 200)},
+		{"inside", window, image.Rect(150, 150, 250, 200), image.Rect(150, 150, 250, 200)},
+		{
+			"past the right edge",
+			window,
+			image.Rect(400, 150, 700, 200),
+			image.Rect(400, 150, 600, 200),
+		},
+		{"past the top edge", window, image.Rect(150, -50, 250, 50), image.Rect(150, 0, 250, 50)},
+		{
+			"inside a scroll area",
+			scrollArea,
+			image.Rect(300, 150, 800, 200),
+			image.Rect(500, 150, 600, 200),
+		},
+		{"no area", window, image.Rect(450, 150, 450, 200), image.Rect(450, 150, 450, 200)},
 	}
 
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			rootInfo := NewElementInfo("AXWindow", "", "", window)
-			childInfo := NewElementInfo("AXButton", "", "", testCase.frame)
-			root := &TreeNode{info: &rootInfo}
-			root.children = []*TreeNode{{info: &childInfo, parent: root}}
+			info := NewElementInfo("AXButton", "", "", testCase.frame)
+			clipFrame(&info, testCase.bounds)
 
-			clipToWindow(root, window)
-
-			if got := rectFromInfo(&childInfo); got != testCase.want {
+			if got := rectFromInfo(&info); got != testCase.want {
 				t.Errorf("frame = %v, want %v", got, testCase.want)
 			}
 		})

@@ -277,7 +277,6 @@ func BuildTree(ctx context.Context, root *Element, opts TreeOptions) (*TreeNode,
 	default:
 	}
 
-	clipToWindow(node, windowBounds)
 	accumulateSearchText(node)
 
 	buildElapsed := time.Since(buildStart)
@@ -539,6 +538,7 @@ func buildChildrenSequential(
 
 	// Second pass: create nodes and recurse.
 	for _, data := range validChildren {
+		clipFrame(data.info, clipBounds)
 		childNode := getTreeNode(data.element, data.info, parent, 0)
 
 		parent.children = append(parent.children, childNode)
@@ -559,18 +559,15 @@ func buildChildrenSequential(
 	}
 }
 
-// clipToWindow cuts each frame to the window, so a half-visible element is
-// labeled, hit tested and clicked at the center of the part that shows.
-func clipToWindow(root *TreeNode, window image.Rectangle) {
-	root.walkTree(func(node *TreeNode) bool {
-		clipped := rectFromInfo(node.info).Intersect(window)
-		if !clipped.Empty() {
-			node.info.position = clipped.Min
-			node.info.size = clipped.Size()
-		}
-
-		return true
-	})
+// clipFrame cuts info's frame to bounds, the window narrowed by any scroll
+// area around the element, so a half-visible element is labeled, hit tested
+// and clicked at the center of the part that shows.
+func clipFrame(info *ElementInfo, bounds image.Rectangle) {
+	clipped := rectFromInfo(info).Intersect(bounds)
+	if !clipped.Empty() {
+		info.position = clipped.Min
+		info.size = clipped.Size()
+	}
 }
 
 // minElementSize is the smallest side, in points, a Chromium element keeps.
