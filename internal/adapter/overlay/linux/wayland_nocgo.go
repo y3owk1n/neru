@@ -41,7 +41,7 @@ func (o *wlrootsOverlay) Resize()                                               
 func (o *wlrootsOverlay) Destroy()                                               {}
 func (o *wlrootsOverlay) UpdateGridMatches(string)                               {}
 func (o *wlrootsOverlay) SetHideUnmatched(bool)                                  {}
-func (o *wlrootsOverlay) setOriginOffset(image.Point)                            {}
+func (o *wlrootsOverlay) setActiveScreen(image.Rectangle)                        {}
 func (o *wlrootsOverlay) DrawGrid(*domainGrid.Grid, string, gridcomponent.Style) {}
 func (o *wlrootsOverlay) forgetGridPointer()                                     {}
 

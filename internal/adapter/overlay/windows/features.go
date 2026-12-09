@@ -6,6 +6,7 @@ import (
 	"image"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
@@ -113,11 +114,6 @@ func (o *winOverlay) DrawHints(
 			hint.Position(), badgeWidth, badgeHeight, radius, offset, scale,
 		)
 
-		textColor := style.TextColor()
-		if hint.MatchedPrefix() != "" {
-			textColor = style.MatchedTextColor()
-		}
-
 		bdr := float64(radius)
 		borderWidth := float64(max(style.BorderWidth(), 0)) * scale
 
@@ -136,12 +132,14 @@ func (o *winOverlay) DrawHints(
 		}
 
 		// The family is already resolved, see drawTextCentered.
-		o.drawTextCentered(
+		o.drawMatchedText(
 			hint.Label(),
+			utf8.RuneCountInString(hint.MatchedPrefix()),
 			bounds,
 			style.FontFamily(),
 			fontSize,
-			badge.ParseHexARGB(textColor),
+			badge.ParseHexARGB(style.TextColor()),
+			badge.ParseHexARGB(style.MatchedTextColor()),
 			true,
 		)
 	}

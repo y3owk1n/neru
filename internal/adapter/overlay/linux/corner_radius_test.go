@@ -37,6 +37,7 @@ type recordingSurface struct {
 	clears       int
 	flushes      int
 	badges       map[int]badgeLook
+	badgeCorners map[int]image.Point
 
 	// frameOps is the order of frame lifecycle calls. beginFrame picks the writable
 	// Wayland buffer, so a clear before it wipes the buffer on screen and leaves the
@@ -48,12 +49,14 @@ type recordingSurface struct {
 // Most tests read only the string. Glyph position, size and color tests need the
 // rest.
 type recordedText struct {
-	text       string
-	fontFamily string
-	center     image.Point
-	fontSize   float64
-	color      uint32
-	bold       bool
+	text         string
+	matched      string
+	fontFamily   string
+	center       image.Point
+	fontSize     float64
+	color        uint32
+	matchedColor uint32
+	bold         bool
 }
 
 func (s *recordingSurface) alive() bool { return true }
@@ -110,27 +113,31 @@ func (s *recordingSurface) hintBadgePrim(
 }
 
 func (s *recordingSurface) textPrim(
-	text, fontFamily string, centerX, centerY, fontSize float64, color uint32,
-	bold bool,
+	text, matched, fontFamily string,
+	centerX, centerY, fontSize float64, color, matchedColor uint32, bold bool,
 ) {
 	s.texts = append(s.texts, recordedText{
-		text:       text,
-		fontFamily: fontFamily,
-		center:     image.Pt(int(centerX), int(centerY)),
-		fontSize:   fontSize,
-		color:      color,
-		bold:       bold,
+		text:         text,
+		matched:      matched,
+		fontFamily:   fontFamily,
+		center:       image.Pt(int(centerX), int(centerY)),
+		fontSize:     fontSize,
+		color:        color,
+		matchedColor: matchedColor,
+		bold:         bold,
 	})
 }
 
 // badgePrim keeps each slot's last look, so a test can tell a separate badge
 // surface from one painted on the overlay.
-func (s *recordingSurface) badgePrim(slot int, _ image.Point, look badgeLook) badgeOutcome {
+func (s *recordingSurface) badgePrim(slot int, corner image.Point, look badgeLook) badgeOutcome {
 	if s.badges == nil {
 		s.badges = map[int]badgeLook{}
+		s.badgeCorners = map[int]image.Point{}
 	}
 
 	s.badges[slot] = look
+	s.badgeCorners[slot] = corner
 
 	return badgeShown
 }

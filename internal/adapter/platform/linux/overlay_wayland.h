@@ -159,9 +159,11 @@ void neru_wayland_overlay_hint_badge(
     NeruWaylandOverlay *overlay, double x, double y, double width, double height, double radius, int edge,
     double a_left, double a_right, double tip_x, double tip_y, unsigned int fill, unsigned int stroke,
     double stroke_width);
+// Draws text centered on x, y. Its leading bytes matched, a prefix of text,
+// draw in matched_color.
 void neru_wayland_overlay_text(
-    NeruWaylandOverlay *overlay, const char *text, const char *font_family, double x, double y, double font_size,
-    unsigned int color, int bold);
+    NeruWaylandOverlay *overlay, const char *text, const char *matched, const char *font_family, double x, double y,
+    double font_size, unsigned int color, unsigned int matched_color, int bold);
 // Badge draw results. Skipped means no overlay surface to attach to or no
 // released buffer. The badge stays hidden and the next draw retries.
 #define NERU_BADGE_DRAWN 1

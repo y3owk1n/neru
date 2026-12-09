@@ -253,10 +253,11 @@ type Interface interface {
 	Clear()
 	ClearCache()
 	ResizeToActiveScreen()
-	// SetActiveScreenOrigin sets the active screen's top left in global
-	// coordinates. Linux uses it to place screen local content on a desktop
-	// spanning surface. A no-op on macOS, where each screen has its own window.
-	SetActiveScreenOrigin(origin image.Point)
+	// SetActiveScreen sets the active screen in global coordinates. Linux uses
+	// it to place screen local content on a desktop spanning surface and to
+	// keep indicators on it. A no-op on macOS, where each screen has its own
+	// window.
+	SetActiveScreen(screen image.Rectangle)
 	SwitchTo(next Mode)
 	Subscribe(fn func(StateChange)) uint64
 	Unsubscribe(id uint64)

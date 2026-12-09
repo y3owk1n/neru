@@ -38,14 +38,14 @@ var (
 	_ overlay.CapabilityReporter = (*countingManager)(nil)
 )
 
-func (m *countingManager) Show()                               { m.hit() }
-func (m *countingManager) Hide()                               { m.hit() }
-func (m *countingManager) Clear()                              { m.hit() }
-func (m *countingManager) ClearCache()                         { m.hit() }
-func (m *countingManager) ResizeToActiveScreen()               { m.hit() }
-func (m *countingManager) SetActiveScreenOrigin(_ image.Point) { m.hit() }
-func (m *countingManager) SwitchTo(_ overlay.Mode)             { m.hit() }
-func (m *countingManager) Destroy()                            { m.hit() }
+func (m *countingManager) Show()                             { m.hit() }
+func (m *countingManager) Hide()                             { m.hit() }
+func (m *countingManager) Clear()                            { m.hit() }
+func (m *countingManager) ClearCache()                       { m.hit() }
+func (m *countingManager) ResizeToActiveScreen()             { m.hit() }
+func (m *countingManager) SetActiveScreen(_ image.Rectangle) { m.hit() }
+func (m *countingManager) SwitchTo(_ overlay.Mode)           { m.hit() }
+func (m *countingManager) Destroy()                          { m.hit() }
 
 func (m *countingManager) Mode() overlay.Mode                           { m.hit(); return overlay.ModeIdle }
 func (m *countingManager) HideHintSearchInput()                         { m.hit() }

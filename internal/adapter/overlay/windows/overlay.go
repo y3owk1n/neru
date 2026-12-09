@@ -7,6 +7,7 @@ import (
 	"image"
 	"strings"
 	"sync"
+	"unicode/utf8"
 	"unsafe"
 
 	"go.uber.org/zap"
@@ -516,25 +517,27 @@ func (o *winOverlay) drawGridCells() {
 		}
 
 		fill := style.BackgroundColorARGB()
-		text := style.TextColorARGB()
-
 		border := style.LineColorARGB()
+		matchedRunes := 0
+
 		if matched && prefix != "" {
 			fill = style.MatchedBackgroundColorARGB()
-			text = style.MatchedTextColorARGB()
 			border = style.MatchedBorderColorARGB()
+			matchedRunes = utf8.RuneCountInString(prefix)
 		}
 
 		o.drawCellFill(cell.Bounds(), fill)
 		o.drawCellBorder(cell.Bounds(), border, style.LineWidth()*scale)
 
 		if style.ShowLabels() {
-			o.drawTextCentered(
+			o.drawMatchedText(
 				label,
+				matchedRunes,
 				cell.Bounds(),
 				style.FontFamily(),
 				labelSize*scale,
-				text,
+				style.TextColorARGB(),
+				style.MatchedTextColorARGB(),
 				false,
 			)
 		}
@@ -616,6 +619,34 @@ func (o *winOverlay) drawCellBorder(
 	}
 
 	o.window.StrokeRect(bounds, border, lineWidth)
+}
+
+// glyphOverhang is the room each run of a matched label gets past its
+// measured width, since hinted and bold glyphs can ink beyond their advance.
+const glyphOverhang = 2
+
+// drawMatchedText draws label centered in bounds with its first matched runes
+// in matchedColor (badge.MatchedParts). fontSize is scaled.
+func (o *winOverlay) drawMatchedText(
+	label string,
+	matched int,
+	bounds image.Rectangle,
+	fontFamily string,
+	fontSize float64,
+	color, matchedColor uint32,
+	bold bool,
+) {
+	font := badge.TextFont{Family: fontFamily, Size: fontSize, Bold: bold}
+	for _, part := range badge.MatchedParts(label, matched, bounds, font) {
+		partColor := color
+		if part.Matched {
+			partColor = matchedColor
+		}
+
+		o.drawTextCentered(
+			part.Text, part.Bounds.Inset(-glyphOverhang), fontFamily, fontSize, partColor, bold,
+		)
+	}
 }
 
 // drawTextCentered draws text in fontFamily without resolving it. Families
