@@ -60,43 +60,17 @@ func noMouseBackend(what string) error {
 	return derrors.Newf(derrors.CodeNotSupported, "%s requires an X11 or Wayland backend", what)
 }
 
-// LeftClickAtPoint performs a left click.
-func LeftClickAtPoint(point image.Point, restoreCursor bool, modifiers action.Modifiers) error {
+// ClickAtPoint clicks button at the point.
+func ClickAtPoint(point image.Point, button action.MouseButton, modifiers action.Modifiers) error {
 	if currentLinuxBackend() == linuxBackendX11 {
-		return x11LeftClickAtPoint(point, restoreCursor, modifiers)
+		return x11ClickAtPoint(point, button, modifiers)
 	}
 
 	if currentLinuxBackend() == linuxBackendWayland {
-		return wlrootsLeftClickAtPoint(point, restoreCursor, modifiers)
+		return wlrootsClickAtPoint(point, button, modifiers)
 	}
 
-	return noMouseBackend("left click")
-}
-
-// RightClickAtPoint performs a right click.
-func RightClickAtPoint(point image.Point, restoreCursor bool, modifiers action.Modifiers) error {
-	if currentLinuxBackend() == linuxBackendX11 {
-		return x11RightClickAtPoint(point, restoreCursor, modifiers)
-	}
-
-	if currentLinuxBackend() == linuxBackendWayland {
-		return wlrootsRightClickAtPoint(point, restoreCursor, modifiers)
-	}
-
-	return noMouseBackend("right click")
-}
-
-// MiddleClickAtPoint performs a middle click.
-func MiddleClickAtPoint(point image.Point, restoreCursor bool, modifiers action.Modifiers) error {
-	if currentLinuxBackend() == linuxBackendX11 {
-		return x11MiddleClickAtPoint(point, restoreCursor, modifiers)
-	}
-
-	if currentLinuxBackend() == linuxBackendWayland {
-		return wlrootsMiddleClickAtPoint(point, restoreCursor, modifiers)
-	}
-
-	return noMouseBackend("middle click")
+	return noMouseBackend(button.String() + " click")
 }
 
 // MouseDownAtPoint presses and holds the given mouse button at the point.

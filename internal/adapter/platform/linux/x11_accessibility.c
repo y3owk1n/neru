@@ -14,18 +14,6 @@ void neru_ax_close_display(Display *display) {
 	}
 }
 
-static Window neru_ax_root_window(Display *display) { return RootWindow(display, DefaultScreen(display)); }
-
-int neru_ax_query_pointer(Display *display, int *x, int *y) {
-	Window root_return;
-	Window child_return;
-	int win_x, win_y;
-	unsigned int mask_return;
-
-	return XQueryPointer(
-	    display, neru_ax_root_window(display), &root_return, &child_return, x, y, &win_x, &win_y, &mask_return);
-}
-
 int neru_ax_move_pointer(Display *display, int x, int y) {
 	int ok = XTestFakeMotionEvent(display, -1, x, y, CurrentTime);
 	XFlush(display);

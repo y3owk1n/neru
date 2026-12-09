@@ -26,39 +26,6 @@ func wlrootsMoveMouseToPoint(point image.Point) error {
 	return linux.WaylandMoveCursorToPoint(point)
 }
 
-func wlrootsCurrentCursorPosition() image.Point {
-	pos, err := linux.WaylandCursorPosition()
-	if err != nil {
-		return image.Point{}
-	}
-
-	return pos
-}
-
-func wlrootsLeftClickAtPoint(
-	point image.Point,
-	restoreCursor bool,
-	modifiers action.Modifiers,
-) error {
-	return wlrootsClickButtonAtPoint(point, restoreCursor, modifiers, linux.WlrBtnLeft)
-}
-
-func wlrootsRightClickAtPoint(
-	point image.Point,
-	restoreCursor bool,
-	modifiers action.Modifiers,
-) error {
-	return wlrootsClickButtonAtPoint(point, restoreCursor, modifiers, linux.WlrBtnRight)
-}
-
-func wlrootsMiddleClickAtPoint(
-	point image.Point,
-	restoreCursor bool,
-	modifiers action.Modifiers,
-) error {
-	return wlrootsClickButtonAtPoint(point, restoreCursor, modifiers, linux.WlrBtnMiddle)
-}
-
 // wlrootsButton maps a domain mouse button to its wlroots button code.
 func wlrootsButton(button action.MouseButton) int {
 	switch button {
@@ -179,7 +146,7 @@ func (l *physicalLift) restoreLocked() {
 
 // liftPhysicalModifiers releases the user's held modifiers for one pointer
 // action, so the action has only the modifiers it asks for. Same rule as
-// x11ClickButtonAtPoint (footnote 6 of docs/contributing/platform-internals.md).
+// x11ClickAtPoint (footnote 6 of docs/contributing/platform-internals.md).
 // The returned restore presses them again once every overlapping action is
 // done.
 func liftPhysicalModifiers() func() {
@@ -286,14 +253,11 @@ func wlrootsReleaseHeldButton(
 	return nil
 }
 
-func wlrootsClickButtonAtPoint(
+func wlrootsClickAtPoint(
 	point image.Point,
-	restoreCursor bool,
+	button action.MouseButton,
 	modifiers action.Modifiers,
-	button int,
 ) error {
-	original := wlrootsCurrentCursorPosition()
-
 	restore := liftPhysicalModifiers()
 	defer restore()
 
@@ -306,16 +270,7 @@ func wlrootsClickButtonAtPoint(
 		_ = wlrootsReleaseModifiers(modifiers)
 	}()
 
-	err = linux.WaylandClick(point, button)
-	if err != nil {
-		return err
-	}
-
-	if restoreCursor {
-		_ = linux.WaylandMoveCursorToPoint(original)
-	}
-
-	return nil
+	return linux.WaylandClick(point, wlrootsButton(button))
 }
 
 // wlrootsPressModifiers presses the action's modifiers and waits for the

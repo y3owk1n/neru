@@ -12,7 +12,6 @@
 
 Display *neru_ax_open_display(void);
 void neru_ax_close_display(Display *display);
-int neru_ax_query_pointer(Display *display, int *x, int *y);
 /* _NET_ACTIVE_WINDOW reads live only in x11_system.h
  * (neru_x11_get_active_window, neru_x11_get_window_pid,
  * neru_x11_get_window_class). Don't copy them here. */
