@@ -305,37 +305,38 @@ func TestHandleModifierToggle_Disabled(t *testing.T) {
 }
 
 func TestHandleModifierToggle_HeldTooLong(t *testing.T) {
-	testHandler := newTestHandler()
-	testHandler.config.StickyModifiers.TapMaxDuration = 100 // 100ms threshold
-	// Key down, then backdate the timestamp to fake a long hold.
-	testHandler.mu.Lock()
-	testHandler.handleModifierToggle("__modifier_shift_down")
-	// Overwrite the recorded time to 200ms ago (exceeds 100ms threshold).
-	testHandler.pendingModifierKeys[action.ModShift] = time.Now().Add(-200 * time.Millisecond)
-	testHandler.handleModifierToggle("__modifier_shift_up")
-	testHandler.mu.Unlock()
-
-	if got := testHandler.modifierState.Current(); got != 0 {
-		t.Errorf("Expected 0 after holding too long, got %v", got)
+	tests := []struct {
+		name    string
+		repeats int
+	}{
+		{name: "one down"},
+		// Windows repeats the down while the key is held.
+		{name: "repeated down", repeats: 3},
 	}
-}
 
-func TestHandleModifierToggle_AutorepeatHeldTooLong(t *testing.T) {
-	testHandler := newTestHandler()
-	testHandler.config.StickyModifiers.TapMaxDuration = 100
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			testHandler := newTestHandler()
+			testHandler.config.StickyModifiers.TapMaxDuration = 100
 
-	testHandler.mu.Lock()
-	testHandler.handleModifierToggle("__modifier_shift_down")
-	testHandler.pendingModifierKeys[action.ModShift] = time.Now().Add(-200 * time.Millisecond)
-	// Windows repeats the down while the key is held.
-	testHandler.handleModifierToggle("__modifier_shift_down")
-	testHandler.handleModifierToggle("__modifier_shift_up")
-	testHandler.mu.Unlock()
-	// A wrongly accepted tap commits after the debounce.
-	time.Sleep(2 * modifierToggleDebounce)
+			testHandler.mu.Lock()
+			defer testHandler.mu.Unlock()
 
-	if got := testHandler.modifierState.Current(); got != 0 {
-		t.Errorf("Expected 0 after a held modifier repeated, got %v", got)
+			testHandler.handleModifierToggle("__modifier_shift_down")
+			// Backdate the down to fake a 200 ms hold.
+			testHandler.pendingModifierKeys[action.ModShift] = time.Now().
+				Add(-200 * time.Millisecond)
+
+			for range testCase.repeats {
+				testHandler.handleModifierToggle("__modifier_shift_down")
+			}
+
+			testHandler.handleModifierToggle("__modifier_shift_up")
+
+			if len(testHandler.pendingModifierTimers) != 0 {
+				t.Error("Expected no sticky toggle scheduled after holding too long")
+			}
+		})
 	}
 }
 
