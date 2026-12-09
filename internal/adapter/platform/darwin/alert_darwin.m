@@ -16,7 +16,7 @@
 
 #pragma mark - Internal Function Declaration
 
-static int showAlertOnMainThread(const char *errorMessage, const char *configPath);
+static int showAlertOnMainThread(const char *title, const char *body, const char *configPath);
 static int showOnboardingAlertOnMainThread(const char *configPath);
 static int showAccessibilityPermissionStartupAlertOnMainThread(void);
 static void showStartupFailureAlertOnMainThread(const char *errorMessage);
@@ -27,20 +27,21 @@ static void ensureApplication(void) { [NSApplication sharedApplication]; }
 
 #pragma mark - Alert Functions
 
-/// Show a config validation error alert with error details and config path
-/// @param errorMessage The error message to display
-/// @param configPath The path to the config file
+/// Show a config validation error alert, worded by configalert
+/// @param title The alert heading
+/// @param body The error, the config path and what Neru does next
+/// @param configPath The path Copy Path copies
 /// @return 1 if user clicked OK, 2 if user clicked Copy Path, 0 otherwise
-int NeruShowConfigValidationErrorAlert(const char *errorMessage, const char *configPath) {
+int NeruShowConfigValidationErrorAlert(const char *title, const char *body, const char *configPath) {
 	@autoreleasepool {
 		__block int result = 0;
 
 		// UI work runs on the main thread
 		if ([NSThread isMainThread]) {
-			result = showAlertOnMainThread(errorMessage, configPath);
+			result = showAlertOnMainThread(title, body, configPath);
 		} else {
 			dispatch_sync(dispatch_get_main_queue(), ^{
-				result = showAlertOnMainThread(errorMessage, configPath);
+				result = showAlertOnMainThread(title, body, configPath);
 			});
 		}
 
@@ -49,21 +50,16 @@ int NeruShowConfigValidationErrorAlert(const char *errorMessage, const char *con
 }
 
 /// Internal function to show alert on main thread
-/// @param errorMessage The error message to display
-/// @param configPath The path to the config file
-/// @return 1 if user clicked OK, 2 if user clicked Copy Path, 0 otherwise
-static int showAlertOnMainThread(const char *errorMessage, const char *configPath) {
+static int showAlertOnMainThread(const char *title, const char *body, const char *configPath) {
 	ensureApplication();
 
-	NSString *error = errorMessage ? [NSString stringWithUTF8String:errorMessage] : @"Unknown error";
-	NSString *path = configPath ? [NSString stringWithUTF8String:configPath] : @"No config file";
+	NSString *path = configPath ? [NSString stringWithUTF8String:configPath] : nil;
 
 	NSAlert *alert = [[NSAlert alloc] init];
-	alert.messageText = @"⚠️ Configuration Validation Failed";
-	alert.informativeText =
-	    [NSString stringWithFormat:@"Neru encountered an error while loading your configuration file:\n\n%@\n\nConfig "
-	                               @"file: %@",
-	                               error, path];
+	NSString *heading = title ? [NSString stringWithUTF8String:title] : nil;
+	NSString *text = body ? [NSString stringWithUTF8String:body] : nil;
+	alert.messageText = heading ?: @"";
+	alert.informativeText = text ?: @"";
 	alert.alertStyle = NSAlertStyleWarning;
 	alert.icon = [NSImage imageNamed:NSImageNameCaution];
 

@@ -28,7 +28,7 @@ type MockSystemPort struct {
 	IsDarkModeFunc                     func() bool
 	IsSecureInputEnabledFunc           func() bool
 	ShowSecureInputNotificationFunc    func()
-	ShowAlertFunc                      func(ctx context.Context, title, message string) error
+	ShowConfigErrorFunc                func(ctx context.Context, errorMessage, configPath string) error
 	ShowNotificationFunc               func(ctx context.Context, title, message string) error
 	CapabilitiesFunc                   func() ports.PlatformCapabilities
 	PlatformLabelFunc                  func() string
@@ -215,10 +215,13 @@ func (m *MockSystemPort) ShowSecureInputNotification() {
 	}
 }
 
-// ShowAlert is a mock implementation.
-func (m *MockSystemPort) ShowAlert(ctx context.Context, title, message string) error {
-	if m.ShowAlertFunc != nil {
-		return m.ShowAlertFunc(ctx, title, message)
+// ShowConfigError is a mock implementation.
+func (m *MockSystemPort) ShowConfigError(
+	ctx context.Context,
+	errorMessage, configPath string,
+) error {
+	if m.ShowConfigErrorFunc != nil {
+		return m.ShowConfigErrorFunc(ctx, errorMessage, configPath)
 	}
 
 	return nil

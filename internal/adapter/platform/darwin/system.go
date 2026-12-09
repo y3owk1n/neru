@@ -183,9 +183,9 @@ func (s *SystemAdapter) ShowSecureInputNotification() {
 	ShowSecureInputNotification()
 }
 
-// ShowAlert displays a native system alert on macOS.
-func (s *SystemAdapter) ShowAlert(ctx context.Context, title, message string) error {
-	ShowConfigValidationError(title, message)
+// ShowConfigError shows the config alert for a failed reload.
+func (s *SystemAdapter) ShowConfigError(_ context.Context, errorMessage, configPath string) error {
+	ShowConfigValidationError(errorMessage, configPath, true)
 
 	return nil
 }

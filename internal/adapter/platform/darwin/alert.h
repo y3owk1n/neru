@@ -12,11 +12,12 @@
 
 #pragma mark - Alert Functions
 
-/// Show a config validation error alert with error details and config path
-/// @param errorMessage The error message to display
-/// @param configPath The path to the config file
+/// Show a config validation error alert, worded by configalert
+/// @param title The alert heading
+/// @param body The error, the config path and what Neru does next
+/// @param configPath The path Copy Path copies
 /// @return 1 if user clicked OK, 2 if user clicked Copy Path, 0 otherwise
-int NeruShowConfigValidationErrorAlert(const char *errorMessage, const char *configPath);
+int NeruShowConfigValidationErrorAlert(const char *title, const char *body, const char *configPath);
 
 /// Show an alert saying Neru failed to start, before the daemon exits.
 /// @param errorMessage The startup error to display

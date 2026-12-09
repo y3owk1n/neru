@@ -40,8 +40,9 @@ Each problem it finds is either refused or warned about.
 - **Refused.** A TOML syntax error, a wrong type, a malformed color, a value
   out of range, or a conflict this page marks as refused. Neru drops the whole
   file, not just the bad line. At launch it prints the error, shows an alert
-  where the platform has one, and exits. A reload keeps the config already
-  running, and [`on_config_reload`](#hooks) sees `NERU_OK=false`.
+  where the platform can ([platform support](platform-support.md)), and
+  exits. A reload shows the same alert and keeps the config already running,
+  and [`on_config_reload`](#hooks) sees `NERU_OK=false`.
 - **Warned.** An unknown key, an option that does nothing on this platform, a
   deprecated key, or a setting that loads but cannot take effect. The file
   loads anyway.

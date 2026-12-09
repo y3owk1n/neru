@@ -30,7 +30,7 @@ func newBlockingAlertProvider() *blockingAlertProvider {
 	}
 }
 
-func (p *blockingAlertProvider) ShowAlert(_ context.Context, _, _ string) error {
+func (p *blockingAlertProvider) ShowConfigError(_ context.Context, _, _ string) error {
 	p.showing.Store(true)
 	defer p.showing.Store(false)
 

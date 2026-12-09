@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/y3owk1n/neru/internal/adapter/platform/configalert"
 	"github.com/y3owk1n/neru/internal/adapter/platform/linux"
 	"github.com/y3owk1n/neru/internal/ports"
 )
@@ -76,7 +77,11 @@ func ShowConfigOnboardingAlert(configPath string) int {
 // that stays until dismissed, then returns what the dismissed macOS dialog does.
 func ShowConfigValidationErrorAlert(errorMessage, configPath string) int {
 	// The launcher already wrote this to stderr.
-	_ = linux.ShowAlert(context.Background(), "Neru could not load "+configPath, errorMessage)
+	_ = linux.ShowAlert(
+		context.Background(),
+		configalert.Title,
+		configalert.Body(errorMessage, configPath, false),
+	)
 
 	return ConfigValidationOK
 }

@@ -28,8 +28,7 @@ func (s *Service) alertInvalidReload(
 		return
 	}
 
-	// The title is the error, the message is the file to fix.
-	title := loadResult.ValidationError.Error()
+	errorMessage := loadResult.ValidationError.Error()
 	path := loadResult.ConfigPath
 
 	// The dialog outlives the request, so drop its cancellation.
@@ -45,7 +44,7 @@ func (s *Service) alertInvalidReload(
 			}
 		}()
 
-		alertErr := s.alertProvider.ShowAlert(alertCtx, title, path)
+		alertErr := s.alertProvider.ShowConfigError(alertCtx, errorMessage, path)
 		if alertErr != nil {
 			logger.Warn("Failed to show config validation alert", zap.Error(alertErr))
 		}

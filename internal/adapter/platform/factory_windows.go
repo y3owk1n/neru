@@ -35,7 +35,7 @@ func ShowStartupFailureAlert(errorMessage string) {
 
 // ShowConfigValidationErrorAlert displays a native Windows dialog for config validation errors.
 func ShowConfigValidationErrorAlert(errorMessage, configPath string) int {
-	return windows.ShowConfigValidationErrorAlert(errorMessage, configPath)
+	return windows.ShowConfigValidationErrorAlert(errorMessage, configPath, false)
 }
 
 // CheckAccessibilityPermissions is always true on Windows for startup gating.
