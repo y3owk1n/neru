@@ -121,6 +121,46 @@ func TestAnimatorMinDuration(t *testing.T) {
 	}
 }
 
+// durationPerPixel is per point, so at scale 2 a jump takes half as long.
+// Steps are capped at one per MinStepDelay, so the step count is the duration.
+func TestNewScaled(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		scale     func() float64
+		wantSteps int
+	}{
+		{name: "unscaled", scale: nil, wantSteps: 40},
+		{name: "200%", scale: func() float64 { return 2 }, wantSteps: 20},
+		{name: "unknown scale", scale: func() float64 { return 0 }, wantSteps: 40},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			rec := &recorder{}
+			animator := NewScaled(rec.pos, rec.move, test.scale)
+
+			// 200 px at 0.2 ms per point is 40 ms unscaled.
+			animator.AnimateTo(image.Point{X: 200}, 1000, 1000, 0.2)
+
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+
+			err := animator.Wait(ctx)
+			if err != nil {
+				t.Fatalf("wait returned error: %v", err)
+			}
+
+			if got := rec.count(); got != test.wantSteps {
+				t.Fatalf("injected %d steps, want %d", got, test.wantSteps)
+			}
+		})
+	}
+}
+
 func TestAnimatorCoalesces(t *testing.T) {
 	t.Parallel()
 
