@@ -10,9 +10,8 @@ import (
 const searchPrompt = "/ Search hints"
 
 // SearchLabel returns the hint search badge text: a prompt while query is
-// empty, else the query and the match count. Only Linux uses it. macOS builds
-// the same string in Objective-C (`drawSearchInputInRect`). Windows builds its
-// own, so it shows `/ sav  3 /` where the others show `/ sav  3`.
+// empty, else the query and the match count. Linux and Windows use it. macOS
+// builds the same string in Objective-C (`drawSearchInputInRect`).
 func SearchLabel(query string, resultCount int) string {
 	if query == "" {
 		return searchPrompt
