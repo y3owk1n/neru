@@ -678,16 +678,13 @@ func (o *sharedOverlay) drawRecursiveGridWithSubKeyPreview(
 
 	o.srf.ensureBuffers()
 
-	shouldAnimate := animEnabled && o.hasLast && depth != o.lastDepth &&
+	shouldAnimate := animEnabled && animDurationMS > 0 && o.hasLast && depth != o.lastDepth &&
 		!o.lastBounds.Empty()
 
 	cellRects := recursivegrid.ComputeGridCells(bounds, dims)
 
 	if shouldAnimate {
 		duration := time.Duration(animDurationMS) * time.Millisecond
-		if duration <= 0 {
-			duration = 50 * time.Millisecond
-		}
 
 		continuing := len(o.currentAnimRects) > 0 && !o.animSettled
 		fromRects := o.buildFromRects(cellRects, bounds)
@@ -1016,7 +1013,6 @@ func (o *sharedOverlay) startMouseActionAnimation(
 	borderBase := badge.ParseHexARGB(style.BorderColor)
 	lineWidth := float64(max(style.BorderWidth, 0))
 	baseSize := float64(max(style.Size, 1)) * o.srf.surfaceScale()
-	isSquare := style.Shape == "square"
 
 	renderFrame := func(rawProgress float64) {
 		if !o.srf.beginFrame() {
@@ -1033,11 +1029,13 @@ func (o *sharedOverlay) startMouseActionAnimation(
 
 		o.srf.clearFrame()
 
-		if isSquare {
-			o.drawRect(rect, fill, border, lineWidth)
-		} else {
-			o.drawRoundedRect(rect, diameter/halfDivisor, fill, border, lineWidth)
-		}
+		o.drawRoundedRect(
+			rect,
+			badge.MouseActionRadius(style.Shape, diameter),
+			fill,
+			border,
+			lineWidth,
+		)
 
 		o.srf.surfaceFlush()
 	}

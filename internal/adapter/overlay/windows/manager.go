@@ -874,15 +874,7 @@ func (m *Manager) animateMouseAction(
 			bgColor := scaleColorAlpha(style.BackgroundColor, opacity)
 			borderColor := scaleColorAlpha(style.BorderColor, opacity)
 
-			var radius float64
-			if style.Shape == "circle" {
-				radius = halfSize
-			} else {
-				radius = max(
-					currentSize*winMouseActionSquareRadiusScale,
-					winMouseActionMinSquareRadius,
-				)
-			}
+			radius := badge.MouseActionRadius(style.Shape, currentSize)
 
 			m.renderMu.Lock()
 			select {

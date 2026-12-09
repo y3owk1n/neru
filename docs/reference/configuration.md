@@ -1088,10 +1088,10 @@ layers = [
 
 ### Recursive grid animation
 
-| Option        | Type | Default | Description                                     |
-| ------------- | ---- | ------- | ----------------------------------------------- |
-| `enabled`     | bool | `true`  | Native depth transitions on supported platforms |
-| `duration_ms` | int  | `50`    | Transition duration, in ms             |
+| Option        | Type | Default | Description                                                |
+| ------------- | ---- | ------- | ---------------------------------------------------------- |
+| `enabled`     | bool | `true`  | Native depth transitions on supported platforms            |
+| `duration_ms` | int  | `50`    | Transition duration, in ms. 0 draws the next depth at once |
 
 ### Recursive grid UI
 
@@ -1177,10 +1177,10 @@ quadrant cuts.
 
 ### Bisect animation
 
-| Option        | Type | Default | Description                                           |
-| ------------- | ---- | ------- | ----------------------------------------------------- |
-| `enabled`     | bool | `true`  | Native transition between cuts on supported platforms |
-| `duration_ms` | int  | `50`    | Transition duration, in ms                   |
+| Option        | Type | Default | Description                                              |
+| ------------- | ---- | ------- | -------------------------------------------------------- |
+| `enabled`     | bool | `true`  | Native transition between cuts on supported platforms    |
+| `duration_ms` | int  | `50`    | Transition duration, in ms. 0 draws the next cut at once |
 
 ### Bisect UI
 
