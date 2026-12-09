@@ -19,11 +19,9 @@ import (
 // Hint and recursive grid drawing. Window lifecycle and grid rendering are in
 // overlay.go.
 const (
-	winPaddingMultiplier            = 2
-	winAutoRadiusBadgeCap           = 6.0
-	winAutoRadiusBoundaryCap        = 4.0
-	winMouseActionSquareRadiusScale = 0.18
-	winMouseActionMinSquareRadius   = 2.0
+	winPaddingMultiplier     = 2
+	winAutoRadiusBadgeCap    = 6.0
+	winAutoRadiusBoundaryCap = 4.0
 )
 
 // DrawHints draws a label badge per hint at its element. Each hint is queued
