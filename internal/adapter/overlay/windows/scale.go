@@ -13,9 +13,6 @@ func scaledInt(size int, scale float64) int {
 	return int(math.Round(float64(size) * scale))
 }
 
-// roundPixels rounds a scaled value to a pixel, as scaledInt does.
-func roundPixels(value float64) int { return int(math.Round(value)) }
-
 // scaledConfig is a configured pixel value at scale. Negative means "auto" and
 // passes through for badge.AutoPadding and badge.BorderRadius to resolve.
 func scaledConfig(value int, scale float64) int {

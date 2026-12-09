@@ -2,7 +2,6 @@ package manager_test
 
 import (
 	"image"
-	"math"
 	"testing"
 	"unicode/utf8"
 
@@ -119,33 +118,23 @@ func TestLayoutMonitorSelectPanel_PaddingPixels(t *testing.T) {
 	t.Parallel()
 
 	monitor := image.Rect(0, 0, 1000, 1000)
-	style := manager.MonitorSelectStyle{FontSize: 10, PaddingX: 3, PaddingY: 3}
+	bare := manager.MonitorSelectStyle{FontSize: 10}
+	padded := manager.MonitorSelectStyle{FontSize: 10, PaddingX: 3, PaddingY: 3}
 
-	truncate := func(value float64) int { return int(value) }
-	round := func(value float64) int { return int(math.Round(value)) }
-
-	// 3 px at 1.5 is 4.5 px a side: 4 truncated, 5 rounded.
-	truncated, truncatedLabel, _, _ := manager.LayoutMonitorSelectPanel(
-		monitor, "A", "", style, 1.5, truncate,
-	)
-	rounded, roundedLabel, _, _ := manager.LayoutMonitorSelectPanel(
-		monitor, "A", "", style, 1.5, round,
-	)
+	without, withoutLabel, _, _ := manager.LayoutMonitorSelectPanel(monitor, "A", "", bare, 1.5)
+	with, withLabel, _, _ := manager.LayoutMonitorSelectPanel(monitor, "A", "", padded, 1.5)
 
 	// Padding moves the panel edges and leaves the label's height alone.
-	if truncatedLabel.Dy() != roundedLabel.Dy() {
-		t.Errorf(
-			"label heights differ: %d truncated, %d rounded",
-			truncatedLabel.Dy(),
-			roundedLabel.Dy(),
-		)
+	if withoutLabel.Dy() != withLabel.Dy() {
+		t.Errorf("label heights differ: %d bare, %d padded", withoutLabel.Dy(), withLabel.Dy())
 	}
 
-	if got := rounded.Dx() - truncated.Dx(); got != 2 {
-		t.Errorf("rounded panel is %d px wider than truncated, want 2", got)
+	// 3 px at 1.5 is 4.5 px a side, which rounds to 5 on Linux and Windows alike.
+	if got := with.Dx() - without.Dx(); got != 10 {
+		t.Errorf("padding widened the panel by %d px, want 10", got)
 	}
 
-	if got := rounded.Dy() - truncated.Dy(); got != 2 {
-		t.Errorf("rounded panel is %d px taller than truncated, want 2", got)
+	if got := with.Dy() - without.Dy(); got != 10 {
+		t.Errorf("padding heightened the panel by %d px, want 10", got)
 	}
 }

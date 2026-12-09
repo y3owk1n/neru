@@ -71,14 +71,12 @@ func (s MonitorSelectStyle) FittedTo(target MonitorSelectTarget, scale float64) 
 // LayoutMonitorSelectPanel returns the panel centered on monitor, the label
 // and subtitle rects and the corner radius, in device pixels. It mirrors
 // macOS, including its -1 auto values. scale is device pixels per font unit.
-// toPixels turns a scaled padding into whole pixels (Linux truncates,
-// Windows rounds).
+// Scaled paddings round to whole pixels.
 func LayoutMonitorSelectPanel(
 	monitor image.Rectangle,
 	label, subtitle string,
 	style MonitorSelectStyle,
 	scale float64,
-	toPixels func(float64) int,
 ) (image.Rectangle, image.Rectangle, image.Rectangle, float64) {
 	labelFont := monitorSelectSize(style.FontSize, monitorSelectDefaultFontSize) * scale
 	subFont := monitorSelectSize(
@@ -86,17 +84,17 @@ func LayoutMonitorSelectPanel(
 		monitorSelectDefaultSubtitleFontSize,
 	) * scale
 
-	padX := toPixels(float64(style.PaddingX) * scale)
+	padX := roundPixels(float64(style.PaddingX) * scale)
 	if style.PaddingX < 0 {
-		padX = toPixels(math.Max(
+		padX = roundPixels(math.Max(
 			monitorSelectAutoPadXMin*scale,
 			math.Round(labelFont*monitorSelectAutoPadXRatio),
 		))
 	}
 
-	padY := toPixels(float64(style.PaddingY) * scale)
+	padY := roundPixels(float64(style.PaddingY) * scale)
 	if style.PaddingY < 0 {
-		padY = toPixels(math.Max(
+		padY = roundPixels(math.Max(
 			monitorSelectAutoPadYMin*scale,
 			math.Round(labelFont*monitorSelectAutoPadYRatio),
 		))
@@ -152,6 +150,9 @@ func LayoutMonitorSelectPanel(
 
 	return panel, labelRect, subtitleRect, radius
 }
+
+// roundPixels rounds a scaled value to a whole pixel.
+func roundPixels(value float64) int { return int(math.Round(value)) }
 
 // monitorSelectSize returns size, or fallback when size <= 0.
 func monitorSelectSize(size, fallback int) float64 {
