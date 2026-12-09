@@ -137,31 +137,9 @@ func uinputModifierCodes(modifiers []string) ([]int, error) {
 }
 
 func feedKeyWlroots(modifiers []string, keycode uint32) error {
-	var err error
-
-	// The dispatcher is ref counted, so a modifier held by sticky modifiers or
-	// a click stays down when this feed ends.
-	for i, modifier := range modifiers {
-		err = WaylandModifierEvent(modifier, true)
-		if err != nil {
-			for j := range i {
-				_ = WaylandModifierEvent(modifiers[j], false)
-			}
-
-			return err
-		}
-	}
-
-	err = wlrootsKey(keycode, true)
-	if err == nil {
-		err = wlrootsKey(keycode, false)
-	}
-
-	for _, v := range slices.Backward(modifiers) {
-		_ = WaylandModifierEvent(v, false)
-	}
-
-	return err
+	return feedKeyWithModifiers(modifiers, func(isDown bool) error {
+		return wlrootsKey(keycode, isDown)
+	})
 }
 
 func feedKeyLibei(modifiers []string, keycode uint32) error {
@@ -185,11 +163,17 @@ func feedKeyLibei(modifiers []string, keycode uint32) error {
 		)
 	}
 
-	var err error
+	return feedKeyWithModifiers(modifiers, func(isDown bool) error {
+		return libeiKey(int(keycode), isDown)
+	})
+}
 
-	// Ref-counted like feedKeyWlroots, routed to libeiKey.
+// feedKeyWithModifiers presses modifiers, taps the key through key, then
+// releases the modifiers in reverse. The dispatcher is ref counted, so a
+// modifier held by sticky modifiers or a click stays down when this feed ends.
+func feedKeyWithModifiers(modifiers []string, key func(isDown bool) error) error {
 	for i, modifier := range modifiers {
-		err = WaylandModifierEvent(modifier, true)
+		err := WaylandModifierEvent(modifier, true)
 		if err != nil {
 			for j := range i {
 				_ = WaylandModifierEvent(modifiers[j], false)
@@ -199,9 +183,9 @@ func feedKeyLibei(modifiers []string, keycode uint32) error {
 		}
 	}
 
-	err = libeiKey(int(keycode), true)
+	err := key(true)
 	if err == nil {
-		err = libeiKey(int(keycode), false)
+		err = key(false)
 	}
 
 	for _, v := range slices.Backward(modifiers) {

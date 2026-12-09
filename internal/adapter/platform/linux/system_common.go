@@ -759,7 +759,7 @@ func (s *SystemAdapter) moveCursorDirect(point image.Point) error {
 
 	if s.waylandUsesWlrClientStack() {
 		// The dispatcher sends KDE (no virtual pointer) to libei.
-		return waylandMoveCursorToPoint(point)
+		return WaylandMoveCursorToPoint(point)
 	}
 
 	return derrors.New(derrors.CodeNotSupported, "MoveCursorToPoint not yet implemented on linux")

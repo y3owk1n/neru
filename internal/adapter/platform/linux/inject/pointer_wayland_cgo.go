@@ -454,7 +454,7 @@ func wlrootsScrollAxis(axis int, delta int) error {
 		remaining--
 
 		if len(deltas) >= wlrootsScrollMaxEvents || remaining == 0 {
-			err := linux.WlrootsScrollBatch(axis, deltas, discretes)
+			err := linux.WaylandScrollBatch(axis, deltas, discretes)
 			if err != nil {
 				return err
 			}

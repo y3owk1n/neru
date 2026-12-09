@@ -97,7 +97,9 @@ func HasKeyboard() bool {
 	return has
 }
 
-func waylandMoveCursorToPoint(point image.Point) error {
+// WaylandMoveCursorToPoint moves the pointer to an absolute position, through
+// zwlr_virtual_pointer or libei.
+func WaylandMoveCursorToPoint(point image.Point) error {
 	hasVirtualPointer, err := wlrootsHasVirtualPointer()
 	if err != nil {
 		return err
@@ -137,7 +139,8 @@ func waylandRefreshCursorPosition(ctx context.Context) error {
 	return wlrootsRefreshCursorPosition()
 }
 
-func waylandClick(point image.Point, button int) error {
+// WaylandClick presses and releases button at point.
+func WaylandClick(point image.Point, button int) error {
 	hasVirtualPointer, err := wlrootsHasVirtualPointer()
 	if err != nil {
 		return err
@@ -147,7 +150,7 @@ func waylandClick(point image.Point, button int) error {
 		return wlrootsClick(point, button)
 	}
 
-	err = waylandMoveCursorToPoint(point)
+	err = WaylandMoveCursorToPoint(point)
 	if err != nil {
 		return err
 	}
@@ -161,7 +164,8 @@ func waylandClick(point image.Point, button int) error {
 	return libeiButtonRelease(button)
 }
 
-func waylandButtonEvent(point image.Point, button int, pressed bool) error {
+// WaylandButtonEvent presses or releases a button at the given position.
+func WaylandButtonEvent(point image.Point, button int, pressed bool) error {
 	hasVirtualPointer, err := wlrootsHasVirtualPointer()
 	if err != nil {
 		return err
@@ -171,20 +175,21 @@ func waylandButtonEvent(point image.Point, button int, pressed bool) error {
 		return wlrootsButtonEvent(point, button, pressed)
 	}
 
-	err = waylandMoveCursorToPoint(point)
+	err = WaylandMoveCursorToPoint(point)
 	if err != nil {
 		return err
 	}
 
 	if !pressed {
-		// LeftMouseUpAtPoint and drag release land here. Retry like waylandClick.
+		// LeftMouseUpAtPoint and drag release land here. Retry like WaylandClick.
 		return libeiButtonRelease(button)
 	}
 
 	return libeiButton(button, true)
 }
 
-func waylandButtonRelease(button int) error {
+// WaylandButtonRelease releases a button at the current cursor position.
+func WaylandButtonRelease(button int) error {
 	hasVirtualPointer, err := wlrootsHasVirtualPointer()
 	if err != nil {
 		return err
@@ -197,9 +202,10 @@ func waylandButtonRelease(button int) error {
 	return libeiButtonRelease(button)
 }
 
-// waylandScrollContinuous sends one fractional scroll step to the virtual
-// pointer, or to libei without one. Both carry fractions.
-func waylandScrollContinuous(axis int, delta float64) error {
+// WaylandScrollContinuous sends one scroll step of any distance to the virtual
+// pointer, or to libei without one. Both carry fractions, and the compositor
+// delivers the step at once, which smooth scroll needs.
+func WaylandScrollContinuous(axis int, delta float64) error {
 	hasVirtualPointer, err := wlrootsHasVirtualPointer()
 	if err != nil {
 		return err
@@ -215,10 +221,11 @@ func waylandScrollContinuous(axis int, delta float64) error {
 // libeiWheelClick is one wheel click in libei's discrete units.
 const libeiWheelClick = 120
 
-// waylandScrollBatch routes a batched scroll the same way. wlroots flushes it
-// in one call. libei emits one wheel click per discretes entry, since Mutter
-// treats a burst of pixel deltas as a touchpad fling.
-func waylandScrollBatch(axis int, deltas, discretes []int) error {
+// WaylandScrollBatch sends several scroll events. deltas and discretes must be
+// the same length. wlroots flushes them in one call. libei emits one wheel
+// click per discretes entry, since Mutter treats a burst of pixel deltas as a
+// touchpad fling.
+func WaylandScrollBatch(axis int, deltas, discretes []int) error {
 	hasVirtualPointer, err := wlrootsHasVirtualPointer()
 	if err != nil {
 		return err

@@ -9,42 +9,6 @@ import (
 
 var globalWlrootsModifierDispatcher = newWlrootsModifierDispatcher(waylandModifierEvent)
 
-// WaylandMoveCursorToPoint moves the pointer to an absolute position. These
-// entry points dispatch to zwlr_virtual_pointer or libei in
-// system_wayland_input.go.
-func WaylandMoveCursorToPoint(point image.Point) error {
-	return waylandMoveCursorToPoint(point)
-}
-
-// WaylandClick presses and releases button at point.
-func WaylandClick(point image.Point, button int) error {
-	return waylandClick(point, button)
-}
-
-// WaylandButtonEvent presses or releases a button at the given position.
-func WaylandButtonEvent(point image.Point, button int, pressed bool) error {
-	return waylandButtonEvent(point, button, pressed)
-}
-
-// WaylandButtonRelease releases a button at the current cursor position.
-func WaylandButtonRelease(button int) error {
-	return waylandButtonRelease(button)
-}
-
-// WaylandScrollContinuous sends one scroll step of any distance, in
-// WlrootsScrollBatch's delta units. The compositor delivers it at once, which
-// smooth scroll needs.
-func WaylandScrollContinuous(axis int, delta float64) error {
-	return waylandScrollContinuous(axis, delta)
-}
-
-// WlrootsScrollBatch sends several scroll events in one flush. deltas and
-// discretes must be the same length. Without a virtual pointer (KDE, GNOME,
-// COSMIC) it emits one libei wheel click per discretes entry.
-func WlrootsScrollBatch(axis int, deltas, discretes []int) error {
-	return waylandScrollBatch(axis, deltas, discretes)
-}
-
 // WaylandModifierEvent presses or releases a modifier key.
 func WaylandModifierEvent(modifier string, isDown bool) error {
 	return globalWlrootsModifierDispatcher.event(modifier, isDown)
