@@ -1,7 +1,8 @@
 // Package motion holds the platform-neutral math of the recursive grid
-// transition: easing, cell interpolation, and start positions. The Linux and
-// Windows backends drive their frame loops from here. macOS runs the same
-// curve on a 120Hz timer in platform/darwin/overlay_darwin.m.
+// transition (easing, cell interpolation, start positions) and the mouse
+// action indicator's easing. The Linux and Windows backends drive their frame
+// loops from here. macOS runs the grid transition curve on a 120Hz timer in
+// platform/darwin/overlay_darwin.m, and the indicator through Core Animation.
 package motion
 
 import (
@@ -44,6 +45,31 @@ func Eased(rawProgress float64, continuing bool) float64 {
 	}
 
 	return EaseInOut(rawProgress)
+}
+
+// Ease maps progress in [0,1] through a mouse_action_indicator.animation.easing
+// curve. Unknown and empty names get ease_out, the config default, as on macOS.
+func Ease(easing string, progress float64) float64 {
+	if progress <= 0 {
+		return 0
+	}
+
+	if progress >= 1 {
+		return 1
+	}
+
+	switch easing {
+	case "linear":
+		return progress
+	case "ease_in":
+		return progress * progress * progress
+	case "ease_in_out":
+		return EaseInOut(progress)
+	}
+
+	inv := 1 - progress
+
+	return 1 - inv*inv*inv
 }
 
 // Lerp linearly interpolates between a and b by t.
