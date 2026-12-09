@@ -18,11 +18,7 @@ const shiftedSymbols = `~!@#$%^&*()_+{}|:"<>?`
 // Until then Linux matches it by that character, and so do Windows global
 // hotkeys. macOS never does.
 func (c *Config) warnShiftedChords(warnings *Warnings) {
-	tables := make([]modeBindingTable, 0, len(c.AppConfigs)+1)
-	tables = append(
-		tables,
-		modeBindingTable{field: "hotkeys", table: hotkeyTable(c.Hotkeys.Bindings)},
-	)
+	tables := []modeBindingTable{{field: "hotkeys", table: hotkeyTable(c.Hotkeys.Bindings)}}
 
 	for idx, appConfig := range c.AppConfigs {
 		tables = append(tables, modeBindingTable{
