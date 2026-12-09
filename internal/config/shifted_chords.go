@@ -18,38 +18,29 @@ const shiftedSymbols = `~!@#$%^&*()_+{}|:"<>?`
 // Until then Linux matches it by that character, and so do Windows global
 // hotkeys. macOS never does.
 func (c *Config) warnShiftedChords(warnings *Warnings) {
-	tables := []modeBindingTable{{field: "hotkeys", table: hotkeyTable(c.Hotkeys.Bindings)}}
+	warnShiftedKeys(warnings, "hotkeys", c.Hotkeys.Bindings)
 
 	for idx, appConfig := range c.AppConfigs {
-		tables = append(tables, modeBindingTable{
-			field: fmt.Sprintf("app_configs[%d].hotkeys", idx),
-			table: appConfig.Hotkeys,
-		})
+		warnShiftedKeys(warnings, fmt.Sprintf("app_configs[%d].hotkeys", idx), appConfig.Hotkeys)
 	}
 
-	for _, table := range append(tables, c.modeBindingTables()...) {
-		for _, key := range slices.Sorted(maps.Keys(table.table)) {
-			if isShiftedChord(key) {
-				warnings.Addf(
-					"%s.%s may name the character Shift types rather than its key. "+
-						"That spelling is deprecated and is removed in v2. "+
-						"Name the key, such as Shift+; for \":\"",
-					table.field, key,
-				)
-			}
-		}
+	for _, mode := range c.modeBindingTables() {
+		warnShiftedKeys(warnings, mode.field, mode.table)
 	}
 }
 
-// hotkeyTable gives [hotkeys] the shape of the other binding tables. Only
-// the keys are read.
-func hotkeyTable(bindings map[string][]string) map[string]StringOrStringArray {
-	table := make(map[string]StringOrStringArray, len(bindings))
-	for key := range bindings {
-		table[key] = nil
+// warnShiftedKeys warns about each shifted chord bound in table, in key order.
+func warnShiftedKeys[V any](warnings *Warnings, field string, table map[string]V) {
+	for _, key := range slices.Sorted(maps.Keys(table)) {
+		if isShiftedChord(key) {
+			warnings.Addf(
+				"%s.%s may name the character Shift types rather than its key. "+
+					"That spelling is deprecated and is removed in v2. "+
+					"Name the key, such as Shift+; for \":\"",
+				field, key,
+			)
+		}
 	}
-
-	return table
 }
 
 // isShiftedChord reports whether chord holds Shift and ends in a character
