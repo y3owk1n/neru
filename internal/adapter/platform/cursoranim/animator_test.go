@@ -121,19 +121,40 @@ func TestAnimatorMinDuration(t *testing.T) {
 	}
 }
 
-// durationPerPixel is per point, so at scale 2 a jump takes half as long.
-// Steps are capped at one per MinStepDelay, so the step count is the duration.
+// durationPerPixel is per point, so at scale 2 a jump takes half as long. A
+// fixed duration stays. Steps are capped at one per MinStepDelay, so the step
+// count is the duration.
 func TestNewScaled(t *testing.T) {
 	t.Parallel()
+
+	double := func() float64 { return 2 }
+	jump := func(animator *Animator) {
+		// 200 px at 0.2 ms per point is 40 ms unscaled.
+		animator.AnimateTo(image.Point{X: 200}, 1000, 1000, 0.2)
+	}
 
 	tests := []struct {
 		name      string
 		scale     func() float64
+		move      func(*Animator)
 		wantSteps int
 	}{
-		{name: "unscaled", scale: nil, wantSteps: 40},
-		{name: "200%", scale: func() float64 { return 2 }, wantSteps: 20},
-		{name: "unknown scale", scale: func() float64 { return 0 }, wantSteps: 40},
+		{name: "unscaled", scale: nil, move: jump, wantSteps: 40},
+		{name: "200%", scale: double, move: jump, wantSteps: 20},
+		{name: "unknown scale", scale: func() float64 { return 0 }, move: jump, wantSteps: 40},
+		{
+			name:  "fixed relative duration at 200%",
+			scale: double,
+			move: func(animator *Animator) {
+				animator.AnimateRelativeBy(
+					image.Point{X: 200},
+					func(point image.Point) image.Point { return point },
+					1000,
+					40,
+				)
+			},
+			wantSteps: 40,
+		},
 	}
 
 	for _, test := range tests {
@@ -142,9 +163,7 @@ func TestNewScaled(t *testing.T) {
 
 			rec := &recorder{}
 			animator := NewScaled(rec.pos, rec.move, test.scale)
-
-			// 200 px at 0.2 ms per point is 40 ms unscaled.
-			animator.AnimateTo(image.Point{X: 200}, 1000, 1000, 0.2)
+			test.move(animator)
 
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
