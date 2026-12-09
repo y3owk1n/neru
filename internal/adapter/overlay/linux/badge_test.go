@@ -167,17 +167,17 @@ func TestSharedOverlay_IndicatorBadgePlacement(t *testing.T) {
 			wantCenter: image.Pt(120, 110),
 		},
 		{
-			name:       "anchored on another screen",
+			name:       "placed from another screen",
 			scale:      1,
 			screen:     image.Rect(0, 0, 200, 200),
 			cursor:     image.Pt(300, 100),
 			wantCenter: image.Pt(310, 105),
 		},
 		{
-			name:      "kept on screen with its outline",
+			name:      "offset past the edge, kept on screen",
 			scale:     1,
 			screen:    image.Rect(0, 0, 200, 200),
-			cursor:    image.Pt(185, 100),
+			cursor:    image.Pt(195, 100),
 			wantRight: 200,
 		},
 	}

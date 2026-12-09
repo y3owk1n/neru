@@ -1236,8 +1236,9 @@ func badgeBounds(
 	)
 
 	// The sticky badge can follow a selection on another screen. The overlay
-	// knows only the active one, so a badge anchored elsewhere isn't clamped.
-	if !anchor.In(screen) {
+	// knows only the active one, so a badge placed from elsewhere isn't
+	// clamped. The offset may cross the edge, so test the point before it.
+	if !image.Pt(posX, posY).In(screen) {
 		screen = image.Rectangle{}
 	}
 
