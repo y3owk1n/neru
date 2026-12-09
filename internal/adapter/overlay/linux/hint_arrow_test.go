@@ -47,7 +47,7 @@ func TestLinuxOverlayManager_BadPlacement(t *testing.T) {
 func TestHintTailEdge(t *testing.T) {
 	target := image.Pt(200, 150)
 
-	badgeRect, arrow, hasArrow := badge.PlaceHint(target, 40, 20, 4, badge.HintBelow)
+	badgeRect, arrow, hasArrow := badge.PlaceHint(target, 40, 20, 4, badge.HintBelow, 1)
 	if edge := hintTailEdge(badgeRect, arrow, hasArrow); edge != hintTailTop {
 		t.Errorf(
 			"bottom placement (arrow points up) should merge the tail into the top edge, got %d",
@@ -55,7 +55,7 @@ func TestHintTailEdge(t *testing.T) {
 		)
 	}
 
-	badgeRect, arrow, hasArrow = badge.PlaceHint(target, 40, 20, 4, badge.HintAbove)
+	badgeRect, arrow, hasArrow = badge.PlaceHint(target, 40, 20, 4, badge.HintAbove, 1)
 	if edge := hintTailEdge(badgeRect, arrow, hasArrow); edge != hintTailBottom {
 		t.Errorf(
 			"top placement (arrow points down) should merge the tail into the bottom edge, got %d",
@@ -63,7 +63,7 @@ func TestHintTailEdge(t *testing.T) {
 		)
 	}
 
-	badgeRect, arrow, hasArrow = badge.PlaceHint(target, 40, 20, 4, badge.HintOnTarget)
+	badgeRect, arrow, hasArrow = badge.PlaceHint(target, 40, 20, 4, badge.HintOnTarget, 1)
 	if edge := hintTailEdge(badgeRect, arrow, hasArrow); edge != hintTailNone {
 		t.Errorf("center placement should have no tail, got %d", edge)
 	}

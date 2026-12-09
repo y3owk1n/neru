@@ -16,7 +16,7 @@ func TestPlaceHint_CenterHasNoArrow(t *testing.T) {
 	t.Parallel()
 
 	target := image.Pt(100, 100)
-	rect, arrow, hasArrow := badge.PlaceHint(target, 40, 20, 4, badge.HintOnTarget)
+	rect, arrow, hasArrow := badge.PlaceHint(target, 40, 20, 4, badge.HintOnTarget, 1)
 
 	if hasArrow {
 		t.Fatalf("center placement should not draw an arrow, got %+v", arrow)
@@ -42,14 +42,16 @@ func TestPlaceHint_Bottom(t *testing.T) {
 		badgeHeight,
 		radius,
 		badge.HintBelow,
+		1,
 	)
 
 	if !hasArrow {
 		t.Fatal("bottom placement should draw an arrow")
 	}
 
-	// Badge sits below the target, offset by gap + arrow height + half height.
-	wantTop := target.Y + badge.HintGap + badge.HintArrowHeight
+	// Badge sits below the target, offset by the gap and twice the arrow
+	// height, as macOS places it.
+	wantTop := target.Y + badge.HintGap + 2*badge.HintArrowHeight
 	if rect.Min.Y != wantTop {
 		t.Errorf("badge top = %d, want %d", rect.Min.Y, wantTop)
 	}
@@ -62,8 +64,8 @@ func TestPlaceHint_Bottom(t *testing.T) {
 		)
 	}
 
-	// The arrow base is flush with the badge top edge and the tip points up at
-	// the target, landing one gap short of it.
+	// The arrow base is flush with the badge top edge and the tip points up,
+	// ending on the target as on macOS.
 	if arrow.BaseLeft.Y != rect.Min.Y || arrow.BaseRight.Y != rect.Min.Y {
 		t.Errorf("arrow base not on badge top edge: baseLeft=%v baseRight=%v top=%d",
 			arrow.BaseLeft, arrow.BaseRight, rect.Min.Y)
@@ -81,7 +83,7 @@ func TestPlaceHint_Bottom(t *testing.T) {
 		t.Errorf("arrow tip X = %d, want %d (aligned with target)", arrow.Tip.X, target.X)
 	}
 
-	if wantTipY := rect.Min.Y - badge.HintArrowHeight; arrow.Tip.Y != wantTipY {
+	if wantTipY := target.Y; arrow.Tip.Y != wantTipY {
 		t.Errorf("arrow tip Y = %d, want %d", arrow.Tip.Y, wantTipY)
 	}
 
@@ -99,6 +101,7 @@ func TestPlaceHint_Top(t *testing.T) {
 		badgeHeight,
 		radius,
 		badge.HintAbove,
+		1,
 	)
 
 	if !hasArrow {
@@ -126,7 +129,7 @@ func TestPlaceHint_Top(t *testing.T) {
 		)
 	}
 
-	if wantTipY := rect.Max.Y + badge.HintArrowHeight; arrow.Tip.Y != wantTipY {
+	if wantTipY := target.Y; arrow.Tip.Y != wantTipY {
 		t.Errorf("arrow tip Y = %d, want %d", arrow.Tip.Y, wantTipY)
 	}
 
@@ -138,13 +141,13 @@ func TestPlaceHint_OddBadgeSize(t *testing.T) {
 
 	target := image.Pt(100, 100)
 
-	centered, _, _ := badge.PlaceHint(target, 41, 21, 4, badge.HintOnTarget)
+	centered, _, _ := badge.PlaceHint(target, 41, 21, 4, badge.HintOnTarget, 1)
 	if want := image.Rect(80, 90, 121, 111); centered != want {
 		t.Errorf("center placement badge = %v, want %v", centered, want)
 	}
 
-	below, _, _ := badge.PlaceHint(target, 41, 21, 4, badge.HintBelow)
-	if want := image.Rect(80, 106, 121, 127); below != want {
+	below, _, _ := badge.PlaceHint(target, 41, 21, 4, badge.HintBelow, 1)
+	if want := image.Rect(80, 103, 121, 124); below != want {
 		t.Errorf("bottom placement badge = %v, want %v", below, want)
 	}
 }
@@ -153,7 +156,7 @@ func TestHintRadius_ReservesArrowFlatEdge(t *testing.T) {
 	t.Parallel()
 
 	// Center placement is never capped, because the arrow doesn't exist there.
-	if got := badge.HintRadius(100, 40, badge.HintOnTarget); got != 100 {
+	if got := badge.HintRadius(100, 40, badge.HintOnTarget, 1); got != 100 {
 		t.Errorf("center radius should be unchanged, got %d", got)
 	}
 
@@ -164,12 +167,13 @@ func TestHintRadius_ReservesArrowFlatEdge(t *testing.T) {
 		1000,
 		40,
 		badge.HintBelow,
+		1,
 	), 20-badge.HintArrowMinHalfBase; got != want {
 		t.Errorf("oversized radius = %d, want capped to %d", got, want)
 	}
 
 	// A normal radius that already leaves room is left untouched.
-	if got := badge.HintRadius(6, 40, badge.HintAbove); got != 6 {
+	if got := badge.HintRadius(6, 40, badge.HintAbove, 1); got != 6 {
 		t.Errorf("normal radius should be unchanged, got %d", got)
 	}
 }
@@ -183,13 +187,14 @@ func TestPlaceHint_FullPillKeepsArrow(t *testing.T) {
 	target := image.Pt(200, 150)
 	badgeWidth, badgeHeight := 40, 24
 
-	radius := badge.HintRadius(1000, badgeWidth, badge.HintBelow)
+	radius := badge.HintRadius(1000, badgeWidth, badge.HintBelow, 1)
 	rect, arrow, hasArrow := badge.PlaceHint(
 		target,
 		badgeWidth,
 		badgeHeight,
 		radius,
 		badge.HintBelow,
+		1,
 	)
 
 	if !hasArrow {
@@ -211,6 +216,37 @@ func TestPlaceHint_FullPillKeepsArrow(t *testing.T) {
 	if arrow.BaseLeft.X < flatLeft || arrow.BaseRight.X > flatRight {
 		t.Errorf("arrow base %v..%v escapes flat span [%d,%d]",
 			arrow.BaseLeft, arrow.BaseRight, flatLeft, flatRight)
+	}
+}
+
+// macOS draws the arrow in points: a 1 pt gap, a 1 pt arrow 3.5 pt wide. A
+// backend scales them, so at 2x a badge below sits 6 px off and the base is 8 px.
+func TestPlaceHint_Scale(t *testing.T) {
+	t.Parallel()
+
+	target := image.Pt(200, 150)
+
+	tests := []struct {
+		scale              float64
+		wantTop, wantHalfB int
+	}{
+		{scale: 1, wantTop: 153, wantHalfB: 2},
+		{scale: 2, wantTop: 156, wantHalfB: 4},
+	}
+
+	for _, test := range tests {
+		rect, arrow, hasArrow := badge.PlaceHint(target, 40, 20, 4, badge.HintBelow, test.scale)
+		if !hasArrow {
+			t.Fatalf("scale %v: no arrow", test.scale)
+		}
+
+		if rect.Min.Y != test.wantTop {
+			t.Errorf("scale %v: badge top = %d, want %d", test.scale, rect.Min.Y, test.wantTop)
+		}
+
+		if got := target.X - arrow.BaseLeft.X; got != test.wantHalfB {
+			t.Errorf("scale %v: arrow half-base = %d, want %d", test.scale, got, test.wantHalfB)
+		}
 	}
 }
 

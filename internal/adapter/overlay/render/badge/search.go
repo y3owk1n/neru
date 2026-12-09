@@ -20,22 +20,30 @@ func SearchLabel(query string, resultCount int) string {
 	return "/ " + query + "  " + strconv.Itoa(resultCount)
 }
 
-// SearchBounds returns the hint search badge rect: the label sized by Size,
-// anchored at position, at least minWidth wide. minWidth is
-// `hints.search_input_ui.width`. A longer query widens the badge, as on macOS
-// (`drawSearchInputWithAttrString`).
+// SearchBounds returns the hint search box and the rect its text is centered
+// in, laid out as macOS does (searchInputBoxRect:). The text sits left at the
+// padding and the box is at least minWidth wide. The text rect spans the
+// padding too, so a glyph wider than the estimate isn't clipped. font.Size is
+// already scaled. minWidth is `hints.search_input_ui.width`, in pixels.
 func SearchBounds(
 	position image.Point,
 	minWidth int,
 	label string,
 	font TextFont,
 	paddingX, paddingY int,
-) image.Rectangle {
-	bounds := Bounds(position.X, position.Y, 0, 0, label, font, paddingX, paddingY)
-
-	if bounds.Dx() < minWidth {
-		bounds.Max.X = bounds.Min.X + minWidth
+	scale float64,
+) (image.Rectangle, image.Rectangle) {
+	if font.Size <= 0 {
+		font.Size = fallbackFontSize
 	}
 
-	return bounds
+	padX, padY := SearchPadding(font.Size, paddingX, paddingY, scale)
+	textWidth := TextWidth(label, font.Family, font.Size, font.Bold)
+	width := max(minWidth, textWidth+padX*paddingSideCount)
+	height := LineHeight(font.Size) + padY*paddingSideCount
+
+	box := image.Rect(position.X, position.Y, position.X+width, position.Y+height)
+	text := image.Rect(box.Min.X, box.Min.Y, box.Min.X+textWidth+padX*paddingSideCount, box.Max.Y)
+
+	return box, text
 }

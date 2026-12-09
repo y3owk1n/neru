@@ -399,13 +399,14 @@ func (m *Manager) DrawHintSearchInput(
 	scale := m.win.scale()
 	fontSize := float64(max(style.FontSize(), 1)) * scale
 	label := badge.SearchLabel(query, resultCount)
-	bounds := badge.SearchBounds(
+	bounds, text := badge.SearchBounds(
 		frame.Position(),
 		frame.Width(),
 		label,
 		badge.TextFont{Family: style.FontFamily(), Size: fontSize},
-		scaledConfig(style.PaddingX(), scale),
-		scaledConfig(style.PaddingY(), scale),
+		style.PaddingX(),
+		style.PaddingY(),
+		scale,
 	)
 
 	m.win.drawFilledRect(
@@ -413,15 +414,11 @@ func (m *Manager) DrawHintSearchInput(
 		badge.ParseHexARGB(style.BackgroundColor()),
 		badge.ParseHexARGB(style.BorderColor()),
 		float64(max(style.BorderWidth(), 0))*scale,
-		badge.BorderRadius(
-			scaledConfig(style.BorderRadius(), scale),
-			bounds,
-			winAutoRadiusBadgeCap*scale,
-		),
+		badge.ScaledRadius(style.BorderRadius(), bounds, badge.SearchAutoRadiusCap, scale),
 	)
 	m.win.drawTextCentered(
 		label,
-		bounds,
+		text,
 		style.FontFamily(),
 		fontSize,
 		badge.ParseHexARGB(style.TextColor()),
@@ -976,11 +973,12 @@ func (m *Manager) drawBadgeWindow(
 	scale := winplatform.DPIScaleAt(image.Pt(cursorX, cursorY))
 	fontSize := float64(indicator.FontSize) * scale
 
-	paddingX := badge.AutoPadding(fontSize, scaledConfig(indicator.PaddingX, scale), true)
-	paddingY := badge.AutoPadding(fontSize, scaledConfig(indicator.PaddingY, scale), false)
-	badgeWidth := badge.TextWidth(label, indicator.FontFamily, fontSize, true) +
-		paddingX*winPaddingMultiplier
-	badgeHeight := badge.EstimateTextHeight(fontSize) + paddingY*winPaddingMultiplier
+	badgeWidth, badgeHeight := badge.HintSize(
+		label,
+		badge.TextFont{Family: indicator.FontFamily, Size: fontSize, Bold: true},
+		indicator.PaddingX, indicator.PaddingY,
+		scale,
+	)
 	borderWidth := scaledInt(indicator.BorderWidth, scale)
 
 	posX := cursorX + indicator.OffsetX - borderWidth
@@ -1019,8 +1017,11 @@ func (m *Manager) drawBadgeWindow(
 		badgeHeight+borderWidth,
 	)
 
-	radius := badge.BorderRadius(
-		scaledConfig(indicator.BorderRadius, scale), badgeBounds, winAutoRadiusBadgeCap*scale,
+	radius := badge.ScaledRadius(
+		indicator.BorderRadius,
+		badgeBounds,
+		badge.BadgeAutoRadiusCap,
+		scale,
 	)
 	win.FillRoundedRect(badgeBounds, radius, indicator.Background)
 

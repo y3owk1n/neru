@@ -96,6 +96,11 @@ created neither package. They are the precedent, not the exception.
   badge is then drawn. `hintRectForPlacement:` is still a single Objective-C
   implementation with no Go counterpart to disagree with.
 
+  The badge metrics are copies in both languages. Padding, the auto corner
+  radius caps and the hint arrow size are point values in `render/badge` that
+  Linux and Windows scale. `internal/architecture/badge_metrics_test.go` holds
+  them to the formulas in `overlay_darwin.m`.
+
   Two more pins followed, where the copy was a rule and not a constant. They
   covered the recursive-grid label-autohide rule (#1298) and the
   sub-key-preview autohide rule one level down (#1323). Each pin read the

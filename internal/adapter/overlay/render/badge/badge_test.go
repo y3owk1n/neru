@@ -153,24 +153,6 @@ func TestEstimateTextHeight_LineHeight(t *testing.T) {
 	}
 }
 
-func TestBounds_AnchorsAndFallbackFontSize(t *testing.T) {
-	t.Parallel()
-
-	// With no text layer installed, "ab" at 10pt is 14 wide and 14 tall.
-	got := badge.Bounds(100, 200, 10, 20, "ab", badge.TextFont{Size: 10}, 0, 0)
-
-	if want := image.Rect(110, 220, 124, 234); got != want {
-		t.Errorf("Bounds = %v, want %v", got, want)
-	}
-
-	// A non-positive font size draws at the 14pt fallback.
-	fallback := badge.Bounds(0, 0, 0, 0, "ab", badge.TextFont{}, -1, -1)
-
-	if want := badge.Bounds(0, 0, 0, 0, "ab", badge.TextFont{Size: 14}, -1, -1); fallback != want {
-		t.Errorf("Bounds with zero font size = %v, want the 14pt %v", fallback, want)
-	}
-}
-
 func TestCenteredIn_CentersAndKeepsSize(t *testing.T) {
 	t.Parallel()
 

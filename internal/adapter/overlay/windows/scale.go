@@ -14,7 +14,7 @@ func scaledInt(size int, scale float64) int {
 }
 
 // scaledConfig is a configured pixel value at scale. Negative means "auto" and
-// passes through for badge.AutoPadding and badge.BorderRadius to resolve.
+// passes through for badge.BorderRadius to resolve.
 func scaledConfig(value int, scale float64) int {
 	if value < 0 {
 		return value

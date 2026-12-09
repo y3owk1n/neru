@@ -295,14 +295,13 @@ func (s Style) labelFit() badge.FontFit {
 
 	if s.labelBackground {
 		// The plate has to fit. Padding is resolved at the configured size,
-		// which a smaller font never exceeds.
+		// which a smaller font never exceeds, and in points, as the fit is.
 		border := s.LabelBackgroundBorderWidthF()
-		fit.PadX = float64(
-			badge.AutoPadding(fit.Requested, s.labelBackgroundPaddingX, true),
-		) + border
-		fit.PadY = float64(
-			badge.AutoPadding(fit.Requested, s.labelBackgroundPaddingY, false),
-		) + border
+		padX, padY := badge.HintPadding(
+			fit.Requested, s.labelBackgroundPaddingX, s.labelBackgroundPaddingY, 1,
+		)
+		fit.PadX = float64(padX) + border
+		fit.PadY = float64(padY) + border
 	}
 
 	return fit

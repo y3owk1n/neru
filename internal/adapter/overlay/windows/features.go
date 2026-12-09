@@ -19,8 +19,6 @@ import (
 // Hint and recursive grid drawing. Window lifecycle and grid rendering are in
 // overlay.go.
 const (
-	winPaddingMultiplier     = 2
-	winAutoRadiusBadgeCap    = 6.0
 	winAutoRadiusBoundaryCap = 4.0
 )
 
@@ -88,29 +86,31 @@ func (o *winOverlay) DrawHints(
 
 		// Size the badge to the label. hint.Size() is the element's box.
 		fontSize := float64(max(style.FontSize(), 1)) * scale
-		paddingX := badge.AutoPadding(fontSize, scaledConfig(style.PaddingX(), scale), true)
-		paddingY := badge.AutoPadding(fontSize, scaledConfig(style.PaddingY(), scale), false)
-		badgeWidth := badge.TextWidth(
-			hint.Label(), style.FontFamily(), fontSize, true,
-		) + paddingX*winPaddingMultiplier
-		badgeHeight := badge.EstimateTextHeight(fontSize) + paddingY*winPaddingMultiplier
+		badgeWidth, badgeHeight := badge.HintSize(
+			hint.Label(),
+			badge.TextFont{Family: style.FontFamily(), Size: fontSize, Bold: true},
+			style.PaddingX(), style.PaddingY(),
+			scale,
+		)
 
 		// Radius comes from the badge size, capped so an offset badge keeps a
 		// flat edge for the arrow.
 		radius := badge.HintRadius(
-			int(badge.BorderRadius(
-				scaledConfig(style.BorderRadius(), scale),
+			int(badge.ScaledRadius(
+				style.BorderRadius(),
 				image.Rect(0, 0, badgeWidth, badgeHeight),
-				winAutoRadiusBadgeCap*scale,
+				badge.BadgeAutoRadiusCap,
+				scale,
 			)),
 			badgeWidth,
 			offset,
+			scale,
 		)
 
 		// Center the badge on the element and place it above, on or below,
 		// as macOS and Linux do. An offset badge gets an arrow.
 		bounds, arrow, hasArrow := badge.PlaceHint(
-			hint.Position(), badgeWidth, badgeHeight, radius, offset,
+			hint.Position(), badgeWidth, badgeHeight, radius, offset, scale,
 		)
 
 		textColor := style.TextColor()
@@ -432,20 +432,12 @@ func (o *winOverlay) drawRecursiveLabelBackground(
 	labelSize float64,
 ) {
 	scale := o.scale()
-	fontSize := labelSize * scale
-	paddingX := badge.AutoPadding(
-		fontSize,
-		scaledConfig(style.LabelBackgroundPaddingX(), scale),
-		true,
+	width, height := badge.HintSize(
+		label,
+		badge.TextFont{Family: style.FontFamily(), Size: labelSize * scale},
+		style.LabelBackgroundPaddingX(), style.LabelBackgroundPaddingY(),
+		scale,
 	)
-	paddingY := badge.AutoPadding(
-		fontSize,
-		scaledConfig(style.LabelBackgroundPaddingY(), scale),
-		false,
-	)
-	width := badge.TextWidth(label, style.FontFamily(), fontSize, false) +
-		paddingX*winPaddingMultiplier
-	height := badge.EstimateTextHeight(fontSize) + paddingY*winPaddingMultiplier
 	rect := badge.CenteredIn(cell, width, height)
 
 	o.drawFilledRect(
@@ -453,7 +445,12 @@ func (o *winOverlay) drawRecursiveLabelBackground(
 		style.LabelBackgroundColorARGB(),
 		style.LineColorARGB(),
 		max(style.LabelBackgroundBorderWidthF(), 0)*scale,
-		badge.BorderRadius(scaledConfig(style.LabelBackgroundBorderRadius(), scale), rect, 0),
+		badge.ScaledRadius(
+			style.LabelBackgroundBorderRadius(),
+			rect,
+			badge.BadgeAutoRadiusCap,
+			scale,
+		),
 	)
 }
 

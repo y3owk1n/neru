@@ -250,8 +250,9 @@ func TestSharedOverlay_HintsBoundaryRadius(t *testing.T) {
 func TestSharedOverlay_FrameLabelRadius(t *testing.T) {
 	t.Parallel()
 
-	// Font 20 with explicit padding gives a 20x32 plate. Half its shorter side is
-	// 10, both the full pill radius and the clamp ceiling.
+	// Font 20 with explicit padding gives a 20x28 plate, widened to a 28 px
+	// square as macOS draws it. Auto caps the radius at 6, and half a side, 14,
+	// is the clamp ceiling.
 	const (
 		labelFontSize = 20
 		paddingX      = 3
@@ -259,17 +260,17 @@ func TestSharedOverlay_FrameLabelRadius(t *testing.T) {
 	)
 
 	cell := image.Rect(0, 0, 200, 200)
-	wantBounds := image.Rect(90, 84, 110, 116)
+	wantBounds := image.Rect(86, 86, 114, 114)
 
 	tests := []struct {
 		name       string
 		configured int
 		wantRadius float64
 	}{
-		{name: "auto resolves to a full pill", configured: -1, wantRadius: 10},
+		{name: "auto caps at 6 as on macOS", configured: -1, wantRadius: 6},
 		{name: "zero keeps sharp corners", configured: 0, wantRadius: 0},
 		{name: "a configured radius is drawn", configured: 4, wantRadius: 4},
-		{name: "an oversized radius clamps to the plate", configured: 999, wantRadius: 10},
+		{name: "an oversized radius clamps to the plate", configured: 999, wantRadius: 14},
 	}
 
 	for _, testCase := range tests {

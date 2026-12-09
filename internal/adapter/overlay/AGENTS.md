@@ -74,6 +74,7 @@ These rules fail silently at runtime, not at compile time. Read them before edit
 - Any other placement warns and returns `CodeNotSupported` before a label is painted. The drawing code below takes only the resolved offset. The empty string resolves to `config.HintPlacementDefault`, because a style can reach an overlay before a configuration sets it.
 - **A refused placement reaches the mode handler unwrapped.** Hints mode stays up with no labels drawn. The refusal clears nothing, so the last accepted draw still matches the screen and the incremental path's cache stays correct.
 - **The badge and arrow geometry has one implementation**, `badge.PlaceHint` / `badge.HintRadius`, untagged and tested on every CI leg. Only the painting differs. Cairo draws badge and arrow as one outline. Win32 draws the arrow as a triangle over a border-coloured one.
+- **Badge metrics are macOS's, in points.** Hint, indicator, grid label and search badges size through `render/badge` (`HintSize`, `SearchBounds`, `ScaledRadius`), and each backend passes its display scale. Configured padding and radius are points too. `TestBadgeMetricsMatchDarwin` fails when `overlay_darwin.m` drifts from them.
 
 ## Destroy and the port
 

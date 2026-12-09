@@ -33,20 +33,10 @@ const (
 	subgridFontScale   = 0.7
 	keyboardChanBuffer = 64
 	halfDivisor        = 2
-	paddingMultiplier  = 2
-	// hintAutoRadiusMax caps the auto (border_radius = -1) hint badge radius,
-	// matching macOS's MIN(height/2, 6).
-	hintAutoRadiusMax = 6
 	// hintBoundaryAutoRadiusMax caps the auto boundary_highlight radius so big
 	// boxes don't turn into ovals. Matches macOS's 4.0 and Windows'
 	// winAutoRadiusBoundaryCap.
 	hintBoundaryAutoRadiusMax = 4
-	// searchInputAutoRadiusMax caps the auto search_input_ui radius, matching
-	// macOS's MIN(height/2, 8).
-	searchInputAutoRadiusMax = 8
-	// indicatorAutoRadiusMax caps the auto mode and sticky indicator radius.
-	// macOS draws them as hint badges, MIN(height/2, 6), and Windows uses 6.
-	indicatorAutoRadiusMax = 6
 )
 
 // badgeOutcome is the result of drawing an indicator badge.
@@ -550,7 +540,13 @@ func (m *Manager) DrawModeIndicator(posX, posY int) {
 	m.renderMu.Lock()
 	defer m.renderMu.Unlock()
 
-	rect := badgeBounds(posX, posY, label, scaleBadgeFont(style, m.overlayScale()))
+	rect := badgeBounds(
+		posX,
+		posY,
+		label,
+		scaleBadgeFont(style, m.overlayScale()),
+		m.overlayScale(),
+	)
 	m.modeIndicatorBadgeRect = expandRect(
 		rect, badgeStrokePad(badgeStrokeWidth(style, m.overlayScale())),
 	)
@@ -577,7 +573,7 @@ func (m *Manager) DrawStickyModifiersIndicator(posX, posY int, symbols string) {
 	colors, style := badgeAppearance(manager.StickyIndicatorBadge(m.StickyModifiersOverlay()))
 
 	m.stickyBadgeRect = expandRect(
-		badgeBounds(posX, posY, symbols, scaleBadgeFont(style, m.overlayScale())),
+		badgeBounds(posX, posY, symbols, scaleBadgeFont(style, m.overlayScale()), m.overlayScale()),
 		badgeStrokePad(badgeStrokeWidth(style, m.overlayScale())),
 	)
 	m.stickyBadgeVisible = m.drawBadgeLocked(stickyBadgeSlot, posX, posY, symbols, colors, style)
@@ -893,7 +889,7 @@ type overlayBadgeStyle struct {
 	paddingX    int
 	paddingY    int
 	borderWidth float64
-	// borderRadius is configured, -1 for auto (indicatorAutoRadiusMax).
+	// borderRadius is configured, -1 for auto (badge.BadgeAutoRadiusCap).
 	borderRadius int
 	offsetX      int
 	offsetY      int
@@ -1205,15 +1201,24 @@ func badgeAppearance(indicator manager.IndicatorBadge) (overlayColors, overlayBa
 	}
 }
 
-func badgeBounds(posX, posY int, text string, style overlayBadgeStyle) image.Rectangle {
-	return badge.Bounds(
-		posX, posY,
-		style.offsetX, style.offsetY,
+// badgeBounds sizes an indicator badge like a macOS hint badge. style's font
+// size is already scaled.
+func badgeBounds(
+	posX, posY int,
+	text string,
+	style overlayBadgeStyle,
+	scale float64,
+) image.Rectangle {
+	width, height := badge.HintSize(
 		text,
 		// Badges are bold (drawBadge).
 		badge.TextFont{Family: style.fontFamily, Size: style.fontSize, Bold: true},
 		style.paddingX, style.paddingY,
+		scale,
 	)
+	minX, minY := posX+style.offsetX, posY+style.offsetY
+
+	return image.Rect(minX, minY, minX+width, minY+height)
 }
 
 // badgeStrokeHalves splits a badge's stroke either side of its outline.
@@ -1226,12 +1231,7 @@ func badgeStrokeWidth(style overlayBadgeStyle, scale float64) float64 {
 
 // badgeRadius is a badge's corner radius in device pixels.
 func badgeRadius(style overlayBadgeStyle, rect image.Rectangle, scale float64) float64 {
-	configured := style.borderRadius
-	if configured > 0 {
-		configured = int(math.Round(float64(configured) * scale))
-	}
-
-	return badge.BorderRadius(configured, rect, indicatorAutoRadiusMax*scale)
+	return badge.ScaledRadius(style.borderRadius, rect, badge.BadgeAutoRadiusCap, scale)
 }
 
 // badgeStrokePad is the margin a badge surface keeps for the outer half of
