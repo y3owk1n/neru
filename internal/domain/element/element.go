@@ -86,6 +86,7 @@ type Element struct {
 	id          ID
 	bounds      image.Rectangle
 	role        Role
+	subrole     Subrole
 	isClickable bool
 	title       string
 	description string
@@ -180,6 +181,14 @@ func WithIdentifier(identifier string) Option {
 	}
 }
 
+// WithSubrole sets the subrole, where the platform reports one (AppKit's
+// AXSubrole).
+func WithSubrole(subrole Subrole) Option {
+	return func(e *Element) {
+		e.subrole = subrole
+	}
+}
+
 // ID returns the element ID.
 func (e *Element) ID() ID {
 	return e.id
@@ -193,6 +202,11 @@ func (e *Element) Bounds() image.Rectangle {
 // Role returns the element role.
 func (e *Element) Role() Role {
 	return e.role
+}
+
+// Subrole returns the element subrole, empty when the platform reports none.
+func (e *Element) Subrole() Subrole {
+	return e.subrole
 }
 
 // IsClickable returns whether the element is clickable.

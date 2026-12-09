@@ -19,6 +19,7 @@ const (
 	idTinyButton   = "tiny-button"
 	idBigLink      = "big-link"
 	idWideFlatLink = "wide-flat-link"
+	idAppKitTab    = "appkit-tab"
 )
 
 // filterTestNodes is the AX node set the filter cases run against. Each filter
@@ -52,6 +53,15 @@ func filterTestNodes() []*accessibility.MockNode {
 			MockBounds:    image.Rect(0, 0, 300, 4),
 			MockRole:      axLinkRole,
 			MockTitle:     "Divider",
+			MockClickable: true,
+		},
+		{
+			// AppKit reports a tab only through its subrole.
+			MockID:        idAppKitTab,
+			MockBounds:    image.Rect(0, 0, 80, 24),
+			MockRole:      "AXRadioButton",
+			MockSubrole:   "AXTabButton",
+			MockTitle:     "General",
 			MockClickable: true,
 		},
 	}
@@ -94,14 +104,14 @@ func TestAdapter_ClickableFilter(t *testing.T) {
 		{
 			name:    "no constraints returns every clickable node",
 			filter:  ports.ElementFilter{},
-			wantIDs: []string{idBigButton, idBigLink, idTinyButton, idWideFlatLink},
+			wantIDs: []string{idAppKitTab, idBigButton, idBigLink, idTinyButton, idWideFlatLink},
 		},
 		{
 			name: "MinSize drops nodes shorter or narrower than the minimum",
 			filter: ports.ElementFilter{
 				MinSize: image.Point{X: 10, Y: 10},
 			},
-			wantIDs: []string{idBigButton, idBigLink},
+			wantIDs: []string{idAppKitTab, idBigButton, idBigLink},
 		},
 		{
 			name: "MinSize compares both axes, not area",
@@ -110,7 +120,7 @@ func TestAdapter_ClickableFilter(t *testing.T) {
 				// too short, so comparing areas would wrongly keep it.
 				MinSize: image.Point{X: 10, Y: 10},
 			},
-			wantIDs: []string{idBigButton, idBigLink},
+			wantIDs: []string{idAppKitTab, idBigButton, idBigLink},
 		},
 		{
 			name: "Roles acts as an allowlist",
@@ -124,7 +134,21 @@ func TestAdapter_ClickableFilter(t *testing.T) {
 			filter: ports.ElementFilter{
 				ExcludeRoles: []element.Role{element.RoleLink},
 			},
-			wantIDs: []string{idBigButton, idTinyButton},
+			wantIDs: []string{idAppKitTab, idBigButton, idTinyButton},
+		},
+		{
+			name: "Roles matches a subrole",
+			filter: ports.ElementFilter{
+				Roles: []element.Role{element.Role("AXTabButton")},
+			},
+			wantIDs: []string{idAppKitTab},
+		},
+		{
+			name: "ExcludeRoles matches a subrole",
+			filter: ports.ElementFilter{
+				ExcludeRoles: []element.Role{element.Role("AXTabButton")},
+			},
+			wantIDs: []string{idBigButton, idBigLink, idTinyButton, idWideFlatLink},
 		},
 		{
 			name: "ExcludeRoles wins over Roles for the same role",
