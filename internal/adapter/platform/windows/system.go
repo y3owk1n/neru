@@ -226,9 +226,10 @@ func (s *SystemAdapter) MoveCursorToPoint(
 	return moveCursorTo(point)
 }
 
-// MoveCursorInstantly warps the cursor with SetCursorPos and returns at once
-// (ports.InstantCursorMover). It stops the animator first so no stale step
-// moves the cursor after the warp.
+// MoveCursorInstantly moves the cursor in one step and returns at once
+// (ports.InstantCursorMover). With a button held it posts one drag step, not
+// a drag glide, since the held-key glide calls it every tick. It stops the
+// animator first so no stale step moves the cursor after this one.
 func (s *SystemAdapter) MoveCursorInstantly(ctx context.Context, point image.Point) error {
 	err := ctx.Err()
 	if err != nil {
@@ -237,7 +238,7 @@ func (s *SystemAdapter) MoveCursorInstantly(ctx context.Context, point image.Poi
 
 	s.cursorAnimator.Stop()
 
-	return moveCursorTo(point)
+	return dragStepTo(point)
 }
 
 // MoveCursorBy applies a relative cursor move. With
