@@ -56,16 +56,18 @@ func newController(t *testing.T, rec *recorder) *heldmotion.Controller {
 func newControllerWithRamp(t *testing.T, rec *recorder, ramp motion.Ramp) *heldmotion.Controller {
 	t.Helper()
 
-	return newGatedController(t, rec, ramp, nil)
+	return newGatedController(t, rec, ramp, nil, 1)
 }
 
 // newGatedController is newControllerWithRamp with a loop whose initial
-// cursor read blocks until gate closes. A nil gate never blocks.
+// cursor read blocks until gate closes, on a screen at scale. A nil gate never
+// blocks.
 func newGatedController(
 	t *testing.T,
 	rec *recorder,
 	ramp motion.Ramp,
 	gate <-chan struct{},
+	scale float64,
 ) *heldmotion.Controller {
 	t.Helper()
 
@@ -81,6 +83,9 @@ func newGatedController(
 		ScreensFunc: func(context.Context) ([]ports.Screen, error) { return nil, nil },
 		ScreenBoundsFunc: func(context.Context) (image.Rectangle, error) {
 			return image.Rect(0, 0, 1000, 1000), nil
+		},
+		ScreenScaleFunc: func(context.Context, image.Rectangle) (float64, error) {
+			return scale, nil
 		},
 		MoveCursorToPointFunc: rec.record,
 	}
@@ -218,6 +223,27 @@ func TestGroup_ShortTap(t *testing.T) {
 	}
 }
 
+// At 200% a step is twice the pixels, so it travels as far as on macOS.
+func TestGroup_ShortTapScaled(t *testing.T) {
+	rec := &recorder{}
+	keys := newGatedController(
+		t,
+		rec,
+		motion.Ramp{Interval: 10 * time.Millisecond, Multiplier: 1},
+		nil,
+		2,
+	).Group("test")
+
+	keys.Press("h", motion.Direction{X: -1}, 10)
+	keys.Release("h")
+	waitMoved(t, rec, 0)
+
+	last, _ := waitQuiet(t, rec)
+	if last.X < 78 || last.X > 82 || last.Y != 100 {
+		t.Fatalf("tap landed at %v, want about (80, 100)", last)
+	}
+}
+
 func TestGroup_TapAcrossTicks(t *testing.T) {
 	rec := &recorder{}
 	// A 10 px step per second is 10 px/s.
@@ -289,6 +315,7 @@ func TestGroup_DiagonalGlide(t *testing.T) {
 		rec,
 		motion.Ramp{Interval: 10 * time.Millisecond, Multiplier: 1},
 		gate,
+		1,
 	).Group("test")
 
 	keys.Press("l", motion.Direction{X: 1}, 10)

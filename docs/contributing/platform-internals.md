@@ -454,7 +454,9 @@ or bisect with `--capture-scope window`. River and Wayfire report
 Window identity is what a window manager or compositor rule can match, for
 example to exclude the overlay from a screenshot tool or tiling rule. Grid
 cell sizes and `recursive_grid.min_size_width` and `min_size_height` are in
-apparent units, so a grid looks the same size on a scaled display.
+apparent units, so a grid looks the same size on a scaled display. So are
+`move_mouse_relative` deltas, the held-key glide step and
+`smooth_cursor.duration_per_pixel`, so the cursor travels as far.
 
 ## Mode coverage
 

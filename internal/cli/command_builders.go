@@ -439,8 +439,8 @@ Positive values move right/down, negative values move left/up.`,
 		},
 	}
 
-	cmd.Flags().IntVar(&deltaX, "dx", 0, "Delta X (pixels, positive=right, negative=left)")
-	cmd.Flags().IntVar(&deltaY, "dy", 0, "Delta Y (pixels, positive=down, negative=up)")
+	cmd.Flags().IntVar(&deltaX, "dx", 0, "Delta X (points, positive=right, negative=left)")
+	cmd.Flags().IntVar(&deltaY, "dy", 0, "Delta Y (points, positive=down, negative=up)")
 	_ = cmd.MarkFlagRequired("dx")
 	_ = cmd.MarkFlagRequired("dy")
 

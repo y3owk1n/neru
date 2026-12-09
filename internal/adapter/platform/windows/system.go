@@ -209,11 +209,12 @@ func (s *SystemAdapter) MoveCursorToPoint(
 
 	anim, ok := currentAnimation()
 	if ok && anim.Cursor.MoveMouseEnabled && !bypassSmooth {
+		// duration_per_pixel is per point, as on macOS.
 		s.cursorAnimator.AnimateTo(
 			point,
 			anim.Cursor.Steps,
 			anim.Cursor.MaxDuration,
-			anim.Cursor.DurationPerPixel,
+			anim.Cursor.DurationPerPixel/DPIScaleAt(point),
 		)
 
 		return nil

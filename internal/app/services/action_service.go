@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"image"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -183,8 +184,9 @@ func (s *ActionService) ReleaseHeldButtons(ctx context.Context) error {
 	return s.mouse.ReleaseHeldButtons(ctx)
 }
 
-// MoveMouseRelative moves the cursor by a delta. A ports.RelativeCursorMover
-// may apply it first (natively on Wayland, animated on macOS with
+// MoveMouseRelative moves the cursor by a delta in points, so it travels as
+// far on a scaled Windows or X11 display as on macOS. A
+// ports.RelativeCursorMover may apply it first (natively on Wayland, animated on macOS with
 // smooth_cursor.move_mouse_enabled). bypassSmooth only affects the read and
 // warp fallback, where it skips the jump animator.
 func (s *ActionService) MoveMouseRelative(
@@ -193,6 +195,10 @@ func (s *ActionService) MoveMouseRelative(
 	bypassSmooth ...bool,
 ) error {
 	shouldBypass := len(bypassSmooth) > 0 && bypassSmooth[0]
+
+	scale := s.cursorScreenScale(ctx)
+	deltaX = scaleDistance(deltaX, scale)
+	deltaY = scaleDistance(deltaY, scale)
 
 	if mover, ok := s.system.(ports.RelativeCursorMover); ok {
 		handled, err := mover.MoveCursorBy(ctx, image.Point{X: deltaX, Y: deltaY})
@@ -404,6 +410,35 @@ func (s *ActionService) MoveMouseToCenterOfWindow(
 		zap.Int("offset_x", offsetX),
 		zap.Int("offset_y", offsetY),
 	)
+}
+
+// cursorScreenScale is ports.SystemPort.ScreenScale for the screen under the
+// cursor, 1 when it can't be read.
+func (s *ActionService) cursorScreenScale(ctx context.Context) float64 {
+	bounds, err := s.system.ScreenBounds(ctx)
+	if err != nil {
+		return 1
+	}
+
+	scale, err := s.system.ScreenScale(ctx, bounds)
+	if err != nil {
+		if !derrors.IsNotSupported(err) {
+			s.logger.Debug("Failed to read screen scale", zap.Error(err))
+		}
+
+		return 1
+	}
+
+	if scale <= 0 {
+		return 1
+	}
+
+	return scale
+}
+
+// scaleDistance converts apparent units to pixels.
+func scaleDistance(distance int, scale float64) int {
+	return int(math.Round(float64(distance) * scale))
 }
 
 // syncCursorCache refreshes the cursor cache if the platform has one

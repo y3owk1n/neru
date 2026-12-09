@@ -872,15 +872,18 @@ neru action move_mouse --center --x 50 --y -30
 ### neru action move_mouse_relative
 
 ```
-neru action move_mouse_relative --dx <px> --dy <px>
+neru action move_mouse_relative --dx <points> --dy <points>
 ```
 
-Move the cursor by a delta.
+Move the cursor by a delta in points, as macOS measures them. On a scaled
+Windows or X11 display a point is more than one pixel, so the cursor travels as
+far on every platform. `move_mouse --x --y` stays in the platform's own pixels,
+offsets from `--center` and `--window` included.
 
 | Flag   | Type | Default | Description                                  |
 | ------ | ---- | ------- | -------------------------------------------- |
-| `--dx` | int  |         | Required. Pixels to move. Positive moves right. |
-| `--dy` | int  |         | Required. Pixels to move. Positive moves down.  |
+| `--dx` | int  |         | Required. Points to move. Positive moves right. |
+| `--dy` | int  |         | Required. Points to move. Positive moves down.  |
 
 ### neru action move_monitor
 

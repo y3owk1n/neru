@@ -51,9 +51,10 @@ func NewSystemAdapter(backend string) *SystemAdapter {
 	setTokenDesktop(backend)
 
 	adapter := &SystemAdapter{backend: backend, probes: newCapabilityProbes()}
-	adapter.cursorAnimator = cursoranim.New(
+	adapter.cursorAnimator = cursoranim.NewScaled(
 		adapter.currentCursorPosition,
 		adapter.moveCursorDirect,
+		adapter.desktopScale,
 	)
 	// Only wlroots drives it. Elsewhere every method is a no-op.
 	adapter.relativeAnimator = newRelativeCursorAnimator(wlrootsMoveCursorBy)
@@ -561,6 +562,17 @@ func (s *SystemAdapter) RequestScreenCapturePermission(
 	}
 
 	return requestScreenCastConsent(ctx)
+}
+
+// desktopScale is ScreenScale for the cursor animator, which converts
+// duration_per_pixel from points. Linux scale is desktop-wide, so no bounds.
+func (s *SystemAdapter) desktopScale() float64 {
+	scale, err := s.ScreenScale(context.Background(), image.Rectangle{})
+	if err != nil {
+		return 1
+	}
+
+	return scale
 }
 
 // capabilityProbeTimeout caps one capability probe.

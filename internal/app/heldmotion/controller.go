@@ -198,6 +198,7 @@ func (c *Controller) release(key heldKey) bool {
 func (c *Controller) advance(
 	integrator *motion.Integrator,
 	elapsed time.Duration,
+	scale float64,
 ) (image.Point, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -209,7 +210,7 @@ func (c *Controller) advance(
 	}
 
 	for _, owed := range c.taps {
-		integrator.Nudge(owed.dir, owed.distance)
+		integrator.Nudge(owed.dir, owed.distance*scale)
 	}
 
 	c.taps = nil
@@ -222,13 +223,13 @@ func (c *Controller) advance(
 		step = max(step, entry.step)
 	}
 
-	pos := integrator.Step(c.current.ParamsFor(step), motion.Combine(dirs...), elapsed)
+	pos := integrator.Step(c.current.ParamsFor(step*scale), motion.Combine(dirs...), elapsed)
 
 	// Credit each key along its heading, so one axis of a diagonal counts
-	// only its share.
+	// only its share. Steps are apparent units, travel is pixels.
 	movedX, movedY := integrator.Moved()
 	for key, entry := range c.held {
-		entry.traveled += max(0, movedX*entry.dir.X+movedY*entry.dir.Y)
+		entry.traveled += max(0, movedX*entry.dir.X+movedY*entry.dir.Y) / scale
 		c.held[key] = entry
 	}
 
@@ -266,6 +267,7 @@ func (c *Controller) run(id uint64) {
 	}
 
 	integrator := motion.NewIntegrator(start, c.screenUnion(ctx))
+	scale := c.screenScale(ctx)
 
 	ticker := time.NewTicker(TickInterval)
 	defer ticker.Stop()
@@ -283,7 +285,7 @@ func (c *Controller) run(id uint64) {
 		case now = <-ticker.C:
 		}
 
-		pos, ok := c.advance(integrator, min(now.Sub(last), MaxTickDelta))
+		pos, ok := c.advance(integrator, min(now.Sub(last), MaxTickDelta), scale)
 		if !ok {
 			return
 		}
@@ -334,6 +336,31 @@ func (c *Controller) screenUnion(ctx context.Context) image.Rectangle {
 	}
 
 	return union
+}
+
+// screenScale is the pixels per apparent unit where the glide starts, so a
+// step travels as far as on macOS. 1 when it can't be read. Read once per
+// glide, off the caller's lock.
+func (c *Controller) screenScale(ctx context.Context) float64 {
+	bounds, err := c.system.ScreenBounds(ctx)
+	if err != nil {
+		return 1
+	}
+
+	scale, err := c.system.ScreenScale(ctx, bounds)
+	if err != nil {
+		if !derrors.IsNotSupported(err) {
+			c.logger.Debug("Failed to read screen scale", zap.Error(err))
+		}
+
+		return 1
+	}
+
+	if scale <= 0 {
+		return 1
+	}
+
+	return scale
 }
 
 func (c *Controller) post(ctx context.Context, pos image.Point) error {

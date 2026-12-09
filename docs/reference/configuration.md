@@ -1060,8 +1060,8 @@ keys = "uijk"   # one key per cell
 | `grid_cols`       | int    | `3`           | Columns, at least 1. Columns times rows must be at least 2 |
 | `grid_rows`       | int    | `3`           | Rows, at least 1. Columns times rows must be at least 2 |
 | `keys`            | string | `"rtyfghvbn"` | Cell selection keys, exactly `grid_cols` times `grid_rows` characters |
-| `min_size_width`  | int    | `1`           | Minimum cell width, in apparent pixels (scaled with the display on Windows and X11)                             |
-| `min_size_height` | int    | `1`           | Minimum cell height, in apparent pixels (scaled with the display on Windows and X11)                            |
+| `min_size_width`  | int    | `1`           | Minimum cell width, in points (scaled with the display on Windows and X11)                                      |
+| `min_size_height` | int    | `1`           | Minimum cell height, in points (scaled with the display on Windows and X11)                                     |
 | `max_depth`       | int    | `10`          | Maximum recursion levels, at least 1 |
 | `layers`          | array  | `[]`          | Per-depth layout overrides (see below)                                                                          |
 
@@ -1564,7 +1564,7 @@ max_duration = 150
 | `move_mouse_enabled`         | bool  | `false` | Enable animated mouse movement                 |
 | `steps`                      | int   | `10`    | Number of animation steps                      |
 | `max_duration`               | int   | `200`   | Longest animation, in ms                   |
-| `duration_per_pixel`         | float | `0.1`   | Ms per pixel for jumps, giving constant speed  |
+| `duration_per_pixel`         | float | `0.1`   | Ms per point for jumps, giving constant speed  |
 | `relative_movement_duration` | int   | `50`    | Fixed duration per relative move, in ms, at least 10 |
 
 `relative_movement_duration` applies to `move_mouse_relative`, which the
@@ -1629,8 +1629,8 @@ accel_enabled = true
 
 A held key bound to a lone `move_mouse_relative` glides the cursor along its
 `--dx`/`--dy` instead of repeating, at the same angle its taps move. Speed is
-the length of the binding's step per `interval_ms`. So 10px every 50ms is
-200px/s, and `--dx 30 --dy 40` steps 50px.
+the length of the binding's step per `interval_ms`. So 10 points every 50ms
+is 200 points a second, and `--dx 30 --dy 40` steps 50 points.
 
 The glide runs from key down to release, so `initial_delay_ms` does not apply.
 It eases up to speed from rest in about 120ms, and stops where you release the
