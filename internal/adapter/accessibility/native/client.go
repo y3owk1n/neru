@@ -378,6 +378,7 @@ func elementFrom(node *TreeNode) (*element.Element, error) {
 		element.ID(fmt.Sprintf("elem_%p", node.Element())),
 		image.Rect(pos.X, pos.Y, pos.X+size.X, pos.Y+size.Y),
 		element.Role(info.Role()),
+		element.WithSubrole(element.Subrole(info.Subrole())),
 		element.WithClickable(true),
 		element.WithTitle(info.Title()),
 		element.WithDescription(info.Description()),

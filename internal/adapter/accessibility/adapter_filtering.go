@@ -19,11 +19,11 @@ func (a *Adapter) MatchesFilter(
 		return false
 	}
 
-	if len(filter.Roles) > 0 && !slices.Contains(filter.Roles, elem.Role()) {
+	if len(filter.Roles) > 0 && !hasRole(filter.Roles, elem) {
 		return false
 	}
 
-	if slices.Contains(filter.ExcludeRoles, elem.Role()) {
+	if hasRole(filter.ExcludeRoles, elem) {
 		return false
 	}
 
@@ -102,4 +102,11 @@ func textForFilter(elem *element.Element) string {
 	}
 
 	return value + " " + searchText
+}
+
+// hasRole reports whether roles names elem's role or subrole. AppKit reports
+// some roles only as a subrole. A tab is AXRadioButton with AXTabButton.
+func hasRole(roles []element.Role, elem *element.Element) bool {
+	return slices.Contains(roles, elem.Role()) ||
+		slices.Contains(roles, element.Role(elem.Subrole()))
 }

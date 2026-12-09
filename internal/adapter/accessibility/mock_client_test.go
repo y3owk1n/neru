@@ -212,6 +212,7 @@ type MockNode struct {
 	MockID          string
 	MockBounds      image.Rectangle
 	MockRole        string
+	MockSubrole     string
 	MockTitle       string
 	MockDescription string
 	MockValue       string
@@ -229,6 +230,7 @@ func mockElements(nodes []*MockNode) []*element.Element {
 			element.ID(node.MockID),
 			node.MockBounds,
 			element.Role(node.MockRole),
+			element.WithSubrole(element.Subrole(node.MockSubrole)),
 			element.WithClickable(node.MockClickable),
 			element.WithTitle(node.MockTitle),
 			element.WithDescription(node.MockDescription),
