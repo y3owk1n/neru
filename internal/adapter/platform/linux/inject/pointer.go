@@ -183,6 +183,12 @@ func scrollNotches(delta int) int {
 func ScrollAtCursor(deltaX, deltaY int, modifiers action.Modifiers) error {
 	deltaX = -deltaX
 
+	// A scroll sent while a long libei scroll goes out waits its turn, even
+	// when a reload turned smooth scroll on meanwhile.
+	if libeiScrolls.busy() {
+		return queuePacedScroll(deltaX, deltaY, modifiers)
+	}
+
 	anim, ok := linuxplatform.CurrentAnimation()
 	if ok && anim.Scroll.Enabled {
 		err := scrollBackendAvailable()
@@ -209,20 +215,23 @@ func ScrollAtCursor(deltaX, deltaY int, modifiers action.Modifiers) error {
 	// Drop chunks scheduled before a reload turned animation off.
 	scrollAnim.Stop()
 
-	long := currentLinuxBackend() == linuxBackendWayland &&
-		linuxplatform.LibeiScrollFrames(float64(max(abs(deltaX), abs(deltaY)))) > 0
-	if long || libeiScrolls.busy() {
-		err := scrollBackendAvailable()
-		if err != nil {
-			return err
-		}
-
-		libeiScrolls.add(pacedScroll{deltaX: deltaX, deltaY: deltaY, modifiers: modifiers})
-
-		return nil
+	if currentLinuxBackend() == linuxBackendWayland &&
+		linuxplatform.LibeiScrollFrames(float64(max(abs(deltaX), abs(deltaY)))) > 0 {
+		return queuePacedScroll(deltaX, deltaY, modifiers)
 	}
 
 	return scrollAtCursorNow(deltaX, deltaY, modifiers)
+}
+
+func queuePacedScroll(deltaX, deltaY int, modifiers action.Modifiers) error {
+	err := scrollBackendAvailable()
+	if err != nil {
+		return err
+	}
+
+	libeiScrolls.add(pacedScroll{deltaX: deltaX, deltaY: deltaY, modifiers: modifiers})
+
+	return nil
 }
 
 // scrollAtCursorNow injects the whole scroll at once.
