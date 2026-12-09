@@ -1590,7 +1590,7 @@ enabled = true
 | `max_duration`       | int   | `180`   | Longest animation, in ms       |
 | `duration_per_pixel` | float | `1.0`   | Ms per pixel for adaptive duration |
 
-- On Wayland, enabling it sends a continuous delta instead of wheel notches,
+- On Hyprland, enabling it sends a continuous delta instead of wheel notches,
   which some apps scale differently. Trim `scroll.scroll_step` if the distance
   changes.
 - Under [`[held_repeat]`](#held_repeat), each repeat folds in what the previous

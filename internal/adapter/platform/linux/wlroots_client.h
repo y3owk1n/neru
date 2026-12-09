@@ -155,10 +155,10 @@ int neru_wlr_move_relative(NeruWlrootsClient *c, int dx, int dy);
 int neru_wlr_button(NeruWlrootsClient *c, int button, int pressed);
 int neru_wlr_click(NeruWlrootsClient *c, int button);
 int neru_wlr_scroll_batch(NeruWlrootsClient *c, int axis, int *deltas, int *discretes, int count);
-// Emits one continuous scroll step, a fractional wl_fixed value with no
-// discrete count, forwarded as plain wl_pointer.axis. Lets an animated scroll
-// go finer than a notch. value uses neru_wlr_scroll_batch's units.
-int neru_wlr_scroll_continuous(NeruWlrootsClient *c, int axis, double value);
+// Emits count continuous scroll events, fractional wl_fixed values with no
+// discrete count, forwarded as plain wl_pointer.axis, then flushes them all.
+// values use neru_wlr_scroll_batch's units.
+int neru_wlr_scroll_continuous(NeruWlrootsClient *c, int axis, const double *values, int count);
 int neru_wlr_modifier_event(NeruWlrootsClient *c, const char *modifier, int is_down);
 
 // Waits until the compositor has processed every request sent so far, or

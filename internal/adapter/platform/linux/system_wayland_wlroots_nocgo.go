@@ -83,8 +83,8 @@ func wlrootsButtonRelease(button int) error {
 	)
 }
 
-func wlrootsScrollContinuous(axis int, delta float64) error {
-	_, _ = axis, delta
+func wlrootsScrollContinuous(axis int, deltas []float64) error {
+	_, _ = axis, deltas
 
 	return derrors.New(
 		derrors.CodeNotSupported,

@@ -85,6 +85,15 @@ func wlrootsScrollAtCursor(deltaX, deltaY int, modifiers action.Modifiers) error
 	)
 }
 
+func wlrootsScrollNotches(deltaX, deltaY int) error {
+	_, _ = deltaX, deltaY
+
+	return derrors.New(
+		derrors.CodeNotSupported,
+		"wlroots backend requires CGO-enabled Linux builds",
+	)
+}
+
 // liftPhysicalModifiers is a no-op. The evdev proxy needs cgo.
 func liftPhysicalModifiers() func() {
 	return func() {}

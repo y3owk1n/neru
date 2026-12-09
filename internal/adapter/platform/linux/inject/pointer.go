@@ -159,6 +159,10 @@ func MouseUp(button action.MouseButton) error {
 	return noMouseBackend("mouse up")
 }
 
+// libeiFrameMs is the gap between the bursts of a long libei scroll, the
+// default smooth scroll frame (180 ms over 20 steps).
+const libeiFrameMs = 9
+
 // scrollPixelsPerNotch is the pixels per wheel notch, shared by every Linux
 // backend.
 const scrollPixelsPerNotch = 30
@@ -209,6 +213,26 @@ func ScrollAtCursor(deltaX, deltaY int, modifiers action.Modifiers) error {
 	// Drop chunks scheduled before a reload turned animation off.
 	scrollAnim.Stop()
 
+	frames := 0
+	if currentLinuxBackend() == linuxBackendWayland {
+		frames = linuxplatform.LibeiScrollFrames(float64(max(abs(deltaX), abs(deltaY))))
+	}
+
+	if frames > 0 {
+		err := scrollBackendAvailable()
+		if err != nil {
+			return err
+		}
+
+		// A long libei scroll goes out a burst per frame, at smooth scroll's
+		// pace, so the compositor keeps up.
+		scrollAnim.Animate(
+			deltaX, deltaY, modifiers, frames, frames*libeiFrameMs, 1,
+		)
+
+		return nil
+	}
+
 	return scrollAtCursorNow(deltaX, deltaY, modifiers)
 }
 
@@ -229,7 +253,7 @@ func scrollAtCursorNow(deltaX, deltaY int, modifiers action.Modifiers) error {
 		defer restore()
 
 		if !hyprlandKeepsUinputScroll() {
-			// Uncapped, unlike X11's 50 clicks, to match Hyprland's uinput wheel.
+			// The exact distance, uncapped, unlike X11's 50 clicks.
 			return wlrootsScrollAtCursor(deltaX, deltaY, modifiers)
 		}
 
@@ -304,7 +328,7 @@ func scrollAtCursorNow(deltaX, deltaY int, modifiers action.Modifiers) error {
 
 		warnUinputScrollFallback(fallbackCause)
 
-		return wlrootsScrollAtCursor(remainX, remainY, 0)
+		return wlrootsScrollNotches(remainX, remainY)
 	}
 
 	// No backend. A plain scroll is a no-op. A modified one is refused so a
