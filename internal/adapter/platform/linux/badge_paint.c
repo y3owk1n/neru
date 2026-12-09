@@ -5,8 +5,8 @@
 int neru_badge_look_equal(const NeruBadgeLook *a, const NeruBadgeLook *b) {
 	return a->width == b->width && a->height == b->height && a->pad == b->pad && a->scale == b->scale &&
 	       a->fill == b->fill && a->stroke == b->stroke && a->stroke_width == b->stroke_width &&
-	       a->text_color == b->text_color && a->font_size == b->font_size && a->bold == b->bold &&
-	       strcmp(a->text, b->text) == 0 && strcmp(a->family, b->family) == 0;
+	       a->radius == b->radius && a->text_color == b->text_color && a->font_size == b->font_size &&
+	       a->bold == b->bold && strcmp(a->text, b->text) == 0 && strcmp(a->family, b->family) == 0;
 }
 
 static void neru_badge_color(cairo_t *cr, unsigned int color) {
@@ -17,6 +17,22 @@ static void neru_badge_color(cairo_t *cr, unsigned int color) {
 	cairo_set_source_rgba(cr, r, g, b, a);
 }
 
+static void neru_badge_path(cairo_t *cr, double x, double y, double width, double height, double radius) {
+	if (radius <= 0) {
+		cairo_rectangle(cr, x, y, width, height);
+		return;
+	}
+
+	// degrees to radians, avoids depending on M_PI
+	const double deg = 0.0174532925199432957692;
+	cairo_new_sub_path(cr);
+	cairo_arc(cr, x + width - radius, y + radius, radius, -90.0 * deg, 0.0 * deg);
+	cairo_arc(cr, x + width - radius, y + height - radius, radius, 0.0 * deg, 90.0 * deg);
+	cairo_arc(cr, x + radius, y + height - radius, radius, 90.0 * deg, 180.0 * deg);
+	cairo_arc(cr, x + radius, y + radius, radius, 180.0 * deg, 270.0 * deg);
+	cairo_close_path(cr);
+}
+
 void neru_badge_paint(cairo_t *cr, const NeruBadgeLook *look) {
 	cairo_save(cr);
 	cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
@@ -24,12 +40,16 @@ void neru_badge_paint(cairo_t *cr, const NeruBadgeLook *look) {
 	cairo_restore(cr);
 
 	cairo_save(cr);
-	cairo_rectangle(cr, look->pad, look->pad, look->width, look->height);
+	neru_badge_path(cr, look->pad, look->pad, look->width, look->height, look->radius);
 	neru_badge_color(cr, look->fill);
-	cairo_fill_preserve(cr);
-	neru_badge_color(cr, look->stroke);
-	cairo_set_line_width(cr, look->stroke_width);
-	cairo_stroke(cr);
+	if (look->stroke_width > 0) {
+		cairo_fill_preserve(cr);
+		neru_badge_color(cr, look->stroke);
+		cairo_set_line_width(cr, look->stroke_width);
+		cairo_stroke(cr);
+	} else {
+		cairo_fill(cr);
+	}
 	cairo_restore(cr);
 
 	// Centered on the same integer point drawTextCentered picks.

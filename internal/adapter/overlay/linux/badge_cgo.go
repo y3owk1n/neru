@@ -24,6 +24,7 @@ func (look badgeLook) cLook() C.NeruBadgeLook {
 	out.fill = C.uint(look.fill)
 	out.stroke = C.uint(look.stroke)
 	out.stroke_width = C.double(look.strokeWidth)
+	out.radius = C.double(look.radius)
 	out.text_color = C.uint(look.textColor)
 	out.font_size = C.double(look.fontSize)
 
