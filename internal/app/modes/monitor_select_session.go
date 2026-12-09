@@ -1,9 +1,9 @@
 package modes
 
 import (
+	"cmp"
 	"image"
 	"slices"
-	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -50,31 +50,25 @@ func newMonitorSelectSession(
 }
 
 func sortSpatially(monitors []monitorSelectTarget) {
-	sort.SliceStable(monitors, func(left, right int) bool {
-		leftTarget := monitors[left]
-
-		rightTarget := monitors[right]
-		if leftTarget.Bounds.Min.Y != rightTarget.Bounds.Min.Y {
-			return leftTarget.Bounds.Min.Y < rightTarget.Bounds.Min.Y
-		}
-
-		if leftTarget.Bounds.Min.X != rightTarget.Bounds.Min.X {
-			return leftTarget.Bounds.Min.X < rightTarget.Bounds.Min.X
-		}
-
-		if leftTarget.Bounds.Dy() != rightTarget.Bounds.Dy() {
-			return leftTarget.Bounds.Dy() < rightTarget.Bounds.Dy()
-		}
-
-		if leftTarget.Bounds.Dx() != rightTarget.Bounds.Dx() {
-			return leftTarget.Bounds.Dx() < rightTarget.Bounds.Dx()
-		}
-
-		return strings.Compare(
-			strings.ToLower(leftTarget.Name),
-			strings.ToLower(rightTarget.Name),
-		) < 0
+	slices.SortStableFunc(monitors, func(left, right monitorSelectTarget) int {
+		return compareSpatially(left.Bounds, left.Name, right.Bounds, right.Name)
 	})
+}
+
+// compareSpatially orders displays top to bottom, then left to right. Ties go
+// to the smaller display, then the name. monitor_select labels and
+// move_monitor cycles in this order.
+func compareSpatially(
+	leftBounds image.Rectangle, leftName string,
+	rightBounds image.Rectangle, rightName string,
+) int {
+	return cmp.Or(
+		cmp.Compare(leftBounds.Min.Y, rightBounds.Min.Y),
+		cmp.Compare(leftBounds.Min.X, rightBounds.Min.X),
+		cmp.Compare(leftBounds.Dy(), rightBounds.Dy()),
+		cmp.Compare(leftBounds.Dx(), rightBounds.Dx()),
+		strings.Compare(strings.ToLower(leftName), strings.ToLower(rightName)),
+	)
 }
 
 func assignMonitorLabels(targets []monitorSelectTarget, characters string) {

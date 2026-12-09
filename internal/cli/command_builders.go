@@ -365,7 +365,9 @@ func BuildMoveMonitorCommand() *cobra.Command {
 		Short: "Move cursor and overlay to another monitor",
 		Long: `Move the cursor, and any active mode overlay (hints/grid/recursive-grid), to another monitor.
 
-By default, cycles to the next monitor. Use --previous to cycle backwards.
+By default, cycles to the next monitor. Monitors go top to bottom, then left
+to right, the order monitor_select labels them. Use --previous to cycle
+backwards.
 Use --name to jump directly to a specific display by name.
 
 Names are the display names the platform reports (e.g. "Built-in Retina

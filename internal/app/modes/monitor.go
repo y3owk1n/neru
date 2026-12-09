@@ -3,6 +3,7 @@ package modes
 import (
 	"context"
 	"image"
+	"slices"
 	"strings"
 
 	"go.uber.org/zap"
@@ -165,6 +166,16 @@ func (h *Handler) resolveMonitorTarget(
 	if err != nil {
 		return image.Rectangle{}, "", err
 	}
+
+	// Cycle in monitor_select's order. Mirrored outputs share bounds and count
+	// once, or next would stop there.
+	screens = slices.Clone(screens)
+	slices.SortStableFunc(screens, func(left, right ports.Screen) int {
+		return compareSpatially(left.Bounds, left.Name, right.Bounds, right.Name)
+	})
+	screens = slices.CompactFunc(screens, func(left, right ports.Screen) bool {
+		return left.Bounds == right.Bounds
+	})
 
 	if len(screens) == 0 {
 		return image.Rectangle{}, "", derrors.New(

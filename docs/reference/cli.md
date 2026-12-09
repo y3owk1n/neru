@@ -888,8 +888,10 @@ Move the cursor by a delta.
 neru action move_monitor [--name <name>] [--previous]
 ```
 
-Move the cursor to the next display. An active mode overlay follows it. With
-one display connected, the action fails with `ERR_INVALID_INPUT`.
+Move the cursor to the next display, in
+[`monitor_select`](configuration.md#monitor_select)'s order: top to bottom,
+then left to right. An active mode overlay follows it. With one display
+connected, the action fails with `ERR_INVALID_INPUT`.
 
 | Flag         | Type   | Default | Description                                                            |
 | ------------ | ------ | ------- | ---------------------------------------------------------------------- |
