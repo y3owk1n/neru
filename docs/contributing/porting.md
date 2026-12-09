@@ -148,7 +148,7 @@ contract plus one directory per GOOS:
 adapter/accessibility/{ax, atspi, native/{darwin,linux,windows}}
 adapter/eventtap/{tap, darwin, linux, windows}
 adapter/hotkeys/{darwin, linux, windows}
-adapter/systray/{darwin, linux, windows, icon}
+adapter/systray/{darwin, linux, windows, icon, menuitem}
 adapter/overlay/{manager, darwin, linux, windows}
 ```
 
