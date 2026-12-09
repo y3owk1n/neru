@@ -515,6 +515,11 @@ func TestClient_PlacementFor(t *testing.T) {
 
 			place, _ := client.placementFor(t.Context(), scanner, &atspiWindow{ref: test.frame.ref})
 
+			// The frame is placed in the same space as the hints.
+			if place.frame.Min != window {
+				t.Errorf("frame at %v, want %v", place.frame.Min, window)
+			}
+
 			var out []*atspiNode
 
 			visited := 0
