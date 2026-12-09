@@ -16,7 +16,8 @@ typedef struct {
 	double scale;
 	unsigned int fill;
 	unsigned int stroke;
-	double stroke_width;
+	double stroke_width;  // 0 for no outline
+	double radius;        // corner radius, 0 for square corners
 	unsigned int text_color;
 	double font_size;
 	int bold;
@@ -27,8 +28,9 @@ typedef struct {
 // Reports whether two looks paint the same pixels.
 int neru_badge_look_equal(const NeruBadgeLook *a, const NeruBadgeLook *b);
 
-// Clears cr and paints look: a filled, stroked rectangle at (pad, pad) with
-// its text centered. cr is in badge surface coordinates, HiDPI scale applied.
+// Clears cr and paints look: a filled rounded rectangle at (pad, pad), stroked
+// when stroke_width > 0, with its text centered. cr is in badge surface
+// coordinates, HiDPI scale applied.
 void neru_badge_paint(cairo_t *cr, const NeruBadgeLook *look);
 
 #endif /* BADGE_PAINT_H */

@@ -44,3 +44,94 @@ func TestLinuxOverlayManager_ClearBadges(t *testing.T) {
 		t.Fatal("clearing the mode surface forgot the badge a capture has to take off")
 	}
 }
+
+// Indicator corners and outline follow macOS and Windows: auto rounds to at
+// most 6 px, 0 is square, and border_width 0 draws no outline.
+func TestSharedOverlay_IndicatorBadgeLook(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		radius      int
+		borderWidth float64
+		scale       float64
+		wantRadius  float64
+		wantStroke  float64
+	}{
+		{
+			name:        "auto radius caps at 6",
+			radius:      -1,
+			borderWidth: 1,
+			scale:       1,
+			wantRadius:  6,
+			wantStroke:  1,
+		},
+		{
+			name:        "zero radius keeps square corners",
+			radius:      0,
+			borderWidth: 1,
+			scale:       1,
+			wantRadius:  0,
+			wantStroke:  1,
+		},
+		{
+			name:        "configured radius",
+			radius:      3,
+			borderWidth: 1,
+			scale:       1,
+			wantRadius:  3,
+			wantStroke:  1,
+		},
+		{
+			name:        "zero border draws no outline",
+			radius:      -1,
+			borderWidth: 0,
+			scale:       1,
+			wantRadius:  6,
+			wantStroke:  0,
+		},
+		{
+			name:        "HiDPI scales radius and outline",
+			radius:      3,
+			borderWidth: 2,
+			scale:       2,
+			wantRadius:  6,
+			wantStroke:  4,
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			surface := &recordingSurface{scale: testCase.scale}
+			overlay := &sharedOverlay{srf: surface}
+
+			// Padding keeps the badge taller than 12 px, so the cap decides auto.
+			overlay.DrawBadge(
+				modeIndicatorBadgeSlot,
+				100,
+				100,
+				"Hints",
+				overlayColors{},
+				overlayBadgeStyle{
+					fontSize:     12,
+					paddingX:     8,
+					paddingY:     10,
+					borderWidth:  testCase.borderWidth,
+					borderRadius: testCase.radius,
+				},
+			)
+
+			look, drawn := surface.badges[modeIndicatorBadgeSlot]
+			if !drawn {
+				t.Fatal("badge not drawn")
+			}
+
+			if look.radius != testCase.wantRadius || look.strokeWidth != testCase.wantStroke {
+				t.Errorf("radius %v stroke %v, want radius %v stroke %v",
+					look.radius, look.strokeWidth, testCase.wantRadius, testCase.wantStroke)
+			}
+		})
+	}
+}

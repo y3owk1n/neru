@@ -44,6 +44,9 @@ const (
 	// searchInputAutoRadiusMax caps the auto search_input_ui radius, matching
 	// macOS's MIN(height/2, 8).
 	searchInputAutoRadiusMax = 8
+	// indicatorAutoRadiusMax caps the auto mode and sticky indicator radius.
+	// macOS draws them as hint badges, MIN(height/2, 6), and Windows uses 6.
+	indicatorAutoRadiusMax = 6
 )
 
 // badgeOutcome is the result of drawing an indicator badge.
@@ -890,8 +893,10 @@ type overlayBadgeStyle struct {
 	paddingX    int
 	paddingY    int
 	borderWidth float64
-	offsetX     int
-	offsetY     int
+	// borderRadius is configured, -1 for auto (indicatorAutoRadiusMax).
+	borderRadius int
+	offsetX      int
+	offsetY      int
 }
 
 // DrawVirtualPointer draws the virtual pointer.
@@ -1189,13 +1194,14 @@ func badgeAppearance(indicator manager.IndicatorBadge) (overlayColors, overlayBa
 		border:     indicator.Border,
 		text:       indicator.Text,
 	}, overlayBadgeStyle{
-		fontFamily:  indicator.FontFamily,
-		fontSize:    float64(indicator.FontSize),
-		paddingX:    indicator.PaddingX,
-		paddingY:    indicator.PaddingY,
-		borderWidth: float64(indicator.BorderWidth),
-		offsetX:     indicator.OffsetX,
-		offsetY:     indicator.OffsetY,
+		fontFamily:   indicator.FontFamily,
+		fontSize:     float64(indicator.FontSize),
+		paddingX:     indicator.PaddingX,
+		paddingY:     indicator.PaddingY,
+		borderWidth:  float64(indicator.BorderWidth),
+		borderRadius: indicator.BorderRadius,
+		offsetX:      indicator.OffsetX,
+		offsetY:      indicator.OffsetY,
 	}
 }
 
@@ -1213,9 +1219,19 @@ func badgeBounds(posX, posY int, text string, style overlayBadgeStyle) image.Rec
 // badgeStrokeHalves splits a badge's stroke either side of its outline.
 const badgeStrokeHalves = 2
 
-// badgeStrokeWidth is a badge's outline width.
+// badgeStrokeWidth is a badge's outline width, 0 for none.
 func badgeStrokeWidth(style overlayBadgeStyle, scale float64) float64 {
-	return max(style.borderWidth, 1) * scale
+	return style.borderWidth * scale
+}
+
+// badgeRadius is a badge's corner radius in device pixels.
+func badgeRadius(style overlayBadgeStyle, rect image.Rectangle, scale float64) float64 {
+	configured := style.borderRadius
+	if configured > 0 {
+		configured = int(math.Round(float64(configured) * scale))
+	}
+
+	return badge.BorderRadius(configured, rect, indicatorAutoRadiusMax*scale)
 }
 
 // badgeStrokePad is the margin a badge surface keeps for the outer half of

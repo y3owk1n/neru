@@ -91,6 +91,7 @@ type badgeLook struct {
 	fill        uint32
 	stroke      uint32
 	strokeWidth float64
+	radius      float64
 	textColor   uint32
 	fontSize    float64
 	bold        bool
@@ -756,6 +757,7 @@ func (o *sharedOverlay) drawBadge(
 		fill:        colors.background,
 		stroke:      colors.border,
 		strokeWidth: strokeWidth,
+		radius:      badgeRadius(style, rect, scale),
 		textColor:   colors.text,
 		fontSize:    fontSize * scale,
 		bold:        true,
