@@ -265,6 +265,7 @@ test-foundation:
         ./internal/adapter/overlay/render/badge \
         ./internal/adapter/overlay/render/motion \
         ./internal/adapter/platform/compositorcli \
+        ./internal/adapter/platform/configalert \
         ./internal/adapter/platform/cursoranim \
         ./internal/adapter/platform/fontcache \
         ./internal/adapter/platform/fontgeneric \
