@@ -54,7 +54,8 @@ func ParseHexARGB(value string) uint32 {
 
 // AutoPadding resolves a configured padding value against the font size.
 // Non-negative values are used as-is. Negative values select an automatic
-// padding proportional to the font size with a floor.
+// padding proportional to the font size with a floor. Only the vim badge uses
+// it. Hint, indicator and search badges take macOS's rule (HintPadding).
 func AutoPadding(fontSize float64, padding int, horizontal bool) int {
 	if padding >= 0 {
 		return padding
@@ -83,42 +84,6 @@ type TextFont struct {
 	Family string
 	Size   float64
 	Bold   bool
-}
-
-// Size returns the outer badge width and height for text drawn in font, with
-// auto padding on both axes. Width is measured (TextWidth). Height uses the
-// line-height estimate.
-func Size(text string, font TextFont, paddingX, paddingY int) (int, int) {
-	resolvedX := AutoPadding(font.Size, paddingX, true)
-	resolvedY := AutoPadding(font.Size, paddingY, false)
-
-	width := TextWidth(text, font.Family, font.Size, font.Bold) + resolvedX*paddingSideCount
-	height := EstimateTextHeight(font.Size) + resolvedY*paddingSideCount
-
-	return width, height
-}
-
-// Bounds returns the badge rectangle anchored at (posX+offsetX, posY+offsetY)
-// and sized by Size. A non-positive font size falls back to a readable
-// default.
-func Bounds(
-	posX, posY, offsetX, offsetY int,
-	text string,
-	font TextFont,
-	paddingX, paddingY int,
-) image.Rectangle {
-	if font.Size <= 0 {
-		font.Size = fallbackFontSize
-	}
-
-	width, height := Size(text, font, paddingX, paddingY)
-
-	return image.Rect(
-		posX+offsetX,
-		posY+offsetY,
-		posX+offsetX+width,
-		posY+offsetY+height,
-	)
 }
 
 // CenteredIn returns a width x height rectangle centered inside container.

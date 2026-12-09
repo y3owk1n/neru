@@ -741,7 +741,7 @@ func (o *sharedOverlay) drawBadge(
 	// Size from the scaled font. The manager uses the same factor (Scale()).
 	scaledStyle := style
 	scaledStyle.fontSize = fontSize * scale
-	rect := badgeBounds(posX, posY, text, scaledStyle)
+	rect := badgeBounds(posX, posY, text, scaledStyle, scale)
 
 	strokeWidth := badgeStrokeWidth(style, scale)
 	pad := badgeStrokePad(strokeWidth)
@@ -880,24 +880,29 @@ func (o *sharedOverlay) repaintHints(
 
 		label := hint.Label()
 		// Size from the scaled font. Position stays in device pixels.
-		sfont := fontSize * o.srf.surfaceScale()
-		paddingX := badge.AutoPadding(sfont, style.PaddingX(), true)
-		paddingY := badge.AutoPadding(sfont, style.PaddingY(), false)
-		badgeWidth := badge.TextWidth(label, style.FontFamily(), sfont, true) +
-			paddingX*paddingMultiplier
-		badgeHeight := badge.EstimateTextHeight(sfont) + paddingY*paddingMultiplier
+		scale := o.srf.surfaceScale()
+		badgeWidth, badgeHeight := badge.HintSize(
+			label,
+			badge.TextFont{Family: style.FontFamily(), Size: fontSize * scale, Bold: true},
+			style.PaddingX(), style.PaddingY(),
+			scale,
+		)
 
-		radius := style.BorderRadius()
-		if radius < 0 {
-			radius = min(badgeHeight/halfDivisor, hintAutoRadiusMax)
-		}
 		// Cap the radius so an offset badge keeps a flat edge for the tail.
-		radius = badge.HintRadius(radius, badgeWidth, offset)
+		radius := badge.HintRadius(
+			int(badge.ScaledRadius(
+				style.BorderRadius(),
+				image.Rect(0, 0, badgeWidth, badgeHeight),
+				badge.BadgeAutoRadiusCap,
+				scale,
+			)),
+			badgeWidth, offset, scale,
+		)
 
 		// Center horizontally on pos and place above, on or below to match
 		// macOS. An offset badge gets an arrow back to the target.
 		badgeRect, arrow, hasArrow := badge.PlaceHint(
-			pos, badgeWidth, badgeHeight, radius, offset,
+			pos, badgeWidth, badgeHeight, radius, offset, scale,
 		)
 
 		fill := badge.ParseHexARGB(style.BackgroundColor())
@@ -935,24 +940,27 @@ func (o *sharedOverlay) drawHintSearchInput(
 	fontSize := float64(max(style.FontSize(), 1))
 
 	// Size from the scaled font. The configured width is pixels, unscaled.
-	bounds := o.offset(badge.SearchBounds(
+	scale := o.srf.surfaceScale()
+	box, text := badge.SearchBounds(
 		frame.Position(),
 		frame.Width(),
 		label,
-		badge.TextFont{Family: style.FontFamily(), Size: fontSize * o.srf.surfaceScale()},
+		badge.TextFont{Family: style.FontFamily(), Size: fontSize * scale},
 		style.PaddingX(),
 		style.PaddingY(),
-	))
+		scale,
+	)
+	bounds := o.offset(box)
 
 	o.drawRoundedRect(
 		bounds,
-		badge.BorderRadius(style.BorderRadius(), bounds, searchInputAutoRadiusMax),
+		badge.ScaledRadius(style.BorderRadius(), bounds, badge.SearchAutoRadiusCap, scale),
 		badge.ParseHexARGB(style.BackgroundColor()),
 		badge.ParseHexARGB(style.BorderColor()),
 		float64(max(style.BorderWidth(), 0)),
 	)
 	o.drawTextCentered(
-		label, bounds,
+		label, o.offset(text),
 		style.FontFamily(),
 		fontSize,
 		badge.ParseHexARGB(style.TextColor()),
@@ -1532,23 +1540,31 @@ func (o *sharedOverlay) drawLabelBackground(
 	labelSize float64,
 ) {
 	// Match the scaled font that drawTextCentered renders for the label.
-	fontSize := labelSize * o.srf.surfaceScale()
-	paddingX := badge.AutoPadding(fontSize,
-		style.LabelBackgroundPaddingX(), true)
-	paddingY := badge.AutoPadding(fontSize,
-		style.LabelBackgroundPaddingY(), false)
-	width := badge.TextWidth(label, style.FontFamily(), fontSize, false) +
-		paddingX*paddingMultiplier
-	height := badge.EstimateTextHeight(fontSize) +
-		paddingY*paddingMultiplier
-	rect := badge.CenteredIn(cell, width, height)
-	// A zero auto cap means a full pill. At -1 the plate rounds to half its
-	// height, like Windows. macOS caps it at 6 px (drawGridLabel: in
-	// overlay_darwin.m), an open divergence.
-	o.drawRoundedRect(rect,
-		badge.BorderRadius(style.LabelBackgroundBorderRadius(), rect, 0),
+	scale := o.srf.surfaceScale()
+	width, height := badge.HintSize(
+		label,
+		badge.TextFont{Family: style.FontFamily(), Size: labelSize * scale},
+		style.LabelBackgroundPaddingX(), style.LabelBackgroundPaddingY(),
+		scale,
+	)
+
+	rect := badge.PlateRect(cell, width, height, scale)
+	if rect.Empty() {
+		return
+	}
+
+	o.drawRoundedRect(
+		rect,
+		badge.ScaledRadius(
+			style.LabelBackgroundBorderRadius(),
+			rect,
+			badge.BadgeAutoRadiusCap,
+			scale,
+		),
 		style.LabelBackgroundColorARGB(),
-		style.LineColorARGB(), max(style.LabelBackgroundBorderWidthF(), 0))
+		style.LineColorARGB(),
+		max(style.LabelBackgroundBorderWidthF(), 0),
+	)
 }
 
 // drawSubKeyMiniGrid paints the next depth's keys inside one cell, each on the

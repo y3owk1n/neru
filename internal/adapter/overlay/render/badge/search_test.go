@@ -56,47 +56,40 @@ func TestSearchLabel(t *testing.T) {
 	}
 }
 
-// The configured width is a minimum, so a long query stays inside the border.
+// macOS lays the search box out in searchInputBoxRect: the text left at the
+// padding, the configured width a minimum so a long query stays inside.
 func TestSearchBounds(t *testing.T) {
 	t.Parallel()
 
 	// "/ ab  1" is 7 runes, so at font size 14 the shared estimates give
-	// ceil(7*14*0.7) = 69 px of text on a ceil(14*1.4) = 20 px line.
+	// ceil(7*14*0.7) = 69 px of text on a ceil(14*1.2) = 17 px line.
 	const label = "/ ab  1"
 
 	tests := map[string]struct {
-		position image.Point
-		minWidth int
-		fontSize float64
-		paddingX int
-		paddingY int
-		want     image.Rectangle
+		minWidth           int
+		paddingX, paddingY int
+		scale              float64
+		wantBox, wantText  image.Rectangle
 	}{
 		"the configured width is a floor": {
-			position: image.Pt(10, 20),
-			minWidth: 300,
-			fontSize: 14,
-			paddingX: 4,
-			paddingY: 2,
-			want:     image.Rect(10, 20, 310, 44),
+			minWidth: 300, paddingX: 4, paddingY: 2, scale: 1,
+			wantBox:  image.Rect(10, 20, 310, 41),
+			wantText: image.Rect(10, 20, 87, 41),
 		},
 		"a label wider than the box widens it": {
-			position: image.Pt(10, 20),
-			minWidth: 0,
-			fontSize: 14,
-			paddingX: 4,
-			paddingY: 2,
-			want:     image.Rect(10, 20, 87, 44),
+			paddingX: 4, paddingY: 2, scale: 1,
+			wantBox:  image.Rect(10, 20, 87, 41),
+			wantText: image.Rect(10, 20, 87, 41),
 		},
-		"auto padding is resolved against the font": {
-			position: image.Pt(0, 0),
-			minWidth: 0,
-			fontSize: 14,
-			paddingX: -1,
-			paddingY: -1,
-			// AutoPadding gives max(int(14*0.6), 6) = 8 horizontally and
-			// max(int(14*0.35), 4) = 4 vertically.
-			want: image.Rect(0, 0, 85, 28),
+		"auto padding is macOS's max(8, 0.9 size) by max(5, 0.5 size)": {
+			paddingX: -1, paddingY: -1, scale: 1,
+			wantBox:  image.Rect(10, 20, 105, 51),
+			wantText: image.Rect(10, 20, 105, 51),
+		},
+		"configured padding is points": {
+			paddingX: 4, paddingY: 2, scale: 2,
+			wantBox:  image.Rect(10, 20, 95, 45),
+			wantText: image.Rect(10, 20, 95, 45),
 		},
 	}
 
@@ -104,12 +97,18 @@ func TestSearchBounds(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			got := badge.SearchBounds(
-				testCase.position, testCase.minWidth, label,
-				badge.TextFont{Size: testCase.fontSize}, testCase.paddingX, testCase.paddingY,
+			box, text := badge.SearchBounds(
+				image.Pt(10, 20), testCase.minWidth, label,
+				badge.TextFont{Size: 14}, testCase.paddingX, testCase.paddingY, testCase.scale,
 			)
-			if got != testCase.want {
-				t.Errorf("SearchBounds() = %v, want %v", got, testCase.want)
+			if box != testCase.wantBox || text != testCase.wantText {
+				t.Errorf(
+					"SearchBounds() = %v, %v, want %v, %v",
+					box,
+					text,
+					testCase.wantBox,
+					testCase.wantText,
+				)
 			}
 		})
 	}

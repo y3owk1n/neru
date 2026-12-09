@@ -42,7 +42,7 @@ func TestOutsetHintArrow(t *testing.T) {
 			t.Parallel()
 
 			_, arrow, hasArrow := badge.PlaceHint(
-				image.Pt(200, 150), 40, 20, 4, testCase.offset,
+				image.Pt(200, 150), 40, 20, 4, testCase.offset, 1,
 			)
 			if !hasArrow {
 				t.Fatal("expected an arrow to outset")

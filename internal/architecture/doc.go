@@ -18,6 +18,8 @@
 //     desktop environment variables.
 //   - compositor_socket_test.go: a compositor's IPC socket variable is read
 //     only after the backend is detected, never to detect it.
+//   - badge_metrics_test.go: the shared badge metrics and the formulas
+//     macOS draws badges with agree.
 //   - config_chain_test.go: every config validator reaches the ladder and
 //     every schema field reaches a default.
 //   - config_schema_test.go: schemas/config.schema.json matches the config

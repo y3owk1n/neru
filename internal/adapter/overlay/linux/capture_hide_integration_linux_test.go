@@ -189,6 +189,7 @@ func drawTestBadge(mgr *Manager, corner image.Point) {
 		corner.Y,
 		"MM",
 		scaleBadgeFont(style, mgr.overlayScale()),
+		mgr.overlayScale(),
 	)
 	mgr.modeIndicatorBadgeVisible = true
 }
