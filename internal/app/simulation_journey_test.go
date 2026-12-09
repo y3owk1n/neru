@@ -1915,6 +1915,32 @@ func TestSimulation_MonitorNextSharedName(t *testing.T) {
 	})
 }
 
+// move_monitor cycles in monitor_select's order, top to bottom then left to
+// right, not in the order the OS lists the displays. A mirror counts once.
+func TestSimulation_MonitorNextSpatialOrder(t *testing.T) {
+	cfg := simConfig()
+	cfg.Hotkeys.Bindings[moveMonitorHotkey] = []string{moveMonitorBinding}
+
+	below := image.Rect(0, 1080, 1920, 2160)
+	sim := newSimHarnessWithDisplays(t, cfg, nil, []simDisplay{
+		{name: mainDisplayName, bounds: simScreen},
+		{name: "Below", bounds: below},
+		{name: "Mirror", bounds: below},
+		{name: secondDisplayName, bounds: image.Rect(1920, 0, 3840, 1080)},
+	})
+
+	for _, want := range []image.Point{
+		{X: 2880, Y: 540}, // the second display, on the top row
+		{X: 960, Y: 1620}, // below
+		{X: 960, Y: 540},  // back to the first, past the mirror
+	} {
+		sim.pressHotkey(moveMonitorHotkey)
+		sim.waitFor(fmt.Sprintf("cursor at %v", want), func() bool {
+			return sim.cursor.position() == want
+		})
+	}
+}
+
 func TestSimulation_MonitorSelectUnsupported(t *testing.T) {
 	sim := newSimHarnessHeadlessOverlay(t, monitorSelectConfig(), []simDisplay{
 		{name: mainDisplayName, bounds: simScreen},
