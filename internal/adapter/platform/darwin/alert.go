@@ -8,7 +8,11 @@ package darwin
 */
 import "C"
 
-import "unsafe"
+import (
+	"unsafe"
+
+	"github.com/y3owk1n/neru/internal/adapter/platform/configalert"
+)
 
 // ConfigOnboardingChoice is the user's choice in the config onboarding alert.
 type ConfigOnboardingChoice int
@@ -38,14 +42,20 @@ const (
 	AccessibilityPermissionStartupQuit AccessibilityPermissionStartupChoice = 2
 )
 
-// ShowConfigValidationError displays a native macOS alert for configuration validation errors.
-func ShowConfigValidationError(errorMessage, configPath string) ConfigValidationChoice {
-	cError := C.CString(errorMessage)
+// ShowConfigValidationError shows a rejected config, at launch or on reload.
+// Copy Path copies configPath.
+func ShowConfigValidationError(
+	errorMessage, configPath string,
+	reload bool,
+) ConfigValidationChoice {
+	cTitle := C.CString(configalert.Title)
+	cBody := C.CString(configalert.Body(errorMessage, configPath, reload))
 	cPath := C.CString(configPath)
-	defer C.free(unsafe.Pointer(cError))
+	defer C.free(unsafe.Pointer(cTitle))
+	defer C.free(unsafe.Pointer(cBody))
 	defer C.free(unsafe.Pointer(cPath))
 
-	return ConfigValidationChoice(C.NeruShowConfigValidationErrorAlert(cError, cPath))
+	return ConfigValidationChoice(C.NeruShowConfigValidationErrorAlert(cTitle, cBody, cPath))
 }
 
 // RefuseAlerts dismisses an open modal alert and refuses later ones. Safe from

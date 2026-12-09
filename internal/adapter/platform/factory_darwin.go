@@ -34,7 +34,7 @@ func ShowStartupFailureAlert(errorMessage string) {
 
 // ShowConfigValidationErrorAlert displays a native macOS alert for config validation errors.
 func ShowConfigValidationErrorAlert(errorMessage, configPath string) int {
-	return int(darwin.ShowConfigValidationError(errorMessage, configPath))
+	return int(darwin.ShowConfigValidationError(errorMessage, configPath, false))
 }
 
 // CheckAccessibilityPermissions checks macOS accessibility permission without prompting.

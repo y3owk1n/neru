@@ -27,9 +27,12 @@ func newAlertProvider(sp ports.SystemPort) *alertProvider {
 	return &alertProvider{system: sp}
 }
 
-func (p *alertProvider) ShowAlert(ctx context.Context, title, message string) error {
+func (p *alertProvider) ShowConfigError(
+	ctx context.Context,
+	errorMessage, configPath string,
+) error {
 	if p.system != nil {
-		return p.system.ShowAlert(ctx, title, message)
+		return p.system.ShowConfigError(ctx, errorMessage, configPath)
 	}
 
 	return nil

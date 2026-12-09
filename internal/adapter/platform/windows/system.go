@@ -319,9 +319,9 @@ func (s *SystemAdapter) IsSecureInputEnabled() bool {
 // ShowSecureInputNotification is a no-op on Windows, because secure input is a macOS-only concept.
 func (s *SystemAdapter) ShowSecureInputNotification() {}
 
-// ShowAlert displays a native system alert on Windows using MessageBoxW.
-func (s *SystemAdapter) ShowAlert(_ context.Context, title, message string) error {
-	ShowAlert(title, message)
+// ShowConfigError shows the config alert for a failed reload in a message box.
+func (s *SystemAdapter) ShowConfigError(_ context.Context, errorMessage, configPath string) error {
+	ShowConfigValidationErrorAlert(errorMessage, configPath, true)
 
 	return nil
 }

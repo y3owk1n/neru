@@ -128,9 +128,9 @@ type SystemPort interface {
 	// "darwin", "windows", "linux/x11", "linux/wayland-kde".
 	PlatformLabel() string
 
-	// ShowAlert displays a native alert. title is the heading (the error
-	// message, say), message the body (the config file path, say).
-	ShowAlert(ctx context.Context, title, message string) error
+	// ShowConfigError tells the user a config reload failed, worded by
+	// configalert. It may block until dismissed.
+	ShowConfigError(ctx context.Context, errorMessage, configPath string) error
 
 	// ShowNotification displays a toast or banner. Returns an error when it
 	// can't be delivered, such as a Linux session with no notification daemon.

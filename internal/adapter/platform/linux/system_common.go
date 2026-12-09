@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/y3owk1n/neru/internal/adapter/platform/configalert"
 	"github.com/y3owk1n/neru/internal/adapter/platform/cursoranim"
 	"github.com/y3owk1n/neru/internal/adapter/platform/gnomeshell"
 	"github.com/y3owk1n/neru/internal/derrors"
@@ -526,10 +527,13 @@ func (s *SystemAdapter) IsSecureInputEnabled() bool {
 // ShowSecureInputNotification is a no-op. Secure input is macOS only.
 func (s *SystemAdapter) ShowSecureInputNotification() {}
 
-// ShowAlert shows a message the user has to dismiss, as a critical urgency
-// notification. See alertNotification.
-func (s *SystemAdapter) ShowAlert(ctx context.Context, title, message string) error {
-	return ShowAlert(ctx, title, message)
+// ShowConfigError shows the config alert for a failed reload, as a critical
+// urgency notification the user has to dismiss. See alertNotification.
+func (s *SystemAdapter) ShowConfigError(
+	ctx context.Context,
+	errorMessage, configPath string,
+) error {
+	return ShowAlert(ctx, configalert.Title, configalert.Body(errorMessage, configPath, true))
 }
 
 // ShowNotification shows a notification. No bus or daemon is

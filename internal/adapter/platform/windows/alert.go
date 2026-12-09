@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"github.com/y3owk1n/neru/internal/adapter/platform/configalert"
 	"github.com/y3owk1n/neru/internal/adapter/platform/procattr"
 )
 
@@ -77,14 +78,13 @@ func copyToClipboard(text string) {
 	_ = cmd.Run()
 }
 
-// ShowConfigValidationErrorAlert displays a config validation error dialog.
-func ShowConfigValidationErrorAlert(errorMessage, configPath string) int {
-	title := "Neru - Configuration Validation Failed"
-	message := "Neru encountered an error while loading your configuration file:\n\n" +
-		errorMessage + "\n\nConfig file: " + configPath +
-		"\n\nClick OK to exit, or Cancel to copy the path."
+// ShowConfigValidationErrorAlert shows a rejected config, at launch or on
+// reload. Cancel copies the path.
+func ShowConfigValidationErrorAlert(errorMessage, configPath string, reload bool) int {
+	message := configalert.Body(errorMessage, configPath, reload) +
+		"\n\nPress Cancel to copy the path."
 
-	result := showMessageBox(title, message, mbOKCancel|mbIconWarning)
+	result := showMessageBox(configalert.Title, message, mbOKCancel|mbIconWarning)
 	if result == idCancel {
 		copyToClipboard(configPath)
 

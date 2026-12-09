@@ -175,10 +175,10 @@ func validateRawHotkeyTable(
 	return nil
 }
 
-// AlertProvider shows native system alerts. It breaks the import cycle
+// AlertProvider tells the user a reload failed. It breaks the import cycle
 // between config and ports.
 type AlertProvider interface {
-	ShowAlert(ctx context.Context, title, message string) error
+	ShowConfigError(ctx context.Context, errorMessage, configPath string) error
 }
 
 // safeSendConfig sends cfg without blocking. It returns false if the channel
