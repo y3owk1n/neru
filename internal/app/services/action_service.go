@@ -415,12 +415,7 @@ func (s *ActionService) MoveMouseToCenterOfWindow(
 // cursorScreenScale is ports.SystemPort.ScreenScale for the screen under the
 // cursor, 1 when it can't be read.
 func (s *ActionService) cursorScreenScale(ctx context.Context) float64 {
-	bounds, err := s.system.ScreenBounds(ctx)
-	if err != nil {
-		return 1
-	}
-
-	scale, err := s.system.ScreenScale(ctx, bounds)
+	scale, err := s.system.ScreenScale(ctx, image.Rectangle{})
 	if err != nil {
 		if !derrors.IsNotSupported(err) {
 			s.logger.Debug("Failed to read screen scale", zap.Error(err))

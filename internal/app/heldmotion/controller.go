@@ -342,12 +342,7 @@ func (c *Controller) screenUnion(ctx context.Context) image.Rectangle {
 // step travels as far as on macOS. 1 when it can't be read. Read once per
 // glide, off the caller's lock.
 func (c *Controller) screenScale(ctx context.Context) float64 {
-	bounds, err := c.system.ScreenBounds(ctx)
-	if err != nil {
-		return 1
-	}
-
-	scale, err := c.system.ScreenScale(ctx, bounds)
+	scale, err := c.system.ScreenScale(ctx, image.Rectangle{})
 	if err != nil {
 		if !derrors.IsNotSupported(err) {
 			c.logger.Debug("Failed to read screen scale", zap.Error(err))

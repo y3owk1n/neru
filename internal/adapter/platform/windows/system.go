@@ -14,6 +14,7 @@ import (
 
 	"github.com/y3owk1n/neru/internal/adapter/platform/cursoranim"
 	wintray "github.com/y3owk1n/neru/internal/adapter/systray/windows"
+	"github.com/y3owk1n/neru/internal/derrors"
 	"github.com/y3owk1n/neru/internal/domain/geometry"
 	"github.com/y3owk1n/neru/internal/ports"
 )
@@ -160,12 +161,22 @@ func (s *SystemAdapter) ScreenBounds(ctx context.Context) (image.Rectangle, erro
 	return activeScreenBounds()
 }
 
-// ScreenScale returns the DPI scale of the monitor under bounds. The process
-// is per-monitor DPI aware, so bounds are physical pixels.
+// ScreenScale returns the DPI scale of the monitor under bounds, or under the
+// cursor when bounds are empty. The process is per-monitor DPI aware, so
+// bounds are physical pixels.
 func (s *SystemAdapter) ScreenScale(ctx context.Context, bounds image.Rectangle) (float64, error) {
 	err := ctx.Err()
 	if err != nil {
 		return 0, err
+	}
+
+	if bounds.Empty() {
+		cursor, cursorErr := cursorPosition()
+		if cursorErr != nil {
+			return 0, derrors.Wrap(cursorErr, derrors.CodeActionFailed, "failed to read the cursor")
+		}
+
+		return DPIScaleAt(cursor), nil
 	}
 
 	return DPIScaleAt(rectCenter(bounds)), nil
