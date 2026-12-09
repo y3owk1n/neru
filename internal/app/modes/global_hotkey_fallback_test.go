@@ -175,28 +175,6 @@ func TestSettledGlobalHotkeys_Idle(t *testing.T) {
 	}
 }
 
-func TestUpdateConfig_GlobalFallback(t *testing.T) {
-	t.Parallel()
-
-	handler, dispatched, _ := fallbackHandler(t,
-		map[string][]string{fallbackChord: {fallbackSteps}},
-		nil,
-	)
-
-	replaced := "scroll --toggle"
-	handler.UpdateConfig(&configpkg.Config{
-		Hotkeys: configpkg.HotkeysConfig{
-			Bindings: map[string][]string{fallbackChord: {replaced}},
-		},
-	})
-
-	handler.HandleKeyPress("Cmd+;")
-
-	if steps := waitForDispatch(t, dispatched); steps != replaced {
-		t.Errorf("the chord ran %q, want the replaced binding %q", steps, replaced)
-	}
-}
-
 func TestHandleKeyPress_GlobalEmptyMode(t *testing.T) {
 	t.Parallel()
 

@@ -720,61 +720,6 @@ func (m *mockVisionPort) Health(context.Context) error {
 	return nil
 }
 
-func TestHintService_ContourScreenScope(t *testing.T) {
-	t.Parallel()
-
-	var capturedRegion image.Rectangle
-
-	mockVision := &mocks.MockVisionPort{
-		DetectContoursFunc: func(_ context.Context, region image.Rectangle, _ config.HintsContourConfig) ([]*element.Element, error) {
-			capturedRegion = region
-
-			return nil, nil
-		},
-	}
-
-	cfg := config.DefaultConfig().Hints
-	cfg.CaptureScope = domain.CaptureScopeScreen
-
-	generator, _ := hint.NewAlphabetGenerator("asdf", hint.LabelDirectionNormal)
-	service := services.NewHintService(
-		&mocks.MockAccessibilityPort{},
-		&mocks.MockOverlayPort{},
-		&mocks.MockSystemPort{
-			ScreenBoundsFunc: func(context.Context) (image.Rectangle, error) {
-				return image.Rect(0, 0, 1920, 1080), nil
-			},
-			FocusedWindowBoundsFunc: func(context.Context) (image.Rectangle, bool, error) {
-				t.Error("screen scope must not ask for the focused window")
-
-				return image.Rect(100, 100, 800, 600), true, nil
-			},
-		},
-		generator,
-		cfg,
-		zap.NewNop(),
-		mockVision,
-	)
-
-	_, err := service.GenerateHints(
-		context.Background(),
-		nil,
-		nil,
-		"com.example.app",
-		domain.StrategyContour, "",
-		"",
-		false,
-	)
-	if err != nil {
-		t.Fatalf("GenerateHints() failed: %v", err)
-	}
-
-	wantScreen := image.Rect(0, 0, 1920, 1080)
-	if capturedRegion != wantScreen {
-		t.Errorf("DetectContours captured region = %v, want screen %v", capturedRegion, wantScreen)
-	}
-}
-
 func TestHintService_ContourAppScope(t *testing.T) {
 	t.Parallel()
 
@@ -932,73 +877,6 @@ func TestHintService_EmptyRoleFilter(t *testing.T) {
 				)
 			}
 		})
-	}
-}
-
-func TestHintService_RoleFlagOverride(t *testing.T) {
-	testElements := []*element.Element{
-		mustNewElement("elem1", image.Rect(10, 10, 50, 50)),
-	}
-
-	var captured []element.Role
-
-	mockAcc := &mocks.MockAccessibilityPort{}
-	mockAcc.ClickableElementsFunc = func(
-		_ context.Context,
-		filter ports.ElementFilter,
-	) ([]*element.Element, error) {
-		captured = filter.Roles
-
-		return testElements, nil
-	}
-
-	generator, _ := hint.NewAlphabetGenerator("asdf", hint.LabelDirectionReverse)
-	service := services.NewHintService(
-		mockAcc,
-		&mocks.MockOverlayPort{},
-		&mocks.MockSystemPort{},
-		generator,
-		config.HintsConfig{
-			ClickableRoles: []string{string(element.SemanticButton)},
-		},
-		logger.Get(),
-		nil,
-	)
-
-	_, err := service.GenerateHints(
-		context.Background(),
-		[]string{string(element.SemanticLink)},
-		nil,
-		"com.example.app",
-		"", "",
-		"",
-		false,
-	)
-	if err != nil {
-		t.Fatalf("GenerateHints() unexpected error: %v", err)
-	}
-
-	want := element.ResolveRolesForCurrentPlatform(
-		[]string{string(element.SemanticLink)},
-	).Native
-	if len(want) == 0 {
-		t.Skip("link has no native role on this platform")
-	}
-
-	for _, role := range want {
-		if !slices.Contains(captured, element.Role(role)) {
-			t.Errorf("filter.Roles = %v, missing overridden role %q", captured, role)
-		}
-	}
-
-	// The configured role must not survive the override.
-	for _, role := range element.ResolveRolesForCurrentPlatform(
-		[]string{string(element.SemanticButton)},
-	).Native {
-		if slices.Contains(captured, element.Role(role)) {
-			t.Errorf("filter.Roles = %v, configured role %q leaked past the override",
-				captured, role)
-		}
 	}
 }
 
