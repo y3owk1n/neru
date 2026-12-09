@@ -659,7 +659,6 @@ func (o *sharedOverlay) drawGrid(grid *domainGrid.Grid, input string, style grid
 	o.redrawGrid()
 }
 
-//nolint:mnd
 func (o *sharedOverlay) drawRecursiveGridWithSubKeyPreview(
 	bounds image.Rectangle,
 	depth int,
