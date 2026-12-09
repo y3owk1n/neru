@@ -32,7 +32,8 @@ var evdevKeycode = map[string]uint32{
 	"tab":       15,
 	"escape":    1,
 	"backspace": 14,
-	"delete":    111,
+	"delete":    14, // backspace, as on macOS and Windows
+	"insert":    110,
 	"home":      102,
 	"end":       107,
 	"pageup":    104,
