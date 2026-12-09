@@ -7,6 +7,7 @@ import (
 	"image"
 	"strings"
 	"sync"
+	"unicode/utf8"
 	"unsafe"
 
 	"go.uber.org/zap"
@@ -51,6 +52,14 @@ type overlayWindow interface {
 	DrawTextCentered(
 		text string,
 		bounds image.Rectangle,
+		fontFamily string,
+		fontSize float64,
+		color uint32,
+		bold bool,
+	)
+	DrawTextClipped(
+		text string,
+		bounds, clip image.Rectangle,
 		fontFamily string,
 		fontSize float64,
 		color uint32,
@@ -516,25 +525,27 @@ func (o *winOverlay) drawGridCells() {
 		}
 
 		fill := style.BackgroundColorARGB()
-		text := style.TextColorARGB()
-
 		border := style.LineColorARGB()
+		matchedRunes := 0
+
 		if matched && prefix != "" {
 			fill = style.MatchedBackgroundColorARGB()
-			text = style.MatchedTextColorARGB()
 			border = style.MatchedBorderColorARGB()
+			matchedRunes = utf8.RuneCountInString(prefix)
 		}
 
 		o.drawCellFill(cell.Bounds(), fill)
 		o.drawCellBorder(cell.Bounds(), border, style.LineWidth()*scale)
 
 		if style.ShowLabels() {
-			o.drawTextCentered(
+			o.drawMatchedText(
 				label,
+				matchedRunes,
 				cell.Bounds(),
 				style.FontFamily(),
 				labelSize*scale,
-				text,
+				style.TextColorARGB(),
+				style.MatchedTextColorARGB(),
 				false,
 			)
 		}
@@ -616,6 +627,47 @@ func (o *winOverlay) drawCellBorder(
 	}
 
 	o.window.StrokeRect(bounds, border, lineWidth)
+}
+
+// drawMatchedText draws label centered in bounds with its first matched runes
+// in matchedColor. GDI and DirectWrite draw one color per call, so the label
+// is drawn once per color, each clipped to its side of the prefix
+// (badge.MatchedSplit). fontSize is scaled.
+func (o *winOverlay) drawMatchedText(
+	label string,
+	matched int,
+	bounds image.Rectangle,
+	fontFamily string,
+	fontSize float64,
+	color, matchedColor uint32,
+	bold bool,
+) {
+	if matched <= 0 {
+		o.drawTextCentered(label, bounds, fontFamily, fontSize, color, bold)
+
+		return
+	}
+
+	if matched >= utf8.RuneCountInString(label) {
+		o.drawTextCentered(label, bounds, fontFamily, fontSize, matchedColor, bold)
+
+		return
+	}
+
+	if o == nil || o.window == nil {
+		return
+	}
+
+	split := badge.MatchedSplit(
+		label, matched, bounds, badge.TextFont{Family: fontFamily, Size: fontSize, Bold: bold},
+	)
+	// Glyphs can ink past bounds, so the outer edges reach well beyond it.
+	outer := bounds.Inset(-bounds.Dy())
+	prefix := image.Rect(outer.Min.X, outer.Min.Y, split, outer.Max.Y)
+	rest := image.Rect(split, outer.Min.Y, outer.Max.X, outer.Max.Y)
+
+	o.window.DrawTextClipped(label, bounds, prefix, fontFamily, fontSize, matchedColor, bold)
+	o.window.DrawTextClipped(label, bounds, rest, fontFamily, fontSize, color, bold)
 }
 
 // drawTextCentered draws text in fontFamily without resolving it. Families

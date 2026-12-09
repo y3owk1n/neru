@@ -220,9 +220,9 @@ func (m *Manager) ResizeToActiveScreen() {
 // SetKeyboardCaptureEnabled is a no-op on Darwin.
 func (m *Manager) SetKeyboardCaptureEnabled(_ bool) {}
 
-// SetActiveScreenOrigin is a no-op on Darwin. The overlay window sits at the
+// SetActiveScreen is a no-op on Darwin. The overlay window sits at the
 // screen origin, so content is already window local.
-func (m *Manager) SetActiveScreenOrigin(_ image.Point) {}
+func (m *Manager) SetActiveScreen(_ image.Rectangle) {}
 
 // Destroy releases the overlay window and every render overlay. It holds
 // shareMu so a running SetSharingType can't overlap it.

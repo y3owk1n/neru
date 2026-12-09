@@ -44,7 +44,7 @@ func TestLinuxOverlayManager_SearchScreen(t *testing.T) {
 	t.Parallel()
 
 	manager, surface := recordingManager()
-	manager.SetActiveScreenOrigin(image.Pt(1920, 0))
+	manager.SetActiveScreen(image.Rect(1920, 0, 3840, 1080))
 
 	err := manager.DrawHintSearchInput(
 		"sav", 3,
@@ -205,7 +205,7 @@ func (s *silentSurface) hintBadgePrim(
 ) {
 }
 
-func (s *silentSurface) textPrim(_, _ string, _, _, _ float64, _ uint32, _ bool) {}
+func (s *silentSurface) textPrim(_, _, _ string, _, _, _ float64, _, _ uint32, _ bool) {}
 
 func (s *silentSurface) badgePrim(int, image.Point, badgeLook) badgeOutcome {
 	return badgeShown

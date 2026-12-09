@@ -2,7 +2,10 @@
 
 package linux
 
-import "testing"
+import (
+	"image"
+	"testing"
+)
 
 // Painted on the mode's surface, the badges blinked off on each clear.
 func TestLinuxOverlayManager_ClearBadges(t *testing.T) {
@@ -131,6 +134,84 @@ func TestSharedOverlay_IndicatorBadgeLook(t *testing.T) {
 			if look.radius != testCase.wantRadius || look.strokeWidth != testCase.wantStroke {
 				t.Errorf("radius %v stroke %v, want radius %v stroke %v",
 					look.radius, look.strokeWidth, testCase.wantRadius, testCase.wantStroke)
+			}
+		})
+	}
+}
+
+// An indicator centers on the cursor plus its offset and stays on the active
+// screen, as on macOS.
+func TestSharedOverlay_IndicatorBadgePlacement(t *testing.T) {
+	t.Parallel()
+
+	style := overlayBadgeStyle{fontSize: 12, offsetX: 10, offsetY: 5, borderWidth: 1}
+
+	tests := []struct {
+		name       string
+		scale      float64
+		screen     image.Rectangle
+		cursor     image.Point
+		wantCenter image.Point
+		wantRight  int
+	}{
+		{
+			name:       "centered on the offset point",
+			scale:      1,
+			cursor:     image.Pt(100, 100),
+			wantCenter: image.Pt(110, 105),
+		},
+		{
+			name:       "offset in points on HiDPI",
+			scale:      2,
+			cursor:     image.Pt(100, 100),
+			wantCenter: image.Pt(120, 110),
+		},
+		{
+			name:       "placed from another screen",
+			scale:      1,
+			screen:     image.Rect(0, 0, 200, 200),
+			cursor:     image.Pt(300, 100),
+			wantCenter: image.Pt(310, 105),
+		},
+		{
+			name:      "offset past the edge, kept on screen",
+			scale:     1,
+			screen:    image.Rect(0, 0, 200, 200),
+			cursor:    image.Pt(195, 100),
+			wantRight: 200,
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			surface := &recordingSurface{scale: testCase.scale}
+			overlay := &sharedOverlay{srf: surface}
+			overlay.setActiveScreen(testCase.screen)
+
+			overlay.DrawBadge(
+				modeIndicatorBadgeSlot, testCase.cursor.X, testCase.cursor.Y,
+				"Hints", overlayColors{}, style,
+			)
+
+			look := surface.badges[modeIndicatorBadgeSlot]
+			corner := surface.badgeCorners[modeIndicatorBadgeSlot].Add(image.Pt(look.pad, look.pad))
+			badgeRect := image.Rectangle{
+				Min: corner,
+				Max: corner.Add(image.Pt(look.width, look.height)),
+			}
+
+			if testCase.wantRight != 0 {
+				if outer := badgeRect.Max.X + look.pad; outer != testCase.wantRight {
+					t.Errorf("badge surface ends at %d, want %d", outer, testCase.wantRight)
+				}
+
+				return
+			}
+
+			if center := badgeRect.Min.Add(badgeRect.Size().Div(2)); center != testCase.wantCenter {
+				t.Errorf("badge %v centered at %v, want %v", badgeRect, center, testCase.wantCenter)
 			}
 		})
 	}

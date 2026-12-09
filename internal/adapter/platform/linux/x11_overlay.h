@@ -67,9 +67,11 @@ void neru_x11_overlay_rounded_rect(
 void neru_x11_overlay_hint_badge(
     NeruX11Overlay *overlay, double x, double y, double width, double height, double radius, int edge, double a_left,
     double a_right, double tip_x, double tip_y, unsigned int fill, unsigned int stroke, double stroke_width);
+// Draws text centered on x, y. Its leading bytes matched, a prefix of text,
+// draw in matched_color.
 void neru_x11_overlay_text(
-    NeruX11Overlay *overlay, const char *text, const char *font_family, double x, double y, double font_size,
-    unsigned int color, int bold);
+    NeruX11Overlay *overlay, const char *text, const char *matched, const char *font_family, double x, double y,
+    double font_size, unsigned int color, unsigned int matched_color, int bold);
 void neru_x11_overlay_flush(NeruX11Overlay *overlay);
 // Shows look in badge slot with its top left at (x, y) in device pixels, and
 // reports whether it's on screen. Paints only when look changed. Shows nothing

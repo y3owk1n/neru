@@ -1017,7 +1017,7 @@ Neru checks the label sets at three levels.
 | `border_width`             | int    | `1`     | Border width in pixels                                                                                                     |
 | `background_color`         | color  | derived | Cell background                                                                                                            |
 | `text_color`               | color  | derived | Label text                                                                                                                 |
-| `matched_text_color`       | color  | derived | Matched cell text                                                                                                          |
+| `matched_text_color`       | color  | derived | Typed prefix of a matched cell's label                                                                                    |
 | `matched_background_color` | color  | derived | Matched cell background                                                                                                    |
 | `matched_border_color`     | color  | derived | Matched cell border                                                                                                        |
 | `border_color`             | color  | derived | Default cell border                                                                                                        |
@@ -1523,6 +1523,8 @@ default, and the default `text` is the mode's name in title case, such as
 | `border_radius`      | int    | `-1`    | Corner radius, `-1` for automatic                                                                                                  |
 | `indicator_x_offset` | int    | `20`    | X offset from cursor, positive to the right                                                                                    |
 | `indicator_y_offset` | int    | `20`    | Y offset from cursor, positive downward                                                                                     |
+
+The badge is centered on the cursor plus these offsets and kept on the cursor's screen.
 
 ## [sticky_modifiers]
 

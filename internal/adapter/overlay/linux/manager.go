@@ -108,6 +108,9 @@ type Manager struct {
 	modeIndicatorBadgeRect    image.Rectangle
 	modeIndicatorBadgeVisible bool
 
+	// activeScreen keeps the indicator badges on screen (SetActiveScreen).
+	activeScreen image.Rectangle
+
 	// badgeRefusal warns once when the backend has no badge surface.
 	badgeRefusal logonce.Latch
 
@@ -268,19 +271,21 @@ func (m *Manager) ResizeToActiveScreen() {
 	}
 }
 
-// SetActiveScreenOrigin records the active screen's global origin. The Linux
-// overlay spans the desktop, so screen-local content is offset by it to land
-// on the right monitor.
-func (m *Manager) SetActiveScreenOrigin(origin image.Point) {
+// SetActiveScreen records the active screen in global coordinates. The Linux
+// overlay spans the desktop, so screen-local content is offset by its origin
+// to land on the right monitor, and indicator badges stay inside it.
+func (m *Manager) SetActiveScreen(screen image.Rectangle) {
 	m.renderMu.Lock()
 	defer m.renderMu.Unlock()
 
+	m.activeScreen = screen
+
 	if m.x11 != nil {
-		m.x11.setOriginOffset(origin)
+		m.x11.setActiveScreen(screen)
 	}
 
 	if m.wlroots != nil {
-		m.wlroots.setOriginOffset(origin)
+		m.wlroots.setActiveScreen(screen)
 	}
 }
 
@@ -546,6 +551,7 @@ func (m *Manager) DrawModeIndicator(posX, posY int) {
 		label,
 		scaleBadgeFont(style, m.overlayScale()),
 		m.overlayScale(),
+		m.activeScreen,
 	)
 	m.modeIndicatorBadgeRect = expandRect(
 		rect, badgeStrokePad(badgeStrokeWidth(style, m.overlayScale())),
@@ -573,7 +579,10 @@ func (m *Manager) DrawStickyModifiersIndicator(posX, posY int, symbols string) {
 	colors, style := badgeAppearance(manager.StickyIndicatorBadge(m.StickyModifiersOverlay()))
 
 	m.stickyBadgeRect = expandRect(
-		badgeBounds(posX, posY, symbols, scaleBadgeFont(style, m.overlayScale()), m.overlayScale()),
+		badgeBounds(
+			posX, posY, symbols,
+			scaleBadgeFont(style, m.overlayScale()), m.overlayScale(), m.activeScreen,
+		),
 		badgeStrokePad(badgeStrokeWidth(style, m.overlayScale())),
 	)
 	m.stickyBadgeVisible = m.drawBadgeLocked(stickyBadgeSlot, posX, posY, symbols, colors, style)
@@ -1201,13 +1210,15 @@ func badgeAppearance(indicator manager.IndicatorBadge) (overlayColors, overlayBa
 	}
 }
 
-// badgeBounds sizes an indicator badge like a macOS hint badge. style's font
+// badgeBounds sizes an indicator badge like a macOS hint badge and centers it
+// on the cursor plus offset, inside screen (badge.IndicatorRect). style's font
 // size is already scaled.
 func badgeBounds(
 	posX, posY int,
 	text string,
 	style overlayBadgeStyle,
 	scale float64,
+	screen image.Rectangle,
 ) image.Rectangle {
 	width, height := badge.HintSize(
 		text,
@@ -1216,9 +1227,24 @@ func badgeBounds(
 		style.paddingX, style.paddingY,
 		scale,
 	)
-	minX, minY := posX+style.offsetX, posY+style.offsetY
 
-	return image.Rect(minX, minY, minX+width, minY+height)
+	// The offset is in points like the rest of the badge. The outer half of
+	// the stroke stays on screen too.
+	anchor := image.Pt(
+		posX+badge.Scaled(float64(style.offsetX), scale),
+		posY+badge.Scaled(float64(style.offsetY), scale),
+	)
+
+	// The sticky badge can follow a selection on another screen. The overlay
+	// knows only the active one, so a badge placed from elsewhere isn't
+	// clamped. The offset may cross the edge, so test the point before it.
+	if !image.Pt(posX, posY).In(screen) {
+		screen = image.Rectangle{}
+	}
+
+	return badge.IndicatorRect(
+		anchor, width, height, screen.Inset(badgeStrokePad(badgeStrokeWidth(style, scale))),
+	)
 }
 
 // badgeStrokeHalves splits a badge's stroke either side of its outline.

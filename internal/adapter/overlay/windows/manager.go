@@ -176,9 +176,9 @@ func (m *Manager) ResizeToActiveScreen() {
 	}
 }
 
-// SetActiveScreenOrigin is a no-op on Windows. The window moves to the active
+// SetActiveScreen is a no-op on Windows. The window moves to the active
 // screen, so content is already window local.
-func (m *Manager) SetActiveScreenOrigin(_ image.Point) {}
+func (m *Manager) SetActiveScreen(_ image.Rectangle) {}
 
 // ActiveScreenBounds returns the overlay window bounds in screen coordinates.
 func (m *Manager) ActiveScreenBounds() (image.Rectangle, bool) {
@@ -981,10 +981,19 @@ func (m *Manager) drawBadgeWindow(
 	)
 	borderWidth := scaledInt(indicator.BorderWidth, scale)
 
-	posX := cursorX + indicator.OffsetX - borderWidth
-	posY := cursorY + indicator.OffsetY - borderWidth
-	sizeX := badgeWidth + borderWidth*2  //nolint:mnd // simple arithmetic
-	sizeY := badgeHeight + borderWidth*2 //nolint:mnd // simple arithmetic
+	// Center on the cursor plus offset and stay on its monitor, as macOS does.
+	anchor := image.Pt(
+		cursorX+scaledInt(indicator.OffsetX, scale),
+		cursorY+scaledInt(indicator.OffsetY, scale),
+	)
+	window := badge.IndicatorRect(
+		anchor,
+		badgeWidth+borderWidth*2,
+		badgeHeight+borderWidth*2,
+		winplatform.MonitorBoundsAt(image.Pt(cursorX, cursorY)),
+	)
+	posX, posY := window.Min.X, window.Min.Y
+	sizeX, sizeY := window.Dx(), window.Dy()
 
 	m.renderMu.Lock()
 	defer m.renderMu.Unlock()

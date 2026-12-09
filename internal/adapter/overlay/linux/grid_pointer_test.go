@@ -5,6 +5,7 @@ package linux
 import (
 	"image"
 	"slices"
+	"strings"
 	"testing"
 
 	"go.uber.org/zap"
@@ -103,7 +104,7 @@ func TestLinuxOverlayManager_PointerScreen(t *testing.T) {
 	t.Parallel()
 
 	overlayManager, surface := gridOnSurface(t)
-	overlayManager.SetActiveScreenOrigin(image.Pt(1920, 0))
+	overlayManager.SetActiveScreen(image.Rect(1920, 0, 3840, 1080))
 
 	overlayManager.DrawGridPointer(
 		manager.ModeGrid,
@@ -162,6 +163,26 @@ func TestLinuxOverlayManager_MatchesPointer(t *testing.T) {
 
 	if !surface.paintedText(gridPointerAppearance.Char) {
 		t.Errorf("painted %v, want the pointer still among them", surface.paintedStrings())
+	}
+}
+
+// Only the typed prefix takes the matched color, as on macOS.
+func TestLinuxOverlayManager_MatchedPrefix(t *testing.T) {
+	t.Parallel()
+
+	overlayManager, surface := gridOnSurface(t)
+
+	overlayManager.UpdateGridMatches("a")
+
+	painted, found := surface.findText("AAAA")
+	if !found || painted.matched != "A" {
+		t.Fatalf("AAAA painted %+v, want its matched prefix A", painted)
+	}
+
+	for _, other := range surface.texts {
+		if !strings.HasPrefix(other.text, "A") && other.matched != "" {
+			t.Errorf("unmatched %q painted with matched prefix %q", other.text, other.matched)
+		}
 	}
 }
 

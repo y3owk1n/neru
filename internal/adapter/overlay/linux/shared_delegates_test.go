@@ -60,7 +60,7 @@ func (s *closedSurface) hintBadgePrim(
 	s.touched("hintBadgePrim")
 }
 
-func (s *closedSurface) textPrim(_, _ string, _, _, _ float64, _ uint32, _ bool) {
+func (s *closedSurface) textPrim(_, _, _ string, _, _, _ float64, _, _ uint32, _ bool) {
 	s.touched("textPrim")
 }
 
@@ -142,7 +142,10 @@ func movedDelegates() []movedDelegate {
 		{"HideHintSearchInput", func(o *sharedOverlay) {
 			o.HideHintSearchInput(image.Rect(10, 20, 310, 60))
 		}},
-		{"setOriginOffset", func(o *sharedOverlay) { o.setOriginOffset(image.Pt(1920, 0)) }},
+		{
+			"setActiveScreen",
+			func(o *sharedOverlay) { o.setActiveScreen(image.Rect(1920, 0, 3840, 1080)) },
+		},
 		{"SetGridPointer", func(o *sharedOverlay) {
 			o.SetGridPointer(recursivegridcomponent.VirtualPointerState{
 				Visible: true, Position: image.Pt(40, 60), Size: 12, Char: "●",
@@ -233,7 +236,7 @@ func TestSharedOverlay_StateOnlyNoHandle(t *testing.T) {
 	overlay := &sharedOverlay{srf: &closedSurface{t: t}}
 
 	overlay.SetHideUnmatched(true)
-	overlay.setOriginOffset(image.Pt(1920, 0))
+	overlay.setActiveScreen(image.Rect(1920, 0, 3840, 1080))
 
 	if !overlay.hideUnmatched {
 		t.Error("SetHideUnmatched did not record; it guards a surface it never touches")

@@ -198,14 +198,16 @@ func (o *x11Overlay) hintBadgePrim(
 }
 
 func (o *x11Overlay) textPrim(
-	text, fontFamily string,
-	centerX, centerY, fontSize float64, color uint32,
+	text, matched, fontFamily string,
+	centerX, centerY, fontSize float64, color, matchedColor uint32,
 	bold bool,
 ) {
 	cText := C.CString(text)
+	cMatched := C.CString(matched)
 	cFontFamily := C.CString(fontFamily)
 
 	defer C.free(unsafe.Pointer(cText))
+	defer C.free(unsafe.Pointer(cMatched))
 	defer C.free(unsafe.Pointer(cFontFamily))
 
 	cBold := C.int(0)
@@ -214,10 +216,10 @@ func (o *x11Overlay) textPrim(
 	}
 
 	C.neru_x11_overlay_text(
-		o.raw, cText, cFontFamily,
+		o.raw, cText, cMatched, cFontFamily,
 		C.double(centerX),
 		C.double(centerY),
-		C.double(fontSize), C.uint(color), cBold,
+		C.double(fontSize), C.uint(color), C.uint(matchedColor), cBold,
 	)
 }
 

@@ -168,7 +168,7 @@ func (a *Adapter) SetActiveScreen(screen image.Rectangle) {
 		return
 	}
 
-	a.manager.SetActiveScreenOrigin(screen.Min)
+	a.manager.SetActiveScreen(screen)
 }
 
 // Flush commits everything drawn since the last flush.

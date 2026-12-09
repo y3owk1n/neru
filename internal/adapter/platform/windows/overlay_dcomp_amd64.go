@@ -52,6 +52,7 @@ const (
 	d2dBitmapOptionsTarget      = 0x1
 	d2dBitmapOptionsCannotDraw  = 0x2
 	d2dTextAntialiasGrayscale   = 2
+	d2dAntialiasAliased         = 1
 	d2dCompositeModeSourceCopy  = 10
 	d2dFigureBeginFilled        = 0
 	d2dFigureEndClosed          = 1
@@ -93,6 +94,8 @@ const (
 	vtblD2DRTFillGeometry         = 23
 	vtblD2DRTDrawText             = 27
 	vtblD2DRTSetTextAntialiasMode = 34
+	vtblD2DRTPushAxisAlignedClip  = 45
+	vtblD2DRTPopAxisAlignedClip   = 46
 	vtblD2DRTClear                = 47
 	vtblD2DRTBeginDraw            = 48
 	vtblD2DRTEndDraw              = 49
@@ -959,6 +962,17 @@ func (s *dcompSurface) paintText(cmd drawCmd) {
 	}
 
 	layout := rectF(cmd.rect)
+
+	if !cmd.clip.Empty() {
+		clip := rectF(cmd.clip)
+
+		s.context.call(
+			vtblD2DRTPushAxisAlignedClip,
+			ptrArg(unsafe.Pointer(&clip)),
+			d2dAntialiasAliased,
+		)
+		defer s.context.call(vtblD2DRTPopAxisAlignedClip)
+	}
 
 	s.context.call(
 		vtblD2DRTDrawText,

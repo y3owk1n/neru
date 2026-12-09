@@ -164,6 +164,8 @@ type drawCmd struct {
 	font     string
 	fontSize float64
 	bold     bool
+	// clip limits a text command's pixels, none when empty.
+	clip image.Rectangle
 }
 
 // bounds is the rectangle a command can touch, before clipping to the surface.
@@ -709,6 +711,19 @@ func (o *OverlayWindow) DrawTextCentered(
 	color uint32,
 	bold bool,
 ) {
+	o.DrawTextClipped(text, bounds, image.Rectangle{}, fontFamily, fontSize, color, bold)
+}
+
+// DrawTextClipped is DrawTextCentered with only the pixels inside clip drawn,
+// all of them when clip is empty.
+func (o *OverlayWindow) DrawTextClipped(
+	text string,
+	bounds, clip image.Rectangle,
+	fontFamily string,
+	fontSize float64,
+	color uint32,
+	bold bool,
+) {
 	if o == nil || text == "" || bounds.Empty() {
 		return
 	}
@@ -725,6 +740,7 @@ func (o *OverlayWindow) DrawTextCentered(
 		font:     fontFamily,
 		fontSize: fontSize,
 		bold:     bold,
+		clip:     clip,
 	})
 }
 

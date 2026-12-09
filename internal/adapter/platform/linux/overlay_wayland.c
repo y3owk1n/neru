@@ -1487,8 +1487,9 @@ void neru_wayland_overlay_hint_badge(
 }
 
 void neru_wayland_overlay_text(
-    NeruWaylandOverlay *overlay, const char *text, const char *font_family, double x, double y, double font_size,
-    unsigned int color, int bold) {
+    NeruWaylandOverlay *overlay, const char *text, const char *matched, const char *font_family, double x, double y,
+    double font_size, unsigned int color, unsigned int matched_color, int bold) {
+	size_t matched_len = strlen(matched);
 	char resolved_family[256];
 	neru_font_family_to_draw(font_family, text, resolved_family, sizeof(resolved_family));
 
@@ -1507,10 +1508,15 @@ void neru_wayland_overlay_text(
 		    cr, resolved_family, CAIRO_FONT_SLANT_NORMAL, bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
 		cairo_set_font_size(cr, font_size);
 		cairo_text_extents(cr, text, &extents);
-		neru_wayland_overlay_color(cr, color);
 		cairo_move_to(
 		    cr, scr_x - (extents.width / 2.0) - extents.x_bearing, scr_y - (extents.height / 2.0) - extents.y_bearing);
-		cairo_show_text(cr, text);
+		// cairo_show_text advances the current point, so the rest follows the prefix.
+		if (matched_len > 0) {
+			neru_wayland_overlay_color(cr, matched_color);
+			cairo_show_text(cr, matched);
+		}
+		neru_wayland_overlay_color(cr, color);
+		cairo_show_text(cr, text + matched_len);
 		cairo_restore(cr);
 	}
 }

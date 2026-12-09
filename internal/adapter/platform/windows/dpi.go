@@ -39,6 +39,25 @@ func DPIScaleAt(point image.Point) float64 {
 	return monitorDPIScale(hMonitor)
 }
 
+// MonitorBoundsAt returns the bounds of the monitor nearest point, or an empty
+// rectangle when it can't be read.
+func MonitorBoundsAt(point image.Point) image.Rectangle {
+	hMonitor, _, _ := procMonitorFromPoint.Call(
+		packMonitorPoint(point),
+		uintptr(monitorDefaultToNearest),
+	)
+	if hMonitor == 0 {
+		return image.Rectangle{}
+	}
+
+	info, err := getMonitorInfo(windows.Handle(hMonitor))
+	if err != nil {
+		return image.Rectangle{}
+	}
+
+	return rectToImage(info.rcMonitor)
+}
+
 // monitorDPIScale returns hMonitor's effective DPI over 96, or 1 when
 // GetDpiForMonitor is unavailable (before Windows 8.1) or fails.
 func monitorDPIScale(hMonitor uintptr) float64 {

@@ -36,7 +36,7 @@ func (n *headlessManager) ClearCache() {}
 
 func (n *headlessManager) ResizeToActiveScreen() {}
 
-func (n *headlessManager) SetActiveScreenOrigin(origin image.Point) {}
+func (n *headlessManager) SetActiveScreen(screen image.Rectangle) {}
 
 func (n *headlessManager) SwitchTo(next overlay.Mode) {}
 

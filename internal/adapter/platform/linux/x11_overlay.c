@@ -429,8 +429,8 @@ void neru_x11_overlay_hint_badge(
 }
 
 void neru_x11_overlay_text(
-    NeruX11Overlay *overlay, const char *text, const char *font_family, double x, double y, double font_size,
-    unsigned int color, int bold) {
+    NeruX11Overlay *overlay, const char *text, const char *matched, const char *font_family, double x, double y,
+    double font_size, unsigned int color, unsigned int matched_color, int bold) {
 	cairo_t *cr = overlay->cr;
 	cairo_text_extents_t extents;
 	char family[256];
@@ -440,9 +440,15 @@ void neru_x11_overlay_text(
 	    cr, family, CAIRO_FONT_SLANT_NORMAL, bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
 	cairo_set_font_size(cr, font_size);
 	cairo_text_extents(cr, text, &extents);
-	neru_x11_overlay_color(cr, color);
 	cairo_move_to(cr, x - (extents.width / 2.0) - extents.x_bearing, y - (extents.height / 2.0) - extents.y_bearing);
-	cairo_show_text(cr, text);
+	// cairo_show_text advances the current point, so the rest follows the prefix.
+	size_t matched_len = strlen(matched);
+	if (matched_len > 0) {
+		neru_x11_overlay_color(cr, matched_color);
+		cairo_show_text(cr, matched);
+	}
+	neru_x11_overlay_color(cr, color);
+	cairo_show_text(cr, text + matched_len);
 	cairo_restore(cr);
 }
 

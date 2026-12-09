@@ -466,9 +466,27 @@ func (r *gdiTextRenderer) paint(pixels []byte, bufW, bufH int, cmd drawCmd) {
 		dtCenter|dtVCenter|dtSingleLine,
 	))
 
+	if !cmd.clip.Empty() {
+		zeroOutside(r.scratch.pixels, r.scratch.width, r.scratch.height,
+			image.Rect(0, 0, texW, texH), cmd.clip.Sub(image.Pt(textX, textY)))
+	}
+
 	alphaCompositeTextAt(
 		pixels, bufW, bufH,
 		r.scratch.pixels, texW, texH, stride, textX, textY,
 		cmd.color,
 	)
+}
+
+// zeroOutside clears the part of area that lies outside keep.
+func zeroOutside(pixels []byte, bufW, bufH int, area, keep image.Rectangle) {
+	keep = keep.Intersect(area)
+	for _, rect := range []image.Rectangle{
+		{Min: area.Min, Max: image.Pt(area.Max.X, keep.Min.Y)},
+		{Min: image.Pt(area.Min.X, keep.Max.Y), Max: area.Max},
+		{Min: image.Pt(area.Min.X, keep.Min.Y), Max: image.Pt(keep.Min.X, keep.Max.Y)},
+		{Min: image.Pt(keep.Max.X, keep.Min.Y), Max: image.Pt(area.Max.X, keep.Max.Y)},
+	} {
+		zeroRect(pixels, bufW, bufH, rect)
+	}
 }

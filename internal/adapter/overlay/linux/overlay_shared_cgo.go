@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
@@ -73,7 +74,12 @@ type overlaySurface interface {
 		badgeRect image.Rectangle, radius float64, edge int, arrow badge.HintArrow,
 		fill, border uint32, lineWidth float64,
 	)
-	textPrim(text, fontFamily string, centerX, centerY, fontSize float64, color uint32, bold bool)
+	// textPrim draws text centered on centerX, centerY. Its leading bytes
+	// matched, a prefix of text, draw in matchedColor.
+	textPrim(
+		text, matched, fontFamily string,
+		centerX, centerY, fontSize float64, color, matchedColor uint32, bold bool,
+	)
 
 	// badgePrim shows an indicator badge in slot on a separate surface with
 	// its top left at corner. hideBadgePrim removes it. Neither touches the
@@ -213,7 +219,8 @@ func (s *changeTrackedSurface) hintBadgePrim(
 }
 
 func (s *changeTrackedSurface) textPrim(
-	text, fontFamily string, centerX, centerY, fontSize float64, color uint32, bold bool,
+	text, matched, fontFamily string,
+	centerX, centerY, fontSize float64, color, matchedColor uint32, bold bool,
 ) {
 	// Glyphs overshoot their measured box, so pad by half a font size wide
 	// and double the height.
@@ -224,7 +231,9 @@ func (s *changeTrackedSurface) textPrim(
 		int(math.Floor(centerX-halfWidth)), int(math.Floor(centerY-fontSize)),
 		int(math.Ceil(centerX+halfWidth)), int(math.Ceil(centerY+fontSize)),
 	))
-	s.overlaySurface.textPrim(text, fontFamily, centerX, centerY, fontSize, color, bold)
+	s.overlaySurface.textPrim(
+		text, matched, fontFamily, centerX, centerY, fontSize, color, matchedColor, bold,
+	)
 }
 
 func (s *changeTrackedSurface) surfaceFlush() {
@@ -263,6 +272,10 @@ type sharedOverlay struct {
 	// gets it added. Absolute draws (indicator badges, monitor_select, click
 	// indicator) don't.
 	originOffset image.Point
+
+	// activeScreen is the active screen in the overlay's global coordinates
+	// (device pixels on X11, logical on Wayland). Indicator badges stay inside it.
+	activeScreen image.Rectangle
 
 	// lastHints is the last painted hint set. Badge and hints share one Cairo
 	// target, so hiding the badge repaints the hints. Clearing a rectangle
@@ -741,7 +754,7 @@ func (o *sharedOverlay) drawBadge(
 	// Size from the scaled font. The manager uses the same factor (Scale()).
 	scaledStyle := style
 	scaledStyle.fontSize = fontSize * scale
-	rect := badgeBounds(posX, posY, text, scaledStyle, scale)
+	rect := badgeBounds(posX, posY, text, scaledStyle, scale, o.activeScreen)
 
 	strokeWidth := badgeStrokeWidth(style, scale)
 	pad := badgeStrokePad(strokeWidth)
@@ -873,11 +886,6 @@ func (o *sharedOverlay) repaintHints(
 			)
 		}
 
-		textColor := style.TextColor()
-		if hint.MatchedPrefix() != "" {
-			textColor = style.MatchedTextColor()
-		}
-
 		label := hint.Label()
 		// Size from the scaled font. Position stays in device pixels.
 		scale := o.srf.surfaceScale()
@@ -915,11 +923,11 @@ func (o *sharedOverlay) repaintHints(
 			badgeRect, float64(radius), hintTailEdge(badgeRect, arrow, hasArrow), arrow,
 			fill, border, borderWidth,
 		)
-		o.drawTextCentered(
-			label, badgeRect,
-			style.FontFamily(),
-			fontSize,
-			badge.ParseHexARGB(textColor),
+		o.drawMatchedText(
+			label, utf8.RuneCountInString(hint.MatchedPrefix()), badgeRect,
+			style.FontFamily(), fontSize,
+			badge.ParseHexARGB(style.TextColor()),
+			badge.ParseHexARGB(style.MatchedTextColor()),
 			true,
 		)
 	}
@@ -1427,19 +1435,20 @@ func (o *sharedOverlay) redrawGrid() {
 		}
 
 		fill := style.BackgroundColorARGB()
-		text := style.TextColorARGB()
-
 		border := style.LineColorARGB()
+		matchedRunes := 0
+
 		if matched && prefix != "" {
 			fill = style.MatchedBackgroundColorARGB()
-			text = style.MatchedTextColorARGB()
 			border = style.MatchedBorderColorARGB()
+			matchedRunes = utf8.RuneCountInString(prefix)
 		}
 
 		cellBounds := o.offset(cell.Bounds())
 		o.drawRect(cellBounds, fill, border, style.LineWidth())
-		o.drawTextCentered(label, cellBounds,
-			style.FontFamily(), labelSize, text, false)
+		o.drawMatchedText(label, matchedRunes, cellBounds,
+			style.FontFamily(), labelSize,
+			style.TextColorARGB(), style.MatchedTextColorARGB(), false)
 	}
 
 	o.paintGridPointer()
@@ -1476,10 +1485,12 @@ func (o *sharedOverlay) drawSubgrid(bounds image.Rectangle, style gridcomponent.
 	}
 }
 
-// setOriginOffset stores the active screen origin for screen local content.
-// It touches no surface, so it works with a closed handle.
-func (o *sharedOverlay) setOriginOffset(origin image.Point) {
-	o.originOffset = origin
+// setActiveScreen stores the active screen. Screen local content is offset by
+// its origin and indicators stay inside it. It touches no surface, so it works
+// with a closed handle.
+func (o *sharedOverlay) setActiveScreen(screen image.Rectangle) {
+	o.activeScreen = screen
+	o.originOffset = screen.Min
 }
 
 // offset translates a screen-local rectangle into global desktop coordinates.
@@ -1519,6 +1530,27 @@ func (o *sharedOverlay) drawHintBadge(
 	)
 }
 
+// drawMatchedText draws label centered in bounds with its first matched runes
+// in matchedColor. fontSize is unscaled.
+func (o *sharedOverlay) drawMatchedText(
+	label string, matched int, bounds image.Rectangle,
+	fontFamily string, fontSize float64, color, matchedColor uint32,
+	bold bool,
+) {
+	prefix := ""
+	if matched > 0 {
+		runes := []rune(label)
+		prefix = string(runes[:min(matched, len(runes))])
+	}
+
+	o.srf.textPrim(
+		label, prefix, fontFamily,
+		float64(bounds.Min.X+bounds.Dx()/2),
+		float64(bounds.Min.Y+bounds.Dy()/2),
+		fontSize*o.srf.surfaceScale(), color, matchedColor, bold,
+	)
+}
+
 // drawTextCentered scales the font size, so pass the logical size. Geometry
 // around the text must use fontSize * surfaceScale().
 func (o *sharedOverlay) drawTextCentered(
@@ -1526,12 +1558,7 @@ func (o *sharedOverlay) drawTextCentered(
 	fontFamily string, fontSize float64, color uint32,
 	bold bool,
 ) {
-	o.srf.textPrim(
-		text, fontFamily,
-		float64(bounds.Min.X+bounds.Dx()/2),
-		float64(bounds.Min.Y+bounds.Dy()/2),
-		fontSize*o.srf.surfaceScale(), color, bold,
-	)
+	o.drawMatchedText(text, 0, bounds, fontFamily, fontSize, color, color, bold)
 }
 
 func (o *sharedOverlay) drawLabelBackground(

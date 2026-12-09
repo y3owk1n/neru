@@ -168,9 +168,9 @@ func TestManagerHideForCapture(t *testing.T) {
 	}
 }
 
-// drawTestBadge draws a cyan indicator badge with its top left at corner, big
-// enough to cover a 100 pixel square, through the mode indicator draw.
-func drawTestBadge(mgr *Manager, corner image.Point) {
+// drawTestBadge draws a cyan indicator badge centered on center, big enough to
+// cover a 100 pixel square, through the mode indicator draw.
+func drawTestBadge(mgr *Manager, center image.Point) {
 	colors := overlayColors{background: cyan, border: cyan, text: cyan}
 	style := overlayBadgeStyle{fontSize: 40, paddingX: 80, paddingY: 50, borderWidth: 1}
 
@@ -179,17 +179,18 @@ func drawTestBadge(mgr *Manager, corner image.Point) {
 
 	switch {
 	case mgr.x11 != nil:
-		mgr.x11.DrawBadge(modeIndicatorBadgeSlot, corner.X, corner.Y, "MM", colors, style)
+		mgr.x11.DrawBadge(modeIndicatorBadgeSlot, center.X, center.Y, "MM", colors, style)
 	case mgr.wlroots != nil:
-		mgr.wlroots.DrawBadge(modeIndicatorBadgeSlot, corner.X, corner.Y, "MM", colors, style)
+		mgr.wlroots.DrawBadge(modeIndicatorBadgeSlot, center.X, center.Y, "MM", colors, style)
 	}
 
 	mgr.modeIndicatorBadgeRect = badgeBounds(
-		corner.X,
-		corner.Y,
+		center.X,
+		center.Y,
 		"MM",
 		scaleBadgeFont(style, mgr.overlayScale()),
 		mgr.overlayScale(),
+		mgr.activeScreen,
 	)
 	mgr.modeIndicatorBadgeVisible = true
 }
@@ -218,7 +219,7 @@ func TestManagerIndicatorBadge(t *testing.T) {
 	// under a moved badge shows its background until redrawn. It isn't see-through
 	// there anyway.
 	if mgr.x11 == nil || mgr.x11.composited() {
-		drawTestBadge(mgr, underBadge.Min.Sub(image.Pt(40, 40)))
+		drawTestBadge(mgr, underBadge.Min.Add(image.Pt(50, 50)))
 		time.Sleep(600 * time.Millisecond)
 
 		if share := colorShare(rawCapture(t, mgr, backend, underBadge), cyan); share < 0.9 {
@@ -226,14 +227,14 @@ func TestManagerIndicatorBadge(t *testing.T) {
 				"so the check below means nothing", share)
 		}
 
-		drawTestBadge(mgr, badgeOnly.Min.Sub(image.Pt(40, 40)))
+		drawTestBadge(mgr, badgeOnly.Min.Add(image.Pt(50, 50)))
 		time.Sleep(600 * time.Millisecond)
 
 		if share := magentaShare(rawCapture(t, mgr, backend, underBadge)); share < 0.9 {
 			t.Fatalf("only %.2f of the overlay is left where the badge moved off it", share)
 		}
 	} else {
-		drawTestBadge(mgr, badgeOnly.Min.Sub(image.Pt(40, 40)))
+		drawTestBadge(mgr, badgeOnly.Min.Add(image.Pt(50, 50)))
 		time.Sleep(600 * time.Millisecond)
 	}
 
