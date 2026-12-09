@@ -476,7 +476,8 @@ func (p *evdevProxy) matchHotkey(code uint16) bool {
 
 	binding, bound := bindings[signature]
 	if !bound {
-		// A binding may name the typed character (Shift+:).
+		// A binding may name the typed character (Shift+:). Deprecated,
+		// removed in v2.
 		if typed := keyvocab.TypedChord(chord, p.capture.keyText(code)); typed != "" {
 			signature = canonicalChordSignature(typed)
 			binding, bound = bindings[signature]

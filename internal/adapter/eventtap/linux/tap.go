@@ -448,7 +448,8 @@ func (et *EventTap) shouldPassthroughChord(chord, text string) bool {
 		return false
 	}
 
-	// A binding may name the typed character (Shift+:).
+	// A binding may name the typed character (Shift+:). Deprecated, removed
+	// in v2.
 	names := [...]string{tap.CanonicalChord(chord), ""}
 	if typed := keyvocab.TypedChord(chord, text); typed != "" {
 		names[1] = tap.CanonicalChord(typed)

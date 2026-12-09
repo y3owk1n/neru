@@ -89,7 +89,8 @@ func HasPassthroughModifier(key string) bool {
 
 // TypedChord is key with its base key swapped for the character it types,
 // when a Shift chord types another character (Shift+; types ":"). Else "".
-// Linux named Shift chords that way before Shift left key names.
+// Linux named Shift chords that way before Shift left key names. Matching
+// that spelling is deprecated and is removed in v2.
 func TypedChord(key, text string) string {
 	split := strings.LastIndex(key, "+")
 	if text == "" || text == "+" || split <= 0 ||

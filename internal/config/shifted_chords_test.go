@@ -39,7 +39,7 @@ func TestValidateWithWarnings_ShiftedChord(t *testing.T) {
 			var shifted []string
 
 			for _, message := range warnings.Messages() {
-				if strings.HasPrefix(message, "hotkeys."+test.chord+":") {
+				if strings.HasPrefix(message, "hotkeys."+test.chord+" ") {
 					shifted = append(shifted, message)
 				}
 			}

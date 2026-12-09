@@ -14,8 +14,9 @@ import (
 const shiftedSymbols = `~!@#$%^&*()_+{}|:"<>?`
 
 // warnShiftedChords warns about a Shift chord that may be named by the
-// character Shift types. Linux matches one by that character, and so do
-// Windows global hotkeys. macOS never does.
+// character Shift types. That spelling is deprecated and is removed in v2.
+// Until then Linux matches it by that character, and so do Windows global
+// hotkeys. macOS never does.
 func (c *Config) warnShiftedChords(warnings *Warnings) {
 	tables := make([]modeBindingTable, 0, len(c.AppConfigs)+1)
 	tables = append(
@@ -34,8 +35,9 @@ func (c *Config) warnShiftedChords(warnings *Warnings) {
 		for _, key := range slices.Sorted(maps.Keys(table.table)) {
 			if isShiftedChord(key) {
 				warnings.Addf(
-					"%s.%s: may name the character Shift types rather than its key. "+
-						"Name the key, such as Shift+; for \":\", so every platform matches it",
+					"%s.%s may name the character Shift types rather than its key. "+
+						"That spelling is deprecated and is removed in v2. "+
+						"Name the key, such as Shift+; for \":\"",
 					table.field, key,
 				)
 			}

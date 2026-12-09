@@ -357,9 +357,10 @@ not reach the app, and vim mode refuses each edit before it clicks or types.
 without Shift, or by keysym name when it types none. So Shift plus the `;` key
 is `Shift+;` everywhere. The Linux taps also send the character the key types
 with Shift (`tap.TypedKeySource`). Hint search and vim type it, and a binding
-written with it (`Shift+:`) still matches. On a non-QWERTY layout, a
-`[hotkeys]` chord binds the key that types its character without Shift on the
-reference layout. A layout is ASCII-capable when its letter row types ASCII.
+written with it (`Shift+:`) still matches until v2, which removes that
+spelling. On a non-QWERTY layout, a `[hotkeys]` chord binds the key that types
+its character without Shift on the reference layout. A layout is ASCII-capable
+when its letter row types ASCII.
 
 - **X11**: the active layout if ASCII-capable, else the first ASCII-capable
   layout in the keymap, else the active layout. Read when a mode starts.

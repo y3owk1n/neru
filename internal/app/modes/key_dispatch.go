@@ -307,7 +307,7 @@ func (h *handlerState) handleHotkey(key string) (
 	}
 
 	// A binding may name the typed character (Shift+:), as Linux did before
-	// Shift left key names.
+	// Shift left key names. Deprecated, removed in v2.
 	candidates := [...]string{normalizedKey, ""}
 	if chord := keyvocab.TypedChord(key, h.typedText); chord != "" {
 		candidates[1] = keyvocab.NormalizeKeyForComparison(chord)
