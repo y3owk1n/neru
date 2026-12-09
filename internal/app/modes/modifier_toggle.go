@@ -65,6 +65,12 @@ func (h *handlerState) handleModifierToggle(key string) bool {
 	}
 
 	if isDown {
+		// Windows repeats a held modifier's down. Ignoring it keeps the first
+		// down time, so tap_max_duration measures the whole hold.
+		if h.heldModifiers.Has(mod) {
+			return true
+		}
+
 		if h.suppressedModifiers.Has(mod) {
 			// Lets the up handler tell a chord release from a fresh tap.
 			if h.modifierFreshPress == nil {

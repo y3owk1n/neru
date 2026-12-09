@@ -320,6 +320,25 @@ func TestHandleModifierToggle_HeldTooLong(t *testing.T) {
 	}
 }
 
+func TestHandleModifierToggle_AutorepeatHeldTooLong(t *testing.T) {
+	testHandler := newTestHandler()
+	testHandler.config.StickyModifiers.TapMaxDuration = 100
+
+	testHandler.mu.Lock()
+	testHandler.handleModifierToggle("__modifier_shift_down")
+	testHandler.pendingModifierKeys[action.ModShift] = time.Now().Add(-200 * time.Millisecond)
+	// Windows repeats the down while the key is held.
+	testHandler.handleModifierToggle("__modifier_shift_down")
+	testHandler.handleModifierToggle("__modifier_shift_up")
+	testHandler.mu.Unlock()
+	// A wrongly accepted tap commits after the debounce.
+	time.Sleep(2 * modifierToggleDebounce)
+
+	if got := testHandler.modifierState.Current(); got != 0 {
+		t.Errorf("Expected 0 after a held modifier repeated, got %v", got)
+	}
+}
+
 func TestHandleModifierToggle_ZeroThreshold(t *testing.T) {
 	testHandler := newTestHandler()
 	testHandler.config.StickyModifiers.TapMaxDuration = 0 // disabled
