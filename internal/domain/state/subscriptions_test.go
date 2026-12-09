@@ -10,6 +10,10 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/state"
 )
 
+// callbackTimeout bounds the wait for a subscriber callback. Long enough for a
+// loaded CI box, short enough to report a missing callback quickly.
+const callbackTimeout = 30 * time.Second
+
 // settleWindow is how long a test waits before deciding no more notifications
 // are coming. Callbacks run via `go callback(...)`, so checking right after a
 // write would miss one already scheduled.

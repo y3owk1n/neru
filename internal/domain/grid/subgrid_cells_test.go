@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	"github.com/y3owk1n/neru/internal/adapter/logger"
 	"github.com/y3owk1n/neru/internal/domain"
 	"github.com/y3owk1n/neru/internal/domain/grid"
 )
@@ -204,4 +205,43 @@ func TestManager_SubgridInsideCell(t *testing.T) {
 			}
 		})
 	}
+}
+
+// newSubgridManager returns a manager in an open subgrid of shape dims, plus
+// the rectangle the subgrid divides.
+func newSubgridManager(
+	t *testing.T,
+	dims domain.GridDimensions,
+	subKeys string,
+) (*grid.Manager, image.Rectangle) {
+	t.Helper()
+
+	log := logger.Get()
+	testGrid := grid.NewGrid("abcdefghijklmnopqrstuvwxyz", image.Rect(0, 0, 1000, 800), log)
+
+	var opened image.Rectangle
+
+	manager := grid.NewManager(
+		testGrid,
+		dims,
+		subKeys,
+		func(bool) {},
+		func(cell *grid.Cell) { opened = cell.Bounds() },
+		log,
+	)
+
+	cell := testGrid.CellForPoint(image.Point{X: 500, Y: 400})
+	if cell == nil {
+		t.Fatal("the test grid has no cell at its center")
+	}
+
+	for _, char := range cell.Coordinate() {
+		manager.HandleInput(string(char))
+	}
+
+	if opened.Empty() {
+		t.Fatal("the manager did not open a subgrid on any cell")
+	}
+
+	return manager, opened
 }

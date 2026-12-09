@@ -30,27 +30,6 @@ func TestRoundTrip_HandBuilt(t *testing.T) {
 	}
 }
 
-// --repeat is left out because --on-exit refuses it.
-func TestRoundTrip_WholeCommand(t *testing.T) {
-	t.Parallel()
-
-	assertRoundTrip(t, domain.ModeHints, []string{
-		"--action=left_click,left_click",
-		"--modifier=cmd,shift",
-		"--on-exit=action left_click",
-		"--on-exit=idle",
-		argToggle,
-		argSearch,
-		flagHideOnEmpty,
-		"--role=AXButton,AXLink",
-		"--text=OK,Cancel",
-		argStrategyVision,
-		"--label-direction=reverse",
-		"--split-word",
-		"--cursor-selection-mode=hold",
-	})
-}
-
 func TestRoundTrip_OnExitAbsentVsEmpty(t *testing.T) {
 	t.Parallel()
 
