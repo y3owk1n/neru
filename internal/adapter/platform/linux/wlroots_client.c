@@ -1705,21 +1705,49 @@ int neru_wlr_click(NeruWlrootsClient *c, int button) {
 	return 1;
 }
 
-int neru_wlr_scroll_continuous(NeruWlrootsClient *c, int axis, double value) {
-	if (!c || !c->vptr)
+// NERU_WLR_DRAIN_WAIT_MS bounds the wait for the compositor to read.
+#define NERU_WLR_DRAIN_WAIT_MS 100
+
+// Flushes everything queued, waiting while the compositor drains the socket.
+// Otherwise what didn't fit waits for the next request, and a long scroll's
+// tail lands with the next action. Caller holds display_mutex.
+static int neru_wlr_flush_all(NeruWlrootsClient *c) {
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	long long deadline = now.tv_sec * 1000LL + now.tv_nsec / 1000000 + NERU_WLR_DRAIN_WAIT_MS;
+	while (wl_display_flush(c->display) < 0) {
+		if (errno != EAGAIN)
+			return 0;
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		long long left = deadline - (now.tv_sec * 1000LL + now.tv_nsec / 1000000);
+		if (left <= 0)
+			return 0;
+		struct pollfd pfd = {.fd = wl_display_get_fd(c->display), .events = POLLOUT, .revents = 0};
+		// A signal (SIGCHLD from an exec) interrupts poll. Flush again.
+		if (poll(&pfd, 1, (int)left) == 0)
+			return 0;
+	}
+	return 1;
+}
+
+int neru_wlr_scroll_continuous(NeruWlrootsClient *c, int axis, const double *values, int count) {
+	if (!c || !c->vptr || !values || count <= 0)
 		return 0;
 
 	pthread_mutex_lock(&c->display_mutex);
-	// Source "continuous". A toolkit may round "wheel" values to detents, and
-	// "finger" implies kinetic scrolling and needs axis_stop.
-	zwlr_virtual_pointer_v1_axis_source(c->vptr, WL_POINTER_AXIS_SOURCE_CONTINUOUS);
-	// Plain axis. wlroots leaves delta_discrete zero for it, so the compositor
-	// forwards the fraction without holding it in a v120 accumulator.
-	zwlr_virtual_pointer_v1_axis(c->vptr, 0, (uint32_t)axis, wl_fixed_from_double(value));
-	zwlr_virtual_pointer_v1_frame(c->vptr);
-	wl_display_flush(c->display);
+	for (int i = 0; i < count; i++) {
+		// Source "continuous". A toolkit may round "wheel" values to detents,
+		// and "finger" implies kinetic scrolling and needs axis_stop.
+		zwlr_virtual_pointer_v1_axis_source(c->vptr, WL_POINTER_AXIS_SOURCE_CONTINUOUS);
+		// Plain axis. wlroots leaves delta_discrete zero for it, so the
+		// compositor forwards the fraction without holding it in a v120
+		// accumulator.
+		zwlr_virtual_pointer_v1_axis(c->vptr, 0, (uint32_t)axis, wl_fixed_from_double(values[i]));
+		zwlr_virtual_pointer_v1_frame(c->vptr);
+	}
+	int ok = neru_wlr_flush_all(c);
 	pthread_mutex_unlock(&c->display_mutex);
-	return 1;
+	return ok;
 }
 
 int neru_wlr_scroll_batch(NeruWlrootsClient *c, int axis, int *deltas, int *discretes, int count) {
@@ -1732,11 +1760,9 @@ int neru_wlr_scroll_batch(NeruWlrootsClient *c, int axis, int *deltas, int *disc
 		zwlr_virtual_pointer_v1_axis_discrete(c->vptr, 0, (uint32_t)axis, wl_fixed_from_int(deltas[i]), discretes[i]);
 		zwlr_virtual_pointer_v1_frame(c->vptr);
 	}
-	// Ignore the flush result. The dispatch loop flushes queued events, so a
-	// transient EAGAIN mustn't fail the batch.
-	wl_display_flush(c->display);
+	int ok = neru_wlr_flush_all(c);
 	pthread_mutex_unlock(&c->display_mutex);
-	return 1;
+	return ok;
 }
 
 static uint32_t neru_wlr_modifier_mask(NeruWlrootsClient *c, const char *modifier) {

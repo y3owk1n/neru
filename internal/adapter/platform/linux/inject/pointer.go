@@ -183,6 +183,12 @@ func scrollNotches(delta int) int {
 func ScrollAtCursor(deltaX, deltaY int, modifiers action.Modifiers) error {
 	deltaX = -deltaX
 
+	// A scroll sent while a long libei scroll goes out waits its turn, even
+	// when a reload turned smooth scroll on meanwhile.
+	if libeiScrolls.busy() {
+		return queuePacedScroll(deltaX, deltaY, modifiers)
+	}
+
 	anim, ok := linuxplatform.CurrentAnimation()
 	if ok && anim.Scroll.Enabled {
 		err := scrollBackendAvailable()
@@ -209,7 +215,23 @@ func ScrollAtCursor(deltaX, deltaY int, modifiers action.Modifiers) error {
 	// Drop chunks scheduled before a reload turned animation off.
 	scrollAnim.Stop()
 
+	if currentLinuxBackend() == linuxBackendWayland &&
+		linuxplatform.LibeiScrollFrames(float64(max(abs(deltaX), abs(deltaY)))) > 0 {
+		return queuePacedScroll(deltaX, deltaY, modifiers)
+	}
+
 	return scrollAtCursorNow(deltaX, deltaY, modifiers)
+}
+
+func queuePacedScroll(deltaX, deltaY int, modifiers action.Modifiers) error {
+	err := scrollBackendAvailable()
+	if err != nil {
+		return err
+	}
+
+	libeiScrolls.add(pacedScroll{deltaX: deltaX, deltaY: deltaY, modifiers: modifiers})
+
+	return nil
 }
 
 // scrollAtCursorNow injects the whole scroll at once.
@@ -229,7 +251,7 @@ func scrollAtCursorNow(deltaX, deltaY int, modifiers action.Modifiers) error {
 		defer restore()
 
 		if !hyprlandKeepsUinputScroll() {
-			// Uncapped, unlike X11's 50 clicks, to match Hyprland's uinput wheel.
+			// The exact distance, uncapped, unlike X11's 50 clicks.
 			return wlrootsScrollAtCursor(deltaX, deltaY, modifiers)
 		}
 
@@ -304,7 +326,7 @@ func scrollAtCursorNow(deltaX, deltaY int, modifiers action.Modifiers) error {
 
 		warnUinputScrollFallback(fallbackCause)
 
-		return wlrootsScrollAtCursor(remainX, remainY, 0)
+		return wlrootsScrollNotches(remainX, remainY)
 	}
 
 	// No backend. A plain scroll is a no-op. A modified one is refused so a

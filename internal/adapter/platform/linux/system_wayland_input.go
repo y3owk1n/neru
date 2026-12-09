@@ -5,6 +5,7 @@ package linux
 import (
 	"context"
 	"image"
+	"math"
 	"os"
 	"time"
 
@@ -202,49 +203,123 @@ func WaylandButtonRelease(button int) error {
 	return libeiButtonRelease(button)
 }
 
-// WaylandScrollContinuous sends one scroll step of any distance to the virtual
-// pointer, or to libei without one. Both carry fractions, and the compositor
-// delivers the step at once, which smooth scroll needs.
+// waylandScrollChunk is the most pixels one scroll event carries, the size of
+// a uinput wheel notch. Firefox scrolls at most one page per event, so a long
+// scroll goes out as many short ones.
+const waylandScrollChunk = 30
+
+// waylandScrollMaxEvents caps the events one unanimated scroll sends. Past it
+// each event carries more, so go_bottom doesn't leave Firefox seconds behind.
+const waylandScrollMaxEvents = 1000
+
+// waylandScrollBatch caps the events per wlroots flush so the socket isn't
+// flooded. It also caps one animation frame, so an animated go_bottom stays
+// near waylandScrollMaxEvents in all.
+const waylandScrollBatch = 50
+
+// WaylandScrollContinuous scrolls delta pixels on the virtual pointer, or on
+// libei without one. Both carry fractions and deliver each event at once, so
+// the distance arrives exact.
 func WaylandScrollContinuous(axis int, delta float64) error {
-	hasVirtualPointer, err := wlrootsHasVirtualPointer()
-	if err != nil {
-		return err
-	}
-
-	if hasVirtualPointer {
-		return wlrootsScrollContinuous(axis, delta)
-	}
-
-	return libeiScrollContinuous(axis, delta)
+	return waylandScroll(axis, delta, waylandScrollMaxEvents)
 }
 
-// libeiWheelClick is one wheel click in libei's discrete units.
-const libeiWheelClick = 120
+// WaylandScrollFrame scrolls one animation frame, as WaylandScrollContinuous
+// does in fewer events.
+func WaylandScrollFrame(axis int, delta float64) error {
+	return waylandScroll(axis, delta, waylandScrollBatch)
+}
 
-// WaylandScrollBatch sends several scroll events. deltas and discretes must be
-// the same length. wlroots flushes them in one call. libei emits one wheel
-// click per discretes entry, since Mutter treats a burst of pixel deltas as a
-// touchpad fling.
-func WaylandScrollBatch(axis int, deltas, discretes []int) error {
+func waylandScroll(axis int, delta float64, maxEvents int) error {
 	hasVirtualPointer, err := wlrootsHasVirtualPointer()
 	if err != nil {
 		return err
 	}
 
+	chunks := scrollChunks(delta, maxEvents)
+
 	if hasVirtualPointer {
-		return wlrootsScrollBatch(axis, deltas, discretes)
+		for start := 0; start < len(chunks); start += waylandScrollBatch {
+			err = wlrootsScrollContinuous(
+				axis,
+				chunks[start:min(start+waylandScrollBatch, len(chunks))],
+			)
+			if err != nil {
+				return err
+			}
+		}
+
+		return nil
 	}
 
-	// Stop at the first failure. Without a session each click would wait out
-	// the connect timeout, possibly on the event tap.
-	for _, discrete := range discretes {
-		err = libeiScrollDiscrete(axis, discrete*libeiWheelClick)
+	// Stop at the first failure. Without a session each event would wait out
+	// the connect timeout.
+	for _, chunk := range chunks {
+		err = libeiScrollContinuous(axis, chunk)
 		if err != nil {
 			return err
 		}
 	}
 
 	return nil
+}
+
+// LibeiScrollFrames is how many animation frames a scroll of delta pixels
+// needs on libei, or 0 when it fits in one burst or the virtual pointer sends
+// it. On KDE a burst over waylandScrollBatch events left the next scrolls
+// landing late or not at all in Firefox and Epiphany.
+func LibeiScrollFrames(delta float64) int {
+	hasVirtualPointer, err := wlrootsHasVirtualPointer()
+	if err != nil || hasVirtualPointer {
+		return 0
+	}
+
+	events := len(scrollChunks(delta, waylandScrollMaxEvents))
+	if events <= waylandScrollBatch {
+		return 0
+	}
+
+	return (events + waylandScrollBatch - 1) / waylandScrollBatch
+}
+
+// scrollChunks splits delta into events that add up to it exactly, of at most
+// waylandScrollChunk pixels unless that takes more than maxEvents.
+func scrollChunks(delta float64, maxEvents int) []float64 {
+	if delta == 0 {
+		return nil
+	}
+
+	count := min(int(math.Ceil(math.Abs(delta)/waylandScrollChunk)), maxEvents)
+	step := math.Copysign(max(waylandScrollChunk, math.Abs(delta)/float64(maxEvents)), delta)
+	chunks := make([]float64, count)
+
+	for i := range count - 1 {
+		chunks[i] = step
+	}
+
+	// The last takes the remainder, so float error can't add an event.
+	chunks[count-1] = delta - step*float64(count-1)
+
+	return chunks
+}
+
+// WaylandScrollBatch sends several wheel notches on the virtual pointer, in
+// one flush. deltas and discretes must be the same length. Only Hyprland's
+// uinput fallback scrolls in notches, and it always has a virtual pointer.
+func WaylandScrollBatch(axis int, deltas, discretes []int) error {
+	hasVirtualPointer, err := wlrootsHasVirtualPointer()
+	if err != nil {
+		return err
+	}
+
+	if !hasVirtualPointer {
+		return derrors.New(
+			derrors.CodeNotSupported,
+			"wheel notches need the wlroots virtual pointer",
+		)
+	}
+
+	return wlrootsScrollBatch(axis, deltas, discretes)
 }
 
 func waylandModifierEvent(modifier string, isDown bool) error {

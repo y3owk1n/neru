@@ -562,10 +562,14 @@ func wlrootsButtonRelease(button int) error {
 	return nil
 }
 
-// wlrootsScrollContinuous sends one fractional scroll step for smooth scroll.
-// A zero delta_discrete makes the compositor forward the fraction as a
-// wl_pointer.axis at once. delta uses wlrootsScrollBatch's units.
-func wlrootsScrollContinuous(axis int, delta float64) error {
+// wlrootsScrollContinuous sends scroll events of any pixel distance, one per
+// entry, flushed together. A zero delta_discrete makes the compositor forward
+// each as a wl_pointer.axis at once. deltas use wlrootsScrollBatch's units.
+func wlrootsScrollContinuous(axis int, deltas []float64) error {
+	if len(deltas) == 0 {
+		return nil
+	}
+
 	err := ensureWlrootsState()
 	if err != nil {
 		return err
@@ -575,7 +579,9 @@ func wlrootsScrollContinuous(axis int, delta float64) error {
 	client := globalWlrootsState.client
 	defer globalWlrootsState.mu.Unlock()
 
-	res := C.neru_wlr_scroll_continuous(client, C.int(axis), C.double(delta))
+	res := C.neru_wlr_scroll_continuous(
+		client, C.int(axis), (*C.double)(unsafe.Pointer(&deltas[0])), C.int(len(deltas)),
+	)
 	if res == 0 {
 		return derrors.New(
 			derrors.CodeActionFailed,

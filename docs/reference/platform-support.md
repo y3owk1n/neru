@@ -104,10 +104,11 @@ key gives with Shift on the reference layout.
 ⁴ **Modified clicks on Wayland** need a writable `/dev/uinput`, see
 [Linux setup](../guide/linux.md#setup-steps).
 
-⁵ **Smooth scroll granularity.** X11 scrolls in whole wheel notches, so a
-`scroll_step` under 45 px is one unanimated click. X11 and KDE scrolling is
-untested on hardware. On Hyprland a scroll with a modifier held moves in whole
-notches.
+⁵ **Smooth scroll granularity.** X11 animates in whole wheel notches. On
+Wayland each app scales the distance, so one `scroll_step` moves apps
+different distances. On niri, Firefox moved about five times as far as
+Epiphany. X11 scrolling is untested on hardware. On Hyprland a scroll with a
+modifier held moves in whole notches.
 
 ⁶ **Wayland hotkeys and passthrough** need the `input` group, see
 [Linux setup](../guide/linux.md#setup-steps). Without it, bind modes in your
@@ -254,13 +255,15 @@ Linux and Windows have no exclusives.
 A gap is anything you can write that means less on a platform than on macOS.
 A boundary is a requirement the platform imposes, not something Neru lacks.
 
-**Linux**: two gaps.
+**Linux**: three gaps.
 
 - **Vim mode reads Latin script and the languages the locale names**, with
   their tesseract language data installed. macOS reads every script it knows.
 - **A Wayland monitor's resolution or scale change** needs a
   [daemon restart](../guide/troubleshooting.md#restart-the-daemon) before
   overlays fit it again. Plugging in or removing a monitor is tracked live.
+- **X11 scrolls in whole 30 px wheel notches**, at most 50 per scroll, so
+  `scroll_step` is rounded and `go_bottom` stops after 1500 px.
 
 These are boundaries, not gaps:
 

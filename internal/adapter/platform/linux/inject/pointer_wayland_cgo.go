@@ -349,18 +349,17 @@ func wlrootsScrollAtCursor(deltaX, deltaY int, modifiers action.Modifiers) error
 		_ = wlrootsReleaseModifiers(modifiers)
 	}()
 
+	// The exact distance, as smooth scroll sends it.
 	if deltaY != 0 {
-		err := wlrootsScrollAxis(0, deltaY)
+		// Wayland's positive axis is down, the caller's is up.
+		err := linux.WaylandScrollContinuous(0, -float64(deltaY))
 		if err != nil {
 			return err
 		}
 	}
 
 	if deltaX != 0 {
-		err := wlrootsScrollAxis(1, deltaX)
-		if err != nil {
-			return err
-		}
+		return linux.WaylandScrollContinuous(1, float64(deltaX))
 	}
 
 	return nil
@@ -414,14 +413,14 @@ func (s *waylandScrollSession) Granularity() float64 { return 0 }
 func (s *waylandScrollSession) Inject(deltaX, deltaY float64) error {
 	if deltaY != 0 {
 		// Wayland's positive axis is down, the caller's is up.
-		err := linux.WaylandScrollContinuous(0, -deltaY)
+		err := linux.WaylandScrollFrame(0, -deltaY)
 		if err != nil {
 			return err
 		}
 	}
 
 	if deltaX != 0 {
-		return linux.WaylandScrollContinuous(1, deltaX)
+		return linux.WaylandScrollFrame(1, deltaX)
 	}
 
 	return nil
@@ -434,6 +433,23 @@ func (s *waylandScrollSession) Close() {
 	}
 
 	s.restore()
+}
+
+// wlrootsScrollNotches finishes a Hyprland uinput scroll on the virtual
+// pointer, in whole notches like the uinput wheel it stands in for.
+func wlrootsScrollNotches(deltaX, deltaY int) error {
+	if deltaY != 0 {
+		err := wlrootsScrollAxis(0, deltaY)
+		if err != nil {
+			return err
+		}
+	}
+
+	if deltaX != 0 {
+		return wlrootsScrollAxis(1, deltaX)
+	}
+
+	return nil
 }
 
 // wlrootsScrollAxis sends one axis as wheel notches (axis_discrete=+/-1,
