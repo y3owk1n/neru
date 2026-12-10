@@ -4,12 +4,10 @@ package windows
 
 import (
 	"image"
-	"strings"
 
 	"go.uber.org/zap"
 
 	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
 	winplatform "github.com/y3owk1n/neru/internal/adapter/platform/windows"
 )
 
@@ -26,12 +24,7 @@ func (m *Manager) DrawMonitorSelect(
 	m.renderMu.Lock()
 	defer m.renderMu.Unlock()
 
-	backdrop := badge.ParseHexARGB(style.BackdropColor)
-	hasBackdrop := strings.TrimSpace(style.BackdropColor) != ""
-	background := badge.ParseHexARGB(style.BackgroundColor)
-	border := badge.ParseHexARGB(style.BorderColor)
-	text := badge.ParseHexARGB(style.TextColor)
-	subtitleText := badge.ParseHexARGB(style.SubtitleTextColor)
+	paint := style.Paint()
 	drawn := 0
 
 	for _, target := range targets {
@@ -54,8 +47,8 @@ func (m *Manager) DrawMonitorSelect(
 
 		win.Clear()
 
-		if hasBackdrop {
-			win.FillRect(local, backdrop)
+		if paint.HasBackdrop {
+			win.FillRect(local, paint.Backdrop)
 		}
 
 		scale := win.Scale()
@@ -73,17 +66,21 @@ func (m *Manager) DrawMonitorSelect(
 		labelRect = labelRect.Sub(target.Bounds.Min)
 		subtitleRect = subtitleRect.Sub(target.Bounds.Min)
 
-		win.FillRoundedRect(panel, radius, background)
+		win.FillRoundedRect(panel, radius, paint.Background)
 
 		if borderWidth > 0 {
-			win.StrokeRoundedRect(panel, radius, border, borderWidth)
+			win.StrokeRoundedRect(panel, radius, paint.Border, borderWidth)
 		}
 
-		win.DrawTextCentered(target.Label, labelRect, style.FontFamily, labelFont, text, true)
+		win.DrawTextCentered(target.Label, labelRect, style.FontFamily, labelFont, paint.Text, true)
 
 		if target.Subtitle != "" {
 			win.DrawTextCentered(
-				target.Subtitle, subtitleRect, style.SubtitleFontFamily, subtitleFont, subtitleText,
+				target.Subtitle,
+				subtitleRect,
+				style.SubtitleFontFamily,
+				subtitleFont,
+				paint.SubtitleText,
 				false,
 			)
 		}

@@ -5,7 +5,6 @@ package linux
 import (
 	"image"
 	"math"
-	"strings"
 	"sync"
 	"unsafe"
 
@@ -790,32 +789,6 @@ func detectLinuxOverlayBackend() linuxOverlayBackend {
 	}
 
 	return linuxOverlayBackendUnknown
-}
-
-// monitorSelectDrawSpec holds the parsed colors both backends'
-// DrawMonitorSelect use. Font sizes are fitted per target
-// (manager.MonitorSelectStyle.FittedTo). As on darwin, all labels share one
-// text color.
-type monitorSelectDrawSpec struct {
-	backdrop     uint32
-	background   uint32
-	border       uint32
-	text         uint32
-	subtitleText uint32
-	borderWidth  float64
-	hasBackdrop  bool
-}
-
-func newMonitorSelectDrawSpec(style manager.MonitorSelectStyle) monitorSelectDrawSpec {
-	return monitorSelectDrawSpec{
-		backdrop:     badge.ParseHexARGB(style.BackdropColor),
-		background:   badge.ParseHexARGB(style.BackgroundColor),
-		border:       badge.ParseHexARGB(style.BorderColor),
-		text:         badge.ParseHexARGB(style.TextColor),
-		subtitleText: badge.ParseHexARGB(style.SubtitleTextColor),
-		borderWidth:  float64(max(style.BorderWidth, 0)),
-		hasBackdrop:  strings.TrimSpace(style.BackdropColor) != "",
-	}
 }
 
 // DrawMonitorSelect draws one labeled panel per monitor on the shared

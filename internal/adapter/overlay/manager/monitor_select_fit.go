@@ -3,6 +3,7 @@ package manager
 import (
 	"image"
 	"math"
+	"strings"
 
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
 )
@@ -161,4 +162,24 @@ func monitorSelectSize(size, fallback int) float64 {
 	}
 
 	return float64(size)
+}
+
+// MonitorSelectPaint is a MonitorSelectStyle's colors as packed ARGB, for
+// Linux and Windows. As on darwin, every label shares one text color.
+type MonitorSelectPaint struct {
+	Backdrop, Background, Border, Text, SubtitleText uint32
+	// HasBackdrop is false when backdrop_color is empty.
+	HasBackdrop bool
+}
+
+// Paint parses the style's colors once for a draw.
+func (s MonitorSelectStyle) Paint() MonitorSelectPaint {
+	return MonitorSelectPaint{
+		Backdrop:     badge.ParseHexARGB(s.BackdropColor),
+		Background:   badge.ParseHexARGB(s.BackgroundColor),
+		Border:       badge.ParseHexARGB(s.BorderColor),
+		Text:         badge.ParseHexARGB(s.TextColor),
+		SubtitleText: badge.ParseHexARGB(s.SubtitleTextColor),
+		HasBackdrop:  strings.TrimSpace(s.BackdropColor) != "",
+	}
 }

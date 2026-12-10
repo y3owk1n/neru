@@ -792,14 +792,16 @@ func (o *sharedOverlay) drawMonitorSelect(
 
 	o.srf.surfaceClear()
 
-	spec := newMonitorSelectDrawSpec(style)
+	paint := style.Paint()
+	borderWidth := float64(max(style.BorderWidth, 0))
+
 	for _, target := range targets {
 		if target.Bounds.Empty() {
 			continue
 		}
 
-		if spec.hasBackdrop {
-			o.drawRect(target.Bounds, spec.backdrop, 0, 0)
+		if paint.HasBackdrop {
+			o.drawRect(target.Bounds, paint.Backdrop, 0, 0)
 		}
 
 		// Fit text per monitor, then lay out from the fitted style. The scale
@@ -813,14 +815,14 @@ func (o *sharedOverlay) drawMonitorSelect(
 			fitted,
 			o.srf.surfaceScale(),
 		)
-		o.drawRoundedRect(panel, radius, spec.background, spec.border, spec.borderWidth)
+		o.drawRoundedRect(panel, radius, paint.Background, paint.Border, borderWidth)
 
 		o.drawTextCentered(
 			target.Label,
 			labelRect,
 			style.FontFamily,
 			float64(fitted.FontSize),
-			spec.text,
+			paint.Text,
 			true,
 		)
 
@@ -828,7 +830,7 @@ func (o *sharedOverlay) drawMonitorSelect(
 			// Never empty. Unset falls back to the label's family.
 			o.drawTextCentered(
 				target.Subtitle, subtitleRect,
-				style.SubtitleFontFamily, float64(fitted.SubtitleFontSize), spec.subtitleText,
+				style.SubtitleFontFamily, float64(fitted.SubtitleFontSize), paint.SubtitleText,
 				false,
 			)
 		}
