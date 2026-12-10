@@ -471,24 +471,25 @@ func (o *sharedOverlay) DrawVim(scene manager.VimScene, style manager.VimStyle) 
 
 	o.srf.surfaceClear()
 
-	measure := func(text, family string, fontSize float64, bold bool) int {
-		return badge.TextWidth(text, family, fontSize*o.srf.surfaceScale(), bold)
-	}
+	// Lay out in device pixels, as Windows does. The draw helpers scale line
+	// widths and font sizes again, so they take both in points.
+	scale := o.srf.surfaceScale()
+	style = manager.ScaleVimStyle(style, scale)
 
-	for _, vimOp := range manager.LayoutVim(scene, style, measure) {
+	for _, vimOp := range manager.LayoutVim(scene, style, badge.TextWidth) {
 		bounds := o.offset(vimOp.Bounds)
 
 		switch vimOp.Kind {
 		case manager.VimOpRect:
 			o.drawRect(bounds, vimOp.Fill, vimOp.Border, vimOp.LineWidth)
 		case manager.VimOpRoundedRect:
-			o.drawRoundedRect(bounds, vimOp.Radius, vimOp.Fill, vimOp.Border, vimOp.LineWidth)
+			o.drawRoundedRect(bounds, vimOp.Radius*scale, vimOp.Fill, vimOp.Border, vimOp.LineWidth)
 		case manager.VimOpText:
 			o.drawTextCentered(
 				vimOp.Text,
 				bounds,
 				vimOp.Family,
-				vimOp.FontSize,
+				vimOp.FontSize/scale,
 				vimOp.Fill,
 				vimOp.Bold,
 			)
