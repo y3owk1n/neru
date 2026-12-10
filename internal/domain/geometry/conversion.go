@@ -32,15 +32,11 @@ func ConvertToLocalCoordinates(
 	}
 }
 
-// ClampInt clamps an int value between minVal and maxVal.
-func ClampInt(value, minVal, maxVal int) int {
-	if value < minVal {
-		return minVal
+// ClampToRect returns the point inside rect nearest to point. An axis with no
+// width clamps to that axis's Min.
+func ClampToRect(point image.Point, rect image.Rectangle) image.Point {
+	return image.Point{
+		X: min(max(point.X, rect.Min.X), max(rect.Max.X-1, rect.Min.X)),
+		Y: min(max(point.Y, rect.Min.Y), max(rect.Max.Y-1, rect.Min.Y)),
 	}
-
-	if value > maxVal {
-		return maxVal
-	}
-
-	return value
 }

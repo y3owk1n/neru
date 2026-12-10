@@ -84,57 +84,37 @@ func TestConvertToAbsoluteCoordinates(t *testing.T) {
 	}
 }
 
-func TestClampInt(t *testing.T) {
+func TestClampToRect(t *testing.T) {
+	rect := image.Rect(10, 20, 110, 220)
+
 	tests := []struct {
-		name     string
-		value    int
-		minVal   int
-		maxVal   int
-		expected int
+		name  string
+		point image.Point
+		rect  image.Rectangle
+		want  image.Point
 	}{
+		{name: "inside", point: image.Pt(50, 60), rect: rect, want: image.Pt(50, 60)},
+		{name: "before min", point: image.Pt(-5, 0), rect: rect, want: image.Pt(10, 20)},
 		{
-			name:     "within range",
-			value:    50,
-			minVal:   0,
-			maxVal:   100,
-			expected: 50,
+			name:  "at max is outside",
+			point: image.Pt(110, 220),
+			rect:  rect,
+			want:  image.Pt(109, 219),
 		},
+		{name: "past max", point: image.Pt(500, 900), rect: rect, want: image.Pt(109, 219)},
 		{
-			name:     "below minimum",
-			value:    -10,
-			minVal:   0,
-			maxVal:   100,
-			expected: 0,
-		},
-		{
-			name:     "above maximum",
-			value:    150,
-			minVal:   0,
-			maxVal:   100,
-			expected: 100,
-		},
-		{
-			name:     "equal to minimum",
-			value:    0,
-			minVal:   0,
-			maxVal:   100,
-			expected: 0,
-		},
-		{
-			name:     "equal to maximum",
-			value:    100,
-			minVal:   0,
-			maxVal:   100,
-			expected: 100,
+			name:  "empty rect",
+			point: image.Pt(500, -5),
+			rect:  image.Rect(10, 20, 10, 20),
+			want:  image.Pt(10, 20),
 		},
 	}
 
-	for _, testCase := range tests {
-		t.Run(testCase.name, func(t *testing.T) {
-			result := geometry.ClampInt(testCase.value, testCase.minVal, testCase.maxVal)
-			if result != testCase.expected {
-				t.Errorf("ClampInt(%v, %v, %v) = %v, expected %v",
-					testCase.value, testCase.minVal, testCase.maxVal, result, testCase.expected)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := geometry.ClampToRect(test.point, test.rect)
+			if got != test.want {
+				t.Errorf("ClampToRect(%v, %v) = %v, want %v", test.point, test.rect, got, test.want)
 			}
 		})
 	}
