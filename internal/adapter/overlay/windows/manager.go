@@ -811,6 +811,10 @@ func (m *Manager) animateMouseAction(
 
 	center := image.Pt(winSize/2, winSize/2) //nolint:mnd // window center
 
+	// Show waits on the overlay UI thread under renderMu, so only the first
+	// frame calls it. Later frames flush without waiting.
+	shown := false
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -845,17 +849,23 @@ func (m *Manager) animateMouseAction(
 				}
 
 				_ = m.mouseWin.Flush()
-				m.mouseWin.Show()
+
+				if !shown {
+					m.mouseWin.Show()
+
+					shown = true
+				}
+			}
+
+			// Hide in the same hold as the cancel check, or a newer
+			// indicator started in between would be hidden.
+			done := rawProgress >= 1.0
+			if done && m.mouseWin != nil {
+				m.mouseWin.Hide()
 			}
 			m.renderMu.Unlock()
 
-			if rawProgress >= 1.0 {
-				m.renderMu.Lock()
-				if m.mouseWin != nil {
-					m.mouseWin.Hide()
-				}
-				m.renderMu.Unlock()
-
+			if done {
 				return
 			}
 		}
