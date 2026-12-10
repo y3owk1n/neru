@@ -101,6 +101,10 @@ key types what a US layout puts on that key. A layout with other characters
 there, such as the digits on AZERTY, cannot type them. Linux types what the
 key gives with Shift on the reference layout.
 
+On macOS the search also matches text inside an element, such as the labels
+of a list row. Linux and Windows search only the element's own title,
+description and value.
+
 ⁴ **Modified clicks on Wayland** need a writable `/dev/uinput`, see
 [Linux setup](../guide/linux.md#setup-steps).
 
