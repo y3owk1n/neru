@@ -174,11 +174,18 @@ func TestSharedOverlay_IndicatorBadgePlacement(t *testing.T) {
 			wantCenter: image.Pt(310, 105),
 		},
 		{
-			name:      "offset past the edge, kept on screen",
+			name:      "offset past the edge, kept border plus 2 points inside",
 			scale:     1,
 			screen:    image.Rect(0, 0, 200, 200),
 			cursor:    image.Pt(195, 100),
-			wantRight: 200,
+			wantRight: 197,
+		},
+		{
+			name:      "edge margin in points on HiDPI",
+			scale:     2,
+			screen:    image.Rect(0, 0, 400, 400),
+			cursor:    image.Pt(395, 200),
+			wantRight: 394,
 		},
 	}
 
@@ -203,8 +210,8 @@ func TestSharedOverlay_IndicatorBadgePlacement(t *testing.T) {
 			}
 
 			if testCase.wantRight != 0 {
-				if outer := badgeRect.Max.X + look.pad; outer != testCase.wantRight {
-					t.Errorf("badge surface ends at %d, want %d", outer, testCase.wantRight)
+				if badgeRect.Max.X != testCase.wantRight {
+					t.Errorf("badge ends at %d, want %d", badgeRect.Max.X, testCase.wantRight)
 				}
 
 				return

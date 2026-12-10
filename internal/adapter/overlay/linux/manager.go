@@ -1227,8 +1227,7 @@ func badgeBounds(
 		scale,
 	)
 
-	// The offset is in points like the rest of the badge. The outer half of
-	// the stroke stays on screen too.
+	// The offset is in points like the rest of the badge.
 	anchor := image.Pt(
 		posX+badge.Scaled(float64(style.offsetX), scale),
 		posY+badge.Scaled(float64(style.offsetY), scale),
@@ -1241,9 +1240,7 @@ func badgeBounds(
 		screen = image.Rectangle{}
 	}
 
-	return badge.IndicatorRect(
-		anchor, width, height, screen.Inset(badgeStrokePad(badgeStrokeWidth(style, scale))),
-	)
+	return badge.IndicatorRect(anchor, width, height, style.borderWidth, scale, screen)
 }
 
 // badgeStrokeHalves splits a badge's stroke either side of its outline.

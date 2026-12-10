@@ -986,14 +986,17 @@ func (m *Manager) drawBadgeWindow(
 		cursorX+scaledInt(indicator.OffsetX, scale),
 		cursorY+scaledInt(indicator.OffsetY, scale),
 	)
-	window := badge.IndicatorRect(
+	box := badge.IndicatorRect(
 		anchor,
-		badgeWidth+borderWidth*2,
-		badgeHeight+borderWidth*2,
+		badgeWidth,
+		badgeHeight,
+		float64(indicator.BorderWidth),
+		scale,
 		winplatform.MonitorBoundsAt(image.Pt(cursorX, cursorY)),
 	)
-	posX, posY := window.Min.X, window.Min.Y
-	sizeX, sizeY := window.Dx(), window.Dy()
+	// The renderer strokes inside the box, so the window is the box.
+	posX, posY := box.Min.X, box.Min.Y
+	sizeX, sizeY := box.Dx(), box.Dy()
 
 	m.renderMu.Lock()
 	defer m.renderMu.Unlock()
@@ -1019,12 +1022,7 @@ func (m *Manager) drawBadgeWindow(
 
 	win.Clear()
 
-	badgeBounds := image.Rect(
-		borderWidth,
-		borderWidth,
-		badgeWidth+borderWidth,
-		badgeHeight+borderWidth,
-	)
+	badgeBounds := image.Rect(0, 0, badgeWidth, badgeHeight)
 
 	radius := badge.ScaledRadius(
 		indicator.BorderRadius,
