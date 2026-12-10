@@ -96,11 +96,16 @@ func TestWinOverlayDrawRecursiveGrid_Duration(t *testing.T) {
 	renderMu.Lock()
 	defer renderMu.Unlock()
 
-	want := recursivegrid.ComputeGridCells(picked, domain.GridDimensions{Cols: 2, Rows: 2})
-	for idx, cell := range overlay.animRects {
-		if cell != want[idx] {
-			t.Fatalf("cell %d settled on %v, want %v", idx, cell, want[idx])
-		}
+	// A transition that painted its last frame leaves nothing to continue.
+	deeper := image.Rect(300, 300, 400, 400)
+
+	next, _ := overlay.zoom.Plan(
+		true, 3, deeper,
+		recursivegrid.ComputeGridCells(deeper, domain.GridDimensions{Cols: 2, Rows: 2}),
+		recursivegridcomponent.VirtualPointerState{},
+	)
+	if next.Continuing {
+		t.Fatal("the transition ended without painting its settled frame")
 	}
 }
 

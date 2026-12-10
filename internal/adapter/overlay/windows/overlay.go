@@ -89,21 +89,9 @@ type winOverlay struct {
 	// replay it, since they have no way to report a refused placement.
 	lastHintOffset badge.HintOffset
 
-	// The recursive grid's last depth, which a depth change zooms from.
-	// Cleared by forgetTransition.
-	hasLast    bool
-	lastDepth  int
-	lastBounds image.Rectangle
-	lastRects  []image.Rectangle
-	// animRects are the cells of the last transition frame, so a depth change
-	// mid zoom continues from the screen.
-	animRects []image.Rectangle
-	// animSettled is true once the transition that painted animRects ended.
-	animSettled bool
-	// animPointer is the pointer in the last transition frame, lastPointer in
-	// the last settled frame. The next zoom starts from one of them.
-	animPointer      image.Point
-	lastPointer      recursivegridcomponent.VirtualPointerState
+	// zoom is the recursive grid's last depth, which a depth change zooms
+	// from. Cleared by forgetTransition.
+	zoom             recursivegridcomponent.Zoom
 	transitionCancel context.CancelFunc
 	transitionDone   chan struct{}
 }

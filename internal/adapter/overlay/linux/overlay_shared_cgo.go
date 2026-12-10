@@ -289,22 +289,12 @@ type sharedOverlay struct {
 	// synchronous draws. Only animation goroutines lock it here.
 	renderMu *sync.Mutex
 
-	cancelMu         sync.Mutex
-	animStop         chan struct{}
-	animDone         chan struct{}
-	hasLast          bool
-	lastBounds       image.Rectangle
-	lastDepth        int
-	lastRects        []image.Rectangle
-	currentAnimRects []image.Rectangle
-	// animSettled says the transition that painted currentAnimRects reached
-	// its last frame. An unsettled one is continued.
-	animSettled bool
-	// animPointer is where the last transition frame drew the virtual pointer,
-	// and lastPointer where the last settled frame did. The zoom moves it from
-	// one of them to its new spot.
-	animPointer image.Point
-	lastPointer recursivegridcomponent.VirtualPointerState
+	cancelMu sync.Mutex
+	animStop chan struct{}
+	animDone chan struct{}
+	// zoom is the recursive grid's last depth, which a depth change zooms
+	// from. The animation goroutine updates it per frame under renderMu.
+	zoom recursivegridcomponent.Zoom
 }
 
 // The exported methods below are what the manager calls. Only Flush calls C.
@@ -463,7 +453,7 @@ func (o *sharedOverlay) DrawVim(scene manager.VimScene, style manager.VimStyle) 
 
 	o.srf.ensureBuffers()
 	o.cancelAnimation()
-	o.hasLast = false
+	o.zoom.Forget()
 
 	if !o.srf.beginFrame() {
 		return
@@ -593,7 +583,7 @@ func (o *sharedOverlay) hide() {
 
 func (o *sharedOverlay) clear() {
 	o.cancelAnimation()
-	o.hasLast = false
+	o.zoom.Forget()
 	o.lastHints = nil
 	o.srf.surfaceClear()
 }
@@ -619,7 +609,7 @@ func (o *sharedOverlay) showSubgrid(cell *domainGrid.Cell) {
 	// Dropped only once painted, so a skipped frame leaves both matching the
 	// screen. currentSubgrid records what the mode has open, so it's set
 	// regardless.
-	o.hasLast = false
+	o.zoom.Forget()
 	o.lastHints = nil
 }
 
@@ -692,34 +682,22 @@ func (o *sharedOverlay) drawRecursiveGridWithSubKeyPreview(
 
 	o.srf.ensureBuffers()
 
-	shouldAnimate := animEnabled && animDurationMS > 0 && o.hasLast && depth != o.lastDepth &&
-		!o.lastBounds.Empty()
-
 	cellRects := recursivegrid.ComputeGridCells(bounds, dims)
 
-	if shouldAnimate {
-		duration := time.Duration(animDurationMS) * time.Millisecond
-
-		continuing := len(o.currentAnimRects) > 0 && !o.animSettled
-		fromRects := o.buildFromRects(cellRects, bounds)
-		fromPointer := motion.PointerOrigin(
-			virtualPointer.Position, o.lastPointer.Position, o.animPointer,
-			o.lastPointer.Visible, continuing,
-		)
-		keyRunes := []rune(strings.ToUpper(keys))
-		nextKeyRunes := []rune(strings.ToUpper(nextKeys))
-
+	plan, animate := o.zoom.Plan(
+		animEnabled && animDurationMS > 0, depth, bounds, cellRects, virtualPointer,
+	)
+	if animate {
 		animStop := make(chan struct{})
 		animDone := make(chan struct{})
 		o.animStop = animStop
 		o.animDone = animDone
 
 		o.startGridAnimation(
-			fromRects, cellRects,
-			keyRunes, nextKeyRunes,
-			nextDims,
-			style, virtualPointer, fromPointer, continuing,
-			duration, animStop, animDone,
+			plan,
+			[]rune(strings.ToUpper(keys)), []rune(strings.ToUpper(nextKeys)),
+			nextDims, style,
+			time.Duration(animDurationMS)*time.Millisecond, animStop, animDone,
 		)
 	} else {
 		o.clearAndDraw(
@@ -729,12 +707,7 @@ func (o *sharedOverlay) drawRecursiveGridWithSubKeyPreview(
 		)
 	}
 
-	o.hasLast = true
-	o.lastBounds = bounds
-	o.lastDepth = depth
-	o.lastPointer = virtualPointer
-	o.lastRects = make([]image.Rectangle, len(cellRects))
-	copy(o.lastRects, cellRects)
+	o.zoom.Drew(depth, bounds, cellRects, virtualPointer)
 }
 
 func (o *sharedOverlay) drawBadge(
@@ -784,7 +757,7 @@ func (o *sharedOverlay) drawMonitorSelect(
 ) {
 	o.srf.ensureBuffers()
 	o.cancelAnimation()
-	o.hasLast = false
+	o.zoom.Forget()
 
 	if !o.srf.beginFrame() {
 		return
@@ -859,7 +832,7 @@ func (o *sharedOverlay) repaintHints(
 	offset badge.HintOffset,
 ) {
 	o.srf.ensureBuffers()
-	o.hasLast = false
+	o.zoom.Forget()
 
 	if !o.srf.beginFrame() {
 		return
@@ -1139,24 +1112,11 @@ func (o *sharedOverlay) cancelAnimation() {
 	}
 }
 
-// buildFromRects returns where each cell of the new depth starts its zoom
-// (motion.TransitionOrigins), from the cells a running transition was
-// interrupted on or the ones the last depth drew.
-func (o *sharedOverlay) buildFromRects(
-	toRects []image.Rectangle,
-	bounds image.Rectangle,
-) []image.Rectangle {
-	return motion.TransitionOrigins(toRects, bounds, o.currentAnimRects, o.lastRects, o.lastBounds)
-}
-
 func (o *sharedOverlay) startGridAnimation(
-	fromRects, toRects []image.Rectangle,
+	plan recursivegridcomponent.ZoomPlan,
 	keyRunes, nextKeyRunes []rune,
 	nextDims domain.GridDimensions,
 	style recursivegridcomponent.Style,
-	virtualPointer recursivegridcomponent.VirtualPointerState,
-	fromPointer image.Point,
-	continuing bool,
 	duration time.Duration,
 	stopCh chan struct{},
 	doneCh chan struct{},
@@ -1164,47 +1124,31 @@ func (o *sharedOverlay) startGridAnimation(
 	o.srf.syncBeforeAnimation()
 
 	startTime := time.Now()
-	o.animSettled = false
 
 	// Fitted once up front. held is for the transition, settled for its last
 	// frame.
 	scale := o.srf.surfaceScale()
-	held := style.FitTransition(scale, fromRects, toRects, nextDims)
-	settled := style.FitDraw(scale, toRects, nextDims)
+	held := style.FitTransition(scale, plan.From, plan.To, nextDims)
+	settled := style.FitDraw(scale, plan.To, nextDims)
 
 	// Called under renderMu. Progress is read after the lock so a frame that
 	// waited paints the current position.
 	renderFrame := func() float64 {
 		rawProgress := min(float64(time.Since(startTime))/float64(duration), 1)
-		progress := motion.Eased(rawProgress, continuing)
-
-		interpCells := motion.LerpRects(fromRects, toRects, progress)
-		pointer := virtualPointer
-		pointer.Position = motion.LerpPoint(fromPointer, virtualPointer.Position, progress)
 
 		if !o.srf.beginFrame() {
 			return rawProgress
 		}
 
-		o.currentAnimRects = interpCells
-		o.animPointer = pointer.Position
-		o.animSettled = rawProgress >= 1
+		cells, pointer, done := o.zoom.Frame(plan, rawProgress)
 
 		sizes := held
-		if o.animSettled {
+		if done {
 			sizes = settled
 		}
 
 		o.srf.clearFrame()
-		o.drawFrame(
-			interpCells,
-			keyRunes,
-			nextKeyRunes,
-			nextDims,
-			style,
-			sizes,
-			pointer,
-		)
+		o.drawFrame(cells, keyRunes, nextKeyRunes, nextDims, style, sizes, pointer)
 
 		return rawProgress
 	}
@@ -1277,8 +1221,6 @@ func (o *sharedOverlay) clearAndDraw(
 	style recursivegridcomponent.Style,
 	virtualPointer recursivegridcomponent.VirtualPointerState,
 ) {
-	o.currentAnimRects = nil
-
 	keyRunes := []rune(strings.ToUpper(keys))
 	nextKeyRunes := []rune(strings.ToUpper(nextKeys))
 
