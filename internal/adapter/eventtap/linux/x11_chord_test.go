@@ -19,6 +19,9 @@ const (
 	x11KeysymReturnKey  = 0xFF0D // XK_Return
 	x11KeysymCyrillicA  = 0x6C1  // XK_Cyrillic_a, outside Latin-1
 	x11KeysymISOLeftTab = 0xFE20 // XK_ISO_Left_Tab, what Shift+Tab resolves to
+	x11KeysymKPMultiply = 0xFFAA // XK_KP_Multiply
+	x11KeysymKPEqual    = 0xFFBD // XK_KP_Equal
+	x11KeysymDelete     = 0xFFFF // XK_Delete, which types \x7f
 )
 
 func TestX11BaseKeyName(t *testing.T) {
@@ -37,6 +40,12 @@ func TestX11BaseKeyName(t *testing.T) {
 		{name: "a named key wins over its character", keysym: x11KeysymSpace, want: "Space"},
 		{name: "a named key with no character", keysym: x11KeysymReturnKey, want: "Return"},
 		{name: "a keysym outside Latin-1 is unnamed", keysym: x11KeysymCyrillicA, want: ""},
+		// NumLock on keypad keysyms are outside Latin-1 too. Wayland names them
+		// by their character.
+		{name: "a keypad digit is its character", keysym: x11KeysymKP0, want: "0"},
+		{name: "a keypad operator is its character", keysym: x11KeysymKPMultiply, want: "*"},
+		{name: "keypad equal is its character", keysym: x11KeysymKPEqual, want: "="},
+		{name: "forward delete is named", keysym: x11KeysymDelete, want: "Delete"},
 	}
 
 	for _, testCase := range tests {
@@ -70,6 +79,12 @@ func TestX11ChordName(t *testing.T) {
 			mods:   linuxModifierState{ctrl: 1},
 			keysym: x11KeysymLowerC,
 			want:   "Ctrl+c",
+		},
+		{
+			name:   "ctrl names a keypad digit",
+			mods:   linuxModifierState{ctrl: 1},
+			keysym: x11KeysymKP0,
+			want:   "Ctrl+0",
 		},
 		{
 			// Shift goes in the prefix and NormalizeKey folds the case, so this is

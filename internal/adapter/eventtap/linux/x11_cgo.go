@@ -436,7 +436,8 @@ func x11LookupInGroup(xkey *C.XKeyEvent, group uint, buffer []C.char) (C.int, C.
 // a control character (Ctrl+C is \x03). The caller looks it up without Shift,
 // matching the evdev backend.
 //
-// Keysyms outside Latin-1 fall back to the server's character, unprefixed.
+// Other keysyms outside Latin-1 fall back to the server's character,
+// unprefixed.
 func x11ChordFromLookup(
 	modState *linuxModifierState,
 	length C.int,
@@ -461,10 +462,15 @@ func x11ChordName(modState *linuxModifierState, base string) string {
 }
 
 // x11BaseKeyName returns the name of a keysym's key, ignoring modifiers. Named keys come
-// first, then Latin-1 keysyms, which equal their code point. Else "".
+// first, then NumLock on keypad keys by character, then Latin-1 keysyms, which
+// equal their code point. Else "".
 func x11BaseKeyName(keysym uint32) string {
 	// Named keys first, so XK_space (0x20) becomes "Space".
 	if name := x11KeysymName(C.KeySym(keysym)); name != "" {
+		return name
+	}
+
+	if name := x11KeypadCharName(keysym); name != "" {
 		return name
 	}
 
@@ -478,6 +484,23 @@ func x11BaseKeyName(keysym uint32) string {
 	if (keysym >= asciiPrintableFirst && keysym <= asciiPrintableLast) ||
 		(keysym >= latin1First && keysym <= latin1Last) {
 		return string(rune(keysym))
+	}
+
+	return ""
+}
+
+// x11KeypadCharName returns the character a NumLock on keypad keysym types
+// ("0", "*", "="), as the Wayland keymap names it. Else "".
+func x11KeypadCharName(keysym uint32) string {
+	const (
+		keypadMultiply = 0xffaa // XK_KP_Multiply, first of the run to XK_KP_9
+		keypad9        = 0xffb9 // XK_KP_9
+		keypadEqual    = 0xffbd // XK_KP_Equal
+		keypadToASCII  = 0xff80 // these keysyms minus this are their characters
+	)
+
+	if (keysym >= keypadMultiply && keysym <= keypad9) || keysym == keypadEqual {
+		return string(rune(keysym - keypadToASCII))
 	}
 
 	return ""
@@ -498,12 +521,12 @@ func x11KeyFromLookup(length C.int, buffer []C.char, keysym C.KeySym) string {
 // on the Wayland keymap.
 const x11KeypadBeginName = "5"
 
-// x11KeysymName returns names for the keysyms XLookupString gives no character
-// for. Keys without an entry are dropped.
+// x11KeysymName returns names for the keysyms XLookupString gives no usable
+// character for. Keys without an entry are dropped.
 //
 // Keypad keysyms (NumLock off) fold onto the main keyboard names, as
 // neru_normalize_xkb_name does in internal/adapter/platform/linux/wayland_keymap.c.
-// With NumLock on they resolve to characters, so they have no case here.
+// With NumLock on they name by character in x11KeypadCharName.
 func x11KeysymName(keysym C.KeySym) string {
 	switch keysym {
 	case C.XK_Return:
@@ -537,8 +560,8 @@ func x11KeysymName(keysym C.KeySym) string {
 		return evdevKeyNamePageDown
 	case C.XK_Insert, C.XK_KP_Insert:
 		return evdevKeyNameInsert
-	// Keypad only. The main Delete key yields a character.
-	case C.XK_KP_Delete:
+	// The main Delete key types "\x7f", which names no chord.
+	case C.XK_Delete, C.XK_KP_Delete:
 		return evdevKeyNameDelete
 	case C.XK_KP_Begin:
 		return x11KeypadBeginName
