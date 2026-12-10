@@ -66,6 +66,16 @@ func TestNormalizeKeyForFeed(t *testing.T) {
 			want:    "",
 			wantErr: true,
 		},
+		{
+			name:    "unknown modifier is refused",
+			input:   "hyper+a",
+			wantErr: true,
+		},
+		{
+			name:    "unknown modifier after a known one is refused",
+			input:   "Ctrl+fn+a",
+			wantErr: true,
+		},
 	}
 
 	for _, testCase := range testCases {
@@ -73,8 +83,12 @@ func TestNormalizeKeyForFeed(t *testing.T) {
 			got, err := keyfeed.NormalizeKeyForFeed(testCase.input)
 
 			if testCase.wantErr {
-				if err == nil {
-					t.Errorf("NormalizeKeyForFeed(%q) expected error, got nil", testCase.input)
+				if !derrors.IsCode(err, derrors.CodeInvalidInput) {
+					t.Errorf(
+						"NormalizeKeyForFeed(%q) = %v, want CodeInvalidInput",
+						testCase.input,
+						err,
+					)
 				}
 
 				return
@@ -120,6 +134,21 @@ func TestAdapter_FeedCanceledContext(t *testing.T) {
 	err := adapter.Feed(ctx, "a")
 	if !derrors.IsCode(err, derrors.CodeContextCanceled) {
 		t.Errorf("Feed on canceled context = %v, want CodeContextCanceled", err)
+	}
+}
+
+// Every spelling of the cmd modifier reaches the backend as the one it parses.
+func TestNormalizeKeyForFeed_CmdAliases(t *testing.T) {
+	want, err := keyfeed.NormalizeKeyForFeed("Cmd+a")
+	if err != nil {
+		t.Fatalf("NormalizeKeyForFeed(Cmd+a): %v", err)
+	}
+
+	for _, input := range []string{"win+a", "super+a", "meta+a", "command+a", "LeftCmd+a"} {
+		got, err := keyfeed.NormalizeKeyForFeed(input)
+		if err != nil || got != want {
+			t.Errorf("NormalizeKeyForFeed(%q) = %q, %v, want %q", input, got, err, want)
+		}
 	}
 }
 
