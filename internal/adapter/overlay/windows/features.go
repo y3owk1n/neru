@@ -11,7 +11,6 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
 	hintscomponent "github.com/y3owk1n/neru/internal/adapter/overlay/render/hints"
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/motion"
 	recursivegridcomponent "github.com/y3owk1n/neru/internal/adapter/overlay/render/recursivegrid"
 	"github.com/y3owk1n/neru/internal/domain"
 	"github.com/y3owk1n/neru/internal/domain/recursivegrid"
@@ -253,46 +252,30 @@ func (o *winOverlay) DrawRecursiveGrid(
 	nextKeyRunes := []rune(strings.ToUpper(nextKeys))
 	cellRects := recursivegrid.ComputeGridCells(bounds, dims)
 
-	shouldAnimate := animEnabled && animDuration > 0 && o.hasLast &&
-		depth != o.lastDepth && !o.lastBounds.Empty()
-
 	// Fitted once per draw, so every cell and frame shares one font.
 	settled := style.FitDraw(o.scale(), cellRects, nextDims)
 
-	if shouldAnimate {
-		continuing := len(o.animRects) > 0 && !o.animSettled
-		fromRects := motion.TransitionOrigins(
-			cellRects, bounds, o.animRects, o.lastRects, o.lastBounds,
-		)
+	plan, animate := o.zoom.Plan(
+		animEnabled && animDuration > 0, depth, bounds, cellRects, virtualPointer,
+	)
+	if animate {
 		o.startTransition(transitionPlan{
-			fromRects:    fromRects,
-			toRects:      cellRects,
-			held:         style.FitTransition(o.scale(), fromRects, cellRects, nextDims),
+			zoom:         plan,
+			held:         style.FitTransition(o.scale(), plan.From, plan.To, nextDims),
 			settled:      settled,
 			keyRunes:     keyRunes,
 			nextKeyRunes: nextKeyRunes,
 			nextDims:     nextDims,
 			style:        style,
-			pointer:      virtualPointer,
-			fromPointer: motion.PointerOrigin(
-				virtualPointer.Position, o.lastPointer.Position, o.animPointer,
-				o.lastPointer.Visible, continuing,
-			),
-			continuing: continuing,
-			duration:   animDuration,
+			duration:     animDuration,
 		})
 	} else {
-		o.animRects = nil
 		o.paintRecursiveGrid(
 			cellRects, keyRunes, nextKeyRunes, nextDims, style, settled, virtualPointer,
 		)
 	}
 
-	o.hasLast = true
-	o.lastDepth = depth
-	o.lastBounds = bounds
-	o.lastRects = cellRects
-	o.lastPointer = virtualPointer
+	o.zoom.Drew(depth, bounds, cellRects, virtualPointer)
 }
 
 // paintRecursiveGrid paints one recursive grid frame at cellRects, settled or

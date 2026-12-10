@@ -4,7 +4,6 @@ package windows
 
 import (
 	"context"
-	"image"
 	"time"
 
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/motion"
@@ -19,20 +18,15 @@ import (
 // transitionPlan is everything a transition frame paints, resolved at start so
 // a later draw can't change it.
 type transitionPlan struct {
-	fromRects, toRects []image.Rectangle
-	keyRunes           []rune
-	nextKeyRunes       []rune
-	nextDims           domain.GridDimensions
-	style              recursivegridcomponent.Style
+	zoom         recursivegridcomponent.ZoomPlan
+	keyRunes     []rune
+	nextKeyRunes []rune
+	nextDims     domain.GridDimensions
+	style        recursivegridcomponent.Style
 	// held fits both ends and is used until the last frame, which uses
 	// settled.
 	held, settled recursivegridcomponent.FittedSizes
-	pointer       recursivegridcomponent.VirtualPointerState
-	fromPointer   image.Point
-	// continuing means it picks up a running transition, so the curve is
-	// linear (motion.Eased).
-	continuing bool
-	duration   time.Duration
+	duration      time.Duration
 }
 
 // startTransition paints plan over its duration. Caller holds renderMu and has
@@ -42,8 +36,6 @@ func (o *winOverlay) startTransition(plan transitionPlan) {
 	done := make(chan struct{})
 	o.transitionCancel = cancel
 	o.transitionDone = done
-
-	o.animSettled = false
 
 	go o.runTransition(ctx, plan, done)
 }
@@ -72,21 +64,15 @@ func (o *winOverlay) runTransition(ctx context.Context, plan transitionPlan, don
 		}
 
 		if o.window != nil && o.window.Healthy() {
-			progress := motion.Eased(rawProgress, plan.continuing)
-			pointer := plan.pointer
-			pointer.Position = motion.LerpPoint(plan.fromPointer, plan.pointer.Position, progress)
-
-			o.animRects = motion.LerpRects(plan.fromRects, plan.toRects, progress)
-			o.animPointer = pointer.Position
-			o.animSettled = rawProgress >= 1
+			cells, pointer, settled := o.zoom.Frame(plan.zoom, rawProgress)
 			// The last frame uses the settled sizes.
 			sizes := plan.held
-			if o.animSettled {
+			if settled {
 				sizes = plan.settled
 			}
 
 			o.paintRecursiveGrid(
-				o.animRects,
+				cells,
 				plan.keyRunes,
 				plan.nextKeyRunes,
 				plan.nextDims,
@@ -137,6 +123,5 @@ func (o *winOverlay) forgetTransition() {
 	}
 
 	o.cancelTransition()
-	o.hasLast = false
-	o.animRects = nil
+	o.zoom.Forget()
 }
