@@ -220,8 +220,8 @@ type VimDrawer interface {
 }
 
 // VimScaler is an optional extension for a backend that scales vim fonts
-// (Windows, by monitor DPI). It returns the factor for region so the status
-// bar strip matches the drawn bar.
+// (Windows by monitor DPI, X11 by Xft.dpi). It returns the factor for region
+// so the status bar strip matches the drawn bar.
 type VimScaler interface {
 	VimScale(region image.Rectangle) float64
 }

@@ -850,6 +850,15 @@ func (m *Manager) DrawMonitorSelect(
 	)
 }
 
+// VimScale is the scale DrawVim lays vim out at, so the status bar strip
+// matches the drawn bar.
+func (m *Manager) VimScale(image.Rectangle) float64 {
+	m.renderMu.Lock()
+	defer m.renderMu.Unlock()
+
+	return m.overlayScale()
+}
+
 // DrawVim draws the vim surface. The adapter has already shown the window.
 func (m *Manager) DrawVim(scene manager.VimScene, style manager.VimStyle) error {
 	m.cancelBackendAnimation()
