@@ -89,7 +89,7 @@ func TestWindowsOverlayManager_DrawHintSearchInput(t *testing.T) {
 				t.Fatalf("DrawHintsWithStyle() error = %v", err)
 			}
 
-			window.texts = nil
+			window.texts, window.clears = nil, 0
 
 			err = overlayManager.DrawHintSearchInput(
 				"ab", len(testCase.hints),
@@ -103,6 +103,11 @@ func TestWindowsOverlayManager_DrawHintSearchInput(t *testing.T) {
 			want := badge.SearchLabel("ab", len(testCase.hints))
 			if len(window.texts) != 1 || window.texts[0] != want {
 				t.Errorf("search draw painted %q, want only the badge %q", window.texts, want)
+			}
+
+			if window.clears != 0 {
+				t.Errorf("search draw cleared %d times, which erases the hints under it",
+					window.clears)
 			}
 		})
 	}

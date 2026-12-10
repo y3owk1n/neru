@@ -38,6 +38,8 @@ type recordingWindow struct {
 	fills []image.Rectangle
 	// scale is what Scale returns. Zero means 1, a 100% display.
 	scale float64
+	// clears counts Clear calls.
+	clears int
 }
 
 func (w *recordingWindow) HWND() windows.HWND { return 0 }
@@ -63,7 +65,7 @@ func (w *recordingWindow) Show() {}
 
 func (w *recordingWindow) Hide() {}
 
-func (w *recordingWindow) Clear() {}
+func (w *recordingWindow) Clear() { w.clears++ }
 
 func (w *recordingWindow) ResizeToActiveScreen() error { return nil }
 
