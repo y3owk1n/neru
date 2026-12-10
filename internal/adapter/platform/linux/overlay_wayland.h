@@ -154,7 +154,7 @@ void neru_wayland_overlay_rect(
     unsigned int stroke, double stroke_width);
 void neru_wayland_overlay_rounded_rect(
     NeruWaylandOverlay *overlay, double x, double y, double width, double height, double radius, unsigned int fill,
-    unsigned int stroke, double stroke_width);
+    unsigned int stroke, double stroke_width, double opacity);
 void neru_wayland_overlay_hint_badge(
     NeruWaylandOverlay *overlay, double x, double y, double width, double height, double radius, int edge,
     double a_left, double a_right, double tip_x, double tip_y, unsigned int fill, unsigned int stroke,

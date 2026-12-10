@@ -299,7 +299,18 @@ func (o *wlrootsOverlay) roundedRectPrim(
 		C.double(bounds.Min.X), C.double(bounds.Min.Y),
 		C.double(bounds.Dx()), C.double(bounds.Dy()),
 		C.double(radius),
-		C.uint(fill), C.uint(border), C.double(lineWidth),
+		C.uint(fill), C.uint(border), C.double(lineWidth), 1,
+	)
+}
+
+func (o *wlrootsOverlay) mouseActionPrim(frame badge.MouseActionFrame) {
+	C.neru_wayland_overlay_rounded_rect(
+		o.raw,
+		C.double(frame.Bounds.Min.X), C.double(frame.Bounds.Min.Y),
+		C.double(frame.Bounds.Dx()), C.double(frame.Bounds.Dy()),
+		C.double(frame.Radius),
+		C.uint(frame.Fill), C.uint(frame.Stroke), C.double(frame.Border),
+		C.double(frame.Opacity),
 	)
 }
 

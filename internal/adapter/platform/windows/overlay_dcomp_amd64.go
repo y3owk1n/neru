@@ -54,6 +54,8 @@ const (
 	d2dTextAntialiasGrayscale   = 2
 	d2dAntialiasAliased         = 1
 	d2dCompositeModeSourceCopy  = 10
+	d2dPrimitiveBlendSourceOver = 0
+	d2dPrimitiveBlendCopy       = 1
 	d2dFigureBeginFilled        = 0
 	d2dFigureEndClosed          = 1
 	d2dDefaultDPI               = 96
@@ -92,6 +94,7 @@ const (
 	vtblD2DRTDrawRoundedRectangle = 18
 	vtblD2DRTFillRoundedRectangle = 19
 	vtblD2DRTFillGeometry         = 23
+	vtblD2DRTDrawBitmap           = 26
 	vtblD2DRTDrawText             = 27
 	vtblD2DRTSetTextAntialiasMode = 34
 	vtblD2DRTPushAxisAlignedClip  = 45
@@ -102,6 +105,7 @@ const (
 	vtblD2DDCCreateBitmap         = 57
 	vtblD2DDCCreateBitmapFromDXGI = 62
 	vtblD2DDCSetTarget            = 74
+	vtblD2DDCSetPrimitiveBlend    = 78
 	vtblD2DDCDrawImage            = 83
 
 	vtblD2DBrushSetColor = 8
@@ -791,7 +795,7 @@ func (s *dcompSurface) render(pending *frame) (FrameStats, error) {
 		return FrameStats{Backend: s.name(), Raster: rastered.Sub(started)}, nil
 	}
 
-	err = s.present()
+	err = s.present(float32(pending.opacity()))
 	if err != nil {
 		dcompBroken = true
 
@@ -807,11 +811,20 @@ func (s *dcompSurface) render(pending *frame) (FrameStats, error) {
 	}, nil
 }
 
-// present copies the canvas onto the back buffer and hands it to DWM.
-func (s *dcompSurface) present() error {
+// present copies the canvas onto the back buffer at opacity and hands it to
+// DWM.
+func (s *dcompSurface) present(opacity float32) error {
 	s.context.call(vtblD2DDCSetTarget, objArg(s.backBuf))
 	s.context.call(vtblD2DRTBeginDraw)
-	s.context.call(vtblD2DDCDrawImage, objArg(s.canvas), 0, 0, 0, d2dCompositeModeSourceCopy)
+
+	if opacity < 1 {
+		// One copy pass, so DWM never shows a half written buffer.
+		s.context.call(vtblD2DDCSetPrimitiveBlend, d2dPrimitiveBlendCopy)
+		s.context.call(vtblD2DRTDrawBitmap, objArg(s.canvas), 0, floatArg(opacity), 0, 0)
+		s.context.call(vtblD2DDCSetPrimitiveBlend, d2dPrimitiveBlendSourceOver)
+	} else {
+		s.context.call(vtblD2DDCDrawImage, objArg(s.canvas), 0, 0, 0, d2dCompositeModeSourceCopy)
+	}
 
 	err := s.context.hresult("ID2D1RenderTarget::EndDraw", vtblD2DRTEndDraw, 0, 0)
 	if err != nil {

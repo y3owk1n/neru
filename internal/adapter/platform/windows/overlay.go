@@ -193,6 +193,14 @@ func (c drawCmd) bounds() image.Rectangle {
 type frame struct {
 	clear bool
 	cmds  []drawCmd
+	// transparency is one minus the window's opacity, so a zero frame is
+	// opaque.
+	transparency float64
+}
+
+// opacity is the window's opacity for this frame, in [0,1].
+func (f *frame) opacity() float64 {
+	return 1 - f.transparency
 }
 
 // FrameStats describes one presented frame's cost and area. Counts, durations
@@ -256,6 +264,8 @@ type OverlayWindow struct {
 	clearPending bool
 	pending      *frame
 	renderQueued bool
+	// transparency is what SetOpacity set, as frame.transparency.
+	transparency float64
 
 	// surface is touched only on the overlay UI thread.
 	surface overlaySurface
@@ -456,6 +466,14 @@ func (o *OverlayWindow) SetFrameObserver(observer func(FrameStats)) {
 
 	o.mu.Lock()
 	o.observer = observer
+	o.mu.Unlock()
+}
+
+// SetOpacity fades everything the window draws as one layer, from the next
+// frame that draws.
+func (o *OverlayWindow) SetOpacity(opacity float64) {
+	o.mu.Lock()
+	o.transparency = 1 - min(max(opacity, 0), 1)
 	o.mu.Unlock()
 }
 
@@ -834,6 +852,7 @@ func (o *OverlayWindow) stageQueuedLocked() bool {
 
 	o.pending.cmds = append(o.pending.cmds, o.cmds...)
 	o.cmds = o.cmds[:0]
+	o.pending.transparency = o.transparency
 
 	return true
 }
@@ -905,7 +924,7 @@ func (o *OverlayWindow) restoreSurface(repaint bool, observer func(FrameStats)) 
 		return nil
 	}
 
-	stats, err := o.surface.render(&frame{clear: true, cmds: o.drawn})
+	stats, err := o.surface.render(o.repaintFrame())
 	if err == nil && observer != nil {
 		observer(stats)
 	}
@@ -935,6 +954,16 @@ func (o *OverlayWindow) record(painted *frame) {
 }
 
 // renderPending paints and presents the waiting frame, if any. UI thread only.
+// repaintFrame repaints everything drawn since the last clear, at the
+// window's opacity. Overlay UI thread only, since it reads o.drawn.
+func (o *OverlayWindow) repaintFrame() *frame {
+	o.mu.Lock()
+	transparency := o.transparency
+	o.mu.Unlock()
+
+	return &frame{clear: true, cmds: o.drawn, transparency: transparency}
+}
+
 func (o *OverlayWindow) renderPending() {
 	o.mu.Lock()
 	pending := o.pending
@@ -957,7 +986,7 @@ func (o *OverlayWindow) renderPending() {
 		}
 
 		if repaint && len(o.drawn) > 0 {
-			_, _ = o.surface.render(&frame{clear: true, cmds: o.drawn})
+			_, _ = o.surface.render(o.repaintFrame())
 		}
 	}
 
@@ -974,7 +1003,7 @@ func (o *OverlayWindow) renderPending() {
 			stats = FrameStats{Err: fmt.Errorf("%w; rebuilding on gdi: %w", err, rebuildErr)}
 		} else {
 			if !pending.clear && len(o.drawn) > 0 {
-				_, _ = o.surface.render(&frame{clear: true, cmds: o.drawn})
+				_, _ = o.surface.render(o.repaintFrame())
 			}
 
 			stats, err = o.surface.render(pending)

@@ -346,15 +346,28 @@ static void neru_x11_overlay_rounded_path(cairo_t *cr, double x, double y, doubl
 
 void neru_x11_overlay_rounded_rect(
     NeruX11Overlay *overlay, double x, double y, double width, double height, double radius, unsigned int fill,
-    unsigned int stroke, double stroke_width) {
+    unsigned int stroke, double stroke_width, double opacity) {
 	cairo_t *cr = overlay->cr;
 	cairo_save(cr);
+	// Below full opacity fill and stroke fade as one layer, so the fill does
+	// not show through the stroke. The clip keeps the group to the shape.
+	int faded = opacity < 1.0;
+	if (faded) {
+		double pad = stroke_width / 2.0 + 1.0;
+		cairo_rectangle(cr, x - pad, y - pad, width + 2.0 * pad, height + 2.0 * pad);
+		cairo_clip(cr);
+		cairo_push_group(cr);
+	}
 	neru_x11_overlay_rounded_path(cr, x, y, width, height, radius);
 	neru_x11_overlay_color(cr, fill);
 	cairo_fill_preserve(cr);
 	neru_x11_overlay_color(cr, stroke);
 	cairo_set_line_width(cr, stroke_width);
 	cairo_stroke(cr);
+	if (faded) {
+		cairo_pop_group_to_source(cr);
+		cairo_paint_with_alpha(cr, opacity);
+	}
 	cairo_restore(cr);
 }
 

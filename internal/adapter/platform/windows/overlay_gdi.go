@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"math"
 	"time"
 	"unsafe"
 
@@ -250,7 +251,7 @@ func (s *gdiSurface) render(pending *frame) (FrameStats, error) {
 	rastered := time.Now()
 
 	if !dirty.Empty() {
-		s.present(dirty)
+		s.present(dirty, byte(math.Round(pending.opacity()*alphaMax)))
 	}
 
 	return FrameStats{
@@ -263,12 +264,12 @@ func (s *gdiSurface) render(pending *frame) (FrameStats, error) {
 }
 
 // present pushes the DIB to the layered window with the dirty rectangle so
-// the compositor copies only that.
-func (s *gdiSurface) present(dirty image.Rectangle) {
+// the compositor copies only that. alpha fades the whole window.
+func (s *gdiSurface) present(dirty image.Rectangle, alpha byte) {
 	blend := blendFunction{
 		BlendOp:             acSrcOver,
 		AlphaFormat:         acSrcAlpha,
-		SourceConstantAlpha: alphaMax,
+		SourceConstantAlpha: alpha,
 	}
 	rect := windows.Rect{
 		Left:   int32(dirty.Min.X),

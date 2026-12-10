@@ -848,6 +848,7 @@ func (m *Manager) animateMouseAction(
 					)
 				}
 
+				m.mouseWin.SetOpacity(frame.Opacity)
 				_ = m.mouseWin.Flush()
 
 				if !shown {
