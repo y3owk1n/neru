@@ -191,3 +191,42 @@ func TestChordLookupHas(t *testing.T) {
 		}
 	}
 }
+
+// Global hotkeys and key feed read these modifier bits. They match ModifierCmd
+// and the rest in eventtap.h.
+func TestParseKeyString_Modifiers(t *testing.T) {
+	const (
+		cmd   = 1 << 0
+		shift = 1 << 1
+		alt   = 1 << 2
+		ctrl  = 1 << 3
+	)
+
+	tests := []struct {
+		key       string
+		modifiers int
+		parsed    bool
+	}{
+		{key: "Cmd+Shift+Space", modifiers: cmd | shift, parsed: true},
+		{key: "RightOption+Return", modifiers: alt, parsed: true},
+		{key: "LeftCtrl+Alt+Tab", modifiers: ctrl | alt, parsed: true},
+		{key: " Ctrl + Escape ", modifiers: ctrl, parsed: true},
+		{key: "Shift"},
+		{key: "Cmd+"},
+		{key: ""},
+	}
+
+	for _, test := range tests {
+		_, modifiers, parsed := darwin.ParseKeyString(test.key)
+		if parsed != test.parsed || (parsed && modifiers != test.modifiers) {
+			t.Errorf(
+				"ParseKeyString(%q) = %d, %t, want %d, %t",
+				test.key,
+				modifiers,
+				parsed,
+				test.modifiers,
+				test.parsed,
+			)
+		}
+	}
+}
