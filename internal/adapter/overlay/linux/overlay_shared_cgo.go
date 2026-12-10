@@ -1466,7 +1466,7 @@ func (o *sharedOverlay) drawSubgrid(bounds image.Rectangle, style gridcomponent.
 	// The rectangles the mode layer moves the cursor into
 	// (internal/domain/grid/subgrid_cells.go).
 	cells := domainGrid.SubgridCells(bounds, domain.SubgridDimensions())
-	labelSize := style.SubgridLabelFontSizeIn(o.srf.surfaceScale(), subgridFontScale, cells)
+	labelSize := style.SubgridLabelFontSizeIn(o.srf.surfaceScale(), cells)
 
 	// One cell per key. Extra cells stay unlabelled. MaxKeyIndex caps keys at
 	// the cell count.

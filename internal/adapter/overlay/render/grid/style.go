@@ -22,7 +22,7 @@ const (
 
 	// capitalHeightPerSize is a grid label's height per unit of font size.
 	// Labels are upper case, so fit a capital with a little headroom. Fitting
-	// the full line height would shrink macOS's default 10 pt subgrid label in
+	// the full line height would shrink the default 10 pt subgrid label in
 	// its 10 pt sub-cell.
 	capitalHeightPerSize = 0.8
 
@@ -122,13 +122,10 @@ func (s Style) LabelFontSizeFor(scale float64, grid *domainGrid.Grid) float64 {
 	)
 }
 
-// SubgridLabelFontSizeIn returns the subgrid label size: the grid font size
-// times subgridFactor, shrunk to fit the smallest of cells.
-func (s Style) SubgridLabelFontSizeIn(
-	scale, subgridFactor float64,
-	cells []image.Rectangle,
-) float64 {
-	requested := s.LabelFontSize() * subgridFactor
+// SubgridLabelFontSizeIn returns the subgrid label size: the grid font size,
+// shrunk to fit the smallest of cells.
+func (s Style) SubgridLabelFontSizeIn(scale float64, cells []image.Rectangle) float64 {
+	requested := s.LabelFontSize()
 	size := requested
 
 	for _, cell := range cells {

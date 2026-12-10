@@ -14,6 +14,7 @@ import (
 	gridcomponent "github.com/y3owk1n/neru/internal/adapter/overlay/render/grid"
 	recursivegridcomponent "github.com/y3owk1n/neru/internal/adapter/overlay/render/recursivegrid"
 	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/internal/domain"
 	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
 )
 
@@ -33,6 +34,8 @@ type recordingWindow struct {
 	clips  []image.Rectangle
 	// rects is every rectangle filled or stroked, in order.
 	rects []image.Rectangle
+	// fills is every rectangle FillRect painted, in order.
+	fills []image.Rectangle
 	// scale is what Scale returns. Zero means 1, a 100% display.
 	scale float64
 }
@@ -68,6 +71,7 @@ func (w *recordingWindow) Destroy() {}
 
 func (w *recordingWindow) FillRect(bounds image.Rectangle, _ uint32) {
 	w.rects = append(w.rects, bounds)
+	w.fills = append(w.fills, bounds)
 }
 
 func (w *recordingWindow) StrokeRect(bounds image.Rectangle, _ uint32, _ float64) {
@@ -135,6 +139,7 @@ func (w *recordingWindow) forget() {
 	w.texts = nil
 	w.bolds = nil
 	w.rects = nil
+	w.fills = nil
 }
 
 // fixedTheme is a ThemeProvider that always reports one mode.
@@ -271,5 +276,23 @@ func TestWindowsOverlayManager_SubgridRedraw(t *testing.T) {
 					len(window.rects), len(openedRects))
 			}
 		})
+	}
+}
+
+// TestWindowsOverlayManager_SubgridFill checks every sub-cell is filled with
+// the grid background, as on Linux and macOS.
+func TestWindowsOverlayManager_SubgridFill(t *testing.T) {
+	t.Parallel()
+
+	overlayManager, window := gridOnWindow(t)
+	overlayManager.win.sublayerKeys = subgridTestKeys
+
+	cell := testGrid().AllCells()[0]
+	overlayManager.ShowSubgrid(cell, gridcomponent.Style{}, gridPointerAt(image.Pt(120, 240)))
+
+	for _, subCell := range domainGrid.SubgridCells(cell.Bounds(), domain.SubgridDimensions()) {
+		if !slices.Contains(window.fills, subCell) {
+			t.Errorf("sub-cell %v was not filled, fills = %v", subCell, window.fills)
+		}
 	}
 }

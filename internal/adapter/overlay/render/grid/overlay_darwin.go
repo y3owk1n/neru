@@ -441,7 +441,7 @@ func (o *Overlay) ShowSubgrid(cell *domainGrid.Cell, style Style) {
 	})
 
 	finalStyle := C.GridCellStyle{
-		fontSize:               C.int(style.SubgridLabelFontSizeIn(1, 1, subCells)),
+		fontSize:               C.int(style.SubgridLabelFontSizeIn(1, subCells)),
 		fontFamily:             (*C.char)(cachedStyle.FontFamily),
 		backgroundColor:        (*C.char)(cachedStyle.BgColor),
 		textColor:              (*C.char)(cachedStyle.TextColor),
