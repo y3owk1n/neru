@@ -23,11 +23,6 @@ import (
 	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
 )
 
-// The overlay window the manager draws on.
-const (
-	winSubgridFontScale = 0.7
-)
-
 // overlayWindow is the part of winplatform.OverlayWindow that winOverlay uses.
 // Tests swap in a recording fake, since the real one needs a layered HWND on
 // an interactive desktop.
@@ -579,13 +574,14 @@ func (o *winOverlay) drawSubgrid(bounds image.Rectangle, style gridcomponent.Sty
 	// Same cells the mode moves into (internal/domain/grid/subgrid_cells.go).
 	cells := domainGrid.SubgridCells(bounds, domain.SubgridDimensions())
 	scale := o.scale()
-	labelSize := style.SubgridLabelFontSizeIn(scale, winSubgridFontScale, cells)
+	labelSize := style.SubgridLabelFontSizeIn(scale, cells)
 
 	// One cell per key, capped at MaxKeyIndex. Fewer keys leave the last cells
 	// unlabeled.
 	for index, key := range keyRunes {
 		cell := cells[index]
 
+		o.drawCellFill(cell, style.BackgroundColorARGB())
 		o.drawCellBorder(cell, style.LineColorARGB(), style.LineWidth()*scale)
 		o.drawTextCentered(
 			string(key),

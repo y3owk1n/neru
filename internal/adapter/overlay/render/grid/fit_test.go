@@ -111,37 +111,32 @@ func TestStyle_SubgridLabelFontSizeIn(t *testing.T) {
 	tests := []struct {
 		name     string
 		fontSize int
-		factor   float64
 		cells    []image.Rectangle
 		want     float64
 	}{
 		{
-			name:     "roomy sub-cells draw the scaled size",
+			name:     "roomy sub-cells draw the grid size",
 			fontSize: 20,
-			factor:   0.7,
 			cells:    []image.Rectangle{image.Rect(0, 0, 40, 40)},
-			want:     14,
+			want:     20,
 		},
 		{
 			name:     "the smallest sub-cell decides",
 			fontSize: 20,
-			factor:   1,
 			cells:    []image.Rectangle{image.Rect(0, 0, 40, 40), image.Rect(40, 0, 50, 8)},
 			want:     9,
 		},
 		{
-			// The default macOS subgrid, which must draw as configured.
+			// The default subgrid, which must draw as configured.
 			name:     "a 10 point capital fits a 10 point sub-cell as configured",
 			fontSize: 10,
-			factor:   1,
 			cells:    []image.Rectangle{image.Rect(0, 0, 10, 10)},
 			want:     10,
 		},
 		{
-			name:     "no sub-cells keep the scaled size",
+			name:     "no sub-cells keep the grid size",
 			fontSize: 20,
-			factor:   0.5,
-			want:     10,
+			want:     20,
 		},
 	}
 
@@ -149,7 +144,7 @@ func TestStyle_SubgridLabelFontSizeIn(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			style := styleAt(t, test.fontSize)
 
-			if got := style.SubgridLabelFontSizeIn(1, test.factor, test.cells); got != test.want {
+			if got := style.SubgridLabelFontSizeIn(1, test.cells); got != test.want {
 				t.Fatalf("SubgridLabelFontSizeIn() = %v, want %v", got, test.want)
 			}
 		})

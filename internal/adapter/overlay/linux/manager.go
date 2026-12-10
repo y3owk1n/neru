@@ -30,7 +30,6 @@ import (
 const subgridCellBackground uint32 = 0x10000000
 
 const (
-	subgridFontScale   = 0.7
 	keyboardChanBuffer = 64
 	halfDivisor        = 2
 	// hintBoundaryAutoRadiusMax caps the auto boundary_highlight radius so big
