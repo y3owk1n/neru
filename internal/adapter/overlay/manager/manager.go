@@ -152,6 +152,9 @@ type VimStyle struct {
 	ModeColor       string
 	VisualModeColor string
 	OnModeColor     string
+	// Scale is the display scale ScaleVimStyle applied, 0 for none.
+	// LayoutVim draws its fixed gaps at it.
+	Scale float64
 }
 
 // VimBadge is a box vim draws over the text, styled as a hint badge. Padding
@@ -226,8 +229,9 @@ type VimScaler interface {
 	VimScale(region image.Rectangle) float64
 }
 
-// ScaleVimStyle returns style with its font sizes and badge padding scaled by
-// scale, as a backend that draws in pixels scales points.
+// ScaleVimStyle returns style at scale, for a backend that draws in pixels.
+// Font sizes and badge padding are scaled, and Scale is set for LayoutVim's
+// gaps.
 func ScaleVimStyle(style VimStyle, scale float64) VimStyle {
 	scaled := func(points int) int { return int(math.Round(float64(points) * scale)) }
 
@@ -235,6 +239,7 @@ func ScaleVimStyle(style VimStyle, scale float64) VimStyle {
 	style.Badge.FontSize = scaled(style.Badge.FontSize)
 	style.Badge.PaddingX = scaled(style.Badge.PaddingX)
 	style.Badge.PaddingY = scaled(style.Badge.PaddingY)
+	style.Scale = scale
 
 	return style
 }

@@ -279,3 +279,85 @@ func TestLayoutVim_NoticeSpinner(t *testing.T) {
 
 	t.Fatalf("the spinner never came back to its first step within %d steps", maxTurn)
 }
+
+// The gaps are points like the fonts, so a scaled style keeps macOS's
+// proportions.
+func TestLayoutVim_Scale(t *testing.T) {
+	t.Parallel()
+
+	container := image.Rect(100, 100, 300, 140)
+	scene := manager.VimScene{
+		Region:    image.Rect(0, 0, 1000, 700),
+		Container: container,
+		Matches:   []image.Rectangle{image.Rect(120, 110, 160, 126)},
+		Current:   -1,
+		Mode:      "INSERT",
+	}
+	style := manager.VimStyle{
+		FontSize:              13,
+		ContainerColor:        "#465FBC",
+		MatchColor:            "#0B2377",
+		StatusBackgroundColor: "#0B1240",
+		ModeColor:             "#6C7FD8",
+	}
+
+	tests := []struct {
+		name          string
+		scale         float64
+		wantContainer image.Rectangle
+		wantChipInset int
+		wantUnderline int
+	}{
+		{
+			name: "scale 1", scale: 1,
+			wantContainer: image.Rect(94, 96, 306, 144), wantChipInset: 3, wantUnderline: 2,
+		},
+		{
+			name: "scale 1.5", scale: 1.5,
+			wantContainer: image.Rect(91, 94, 309, 146), wantChipInset: 5, wantUnderline: 3,
+		},
+		{
+			name: "scale 2", scale: 2,
+			wantContainer: image.Rect(88, 92, 312, 148), wantChipInset: 6, wantUnderline: 4,
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			scaled := manager.ScaleVimStyle(style, testCase.scale)
+			ops := manager.LayoutVim(scene, scaled, measureEightPerRune)
+			bar := manager.VimStatusBar(scene.Region, scaled)
+
+			var outline, chip, underline image.Rectangle
+
+			for _, vimOp := range ops {
+				switch {
+				case vimOp.Kind == manager.VimOpRoundedRect && vimOp.Border == 0xFF465FBC:
+					outline = vimOp.Bounds
+				case vimOp.Fill == 0xFF6C7FD8:
+					chip = vimOp.Bounds
+				case vimOp.Fill == 0xFF0B2377:
+					underline = vimOp.Bounds
+				}
+			}
+
+			if outline != testCase.wantContainer {
+				t.Errorf("container outline = %v, want %v", outline, testCase.wantContainer)
+			}
+
+			if got := chip.Min.Y - bar.Min.Y; got != testCase.wantChipInset {
+				t.Errorf(
+					"mode chip sits %d below the bar's top, want %d",
+					got,
+					testCase.wantChipInset,
+				)
+			}
+
+			if got := underline.Dy(); got != testCase.wantUnderline {
+				t.Errorf("match underline is %d tall, want %d", got, testCase.wantUnderline)
+			}
+		})
+	}
+}

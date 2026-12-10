@@ -92,6 +92,15 @@ const (
 // VimMeasure answers how wide text draws in a font family at a size.
 type VimMeasure func(text, family string, fontSize float64, bold bool) int
 
+// vimPx is points at style.Scale, rounded to whole pixels. A zero scale is 1.
+func vimPx(style VimStyle, points int) int {
+	if style.Scale <= 0 {
+		return points
+	}
+
+	return int(math.Round(float64(points) * style.Scale))
+}
+
 // VimStatusBar is the strip the status bar covers at the bottom of region. It
 // is one line of the style's font with vimStatusPad above and below. The macOS
 // bridge sizes its bar by the font's own line height, which is no taller.
@@ -100,7 +109,7 @@ func VimStatusBar(region image.Rectangle, style VimStyle) image.Rectangle {
 		return image.Rectangle{}
 	}
 
-	height := min(vimLineHeight(style)+vimStatusPad*vimSides, region.Dy())
+	height := min(vimLineHeight(style)+vimPx(style, vimStatusPad)*vimSides, region.Dy())
 
 	return image.Rect(region.Min.X, region.Max.Y-height, region.Max.X, region.Max.Y)
 }
@@ -146,6 +155,11 @@ type vimPainter struct {
 	style   VimStyle
 	measure VimMeasure
 	ops     []VimOp
+}
+
+// px is a fixed gap or size in points at the style's scale.
+func (p *vimPainter) px(points int) int {
+	return vimPx(p.style, points)
 }
 
 func (p *vimPainter) width(text string, face vimFace) int {
@@ -203,13 +217,14 @@ func LayoutVim(scene VimScene, style VimStyle, measure VimMeasure) []VimOp {
 	match := badge.ParseHexARGB(style.MatchColor)
 
 	if !scene.Block.Empty() {
+		blockX, blockY := painter.px(vimBlockInsetX), painter.px(vimBlockInsetY)
 		border := badge.ParseHexARGB(style.ContainerColor)
 
 		painter.ops = append(painter.ops, VimOp{
 			Kind: VimOpRoundedRect,
 			Bounds: image.Rect(
-				scene.Block.Min.X-vimBlockInsetX, scene.Block.Min.Y-vimBlockInsetY,
-				scene.Block.Max.X+vimBlockInsetX, scene.Block.Max.Y+vimBlockInsetY,
+				scene.Block.Min.X-blockX, scene.Block.Min.Y-blockY,
+				scene.Block.Max.X+blockX, scene.Block.Max.Y+blockY,
 			),
 			Radius:    vimContainerRadius,
 			Border:    vimWithAlpha(border, vimAlphaFull/vimBlockFade),
@@ -218,11 +233,12 @@ func LayoutVim(scene VimScene, style VimStyle, measure VimMeasure) []VimOp {
 	}
 
 	if !scene.Container.Empty() {
+		insetX, insetY := painter.px(vimContainerInsetX), painter.px(vimContainerInsetY)
 		painter.ops = append(painter.ops, VimOp{
 			Kind: VimOpRoundedRect,
 			Bounds: image.Rect(
-				scene.Container.Min.X-vimContainerInsetX, scene.Container.Min.Y-vimContainerInsetY,
-				scene.Container.Max.X+vimContainerInsetX, scene.Container.Max.Y+vimContainerInsetY,
+				scene.Container.Min.X-insetX, scene.Container.Min.Y-insetY,
+				scene.Container.Max.X+insetX, scene.Container.Max.Y+insetY,
 			),
 			Radius:    vimContainerRadius,
 			Border:    badge.ParseHexARGB(style.ContainerColor),
@@ -248,20 +264,17 @@ func LayoutVim(scene VimScene, style VimStyle, measure VimMeasure) []VimOp {
 			continue
 		}
 
+		underline := painter.px(vimMatchUnderline)
+		top := rect.Max.Y - underline/vimHalves
 		painter.ops = append(painter.ops, VimOp{
-			Kind: VimOpRect,
-			Bounds: image.Rect(
-				rect.Min.X,
-				rect.Max.Y-vimMatchUnderline/vimHalves,
-				rect.Max.X,
-				rect.Max.Y+vimMatchUnderline/vimHalves,
-			),
-			Fill: match,
+			Kind:   VimOpRect,
+			Bounds: image.Rect(rect.Min.X, top, rect.Max.X, top+underline),
+			Fill:   match,
 		})
 	}
 
 	if !scene.Cursor.Empty() {
-		painter.cursor(scene.Cursor.Inset(-vimCursorOutset), scene.Pending, cursor)
+		painter.cursor(scene.Cursor.Inset(-painter.px(vimCursorOutset)), scene.Pending, cursor)
 	}
 
 	painter.labels(scene.Labels)
@@ -298,7 +311,7 @@ func (p *vimPainter) cursor(box image.Rectangle, pending bool, color uint32) {
 		VimOp{Kind: VimOpRect, Bounds: box, Fill: vimWithAlpha(color, vimCursorFillShare)},
 		VimOp{
 			Kind:   VimOpRect,
-			Bounds: image.Rect(box.Min.X, box.Min.Y, box.Min.X+vimCursorStroke, box.Max.Y),
+			Bounds: image.Rect(box.Min.X, box.Min.Y, box.Min.X+p.px(vimCursorStroke), box.Max.Y),
 			Fill:   color,
 		},
 	)
@@ -334,9 +347,9 @@ func (p *vimPainter) lens(scene VimScene, cursor uint32) {
 	width := widths[0] + widths[1] + widths[2] + padX*vimSides
 	height := badge.EstimateTextHeight(plain.size) + padY*vimSides
 
-	top := scene.Cursor.Min.Y - vimLensGap - height
+	top := scene.Cursor.Min.Y - p.px(vimLensGap) - height
 	if top < 0 {
-		top = scene.Cursor.Max.Y + vimLensGap
+		top = scene.Cursor.Max.Y + p.px(vimLensGap)
 	}
 
 	left := max(scene.Cursor.Min.X-padX, 0)
@@ -379,6 +392,7 @@ func (p *vimPainter) lens(scene VimScene, cursor uint32) {
 // status at its right end. The status is cut short before it reaches the
 // right status.
 func (p *vimPainter) statusBar(scene VimScene) {
+	pad := p.px(vimStatusPad)
 	style := p.style
 	bar := VimStatusBar(scene.Region, style)
 	face := vimFace{family: style.FontFamily, size: vimFontSize(style)}
@@ -390,17 +404,17 @@ func (p *vimPainter) statusBar(scene VimScene) {
 		VimOp{Kind: VimOpRect, Bounds: bar, Fill: badge.ParseHexARGB(style.StatusBackgroundColor)},
 		VimOp{
 			Kind:   VimOpRect,
-			Bounds: image.Rect(bar.Min.X, bar.Min.Y, bar.Max.X, bar.Min.Y+vimStatusRule),
+			Bounds: image.Rect(bar.Min.X, bar.Min.Y, bar.Max.X, bar.Min.Y+p.px(vimStatusRule)),
 			Fill:   badge.ParseHexARGB(style.Badge.Border),
 		},
 	)
 
-	chipLeft := bar.Min.X + vimStatusPad
+	chipLeft := bar.Min.X + pad
 	chip := image.Rect(
 		chipLeft,
-		bar.Min.Y+vimChipInset,
-		chipLeft+p.width(scene.Mode, bold)+vimChipPadX*vimSides,
-		bar.Max.Y-vimChipInset,
+		bar.Min.Y+p.px(vimChipInset),
+		chipLeft+p.width(scene.Mode, bold)+p.px(vimChipPadX)*vimSides,
+		bar.Max.Y-p.px(vimChipInset),
 	)
 	chipOp := VimOp{
 		Kind:   VimOpRoundedRect,
@@ -423,7 +437,7 @@ func (p *vimPainter) statusBar(scene VimScene) {
 	p.ops = append(p.ops, chipOp)
 	p.text(scene.Mode, chip, chipText, bold)
 
-	right := bar.Max.X - vimStatusPad*vimSides
+	right := bar.Max.X - pad*vimSides
 	if scene.StatusRight != "" {
 		rightWidth := p.width(scene.StatusRight, face)
 		p.text(
@@ -432,10 +446,10 @@ func (p *vimPainter) statusBar(scene VimScene) {
 			textColor,
 			face,
 		)
-		right -= rightWidth + vimStatusPad*vimSides
+		right -= rightWidth + pad*vimSides
 	}
 
-	left := chip.Max.X + vimStatusPad*vimSides
+	left := chip.Max.X + pad*vimSides
 	if status := p.fit(scene.Status, right-left, face, scene.StatusTyped); status != "" {
 		p.text(
 			status,
@@ -449,6 +463,8 @@ func (p *vimPainter) statusBar(scene VimScene) {
 // notice is the hint badge near the top of the region that says what a wait
 // is: a ring beside a bold title and, under it, a detail line.
 func (p *vimPainter) notice(scene VimScene) {
+	pad, markSize := p.px(vimNoticePad), p.px(vimNoticeMark)
+	gap, lineGap := p.px(vimNoticeGap), p.px(vimNoticeLineGap)
 	style := p.style
 	face := vimFace{family: style.FontFamily, size: vimFontSize(style)}
 	bold := face
@@ -464,23 +480,26 @@ func (p *vimPainter) notice(scene VimScene) {
 		rows = vimNoticeRowsWithDetail
 	}
 
-	textHeight := rows*lineHeight + (rows-1)*vimNoticeLineGap
-	width := textWidth + vimNoticeMark + vimNoticeGap + vimNoticePad*vimSides
-	height := max(textHeight, vimNoticeMark) + vimNoticePad*vimSides
+	textHeight := rows*lineHeight + (rows-1)*lineGap
+	width := textWidth + markSize + gap + pad*vimSides
+	height := max(textHeight, markSize) + pad*vimSides
 
 	left := scene.Region.Min.X + max((scene.Region.Dx()-width)/vimHalves, 0)
-	top := min(scene.Region.Min.Y+vimNoticeTop, max(scene.Region.Max.Y-height, scene.Region.Min.Y))
+	top := min(
+		scene.Region.Min.Y+p.px(vimNoticeTop),
+		max(scene.Region.Max.Y-height, scene.Region.Min.Y),
+	)
 	card := image.Rect(left, top, left+width, top+height)
 
-	markTop := card.Min.Y + (height-vimNoticeMark)/vimHalves
+	markTop := card.Min.Y + (height-markSize)/vimHalves
 	mark := image.Rect(
-		card.Min.X+vimNoticePad,
+		card.Min.X+pad,
 		markTop,
-		card.Min.X+vimNoticePad+vimNoticeMark,
-		markTop+vimNoticeMark,
+		card.Min.X+pad+markSize,
+		markTop+markSize,
 	)
 
-	textLeft := mark.Max.X + vimNoticeGap
+	textLeft := mark.Max.X + gap
 	textTop := card.Min.Y + (height-textHeight)/vimHalves
 	titleBox := image.Rect(textLeft, textTop, textLeft+p.width(title, bold), textTop+lineHeight)
 
@@ -489,7 +508,7 @@ func (p *vimPainter) notice(scene VimScene) {
 	p.ops = append(p.ops, vimSpinner(mark, scene.Spin, badge.ParseHexARGB(style.ModeColor))...)
 
 	if detail != "" {
-		detailTop := titleBox.Max.Y + vimNoticeLineGap
+		detailTop := titleBox.Max.Y + lineGap
 		p.text(
 			detail,
 			image.Rect(textLeft, detailTop, textLeft+p.width(detail, face), detailTop+lineHeight),
