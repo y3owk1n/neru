@@ -430,6 +430,7 @@ func (o *winOverlay) drawRecursiveLabelBackground(
 	labelSize float64,
 ) {
 	scale := o.scale()
+
 	rect, radius := style.LabelPlate(label, cell, labelSize, scale)
 	if rect.Empty() {
 		return
