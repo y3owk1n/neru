@@ -17,7 +17,7 @@ These rules fail silently at runtime, not at compile time. Read them before edit
 
 ## The Linux backends
 
-- **Shared code never touches cgo** (#1177). Layout, animation, offsets and labels live once on `sharedOverlay`. What differs per backend goes behind the `overlaySurface` interface (`overlay_shared_cgo.go`): buffers, scale, window lifecycle, the draw primitives, the badge slots and `alive()`. Primitives take Go types and do their own C marshaling, including CString lifetimes.
+- **Shared code never touches cgo** (#1177). Layout, animation, offsets and labels live once on `sharedOverlay`, and the recursive grid zoom's state and math in `recursivegrid.Zoom`, which Windows shares. What differs per backend goes behind the `overlaySurface` interface (`overlay_shared_cgo.go`): buffers, scale, window lifecycle, the draw primitives, the badge slots and `alive()`. Primitives take Go types and do their own C marshaling, including CString lifetimes.
 - **The exported methods live on `sharedOverlay` and are promoted into `x11Overlay` / `wlrootsOverlay`. The manager's nil check is what makes a call safe** (ADR 0010). A promoted method called through a nil backend pointer panics before any guard inside it runs. Every dispatch in `linux/manager.go` nil-checks the pointer first and reads it once. Deleting one of those checks turns a silent no-op into a crash.
 - Most promoted methods also guard with `drawable()`, which checks that a surface is wired and still `alive()`.
 - **The `!cgo` twins keep their methods per backend.** Their constructors always return nil, so every body is written to run on a nil receiver.
