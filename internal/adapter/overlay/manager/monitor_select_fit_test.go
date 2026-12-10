@@ -138,3 +138,28 @@ func TestLayoutMonitorSelectPanel_PaddingPixels(t *testing.T) {
 		t.Errorf("padding heightened the panel by %d px, want 10", got)
 	}
 }
+
+// TestLayoutMonitorSelectPanel_SubtitleBelow pins the monitor name under the
+// label, inside the panel, which every platform draws from these rects.
+func TestLayoutMonitorSelectPanel_SubtitleBelow(t *testing.T) {
+	t.Parallel()
+
+	style := manager.MonitorSelectStyle{
+		FontSize:         96,
+		SubtitleFontSize: 18,
+		PaddingX:         -1,
+		PaddingY:         -1,
+	}
+
+	panel, label, subtitle, _ := manager.LayoutMonitorSelectPanel(
+		image.Rect(0, 0, 1470, 956), "1", "Built-in Retina Display", style, 1,
+	)
+
+	if subtitle.Min.Y < label.Max.Y {
+		t.Errorf("subtitle %v starts above the label's bottom %d", subtitle, label.Max.Y)
+	}
+
+	if !label.In(panel) || !subtitle.In(panel) {
+		t.Errorf("label %v or subtitle %v outside the panel %v", label, subtitle, panel)
+	}
+}

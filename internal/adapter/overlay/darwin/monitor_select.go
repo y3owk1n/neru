@@ -38,6 +38,15 @@ func (m *Manager) DrawMonitorSelect(
 		// which matters with the handler lock held.
 		fitted := style.FittedTo(target, 1)
 
+		// The same layout as Linux and Windows, within the monitor's panel.
+		panel, labelRect, subtitleRect, radius := manager.LayoutMonitorSelectPanel(
+			target.Bounds.Sub(target.Bounds.Min),
+			target.Label,
+			target.Subtitle,
+			fitted,
+			1,
+		)
+
 		cTargets[idx] = C.MonitorSelectTargetData{
 			fontSize:         C.int(fitted.FontSize),
 			subtitleFontSize: C.int(fitted.SubtitleFontSize),
@@ -49,17 +58,16 @@ func (m *Manager) DrawMonitorSelect(
 			subtitle:         C.CString(target.Subtitle),
 			isSelected:       C.int(boolToInt(target.Selected)),
 			matchedPrefixLen: C.int(target.MatchedPrefixLen),
+			panel:            cRect(panel),
+			labelRect:        cRect(labelRect),
+			subtitleRect:     cRect(subtitleRect),
+			radius:           C.double(radius),
 		}
 	}
 
 	cStyle := C.MonitorSelectStyle{
-		fontSize:           C.int(style.FontSize),
-		subtitleFontSize:   C.int(style.SubtitleFontSize),
 		fontFamily:         cStringOrNil(style.FontFamily),
 		subtitleFontFamily: cStringOrNil(style.SubtitleFontFamily),
-		borderRadius:       C.int(style.BorderRadius),
-		paddingX:           C.int(style.PaddingX),
-		paddingY:           C.int(style.PaddingY),
 		borderWidth:        C.int(style.BorderWidth),
 		backgroundColor:    cStringOrNil(style.BackgroundColor),
 		textColor:          cStringOrNil(style.TextColor),
