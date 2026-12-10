@@ -356,22 +356,14 @@ func screens() ([]ports.Screen, error) {
 
 // uniquelyNamedScreens applies the naming rule on screens. Split out for tests.
 func uniquelyNamedScreens(monitors []displayMonitor) []ports.Screen {
-	seen := make(map[string]int, len(monitors))
+	screens := make([]ports.Screen, 0, len(monitors))
 	for _, monitor := range monitors {
-		seen[strings.ToLower(monitor.name)]++
+		screens = append(screens, ports.Screen{Name: monitor.name, Bounds: monitor.bounds})
 	}
 
-	result := make([]ports.Screen, 0, len(monitors))
-	for _, monitor := range monitors {
-		name := monitor.name
-		if seen[strings.ToLower(name)] > 1 {
-			name = name + " (" + strings.TrimPrefix(monitor.device, `\\.\`) + ")"
-		}
-
-		result = append(result, ports.Screen{Name: name, Bounds: monitor.bounds})
-	}
-
-	return result
+	return ports.NameScreens(screens, func(index int) string {
+		return strings.TrimPrefix(monitors[index].device, `\\.\`)
+	})
 }
 
 func foregroundWindowHandle() (windows.HWND, error) {

@@ -2,7 +2,9 @@ package ports
 
 import (
 	"context"
+	"fmt"
 	"image"
+	"strconv"
 	"strings"
 )
 
@@ -50,7 +52,8 @@ type SystemPort interface {
 	// ApplicationBundleIDByPID returns the bundle ID (or equivalent) of the app with the given PID.
 	ApplicationBundleIDByPID(ctx context.Context, pid int) (string, error)
 
-	// ScreenBounds returns the bounds of the active screen.
+	// ScreenBounds returns the bounds of the active screen: the one holding the
+	// cursor, else the nearest (ScreenAt).
 	ScreenBounds(ctx context.Context) (image.Rectangle, error)
 
 	// ScreenScale returns how many pixels of bounds, as ScreenBounds reports
@@ -62,9 +65,8 @@ type SystemPort interface {
 	ScreenScale(ctx context.Context, bounds image.Rectangle) (float64, error)
 
 	// Screens returns every connected screen with name and bounds, in
-	// enumeration order. Names aren't unique (identical monitors share one), so
-	// callers keep the Screen they picked and don't look it up by name again.
-	// Nil or empty when no screens are detected.
+	// enumeration order, named by NameScreens. Nil or empty when no screens
+	// are detected.
 	Screens(ctx context.Context) ([]Screen, error)
 
 	// FocusedWindowBounds returns the focused window's bounds and true, or a
@@ -200,8 +202,81 @@ type Screen struct {
 	Bounds image.Rectangle
 }
 
-// ScreenByName finds the screen whose name matches, case-insensitively. When
-// several share the name, the first in enumeration order wins.
+// NameScreens gives each screen a name no other has. A nameless screen becomes
+// "monitor-N", N its 1-based place in the list. Screens sharing a name get a
+// suffix such as "(2)": tag(i) for screens[i], or the 1-based count among that
+// name when tag is nil or returns "". Every adapter's Screens applies it.
+func NameScreens(screens []Screen, tag func(index int) string) []Screen {
+	named := make([]Screen, len(screens))
+	shared := make(map[string]int, len(screens))
+
+	for index, screen := range screens {
+		if screen.Name == "" {
+			screen.Name = fmt.Sprintf("monitor-%d", index+1)
+		}
+
+		named[index] = screen
+		shared[strings.ToLower(screen.Name)]++
+	}
+
+	count := make(map[string]int, len(shared))
+
+	for index, screen := range named {
+		key := strings.ToLower(screen.Name)
+		if shared[key] == 1 {
+			continue
+		}
+
+		count[key]++
+
+		suffix := ""
+		if tag != nil {
+			suffix = tag(index)
+		}
+
+		if suffix == "" {
+			suffix = strconv.Itoa(count[key])
+		}
+
+		// Count past a suffixed name another screen already has.
+		for shared[strings.ToLower(screen.Name+" ("+suffix+")")] > 0 {
+			count[key]++
+			suffix = strconv.Itoa(count[key])
+		}
+
+		named[index].Name = screen.Name + " (" + suffix + ")"
+		shared[strings.ToLower(named[index].Name)]++
+	}
+
+	return named
+}
+
+// ScreenAt returns the screen holding point, else the nearest one, so a cursor
+// in a gap between monitors still has a screen. False with no screens.
+func ScreenAt(screens []Screen, point image.Point) (Screen, bool) {
+	var (
+		nearest  Screen
+		distance = -1
+	)
+
+	for _, screen := range screens {
+		if point.In(screen.Bounds) {
+			return screen, true
+		}
+
+		dx := max(screen.Bounds.Min.X-point.X, point.X-(screen.Bounds.Max.X-1), 0)
+		dy := max(screen.Bounds.Min.Y-point.Y, point.Y-(screen.Bounds.Max.Y-1), 0)
+
+		if squared := dx*dx + dy*dy; distance < 0 || squared < distance {
+			nearest, distance = screen, squared
+		}
+	}
+
+	return nearest, distance >= 0
+}
+
+// ScreenByName finds the screen whose name matches, case-insensitively.
+// NameScreens makes names unique, so at most one matches.
 func ScreenByName(screens []Screen, name string) (Screen, bool) {
 	for _, screen := range screens {
 		if strings.EqualFold(screen.Name, name) {

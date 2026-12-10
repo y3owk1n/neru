@@ -17,8 +17,7 @@ type DisplaysData struct {
 }
 
 // CursorData is the payload of `neru query cursor`. Display and DisplayIndex
-// name the display under the cursor, or are null if none. The index tells
-// apart displays that share a name.
+// name the display under the cursor, or are null if none.
 type CursorData struct {
 	X            int     `json:"x"`
 	Y            int     `json:"y"`

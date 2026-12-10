@@ -37,9 +37,8 @@ var queryDisplaysCmd = &cobra.Command{
 	Long: `List every connected display with its position, size and scale, in the
 order the platform enumerates them.
 
-The name is the one 'neru action move_monitor --name' takes. Two identical
-monitors can share a name, so the position in the list is what tells them
-apart.
+The name is the one 'neru action move_monitor --name' takes. Identical
+monitors get a suffix such as "(2)", so every name is unique.
 
 Examples:
   neru query displays

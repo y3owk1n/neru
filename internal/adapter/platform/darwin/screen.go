@@ -29,8 +29,7 @@ func ActiveScreenBounds() image.Rectangle {
 }
 
 // Screens returns every connected screen's localized name and bounds, in
-// NSScreen order. Identical monitors share a name, so callers keep the entry
-// they picked and don't look it up by name.
+// NSScreen order, named by ports.NameScreens.
 func Screens() []ports.Screen {
 	var count C.int
 
@@ -55,7 +54,7 @@ func Screens() []ports.Screen {
 		})
 	}
 
-	return screens
+	return ports.NameScreens(screens, nil)
 }
 
 // IsScreenZoomed reports whether Accessibility Zoom is zoomed in. For

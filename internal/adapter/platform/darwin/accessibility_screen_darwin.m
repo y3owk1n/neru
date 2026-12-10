@@ -484,22 +484,7 @@ CGRect NeruGetMainScreenBounds(void) {
 /// @return Active screen bounds rectangle
 CGRect NeruGetActiveScreenBounds(void) {
 	@autoreleasepool {
-		// Get current mouse location in screen coordinates
-		NSPoint mouseLoc = [NSEvent mouseLocation];
-
-		// Find the screen containing the mouse cursor
-		NSScreen *activeScreen = nil;
-		for (NSScreen *screen in [NSScreen screens]) {
-			if (NSPointInRect(mouseLoc, screen.frame)) {
-				activeScreen = screen;
-				break;
-			}
-		}
-
-		// Fall back to main screen if mouse is somehow not on any screen
-		if (!activeScreen) {
-			activeScreen = [NSScreen mainScreen];
-		}
+		NSScreen *activeScreen = NeruScreenNearestPoint([NSEvent mouseLocation]);
 		if (!activeScreen) {
 			return CGRectZero;
 		}
@@ -517,6 +502,30 @@ CGRect NeruGetActiveScreenBounds(void) {
 
 		return cgFrame;
 	}
+}
+
+/// The screen holding point (AppKit coordinates), else the nearest one. nil
+/// only with no screens.
+NSScreen *NeruScreenNearestPoint(NSPoint point) {
+	NSScreen *nearest = nil;
+	CGFloat nearestDistance = CGFLOAT_MAX;
+
+	for (NSScreen *screen in [NSScreen screens]) {
+		NSRect frame = screen.frame;
+		if (NSPointInRect(point, frame)) {
+			return screen;
+		}
+
+		CGFloat dx = MAX(MAX(NSMinX(frame) - point.x, point.x - NSMaxX(frame)), 0);
+		CGFloat dy = MAX(MAX(NSMinY(frame) - point.y, point.y - NSMaxY(frame)), 0);
+		CGFloat distance = dx * dx + dy * dy;
+		if (distance < nearestDistance) {
+			nearest = screen;
+			nearestDistance = distance;
+		}
+	}
+
+	return nearest;
 }
 
 /// Get every connected screen, name and bounds together, in NSScreen order.
@@ -544,9 +553,6 @@ NeruScreenInfo *NeruGetScreens(int *outCount) {
 		int count = 0;
 		for (NSScreen *screen in screens) {
 			const char *utf8 = [screen.localizedName UTF8String];
-			if (!utf8 || utf8[0] == '\0') {
-				continue;
-			}
 
 			NSRect nsFrame = screen.frame;
 
@@ -556,7 +562,7 @@ NeruScreenInfo *NeruGetScreens(int *outCount) {
 			cgFrame.size.width = nsFrame.size.width;
 			cgFrame.size.height = nsFrame.size.height;
 
-			char *name = strdup(utf8);
+			char *name = strdup(utf8 ? utf8 : "");
 			if (!name) {
 				continue;
 			}
