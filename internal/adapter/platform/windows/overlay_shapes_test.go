@@ -40,6 +40,65 @@ func TestFillRoundedRect_Offscreen(t *testing.T) {
 	}
 }
 
+// A radius past half the smaller side draws a pill, as Cairo clamps it on
+// Linux.
+func TestOverlayWindow_RoundedRectRadius(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		draw   func(window *OverlayWindow, radius float64)
+		radius float64
+		want   float64
+	}{
+		{
+			name: "fill past half",
+			draw: func(window *OverlayWindow, radius float64) {
+				window.FillRoundedRect(image.Rect(10, 10, 30, 16), radius, 0xFF0000FF)
+			},
+			radius: 20, want: 3,
+		},
+		{
+			name: "stroke past half",
+			draw: func(window *OverlayWindow, radius float64) {
+				window.StrokeRoundedRect(image.Rect(10, 10, 30, 16), radius, 0xFF0000FF, 1)
+			},
+			radius: 20, want: 3,
+		},
+		{
+			name: "stroke within half",
+			draw: func(window *OverlayWindow, radius float64) {
+				window.StrokeRoundedRect(image.Rect(10, 10, 30, 16), radius, 0xFF0000FF, 1)
+			},
+			radius: 2, want: 2,
+		},
+		{
+			name: "fill within half",
+			draw: func(window *OverlayWindow, radius float64) {
+				window.FillRoundedRect(image.Rect(10, 10, 30, 16), radius, 0xFF0000FF)
+			},
+			radius: 2, want: 2,
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			window := &OverlayWindow{width: 100, height: 100}
+			testCase.draw(window, testCase.radius)
+
+			if len(window.cmds) != 1 {
+				t.Fatalf("queued %d commands, want 1", len(window.cmds))
+			}
+
+			if got := window.cmds[0].radius; got != testCase.want {
+				t.Errorf("queued radius %v, want %v", got, testCase.want)
+			}
+		})
+	}
+}
+
 func TestClear_DrainsQueues(t *testing.T) {
 	t.Parallel()
 
