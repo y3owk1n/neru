@@ -68,6 +68,8 @@ type cursorRequest struct {
 type Animator struct {
 	pos  func() image.Point
 	move func(image.Point) error
+	// scale is pixels per point, or nil for 1.
+	scale func() float64
 
 	mu     sync.Mutex
 	reqCh  chan cursorRequest
@@ -97,6 +99,20 @@ func New(
 		move:      move,
 		injectSem: make(chan struct{}, 1),
 	}
+}
+
+// NewScaled is New for a platform whose pixels are smaller than points.
+// durationPerPixel is per point, divided by scale. scale runs on the worker,
+// so it may block.
+func NewScaled(
+	pos func() image.Point,
+	move func(image.Point) error,
+	scale func() float64,
+) *Animator {
+	animator := New(pos, move)
+	animator.scale = scale
+
+	return animator
 }
 
 // Stop cancels any animation and releases waiters so a direct warp wins.
@@ -323,7 +339,14 @@ restart:
 
 	distance := math.Hypot(float64(req.end.X-start.X), float64(req.end.Y-start.Y))
 
-	duration := math.Min(float64(req.maxDuration), distance*req.durationPerPixel)
+	perPixel := req.durationPerPixel
+	if a.scale != nil {
+		if scale := a.scale(); scale > 0 {
+			perPixel /= scale
+		}
+	}
+
+	duration := math.Min(float64(req.maxDuration), distance*perPixel)
 	if req.fixedDuration > 0 {
 		duration = float64(req.fixedDuration)
 	}

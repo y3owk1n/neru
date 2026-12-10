@@ -197,26 +197,49 @@ func (s *relativeCursorSystem) MoveCursorBy(
 }
 
 func TestMoveMouseRelative_Native(t *testing.T) {
-	ctx := context.Background()
-	sys := &relativeCursorSystem{
-		MockSystemPort: &portmocks.MockSystemPort{
-			CursorPositionFunc: func(context.Context) (image.Point, error) {
-				t.Fatal("CursorPosition() should not be called for native relative movement")
-
-				return image.Point{}, nil
-			},
+	tests := []struct {
+		name     string
+		scale    float64
+		scaleErr error
+		want     image.Point
+	}{
+		{name: "unscaled", scale: 1, want: image.Point{X: 10, Y: -5}},
+		{name: "200%", scale: 2, want: image.Point{X: 20, Y: -10}},
+		{
+			name:     "scale not supported",
+			scaleErr: derrors.New(derrors.CodeNotSupported, "no scale"),
+			want:     image.Point{X: 10, Y: -5},
 		},
-		handled: true,
-	}
-	service := newTestActionService(&portmocks.MockMousePort{}, sys)
-
-	err := service.MoveMouseRelative(ctx, 10, -5)
-	if err != nil {
-		t.Fatalf("MoveMouseRelative() error = %v", err)
 	}
 
-	if sys.moved != (image.Point{X: 10, Y: -5}) {
-		t.Fatalf("MoveMouseRelative() delta = %v, want (10,-5)", sys.moved)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			sys := &relativeCursorSystem{
+				MockSystemPort: &portmocks.MockSystemPort{
+					CursorPositionFunc: func(context.Context) (image.Point, error) {
+						t.Fatal(
+							"CursorPosition() should not be called for native relative movement",
+						)
+
+						return image.Point{}, nil
+					},
+					ScreenScaleFunc: func(context.Context, image.Rectangle) (float64, error) {
+						return test.scale, test.scaleErr
+					},
+				},
+				handled: true,
+			}
+			service := newTestActionService(&portmocks.MockMousePort{}, sys)
+
+			err := service.MoveMouseRelative(context.Background(), 10, -5)
+			if err != nil {
+				t.Fatalf("MoveMouseRelative() error = %v", err)
+			}
+
+			if sys.moved != test.want {
+				t.Fatalf("MoveMouseRelative() delta = %v, want %v", sys.moved, test.want)
+			}
+		})
 	}
 }
 

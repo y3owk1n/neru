@@ -56,8 +56,9 @@ type SystemPort interface {
 	// ScreenScale returns how many pixels of bounds, as ScreenBounds reports
 	// them, make one apparent unit: 1.5 on a Windows monitor at 150%, the
 	// Xft.dpi factor on X11, 1 on macOS and Wayland (already logical). Callers
-	// size perceived things (grid cells) in apparent units and multiply. A
-	// platform that can't read it returns CodeNotSupported, treated as 1.
+	// size perceived things (grid cells) in apparent units and multiply. Empty
+	// bounds mean the screen under the cursor. A platform that can't read it
+	// returns CodeNotSupported, treated as 1.
 	ScreenScale(ctx context.Context, bounds image.Rectangle) (float64, error)
 
 	// Screens returns every connected screen with name and bounds, in

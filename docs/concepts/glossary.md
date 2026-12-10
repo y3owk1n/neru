@@ -78,6 +78,11 @@ Clicks pass through it.
 named after it, such as `config.override.toml`. Its values win over your
 config. See [How the layers combine](../guide/configuring.md#how-the-layers-combine).
 
+**Point.** The unit Neru measures pointer distances and grid sizes in, as
+macOS does. On a Windows or X11 display scaled to 200%, one point is two
+pixels, so a distance looks the same on every platform. Positions such as
+`move_mouse --x --y` stay in pixels.
+
 **Primary.** The main modifier of each platform: `Cmd` on macOS, `Ctrl` on
 Linux and Windows. Write `Primary` in a hotkey to share one config across
 platforms.

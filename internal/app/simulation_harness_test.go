@@ -1382,10 +1382,11 @@ func firstGridLabelKey(sim *simHarness) string {
 	return strings.ToLower(string([]rune(label)[0]))
 }
 
-// simDisplay is one monitor of the simulated desktop.
+// simDisplay is one monitor of the simulated desktop. A zero scale is 1.
 type simDisplay struct {
 	name   string
 	bounds image.Rectangle
+	scale  float64
 }
 
 // simDesktop is the fixture desktop's display arrangement. A display change
@@ -1573,6 +1574,20 @@ func buildSimHarness(
 		},
 		ScreenBoundsFunc: func(_ context.Context) (image.Rectangle, error) {
 			return activeBounds(), nil
+		},
+		ScreenScaleFunc: func(_ context.Context, bounds image.Rectangle) (float64, error) {
+			// Empty bounds mean the screen under the cursor (ports.SystemPort).
+			if bounds.Empty() {
+				bounds = activeBounds()
+			}
+
+			for _, display := range desktop.all() {
+				if display.bounds == bounds && display.scale > 0 {
+					return display.scale, nil
+				}
+			}
+
+			return 1, nil
 		},
 		ScreensFunc: func(_ context.Context) ([]ports.Screen, error) {
 			current := desktop.all()

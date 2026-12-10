@@ -1941,6 +1941,33 @@ func TestSimulation_MonitorNextSpatialOrder(t *testing.T) {
 	}
 }
 
+// move_mouse_relative steps in apparent units, so at 200% it moves twice the
+// pixels, as far as the same step on macOS.
+func TestSimulation_MoveRelativeScaled(t *testing.T) {
+	for _, testCase := range []struct {
+		name  string
+		scale float64
+		want  image.Point
+	}{
+		{name: "100%", scale: 1, want: image.Point{X: 1010, Y: 520}},
+		{name: "200%", scale: 2, want: image.Point{X: 1060, Y: 500}},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			sim := newSimHarnessWithDisplays(t, simConfig(), nil, []simDisplay{
+				{name: mainDisplayName, bounds: simScreen, scale: testCase.scale},
+			})
+
+			if moved := sim.action("move_mouse_relative", "--dx=50", "--dy=-20"); !moved.Success {
+				t.Fatalf("move_mouse_relative failed: %s (%s)", moved.Message, moved.Code)
+			}
+
+			sim.waitFor(fmt.Sprintf("cursor at %v", testCase.want), func() bool {
+				return sim.cursor.position() == testCase.want
+			})
+		})
+	}
+}
+
 func TestSimulation_MonitorSelectUnsupported(t *testing.T) {
 	sim := newSimHarnessHeadlessOverlay(t, monitorSelectConfig(), []simDisplay{
 		{name: mainDisplayName, bounds: simScreen},
