@@ -870,6 +870,8 @@ func (o *sharedOverlay) repaintHints(
 	o.lastHintOffset = offset
 
 	fontSize := float64(max(style.FontSize(), 1))
+	scale := o.srf.surfaceScale()
+
 	for _, hint := range hintsSlice {
 		// Translate the screen local element center onto the active monitor.
 		pos := hint.Position().Add(o.originOffset)
@@ -877,8 +879,8 @@ func (o *sharedOverlay) repaintHints(
 			boundary := badge.CenteredOn(pos, hint.Size().X, hint.Size().Y)
 			o.drawRoundedRect(
 				boundary,
-				badge.BorderRadius(
-					style.BoundaryBorderRadius(), boundary, hintBoundaryAutoRadiusMax,
+				badge.ScaledRadius(
+					style.BoundaryBorderRadius(), boundary, hintBoundaryAutoRadiusMax, scale,
 				),
 				badge.ParseHexARGB(style.BoundaryBackgroundColor()),
 				badge.ParseHexARGB(style.BoundaryBorderColor()),
@@ -888,7 +890,6 @@ func (o *sharedOverlay) repaintHints(
 
 		label := hint.Label()
 		// Size from the scaled font. Position stays in device pixels.
-		scale := o.srf.surfaceScale()
 		badgeWidth, badgeHeight := badge.HintSize(
 			label,
 			badge.TextFont{Family: style.FontFamily(), Size: fontSize * scale, Bold: true},
