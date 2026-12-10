@@ -104,7 +104,8 @@ func (s *recordingSurface) roundedRectPrim(
 	bounds image.Rectangle, radius float64, fill, border uint32, lineWidth float64,
 ) {
 	s.rects = append(s.rects, recordedRect{
-		bounds: bounds, radius: radius, fill: fill, border: border, lineWidth: lineWidth, rounded: true,
+		bounds: bounds, radius: radius, fill: fill, border: border,
+		lineWidth: lineWidth, rounded: true,
 	})
 }
 
