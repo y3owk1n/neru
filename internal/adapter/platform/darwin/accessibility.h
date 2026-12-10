@@ -227,6 +227,15 @@ int NeruScrollAtPoint(CGPoint pos, int deltaX, int deltaY, CGEventFlags flags);
 
 #pragma mark - Mouse Action Functions
 
+/// Advance a button's click count. A click within intervalMs and a few points
+/// of the button's last one continues its sequence, else a new one starts at 1.
+/// @param button Mouse button clicked
+/// @param position Click position
+/// @param nowMs Click time in milliseconds
+/// @param intervalMs Longest gap that still counts as a multi-click
+/// @return The click count to put on the click's events
+int NeruNextClickCount(CGMouseButton button, CGPoint position, long long nowMs, double intervalMs);
+
 /// Perform left click at position
 /// @param position Target position
 /// @param restoreCursor Whether to restore cursor position after click

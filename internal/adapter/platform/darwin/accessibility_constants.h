@@ -29,9 +29,6 @@ static const CGFloat kNeruZoomViewportMarginPoints = 8.0;
 
 #pragma mark - Click Detection Constants
 
-/// Maximum time between clicks to be considered a multi-click sequence (milliseconds)
-static const CFTimeInterval kNeruDoubleClickIntervalMs = 500.0;
-
 /// Maximum distance between clicks to be considered at the same position (points)
 static const CGFloat kNeruDoubleClickDistancePoints = 5.0;
 

@@ -79,6 +79,21 @@ func eventsForButton(button action.MouseButton) cgButtonEvents {
 	}
 }
 
+// nextClickCount advances the click count a click of button at point gets,
+// as the click path does with the system double-click interval.
+func nextClickCount(
+	button action.MouseButton,
+	point image.Point,
+	nowMs int64,
+	intervalMs float64,
+) int {
+	pos := C.CGPoint{x: C.CGFloat(point.X), y: C.CGFloat(point.Y)}
+
+	return int(C.NeruNextClickCount(
+		eventsForButton(button).button, pos, C.longlong(nowMs), C.double(intervalMs),
+	))
+}
+
 // IsMouseButtonDown returns whether the given mouse button is down.
 func IsMouseButtonDown(button action.MouseButton) bool {
 	return heldButtons.IsDown(button)

@@ -101,3 +101,47 @@ func TestReleaseMoveType(t *testing.T) {
 		})
 	}
 }
+
+// clickTestEpoch moves each run of TestNextClickCount far past the last, since
+// the click state outlives a run.
+var clickTestEpoch int64
+
+// Each button counts its own clicks. A click continues the sequence within the
+// interval and a few points of the last one.
+func TestNextClickCount(t *testing.T) {
+	const intervalMs = 500
+
+	clickTestEpoch += 1_000_000_000
+
+	first := image.Pt(100, 100)
+
+	steps := []struct {
+		name   string
+		button action.MouseButton
+		point  image.Point
+		nowMs  int64
+		want   int
+	}{
+		{"first click", action.ButtonLeft, first, clickTestEpoch, 1},
+		{"second click close by", action.ButtonLeft, image.Pt(102, 100), clickTestEpoch + 200, 2},
+		{"right starts its own count", action.ButtonRight, first, clickTestEpoch + 250, 1},
+		{"right double clicks", action.ButtonRight, first, clickTestEpoch + 300, 2},
+		{"left keeps counting", action.ButtonLeft, first, clickTestEpoch + 400, 3},
+		{"middle starts its own count", action.ButtonMiddle, first, clickTestEpoch + 450, 1},
+		{"a full interval later starts over", action.ButtonLeft, first, clickTestEpoch + 900, 1},
+		{
+			"a click farther away starts over",
+			action.ButtonLeft,
+			image.Pt(120, 100),
+			clickTestEpoch + 1000,
+			1,
+		},
+	}
+
+	for _, step := range steps {
+		got := nextClickCount(step.button, step.point, step.nowMs, intervalMs)
+		if got != step.want {
+			t.Errorf("%s: click count = %d, want %d", step.name, got, step.want)
+		}
+	}
+}

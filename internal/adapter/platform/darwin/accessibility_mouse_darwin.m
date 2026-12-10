@@ -11,7 +11,7 @@
 
 #import <Cocoa/Cocoa.h>
 #import <os/lock.h>
-#include <sys/time.h>
+#include <time.h>
 
 #pragma mark - Mouse Functions
 
@@ -85,7 +85,44 @@ int NeruPerformMouseUpAtCursor(CGEventType upEvent, CGMouseButton button) {
 	return 1;
 }
 
-/// Generic click at position
+/// One button's multi-click state
+typedef struct {
+	CGPoint lastPosition;   ///< Last click position
+	long long lastClickMs;  ///< Last click time
+	int clickCount;         ///< Current click count
+} ClickState;
+
+/// Click state per button (left, right, other)
+static ClickState clickStates[3];
+
+/// Lock guarding clickStates. Clicks may come from concurrent goroutines via
+/// the CGo bridge.
+static os_unfair_lock clickStateLock = OS_UNFAIR_LOCK_INIT;
+
+/// Current time in milliseconds, from a clock that never steps back
+static long long getCurrentTimeMs(void) { return (long long)(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1000000); }
+
+int NeruNextClickCount(CGMouseButton button, CGPoint position, long long nowMs, double intervalMs) {
+	ClickState *state = &clickStates[button < 3 ? button : 2];
+
+	os_unfair_lock_lock(&clickStateLock);
+
+	double distance = hypot(position.x - state->lastPosition.x, position.y - state->lastPosition.y);
+	if (state->clickCount > 0 && nowMs - state->lastClickMs < intervalMs && distance < kNeruDoubleClickDistancePoints) {
+		state->clickCount++;
+	} else {
+		state->clickCount = 1;
+	}
+	state->lastPosition = position;
+	state->lastClickMs = nowMs;
+	int clickCount = state->clickCount;
+
+	os_unfair_lock_unlock(&clickStateLock);
+	return clickCount;
+}
+
+/// Generic click at position. Sets the click count macOS reads double and
+/// triple clicks from, within the system double-click interval.
 /// @param pos Target position
 /// @param downEvent Mouse down event type
 /// @param upEvent Mouse up event type
@@ -106,6 +143,12 @@ static int performClickAtPosition(
 		}
 	}
 
+	double intervalMs;
+	@autoreleasepool {
+		intervalMs = [NSEvent doubleClickInterval] * 1000;
+	}
+	int clickCount = NeruNextClickCount(button, pos, getCurrentTimeMs(), intervalMs);
+
 	postMouseMoveLocked(pos, kCGEventMouseMoved, kCGMouseButtonLeft);
 
 	CGEventRef down = CGEventCreateMouseEvent(NULL, downEvent, pos, button);
@@ -120,9 +163,12 @@ static int performClickAtPosition(
 		return 0;
 	}
 
-	// Set modifier flags (0 = no modifiers for clean click)
+	// Set modifier flags (0 = no modifiers for clean click) and click count
 	CGEventSetFlags(down, flags);
 	CGEventSetFlags(up, flags);
+
+	CGEventSetIntegerValueField(down, kCGMouseEventClickState, clickCount);
+	CGEventSetIntegerValueField(up, kCGMouseEventClickState, clickCount);
 
 	postPositionedEventLocked(down, pos);
 
@@ -135,93 +181,13 @@ static int performClickAtPosition(
 	return 1;
 }
 
-/// State tracking for click detection
-static struct {
-	CGPoint lastPosition;          ///< Last click position
-	struct timeval lastClickTime;  ///< Last click time
-	int clickCount;                ///< Current click count
-} clickState = {0};
-
-/// Lock guarding clickState. NeruPerformLeftClickAtPosition may be called
-/// from concurrent goroutines via the CGo bridge.
-static os_unfair_lock clickStateLock = OS_UNFAIR_LOCK_INIT;
-
-/// Get current time in milliseconds
-/// @return Current time in milliseconds
-static long long getCurrentTimeMs(void) {
-	struct timeval tv;
-	gettimeofday(&tv, NULL);
-	return (long long)tv.tv_sec * 1000 + tv.tv_usec / 1000;
-}
-
 /// Perform left click at position
 /// @param position Target position
 /// @param restoreCursor Whether to restore cursor position after click
 /// @return 1 on success, 0 on failure
 int NeruPerformLeftClickAtPosition(CGPoint position, bool restoreCursor, CGEventFlags flags) {
-	// Capture original cursor position before moving
-	CGPoint originalPosition = CGPointZero;
-	if (restoreCursor) {
-		CGEventRef currentEvent = CGEventCreate(NULL);
-		if (currentEvent) {
-			originalPosition = CGEventGetLocation(currentEvent);
-			CFRelease(currentEvent);
-		}
-	}
-
-	// Determine click count (single, double, triple...)
-	os_unfair_lock_lock(&clickStateLock);
-
-	long long currentTime = getCurrentTimeMs();
-	long long lastTime = (long long)clickState.lastClickTime.tv_sec * 1000 + clickState.lastClickTime.tv_usec / 1000;
-	long long timeDiff = currentTime - lastTime;
-	double distance =
-	    sqrt(pow(position.x - clickState.lastPosition.x, 2) + pow(position.y - clickState.lastPosition.y, 2));
-
-	if (timeDiff < kNeruDoubleClickIntervalMs && distance < kNeruDoubleClickDistancePoints) {
-		// Same location in quick succession, so increment the click count
-		clickState.clickCount++;
-	} else {
-		// New click sequence
-		clickState.clickCount = 1;
-	}
-
-	clickState.lastPosition = position;
-	gettimeofday(&clickState.lastClickTime, NULL);
-
-	int clickCount = clickState.clickCount;
-	os_unfair_lock_unlock(&clickStateLock);
-
-	postMouseMoveLocked(position, kCGEventMouseMoved, kCGMouseButtonLeft);
-
-	CGEventRef down = CGEventCreateMouseEvent(NULL, kCGEventLeftMouseDown, position, kCGMouseButtonLeft);
-	CGEventRef up = CGEventCreateMouseEvent(NULL, kCGEventLeftMouseUp, position, kCGMouseButtonLeft);
-	if (!down || !up) {
-		if (down)
-			CFRelease(down);
-		if (up)
-			CFRelease(up);
-		if (restoreCursor)
-			postMouseMoveLocked(originalPosition, kCGEventMouseMoved, kCGMouseButtonLeft);
-		return 0;
-	}
-
-	// Set modifier flags and click count
-	CGEventSetFlags(down, flags);
-	CGEventSetFlags(up, flags);
-
-	CGEventSetIntegerValueField(down, kCGMouseEventClickState, clickCount);
-	CGEventSetIntegerValueField(up, kCGMouseEventClickState, clickCount);
-
-	postPositionedEventLocked(down, position);
-
-	postPositionedEventLocked(up, position);
-	CFRelease(down);
-	CFRelease(up);
-
-	if (restoreCursor)
-		postMouseMoveLocked(originalPosition, kCGEventMouseMoved, kCGMouseButtonLeft);
-	return 1;
+	return performClickAtPosition(
+	    position, kCGEventLeftMouseDown, kCGEventLeftMouseUp, kCGMouseButtonLeft, restoreCursor, flags);
 }
 
 /// Perform right click at position
