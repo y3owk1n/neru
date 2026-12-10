@@ -3,6 +3,7 @@
 package windows
 
 import (
+	"errors"
 	"runtime"
 	"testing"
 	"time"
@@ -25,7 +26,10 @@ const (
 	extendedKeyBit = 1 << 24
 )
 
-var procSetFocus = user32.NewProc("SetFocus")
+var (
+	procSetFocus    = user32.NewProc("SetFocus")
+	procGetKeyState = user32.NewProc("GetKeyState")
+)
 
 func TestFeedKey_ArrivesInOwnedWindow(t *testing.T) {
 	// Window, injection and pump share one thread. Messages go to the creating
@@ -51,13 +55,83 @@ func TestFeedKey_ArrivesInOwnedWindow(t *testing.T) {
 			t.Fatalf("FeedKey(%q): %v", test.key, err)
 		}
 
-		down := awaitKeyMessages(t, hwnd, test.key, test.virtualKey)
+		down := awaitKeyMessages(t, hwnd, test.key, test.virtualKey, nil)
 
 		extended := down&extendedKeyBit != 0
 		if extended != test.extended {
 			t.Fatalf("FeedKey(%q): extended flag = %v, want %v", test.key, extended, test.extended)
 		}
 	}
+}
+
+// A key fed while the user holds a modifier arrives with exactly the chord's
+// modifiers, and the held key is still down after.
+func TestFeedKey_HeldModifier(t *testing.T) {
+	runtime.LockOSThread()
+
+	defer runtime.UnlockOSThread()
+
+	hwnd := newForegroundTestWindow(t)
+
+	tests := []struct {
+		name      string
+		held      uint16
+		key       string
+		wantShift bool
+		wantCtrl  bool
+	}{
+		{name: "held shift stays out of the key", held: vkLShift, key: "b"},
+		{name: "held ctrl stays out of the key", held: vkLControl, key: "b"},
+		{
+			name:      "held shift survives a shifted key",
+			held:      vkLShift,
+			key:       "Shift+b",
+			wantShift: true,
+		},
+	}
+
+	for _, test := range tests {
+		err := sendKeyboardInput(test.held, false)
+		if err != nil {
+			t.Fatalf("%s: press held key: %v", test.name, err)
+		}
+
+		// A failed wait must not leave the key down for later tests.
+		t.Cleanup(func() { _ = sendKeyboardInput(test.held, true) })
+
+		err = FeedKey(test.key)
+		if err != nil {
+			t.Fatalf("%s: FeedKey(%q): %v", test.name, test.key, err)
+		}
+
+		var shift, ctrl bool
+
+		awaitKeyMessages(t, hwnd, test.key, 'B', func() {
+			shift, ctrl = keyStateDown(vkShift), keyStateDown(vkControl)
+		})
+
+		stillHeld := isVirtualKeyDown(uint32(test.held))
+
+		_ = sendKeyboardInput(test.held, true)
+
+		drainWindowMessages(hwnd)
+
+		if shift != test.wantShift || ctrl != test.wantCtrl {
+			t.Errorf("%s: key arrived with shift %v ctrl %v, want %v %v",
+				test.name, shift, ctrl, test.wantShift, test.wantCtrl)
+		}
+
+		if !stillHeld {
+			t.Errorf("%s: held key came up after the feed", test.name)
+		}
+	}
+}
+
+// keyStateDown reports a key's state as of the message being handled.
+func keyStateDown(vk uint16) bool {
+	ret, _, _ := procGetKeyState.Call(uintptr(vk))
+
+	return ret&0x8000 != 0
 }
 
 // newForegroundTestWindow creates a top-level window and brings it to the
@@ -77,8 +151,9 @@ func newForegroundTestWindow(t *testing.T) uintptr {
 		lpszClassName: className,
 	}
 
+	// An earlier test may have registered the class already.
 	atom, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&class)))
-	if atom == 0 {
+	if atom == 0 && !errors.Is(err, windows.ERROR_CLASS_ALREADY_EXISTS) {
 		t.Skipf("skipping: RegisterClassExW: %v", err)
 	}
 
@@ -110,8 +185,11 @@ func newForegroundTestWindow(t *testing.T) uintptr {
 }
 
 // awaitKeyMessages pumps the window's queue until WM_KEYUP for virtualKey
-// arrives, returning the WM_KEYDOWN lParam, and fails at the deadline.
-func awaitKeyMessages(t *testing.T, hwnd uintptr, key string, virtualKey uintptr) uintptr {
+// arrives, returning the WM_KEYDOWN lParam, and fails at the deadline. onDown,
+// when set, runs as the WM_KEYDOWN is handled.
+func awaitKeyMessages(
+	t *testing.T, hwnd uintptr, key string, virtualKey uintptr, onDown func(),
+) uintptr {
 	t.Helper()
 
 	deadline := time.Now().Add(keyFeedArrival)
@@ -135,6 +213,10 @@ func awaitKeyMessages(t *testing.T, hwnd uintptr, key string, virtualKey uintptr
 		case message.message == wmKeyDown && message.wParam == virtualKey:
 			downParam = message.lParam
 			sawDown = true
+
+			if onDown != nil {
+				onDown()
+			}
 		case message.message == wmKeyUp && message.wParam == virtualKey:
 			if !sawDown {
 				t.Fatal("WM_KEYUP arrived before WM_KEYDOWN")

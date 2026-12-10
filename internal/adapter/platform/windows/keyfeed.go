@@ -3,14 +3,13 @@
 package windows
 
 import (
-	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
 // Key feed: typing keys into the focused app through SendInput.
@@ -39,26 +38,25 @@ var extendedVirtualKeys = map[uint16]bool{
 // FeedKey presses and releases one key or chord in the focused application.
 //
 // key is in keyvocab.CanonicalHotkeyForPlatform form ("a", "Return",
-// "Ctrl+Shift+Space"). Modifiers go down, the key taps, modifiers come up in
-// reverse. Shift is added when the layout needs it ("!", "?").
+// "Ctrl+Shift+Space"). The keyboard holds exactly the chord's modifiers while
+// the key taps, so a modifier the user holds neither leaks into the key nor
+// comes up after it. Shift is added when the layout needs it ("!", "?").
 func FeedKey(key string) error {
 	modifiers, virtualKey, err := parseFeedKey(key)
 	if err != nil {
 		return err
 	}
 
-	pressed := make([]uint16, 0, len(modifiers))
-
-	for _, modifier := range modifiers {
-		err = sendKeyboardInput(modifier, false)
-		if err != nil {
-			return wrapSendInput(errors.Join(err, releaseKeys(pressed)))
-		}
-
-		pressed = append(pressed, modifier)
+	hold, err := holdModifiers(modifiers)
+	if err != nil {
+		return wrapSendInput(err)
 	}
 
-	return wrapSendInput(errors.Join(tapKey(virtualKey), releaseKeys(pressed)))
+	err = tapKey(virtualKey)
+
+	hold.release()
+
+	return wrapSendInput(err)
 }
 
 // tapKey presses and releases one key with its layout scan code.
@@ -78,18 +76,6 @@ func tapKey(virtualKey uint16) error {
 	return sendKeyEvent(virtualKey, uint16(scan), flags|keyeventfKeyUp)
 }
 
-// releaseKeys lifts keys in reverse order, trying every one even after a
-// failure. Errors are joined.
-func releaseKeys(keys []uint16) error {
-	var errs []error
-
-	for _, key := range slices.Backward(keys) {
-		errs = append(errs, sendKeyboardInput(key, true))
-	}
-
-	return errors.Join(errs...)
-}
-
 func wrapSendInput(err error) error {
 	if err == nil {
 		return nil
@@ -99,58 +85,45 @@ func wrapSendInput(err error) error {
 }
 
 // parseFeedKey splits a canonical key into modifiers to hold and the virtual
-// key to tap. Layout implied modifiers follow the explicit ones, deduplicated.
-func parseFeedKey(key string) ([]uint16, uint16, error) {
+// key to tap, with the modifiers the layout implies added.
+func parseFeedKey(key string) (action.Modifiers, uint16, error) {
 	parts := strings.Split(key, "+")
 
 	base := strings.TrimSpace(parts[len(parts)-1])
 	if base == "" {
-		return nil, 0, derrors.New(derrors.CodeInvalidInput, "key is required")
+		return 0, 0, derrors.New(derrors.CodeInvalidInput, "key is required")
 	}
 
-	modifiers := make([]uint16, 0, len(parts))
+	var modifiers action.Modifiers
 
 	for _, part := range parts[:len(parts)-1] {
-		modifier, err := feedModifierKey(part)
+		modifier, err := feedModifier(part)
 		if err != nil {
-			return nil, 0, derrors.Wrapf(err, derrors.CodeInvalidInput, "key %q", key)
+			return 0, 0, derrors.Wrapf(err, derrors.CodeInvalidInput, "key %q", key)
 		}
 
-		modifiers = appendModifier(modifiers, modifier)
+		modifiers |= modifier
 	}
 
 	virtualKey, implied, ok := feedVirtualKey(base)
 	if !ok {
-		return nil, 0, derrors.Newf(derrors.CodeInvalidInput, "unsupported key %q", base)
+		return 0, 0, derrors.Newf(derrors.CodeInvalidInput, "unsupported key %q", base)
 	}
 
-	for _, modifier := range implied {
-		modifiers = appendModifier(modifiers, modifier)
-	}
-
-	return modifiers, virtualKey, nil
+	return modifiers | implied, virtualKey, nil
 }
 
-func appendModifier(modifiers []uint16, modifier uint16) []uint16 {
-	if slices.Contains(modifiers, modifier) {
-		return modifiers
-	}
-
-	return append(modifiers, modifier)
-}
-
-// feedModifierKey maps a modifier token to its left key, as PostModifierKey
-// uses.
-func feedModifierKey(token string) (uint16, error) {
+// feedModifier maps a modifier token to its modifier.
+func feedModifier(token string) (action.Modifiers, error) {
 	switch strings.ToLower(strings.TrimSpace(token)) {
 	case modNameCtrl, "control":
-		return vkLControl, nil
+		return action.ModCtrl, nil
 	case modNameAlt, "option":
-		return vkLMenu, nil
+		return action.ModAlt, nil
 	case modNameShift:
-		return vkLShift, nil
+		return action.ModShift, nil
 	case modNameCmd, "command", "win", "super", "meta":
-		return vkLWin, nil
+		return action.ModCmd, nil
 	default:
 		return 0, fmt.Errorf("%w: %s", errUnsupportedModifier, token)
 	}
@@ -159,7 +132,7 @@ func feedModifierKey(token string) (uint16, error) {
 // feedVirtualKey resolves a key name to its virtual key and the modifiers the
 // layout needs. Named keys and letters need none. Other single characters ask
 // VkKeyScan, which knows "1" is Shift+& on French and "!" is Shift+1 on US.
-func feedVirtualKey(name string) (uint16, []uint16, bool) {
+func feedVirtualKey(name string) (uint16, action.Modifiers, bool) {
 	keyRune, size := utf8.DecodeRuneInString(name)
 	if size == len(name) && !unicode.IsLetter(keyRune) {
 		return virtualKeyWithLayoutModifiers(keyRune)
@@ -167,39 +140,39 @@ func feedVirtualKey(name string) (uint16, []uint16, bool) {
 
 	virtualKey, ok := nameToVirtualKey(name)
 	if !ok {
-		return 0, nil, false
+		return 0, 0, false
 	}
 
-	return uint16(virtualKey), nil, true
+	return uint16(virtualKey), 0, true
 }
 
-func virtualKeyWithLayoutModifiers(keyRune rune) (uint16, []uint16, bool) {
+func virtualKeyWithLayoutModifiers(keyRune rune) (uint16, action.Modifiers, bool) {
 	ret, _, _ := procVkKeyScanW.Call(uintptr(keyRune))
 
 	scan := int16(ret)
 	if scan == -1 {
-		return 0, nil, false
+		return 0, 0, false
 	}
 
 	virtualKey := uint16(scan) & byteMask
 	if virtualKey == 0 {
-		return 0, nil, false
+		return 0, 0, false
 	}
 
 	state := (uint16(scan) >> vkKeyScanStateShift) & byteMask
 
-	var modifiers []uint16
+	var modifiers action.Modifiers
 
 	if state&vkKeyScanShift != 0 {
-		modifiers = append(modifiers, vkLShift)
+		modifiers |= action.ModShift
 	}
 
 	if state&vkKeyScanControl != 0 {
-		modifiers = append(modifiers, vkLControl)
+		modifiers |= action.ModCtrl
 	}
 
 	if state&vkKeyScanAlt != 0 {
-		modifiers = append(modifiers, vkLMenu)
+		modifiers |= action.ModAlt
 	}
 
 	return virtualKey, modifiers, true
