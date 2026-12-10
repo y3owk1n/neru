@@ -876,44 +876,17 @@ func (o *sharedOverlay) repaintHints(
 	for _, hint := range hintsSlice {
 		// Translate the screen local element center onto the active monitor.
 		pos := hint.Position().Add(o.originOffset)
+		layout := style.Layout(hint, pos, offset, scale)
+
 		if style.BoundaryHighlightEnabled() {
-			boundary := badge.CenteredOn(pos, hint.Size().X, hint.Size().Y)
 			o.drawRoundedRect(
-				boundary,
-				badge.ScaledRadius(
-					style.BoundaryBorderRadius(), boundary, hintBoundaryAutoRadiusMax, scale,
-				),
+				layout.Boundary,
+				layout.BoundaryRadius,
 				badge.ParseHexARGB(style.BoundaryBackgroundColor()),
 				badge.ParseHexARGB(style.BoundaryBorderColor()),
 				float64(max(style.BoundaryBorderWidth(), 0)),
 			)
 		}
-
-		label := hint.Label()
-		// Size from the scaled font. Position stays in device pixels.
-		badgeWidth, badgeHeight := badge.HintSize(
-			label,
-			badge.TextFont{Family: style.FontFamily(), Size: fontSize * scale, Bold: true},
-			style.PaddingX(), style.PaddingY(),
-			scale,
-		)
-
-		// Cap the radius so an offset badge keeps a flat edge for the tail.
-		radius := badge.HintRadius(
-			int(badge.ScaledRadius(
-				style.BorderRadius(),
-				image.Rect(0, 0, badgeWidth, badgeHeight),
-				badge.BadgeAutoRadiusCap,
-				scale,
-			)),
-			badgeWidth, offset, scale,
-		)
-
-		// Center horizontally on pos and place above, on or below to match
-		// macOS. An offset badge gets an arrow back to the target.
-		badgeRect, arrow, hasArrow := badge.PlaceHint(
-			pos, badgeWidth, badgeHeight, radius, offset, scale,
-		)
 
 		fill := badge.ParseHexARGB(style.BackgroundColor())
 		border := badge.ParseHexARGB(style.BorderColor())
@@ -922,11 +895,12 @@ func (o *sharedOverlay) repaintHints(
 		// Badge and tail draw as one outline so translucent colors don't
 		// double up at the joint.
 		o.drawHintBadge(
-			badgeRect, float64(radius), hintTailEdge(badgeRect, arrow, hasArrow), arrow,
+			layout.Badge, float64(layout.Radius),
+			hintTailEdge(layout.Badge, layout.Arrow, layout.HasArrow), layout.Arrow,
 			fill, border, borderWidth,
 		)
 		o.drawMatchedText(
-			label, utf8.RuneCountInString(hint.MatchedPrefix()), badgeRect,
+			hint.Label(), utf8.RuneCountInString(hint.MatchedPrefix()), layout.Badge,
 			style.FontFamily(), fontSize,
 			badge.ParseHexARGB(style.TextColor()),
 			badge.ParseHexARGB(style.MatchedTextColor()),

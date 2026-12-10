@@ -23,10 +23,11 @@ const (
 	SearchPaddingXMin   = 8
 	SearchPaddingYMin   = 5
 
-	// BadgeAutoRadiusCap and SearchAutoRadiusCap cap the auto corner radius,
-	// border_radius = -1.
-	BadgeAutoRadiusCap  = 6
-	SearchAutoRadiusCap = 8
+	// BadgeAutoRadiusCap, SearchAutoRadiusCap and BoundaryAutoRadiusCap cap
+	// the auto corner radius, border_radius = -1.
+	BadgeAutoRadiusCap    = 6
+	SearchAutoRadiusCap   = 8
+	BoundaryAutoRadiusCap = 4
 
 	// PlateCellInset is how much smaller than its cell a grid label plate
 	// stays (gridBadgeRectInCellRect:).

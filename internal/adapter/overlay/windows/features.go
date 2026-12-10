@@ -19,9 +19,6 @@ import (
 
 // Hint and recursive grid drawing. Window lifecycle and grid rendering are in
 // overlay.go.
-const (
-	winAutoRadiusBoundaryCap = 4.0
-)
 
 // DrawHints draws a label badge per hint at its element. Each hint is queued
 // as one unit and painted in order, so later hints sit on top, as on macOS.
@@ -64,65 +61,33 @@ func (o *winOverlay) DrawHints(
 			continue
 		}
 
-		if style.BoundaryHighlightEnabled() {
-			// hint.Position() is the element center and hint.Size() its
-			// bounds.
-			element := badge.CenteredOn(hint.Position(), hint.Size().X, hint.Size().Y)
+		// hint.Position() is the element center and hint.Size() its bounds.
+		layout := style.Layout(hint, hint.Position(), offset, scale)
 
-			bdr := badge.BorderRadius(
-				scaledConfig(style.BoundaryBorderRadius(), scale),
-				element,
-				winAutoRadiusBoundaryCap*scale,
-			)
+		if style.BoundaryHighlightEnabled() {
 			o.window.FillRoundedRect(
-				element, bdr, badge.ParseHexARGB(style.BoundaryBackgroundColor()),
+				layout.Boundary, layout.BoundaryRadius,
+				badge.ParseHexARGB(style.BoundaryBackgroundColor()),
 			)
 
 			if bw := float64(max(style.BoundaryBorderWidth(), 0)) * scale; bw > 0 {
 				o.window.StrokeRoundedRect(
-					element, bdr, badge.ParseHexARGB(style.BoundaryBorderColor()), bw,
+					layout.Boundary, layout.BoundaryRadius,
+					badge.ParseHexARGB(style.BoundaryBorderColor()), bw,
 				)
 			}
 		}
 
-		// Size the badge to the label. hint.Size() is the element's box.
+		bounds, bdr := layout.Badge, float64(layout.Radius)
 		fontSize := float64(max(style.FontSize(), 1)) * scale
-		badgeWidth, badgeHeight := badge.HintSize(
-			hint.Label(),
-			badge.TextFont{Family: style.FontFamily(), Size: fontSize, Bold: true},
-			style.PaddingX(), style.PaddingY(),
-			scale,
-		)
-
-		// Radius comes from the badge size, capped so an offset badge keeps a
-		// flat edge for the arrow.
-		radius := badge.HintRadius(
-			int(badge.ScaledRadius(
-				style.BorderRadius(),
-				image.Rect(0, 0, badgeWidth, badgeHeight),
-				badge.BadgeAutoRadiusCap,
-				scale,
-			)),
-			badgeWidth,
-			offset,
-			scale,
-		)
-
-		// Center the badge on the element and place it above, on or below,
-		// as macOS and Linux do. An offset badge gets an arrow.
-		bounds, arrow, hasArrow := badge.PlaceHint(
-			hint.Position(), badgeWidth, badgeHeight, radius, offset, scale,
-		)
-
-		bdr := float64(radius)
 		borderWidth := float64(max(style.BorderWidth(), 0)) * scale
 
 		o.window.FillRoundedRect(
 			bounds, bdr, badge.ParseHexARGB(style.BackgroundColor()),
 		)
 
-		if hasArrow {
-			o.drawHintArrow(arrow, style, borderWidth)
+		if layout.HasArrow {
+			o.drawHintArrow(layout.Arrow, style, borderWidth)
 		}
 
 		if borderWidth > 0 {
