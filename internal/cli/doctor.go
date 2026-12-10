@@ -32,8 +32,8 @@ health below it. It names the options, actions and mode flags your
 configuration writes that do nothing on this platform. They load and
 the daemon runs, so it never fails the check.
 
-Runs client-side checks even when the daemon is not running, so you
-can use it to verify accessibility permissions before launching.
+With no daemon running, it still runs the client-side checks and
+prints the capabilities this platform declares, then fails.
 
 Use --json to print every check as one JSON object. The exit status is
 the same either way.`,
@@ -65,18 +65,7 @@ the same either way.`,
 		if !ipc.IsServerRunning() {
 			cmd.Printf("  ❌ %-24s %s\n", "ipc_endpoint", "not reachable: "+endpointPath)
 
-			err := printClientDoctorWithoutDaemon(cmd)
-			if err != nil {
-				return err
-			}
-
-			// A stopped daemon doesn't fail the doctor on every platform. The
-			// role check can still fail it.
-			if !rolesUsable {
-				return &silentError{err: errClickableRolesUnusable}
-			}
-
-			return nil
+			return printClientDoctorWithoutDaemon(cmd)
 		}
 
 		cmd.Printf("  ✅ %-24s %s\n", "ipc_endpoint", endpointPath)
@@ -163,7 +152,7 @@ func runDoctorJSON(cmd *cobra.Command) error {
 		report.PlatformSupport = &doctorInert{Inert: inert}
 	}
 
-	daemonHealthy := !stoppedDaemonFailsDoctor
+	daemonHealthy := false
 
 	if report.IPCEndpoint.Reachable {
 		communicator := cliutil.NewIPCCommunicator(timeoutSec)

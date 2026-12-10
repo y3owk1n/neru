@@ -8,7 +8,7 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/ipc"
 )
 
-// goosWindows is the one platform where a stopped daemon passes the doctor.
+// goosWindows keys Windows in the foreign roles table.
 const goosWindows = "windows"
 
 func TestDoctorCmd_JSONNoDaemon(t *testing.T) {
@@ -39,8 +39,6 @@ func TestDoctorCmd_JSONNoDaemon(t *testing.T) {
 			name:       "roles that apply here",
 			roles:      `["button"]`,
 			wantUsable: true,
-			// Windows runs client side probes when the daemon is down.
-			wantHealthy: runtime.GOOS == goosWindows,
 		},
 		{
 			name:  "roles for other platforms only",

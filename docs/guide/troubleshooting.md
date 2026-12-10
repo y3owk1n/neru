@@ -11,7 +11,7 @@ Run these three first. Most problems show up in one of them.
 
 ```bash
 neru status   # is the daemon running?
-neru doctor   # per-component health, works even if the daemon is down
+neru doctor   # per-component health, platform checks if the daemon is down
 neru hints    # does a mode open from the CLI?
 ```
 
