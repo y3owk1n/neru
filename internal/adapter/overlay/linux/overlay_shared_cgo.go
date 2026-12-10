@@ -1424,26 +1424,14 @@ func (o *sharedOverlay) redrawGrid() {
 	labelSize := style.LabelFontSizeFor(o.srf.surfaceScale(), o.cachedGrid)
 
 	for _, cell := range o.cachedGrid.AllCells() {
-		label := strings.ToUpper(cell.Coordinate())
-
-		matched := strings.HasPrefix(label, prefix)
-		if o.hideUnmatched && prefix != "" && !matched {
+		look, visible := style.CellLookFor(cell, prefix, o.hideUnmatched)
+		if !visible {
 			continue
 		}
 
-		fill := style.BackgroundColorARGB()
-		border := style.LineColorARGB()
-		matchedRunes := 0
-
-		if matched && prefix != "" {
-			fill = style.MatchedBackgroundColorARGB()
-			border = style.MatchedBorderColorARGB()
-			matchedRunes = utf8.RuneCountInString(prefix)
-		}
-
 		cellBounds := o.offset(cell.Bounds())
-		o.drawRect(cellBounds, fill, border, style.LineWidth())
-		o.drawMatchedText(label, matchedRunes, cellBounds,
+		o.drawRect(cellBounds, look.Fill, look.Border, style.LineWidth())
+		o.drawMatchedText(look.Label, look.MatchedRunes, cellBounds,
 			style.FontFamily(), labelSize,
 			style.TextColorARGB(), style.MatchedTextColorARGB(), false)
 	}
@@ -1457,25 +1445,17 @@ func (o *sharedOverlay) drawSubgrid(bounds image.Rectangle, style gridcomponent.
 	// bounds is screen-local, so place the subgrid on the active monitor.
 	bounds = o.offset(bounds)
 
-	// The keys the mode layer selects on (internal/domain/grid/subgrid_keys.go).
-	keyRunes := domainGrid.SubgridKeys(o.sublayerKeys, domainGrid.MaxKeyIndex)
+	subgrid := style.SubgridIn(bounds, o.sublayerKeys, o.srf.surfaceScale())
 
-	// The rectangles the mode layer moves the cursor into
-	// (internal/domain/grid/subgrid_cells.go).
-	cells := domainGrid.SubgridCells(bounds, domain.SubgridDimensions())
-	labelSize := style.SubgridLabelFontSizeIn(o.srf.surfaceScale(), cells)
-
-	// One cell per key. Extra cells stay unlabelled. MaxKeyIndex caps keys at
-	// the cell count.
-	for index, key := range keyRunes {
-		cell := cells[index]
+	for index, key := range subgrid.Keys {
+		cell := subgrid.Cells[index]
 
 		o.drawRect(cell, style.BackgroundColorARGB(),
 			style.LineColorARGB(), style.LineWidth())
 		o.drawTextCentered(
 			string(key), cell,
 			style.FontFamily(),
-			labelSize,
+			subgrid.LabelSize,
 			style.TextColorARGB(),
 			false,
 		)
