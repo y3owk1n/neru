@@ -37,6 +37,17 @@ type atspiNode struct {
 	rect        image.Rectangle
 }
 
+// clipToFrame cuts each node to the window frame, so a half-visible element is
+// labeled, hit tested and clicked at the center of the part that shows. An
+// empty frame is unknown and changes nothing.
+func clipToFrame(nodes []*atspiNode, frame image.Rectangle) {
+	for _, node := range nodes {
+		if clipped := node.rect.Intersect(frame); !clipped.Empty() {
+			node.rect = clipped
+		}
+	}
+}
+
 // elementsFrom converts a scan's nodes, dropping any with no area.
 func elementsFrom(nodes []*atspiNode) []*element.Element {
 	elements := make([]*element.Element, 0, len(nodes))

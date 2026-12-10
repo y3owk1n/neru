@@ -57,3 +57,50 @@ func TestElementsFrom(t *testing.T) {
 		}
 	}
 }
+
+func TestClipToFrame(t *testing.T) {
+	t.Parallel()
+
+	frame := image.Rect(100, 100, 500, 400)
+
+	tests := []struct {
+		name  string
+		frame image.Rectangle
+		rect  image.Rectangle
+		want  image.Rectangle
+	}{
+		{"inside", frame, image.Rect(150, 150, 250, 200), image.Rect(150, 150, 250, 200)},
+		{
+			"past the right edge",
+			frame,
+			image.Rect(400, 150, 700, 200),
+			image.Rect(400, 150, 500, 200),
+		},
+		{
+			"past the bottom edge",
+			frame,
+			image.Rect(150, 350, 250, 450),
+			image.Rect(150, 350, 250, 400),
+		},
+		{"outside", frame, image.Rect(600, 150, 700, 200), image.Rect(600, 150, 700, 200)},
+		{
+			"unknown frame",
+			image.Rectangle{},
+			image.Rect(400, 150, 700, 200),
+			image.Rect(400, 150, 700, 200),
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			node := &atspiNode{rect: testCase.rect}
+			clipToFrame([]*atspiNode{node}, testCase.frame)
+
+			if node.rect != testCase.want {
+				t.Errorf("rect = %v, want %v", node.rect, testCase.want)
+			}
+		})
+	}
+}

@@ -299,6 +299,7 @@ func (c *Client) ClickableNodes(
 	depth := c.treeDepth(maxDepth)
 	out, path, visited := c.scan(ctx, conn, win.ref, rolesSet(roles),
 		c.ignoresClickableCheck(win.focusedAppID), depth, place, readState)
+	clipToFrame(out, place.frame)
 
 	if c.visibleCheckFor(win.focusedAppID) {
 		out = c.visibleNodes(ctx, conn, win.ref, out, place)
@@ -420,10 +421,12 @@ func (c *Client) Close() error {
 }
 
 // placement is how a scan maps AT-SPI extents to screen pixels: the coord type
-// to read and the offset to add.
+// to read and the offset to add. frame is the window placed the same way, empty
+// when unknown.
 type placement struct {
 	coordType uint32
 	offset    image.Point
+	frame     image.Rectangle
 }
 
 // placementFor returns how to place win's elements, and whether a compositor
@@ -443,6 +446,8 @@ func (c *Client) placementFor(
 	if !frameOK {
 		return screen, false
 	}
+
+	screen.frame = frameRect
 
 	origin, originKnown, originErr := c.windowOrigin.originFor(windowFrame{
 		Width:        frameRect.Dx(),
@@ -469,10 +474,22 @@ func (c *Client) placementFor(
 	frameInWindow, ok := c.extents(ctx, conn, win.ref, atspiCoordWindow)
 	if !ok {
 		// No window coordinates, so fall back to screen coordinates.
-		return placement{coordType: atspiCoordScreen, offset: origin.Sub(frameRect.Min)}, true
+		offset := origin.Sub(frameRect.Min)
+
+		return placement{
+			coordType: atspiCoordScreen,
+			offset:    offset,
+			frame:     frameRect.Add(offset),
+		}, true
 	}
 
-	return placement{coordType: atspiCoordWindow, offset: origin.Sub(frameInWindow.Min)}, true
+	offset := origin.Sub(frameInWindow.Min)
+
+	return placement{
+		coordType: atspiCoordWindow,
+		offset:    offset,
+		frame:     frameInWindow.Add(offset),
+	}, true
 }
 
 // Scan paths, as the scan complete log names them.

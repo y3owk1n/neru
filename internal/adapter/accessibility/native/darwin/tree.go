@@ -538,6 +538,7 @@ func buildChildrenSequential(
 
 	// Second pass: create nodes and recurse.
 	for _, data := range validChildren {
+		clipFrame(data.info, clipBounds)
 		childNode := getTreeNode(data.element, data.info, parent, 0)
 
 		parent.children = append(parent.children, childNode)
@@ -555,6 +556,17 @@ func buildChildrenSequential(
 
 	if opts.stats != nil {
 		opts.stats.sequentialBatches.Add(1)
+	}
+}
+
+// clipFrame cuts info's frame to bounds, the window narrowed by any scroll
+// area around the element, so a half-visible element is labeled, hit tested
+// and clicked at the center of the part that shows.
+func clipFrame(info *ElementInfo, bounds image.Rectangle) {
+	clipped := rectFromInfo(info).Intersect(bounds)
+	if !clipped.Empty() {
+		info.position = clipped.Min
+		info.size = clipped.Size()
 	}
 }
 
