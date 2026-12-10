@@ -17,6 +17,10 @@ func TestZoom_Frame(t *testing.T) {
 	picked := image.Rect(200, 200, 400, 400)
 	deeper := image.Rect(300, 300, 400, 400)
 
+	pointerAt := func(x, y int) VirtualPointerState {
+		return VirtualPointerState{Visible: true, Position: image.Pt(x, y)}
+	}
+
 	tests := []struct {
 		name string
 		// interruptAt is how far the first zoom got before the next depth, 0
@@ -41,12 +45,13 @@ func TestZoom_Frame(t *testing.T) {
 				1,
 				screen,
 				domainrecursivegrid.ComputeGridCells(screen, dims),
-				VirtualPointerState{},
+				pointerAt(100, 100),
 			)
 
 			pickedCells := domainrecursivegrid.ComputeGridCells(picked, dims)
+			pickedPointer := pointerAt(300, 300)
 
-			plan, animate := zoom.Plan(true, 2, picked, pickedCells, VirtualPointerState{})
+			plan, animate := zoom.Plan(true, 2, picked, pickedCells, pickedPointer)
 			if !animate {
 				t.Fatal("a depth change with animation on must zoom")
 			}
@@ -56,7 +61,7 @@ func TestZoom_Frame(t *testing.T) {
 				raw = testCase.interruptAt
 			}
 
-			cells, _, settled := zoom.Frame(plan, raw)
+			cells, pointer, settled := zoom.Frame(plan, raw)
 			if settled != (raw >= 1) {
 				t.Fatalf("frame at %v reports settled %v", raw, settled)
 			}
@@ -65,24 +70,42 @@ func TestZoom_Frame(t *testing.T) {
 				t.Fatalf("last frame drew %v, want the new depth's cells %v", cells, pickedCells)
 			}
 
-			if testCase.inPlace {
-				zoom.Plan(false, 2, picked, pickedCells, VirtualPointerState{})
+			if raw < 1 && (slices.Equal(cells, pickedCells) || pointer == pickedPointer) {
+				t.Fatalf("frame at %v already drew the new depth", raw)
 			}
 
-			zoom.Drew(2, picked, pickedCells, VirtualPointerState{})
+			if testCase.inPlace {
+				zoom.Plan(false, 2, picked, pickedCells, pickedPointer)
+			}
+
+			zoom.Drew(2, picked, pickedCells, pickedPointer)
 
 			next, _ := zoom.Plan(
 				true,
 				3,
 				deeper,
 				domainrecursivegrid.ComputeGridCells(deeper, dims),
-				VirtualPointerState{},
+				pointerAt(350, 350),
 			)
 			if next.Continuing != testCase.wantContinuing {
 				t.Errorf(
 					"next zoom continuing = %v, want %v",
 					next.Continuing,
 					testCase.wantContinuing,
+				)
+			}
+
+			// A continuing zoom starts where the interrupted one left the
+			// screen, any other from the depth drawn last.
+			wantFrom, wantPointer := pickedCells, pickedPointer.Position
+			if testCase.wantContinuing {
+				wantFrom, wantPointer = cells, pointer.Position
+			}
+
+			if !slices.Equal(next.From, wantFrom) || next.FromPointer != wantPointer {
+				t.Errorf(
+					"next zoom starts from %v with the pointer at %v, want %v at %v",
+					next.From, next.FromPointer, wantFrom, wantPointer,
 				)
 			}
 		})
