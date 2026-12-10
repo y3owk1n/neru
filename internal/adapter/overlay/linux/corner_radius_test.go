@@ -186,8 +186,8 @@ func (s *recordingSurface) forget() {
 	s.flushes = 0
 }
 
-// The expected radii match macOS (overlay_darwin.m, auto = 4 clamped to half
-// the shorter side) and Windows (winAutoRadiusBoundaryCap).
+// The expected radii match macOS (overlay_darwin.m, auto = 4 points clamped to
+// half the shorter side) and Windows (winAutoRadiusBoundaryCap).
 func TestSharedOverlay_HintsBoundaryRadius(t *testing.T) {
 	t.Parallel()
 
@@ -204,12 +204,22 @@ func TestSharedOverlay_HintsBoundaryRadius(t *testing.T) {
 	tests := []struct {
 		name       string
 		configured int
+		scale      float64
 		wantRadius float64
 	}{
-		{name: "auto resolves to the boundary cap", configured: -1, wantRadius: 4},
-		{name: "zero keeps sharp corners", configured: 0, wantRadius: 0},
-		{name: "a configured radius is drawn", configured: 8, wantRadius: 8},
-		{name: "an oversized radius clamps to the shape", configured: 999, wantRadius: 20},
+		{name: "auto resolves to the boundary cap", configured: -1, scale: 1, wantRadius: 4},
+		{name: "zero keeps sharp corners", configured: 0, scale: 1, wantRadius: 0},
+		{name: "a configured radius is drawn", configured: 8, scale: 1, wantRadius: 8},
+		{
+			name: "an oversized radius clamps to the shape", configured: 999, scale: 1,
+			wantRadius: 20,
+		},
+		{name: "auto cap in points on HiDPI", configured: -1, scale: 2, wantRadius: 8},
+		{name: "a configured radius in points on HiDPI", configured: 8, scale: 2, wantRadius: 16},
+		{
+			name: "HiDPI clamps to the shape in device pixels", configured: 999, scale: 2,
+			wantRadius: 20,
+		},
 	}
 
 	for _, testCase := range tests {
@@ -220,7 +230,7 @@ func TestSharedOverlay_HintsBoundaryRadius(t *testing.T) {
 			cfg.Hints.BoundaryHighlight.Enabled = true
 			cfg.Hints.BoundaryHighlight.BorderRadius = testCase.configured
 
-			surface := &recordingSurface{scale: 1}
+			surface := &recordingSurface{scale: testCase.scale}
 			overlay := &sharedOverlay{srf: surface}
 
 			overlay.drawHints(

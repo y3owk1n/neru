@@ -30,8 +30,8 @@ const (
 	keyboardChanBuffer = 64
 	halfDivisor        = 2
 	// hintBoundaryAutoRadiusMax caps the auto boundary_highlight radius so big
-	// boxes don't turn into ovals. Matches macOS's 4.0 and Windows'
-	// winAutoRadiusBoundaryCap.
+	// boxes don't turn into ovals. In points, as on macOS and Windows
+	// (winAutoRadiusBoundaryCap).
 	hintBoundaryAutoRadiusMax = 4
 )
 
