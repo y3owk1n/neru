@@ -816,7 +816,7 @@ func newMonitorSelectDrawSpec(style manager.MonitorSelectStyle) monitorSelectDra
 		border:       badge.ParseHexARGB(style.BorderColor),
 		text:         badge.ParseHexARGB(style.TextColor),
 		subtitleText: badge.ParseHexARGB(style.SubtitleTextColor),
-		borderWidth:  float64(max(style.BorderWidth, 1)),
+		borderWidth:  float64(max(style.BorderWidth, 0)),
 		hasBackdrop:  strings.TrimSpace(style.BackdropColor) != "",
 	}
 }
