@@ -12,13 +12,3 @@ import "math"
 func scaledInt(size int, scale float64) int {
 	return int(math.Round(float64(size) * scale))
 }
-
-// scaledConfig is a configured pixel value at scale. Negative means "auto" and
-// passes through for badge.BorderRadius to resolve.
-func scaledConfig(value int, scale float64) int {
-	if value < 0 {
-		return value
-	}
-
-	return scaledInt(value, scale)
-}

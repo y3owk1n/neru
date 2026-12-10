@@ -187,7 +187,7 @@ func (s *recordingSurface) forget() {
 }
 
 // The expected radii match macOS (overlay_darwin.m, auto = 4 points clamped to
-// half the shorter side) and Windows (winAutoRadiusBoundaryCap).
+// half the shorter side) and Windows (badge.BoundaryAutoRadiusCap).
 func TestSharedOverlay_HintsBoundaryRadius(t *testing.T) {
 	t.Parallel()
 

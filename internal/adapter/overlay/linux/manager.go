@@ -29,10 +29,6 @@ import (
 const (
 	keyboardChanBuffer = 64
 	halfDivisor        = 2
-	// hintBoundaryAutoRadiusMax caps the auto boundary_highlight radius so big
-	// boxes don't turn into ovals. In points, as on macOS and Windows
-	// (winAutoRadiusBoundaryCap).
-	hintBoundaryAutoRadiusMax = 4
 )
 
 // badgeOutcome is the result of drawing an indicator badge.
