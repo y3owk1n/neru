@@ -250,19 +250,27 @@ int NeruPerformMiddleClickAtPosition(CGPoint position, bool restoreCursor, CGEve
 
 /// Perform a mouse down at position
 /// @param position Target position
+/// @param moveEvent Move onto position first, a held button's drag type while one is held
+/// @param moveButton Button the move belongs to, ignored for kCGEventMouseMoved
 /// @param downEvent Mouse down event type matching button
 /// @param button Mouse button to press
 /// @param flags CGEventFlags for modifier keys (0 for none)
 /// @return 1 on success, 0 on failure
-int NeruPerformMouseDownAtPosition(CGPoint position, CGEventType downEvent, CGMouseButton button, CGEventFlags flags);
+int NeruPerformMouseDownAtPosition(
+    CGPoint position, CGEventType moveEvent, CGMouseButton moveButton, CGEventType downEvent, CGMouseButton button,
+    CGEventFlags flags);
 
 /// Perform a mouse up at position
 /// @param position Target position
+/// @param moveEvent Move onto position first, a held button's drag type while one is held
+/// @param moveButton Button the move belongs to, ignored for kCGEventMouseMoved
 /// @param upEvent Mouse up event type matching button
 /// @param button Mouse button to release
 /// @param flags CGEventFlags for modifier keys (0 for none)
 /// @return 1 on success, 0 on failure
-int NeruPerformMouseUpAtPosition(CGPoint position, CGEventType upEvent, CGMouseButton button, CGEventFlags flags);
+int NeruPerformMouseUpAtPosition(
+    CGPoint position, CGEventType moveEvent, CGMouseButton moveButton, CGEventType upEvent, CGMouseButton button,
+    CGEventFlags flags);
 
 /// Perform a mouse up at the cursor position
 /// @param upEvent Mouse up event type matching button

@@ -106,6 +106,19 @@ func dragEventType() (C.CGEventType, C.CGMouseButton) {
 	return events.dragged, events.button
 }
 
+// releaseMoveType returns the event type and button for the move onto a
+// release point. It drags as button while button is held, else as any held
+// button, so the app sees the drag reach the point.
+func releaseMoveType(button action.MouseButton) (C.CGEventType, C.CGMouseButton) {
+	if heldButtons.IsDown(button) {
+		events := eventsForButton(button)
+
+		return events.dragged, events.button
+	}
+
+	return dragEventType()
+}
+
 // MoveMouse moves the mouse cursor to the specified point.
 // If bypassSmooth is true, smooth cursor configuration is bypassed.
 func MoveMouse(point image.Point, bypassSmooth bool) {
@@ -245,6 +258,9 @@ func MouseDownAtPoint(
 ) error {
 	cursorAnimator.Stop()
 
+	// Read before SetDown, so only a button already held makes it a drag.
+	move, moveButton := dragEventType()
+
 	// Record first so a racing move still posts as a drag. Rolled back on failure.
 	heldButtons.SetDown(button, point, modifiers)
 
@@ -253,6 +269,8 @@ func MouseDownAtPoint(
 
 	result := C.NeruPerformMouseDownAtPosition(
 		pos,
+		move,
+		moveButton,
 		events.down,
 		events.button,
 		modifiersToCGEventFlags(modifiers),
@@ -283,8 +301,12 @@ func MouseUpAtPoint(
 	events := eventsForButton(button)
 	pos := C.CGPoint{x: C.double(point.X), y: C.double(point.Y)}
 
+	move, moveButton := releaseMoveType(button)
+
 	result := C.NeruPerformMouseUpAtPosition(
 		pos,
+		move,
+		moveButton,
 		events.up,
 		events.button,
 		modifiersToCGEventFlags(modifiers),
