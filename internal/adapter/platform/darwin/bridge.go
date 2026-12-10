@@ -89,6 +89,34 @@ func SpecialKeyName(keyCode uint16) string {
 	return C.GoString(cName)
 }
 
+// ChordKeyName returns the event tap's name for the key of a Cmd, Alt or Ctrl
+// chord ("k", "0", "Return"), or "" when it has none. Lets tests pin the
+// tap's spelling.
+func ChordKeyName(keyCode uint16) string {
+	cName := C.NeruCopyChordKeyName(C.int(keyCode))
+	if cName == nil {
+		return ""
+	}
+	defer C.free(unsafe.Pointer(cName))
+
+	return C.GoString(cName)
+}
+
+// ChordLookupHas reports whether a Ctrl chord on keyCode finds binding in a
+// lookup the event tap builds. numpadToo builds it as the passthrough lookups
+// do. Lets tests pin the lookup.
+func ChordLookupHas(binding string, keyCode uint16, numpadToo bool) bool {
+	cBinding := C.CString(binding)
+	defer C.free(unsafe.Pointer(cBinding))
+
+	numpad := C.int(0)
+	if numpadToo {
+		numpad = 1
+	}
+
+	return C.NeruChordLookupHas(cBinding, C.int(keyCode), numpad) != 0
+}
+
 //export hotkeyCallbackBridge
 func hotkeyCallbackBridge(hotkeyID C.int, eventKind C.int, _ unsafe.Pointer) {
 	id := int(hotkeyID)

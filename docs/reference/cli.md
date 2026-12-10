@@ -1050,7 +1050,8 @@ Send keystrokes to the focused application. Chords use `+`, such as
 Key names: `a` to `z`, `0` to `9`, symbols such as `=`, `-`, `[`, `]`,
 `space`, `return`, `escape`, `tab`, `delete`, `left`, `right`, `up`, `down`,
 `pageup`, `pagedown`, `home`, `end`, `insert` (Linux and Windows only), `f1` to
-`f24` (`f21` to `f24` on Linux and Windows only), and modifiers such as `cmd`, `shift`, `alt`, `ctrl`, `LeftCmd`,
+`f24` (`f21` to `f24` on Linux and Windows only), and modifiers such as
+`cmd` (also `win` or `super`), `shift`, `alt`, `ctrl`, `LeftCmd`,
 `RightShift`.
 
 ### neru action bisect
