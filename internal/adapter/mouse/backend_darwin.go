@@ -16,13 +16,13 @@ func platformBackend() backend {
 		click: func(point image.Point, button action.MouseButton, modifiers action.Modifiers) error {
 			switch button {
 			case action.ButtonRight:
-				return darwin.RightClickAtPoint(point, false, modifiers)
+				return darwin.RightClickAtPoint(point, modifiers)
 			case action.ButtonMiddle:
-				return darwin.MiddleClickAtPoint(point, false, modifiers)
+				return darwin.MiddleClickAtPoint(point, modifiers)
 			case action.ButtonLeft:
 			}
 
-			return darwin.LeftClickAtPoint(point, false, modifiers)
+			return darwin.LeftClickAtPoint(point, modifiers)
 		},
 		down: darwin.MouseDownAtPoint,
 		up:   darwin.MouseUpAtPoint,

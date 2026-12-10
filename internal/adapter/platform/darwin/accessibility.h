@@ -238,24 +238,21 @@ int NeruNextClickCount(CGMouseButton button, CGPoint position, long long nowMs, 
 
 /// Perform left click at position
 /// @param position Target position
-/// @param restoreCursor Whether to restore cursor position after click
 /// @param flags CGEventFlags for modifier keys (0 for none)
 /// @return 1 on success, 0 on failure
-int NeruPerformLeftClickAtPosition(CGPoint position, bool restoreCursor, CGEventFlags flags);
+int NeruPerformLeftClickAtPosition(CGPoint position, CGEventFlags flags);
 
 /// Perform right click at position
 /// @param position Target position
-/// @param restoreCursor Whether to restore cursor position after click
 /// @param flags CGEventFlags for modifier keys (0 for none)
 /// @return 1 on success, 0 on failure
-int NeruPerformRightClickAtPosition(CGPoint position, bool restoreCursor, CGEventFlags flags);
+int NeruPerformRightClickAtPosition(CGPoint position, CGEventFlags flags);
 
 /// Perform middle click at position
 /// @param position Target position
-/// @param restoreCursor Whether to restore cursor position after click
 /// @param flags CGEventFlags for modifier keys (0 for none)
 /// @return 1 on success, 0 on failure
-int NeruPerformMiddleClickAtPosition(CGPoint position, bool restoreCursor, CGEventFlags flags);
+int NeruPerformMiddleClickAtPosition(CGPoint position, CGEventFlags flags);
 
 /// Perform a mouse down at position
 /// @param position Target position

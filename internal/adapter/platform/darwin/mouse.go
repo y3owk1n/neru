@@ -200,13 +200,12 @@ func CursorPosition() image.Point {
 }
 
 // LeftClickAtPoint performs a left mouse click at the specified point.
-func LeftClickAtPoint(point image.Point, restoreCursor bool, modifiers action.Modifiers) error {
+func LeftClickAtPoint(point image.Point, modifiers action.Modifiers) error {
 	cursorAnimator.Stop()
 
 	pos := C.CGPoint{x: C.double(point.X), y: C.double(point.Y)}
 	result := C.NeruPerformLeftClickAtPosition(
 		pos,
-		C.bool(restoreCursor),
 		modifiersToCGEventFlags(modifiers),
 	)
 	if result == 0 {
@@ -222,13 +221,12 @@ func LeftClickAtPoint(point image.Point, restoreCursor bool, modifiers action.Mo
 }
 
 // RightClickAtPoint performs a right mouse click at the specified point.
-func RightClickAtPoint(point image.Point, restoreCursor bool, modifiers action.Modifiers) error {
+func RightClickAtPoint(point image.Point, modifiers action.Modifiers) error {
 	cursorAnimator.Stop()
 
 	pos := C.CGPoint{x: C.double(point.X), y: C.double(point.Y)}
 	result := C.NeruPerformRightClickAtPosition(
 		pos,
-		C.bool(restoreCursor),
 		modifiersToCGEventFlags(modifiers),
 	)
 	if result == 0 {
@@ -244,13 +242,12 @@ func RightClickAtPoint(point image.Point, restoreCursor bool, modifiers action.M
 }
 
 // MiddleClickAtPoint performs a middle mouse click at the specified point.
-func MiddleClickAtPoint(point image.Point, restoreCursor bool, modifiers action.Modifiers) error {
+func MiddleClickAtPoint(point image.Point, modifiers action.Modifiers) error {
 	cursorAnimator.Stop()
 
 	pos := C.CGPoint{x: C.double(point.X), y: C.double(point.Y)}
 	result := C.NeruPerformMiddleClickAtPosition(
 		pos,
-		C.bool(restoreCursor),
 		modifiersToCGEventFlags(modifiers),
 	)
 	if result == 0 {
