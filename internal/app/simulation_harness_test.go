@@ -1576,6 +1576,11 @@ func buildSimHarness(
 			return activeBounds(), nil
 		},
 		ScreenScaleFunc: func(_ context.Context, bounds image.Rectangle) (float64, error) {
+			// Empty bounds mean the screen under the cursor (ports.SystemPort).
+			if bounds.Empty() {
+				bounds = activeBounds()
+			}
+
 			for _, display := range desktop.all() {
 				if display.bounds == bounds && display.scale > 0 {
 					return display.scale, nil
