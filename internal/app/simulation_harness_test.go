@@ -161,6 +161,8 @@ type simOverlayPort struct {
 	// showing (ADR 0003).
 	visible bool
 	shows   int
+	// activeScreen is the display the overlay was last told about.
+	activeScreen image.Rectangle
 	// drawnModes is which modes have content on screen. Showing a frame
 	// replaces the content, redrawing repaints it, and clearing empties it.
 	drawnModes map[domain.Mode]bool
@@ -260,7 +262,13 @@ func (m *simOverlayPort) ClearFrame(_ context.Context) error {
 	return nil
 }
 
-func (m *simOverlayPort) SetActiveScreen(_ image.Rectangle) {}
+// SetActiveScreen records the display the overlay was told to draw on.
+func (m *simOverlayPort) SetActiveScreen(screen image.Rectangle) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.activeScreen = screen
+}
 
 // DrawHintSearch records the query the search input was asked to show. A
 // refusing overlay records the ask too, then reports CodeNotSupported.
@@ -425,6 +433,14 @@ func (m *simOverlayPort) frameGate() func(ports.Frame) {
 	defer m.gateMu.Unlock()
 
 	return m.showFrameGate
+}
+
+// screen reports the display the overlay was last told about.
+func (m *simOverlayPort) screen() image.Rectangle {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return m.activeScreen
 }
 
 // isDestroyed reports whether the overlay has been released.

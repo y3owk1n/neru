@@ -1643,6 +1643,19 @@ func TestSimulation_BisectSecondDisplay(t *testing.T) {
 	sim.waitMode(domain.ModeIdle)
 }
 
+// The Linux overlay keeps the scroll indicator on the screen it was told
+// about. On a fresh daemon nothing has told it yet, so scroll must.
+func TestSimulation_ScrollActiveScreen(t *testing.T) {
+	sim := newSimHarness(t, simConfig(), nil)
+
+	sim.pressHotkey(scrollHotkey)
+	sim.waitMode(domain.ModeScroll)
+
+	sim.waitFor("overlay told the active screen", func() bool {
+		return sim.overlay.screen() == simScreen
+	})
+}
+
 func TestSimulation_ScrollDirections(t *testing.T) {
 	sim := newSimHarness(t, simConfig(), nil)
 
