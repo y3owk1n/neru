@@ -506,7 +506,8 @@ const x11KeypadBeginName = "5"
 // With NumLock on they resolve to characters, so they have no case here.
 func x11KeysymName(keysym C.KeySym) string {
 	switch keysym {
-	case C.XK_Return:
+	// KP_Enter types "\r", which the lookup trims away.
+	case C.XK_Return, C.XK_KP_Enter:
 		return evdevKeyNameReturn
 	case C.XK_space:
 		return "Space"
