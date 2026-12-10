@@ -11,11 +11,6 @@ import (
 const (
 	mouseActionSquareRadiusScale = 0.18
 	mouseActionMinSquareRadius   = 2.0
-
-	alphaShift            = 24
-	alphaByteMask         = 0xFF
-	rgbMask        uint32 = 0x00FFFFFF
-	alphaRoundBias        = 0.5
 )
 
 // MouseActionRadius returns the click indicator's corner radius at size. A
@@ -29,12 +24,14 @@ func MouseActionRadius(shape string, size float64) float64 {
 }
 
 // MouseActionFrame is one frame of the click indicator, in pixels. Bounds is
-// the filled shape, and the border is stroked centered on its edge.
+// the filled shape, and the border is stroked centered on its edge. Opacity
+// fades fill and border together as one layer, as on macOS.
 type MouseActionFrame struct {
 	Bounds       image.Rectangle
 	Radius       float64
 	Border       float64
 	Fill, Stroke uint32
+	Opacity      float64
 }
 
 // MouseActionFrameAt returns the click indicator centered on center at raw
@@ -48,31 +45,17 @@ func MouseActionFrameAt(
 ) MouseActionFrame {
 	eased := motion.Ease(style.Easing, raw)
 	scale := max(motion.Lerp(style.StartScale, style.EndScale, eased), 0) * displayScale
-	opacity := motion.Lerp(style.StartOpacity, style.EndOpacity, eased)
+	opacity := min(max(motion.Lerp(style.StartOpacity, style.EndOpacity, eased), 0), 1)
 	size := float64(max(style.Size, 1))
 
 	return MouseActionFrame{
-		Bounds: squareOn(center, size*scale),
-		Radius: MouseActionRadius(style.Shape, size) * scale,
-		Border: float64(max(style.BorderWidth, 0)) * scale,
-		Fill:   Fade(ParseHexARGB(style.BackgroundColor), opacity),
-		Stroke: Fade(ParseHexARGB(style.BorderColor), opacity),
+		Bounds:  squareOn(center, size*scale),
+		Radius:  MouseActionRadius(style.Shape, size) * scale,
+		Border:  float64(max(style.BorderWidth, 0)) * scale,
+		Fill:    ParseHexARGB(style.BackgroundColor),
+		Stroke:  ParseHexARGB(style.BorderColor),
+		Opacity: opacity,
 	}
-}
-
-// Fade scales an ARGB color's alpha by opacity, clamped to [0,1].
-func Fade(color uint32, opacity float64) uint32 {
-	if opacity <= 0 {
-		return color & rgbMask
-	}
-
-	if opacity >= 1 {
-		return color
-	}
-
-	alpha := float64((color>>alphaShift)&alphaByteMask) * opacity
-
-	return uint32(alpha+alphaRoundBias)<<alphaShift | color&rgbMask
 }
 
 // squareOn returns the square of side centered on center. Each edge rounds

@@ -1386,7 +1386,10 @@ static void neru_wayland_overlay_rounded_path(
 
 void neru_wayland_overlay_rounded_rect(
     NeruWaylandOverlay *overlay, double x, double y, double width, double height, double radius, unsigned int fill,
-    unsigned int stroke, double stroke_width) {
+    unsigned int stroke, double stroke_width, double opacity) {
+	// See neru_x11_overlay_rounded_rect for the group fade.
+	int faded = opacity < 1.0;
+	double pad = stroke_width / 2.0 + 1.0;
 	for (int i = 0; i < overlay->nr_screens; i++) {
 		NeruWaylandOverlayScreen *scr = &overlay->screens[i];
 		if (!scr->cr)
@@ -1397,12 +1400,21 @@ void neru_wayland_overlay_rounded_rect(
 
 		cairo_t *cr = scr->cr;
 		cairo_save(cr);
+		if (faded) {
+			cairo_rectangle(cr, scr_x - pad, scr_y - pad, width + 2.0 * pad, height + 2.0 * pad);
+			cairo_clip(cr);
+			cairo_push_group(cr);
+		}
 		neru_wayland_overlay_rounded_path(cr, scr_x, scr_y, width, height, radius);
 		neru_wayland_overlay_color(cr, fill);
 		cairo_fill_preserve(cr);
 		neru_wayland_overlay_color(cr, stroke);
 		cairo_set_line_width(cr, stroke_width);
 		cairo_stroke(cr);
+		if (faded) {
+			cairo_pop_group_to_source(cr);
+			cairo_paint_with_alpha(cr, opacity);
+		}
 		cairo_restore(cr);
 	}
 }

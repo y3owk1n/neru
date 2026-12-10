@@ -109,6 +109,8 @@ func (s *recordingSurface) roundedRectPrim(
 	})
 }
 
+func (s *recordingSurface) mouseActionPrim(badge.MouseActionFrame) {}
+
 func (s *recordingSurface) hintBadgePrim(
 	image.Rectangle, float64, int, badge.HintArrow, uint32, uint32, float64,
 ) {

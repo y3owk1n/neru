@@ -54,6 +54,8 @@ func (s *closedSurface) roundedRectPrim(image.Rectangle, float64, uint32, uint32
 	s.touched("roundedRectPrim")
 }
 
+func (s *closedSurface) mouseActionPrim(badge.MouseActionFrame) { s.touched("mouseActionPrim") }
+
 func (s *closedSurface) hintBadgePrim(
 	image.Rectangle, float64, int, badge.HintArrow, uint32, uint32, float64,
 ) {

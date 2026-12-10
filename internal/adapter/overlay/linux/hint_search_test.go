@@ -200,6 +200,8 @@ func (s *silentSurface) rectPrim(image.Rectangle, uint32, uint32, float64) {}
 
 func (s *silentSurface) roundedRectPrim(image.Rectangle, float64, uint32, uint32, float64) {}
 
+func (s *silentSurface) mouseActionPrim(badge.MouseActionFrame) {}
+
 func (s *silentSurface) hintBadgePrim(
 	image.Rectangle, float64, int, badge.HintArrow, uint32, uint32, float64,
 ) {

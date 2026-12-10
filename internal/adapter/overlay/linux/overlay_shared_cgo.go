@@ -69,6 +69,8 @@ type overlaySurface interface {
 
 	rectPrim(bounds image.Rectangle, fill, border uint32, lineWidth float64)
 	roundedRectPrim(bounds image.Rectangle, radius float64, fill, border uint32, lineWidth float64)
+	// mouseActionPrim draws a click indicator frame, faded as one layer.
+	mouseActionPrim(frame badge.MouseActionFrame)
 	hintBadgePrim(
 		badgeRect image.Rectangle, radius float64, edge int, arrow badge.HintArrow,
 		fill, border uint32, lineWidth float64,
@@ -206,6 +208,11 @@ func (s *changeTrackedSurface) roundedRectPrim(
 ) {
 	s.markShape(bounds, fill, radius, lineWidth)
 	s.overlaySurface.roundedRectPrim(bounds, radius, fill, border, lineWidth)
+}
+
+func (s *changeTrackedSurface) mouseActionPrim(frame badge.MouseActionFrame) {
+	s.markShape(frame.Bounds, frame.Fill, frame.Radius, frame.Border)
+	s.overlaySurface.mouseActionPrim(frame)
 }
 
 func (s *changeTrackedSurface) hintBadgePrim(
@@ -966,10 +973,8 @@ func (o *sharedOverlay) startMouseActionAnimation(
 			return
 		}
 
-		frame := badge.MouseActionFrameAt(style, point, scale, rawProgress)
-
 		o.srf.clearFrame()
-		o.srf.roundedRectPrim(frame.Bounds, frame.Radius, frame.Fill, frame.Stroke, frame.Border)
+		o.srf.mouseActionPrim(badge.MouseActionFrameAt(style, point, scale, rawProgress))
 
 		o.srf.surfaceFlush()
 	}
