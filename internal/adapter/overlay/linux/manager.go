@@ -819,7 +819,7 @@ func newMonitorSelectDrawSpec(style manager.MonitorSelectStyle) monitorSelectDra
 }
 
 // DrawMonitorSelect draws one labeled panel per monitor on the shared
-// spanning surface, then shows the overlay.
+// spanning surface and shows the overlay.
 func (m *Manager) DrawMonitorSelect(
 	targets []manager.MonitorSelectTarget,
 	style manager.MonitorSelectStyle,
@@ -829,9 +829,10 @@ func (m *Manager) DrawMonitorSelect(
 	m.renderMu.Lock()
 	defer m.renderMu.Unlock()
 
+	// X11 drops what is drawn into an unmapped window, so map first.
 	if m.x11 != nil {
-		m.x11.DrawMonitorSelect(targets, style)
 		m.x11.Show()
+		m.x11.DrawMonitorSelect(targets, style)
 
 		return nil
 	}
