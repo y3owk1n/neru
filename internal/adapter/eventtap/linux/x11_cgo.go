@@ -171,8 +171,11 @@ func (et *EventTap) runX11() {
 	defer et.x11Grabbed.Store(false)
 
 	// Count modifiers held at grab time so their releases don't arm
-	// detection early.
+	// detection early. With none held it arms now, as evdev does.
 	modState := x11QueryModifierState(display)
+	if modState.allZero() {
+		et.stickyArmDetection()
+	}
 
 	// Read per activation, so a layout change applies at the next mode start.
 	asciiGroups := uint(C.neru_eventtap_ascii_groups(display))
