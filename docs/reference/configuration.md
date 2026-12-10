@@ -293,7 +293,7 @@ indicator = "Window"
   naming an undeclared mode is refused at load.
 - **Leaving.** `Escape` is bound to `idle` by default (`"Escape" = "__disabled__"`
   removes it). Any binding ending in `idle` or another mode also leaves. Unbound
-  Ctrl/Alt/Cmd chords fall back to `[hotkeys]`, see
+  Ctrl/Alt/Cmd chords and function keys fall back to `[hotkeys]`, see
   [Which binding wins](../concepts/bindings.md#which-binding-wins), and
   unbound bare keys are swallowed.
 

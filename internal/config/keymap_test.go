@@ -280,7 +280,7 @@ func TestConfig_ResolveGlobalKeymap(t *testing.T) {
 	}
 }
 
-func TestKeymap_ModifierChords(t *testing.T) {
+func TestKeymap_ModeFallback(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.DefaultConfig()
@@ -288,16 +288,19 @@ func TestKeymap_ModifierChords(t *testing.T) {
 		keymapCmdL:  {leftClickStep},
 		"Alt+J":     {scrollDownSteps},
 		"Primary+K": {scrollDownSteps},
+		"F13":       {leftClickStep},
+		"Shift+F5":  {leftClickStep},
 		"Shift+M":   {leftClickStep},
 		"g":         {leftClickStep},
 		"gg":        {leftClickStep},
 	}
 
-	chords := cfg.ResolveGlobalKeymap("").ModifierChords()
+	chords := cfg.ResolveGlobalKeymap("").ModeFallback()
 
-	for _, key := range []string{keymapCmdL, "Alt+J", "Primary+K"} {
+	// Function keys type nothing, so no mode reads them as input.
+	for _, key := range []string{keymapCmdL, "Alt+J", "Primary+K", "F13", "Shift+F5"} {
 		if _, bound := chords.Lookup(keyvocab.NormalizeKeyForComparison(key)); !bound {
-			t.Errorf("%s is not bound; a modifier chord was dropped", key)
+			t.Errorf("%s is not bound; a chord a mode falls back to was dropped", key)
 		}
 	}
 
@@ -310,6 +313,6 @@ func TestKeymap_ModifierChords(t *testing.T) {
 
 	// Sequences can't carry a modifier, so none start here.
 	if chords.IsSequenceStart("g") {
-		t.Error("g starts a sequence in the modifier chords")
+		t.Error("g starts a sequence in the mode fallback")
 	}
 }

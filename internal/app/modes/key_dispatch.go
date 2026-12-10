@@ -217,7 +217,8 @@ func (h *Handler) ModeHotkeyOverride(key string) ([]string, bool) {
 }
 
 // vimTyping reports whether vim is typing into the app. Then [vim.hotkeys]
-// keys type and only global chords fire. Caller must hold h.mu.
+// keys type and only the global fallback (chords and function keys) fires.
+// Caller must hold h.mu.
 func (h *handlerState) vimTyping() bool {
 	return h.appState.CurrentMode() == domain.ModeVim && h.vim != nil && h.vim.typing
 }

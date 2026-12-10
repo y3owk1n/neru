@@ -106,6 +106,23 @@ func IsNamedKey(name string) bool {
 	return ok
 }
 
+// IsFunctionKey reports whether key's base key, after any modifiers, is F1 to
+// F24, ignoring case. A function key types nothing, so no mode reads it as
+// input.
+func IsFunctionKey(key string) bool {
+	parts := strings.Split(key, "+")
+	base := strings.TrimSpace(parts[len(parts)-1])
+
+	number, ok := strings.CutPrefix(strings.ToUpper(base), "F")
+	if !ok {
+		return false
+	}
+
+	index, err := strconv.Atoi(number)
+
+	return err == nil && strconv.Itoa(index) == number && index >= 1 && index <= functionKeyCount
+}
+
 // NamedKeyDisplay returns the display spelling of a named key ("pagedown" is
 // "PageDown"). An alias keeps its spelling, so "enter" is "Enter". Use
 // ResolveAlias for the key it means. Unknown names come back unchanged with ok

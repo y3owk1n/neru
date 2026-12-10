@@ -59,11 +59,12 @@ func (c *Config) ResolveGlobalKeymap(focusedApp string) Keymap {
 	return newKeymap(table, c.General.PrimaryModifier)
 }
 
-// ModifierChords returns only the bindings with a Ctrl, Alt or Cmd modifier,
-// per keyvocab.HasPassthroughModifier. Bare and Shift-only keys are mode input
-// like hint labels, so a table that may shadow a mode drops them. The result
-// has no sequence starts.
-func (k Keymap) ModifierChords() Keymap {
+// ModeFallback returns the bindings a mode falls back to: chords with a Ctrl,
+// Alt or Cmd modifier (keyvocab.HasPassthroughModifier) and function keys,
+// with or without Shift (keyvocab.IsFunctionKey). Other bare and Shift-only
+// keys are mode input like hint labels, so a table that may shadow a mode
+// drops them. The result has no sequence starts.
+func (k Keymap) ModeFallback() Keymap {
 	if len(k.byKey) == 0 {
 		return Keymap{}
 	}
@@ -72,7 +73,7 @@ func (k Keymap) ModifierChords() Keymap {
 	byKey := make(map[string]Binding, len(k.byKey))
 
 	for normalized, binding := range k.byKey {
-		if !keyvocab.HasPassthroughModifier(normalized) {
+		if !keyvocab.HasPassthroughModifier(normalized) && !keyvocab.IsFunctionKey(normalized) {
 			continue
 		}
 

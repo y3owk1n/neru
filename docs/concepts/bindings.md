@@ -9,7 +9,7 @@ modifiers and the default tables are in the
 
 | Table                                       | Answers keys                                                                     |
 | ------------------------------------------- | -------------------------------------------------------------------------------- |
-| `[hotkeys]`                                 | While idle. Inside a mode, for Ctrl/Alt/Cmd chords the mode does not bind itself |
+| `[hotkeys]`                                 | While idle. Inside a mode, for Ctrl/Alt/Cmd chords and F1 to F24 the mode does not bind itself |
 | `[<mode>.hotkeys]`                          | While that mode is open                                                          |
 | `[[app_configs]]`, `[[<mode>.app_configs]]` | While the named app is focused, merged over the table they override              |
 
@@ -77,8 +77,8 @@ Inside a mode, Neru checks in this order:
 
 1. A sticky modifier tap.
 2. The mode's table, `[<mode>.hotkeys]` merged with `[[<mode>.app_configs]]`.
-3. The mode's own keys, such as hint labels or grid keys.
-4. For a Ctrl, Alt or Cmd chord, `[hotkeys]`.
+3. For a Ctrl, Alt or Cmd chord, or F1 to F24 with or without Shift, `[hotkeys]`.
+4. The mode's own keys, such as hint labels or grid keys.
 
 So a mode binding beats a global binding for the same chord. For example,
 `"Cmd+Shift+F" = "recursive_grid"` in `[hints.hotkeys]` replaces a global
@@ -86,8 +86,9 @@ So a mode binding beats a global binding for the same chord. For example,
 
 The fallback to `[hotkeys]` lets a global
 `"Super+;" = "recursive_grid --toggle"` also close the mode from inside it.
-Bare keys and Shift-only chords never fall back, because they are labels and
-grid keys. In a mode table, `"__disabled__"` hands the chord back to the
+So does a global `"F13" = "hints --toggle"`, since a function key types
+nothing. Other bare keys and Shift-only chords never fall back, because they
+are labels and grid keys. In a mode table, `"__disabled__"` hands the chord back to the
 global binding rather than silencing it.
 
 Neru rebuilds the merged tables when a mode opens, when the focused app

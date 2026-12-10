@@ -124,7 +124,7 @@ func (h *handlerState) settleKeymaps() {
 		// No fallback in idle. The platform's hotkeys run global bindings
 		// there, and a fed key must not fire one.
 		if inputs.mode != domain.ModeIdle {
-			h.globalHotkeys = inputs.config.ResolveGlobalKeymap(focusedApp).ModifierChords()
+			h.globalHotkeys = inputs.config.ResolveGlobalKeymap(focusedApp).ModeFallback()
 		}
 	}
 

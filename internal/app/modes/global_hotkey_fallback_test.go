@@ -146,6 +146,34 @@ func TestHandleKeyPress_GlobalBareKey(t *testing.T) {
 	}
 }
 
+func TestHandleKeyPress_GlobalFunctionKey(t *testing.T) {
+	t.Parallel()
+
+	for _, key := range []string{"F13", "Shift+F5"} {
+		t.Run(key, func(t *testing.T) {
+			t.Parallel()
+
+			handler, dispatched, mode := fallbackHandler(t,
+				map[string][]string{key: {fallbackSteps}},
+				nil,
+			)
+
+			handler.HandleKeyPress(key)
+
+			select {
+			case steps := <-dispatched:
+				if steps != fallbackSteps {
+					t.Errorf("ran %q, want %q", steps, fallbackSteps)
+				}
+			case got := <-mode.keys:
+				t.Fatalf("the mode got %q, want the global binding to run", got)
+			case <-time.After(2 * time.Second):
+				t.Fatal("the function key reached neither the mode nor a binding")
+			}
+		})
+	}
+}
+
 func TestSettledGlobalHotkeys_Idle(t *testing.T) {
 	t.Parallel()
 

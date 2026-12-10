@@ -342,8 +342,10 @@ backends warp the pointer and let the compositor infer the drag.
 
 **A global chord while a mode is active.** `[hotkeys]` bindings keep working
 inside a mode. The mode's own binding for the same chord wins. Only chords
-with Ctrl, Alt or Cmd fall through, because a bare key is a hint label or grid
-key. On Linux the mode holds the keyboard, so a chord bound in the compositor
+with Ctrl, Alt or Cmd and function keys (Shift allowed) fall through, because
+any other bare key is a hint label or grid key. On macOS a bare text key bound
+in `[hotkeys]` still fires inside a mode, because its hotkey tap runs ahead of
+the mode's. On Linux the mode holds the keyboard, so a chord bound in the compositor
 cannot fire while a mode is open.
 
 **Keys Neru types while a mode is open.** Vim mode types into the focused app
