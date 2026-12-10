@@ -430,14 +430,7 @@ func (o *winOverlay) drawRecursiveLabelBackground(
 	labelSize float64,
 ) {
 	scale := o.scale()
-	width, height := badge.HintSize(
-		label,
-		badge.TextFont{Family: style.FontFamily(), Size: labelSize * scale},
-		style.LabelBackgroundPaddingX(), style.LabelBackgroundPaddingY(),
-		scale,
-	)
-
-	rect := badge.PlateRect(cell, width, height, scale)
+	rect, radius := style.LabelPlate(label, cell, labelSize, scale)
 	if rect.Empty() {
 		return
 	}
@@ -447,12 +440,7 @@ func (o *winOverlay) drawRecursiveLabelBackground(
 		style.LabelBackgroundColorARGB(),
 		style.LineColorARGB(),
 		max(style.LabelBackgroundBorderWidthF(), 0)*scale,
-		badge.ScaledRadius(
-			style.LabelBackgroundBorderRadius(),
-			rect,
-			badge.BadgeAutoRadiusCap,
-			scale,
-		),
+		radius,
 	)
 }
 

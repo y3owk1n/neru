@@ -1563,28 +1563,14 @@ func (o *sharedOverlay) drawLabelBackground(
 	style recursivegridcomponent.Style,
 	labelSize float64,
 ) {
-	// Match the scaled font that drawTextCentered renders for the label.
-	scale := o.srf.surfaceScale()
-	width, height := badge.HintSize(
-		label,
-		badge.TextFont{Family: style.FontFamily(), Size: labelSize * scale},
-		style.LabelBackgroundPaddingX(), style.LabelBackgroundPaddingY(),
-		scale,
-	)
-
-	rect := badge.PlateRect(cell, width, height, scale)
+	rect, radius := style.LabelPlate(label, cell, labelSize, o.srf.surfaceScale())
 	if rect.Empty() {
 		return
 	}
 
 	o.drawRoundedRect(
 		rect,
-		badge.ScaledRadius(
-			style.LabelBackgroundBorderRadius(),
-			rect,
-			badge.BadgeAutoRadiusCap,
-			scale,
-		),
+		radius,
 		style.LabelBackgroundColorARGB(),
 		style.LineColorARGB(),
 		max(style.LabelBackgroundBorderWidthF(), 0),
