@@ -17,11 +17,12 @@ import (
 // recordedRect is one rectangle a shared draw passed to its backend. rounded
 // tells the two primitives apart (rectPrim has no radius).
 type recordedRect struct {
-	bounds  image.Rectangle
-	radius  float64
-	fill    uint32
-	border  uint32
-	rounded bool
+	bounds    image.Rectangle
+	radius    float64
+	fill      uint32
+	border    uint32
+	lineWidth float64
+	rounded   bool
 }
 
 // recordingSurface is an overlaySurface that records draws and paints nothing,
@@ -100,10 +101,11 @@ func (s *recordingSurface) rectPrim(bounds image.Rectangle, fill, border uint32,
 }
 
 func (s *recordingSurface) roundedRectPrim(
-	bounds image.Rectangle, radius float64, fill, border uint32, _ float64,
+	bounds image.Rectangle, radius float64, fill, border uint32, lineWidth float64,
 ) {
 	s.rects = append(s.rects, recordedRect{
-		bounds: bounds, radius: radius, fill: fill, border: border, rounded: true,
+		bounds: bounds, radius: radius, fill: fill, border: border,
+		lineWidth: lineWidth, rounded: true,
 	})
 }
 
