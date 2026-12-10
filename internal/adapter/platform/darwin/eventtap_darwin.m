@@ -55,13 +55,13 @@ static const CGEventFlags kStickyModifierMask =
 static inline NSUInteger hotkeyLookupKey(CGKeyCode keyCode, CGEventFlags flags) {
 	uint8_t modifiers = 0;
 	if (flags & kCGEventFlagMaskCommand)
-		modifiers |= 1 << 0;
+		modifiers |= ModifierCmd;
 	if (flags & kCGEventFlagMaskShift)
-		modifiers |= 1 << 1;
+		modifiers |= ModifierShift;
 	if (flags & kCGEventFlagMaskAlternate)
-		modifiers |= 1 << 2;
+		modifiers |= ModifierAlt;
 	if (flags & kCGEventFlagMaskControl)
-		modifiers |= 1 << 3;
+		modifiers |= ModifierCtrl;
 	return (keyCode << 4) | modifiers;
 }
 
@@ -85,10 +85,10 @@ static NSDictionary *buildKeyLookupFromStrings(NSArray<NSString *> *strings, BOO
 			continue;
 		}
 
-		CGEventFlags flags = (modifiers & (1 << 0) ? kCGEventFlagMaskCommand : 0) |
-		                     (modifiers & (1 << 1) ? kCGEventFlagMaskShift : 0) |
-		                     (modifiers & (1 << 2) ? kCGEventFlagMaskAlternate : 0) |
-		                     (modifiers & (1 << 3) ? kCGEventFlagMaskControl : 0);
+		CGEventFlags flags = (modifiers & ModifierCmd ? kCGEventFlagMaskCommand : 0) |
+		                     (modifiers & ModifierShift ? kCGEventFlagMaskShift : 0) |
+		                     (modifiers & ModifierAlt ? kCGEventFlagMaskAlternate : 0) |
+		                     (modifiers & ModifierCtrl ? kCGEventFlagMaskControl : 0);
 
 		CGKeyCode keyCode = NeruKeyNameToCode(mainKey);
 		if (keyCode != 0xFFFF) {
@@ -221,15 +221,15 @@ static BOOL parseHotkeyParts(NSString *hotkeyString, NSString *__strong *outMain
 		if (!mainKey)
 			return NO;
 
-		uint8_t modifiers = 0;
+		uint8_t modifiers = ModifierNone;
 		if (needsCmd)
-			modifiers |= 1 << 0;
+			modifiers |= ModifierCmd;
 		if (needsShift)
-			modifiers |= 1 << 1;
+			modifiers |= ModifierShift;
 		if (needsAlt)
-			modifiers |= 1 << 2;
+			modifiers |= ModifierAlt;
 		if (needsCtrl)
-			modifiers |= 1 << 3;
+			modifiers |= ModifierCtrl;
 
 		*outMainKey = mainKey;
 		*outModifiers = modifiers;
@@ -940,37 +940,9 @@ int NeruParseKeyString(const char *keyString, int *keyCode, int *modifiers) {
 		return 0;
 
 	@autoreleasepool {
-		NSString *keyStr = @(keyString);
-		NSArray *parts = [keyStr componentsSeparatedByString:@"+"];
-
-		*modifiers = ModifierNone;
-		NSString *mainKey = nil;
-
-		for (NSString *part in parts) {
-			NSString *trimmed = [part stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
-
-			if ([trimmed isEqualToString:@"Cmd"] || [trimmed isEqualToString:@"RightCmd"] ||
-			    [trimmed isEqualToString:@"LeftCmd"]) {
-				*modifiers |= ModifierCmd;
-			} else if (
-			    [trimmed isEqualToString:@"Shift"] || [trimmed isEqualToString:@"RightShift"] ||
-			    [trimmed isEqualToString:@"LeftShift"]) {
-				*modifiers |= ModifierShift;
-			} else if (
-			    [trimmed isEqualToString:@"Alt"] || [trimmed isEqualToString:@"Option"] ||
-			    [trimmed isEqualToString:@"RightAlt"] || [trimmed isEqualToString:@"RightOption"] ||
-			    [trimmed isEqualToString:@"LeftAlt"] || [trimmed isEqualToString:@"LeftOption"]) {
-				*modifiers |= ModifierAlt;
-			} else if (
-			    [trimmed isEqualToString:@"Ctrl"] || [trimmed isEqualToString:@"RightCtrl"] ||
-			    [trimmed isEqualToString:@"LeftCtrl"]) {
-				*modifiers |= ModifierCtrl;
-			} else {
-				mainKey = trimmed;
-			}
-		}
-
-		if (!mainKey)
+		NSString *mainKey;
+		uint8_t parsedModifiers;
+		if (!parseHotkeyParts(@(keyString), &mainKey, &parsedModifiers))
 			return 0;
 
 		CGKeyCode keyCodeValue = NeruKeyNameToCode(mainKey);
@@ -978,6 +950,7 @@ int NeruParseKeyString(const char *keyString, int *keyCode, int *modifiers) {
 			return 0;
 
 		*keyCode = (int)keyCodeValue;
+		*modifiers = parsedModifiers;
 		return 1;
 	}
 }
