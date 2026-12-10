@@ -956,11 +956,16 @@ func (o *OverlayWindow) renderPending() {
 
 	stats, err := o.surface.render(pending)
 	if err != nil {
-		// Surface gone, likely a lost device. Repaint the frame on GDI.
+		// Surface gone, likely a lost device. Repaint the frame on GDI, over
+		// what was shown when the frame does not clear.
 		rebuildErr := o.rebuildOnGDI(err)
 		if rebuildErr != nil {
 			stats = FrameStats{Err: fmt.Errorf("%w; rebuilding on gdi: %w", err, rebuildErr)}
 		} else {
+			if !pending.clear && len(o.drawn) > 0 {
+				_, _ = o.surface.render(&frame{clear: true, cmds: o.drawn})
+			}
+
 			stats, err = o.surface.render(pending)
 			if err != nil {
 				stats = FrameStats{Backend: o.surface.name(), Err: err}

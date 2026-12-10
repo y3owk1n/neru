@@ -390,12 +390,8 @@ func (m *Manager) DrawHintSearchInput(
 
 	m.win.Resize()
 
-	if m.win.lastHints != nil {
-		m.win.DrawHints(m.win.lastHints, m.win.lastHintStyle, m.win.lastHintOffset)
-	} else {
-		m.win.Clear()
-	}
-
+	// Painted over the hints. Every search draw follows a hints draw, which
+	// cleared the last badge, as on Linux.
 	scale := m.win.scale()
 	fontSize := float64(max(style.FontSize(), 1)) * scale
 	label := badge.SearchLabel(query, resultCount)
