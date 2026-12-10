@@ -127,22 +127,10 @@ int NeruNextClickCount(CGMouseButton button, CGPoint position, long long nowMs, 
 /// @param downEvent Mouse down event type
 /// @param upEvent Mouse up event type
 /// @param button Mouse button
-/// @param restoreCursor Whether to restore cursor position after click
 /// @param flags CGEventFlags for modifier keys (0 for none)
 /// @return 1 on success, 0 on failure
 static int performClickAtPosition(
-    CGPoint pos, CGEventType downEvent, CGEventType upEvent, CGMouseButton button, bool restoreCursor,
-    CGEventFlags flags) {
-	// Capture original cursor position before moving
-	CGPoint originalPosition = CGPointZero;
-	if (restoreCursor) {
-		CGEventRef currentEvent = CGEventCreate(NULL);
-		if (currentEvent) {
-			originalPosition = CGEventGetLocation(currentEvent);
-			CFRelease(currentEvent);
-		}
-	}
-
+    CGPoint pos, CGEventType downEvent, CGEventType upEvent, CGMouseButton button, CGEventFlags flags) {
 	double intervalMs;
 	@autoreleasepool {
 		intervalMs = [NSEvent doubleClickInterval] * 1000;
@@ -158,8 +146,6 @@ static int performClickAtPosition(
 			CFRelease(down);
 		if (up)
 			CFRelease(up);
-		if (restoreCursor)
-			postMouseMoveLocked(originalPosition, kCGEventMouseMoved, kCGMouseButtonLeft);
 		return 0;
 	}
 
@@ -175,37 +161,31 @@ static int performClickAtPosition(
 	postPositionedEventLocked(up, pos);
 	CFRelease(down);
 	CFRelease(up);
-
-	if (restoreCursor)
-		postMouseMoveLocked(originalPosition, kCGEventMouseMoved, kCGMouseButtonLeft);
 	return 1;
 }
 
 /// Perform left click at position
 /// @param position Target position
-/// @param restoreCursor Whether to restore cursor position after click
+/// @param flags CGEventFlags for modifier keys (0 for none)
 /// @return 1 on success, 0 on failure
-int NeruPerformLeftClickAtPosition(CGPoint position, bool restoreCursor, CGEventFlags flags) {
-	return performClickAtPosition(
-	    position, kCGEventLeftMouseDown, kCGEventLeftMouseUp, kCGMouseButtonLeft, restoreCursor, flags);
+int NeruPerformLeftClickAtPosition(CGPoint position, CGEventFlags flags) {
+	return performClickAtPosition(position, kCGEventLeftMouseDown, kCGEventLeftMouseUp, kCGMouseButtonLeft, flags);
 }
 
 /// Perform right click at position
 /// @param position Target position
-/// @param restoreCursor Whether to restore cursor position after click
+/// @param flags CGEventFlags for modifier keys (0 for none)
 /// @return 1 on success, 0 on failure
-int NeruPerformRightClickAtPosition(CGPoint position, bool restoreCursor, CGEventFlags flags) {
-	return performClickAtPosition(
-	    position, kCGEventRightMouseDown, kCGEventRightMouseUp, kCGMouseButtonRight, restoreCursor, flags);
+int NeruPerformRightClickAtPosition(CGPoint position, CGEventFlags flags) {
+	return performClickAtPosition(position, kCGEventRightMouseDown, kCGEventRightMouseUp, kCGMouseButtonRight, flags);
 }
 
 /// Perform middle click at position
 /// @param position Target position
-/// @param restoreCursor Whether to restore cursor position after click
+/// @param flags CGEventFlags for modifier keys (0 for none)
 /// @return 1 on success, 0 on failure
-int NeruPerformMiddleClickAtPosition(CGPoint position, bool restoreCursor, CGEventFlags flags) {
-	return performClickAtPosition(
-	    position, kCGEventOtherMouseDown, kCGEventOtherMouseUp, kCGMouseButtonCenter, restoreCursor, flags);
+int NeruPerformMiddleClickAtPosition(CGPoint position, CGEventFlags flags) {
+	return performClickAtPosition(position, kCGEventOtherMouseDown, kCGEventOtherMouseUp, kCGMouseButtonCenter, flags);
 }
 
 /// Post a single button event at a position, after a move onto it

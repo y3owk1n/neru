@@ -25,7 +25,6 @@ const (
 	mouseButtonLeft   = 1
 	mouseButtonRight  = 3
 	mouseButtonMiddle = 2
-	mouseButtonBack   = 7
 )
 
 func x11MoveMouseToPoint(point image.Point) error {
