@@ -145,6 +145,11 @@ int NeruParseKeyString(const char *keyString, int *keyCode, int *modifiers);
 /// @return Malloc'd UTF-8 string the caller must free(), or NULL when the key code is not a named key
 char *NeruCopySpecialKeyName(int keyCode);
 
+/// The name the event tap gives the key of a Cmd, Alt or Ctrl chord, for the CGO boundary.
+/// @param keyCode Virtual key code
+/// @return Malloc'd UTF-8 string the caller must free(), or NULL when the tap cannot name the key
+char *NeruCopyChordKeyName(int keyCode);
+
 #pragma mark - Standalone Utilities
 
 /// Post a physical modifier key down or key up to macOS. Needs no tap handle.

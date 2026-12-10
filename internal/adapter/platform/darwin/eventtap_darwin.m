@@ -299,6 +299,47 @@ static NSString *specialKeyName(CGKeyCode keyCode) {
 	}
 }
 
+// chordKeyName names the key of a Cmd, Alt or Ctrl chord. The numpad keys are
+// in neither map, so they get the characters Linux and Windows name them by.
+static NSString *chordKeyName(CGKeyCode keyCode) {
+	NSString *name = NeruKeyCodeToName(keyCode);
+	if (!name) {
+		name = specialKeyName(keyCode);
+	}
+	if (name) {
+		return name;
+	}
+
+	switch (keyCode) {
+	case kKeyCodeNumpadDot:
+	case kKeyCodeNumpadMultiply:
+	case kKeyCodeNumpadPlus:
+	case kKeyCodeNumpadDivide:
+	case kKeyCodeNumpadMinus:
+	case kKeyCodeNumpadEquals:
+	case kKeyCodeNumpad0:
+	case kKeyCodeNumpad1:
+	case kKeyCodeNumpad2:
+	case kKeyCodeNumpad3:
+	case kKeyCodeNumpad4:
+	case kKeyCodeNumpad5:
+	case kKeyCodeNumpad6:
+	case kKeyCodeNumpad7:
+	case kKeyCodeNumpad8:
+	case kKeyCodeNumpad9:
+		return NeruKeyCodeToCharacter(keyCode, 0);
+	default:
+		return nil;
+	}
+}
+
+char *NeruCopyChordKeyName(int keyCode) {
+	@autoreleasepool {
+		NSString *name = chordKeyName((CGKeyCode)keyCode);
+		return name ? strdup(name.UTF8String) : NULL;
+	}
+}
+
 char *NeruCopySpecialKeyName(int keyCode) {
 	@autoreleasepool {
 		NSString *name = specialKeyName((CGKeyCode)keyCode);
@@ -565,10 +606,7 @@ CGEventRef eventTapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef 
 				}
 
 				// Build the full key string (e.g. "Cmd+Shift+K") and dispatch to callback
-				NSString *keyName = NeruKeyCodeToName(keyCode);
-				if (!keyName) {
-					keyName = specialKeyName(keyCode);
-				}
+				NSString *keyName = chordKeyName(keyCode);
 
 				if (keyName) {
 					NSMutableString *fullKey = [NSMutableString string];

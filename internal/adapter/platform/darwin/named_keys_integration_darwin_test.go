@@ -116,3 +116,24 @@ func TestSpecialKeyName_VocabularySpelling(t *testing.T) {
 		}
 	}
 }
+
+// A chord's key gets the name Linux and Windows give it, so a Ctrl binding
+// fires from the numpad.
+func TestChordKeyName(t *testing.T) {
+	tests := []struct {
+		name    string
+		keyCode uint16
+		want    string
+	}{
+		{name: "numpad digit", keyCode: 82, want: "0"},
+		{name: "numpad operator", keyCode: 67, want: "*"},
+		{name: "numpad equals", keyCode: 81, want: "="},
+		{name: "numpad enter", keyCode: 76, want: keyvocab.KeyReturn},
+	}
+
+	for _, test := range tests {
+		if got := darwin.ChordKeyName(test.keyCode); got != test.want {
+			t.Errorf("%s: ChordKeyName(%d) = %q, want %q", test.name, test.keyCode, got, test.want)
+		}
+	}
+}
