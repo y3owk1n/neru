@@ -393,30 +393,21 @@ func (m *Manager) DrawHintSearchInput(
 	// Painted over the hints. Every search draw follows a hints draw, which
 	// cleared the last badge, as on Linux.
 	scale := m.win.scale()
-	fontSize := float64(max(style.FontSize(), 1)) * scale
 	label := badge.SearchLabel(query, resultCount)
-	bounds, text := badge.SearchBounds(
-		frame.Position(),
-		frame.Width(),
-		label,
-		badge.TextFont{Family: style.FontFamily(), Size: fontSize},
-		style.PaddingX(),
-		style.PaddingY(),
-		scale,
-	)
+	bounds, text, radius := style.Layout(label, frame, scale)
 
 	m.win.drawFilledRect(
 		bounds,
 		badge.ParseHexARGB(style.BackgroundColor()),
 		badge.ParseHexARGB(style.BorderColor()),
 		float64(max(style.BorderWidth(), 0))*scale,
-		badge.ScaledRadius(style.BorderRadius(), bounds, badge.SearchAutoRadiusCap, scale),
+		radius,
 	)
 	m.win.drawTextCentered(
 		label,
 		text,
 		style.FontFamily(),
-		fontSize,
+		float64(max(style.FontSize(), 1))*scale,
 		badge.ParseHexARGB(style.TextColor()),
 		false,
 	)

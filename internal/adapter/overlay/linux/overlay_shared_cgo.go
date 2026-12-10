@@ -921,24 +921,12 @@ func (o *sharedOverlay) drawHintSearchInput(
 ) image.Rectangle {
 	o.srf.ensureBuffers()
 
-	fontSize := float64(max(style.FontSize(), 1))
-
-	// Size from the scaled font. The configured width is pixels, unscaled.
-	scale := o.srf.surfaceScale()
-	box, text := badge.SearchBounds(
-		frame.Position(),
-		frame.Width(),
-		label,
-		badge.TextFont{Family: style.FontFamily(), Size: fontSize * scale},
-		style.PaddingX(),
-		style.PaddingY(),
-		scale,
-	)
+	box, text, radius := style.Layout(label, frame, o.srf.surfaceScale())
 	bounds := o.offset(box)
 
 	o.drawRoundedRect(
 		bounds,
-		badge.ScaledRadius(style.BorderRadius(), bounds, badge.SearchAutoRadiusCap, scale),
+		radius,
 		badge.ParseHexARGB(style.BackgroundColor()),
 		badge.ParseHexARGB(style.BorderColor()),
 		float64(max(style.BorderWidth(), 0)),
@@ -946,7 +934,7 @@ func (o *sharedOverlay) drawHintSearchInput(
 	o.drawTextCentered(
 		label, o.offset(text),
 		style.FontFamily(),
-		fontSize,
+		float64(max(style.FontSize(), 1)),
 		badge.ParseHexARGB(style.TextColor()),
 		false,
 	)

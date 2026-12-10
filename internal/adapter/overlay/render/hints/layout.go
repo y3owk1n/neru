@@ -56,3 +56,22 @@ func (s StyleMode) Layout(
 
 	return layout
 }
+
+// Layout places the search badge for label at frame, at scale. It returns the
+// box, the rect the text centers in and the box's corner radius, in device
+// pixels. The configured width is pixels and is not scaled.
+func (s SearchInputStyle) Layout(
+	label string, frame SearchInputFrame, scale float64,
+) (image.Rectangle, image.Rectangle, float64) {
+	box, text := badge.SearchBounds(
+		frame.Position(),
+		frame.Width(),
+		label,
+		badge.TextFont{Family: s.FontFamily(), Size: float64(max(s.FontSize(), 1)) * scale},
+		s.PaddingX(),
+		s.PaddingY(),
+		scale,
+	)
+
+	return box, text, badge.ScaledRadius(s.BorderRadius(), box, badge.SearchAutoRadiusCap, scale)
+}
