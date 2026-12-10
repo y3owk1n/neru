@@ -658,7 +658,18 @@ func (o *OverlayWindow) FillRoundedRect(bounds image.Rectangle, radius float64, 
 		return
 	}
 
-	o.queue(drawCmd{kind: drawRoundedFill, rect: bounds, color: color, radius: radius})
+	o.queue(drawCmd{
+		kind:   drawRoundedFill,
+		rect:   bounds,
+		color:  color,
+		radius: clampRadius(bounds, radius),
+	})
+}
+
+// clampRadius caps a corner radius at half the smaller side, as Cairo does on
+// Linux. Past that the raster fallback draws a diamond.
+func clampRadius(bounds image.Rectangle, radius float64) float64 {
+	return min(radius, float64(min(bounds.Dx(), bounds.Dy()))/2) //nolint:mnd // half
 }
 
 // StrokeRoundedRect draws a rounded rectangular border with the given ARGB
@@ -679,7 +690,7 @@ func (o *OverlayWindow) StrokeRoundedRect(
 		kind:   drawRoundedStroke,
 		rect:   bounds,
 		color:  color,
-		radius: radius,
+		radius: clampRadius(bounds, radius),
 		width:  max(int(lineWidth), 1),
 	})
 }
