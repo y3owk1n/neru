@@ -151,3 +151,35 @@ func TestResolveAlias_MeansAnotherKey(t *testing.T) {
 		}
 	}
 }
+
+func TestIsFunctionKey(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		key  string
+		want bool
+	}{
+		{key: "F1", want: true},
+		{key: "f13", want: true},
+		{key: "F24", want: true},
+		{key: "Shift+F5", want: true},
+		{key: "Cmd+F2", want: true},
+		{key: "F0"},
+		{key: "F25"},
+		{key: "F05"},
+		{key: "F"},
+		{key: "f"},
+		{key: "Shift+M"},
+		{key: "Escape"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.key, func(t *testing.T) {
+			t.Parallel()
+
+			if got := keyvocab.IsFunctionKey(test.key); got != test.want {
+				t.Errorf("IsFunctionKey(%q) = %v, want %v", test.key, got, test.want)
+			}
+		})
+	}
+}

@@ -3717,6 +3717,26 @@ func TestSimulation_GlobalHotkeyToggleOther(t *testing.T) {
 	})
 }
 
+// TestSimulation_GlobalFunctionKeyInMode presses a modifier-less global
+// binding through the in-mode capture, as on Linux and Windows. A function key
+// types nothing, so it runs the binding instead of reaching the mode.
+func TestSimulation_GlobalFunctionKeyInMode(t *testing.T) {
+	cfg := simConfig()
+	cfg.Hotkeys.Bindings["F13"] = []string{"grid --toggle"}
+
+	sim := newSimHarness(t, cfg, nil)
+
+	sim.pressHotkey(gridHotkey)
+	sim.waitMode(domain.ModeGrid)
+	sim.waitFor("the mode taking keystrokes", sim.tap.IsEnabled)
+
+	sim.press("F13")
+
+	sim.waitFor("F13 toggling grid back to idle", func() bool {
+		return sim.app.CurrentMode() == domain.ModeIdle
+	})
+}
+
 func TestSimulation_GlobalHotkeyToggleOwn(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[globalToggleChord] = []string{"recursive_grid --toggle"}

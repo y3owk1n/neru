@@ -394,9 +394,9 @@ func TestSyncModifierPassthrough_Global(t *testing.T) {
 		Hotkeys: config.HotkeysConfig{
 			Bindings: map[string][]string{
 				globalChord: {"recursive_grid --toggle"},
-				// A bare global key never applies inside a mode, so it isn't
+				// A bare text key never applies inside a mode, so it isn't
 				// consumed.
-				"F13": {config.ModeNameGrid},
+				"z": {config.ModeNameGrid},
 			},
 		},
 		RecursiveGrid: config.RecursiveGridConfig{
@@ -418,7 +418,7 @@ func TestSyncModifierPassthrough_Global(t *testing.T) {
 		}
 	}
 
-	if slices.Contains(blacklist, canonical("F13")) {
+	if slices.Contains(blacklist, canonical("z")) {
 		t.Errorf("blacklist %v consumes a bare global key the mode never resolves", blacklist)
 	}
 
