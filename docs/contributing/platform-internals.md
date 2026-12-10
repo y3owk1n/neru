@@ -327,7 +327,9 @@ key on Linux and Windows. A backend that cannot send the modifier returns
 
 On Windows, a move while a button is held is sent as a short relative glide,
 because apps such as Windows Terminal select text only from that motion. Linux
-backends warp the pointer and let the compositor infer the drag.
+backends warp the pointer and let the compositor infer the drag. macOS posts
+every move while a button is held as a drag event, the move onto a release
+point included, because WebKit extends a selection only from drag events.
 
 ## Keyboard capture and hotkeys
 

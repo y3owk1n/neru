@@ -55,3 +55,49 @@ func TestCursorStep(t *testing.T) {
 		})
 	}
 }
+
+func TestReleaseMoveType(t *testing.T) {
+	left := eventsForButton(action.ButtonLeft)
+	right := eventsForButton(action.ButtonRight)
+
+	tests := []struct {
+		name    string
+		held    []action.MouseButton
+		release action.MouseButton
+		want    [2]uint32
+	}{
+		{"nothing held moves", nil, action.ButtonLeft, [2]uint32{eventMouseMoved, buttonLeft}},
+		{
+			"held button drags as itself",
+			[]action.MouseButton{action.ButtonRight},
+			action.ButtonRight,
+			[2]uint32{uint32(right.dragged), uint32(right.button)},
+		},
+		{
+			"released button wins over another held one",
+			[]action.MouseButton{action.ButtonLeft, action.ButtonRight},
+			action.ButtonRight,
+			[2]uint32{uint32(right.dragged), uint32(right.button)},
+		},
+		{
+			"another held button drags as that one",
+			[]action.MouseButton{action.ButtonLeft},
+			action.ButtonRight,
+			[2]uint32{uint32(left.dragged), uint32(left.button)},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			for _, button := range test.held {
+				heldButtons.SetDown(button, image.Point{}, 0)
+				t.Cleanup(func() { heldButtons.Clear(button) })
+			}
+
+			eventType, button := releaseMoveType(test.release)
+			if got := [2]uint32{uint32(eventType), uint32(button)}; got != test.want {
+				t.Fatalf("releaseMoveType(%s) = %v, want %v", test.release, got, test.want)
+			}
+		})
+	}
+}
