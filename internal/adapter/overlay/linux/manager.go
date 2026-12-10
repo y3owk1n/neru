@@ -25,10 +25,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-const (
-	keyboardChanBuffer = 64
-	halfDivisor        = 2
-)
+const keyboardChanBuffer = 64
 
 // badgeOutcome is the result of drawing an indicator badge.
 type badgeOutcome int

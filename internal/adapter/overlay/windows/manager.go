@@ -5,6 +5,7 @@ package windows
 import (
 	"context"
 	"image"
+	"math"
 	"sync"
 	"time"
 	"unsafe"
@@ -16,7 +17,6 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/grid"
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/hints"
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/motion"
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/recursivegrid"
 	winplatform "github.com/y3owk1n/neru/internal/adapter/platform/windows"
 	"github.com/y3owk1n/neru/internal/config"
@@ -525,24 +525,18 @@ func (m *Manager) DrawMouseActionIndicator(
 		m.mouseActionCancel = nil
 	}
 
-	// Scaled once here. animateMouseAction reads the same copy.
 	scale := winplatform.DPIScaleAt(point)
-	style.Size = scaledInt(style.Size, scale)
-	style.BorderWidth = scaledInt(style.BorderWidth, scale)
 
 	maxScale := max(style.StartScale, style.EndScale)
 	if maxScale <= 0 {
 		maxScale = 1.0
 	}
 
-	baseSize := float64(max(style.Size, 1))
-	maxIndicatorSize := baseSize * maxScale
-	borderWidth := float64(max(style.BorderWidth, 0))
-
-	// Fit the largest indicator size plus border.
+	// Fit the largest frame plus the border, which scales with it.
 	const paddingFactor = 4
 
-	winSize := int(maxIndicatorSize) + int(borderWidth)*2 + paddingFactor
+	extent := float64(max(style.Size, 1)+max(style.BorderWidth, 0)) * maxScale * scale
+	winSize := int(math.Ceil(extent)) + paddingFactor
 	halfWinSize := winSize / 2 //nolint:mnd // divide by 2
 
 	// The native window takes an origin and size, so no badge.CenteredOn.
@@ -577,7 +571,7 @@ func (m *Manager) DrawMouseActionIndicator(
 	ctx, cancel := context.WithCancel(context.Background())
 	m.mouseActionCancel = cancel
 
-	go m.animateMouseAction(ctx, winSize, style)
+	go m.animateMouseAction(ctx, winSize, scale, style)
 }
 
 // DrawGrid draws the grid overlay.
@@ -802,6 +796,7 @@ func (m *Manager) drawRegionGrid(
 func (m *Manager) animateMouseAction(
 	ctx context.Context,
 	winSize int,
+	scale float64,
 	style ports.MouseActionIndicatorStyle,
 ) {
 	duration := time.Duration(style.DurationMS) * time.Millisecond
@@ -814,8 +809,7 @@ func (m *Manager) animateMouseAction(
 	ticker := time.NewTicker(16 * time.Millisecond) //nolint:mnd // ~60 FPS
 	defer ticker.Stop()
 
-	halfWinSize := float64(winSize) / 2.0 //nolint:mnd // divide by 2
-	borderWidth := float64(max(style.BorderWidth, 0))
+	center := image.Pt(winSize/2, winSize/2) //nolint:mnd // window center
 
 	for {
 		select {
@@ -823,32 +817,8 @@ func (m *Manager) animateMouseAction(
 			return
 
 		case <-ticker.C:
-			elapsed := time.Since(startTime)
-
-			progressFraction := float64(elapsed) / float64(duration)
-			if progressFraction >= 1.0 {
-				progressFraction = 1.0
-			}
-
-			progress := motion.Ease(style.Easing, progressFraction)
-			scale := style.StartScale + progress*(style.EndScale-style.StartScale)
-			opacity := style.StartOpacity + progress*(style.EndOpacity-style.StartOpacity)
-
-			baseSize := float64(max(style.Size, 1))
-			currentSize := baseSize * scale
-			halfSize := currentSize / 2.0 //nolint:mnd // divide by 2
-
-			bounds := image.Rect(
-				int(halfWinSize-halfSize),
-				int(halfWinSize-halfSize),
-				int(halfWinSize+halfSize),
-				int(halfWinSize+halfSize),
-			)
-
-			bgColor := scaleColorAlpha(style.BackgroundColor, opacity)
-			borderColor := scaleColorAlpha(style.BorderColor, opacity)
-
-			radius := badge.MouseActionRadius(style.Shape, currentSize)
+			rawProgress := min(float64(time.Since(startTime))/float64(duration), 1.0)
+			frame := badge.MouseActionFrameAt(style, center, scale, rawProgress)
 
 			m.renderMu.Lock()
 			select {
@@ -861,10 +831,17 @@ func (m *Manager) animateMouseAction(
 
 			if m.mouseWin != nil && m.mouseWin.Healthy() {
 				m.mouseWin.Clear()
-				m.mouseWin.FillRoundedRect(bounds, radius, bgColor)
+				m.mouseWin.FillRoundedRect(frame.Bounds, frame.Radius, frame.Fill)
 
-				if borderWidth > 0 {
-					m.mouseWin.StrokeRoundedRect(bounds, radius, borderColor, borderWidth)
+				if frame.Border > 0 {
+					// The window strokes inside the rect. Outset it so the
+					// stroke centers on the edge as on macOS (an odd width
+					// sits half a pixel inward).
+					width := max(math.Round(frame.Border), 1)
+					half := int(width / 2) //nolint:mnd // half the stroke
+					m.mouseWin.StrokeRoundedRect(
+						frame.Bounds.Inset(-half), frame.Radius+float64(half), frame.Stroke, width,
+					)
 				}
 
 				_ = m.mouseWin.Flush()
@@ -872,7 +849,7 @@ func (m *Manager) animateMouseAction(
 			}
 			m.renderMu.Unlock()
 
-			if progressFraction >= 1.0 {
+			if rawProgress >= 1.0 {
 				m.renderMu.Lock()
 				if m.mouseWin != nil {
 					m.mouseWin.Hide()
@@ -883,21 +860,6 @@ func (m *Manager) animateMouseAction(
 			}
 		}
 	}
-}
-
-func scaleColorAlpha(hexColor string, opacity float64) uint32 {
-	colorVal := badge.ParseHexARGB(hexColor)
-	alphaVal := float64((colorVal >> 24) & 0xFF) //nolint:mnd
-	redVal := (colorVal >> 16) & 0xFF            //nolint:mnd
-	greenVal := (colorVal >> 8) & 0xFF           //nolint:mnd
-	blueVal := colorVal & 0xFF                   //nolint:mnd
-
-	const maxAlpha = 255
-
-	newA := uint32(max(0, min(maxAlpha, alphaVal*opacity)))
-	res := (newA << 24) | (redVal << 16) | (greenVal << 8) | blueVal //nolint:mnd
-
-	return res
 }
 
 // dispatchGridPointer hands the pointer state to the backend, which repaints.
