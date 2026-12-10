@@ -74,6 +74,12 @@ func TestReleaseMoveType(t *testing.T) {
 			[2]uint32{uint32(right.dragged), uint32(right.button)},
 		},
 		{
+			"released button wins over another held one",
+			[]action.MouseButton{action.ButtonLeft, action.ButtonRight},
+			action.ButtonRight,
+			[2]uint32{uint32(right.dragged), uint32(right.button)},
+		},
+		{
 			"another held button drags as that one",
 			[]action.MouseButton{action.ButtonLeft},
 			action.ButtonRight,
