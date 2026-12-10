@@ -720,13 +720,9 @@ func (o *sharedOverlay) drawBadge(
 	// would come up stale on the next show.
 	scale := o.srf.surfaceScale()
 
-	fontSize := style.fontSize
-	if fontSize <= 0 {
-		fontSize = 14
-	}
 	// Size from the scaled font. The manager uses the same factor (Scale()).
 	scaledStyle := style
-	scaledStyle.fontSize = fontSize * scale
+	scaledStyle.fontSize = style.fontSize * scale
 	rect := badgeBounds(posX, posY, text, scaledStyle, scale, o.activeScreen)
 
 	strokeWidth := badgeStrokeWidth(style, scale)
@@ -741,7 +737,7 @@ func (o *sharedOverlay) drawBadge(
 		strokeWidth: strokeWidth,
 		radius:      badgeRadius(style, rect, scale),
 		textColor:   colors.text,
-		fontSize:    fontSize * scale,
+		fontSize:    scaledStyle.fontSize,
 		bold:        true,
 		text:        text,
 		family:      style.fontFamily,
