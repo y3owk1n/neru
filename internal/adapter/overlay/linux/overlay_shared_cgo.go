@@ -1003,34 +1003,17 @@ func (o *sharedOverlay) startMouseActionAnimation(
 	doneCh chan struct{},
 ) {
 	startTime := time.Now()
-
-	fillBase := badge.ParseHexARGB(style.BackgroundColor)
-	borderBase := badge.ParseHexARGB(style.BorderColor)
-	lineWidth := float64(max(style.BorderWidth, 0))
-	baseSize := float64(max(style.Size, 1)) * o.srf.surfaceScale()
+	scale := o.srf.surfaceScale()
 
 	renderFrame := func(rawProgress float64) {
 		if !o.srf.beginFrame() {
 			return
 		}
 
-		eased := motion.Ease(style.Easing, rawProgress)
-		scale := max(motion.Lerp(style.StartScale, style.EndScale, eased), 0)
-		opacity := motion.Lerp(style.StartOpacity, style.EndOpacity, eased)
-		diameter := baseSize * scale
-		rect := mouseActionIndicatorRect(point, diameter)
-		fill := applyOpacity(fillBase, opacity)
-		border := applyOpacity(borderBase, opacity)
+		frame := badge.MouseActionFrameAt(style, point, scale, rawProgress)
 
 		o.srf.clearFrame()
-
-		o.drawRoundedRect(
-			rect,
-			badge.MouseActionRadius(style.Shape, diameter),
-			fill,
-			border,
-			lineWidth,
-		)
+		o.srf.roundedRectPrim(frame.Bounds, frame.Radius, frame.Fill, frame.Stroke, frame.Border)
 
 		o.srf.surfaceFlush()
 	}
