@@ -24,6 +24,7 @@ const (
 	x11KeysymKPPageUp   = 0xFF9A // XK_KP_Prior / XK_KP_Page_Up
 	x11KeysymKPPageDown = 0xFF9B // XK_KP_Next / XK_KP_Page_Down
 	x11KeysymKPEnd      = 0xFF9C // XK_KP_End
+	x11KeysymKPEnter    = 0xFF8D // XK_KP_Enter
 	x11KeysymKPBegin    = 0xFF9D // XK_KP_Begin
 	x11KeysymKPInsert   = 0xFF9E // XK_KP_Insert
 	x11KeysymKPDelete   = 0xFF9F // XK_KP_Delete
@@ -151,6 +152,11 @@ func TestX11KeyFromLookupKeypadNav(t *testing.T) {
 			name: "keypad begin",
 			got:  x11KeyFromLookup(0, nil, x11KeysymKPBegin),
 			want: xkbKeysymName(x11KeysymKPBegin),
+		},
+		{
+			name: "keypad enter",
+			got:  x11BaseKeyName(x11KeysymKPEnter),
+			want: xkbKeysymName(x11KeysymKPEnter),
 		},
 	}
 
