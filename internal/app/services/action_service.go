@@ -16,6 +16,7 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 	"github.com/y3owk1n/neru/internal/domain/action"
 	"github.com/y3owk1n/neru/internal/domain/element"
+	"github.com/y3owk1n/neru/internal/domain/geometry"
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
@@ -131,17 +132,6 @@ func (s *ActionService) MoveCursorToPointAndWait(
 	}
 
 	return s.system.WaitForCursorIdle(ctx)
-}
-
-// clampToScreenBounds clamps point inside bounds.
-func clampToScreenBounds(point image.Point, bounds image.Rectangle) image.Point {
-	maxX := max(bounds.Max.X-1, bounds.Min.X)
-	maxY := max(bounds.Max.Y-1, bounds.Min.Y)
-
-	return image.Point{
-		X: min(max(point.X, bounds.Min.X), maxX),
-		Y: min(max(point.Y, bounds.Min.Y), maxY),
-	}
 }
 
 // MoveMouseTo moves the cursor to absolute coordinates, clamped to the screen.
@@ -496,7 +486,7 @@ func (s *ActionService) moveMouseWithBounds(
 	bypassSmooth bool,
 	fields ...zap.Field,
 ) error {
-	clamped := clampToScreenBounds(target, screenBounds)
+	clamped := geometry.ClampToRect(target, screenBounds)
 
 	// Runs per keypress, so build fields only at debug level.
 	if ce := s.logger.Check(zapcore.DebugLevel, "Moving mouse cursor"); ce != nil {

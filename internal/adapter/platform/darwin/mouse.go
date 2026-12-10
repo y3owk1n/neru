@@ -179,12 +179,7 @@ func MoveMouseRelativeSmooth(delta image.Point) bool {
 	bounds := ActiveScreenBounds()
 	cursorAnimator.AnimateRelativeBy(
 		delta,
-		func(p image.Point) image.Point {
-			return image.Point{
-				X: geometry.ClampInt(p.X, bounds.Min.X, max(bounds.Max.X-1, bounds.Min.X)),
-				Y: geometry.ClampInt(p.Y, bounds.Min.Y, max(bounds.Max.Y-1, bounds.Min.Y)),
-			}
-		},
+		func(p image.Point) image.Point { return geometry.ClampToRect(p, bounds) },
 		anim.Cursor.Steps,
 		anim.Cursor.RelativeMovementDuration,
 	)

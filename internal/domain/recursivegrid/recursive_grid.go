@@ -4,6 +4,7 @@ import (
 	"image"
 
 	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/internal/domain/geometry"
 )
 
 const (
@@ -185,15 +186,7 @@ func rectCenter(rect image.Rectangle) image.Point {
 		return center
 	}
 
-	return clampToRect(center, rect)
-}
-
-// clampToRect pulls point inside rect. rect must not be empty.
-func clampToRect(point image.Point, rect image.Rectangle) image.Point {
-	return image.Point{
-		X: min(max(point.X, rect.Min.X), rect.Max.X-1),
-		Y: min(max(point.Y, rect.Min.Y), rect.Max.Y-1),
-	}
+	return geometry.ClampToRect(center, rect)
 }
 
 // SelectCell narrows the active area to the selected cell.

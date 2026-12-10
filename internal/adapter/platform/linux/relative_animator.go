@@ -5,12 +5,10 @@ package linux
 import (
 	"context"
 	"image"
-	"math"
 	"sync"
 	"time"
 
 	"github.com/y3owk1n/neru/internal/adapter/platform/cursoranim"
-	"github.com/y3owk1n/neru/internal/domain/motion"
 )
 
 // relativeCursorAnimator animates relative moves on backends that only trust
@@ -62,24 +60,7 @@ func (a *relativeCursorAnimator) addDelta(delta image.Point, steps, durationMs i
 		return
 	}
 
-	duration := float64(durationMs)
-	if duration < motion.MinCursorAnimationDuration {
-		duration = motion.MinCursorAnimationDuration
-	}
-
-	actualSteps := steps
-	if actualSteps <= 0 {
-		actualSteps = cursoranim.DefaultSteps
-	}
-
-	maxSteps := max(int(duration/float64(cursoranim.MinStepDelay)), 1)
-	if actualSteps > maxSteps {
-		actualSteps = maxSteps
-	}
-
-	a.stepsLeft = actualSteps
-	stepDelayMs := max(int(math.Round(duration/float64(actualSteps))), cursoranim.MinStepDelay)
-	a.stepDelay = time.Duration(stepDelayMs) * time.Millisecond
+	a.stepsLeft, a.stepDelay = cursoranim.Schedule(float64(durationMs), steps)
 
 	if !a.running {
 		a.running = true

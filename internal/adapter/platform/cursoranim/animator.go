@@ -351,22 +351,7 @@ restart:
 		duration = float64(req.fixedDuration)
 	}
 
-	if duration < motion.MinCursorAnimationDuration {
-		duration = motion.MinCursorAnimationDuration
-	}
-
-	actualSteps := req.steps
-	if actualSteps <= 0 {
-		actualSteps = DefaultSteps
-	}
-
-	maxSteps := max(int(duration/float64(MinStepDelay)), 1)
-	if actualSteps > maxSteps {
-		actualSteps = maxSteps
-	}
-
-	stepDelayMs := max(int(math.Round(duration/float64(actualSteps))), MinStepDelay)
-	stepDelay := time.Duration(stepDelayMs) * time.Millisecond
+	actualSteps, stepDelay := Schedule(duration, req.steps)
 
 	for step := 1; step <= actualSteps; step++ {
 		select {
@@ -448,6 +433,23 @@ func (a *Animator) finishOrNext(
 	done.Close()
 
 	return cursorRequest{}, false
+}
+
+// Schedule splits a move of durationMs into steps and returns the step count
+// and the delay between steps. durationMs is floored at
+// motion.MinCursorAnimationDuration, and there is at most one step per
+// MinStepDelay.
+func Schedule(durationMs float64, steps int) (int, time.Duration) {
+	durationMs = max(durationMs, motion.MinCursorAnimationDuration)
+
+	if steps <= 0 {
+		steps = DefaultSteps
+	}
+
+	steps = min(steps, max(int(durationMs/float64(MinStepDelay)), 1))
+	stepDelayMs := max(int(math.Round(durationMs/float64(steps))), MinStepDelay)
+
+	return steps, time.Duration(stepDelayMs) * time.Millisecond
 }
 
 // StopAndDrainTimer stops timer and clears any pending tick so the next Reset
