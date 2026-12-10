@@ -153,7 +153,7 @@ type VimStyle struct {
 	VisualModeColor string
 	OnModeColor     string
 	// Scale is the display scale ScaleVimStyle applied, 0 for none.
-	// LayoutVim draws its fixed gaps at it.
+	// LayoutVim draws its fixed gaps and corners at it.
 	Scale float64
 }
 
@@ -231,7 +231,7 @@ type VimScaler interface {
 
 // ScaleVimStyle returns style at scale, for a backend that draws in pixels.
 // Font sizes and badge padding are scaled, and Scale is set for LayoutVim's
-// gaps.
+// gaps and corners.
 func ScaleVimStyle(style VimStyle, scale float64) VimStyle {
 	scaled := func(points int) int { return int(math.Round(float64(points) * scale)) }
 
