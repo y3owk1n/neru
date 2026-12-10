@@ -67,23 +67,37 @@ static inline NSUInteger hotkeyLookupKey(CGKeyCode keyCode, CGEventFlags flags) 
 
 #pragma mark - Helper Functions
 
-// Forward declaration for use in buildKeyLookupFromStrings
-static BOOL parseHotkeyString(NSString *hotkeyString, CGKeyCode *outKeyCode, uint8_t *outModifiers);
+// Forward declarations for use in buildKeyLookupFromStrings
+static BOOL parseHotkeyParts(NSString *hotkeyString, NSString *__strong *outMainKey, uint8_t *outModifiers);
+static CGKeyCode numpadKeyCodeForName(NSString *name);
 
 /// Build a lookup mapping each valid key's packed (keyCode, modifiers) to @YES.
-static NSDictionary *buildKeyLookupFromStrings(NSArray<NSString *> *strings) {
+/// With numpadToo, a binding whose key a numpad key also types, such as Ctrl+0 or
+/// Ctrl+*, is stored under that numpad key too. Registered hotkeys pass NO,
+/// because RegisterEventHotKey fires on the main key only.
+static NSDictionary *buildKeyLookupFromStrings(NSArray<NSString *> *strings, BOOL numpadToo) {
 	NSMutableDictionary *lookup = [[NSMutableDictionary alloc] initWithCapacity:strings.count];
 
 	for (NSString *hotkeyString in strings) {
-		CGKeyCode keyCode;
+		NSString *mainKey;
 		uint8_t modifiers;
-		if (parseHotkeyString(hotkeyString, &keyCode, &modifiers)) {
-			NSUInteger lookupKey = hotkeyLookupKey(
-			    keyCode, (modifiers & (1 << 0) ? kCGEventFlagMaskCommand : 0) |
-			                 (modifiers & (1 << 1) ? kCGEventFlagMaskShift : 0) |
-			                 (modifiers & (1 << 2) ? kCGEventFlagMaskAlternate : 0) |
-			                 (modifiers & (1 << 3) ? kCGEventFlagMaskControl : 0));
-			lookup[@(lookupKey)] = @YES;
+		if (!parseHotkeyParts(hotkeyString, &mainKey, &modifiers)) {
+			continue;
+		}
+
+		CGEventFlags flags = (modifiers & (1 << 0) ? kCGEventFlagMaskCommand : 0) |
+		                     (modifiers & (1 << 1) ? kCGEventFlagMaskShift : 0) |
+		                     (modifiers & (1 << 2) ? kCGEventFlagMaskAlternate : 0) |
+		                     (modifiers & (1 << 3) ? kCGEventFlagMaskControl : 0);
+
+		CGKeyCode keyCode = NeruKeyNameToCode(mainKey);
+		if (keyCode != 0xFFFF) {
+			lookup[@(hotkeyLookupKey(keyCode, flags))] = @YES;
+		}
+
+		CGKeyCode numpadCode = numpadToo ? numpadKeyCodeForName(mainKey) : 0xFFFF;
+		if (numpadCode != 0xFFFF) {
+			lookup[@(hotkeyLookupKey(numpadCode, flags))] = @YES;
 		}
 	}
 
@@ -107,7 +121,7 @@ static void rebuildEventTapLookups(void) {
 
 	if (strings && strings.count > 0) {
 		// Build the new lookup outside the lock (expensive work)
-		NSDictionary *newLookup = buildKeyLookupFromStrings(strings);
+		NSDictionary *newLookup = buildKeyLookupFromStrings(strings, NO);
 
 		// Swap only if the generation is unchanged (no setEventTapHotkeys in
 		// between). ARC releases the old pointer outside the lock.
@@ -130,7 +144,7 @@ static void rebuildEventTapLookups(void) {
 	os_unfair_lock_unlock(&context->interceptedModifierLock);
 
 	if (modifierStrings && modifierStrings.count > 0) {
-		NSDictionary *newModifierLookup = buildKeyLookupFromStrings(modifierStrings);
+		NSDictionary *newModifierLookup = buildKeyLookupFromStrings(modifierStrings, YES);
 
 		NSDictionary *oldModifierLookup = nil;
 		os_unfair_lock_lock(&context->interceptedModifierLock);
@@ -153,7 +167,7 @@ static void rebuildEventTapLookups(void) {
 	if (!blacklistStrings || blacklistStrings.count == 0)
 		return;
 
-	NSDictionary *newBlacklistLookup = buildKeyLookupFromStrings(blacklistStrings);
+	NSDictionary *newBlacklistLookup = buildKeyLookupFromStrings(blacklistStrings, YES);
 
 	NSDictionary *oldBlacklistLookup = nil;
 	os_unfair_lock_lock(&context->modifierPassthroughLock);
@@ -165,12 +179,13 @@ static void rebuildEventTapLookups(void) {
 	oldBlacklistLookup = nil;
 }
 
-static BOOL parseHotkeyString(NSString *hotkeyString, CGKeyCode *outKeyCode, uint8_t *outModifiers) {
+// parseHotkeyParts splits a hotkey string into its main key and packed modifiers.
+static BOOL parseHotkeyParts(NSString *hotkeyString, NSString *__strong *outMainKey, uint8_t *outModifiers) {
 	if (!hotkeyString || [hotkeyString length] == 0) {
 		return NO;
 	}
 
-	*outKeyCode = 0xFFFF;
+	*outMainKey = nil;
 	*outModifiers = 0;
 
 	@autoreleasepool {
@@ -206,10 +221,6 @@ static BOOL parseHotkeyString(NSString *hotkeyString, CGKeyCode *outKeyCode, uin
 		if (!mainKey)
 			return NO;
 
-		CGKeyCode keyCode = NeruKeyNameToCode(mainKey);
-		if (keyCode == 0xFFFF)
-			return NO;
-
 		uint8_t modifiers = 0;
 		if (needsCmd)
 			modifiers |= 1 << 0;
@@ -220,7 +231,7 @@ static BOOL parseHotkeyString(NSString *hotkeyString, CGKeyCode *outKeyCode, uin
 		if (needsCtrl)
 			modifiers |= 1 << 3;
 
-		*outKeyCode = keyCode;
+		*outMainKey = mainKey;
 		*outModifiers = modifiers;
 		return YES;
 	}
@@ -299,17 +310,8 @@ static NSString *specialKeyName(CGKeyCode keyCode) {
 	}
 }
 
-// chordKeyName names the key of a Cmd, Alt or Ctrl chord. The numpad keys are
-// in neither map, so they get the characters Linux and Windows name them by.
-static NSString *chordKeyName(CGKeyCode keyCode) {
-	NSString *name = NeruKeyCodeToName(keyCode);
-	if (!name) {
-		name = specialKeyName(keyCode);
-	}
-	if (name) {
-		return name;
-	}
-
+// isNumpadCharKey reports whether keyCode is a numpad digit, operator or dot.
+static BOOL isNumpadCharKey(CGKeyCode keyCode) {
 	switch (keyCode) {
 	case kKeyCodeNumpadDot:
 	case kKeyCodeNumpadMultiply:
@@ -327,9 +329,44 @@ static NSString *chordKeyName(CGKeyCode keyCode) {
 	case kKeyCodeNumpad7:
 	case kKeyCodeNumpad8:
 	case kKeyCodeNumpad9:
-		return NeruKeyCodeToCharacter(keyCode, 0);
+		return YES;
 	default:
-		return nil;
+		return NO;
+	}
+}
+
+// chordKeyName names the key of a Cmd, Alt or Ctrl chord. The numpad keys are
+// in neither map, so they get the characters Linux and Windows name them by.
+static NSString *chordKeyName(CGKeyCode keyCode) {
+	NSString *name = NeruKeyCodeToName(keyCode);
+	if (!name) {
+		name = specialKeyName(keyCode);
+	}
+	if (name) {
+		return name;
+	}
+
+	return isNumpadCharKey(keyCode) ? NeruKeyCodeToCharacter(keyCode, 0) : nil;
+}
+
+// numpadKeyCodeForName returns the numpad key whose chord name is name, or 0xFFFF.
+static CGKeyCode numpadKeyCodeForName(NSString *name) {
+	for (CGKeyCode code = kKeyCodeNumpadDot; code <= kKeyCodeNumpad9; code++) {
+		if ((isNumpadCharKey(code) || code == kKeyCodeNumpadEnter) && [chordKeyName(code) isEqualToString:name]) {
+			return code;
+		}
+	}
+	return 0xFFFF;
+}
+
+int NeruChordLookupHas(const char *binding, int keyCode, int numpadToo) {
+	if (!binding)
+		return 0;
+
+	@autoreleasepool {
+		NSString *str = [NSString stringWithUTF8String:binding];
+		NSDictionary *lookup = buildKeyLookupFromStrings(str ? @[ str ] : @[], numpadToo);
+		return [lookup[@(hotkeyLookupKey((CGKeyCode)keyCode, kCGEventFlagMaskControl))] boolValue];
 	}
 }
 
@@ -1056,7 +1093,7 @@ void NeruSetEventTapHotkeys(EventTap tap, const char **hotkeys, int count) {
 				}
 			}
 		}
-		NSDictionary *newLookup = buildKeyLookupFromStrings(newStrings);
+		NSDictionary *newLookup = buildKeyLookupFromStrings(newStrings, NO);
 		NSArray<NSString *> *copiedStrings = [newStrings copy];
 
 		// Swap under the lock. ARC releases the old objects outside it, so
@@ -1099,7 +1136,7 @@ void NeruSetEventTapModifierPassthrough(EventTap tap, int enabled, const char **
 				}
 			}
 		}
-		NSDictionary *newLookup = buildKeyLookupFromStrings(newStrings);
+		NSDictionary *newLookup = buildKeyLookupFromStrings(newStrings, YES);
 		NSArray<NSString *> *copiedStrings = [newStrings copy];
 
 		// Thread-safe replacement. Save old pointers for out-of-lock ARC release
@@ -1140,7 +1177,7 @@ void NeruSetEventTapInterceptedModifierKeys(EventTap tap, const char **keys, int
 				}
 			}
 		}
-		NSDictionary *newLookup = buildKeyLookupFromStrings(newStrings);
+		NSDictionary *newLookup = buildKeyLookupFromStrings(newStrings, YES);
 		NSArray<NSString *> *copiedStrings = [newStrings copy];
 
 		// Thread-safe replacement. Save old pointers for out-of-lock ARC release

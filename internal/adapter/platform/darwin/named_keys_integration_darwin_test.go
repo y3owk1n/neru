@@ -137,3 +137,45 @@ func TestChordKeyName(t *testing.T) {
 		}
 	}
 }
+
+// With passthrough on, a numpad chord must find the binding on its name, even
+// one no main-row key types unshifted. Registered hotkeys stay on the main key.
+func TestChordLookupHas(t *testing.T) {
+	const ctrlZero = "Ctrl+0"
+
+	tests := []struct {
+		name      string
+		binding   string
+		keyCode   uint16
+		numpadToo bool
+		want      bool
+	}{
+		{name: "numpad digit", binding: ctrlZero, keyCode: 82, numpadToo: true, want: true},
+		{name: "main row key", binding: "Ctrl+Return", keyCode: 36, numpadToo: true, want: true},
+		{name: "numpad enter", binding: "Ctrl+Return", keyCode: 76, numpadToo: true, want: true},
+		{
+			name:      "numpad only character",
+			binding:   "Ctrl+*",
+			keyCode:   67,
+			numpadToo: true,
+			want:      true,
+		},
+		{name: "numpad equals", binding: "Ctrl+=", keyCode: 81, numpadToo: true, want: true},
+		{name: "other numpad key", binding: ctrlZero, keyCode: 83, numpadToo: true, want: false},
+		{name: "registered hotkey", binding: ctrlZero, keyCode: 82, want: false},
+	}
+
+	for _, test := range tests {
+		got := darwin.ChordLookupHas(test.binding, test.keyCode, test.numpadToo)
+		if got != test.want {
+			t.Errorf(
+				"%s: ChordLookupHas(%q, %d) = %t, want %t",
+				test.name,
+				test.binding,
+				test.keyCode,
+				got,
+				test.want,
+			)
+		}
+	}
+}
