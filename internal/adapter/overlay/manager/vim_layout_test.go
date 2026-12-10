@@ -174,6 +174,54 @@ func TestLayoutVim_JumpLabels(t *testing.T) {
 	}
 }
 
+// A badge corner is in pixels and never past half the badge, so a pill radius
+// stays a pill at any scale.
+func TestLayoutVim_BadgeRadius(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		configured int
+		scale      float64
+		// want is the corner in pixels, 0 for half the badge's shorter side.
+		want float64
+	}{
+		{name: "pill at 1x", configured: 100, scale: 1},
+		{name: "pill at 2x", configured: 100, scale: 2},
+		{name: "auto at 2x caps at 6 points", configured: -1, scale: 2, want: 12},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			style := manager.ScaleVimStyle(manager.VimStyle{
+				FontSize: 13,
+				Badge: manager.VimBadge{
+					FontSize: 10, PaddingX: 6, PaddingY: 4,
+					BorderRadius: testCase.configured,
+				},
+			}, testCase.scale)
+
+			ops := manager.LayoutVim(manager.VimScene{
+				Labels: []manager.VimLabel{{Text: "a", Bounds: image.Rect(300, 200, 308, 216)}},
+			}, style, measureEightPerRune)
+
+			box := ops[0]
+
+			want := testCase.want
+			if want == 0 {
+				want = float64(min(box.Bounds.Dx(), box.Bounds.Dy())) / 2
+			}
+
+			if box.Radius != want {
+				t.Errorf("badge corner = %v px on a %v badge, want %v",
+					box.Radius, box.Bounds.Size(), want)
+			}
+		})
+	}
+}
+
 func TestLayoutVim_LensPlacement(t *testing.T) {
 	for _, scenario := range []struct {
 		name   string
@@ -305,20 +353,24 @@ func TestLayoutVim_Scale(t *testing.T) {
 		name          string
 		scale         float64
 		wantContainer image.Rectangle
+		wantRadius    float64
 		wantChipInset int
 		wantUnderline int
 	}{
 		{
 			name: "scale 1", scale: 1,
-			wantContainer: image.Rect(94, 96, 306, 144), wantChipInset: 3, wantUnderline: 2,
+			wantContainer: image.Rect(94, 96, 306, 144), wantRadius: 6,
+			wantChipInset: 3, wantUnderline: 2,
 		},
 		{
 			name: "scale 1.5", scale: 1.5,
-			wantContainer: image.Rect(91, 94, 309, 146), wantChipInset: 5, wantUnderline: 3,
+			wantContainer: image.Rect(91, 94, 309, 146), wantRadius: 9,
+			wantChipInset: 5, wantUnderline: 3,
 		},
 		{
 			name: "scale 2", scale: 2,
-			wantContainer: image.Rect(88, 92, 312, 148), wantChipInset: 6, wantUnderline: 4,
+			wantContainer: image.Rect(88, 92, 312, 148), wantRadius: 12,
+			wantChipInset: 6, wantUnderline: 4,
 		},
 	}
 
@@ -330,12 +382,15 @@ func TestLayoutVim_Scale(t *testing.T) {
 			ops := manager.LayoutVim(scene, scaled, measureEightPerRune)
 			bar := manager.VimStatusBar(scene.Region, scaled)
 
-			var outline, chip, underline image.Rectangle
+			var (
+				outline, chip, underline image.Rectangle
+				radius                   float64
+			)
 
 			for _, vimOp := range ops {
 				switch {
 				case vimOp.Kind == manager.VimOpRoundedRect && vimOp.Border == 0xFF465FBC:
-					outline = vimOp.Bounds
+					outline, radius = vimOp.Bounds, vimOp.Radius
 				case vimOp.Fill == 0xFF6C7FD8:
 					chip = vimOp.Bounds
 				case vimOp.Fill == 0xFF0B2377:
@@ -345,6 +400,10 @@ func TestLayoutVim_Scale(t *testing.T) {
 
 			if outline != testCase.wantContainer {
 				t.Errorf("container outline = %v, want %v", outline, testCase.wantContainer)
+			}
+
+			if radius != testCase.wantRadius {
+				t.Errorf("container corner = %v px, want %v", radius, testCase.wantRadius)
 			}
 
 			if got := chip.Min.Y - bar.Min.Y; got != testCase.wantChipInset {

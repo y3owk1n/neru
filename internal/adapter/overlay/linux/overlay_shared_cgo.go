@@ -483,7 +483,7 @@ func (o *sharedOverlay) DrawVim(scene manager.VimScene, style manager.VimStyle) 
 		case manager.VimOpRect:
 			o.drawRect(bounds, vimOp.Fill, vimOp.Border, vimOp.LineWidth)
 		case manager.VimOpRoundedRect:
-			o.drawRoundedRect(bounds, vimOp.Radius*scale, vimOp.Fill, vimOp.Border, vimOp.LineWidth)
+			o.drawRoundedRect(bounds, vimOp.Radius, vimOp.Fill, vimOp.Border, vimOp.LineWidth)
 		case manager.VimOpText:
 			o.drawTextCentered(
 				vimOp.Text,

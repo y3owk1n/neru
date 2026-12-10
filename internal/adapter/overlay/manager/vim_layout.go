@@ -21,7 +21,8 @@ const (
 )
 
 // VimOp is one shape a backend paints for a vim frame, in the order given.
-// Colors are 0xAARRGGBB.
+// Colors are 0xAARRGGBB. Bounds, Radius and FontSize are device pixels, and
+// LineWidth is points the backend scales.
 type VimOp struct {
 	Kind      VimOpKind
 	Bounds    image.Rectangle
@@ -162,6 +163,15 @@ func (p *vimPainter) px(points int) int {
 	return vimPx(p.style, points)
 }
 
+// scale is the style's display scale, 1 when unset.
+func (p *vimPainter) scale() float64 {
+	if p.style.Scale <= 0 {
+		return 1
+	}
+
+	return p.style.Scale
+}
+
 func (p *vimPainter) width(text string, face vimFace) int {
 	return p.measure(text, face.family, face.size, face.bold)
 }
@@ -176,9 +186,14 @@ func (p *vimPainter) text(value string, bounds image.Rectangle, color uint32, fa
 // badge draws box as a hint badge.
 func (p *vimPainter) badge(box image.Rectangle) {
 	p.ops = append(p.ops, VimOp{
-		Kind:      VimOpRoundedRect,
-		Bounds:    box,
-		Radius:    badge.BorderRadius(p.style.Badge.BorderRadius, box, vimBadgeRadiusCap),
+		Kind:   VimOpRoundedRect,
+		Bounds: box,
+		Radius: badge.ScaledRadius(
+			p.style.Badge.BorderRadius,
+			box,
+			vimBadgeRadiusCap,
+			p.scale(),
+		),
 		Fill:      badge.ParseHexARGB(p.style.Badge.Background),
 		Border:    badge.ParseHexARGB(p.style.Badge.Border),
 		LineWidth: float64(p.style.Badge.BorderWidth),
@@ -226,7 +241,7 @@ func LayoutVim(scene VimScene, style VimStyle, measure VimMeasure) []VimOp {
 				scene.Block.Min.X-blockX, scene.Block.Min.Y-blockY,
 				scene.Block.Max.X+blockX, scene.Block.Max.Y+blockY,
 			),
-			Radius:    vimContainerRadius,
+			Radius:    vimContainerRadius * painter.scale(),
 			Border:    vimWithAlpha(border, vimAlphaFull/vimBlockFade),
 			LineWidth: vimOutlineStroke,
 		})
@@ -240,7 +255,7 @@ func LayoutVim(scene VimScene, style VimStyle, measure VimMeasure) []VimOp {
 				scene.Container.Min.X-insetX, scene.Container.Min.Y-insetY,
 				scene.Container.Max.X+insetX, scene.Container.Max.Y+insetY,
 			),
-			Radius:    vimContainerRadius,
+			Radius:    vimContainerRadius * painter.scale(),
 			Border:    badge.ParseHexARGB(style.ContainerColor),
 			LineWidth: vimOutlineStroke,
 		})
@@ -419,7 +434,7 @@ func (p *vimPainter) statusBar(scene VimScene) {
 	chipOp := VimOp{
 		Kind:   VimOpRoundedRect,
 		Bounds: chip,
-		Radius: badge.BorderRadius(-1, chip, vimBadgeRadiusCap),
+		Radius: badge.ScaledRadius(-1, chip, vimBadgeRadiusCap, p.scale()),
 	}
 	chipText := badge.ParseHexARGB(style.OnModeColor)
 

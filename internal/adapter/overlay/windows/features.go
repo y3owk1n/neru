@@ -151,13 +151,12 @@ func (o *winOverlay) DrawVim(scene manager.VimScene, style manager.VimStyle) {
 				o.window.StrokeRect(vimOp.Bounds, vimOp.Border, lineWidth)
 			}
 		case manager.VimOpRoundedRect:
-			radius := vimOp.Radius * scale
 			if vimOp.Fill != 0 {
-				o.window.FillRoundedRect(vimOp.Bounds, radius, vimOp.Fill)
+				o.window.FillRoundedRect(vimOp.Bounds, vimOp.Radius, vimOp.Fill)
 			}
 
 			if vimOp.Border != 0 && lineWidth > 0 {
-				o.window.StrokeRoundedRect(vimOp.Bounds, radius, vimOp.Border, lineWidth)
+				o.window.StrokeRoundedRect(vimOp.Bounds, vimOp.Radius, vimOp.Border, lineWidth)
 			}
 		case manager.VimOpText:
 			o.drawTextCentered(
