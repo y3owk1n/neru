@@ -299,3 +299,48 @@ func TestEventTap_YieldOverlayHeld(t *testing.T) {
 		)
 	}
 }
+
+// TestEventTap_PassthroughInOrder checks the passthrough callback runs between
+// the keys around it, as on Windows and macOS, even while the handler is busy.
+func TestEventTap_PassthroughInOrder(t *testing.T) {
+	t.Parallel()
+
+	order := make(chan string, 3)
+	firstEntered := make(chan struct{})
+	releaseFirst := make(chan struct{})
+
+	eventTap := NewEventTap(func(key string) {
+		if key == "a" {
+			close(firstEntered)
+			<-releaseFirst
+		}
+
+		order <- key
+	}, nil)
+	defer eventTap.Destroy()
+
+	eventTap.SetPassthroughCallback(func() { order <- "passthrough" })
+
+	eventTap.dispatchKey("a")
+
+	select {
+	case <-firstEntered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the first key was not handled")
+	}
+
+	eventTap.firePassthroughCallback()
+	eventTap.dispatchKey("b")
+	close(releaseFirst)
+
+	for _, want := range []string{"a", "passthrough", "b"} {
+		select {
+		case got := <-order:
+			if got != want {
+				t.Fatalf("handled %q, want %q next", got, want)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("nothing handled, want %q next", want)
+		}
+	}
+}
