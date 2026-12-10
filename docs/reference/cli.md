@@ -199,7 +199,7 @@ platform enumerates them.
 
 | Key                         | Type   | Description                                                      |
 | --------------------------- | ------ | ---------------------------------------------------------------- |
-| `name`                      | string | The name [`move_monitor --name`](#neru-action-move_monitor) takes. Two identical monitors can share one. |
+| `name`                      | string | The name [`move_monitor --name`](#neru-action-move_monitor) takes, unique among the displays. |
 | `x`, `y`, `width`, `height` | int    | The display's bounds.                                            |
 | `scale`                     | number | Physical pixels per apparent unit. The display's DPI scale on Windows and X11, and `1` on macOS and Wayland, whose bounds are already logical. |
 
@@ -215,7 +215,7 @@ refresh fails, the query fails with `ERR_ACTION_FAILED`.
 | --------------- | ----------- | ----------------------------------------------------------------- |
 | `x`, `y`        | int         | The cursor position.                                              |
 | `display`       | string or null | The display's name, as `query displays` lists it. `null` when no display holds the cursor. |
-| `display_index` | int or null | The display's position in the `query displays` list, which tells apart two displays that share a name. |
+| `display_index` | int or null | The display's position in the `query displays` list. |
 
 `neru query window` prints the focused window's bounds. When no window has
 focus, such as when the desktop does, it prints `No window has focus`, and
@@ -898,8 +898,11 @@ connected, the action fails with `ERR_INVALID_INPUT`.
 | `--name`     | string |         | Target a display by name, case-insensitive, such as `"DP-1"`. An unknown name fails with the list of available names. |
 | `--previous` | bool   | `false` | Cycle to the previous display instead.                                 |
 
-On Windows, displays that share a driver name get their device name as a
-suffix, such as `Generic PnP Monitor (DISPLAY5)`.
+Every display has a name no other has. A display with no name is
+`monitor-N`, N its place in `query displays` counting from 1. Displays that
+share a name get a suffix: the device name on Windows, such as
+`Generic PnP Monitor (DISPLAY5)`, and a count elsewhere, such as
+`DELL U2720Q (2)`.
 
 ### neru action snap
 

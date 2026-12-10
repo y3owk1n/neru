@@ -5,6 +5,7 @@
 //  Copyright © 2025 Neru. All rights reserved.
 //
 
+#import "accessibility.h"
 #import "keytiming.h"
 #import "overlay.h"
 
@@ -2714,18 +2715,7 @@ void NeruResizeOverlayToActiveScreen(OverlayWindow window) {
 	OverlayWindowController *controller = (__bridge OverlayWindowController *)window;
 	dispatch_async(dispatch_get_main_queue(), ^{
 		@autoreleasepool {
-			NSPoint mouseLoc = [NSEvent mouseLocation];
-
-			// The screen under the mouse.
-			NSScreen *activeScreen = nil;
-			for (NSScreen *screen in [NSScreen screens]) {
-				if (NSPointInRect(mouseLoc, screen.frame)) {
-					activeScreen = screen;
-					break;
-				}
-			}
-			if (!activeScreen)
-				activeScreen = [NSScreen mainScreen];
+			NSScreen *activeScreen = NeruScreenNearestPoint([NSEvent mouseLocation]);
 			if (!activeScreen)
 				return;
 
@@ -2757,18 +2747,7 @@ void NeruResizeOverlayToActiveScreenWithCallback(
 	OverlayWindowController *controller = (__bridge OverlayWindowController *)window;
 	dispatch_async(dispatch_get_main_queue(), ^{
 		@autoreleasepool {
-			NSPoint mouseLoc = [NSEvent mouseLocation];
-
-			// The screen under the mouse.
-			NSScreen *activeScreen = nil;
-			for (NSScreen *screen in [NSScreen screens]) {
-				if (NSPointInRect(mouseLoc, screen.frame)) {
-					activeScreen = screen;
-					break;
-				}
-			}
-			if (!activeScreen)
-				activeScreen = [NSScreen mainScreen];
+			NSScreen *activeScreen = NeruScreenNearestPoint([NSEvent mouseLocation]);
 			if (!activeScreen) {
 				if (callback)
 					callback(context);
@@ -3979,8 +3958,8 @@ static NSPoint NeruAppKitPointFromQuartzPoint(CGPoint point) {
 	CGGetDisplaysWithPoint(point, 1, &displayID, &displayCount);
 
 	if (displayCount == 0) {
-		NSRect mainFrame = [NSScreen mainScreen].frame;
-		return NSMakePoint(point.x, NSMaxY(mainFrame) - point.y);
+		CGFloat primaryHeight = NSScreen.screens.firstObject.frame.size.height;
+		return NSMakePoint(point.x, primaryHeight - point.y);
 	}
 
 	CGRect displayBounds = CGDisplayBounds(displayID);
@@ -3994,12 +3973,11 @@ static NSPoint NeruAppKitPointFromQuartzPoint(CGPoint point) {
 		return NSMakePoint(screen.frame.origin.x + localX, NSMaxY(screen.frame) - localY);
 	}
 
-	NSRect mainFrame = [NSScreen mainScreen].frame;
-	return NSMakePoint(point.x, NSMaxY(mainFrame) - point.y);
+	CGFloat primaryHeight = NSScreen.screens.firstObject.frame.size.height;
+	return NSMakePoint(point.x, primaryHeight - point.y);
 }
 
-/// The screen holding point, else mainScreen, else the first screen. nil only
-/// with no screens.
+/// The screen holding point, else the nearest one. nil only with no screens.
 static NSScreen *NeruScreenContainingQuartzPoint(CGPoint point) {
 	CGDirectDisplayID displayID = 0;
 	uint32_t displayCount = 0;
@@ -4013,7 +3991,10 @@ static NSScreen *NeruScreenContainingQuartzPoint(CGPoint point) {
 		}
 	}
 
-	return [NSScreen mainScreen] ?: [NSScreen.screens firstObject];
+	// Off every display. Quartz and AppKit share x, and y flips about the
+	// primary screen's height.
+	CGFloat primaryHeight = NSScreen.screens.firstObject.frame.size.height;
+	return NeruScreenNearestPoint(NSMakePoint(point.x, primaryHeight - point.y));
 }
 
 /// Center the window on a Quartz point and clamp it to one display. A window

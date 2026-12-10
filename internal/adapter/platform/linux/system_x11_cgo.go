@@ -12,7 +12,6 @@ import "C"
 
 import (
 	"context"
-	"fmt"
 	"image"
 	"os"
 	"sync"
@@ -22,12 +21,6 @@ import (
 	"github.com/y3owk1n/neru/internal/derrors"
 	"github.com/y3owk1n/neru/internal/ports"
 )
-
-type x11Monitor struct {
-	Name    string
-	Bounds  image.Rectangle
-	Primary bool
-}
 
 func x11OpenDisplay() (*C.Display, error) {
 	if os.Getenv("DISPLAY") == "" {
@@ -283,7 +276,9 @@ func x11FocusedWindowBounds() (image.Rectangle, bool, error) {
 	), true, nil
 }
 
-func x11Monitors() ([]x11Monitor, error) {
+// x11Monitors returns the RandR monitors in enumeration order, names as RandR
+// gives them (possibly empty).
+func x11Monitors() ([]ports.Screen, error) {
 	display, err := x11OpenDisplay()
 	if err != nil {
 		return nil, err
@@ -300,18 +295,15 @@ func x11Monitors() ([]x11Monitor, error) {
 	}
 	defer C.neru_x11_free_monitors(raw, count)
 
-	monitors := make([]x11Monitor, 0, int(count))
+	monitors := make([]ports.Screen, 0, int(count))
 	rawSlice := unsafe.Slice(raw, int(count))
 	for _, monitor := range rawSlice {
 		name := ""
 		if monitor.name != nil {
 			name = C.GoString(monitor.name)
 		}
-		if name == "" {
-			name = fmt.Sprintf("monitor-%d", len(monitors)+1)
-		}
 
-		monitors = append(monitors, x11Monitor{
+		monitors = append(monitors, ports.Screen{
 			Name: name,
 			Bounds: image.Rect(
 				int(monitor.x),
@@ -319,7 +311,6 @@ func x11Monitors() ([]x11Monitor, error) {
 				int(monitor.x+monitor.width),
 				int(monitor.y+monitor.height),
 			),
-			Primary: monitor.primary != 0,
 		})
 	}
 
@@ -337,19 +328,10 @@ func x11ActiveScreenBounds() (image.Rectangle, error) {
 		return image.Rectangle{}, err
 	}
 
-	for _, monitor := range monitors {
-		if cursor.In(monitor.Bounds) {
-			return monitor.Bounds, nil
-		}
-	}
+	// x11Monitors refuses an empty list, so there is always a screen.
+	screen, _ := ports.ScreenAt(monitors, cursor)
 
-	for _, monitor := range monitors {
-		if monitor.Primary {
-			return monitor.Bounds, nil
-		}
-	}
-
-	return monitors[0].Bounds, nil
+	return screen.Bounds, nil
 }
 
 func x11Screens() ([]ports.Screen, error) {
@@ -358,12 +340,7 @@ func x11Screens() ([]ports.Screen, error) {
 		return nil, err
 	}
 
-	screens := make([]ports.Screen, 0, len(monitors))
-	for _, monitor := range monitors {
-		screens = append(screens, ports.Screen{Name: monitor.Name, Bounds: monitor.Bounds})
-	}
-
-	return screens, nil
+	return ports.NameScreens(monitors, nil), nil
 }
 
 // xwaylandDiscoveryTimeout caps the wait for the pointer to enter the

@@ -293,9 +293,15 @@ void NeruSetDetectMissionControlEnabled(bool enabled);
 /// @return Main screen bounds rectangle
 CGRect NeruGetMainScreenBounds(void);
 
-/// Get active screen bounds (screen containing cursor)
+/// Get active screen bounds (the screen holding the cursor, else the nearest)
 /// @return Active screen bounds rectangle
 CGRect NeruGetActiveScreenBounds(void);
+
+@class NSScreen;
+
+/// The screen holding point (AppKit coordinates), else the nearest one. nil
+/// only with no screens.
+NSScreen *NeruScreenNearestPoint(NSPoint point);
 
 /// One connected screen. Localized name and bounds in CG coordinates
 /// (top-left origin, Y down).
@@ -308,8 +314,8 @@ typedef struct {
 /// @param outCount Output parameter for the number of screens returned
 /// @return Array of outCount screens, or NULL when there are none
 /// @note Caller must release the array with NeruFreeScreens()
-/// @note Names aren't unique (two identical monitors share one), so callers
-///       keep the entry they picked.
+/// @note Names aren't unique (two identical monitors share one) and may be
+///       empty. Go names them (ports.NameScreens).
 NeruScreenInfo *NeruGetScreens(int *outCount);
 
 /// Release an array returned by NeruGetScreens

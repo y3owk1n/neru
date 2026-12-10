@@ -322,8 +322,8 @@ func (s *ActionService) MoveMouseToCenter(ctx context.Context, offsetX, offsetY 
 }
 
 // MoveMouseToCenterOfMonitor moves the cursor to the named monitor's center
-// plus an offset. The name matches the OS display name case-insensitively
-// (e.g. "Built-in Retina Display", "DELL U2720Q").
+// plus an offset. The name is one `query displays` lists, matched
+// case-insensitively (e.g. "Built-in Retina Display", "DELL U2720Q (2)").
 func (s *ActionService) MoveMouseToCenterOfMonitor(
 	ctx context.Context,
 	monitorName string,

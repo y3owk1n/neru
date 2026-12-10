@@ -11,7 +11,6 @@ package linux
 import "C"
 
 import (
-	"fmt"
 	"image"
 	"os"
 	"sync"
@@ -24,11 +23,7 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-const (
-	wlrootsScreenNameBufferSize = 128
-	wlrootsDefaultWidth         = 1920
-	wlrootsDefaultHeight        = 1080
-)
+const wlrootsScreenNameBufferSize = 128
 
 type wlrootsScreen struct {
 	Name   string
@@ -50,8 +45,8 @@ type wlrootsState struct {
 var globalWlrootsState = &wlrootsState{}
 
 // readWlrootsScreens reads the output list from the C client, best effort
-// with no C lock (only the dispatch thread writes it). With no outputs it
-// returns one default screen.
+// with no C lock (only the dispatch thread writes it). Names stay as xdg-output
+// gives them, which portal capture matches on.
 func readWlrootsScreens(client *C.NeruWlrootsClient) []wlrootsScreen {
 	count := int(C.neru_wlr_screen_count(client))
 	screens := make([]wlrootsScreen, 0, count)
@@ -70,13 +65,8 @@ func readWlrootsScreens(client *C.NeruWlrootsClient) []wlrootsScreen {
 			&nameBuf[0],
 			wlrootsScreenNameBufferSize,
 		) != 0 {
-			name := C.GoString(&nameBuf[0])
-			if name == "" {
-				name = fmt.Sprintf("output-%d", index)
-			}
-
 			screens = append(screens, wlrootsScreen{
-				Name: name,
+				Name: C.GoString(&nameBuf[0]),
 				Bounds: image.Rect(
 					int(posX),
 					int(posY),
@@ -85,13 +75,6 @@ func readWlrootsScreens(client *C.NeruWlrootsClient) []wlrootsScreen {
 				),
 			})
 		}
-	}
-
-	if len(screens) == 0 {
-		screens = append(screens, wlrootsScreen{
-			Name:   "wayland-0",
-			Bounds: image.Rect(0, 0, wlrootsDefaultWidth, wlrootsDefaultHeight),
-		})
 	}
 
 	return screens
@@ -337,13 +320,13 @@ func wlrootsScreenBounds() (image.Rectangle, error) {
 	defer globalWlrootsState.mu.RUnlock()
 
 	cursor, _ := wlrootsCursorPositionLocked()
-	for _, screen := range globalWlrootsState.screens {
-		if cursor.In(screen.Bounds) {
-			return screen.Bounds, nil
-		}
+
+	screen, ok := ports.ScreenAt(portScreens(globalWlrootsState.screens), cursor)
+	if !ok {
+		return image.Rectangle{}, derrors.New(derrors.CodeActionFailed, "no Wayland outputs")
 	}
 
-	return globalWlrootsState.screens[0].Bounds, nil
+	return screen.Bounds, nil
 }
 
 // wlrootsScreenOutputs returns every connected output, named and placed in
@@ -374,12 +357,17 @@ func wlrootsScreens() ([]ports.Screen, error) {
 	globalWlrootsState.mu.RLock()
 	defer globalWlrootsState.mu.RUnlock()
 
-	screens := make([]ports.Screen, 0, len(globalWlrootsState.screens))
-	for _, screen := range globalWlrootsState.screens {
-		screens = append(screens, ports.Screen{Name: screen.Name, Bounds: screen.Bounds})
+	return ports.NameScreens(portScreens(globalWlrootsState.screens), nil), nil
+}
+
+// portScreens converts the cached outputs, names untouched.
+func portScreens(outputs []wlrootsScreen) []ports.Screen {
+	screens := make([]ports.Screen, 0, len(outputs))
+	for _, output := range outputs {
+		screens = append(screens, ports.Screen{Name: output.Name, Bounds: output.Bounds})
 	}
 
-	return screens, nil
+	return screens
 }
 
 func wlrootsCursorPosition() (image.Point, error) {
