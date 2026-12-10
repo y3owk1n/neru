@@ -32,8 +32,8 @@ func ConvertToLocalCoordinates(
 	}
 }
 
-// ClampToRect returns the point inside rect nearest to point. An empty rect
-// gives its Min.
+// ClampToRect returns the point inside rect nearest to point. An axis with no
+// width clamps to that axis's Min.
 func ClampToRect(point image.Point, rect image.Rectangle) image.Point {
 	return image.Point{
 		X: min(max(point.X, rect.Min.X), max(rect.Max.X-1, rect.Min.X)),
