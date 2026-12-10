@@ -69,13 +69,14 @@ static inline NSUInteger hotkeyLookupKey(CGKeyCode keyCode, CGEventFlags flags) 
 
 // Forward declarations for use in buildKeyLookupFromStrings
 static BOOL parseHotkeyParts(NSString *hotkeyString, NSString *__strong *outMainKey, uint8_t *outModifiers);
-static CGKeyCode numpadKeyCodeForName(NSString *name);
+static CGKeyCode sharedNameKeyCodeForName(NSString *name);
 
 /// Build a lookup mapping each valid key's packed (keyCode, modifiers) to @YES.
-/// With numpadToo, a binding whose key a numpad key also types, such as Ctrl+0 or
-/// Ctrl+*, is stored under that numpad key too. Registered hotkeys pass NO,
-/// because RegisterEventHotKey fires on the main key only.
-static NSDictionary *buildKeyLookupFromStrings(NSArray<NSString *> *strings, BOOL numpadToo) {
+/// With sharedNamesToo, a binding is also stored under the other key with the
+/// same chord name, such as numpad 0 for Ctrl+0 or forward delete for
+/// Ctrl+Delete. Registered hotkeys pass NO, because RegisterEventHotKey fires
+/// on the main key only.
+static NSDictionary *buildKeyLookupFromStrings(NSArray<NSString *> *strings, BOOL sharedNamesToo) {
 	NSMutableDictionary *lookup = [[NSMutableDictionary alloc] initWithCapacity:strings.count];
 
 	for (NSString *hotkeyString in strings) {
@@ -95,9 +96,9 @@ static NSDictionary *buildKeyLookupFromStrings(NSArray<NSString *> *strings, BOO
 			lookup[@(hotkeyLookupKey(keyCode, flags))] = @YES;
 		}
 
-		CGKeyCode numpadCode = numpadToo ? numpadKeyCodeForName(mainKey) : 0xFFFF;
-		if (numpadCode != 0xFFFF) {
-			lookup[@(hotkeyLookupKey(numpadCode, flags))] = @YES;
+		CGKeyCode sharedCode = sharedNamesToo ? sharedNameKeyCodeForName(mainKey) : 0xFFFF;
+		if (sharedCode != 0xFFFF) {
+			lookup[@(hotkeyLookupKey(sharedCode, flags))] = @YES;
 		}
 	}
 
@@ -248,6 +249,7 @@ static NSString *specialKeyName(CGKeyCode keyCode) {
 	case kKeyCodeTab:
 		return @"Tab";
 	case kKeyCodeDelete:
+	case kKeyCodeForwardDelete:
 		return @"Delete";
 	case kKeyCodeUp:
 		return @"Up";
@@ -349,8 +351,14 @@ static NSString *chordKeyName(CGKeyCode keyCode) {
 	return isNumpadCharKey(keyCode) ? NeruKeyCodeToCharacter(keyCode, 0) : nil;
 }
 
-// numpadKeyCodeForName returns the numpad key whose chord name is name, or 0xFFFF.
-static CGKeyCode numpadKeyCodeForName(NSString *name) {
+// sharedNameKeyCodeForName returns the other key whose chord name is name, such
+// as numpad 0 for "0", numpad Enter for "Return" or forward delete for "Delete",
+// or 0xFFFF.
+static CGKeyCode sharedNameKeyCodeForName(NSString *name) {
+	if ([chordKeyName(kKeyCodeForwardDelete) isEqualToString:name]) {
+		return kKeyCodeForwardDelete;
+	}
+
 	for (CGKeyCode code = kKeyCodeNumpadDot; code <= kKeyCodeNumpad9; code++) {
 		if ((isNumpadCharKey(code) || code == kKeyCodeNumpadEnter) && [chordKeyName(code) isEqualToString:name]) {
 			return code;
@@ -359,13 +367,13 @@ static CGKeyCode numpadKeyCodeForName(NSString *name) {
 	return 0xFFFF;
 }
 
-int NeruChordLookupHas(const char *binding, int keyCode, int numpadToo) {
+int NeruChordLookupHas(const char *binding, int keyCode, int sharedNamesToo) {
 	if (!binding)
 		return 0;
 
 	@autoreleasepool {
 		NSString *str = [NSString stringWithUTF8String:binding];
-		NSDictionary *lookup = buildKeyLookupFromStrings(str ? @[ str ] : @[], numpadToo);
+		NSDictionary *lookup = buildKeyLookupFromStrings(str ? @[ str ] : @[], sharedNamesToo);
 		return [lookup[@(hotkeyLookupKey((CGKeyCode)keyCode, kCGEventFlagMaskControl))] boolValue];
 	}
 }

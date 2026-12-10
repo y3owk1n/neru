@@ -153,9 +153,9 @@ char *NeruCopyChordKeyName(int keyCode);
 /// Whether a Ctrl chord on keyCode finds binding in a lookup the event tap builds, for the CGO boundary.
 /// @param binding Hotkey string such as "Ctrl+0"
 /// @param keyCode Virtual key code
-/// @param numpadToo Build it as the passthrough lookups do, with numpad keys
+/// @param sharedNamesToo Build it as the passthrough lookups do, with keys that share a chord name
 /// @return 1 when the chord finds the binding
-int NeruChordLookupHas(const char *binding, int keyCode, int numpadToo);
+int NeruChordLookupHas(const char *binding, int keyCode, int sharedNamesToo);
 
 #pragma mark - Standalone Utilities
 

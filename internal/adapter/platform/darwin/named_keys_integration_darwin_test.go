@@ -49,6 +49,10 @@ var carbonKeyCodes = map[string]uint16{
 	"F20":                90,
 }
 
+// sharedNameKeyCodes are key codes that read as another key's name. Forward
+// delete reads as Delete, as on Linux and Windows.
+var sharedNameKeyCodes = map[uint16]string{117: keyvocab.KeyDelete}
+
 // darwinNamedKeyGaps are named keys with no Carbon key code. Bindings on them
 // fire only on Linux and Windows.
 var darwinNamedKeyGaps = []string{"F21", "F22", "F23", "F24", keyvocab.KeyInsert}
@@ -106,6 +110,19 @@ func TestSpecialKeyName_VocabularySpelling(t *testing.T) {
 		named[keyCode] = true
 	}
 
+	for keyCode, name := range sharedNameKeyCodes {
+		if got := darwin.SpecialKeyName(keyCode); got != name {
+			t.Errorf("SpecialKeyName(%d) = %q, want %q", keyCode, got, name)
+		}
+
+		// A chord asks KeyCodeToName first.
+		if got := darwin.KeyCodeToName(keyCode); got != "" && got != name {
+			t.Errorf("KeyCodeToName(%d) = %q, want %q or none", keyCode, got, name)
+		}
+
+		named[keyCode] = true
+	}
+
 	for keyCode := range uint16(128) {
 		if named[keyCode] {
 			continue
@@ -144,29 +161,24 @@ func TestChordLookupHas(t *testing.T) {
 	const ctrlZero = "Ctrl+0"
 
 	tests := []struct {
-		name      string
-		binding   string
-		keyCode   uint16
-		numpadToo bool
-		want      bool
+		name    string
+		binding string
+		keyCode uint16
+		shared  bool
+		want    bool
 	}{
-		{name: "numpad digit", binding: ctrlZero, keyCode: 82, numpadToo: true, want: true},
-		{name: "main row key", binding: "Ctrl+Return", keyCode: 36, numpadToo: true, want: true},
-		{name: "numpad enter", binding: "Ctrl+Return", keyCode: 76, numpadToo: true, want: true},
-		{
-			name:      "numpad only character",
-			binding:   "Ctrl+*",
-			keyCode:   67,
-			numpadToo: true,
-			want:      true,
-		},
-		{name: "numpad equals", binding: "Ctrl+=", keyCode: 81, numpadToo: true, want: true},
-		{name: "other numpad key", binding: ctrlZero, keyCode: 83, numpadToo: true, want: false},
+		{name: "numpad digit", binding: ctrlZero, keyCode: 82, shared: true, want: true},
+		{name: "main row key", binding: "Ctrl+Return", keyCode: 36, shared: true, want: true},
+		{name: "numpad enter", binding: "Ctrl+Return", keyCode: 76, shared: true, want: true},
+		{name: "forward delete", binding: "Ctrl+Delete", keyCode: 117, shared: true, want: true},
+		{name: "numpad only character", binding: "Ctrl+*", keyCode: 67, shared: true, want: true},
+		{name: "numpad equals", binding: "Ctrl+=", keyCode: 81, shared: true, want: true},
+		{name: "other numpad key", binding: ctrlZero, keyCode: 83, shared: true, want: false},
 		{name: "registered hotkey", binding: ctrlZero, keyCode: 82, want: false},
 	}
 
 	for _, test := range tests {
-		got := darwin.ChordLookupHas(test.binding, test.keyCode, test.numpadToo)
+		got := darwin.ChordLookupHas(test.binding, test.keyCode, test.shared)
 		if got != test.want {
 			t.Errorf(
 				"%s: ChordLookupHas(%q, %d) = %t, want %t",

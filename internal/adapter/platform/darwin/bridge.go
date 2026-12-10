@@ -103,18 +103,18 @@ func ChordKeyName(keyCode uint16) string {
 }
 
 // ChordLookupHas reports whether a Ctrl chord on keyCode finds binding in a
-// lookup the event tap builds. numpadToo builds it as the passthrough lookups
+// lookup the event tap builds. sharedNamesToo builds it as the passthrough lookups
 // do. Lets tests pin the lookup.
-func ChordLookupHas(binding string, keyCode uint16, numpadToo bool) bool {
+func ChordLookupHas(binding string, keyCode uint16, sharedNamesToo bool) bool {
 	cBinding := C.CString(binding)
 	defer C.free(unsafe.Pointer(cBinding))
 
-	numpad := C.int(0)
-	if numpadToo {
-		numpad = 1
+	shared := C.int(0)
+	if sharedNamesToo {
+		shared = 1
 	}
 
-	return C.NeruChordLookupHas(cBinding, C.int(keyCode), numpad) != 0
+	return C.NeruChordLookupHas(cBinding, C.int(keyCode), shared) != 0
 }
 
 //export hotkeyCallbackBridge

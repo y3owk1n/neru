@@ -93,8 +93,10 @@ see [Getting started](../guide/getting-started.md#bind-your-first-hotkey).
   `Shift` plus the `;` key is `"Shift+;"`, not `"Shift+:"`. Writing the
   character is deprecated and is removed in v2. Until then such a chord loads
   with a warning, and Linux still matches it, but macOS does not.
-- `Delete` and `Backspace` both name the key that erases to the left. The
-  forward-delete key has no hotkey name.
+- `Delete` and `Backspace` both name the key that erases to the left. Inside
+  a mode the forward-delete key matches them too, including a global
+  `[hotkeys]` binding the mode does not bind. Outside a mode a global binding
+  fires only from the key that erases to the left.
 - The full key list with platform behavior is under
   [`neru action feed`](cli.md#neru-action-feed).
 
