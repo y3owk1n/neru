@@ -26,9 +26,6 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// subgridCellBackground is the fill behind a subgrid cell.
-const subgridCellBackground uint32 = 0x10000000
-
 const (
 	keyboardChanBuffer = 64
 	halfDivisor        = 2

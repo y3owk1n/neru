@@ -1337,12 +1337,7 @@ func (o *sharedOverlay) drawFrame(
 			continue
 		}
 
-		fill := style.HighlightColorARGB()
-		if fill == 0 {
-			fill = subgridCellBackground
-		}
-
-		o.drawRect(cell, fill, style.LineColorARGB(), style.LineWidthF())
+		o.drawRect(cell, style.HighlightColorARGB(), style.LineColorARGB(), style.LineWidthF())
 
 		if idx < len(keyRunes) {
 			label := style.LabelChar()
