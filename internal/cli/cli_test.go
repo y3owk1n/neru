@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -248,8 +247,7 @@ func TestCommandExecutionWithoutDaemon(t *testing.T) {
 		})
 	}
 
-	// Windows runs client-side doctor when the daemon is down, so only the
-	// other platforms fail it.
+	// A stopped daemon fails the doctor after its client-side checks.
 	t.Run("doctor", func(t *testing.T) {
 		doctor := getCmd("doctor")
 
@@ -259,12 +257,14 @@ func TestCommandExecutionWithoutDaemon(t *testing.T) {
 		defer doctor.SetOut(nil)
 
 		err := doctor.RunE(doctor, []string{})
-		if (err != nil) != (runtime.GOOS != goosWindows) {
-			t.Errorf("doctor RunE() error = %v on %s", err, runtime.GOOS)
+		if err == nil {
+			t.Error("doctor RunE() passed with no daemon")
 		}
 
-		if !strings.Contains(output.String(), "not reachable") {
-			t.Errorf("doctor did not report the unreachable endpoint:\n%s", output.String())
+		for _, want := range []string{"not reachable", "Platform capabilities"} {
+			if !strings.Contains(output.String(), want) {
+				t.Errorf("doctor output lacks %q:\n%s", want, output.String())
+			}
 		}
 	})
 

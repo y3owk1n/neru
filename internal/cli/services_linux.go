@@ -426,9 +426,9 @@ func uninstallService() error {
 	)
 }
 
-// requireOwnServiceUnit is the first check in start, stop and restart. Like
-// uninstall they skip a unit Neru didn't write, since disabling a nix or
-// home-manager unit removes its link.
+// requireOwnServiceUnit is the first check in start, stop and restart. They
+// refuse when no unit is installed, and like uninstall they skip a unit Neru
+// didn't write, since disabling a nix or home-manager unit removes its link.
 func requireOwnServiceUnit(action string) error {
 	err := requireSystemd(action)
 	if err != nil {
@@ -440,7 +440,16 @@ func requireOwnServiceUnit(action string) error {
 		return err
 	}
 
-	err = requireOwnUnit(unitPath, serviceUnitExists(unitPath))
+	if !serviceUnitExists(unitPath) {
+		return derrors.Newf(
+			derrors.CodeInvalidInput,
+			"services %s: no unit at %s, run `neru services install` first",
+			action,
+			unitPath,
+		)
+	}
+
+	err = requireOwnUnit(unitPath, true)
 	if err != nil {
 		return err
 	}

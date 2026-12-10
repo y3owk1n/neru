@@ -227,12 +227,16 @@ func installService() error {
 	// launchd refuses to load an agent that `neru services stop` disabled.
 	err = launchctl("enable", serviceTarget())
 	if err != nil {
-		return fmt.Errorf("failed to enable service: %w", err)
+		return errors.Join(
+			fmt.Errorf("failed to enable service: %w", err),
+			os.Remove(expandedPlist),
+		)
 	}
 
+	// A plist launchd rejected would block the next install, so remove it.
 	err = launchctl("bootstrap", serviceDomain(), expandedPlist)
 	if err != nil {
-		return fmt.Errorf("failed to load service: %w", err)
+		return errors.Join(fmt.Errorf("failed to load service: %w", err), os.Remove(expandedPlist))
 	}
 
 	return nil
@@ -356,29 +360,52 @@ func statusService() serviceStatus {
 		readErr = err.Error()
 	}
 
+	state := launchdState{installed: installed, startsAtLogin: startsAtLogin, plistPath: path}
+
 	printed, err := launchctlOutput("print", serviceTarget())
 	if err == nil {
-		return serviceStatus{
-			Supported:     true,
-			Installed:     true,
-			Running:       launchdRunning(printed),
-			StartsAtLogin: startsAtLogin,
-			Message:       "Service loaded",
-			Error:         readErr,
-		}
+		state.loaded = true
+		state.running = launchdRunning(printed)
 	}
 
-	if installed {
-		return serviceStatus{
-			Supported:     true,
-			Installed:     true,
-			StartsAtLogin: startsAtLogin,
-			Message:       "Service stopped (run `neru services start` to start it)",
-			Error:         readErr,
-		}
+	return serviceStatus{
+		Supported:     true,
+		Installed:     state.installed || state.loaded,
+		Running:       state.running,
+		StartsAtLogin: state.startsAtLogin,
+		Message:       describeServiceStatus(state),
+		Error:         readErr,
+	}
+}
+
+// launchdState is what `neru services status` reports, kept apart from the
+// wording so it tests without launchd.
+type launchdState struct {
+	installed, loaded, running, startsAtLogin bool
+	plistPath                                 string
+}
+
+// describeServiceStatus renders state as one line, worded like Linux and
+// Windows.
+func describeServiceStatus(state launchdState) string {
+	if !state.installed && !state.loaded {
+		return "Service not installed: no plist at " + state.plistPath +
+			". Run `neru services install` to create it"
 	}
 
-	return serviceStatus{Supported: true, Message: "Service not loaded", Error: readErr}
+	running := "stopped"
+	if state.running {
+		running = "running"
+	} else if state.loaded {
+		running = "loaded (not running)"
+	}
+
+	atLogin := "disabled"
+	if state.startsAtLogin {
+		atLogin = "enabled"
+	}
+
+	return "Service installed: " + running + ", " + atLogin + " at login"
 }
 
 // launchdDisabled reads the agent's entry from `launchctl print-disabled`.

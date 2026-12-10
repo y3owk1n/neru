@@ -172,3 +172,48 @@ func TestLaunchdDisabled(t *testing.T) {
 		})
 	}
 }
+
+func TestDescribeServiceStatus_Darwin(t *testing.T) {
+	const plist = "/Users/me/Library/LaunchAgents/com.y3owk1n.neru.plist"
+
+	testCases := []struct {
+		name  string
+		state launchdState
+		want  string
+	}{
+		{
+			name:  "never installed",
+			state: launchdState{plistPath: plist},
+			want:  "Service not installed: no plist at " + plist + ". Run `neru services install` to create it",
+		},
+		{
+			name:  "running and enabled",
+			state: launchdState{installed: true, loaded: true, running: true, startsAtLogin: true},
+			want:  "Service installed: running, enabled at login",
+		},
+		{
+			name:  "loaded but not running",
+			state: launchdState{installed: true, loaded: true, startsAtLogin: true},
+			want:  "Service installed: loaded (not running), enabled at login",
+		},
+		{
+			name:  "stopped by neru services stop",
+			state: launchdState{installed: true},
+			want:  "Service installed: stopped, disabled at login",
+		},
+		{
+			name:  "loaded by another tool with no plist here",
+			state: launchdState{loaded: true, running: true},
+			want:  "Service installed: running, disabled at login",
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			got := describeServiceStatus(testCase.state)
+			if got != testCase.want {
+				t.Errorf("describeServiceStatus() = %q, want %q", got, testCase.want)
+			}
+		})
+	}
+}

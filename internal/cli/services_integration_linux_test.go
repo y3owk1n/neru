@@ -98,6 +98,36 @@ func TestStatusService_NotInstalled(t *testing.T) {
 	}
 }
 
+func TestStartStopService_NotInstalled(t *testing.T) {
+	requireSystemdMachine(t)
+
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+
+	unitPath, err := serviceUnitPath()
+	if err != nil {
+		t.Fatalf("serviceUnitPath() error = %v", err)
+	}
+
+	requireNoExistingUnit(t, unitPath)
+
+	for name, run := range map[string]func() error{
+		"start":   startService,
+		"stop":    stopService,
+		"restart": restartService,
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := run()
+			if !derrors.IsCode(err, derrors.CodeInvalidInput) {
+				t.Fatalf("error = %v, want %v", err, derrors.CodeInvalidInput)
+			}
+
+			if !strings.Contains(err.Error(), "neru services install") {
+				t.Errorf("message = %q, want it to name the next step", err.Error())
+			}
+		})
+	}
+}
+
 // shadowSystemctl puts a fake systemctl first on PATH to simulate a broken user
 // manager. It fails for failVerb (or every verb when empty) and succeeds
 // silently otherwise.

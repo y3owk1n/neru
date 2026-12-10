@@ -329,12 +329,14 @@ state.
 - The check fails when the config fails to load or selects no role that
   applies here, when the daemon reports an unhealthy component, or when no
   daemon is running. A daemon paused by `neru stop` still responds and does not
-  fail it. On Windows a daemon that is not running does not fail it, and the
-  command prints its client-side checks instead.
+  fail it.
+- With no daemon running, the command prints the capabilities this platform
+  declares, then fails. The daemon reports the live ones, which can differ on
+  Linux by compositor.
 
 With `--json`, the object goes to stdout alone, and the exit status is the same
-as without it. The object leaves out the checks Windows prints while no daemon
-is running.
+as without it. The object leaves out the declared capabilities printed while
+no daemon is running.
 
 | Key                | Type           | Description |
 | ------------------ | -------------- | ----------- |
@@ -1591,13 +1593,14 @@ installed and running.
 
 | Platform | Definition | Notes |
 | -------- | ---------- | ----- |
-| macOS    | launchd plist in `~/Library/LaunchAgents` | `install` refuses if a plist exists, so run `uninstall` first. `stop` runs `launchctl disable` and `bootout`, and `restart` runs `launchctl kickstart -k`. `status` reports a stopped service as stopped. For where its output goes, see [Log file locations](../guide/troubleshooting.md#log-file-locations). |
+| macOS    | launchd plist in `~/Library/LaunchAgents` | `install` refuses if a plist exists, so run `uninstall` first. `stop` runs `launchctl disable` and `bootout`, and `restart` runs `launchctl kickstart -k`. `status` reads the agent's launchd state (running, loaded but not running, stopped). For where its output goes, see [Log file locations](../guide/troubleshooting.md#log-file-locations). |
 | Linux    | systemd user unit | See [Linux setup](../guide/linux.md#systemd-user-service). |
 | Windows  | Task Scheduler task `\Neru`, logon trigger | Runs `neru launch` as you with an interactive token, restarts on failure, no time limit, no admin rights. `status` reads the task state (running, ready, queued, disabled). `stop` works like `schtasks /Change /DISABLE` followed by `schtasks /End`. |
 
 On Linux and Windows, every subcommand but `status` refuses to touch a unit or
-task Neru did not write. On a machine without the service, `status` reports
-that and does not fail.
+task Neru did not write. With no service installed, `start`, `stop` and
+`restart` fail and say to run `install`, and `status` reports that and does not
+fail. A failed `install` removes the definition it wrote.
 
 | Flag     | Type | Default | Description |
 | -------- | ---- | ------- | ----------- |
