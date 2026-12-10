@@ -20,6 +20,7 @@ typedef NS_ENUM(uint16_t, KeyCode) {
 	kKeyCodeEscape = 53,
 	kKeyCodeTab = 48,
 	kKeyCodeDelete = 51,
+	kKeyCodeForwardDelete = 117,
 
 	// Navigation keys
 	kKeyCodeLeft = 123,

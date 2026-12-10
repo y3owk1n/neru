@@ -237,6 +237,7 @@ static NSString *specialKeyName(CGKeyCode keyCode) {
 	case kKeyCodeTab:
 		return @"Tab";
 	case kKeyCodeDelete:
+	case kKeyCodeForwardDelete:
 		return @"Delete";
 	case kKeyCodeUp:
 		return @"Up";

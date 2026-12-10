@@ -49,6 +49,10 @@ var carbonKeyCodes = map[string]uint16{
 	"F20":                90,
 }
 
+// sharedNameKeyCodes are key codes that read as another key's name. Forward
+// delete reads as Delete, as on Linux and Windows.
+var sharedNameKeyCodes = map[uint16]string{117: keyvocab.KeyDelete}
+
 // darwinNamedKeyGaps are named keys with no Carbon key code. Bindings on them
 // fire only on Linux and Windows.
 var darwinNamedKeyGaps = []string{"F21", "F22", "F23", "F24", keyvocab.KeyInsert}
@@ -103,6 +107,19 @@ func TestSpecialKeyName_VocabularySpelling(t *testing.T) {
 
 	named := make(map[uint16]bool, len(carbonKeyCodes))
 	for _, keyCode := range carbonKeyCodes {
+		named[keyCode] = true
+	}
+
+	for keyCode, name := range sharedNameKeyCodes {
+		if got := darwin.SpecialKeyName(keyCode); got != name {
+			t.Errorf("SpecialKeyName(%d) = %q, want %q", keyCode, got, name)
+		}
+
+		// A chord asks KeyCodeToName first.
+		if got := darwin.KeyCodeToName(keyCode); got != "" && got != name {
+			t.Errorf("KeyCodeToName(%d) = %q, want %q or none", keyCode, got, name)
+		}
+
 		named[keyCode] = true
 	}
 
