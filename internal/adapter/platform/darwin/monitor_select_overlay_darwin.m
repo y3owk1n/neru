@@ -76,6 +76,13 @@ static NSFont *monitorSelectResolveFont(NSString *name, CGFloat size, BOOL bold)
 	return font;
 }
 
+// monitorSelectTextFrame centers text's own line box on rect, as Linux and
+// Windows center text in the rects the shared layout gives.
+static NSRect monitorSelectTextFrame(NSString *text, NSFont *font, NSRect rect) {
+	NSSize size = [text sizeWithAttributes:@{NSFontAttributeName : font}];
+	return NSMakeRect(NSMidX(rect) - size.width / 2, NSMidY(rect) - size.height / 2, size.width, size.height);
+}
+
 #pragma mark - C Interface Implementation
 
 // Runs work on the main thread without waiting. Callers hold the mode
@@ -180,61 +187,31 @@ void NeruShowMonitorSelectPanels(MonitorSelectTargetData *targets, int count, Mo
 					NSColor *textColor = monitorSelectColorFromHex(textHex, [NSColor blackColor]);
 					NSColor *borderColor = monitorSelectColorFromHex(borderHex, [NSColor colorWithWhite:0.5 alpha:0.5]);
 
-					// Fonts. Each target has sizes fitted to its monitor's panel
-					// (manager.MonitorSelectStyle.FittedTo). The panel is clamped to a
-					// fraction of the screen but the text isn't, so unfitted sizes
-					// overflow.
-					CGFloat fontSize =
-					    target.fontSize > 0 ? target.fontSize : (style.fontSize > 0 ? style.fontSize : 96);
+					// Go fits the sizes and lays the badge out, as on Linux and Windows
+					// (manager.LayoutMonitorSelectPanel). Rects arrive top-left origin.
+					CGFloat viewHeight = viewFrame.size.height;
+					NSRect (^flip)(CGRect) = ^NSRect(CGRect rect) {
+						return NSMakeRect(
+						    rect.origin.x, viewHeight - rect.origin.y - rect.size.height, rect.size.width,
+						    rect.size.height);
+					};
+
+					CGFloat fontSize = target.fontSize;
 					NSFont *labelFont =
 					    fontFamily.length > 0 ? monitorSelectResolveFont(fontFamily, fontSize, YES) : nil;
 					if (!labelFont)
 						labelFont = [NSFont boldSystemFontOfSize:fontSize];
 
-					CGFloat subFontSize = target.subtitleFontSize > 0
-					                          ? target.subtitleFontSize
-					                          : (style.subtitleFontSize > 0 ? style.subtitleFontSize : 18);
+					CGFloat subFontSize = target.subtitleFontSize;
 					NSFont *subtitleFont =
 					    subFamily.length > 0 ? monitorSelectResolveFont(subFamily, subFontSize, NO) : nil;
 					if (!subtitleFont)
 						subtitleFont = [NSFont systemFontOfSize:subFontSize];
 
-					NSDictionary *labelAttrs = @{NSFontAttributeName : labelFont};
-					NSSize labelSize = [label sizeWithAttributes:labelAttrs];
-
-					NSDictionary *subAttrs = @{NSFontAttributeName : subtitleFont};
-					NSSize subtitleSize = NSZeroSize;
-					if (subtitle.length > 0)
-						subtitleSize = [subtitle sizeWithAttributes:subAttrs];
-
-					CGFloat hPadding = style.paddingX >= 0 ? style.paddingX : MAX(24, round(fontSize * 0.3));
-					CGFloat vPadding = style.paddingY >= 0 ? style.paddingY : MAX(12, round(fontSize * 0.15));
-
-					CGFloat contentWidth = MAX(labelSize.width, subtitleSize.width);
-					CGFloat badgeWidth = contentWidth + hPadding * 2;
-					CGFloat badgeHeight = labelSize.height + vPadding * 2;
-					if (subtitle.length > 0)
-						badgeHeight += subtitleSize.height + 4;
-					CGFloat maxW = viewFrame.size.width * 0.8;
-					CGFloat maxH = viewFrame.size.height * 0.8;
-					badgeWidth = MIN(badgeWidth, maxW);
-					badgeHeight = MIN(badgeHeight, maxH);
-
-					CGFloat badgeX = (viewFrame.size.width - badgeWidth) / 2;
-					CGFloat badgeY = (viewFrame.size.height - badgeHeight) / 2;
-					CGFloat radius = style.borderRadius >= 0 ? style.borderRadius : MIN(badgeHeight / 2, 16);
-
-					// Text position
-					CGFloat textX = badgeX + (badgeWidth - labelSize.width) / 2;
-					CGFloat textY = badgeY + (badgeHeight - labelSize.height) / 2;
-					if (subtitle.length > 0) {
-						CGFloat totalTextH = labelSize.height + 4 + subtitleSize.height;
-						textY = badgeY + (badgeHeight - totalTextH) / 2;
-					}
+					CGRect badgeRect = flip(target.panel);
 
 					// Badge background (CAShapeLayer for rounded rect)
 					CAShapeLayer *bgLayer = [CAShapeLayer layer];
-					CGRect badgeRect = CGRectMake(badgeX, badgeY, badgeWidth, badgeHeight);
 					bgLayer.frame = contentView.layer.bounds;
 					bgLayer.fillColor = bgColor.CGColor;
 					if (style.borderWidth > 0) {
@@ -242,7 +219,7 @@ void NeruShowMonitorSelectPanels(MonitorSelectTargetData *targets, int count, Mo
 						bgLayer.lineWidth = style.borderWidth;
 					}
 					CGMutablePathRef bgPath = CGPathCreateMutable();
-					CGPathAddRoundedRect(bgPath, NULL, badgeRect, radius, radius);
+					CGPathAddRoundedRect(bgPath, NULL, badgeRect, target.radius, target.radius);
 					bgLayer.path = bgPath;
 					CGPathRelease(bgPath);
 					[contentView.layer addSublayer:bgLayer];
@@ -254,14 +231,12 @@ void NeruShowMonitorSelectPanels(MonitorSelectTargetData *targets, int count, Mo
 					textLayer.fontSize = fontSize;
 					textLayer.foregroundColor = textColor.CGColor;
 					textLayer.contentsScale = contentView.layer.contentsScale;
-					textLayer.frame = CGRectMake(textX, textY, labelSize.width, labelSize.height);
+					textLayer.frame = monitorSelectTextFrame(label, labelFont, flip(target.labelRect));
 					[contentView.layer addSublayer:textLayer];
 
 					// Subtitle text layer
 					if (subtitle.length > 0) {
 						NSColor *subColor = monitorSelectColorFromHex(subHex, [NSColor colorWithWhite:0.3 alpha:0.8]);
-						CGFloat subX = badgeX + (badgeWidth - subtitleSize.width) / 2;
-						CGFloat subY = textY + labelSize.height + 4;
 
 						CATextLayer *subLayer = [CATextLayer layer];
 						subLayer.string = subtitle;
@@ -269,7 +244,7 @@ void NeruShowMonitorSelectPanels(MonitorSelectTargetData *targets, int count, Mo
 						subLayer.fontSize = subFontSize;
 						subLayer.foregroundColor = subColor.CGColor;
 						subLayer.contentsScale = contentView.layer.contentsScale;
-						subLayer.frame = CGRectMake(subX, subY, subtitleSize.width, subtitleSize.height);
+						subLayer.frame = monitorSelectTextFrame(subtitle, subtitleFont, flip(target.subtitleRect));
 						[contentView.layer addSublayer:subLayer];
 					}
 

@@ -7,8 +7,8 @@ import (
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
 )
 
-// Monitor select panel sizing. These mirror monitor_select_overlay_darwin.m.
-// Linux and Windows lay out with LayoutMonitorSelectPanel.
+// Monitor select panel sizing. Every platform lays out with
+// LayoutMonitorSelectPanel.
 const (
 	monitorSelectDefaultFontSize         = 96
 	monitorSelectDefaultSubtitleFontSize = 18
@@ -69,9 +69,9 @@ func (s MonitorSelectStyle) FittedTo(target MonitorSelectTarget, scale float64) 
 }
 
 // LayoutMonitorSelectPanel returns the panel centered on monitor, the label
-// and subtitle rects and the corner radius, in device pixels. It mirrors
-// macOS, including its -1 auto values. scale is device pixels per font unit.
-// Scaled paddings round to whole pixels.
+// and subtitle rects and the corner radius, in device pixels. -1 paddings and
+// radius mean auto. scale is device pixels per font unit. Scaled paddings
+// round to whole pixels.
 func LayoutMonitorSelectPanel(
 	monitor image.Rectangle,
 	label, subtitle string,
@@ -117,7 +117,7 @@ func LayoutMonitorSelectPanel(
 		panelH += subH + gap
 	}
 
-	// Cap the panel to a fraction of the monitor, as on darwin.
+	// Cap the panel to a fraction of the monitor.
 	panelW = min(panelW, int(float64(monitor.Dx())*monitorSelectMaxFraction))
 	panelH = min(panelH, int(float64(monitor.Dy())*monitorSelectMaxFraction))
 
@@ -127,7 +127,7 @@ func LayoutMonitorSelectPanel(
 	)
 	panel := badge.CenteredOn(center, panelW, panelH)
 
-	// Auto radius is min(panelH/2, 16), as on darwin.
+	// Auto radius is min(panelH/2, 16).
 	radius := float64(style.BorderRadius) * scale
 	if style.BorderRadius < 0 {
 		radius = math.Min(float64(panelH)/monitorSelectHalves, monitorSelectMaxRadius*scale)

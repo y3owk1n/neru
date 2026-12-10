@@ -323,19 +323,18 @@ typedef struct {
 	char *subtitle;        ///< Monitor name subtitle
 	int isSelected;        ///< This target is currently selected (1 = yes, 0 = no)
 	int matchedPrefixLen;  ///< Number of matched characters at start of label
-	int fontSize;          ///< Label font size fitted to this monitor's panel (0 = the style's)
-	int subtitleFontSize;  ///< Subtitle font size fitted to this monitor's panel (0 = the style's)
+	int fontSize;          ///< Label font size fitted to this monitor's panel
+	int subtitleFontSize;  ///< Subtitle font size fitted to this monitor's panel
+	CGRect panel;          ///< Badge, top-left origin within the monitor
+	CGRect labelRect;      ///< Label line within the monitor, text centered in it
+	CGRect subtitleRect;   ///< Subtitle line within the monitor (empty = no subtitle)
+	double radius;         ///< Badge corner radius
 } MonitorSelectTargetData;
 
 /// Monitor select visual style configuration.
 typedef struct {
-	int fontSize;              ///< Label font size
-	int subtitleFontSize;      ///< Subtitle font size
 	char *fontFamily;          ///< Label font family
 	char *subtitleFontFamily;  ///< Subtitle font family
-	int borderRadius;          ///< Badge border radius (-1 = auto)
-	int paddingX;              ///< Badge horizontal padding (-1 = auto)
-	int paddingY;              ///< Badge vertical padding (-1 = auto)
 	int borderWidth;           ///< Badge border width
 	char *backgroundColor;     ///< Badge background color
 	char *textColor;           ///< Label text color
