@@ -148,7 +148,7 @@ func TestEventTap_RegisteredHotkey(t *testing.T) {
 
 	eventTap := newTestTap(t)
 	eventTap.SetHotkeys([]string{"Ctrl+H"})
-	eventTap.SetHotkeys([]string{"Ctrl+G", "Ctrl+Alt+;"})
+	eventTap.SetHotkeys([]string{"Ctrl+G", "Ctrl+Alt+;", "Primary+K"})
 	eventTap.SetModifierPassthrough(false, nil)
 
 	tests := []struct {
@@ -160,6 +160,7 @@ func TestEventTap_RegisteredHotkey(t *testing.T) {
 		{key: "Ctrl+g", handedBack: true},
 		// Primary is the platform alias, Ctrl here.
 		{key: "Primary+G", handedBack: true},
+		{key: "Ctrl+K", handedBack: true},
 		{key: "Ctrl+Alt+;", handedBack: true},
 		// Registered before the list was replaced.
 		{key: "Ctrl+H", handedBack: false},
