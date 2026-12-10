@@ -18,9 +18,10 @@ const (
 	subgridCellSetCall = "SubgridCells"
 )
 
-// subgridDrawBackendFloor is the fewest subgrid draws the test expects to
-// find, one per macOS, Linux and Windows overlay.
-const subgridDrawBackendFloor = 3
+// subgridDrawBackendFloor is the fewest subgrid layouts the test expects to
+// find, the macOS overlay's and the one Linux and Windows share
+// (render/grid SubgridIn).
+const subgridDrawBackendFloor = 2
 
 // TestSubgridCellsOnce keeps the drawn cell and the cursor target
 // in the same rectangle (#1287). It fails when code outside internal/domain/grid

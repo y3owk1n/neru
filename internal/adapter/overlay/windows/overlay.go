@@ -19,7 +19,6 @@ import (
 	hintscomponent "github.com/y3owk1n/neru/internal/adapter/overlay/render/hints"
 	recursivegridcomponent "github.com/y3owk1n/neru/internal/adapter/overlay/render/recursivegrid"
 	winplatform "github.com/y3owk1n/neru/internal/adapter/platform/windows"
-	"github.com/y3owk1n/neru/internal/domain"
 	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
 )
 
@@ -512,30 +511,18 @@ func (o *winOverlay) drawGridCells() {
 	labelSize := style.LabelFontSizeFor(scale, o.cachedGrid)
 
 	for _, cell := range o.cachedGrid.AllCells() {
-		label := strings.ToUpper(cell.Coordinate())
-
-		matched := strings.HasPrefix(label, prefix)
-		if o.hideUnmatched && prefix != "" && !matched {
+		look, visible := style.CellLookFor(cell, prefix, o.hideUnmatched)
+		if !visible {
 			continue
 		}
 
-		fill := style.BackgroundColorARGB()
-		border := style.LineColorARGB()
-		matchedRunes := 0
-
-		if matched && prefix != "" {
-			fill = style.MatchedBackgroundColorARGB()
-			border = style.MatchedBorderColorARGB()
-			matchedRunes = utf8.RuneCountInString(prefix)
-		}
-
-		o.drawCellFill(cell.Bounds(), fill)
-		o.drawCellBorder(cell.Bounds(), border, style.LineWidth()*scale)
+		o.drawCellFill(cell.Bounds(), look.Fill)
+		o.drawCellBorder(cell.Bounds(), look.Border, style.LineWidth()*scale)
 
 		if style.ShowLabels() {
 			o.drawMatchedText(
-				label,
-				matchedRunes,
+				look.Label,
+				look.MatchedRunes,
 				cell.Bounds(),
 				style.FontFamily(),
 				labelSize*scale,
@@ -568,18 +555,11 @@ func (o *winOverlay) flushOverlay(context string) {
 // drawSubgrid paints the subgrid inside one cell, with the keys the manager
 // synced on its last draw.
 func (o *winOverlay) drawSubgrid(bounds image.Rectangle, style gridcomponent.Style) {
-	// Same keys the mode selects on (internal/domain/grid/subgrid_keys.go).
-	keyRunes := domainGrid.SubgridKeys(o.sublayerKeys, domainGrid.MaxKeyIndex)
-
-	// Same cells the mode moves into (internal/domain/grid/subgrid_cells.go).
-	cells := domainGrid.SubgridCells(bounds, domain.SubgridDimensions())
 	scale := o.scale()
-	labelSize := style.SubgridLabelFontSizeIn(scale, cells)
+	subgrid := style.SubgridIn(bounds, o.sublayerKeys, scale)
 
-	// One cell per key, capped at MaxKeyIndex. Fewer keys leave the last cells
-	// unlabeled.
-	for index, key := range keyRunes {
-		cell := cells[index]
+	for index, key := range subgrid.Keys {
+		cell := subgrid.Cells[index]
 
 		o.drawCellFill(cell, style.BackgroundColorARGB())
 		o.drawCellBorder(cell, style.LineColorARGB(), style.LineWidth()*scale)
@@ -587,7 +567,7 @@ func (o *winOverlay) drawSubgrid(bounds image.Rectangle, style gridcomponent.Sty
 			string(key),
 			cell,
 			style.FontFamily(),
-			labelSize*scale,
+			subgrid.LabelSize*scale,
 			style.TextColorARGB(),
 			false,
 		)
