@@ -38,7 +38,7 @@ type EventTap struct {
 	mu                   sync.RWMutex
 	callback             tap.Callback
 	passthroughCallback  tap.PassthroughCallback
-	hotkeys              []string
+	hotkeys              map[string]struct{} // comparison form
 	stickyModifierToggle bool
 	enabled              bool
 
@@ -170,12 +170,20 @@ func (et *EventTap) Destroy() {
 }
 
 // SetHotkeys sets the global [hotkeys] chords registered with RegisterHotKey.
-// handleKey hands these back to Windows.
+// handleKey hands these back to Windows. Primary resolves here, so
+// UsePrimaryModifier runs first.
 func (et *EventTap) SetHotkeys(hotkeys []string) {
+	set := make(map[string]struct{}, len(hotkeys))
+	for _, hotkey := range hotkeys {
+		if normalized := keyvocab.NormalizeKeyForComparison(hotkey); normalized != "" {
+			set[normalized] = struct{}{}
+		}
+	}
+
 	et.mu.Lock()
 	defer et.mu.Unlock()
 
-	et.hotkeys = append([]string(nil), hotkeys...)
+	et.hotkeys = set
 }
 
 // SetModifierPassthrough toggles modifier passthrough and records the chords
@@ -340,20 +348,13 @@ func (et *EventTap) physicalChord(chord string) string {
 // compared normalized so "Primary+G" matches "Ctrl+G".
 func (et *EventTap) isRegisteredHotkey(key string) bool {
 	normalized := keyvocab.NormalizeKeyForComparison(key)
-	if normalized == "" {
-		return false
-	}
 
 	et.mu.RLock()
 	defer et.mu.RUnlock()
 
-	for _, hotkey := range et.hotkeys {
-		if keyvocab.NormalizeKeyForComparison(hotkey) == normalized {
-			return true
-		}
-	}
+	_, ok := et.hotkeys[normalized]
 
-	return false
+	return ok
 }
 
 func (et *EventTap) handleKey(key string, isUp bool) bool {
