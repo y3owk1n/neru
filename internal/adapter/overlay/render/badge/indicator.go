@@ -2,15 +2,25 @@ package badge
 
 import "image"
 
+// IndicatorWindowMargin is the antialiasing margin, in points, macOS adds
+// around an indicator's border inside its window.
+const IndicatorWindowMargin = 2
+
 // IndicatorRect places a width by height mode or sticky indicator centered on
 // anchor, the cursor plus its offset, and moves it inside screen on each axis
-// it fits, as macOS does (positionOverlayToFitHint in overlay_darwin.m). An
-// empty screen skips the clamp.
-func IndicatorRect(anchor image.Point, width, height int, screen image.Rectangle) image.Rectangle {
+// it fits, as macOS does (positionOverlayToFitHint in overlay_darwin.m). The
+// box stays its border width plus 2 points from each edge, as inside the macOS
+// window. scale converts points to device pixels. An empty screen skips the
+// clamp.
+func IndicatorRect(
+	anchor image.Point, width, height int, borderWidth, scale float64, screen image.Rectangle,
+) image.Rectangle {
 	rect := CenteredOn(anchor, width, height)
 	if screen.Empty() {
 		return rect
 	}
+
+	screen = screen.Inset(Scaled(borderWidth+IndicatorWindowMargin, scale))
 
 	var shift image.Point
 
