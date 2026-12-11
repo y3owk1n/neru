@@ -207,6 +207,7 @@ func (et *EventTap) runX11() {
 
 				// Keys may have changed while the window had them.
 				modState = x11QueryModifierState(display)
+				physical.capAt(modState)
 				x11ForgetReleasedKeys(display, down)
 			case <-time.After(x11PollingInterval):
 			}

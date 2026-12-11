@@ -201,3 +201,46 @@ func TestLinuxModifierState_Held(t *testing.T) {
 		})
 	}
 }
+
+func TestLinuxModifierState_CapAt(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		physical linuxModifierState
+		queried  linuxModifierState
+		want     linuxModifierState
+	}{
+		{
+			"released during a yield",
+			linuxModifierState{ctrl: 1},
+			linuxModifierState{},
+			linuxModifierState{},
+		},
+		{
+			"held by Neru, not the user",
+			linuxModifierState{},
+			linuxModifierState{ctrl: 1},
+			linuxModifierState{},
+		},
+		{
+			"one of two released",
+			linuxModifierState{shift: 2},
+			linuxModifierState{shift: 1},
+			linuxModifierState{shift: 1},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := test.physical
+			got.capAt(test.queried)
+
+			if got != test.want {
+				t.Errorf("capAt = %+v, want %+v", got, test.want)
+			}
+		})
+	}
+}

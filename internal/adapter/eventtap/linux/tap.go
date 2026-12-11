@@ -71,6 +71,15 @@ func (s *linuxModifierState) held(modifier string) bool {
 	return false
 }
 
+// capAt lowers each count to at most limit's, so keys released out of sight
+// drop out and nothing new is added.
+func (s *linuxModifierState) capAt(limit linuxModifierState) {
+	s.shift = min(s.shift, limit.shift)
+	s.ctrl = min(s.ctrl, limit.ctrl)
+	s.alt = min(s.alt, limit.alt)
+	s.cmd = min(s.cmd, limit.cmd)
+}
+
 func (s *linuxModifierState) allZero() bool {
 	return s.shift <= 0 && s.ctrl <= 0 && s.alt <= 0 && s.cmd <= 0
 }
