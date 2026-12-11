@@ -329,37 +329,6 @@ static void neru_keyboard_enter(
 static void neru_keyboard_leave(void *data, struct wl_keyboard *keyboard, uint32_t serial, struct wl_surface *surface) {
 }
 
-// Writes a normalized base key name to buf/utf8_buf, or returns NULL.
-static const char *neru_keyboard_base_key(
-    NeruWaylandOverlay *overlay, uint32_t key, xkb_keysym_t keysym, char *buf, size_t buf_size, char *utf8_buf,
-    size_t utf8_size) {
-	memset(buf, 0, buf_size);
-	memset(utf8_buf, 0, utf8_size);
-	xkb_keysym_get_name(keysym, buf, buf_size);
-	xkb_state_key_get_utf8(overlay->name_state, key + 8, utf8_buf, utf8_size);
-
-	char *final_key = buf;
-
-	if (utf8_buf[0] != '\0' && utf8_buf[1] == '\0' && utf8_buf[0] > 32 && utf8_buf[0] <= 126) {
-		final_key = utf8_buf;
-		if (final_key[0] >= 'A' && final_key[0] <= 'Z') {
-			final_key[0] = final_key[0] + 32;
-		}
-	} else if (buf[0]) {
-		for (size_t i = 0; buf[i]; i++) {
-			if (buf[i] >= 'A' && buf[i] <= 'Z') {
-				buf[i] = buf[i] + 32;
-			}
-		}
-	}
-
-	if (!final_key[0]) {
-		return NULL;
-	}
-
-	return final_key;
-}
-
 static void neru_keyboard_key(
     void *data, struct wl_keyboard *keyboard, uint32_t serial, uint32_t time, uint32_t key, uint32_t state) {
 	NeruWaylandOverlay *overlay = (NeruWaylandOverlay *)data;
@@ -378,13 +347,11 @@ static void neru_keyboard_key(
 		return;
 	}
 
-	// Named without Shift, as on macOS: Shift+; not Shift+:.
+	// Named without Shift, as on macOS: Shift+; not Shift+:. Same naming as
+	// the evdev path.
 	xkb_keysym_t name_keysym = xkb_state_key_get_one_sym(overlay->name_state, key + 8);
-	char buf[64] = {0};
-	char utf8_buf[64] = {0};
-	const char *final_key =
-	    neru_keyboard_base_key(overlay, key, name_keysym, buf, sizeof(buf), utf8_buf, sizeof(utf8_buf));
-	if (!final_key) {
+	char final_key[64] = {0};
+	if (neru_xkb_keysym_name(name_keysym, final_key, sizeof(final_key)) != 0) {
 		return;
 	}
 

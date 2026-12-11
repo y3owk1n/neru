@@ -137,8 +137,8 @@ func (capture *waylandEvdevCapture) liveKeyName(code uint16) string {
 }
 
 // xkbKeysymName returns the name keyName gives a resolved keysym. It needs no
-// keymap. The name is the typed character, or else the folded keysym name. It
-// is a separate function so a test can call it.
+// keymap. The name is the typed character, or else the folded keysym name.
+// The overlay keyboard fallback names keys with the same C function.
 func xkbKeysymName(keysym uint32) string {
 	var buf [64]C.char
 	if C.neru_xkb_keysym_name(C.uint32_t(keysym), &buf[0], C.size_t(len(buf))) != 0 {
