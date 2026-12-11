@@ -47,8 +47,29 @@ func Eased(rawProgress float64, continuing bool) float64 {
 	return EaseInOut(rawProgress)
 }
 
+// timingCurve is a cubic bezier timing function through (0,0), (inX,inY),
+// (outX,outY) and (1,1), as CSS and Core Animation define it.
+type timingCurve struct{ inX, inY, outX, outY float64 }
+
+// Core Animation's named curves, which macOS eases the indicator with
+// (NeruTimingFunction in overlay_darwin.m).
+const (
+	caEaseInX  = 0.42
+	caEaseOutX = 0.58
+
+	bezierSteps = 8
+	bezierEps   = 1e-7
+)
+
+var (
+	caEaseIn    = timingCurve{inX: caEaseInX, outX: 1, outY: 1}
+	caEaseOut   = timingCurve{outX: caEaseOutX, outY: 1}
+	caEaseInOut = timingCurve{inX: caEaseInX, outX: caEaseOutX, outY: 1}
+)
+
 // Ease maps progress in [0,1] through a mouse_action_indicator.animation.easing
-// curve. Unknown and empty names get ease_out, the config default, as on macOS.
+// curve, using Core Animation's curves. Unknown and empty names get ease_out,
+// the config default, as on macOS.
 func Ease(easing string, progress float64) float64 {
 	if progress <= 0 {
 		return 0
@@ -62,14 +83,56 @@ func Ease(easing string, progress float64) float64 {
 	case "linear":
 		return progress
 	case "ease_in":
-		return progress * progress * progress
+		return caEaseIn.at(progress)
 	case "ease_in_out":
-		return EaseInOut(progress)
+		return caEaseInOut.at(progress)
 	}
 
-	inv := 1 - progress
+	return caEaseOut.at(progress)
+}
 
-	return 1 - inv*inv*inv
+// bezierCoordinate is one coordinate of the curve at parameter param, given
+// that coordinate of the two inner control points.
+func bezierCoordinate(first, second, param float64) float64 {
+	inv := 1 - param
+
+	return 3*inv*inv*param*first + 3*inv*param*param*second + param*param*param
+}
+
+// at is the curve's y where its x is progress. Newton steps find the curve
+// parameter for x, with bisection when the slope is too flat.
+func (curve timingCurve) at(progress float64) float64 {
+	param := progress
+	for range bezierSteps {
+		inv := 1 - param
+		slope := 3*inv*inv*curve.inX + 6*inv*param*(curve.outX-curve.inX) + 3*param*param*(1-curve.outX)
+
+		diff := bezierCoordinate(curve.inX, curve.outX, param) - progress
+		if math.Abs(diff) < bezierEps {
+			return bezierCoordinate(curve.inY, curve.outY, param)
+		}
+
+		if math.Abs(slope) < bezierEps {
+			break
+		}
+
+		param -= diff / slope
+	}
+
+	low, high := 0.0, 1.0
+	param = min(max(param, low), high)
+
+	for high-low > bezierEps {
+		if bezierCoordinate(curve.inX, curve.outX, param) < progress {
+			low = param
+		} else {
+			high = param
+		}
+
+		param = (low + high) / halfDivisor
+	}
+
+	return bezierCoordinate(curve.inY, curve.outY, param)
 }
 
 // Lerp linearly interpolates between a and b by t.
