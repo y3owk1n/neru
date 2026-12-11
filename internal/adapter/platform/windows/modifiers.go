@@ -86,7 +86,8 @@ var (
 	releasedDuringHold   map[uint32]struct{}
 )
 
-// noteModifierReleased records a physical key-up for active and parked holds.
+// noteModifierReleased records a physical modifier key up during a hold, and
+// drops the key from any drag waiting for its release.
 func noteModifierReleased(virtualKey uint32) {
 	releasedDuringHoldMu.Lock()
 	defer releasedDuringHoldMu.Unlock()
@@ -237,21 +238,18 @@ var windowsDragModifiers modifierstate.Stash
 // keepForRelease stashes the hold for button's release. The modifiers stay
 // down for the drag.
 //
-// Transfer release tracking along with the plan so a key-up on either side
-// of the handoff is remembered. Other actions can take their own hold.
+// Only the plan is kept, minus the keys the user let go of so far. The lock
+// and release tracking are dropped here so a scroll mid drag can take them.
+// A key let go of later comes off the plan through noteModifierReleased.
 func (h modifierHold) keepForRelease(button action.MouseButton) {
 	defer modifierHoldMu.Unlock()
 
-	releasedDuringHoldMu.Lock()
-	defer releasedDuringHoldMu.Unlock()
-
+	// Stashed first, so a key up before tracking ends reaches the plan.
 	windowsDragModifiers.Put(uint32(button), h.plan)
 
-	for key := range releasedDuringHold {
-		windowsDragModifiers.ForgetReleasedKey(key)
+	for vk := range endReleaseTracking() {
+		windowsDragModifiers.ForgetReleasedKey(vk)
 	}
-
-	releasedDuringHold = nil
 }
 
 // resumeModifierHold reuses the hold that button's press kept. If Neru made no
@@ -266,7 +264,7 @@ func resumeModifierHold(
 ) (modifierHold, error) {
 	modifierHoldMu.Lock()
 
-	// Start listening before taking the plan out of the drag stash.
+	// Track first, so a key up while the plan leaves the stash is still seen.
 	beginReleaseTracking()
 
 	if plan, held := windowsDragModifiers.Take(uint32(button)); held {

@@ -199,7 +199,7 @@ func TestStash_ForgetReleasedKey(t *testing.T) {
 	for _, button := range []uint32{leftButton, rightButton} {
 		plan, held := stash.Take(button)
 		if !held || !equalEdits(plan.Suppress, edits(controlRight)) {
-			t.Errorf("button %d: expected the right Ctrl restore, got %+v", button, plan)
+			t.Errorf("button %d: plan = %+v, want only the right Ctrl to restore", button, plan)
 		}
 
 		if !equalEdits(plan.Press, edits(altLeft)) {

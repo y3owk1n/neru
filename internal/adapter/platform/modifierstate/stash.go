@@ -48,8 +48,9 @@ func (s *Stash) Take(button uint32) (Plan, bool) {
 	return plan, true
 }
 
-// ForgetReleasedKey prevents a drag from restoring a suppressed key after its
-// physical release. Keys pressed by the backend still need their matching up.
+// ForgetReleasedKey drops keycode from the keys every stashed plan restores, so
+// a drag's end doesn't press back a key the user let go of. Keys the backend
+// pressed keep their release.
 func (s *Stash) ForgetReleasedKey(keycode uint32) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
