@@ -78,7 +78,10 @@ Inside a mode, Neru checks in this order:
 1. A sticky modifier tap.
 2. The mode's table, `[<mode>.hotkeys]` merged with `[[<mode>.app_configs]]`.
 3. For a Ctrl, Alt or Cmd chord, or F1 to F24 with or without Shift, `[hotkeys]`.
-4. The mode's own keys, such as hint labels or grid keys.
+4. For `Escape` with modifiers held, such as `Shift+Escape` after `Shift+I`,
+   the binding for `Escape`. With `passthrough_unbounded_keys` on, an unbound
+   Ctrl, Alt or Cmd chord goes to the app before this step.
+5. The mode's own keys, such as hint labels or grid keys.
 
 So a mode binding beats a global binding for the same chord. For example,
 `"Cmd+Shift+F" = "recursive_grid"` in `[hints.hotkeys]` replaces a global
