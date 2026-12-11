@@ -184,6 +184,30 @@ func TestStash_PutSecondPress(t *testing.T) {
 	})
 }
 
+func TestStash_ForgetReleasedKey(t *testing.T) {
+	var stash modifierstate.Stash
+	for _, button := range []uint32{leftButton, rightButton} {
+		stash.Put(button, modifierstate.Plan{
+			Suppress: edits(shiftLeft, controlRight),
+			Press:    edits(altLeft),
+		})
+	}
+
+	stash.ForgetReleasedKey(shiftLeft)
+	stash.ForgetReleasedKey(altLeft)
+
+	for _, button := range []uint32{leftButton, rightButton} {
+		plan, held := stash.Take(button)
+		if !held || !equalEdits(plan.Suppress, edits(controlRight)) {
+			t.Errorf("button %d: expected the right Ctrl restore, got %+v", button, plan)
+		}
+
+		if !equalEdits(plan.Press, edits(altLeft)) {
+			t.Errorf("button %d: keys to release = %v, want Alt", button, plan.Press)
+		}
+	}
+}
+
 func TestStash_PutConcurrent(t *testing.T) {
 	var (
 		stash modifierstate.Stash

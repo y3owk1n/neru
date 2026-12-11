@@ -48,6 +48,20 @@ func (s *Stash) Take(button uint32) (Plan, bool) {
 	return plan, true
 }
 
+// ForgetReleasedKey prevents a drag from restoring a suppressed key after its
+// physical release. Keys pressed by the backend still need their matching up.
+func (s *Stash) ForgetReleasedKey(keycode uint32) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for button, plan := range s.plans {
+		plan.Suppress = slices.DeleteFunc(plan.Suppress, func(edit Edit) bool {
+			return edit.Keycode == keycode
+		})
+		s.plans[button] = plan
+	}
+}
+
 // mergedWith folds a later plan into this one, dropping edits the two cancel.
 func (p Plan) mergedWith(next Plan) Plan {
 	return Plan{
