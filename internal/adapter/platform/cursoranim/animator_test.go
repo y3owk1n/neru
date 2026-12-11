@@ -127,7 +127,16 @@ func TestAnimatorMinDuration(t *testing.T) {
 func TestNewScaled(t *testing.T) {
 	t.Parallel()
 
-	double := func() float64 { return 2 }
+	double := func(image.Point) float64 { return 2 }
+	unknown := func(image.Point) float64 { return 0 }
+	// 200% only on the target's display, as on Windows with two DPIs.
+	doubleAtTarget := func(point image.Point) float64 {
+		if point == (image.Point{X: 200}) {
+			return 2
+		}
+
+		return 1
+	}
 	jump := func(animator *Animator) {
 		// 200 px at 0.2 ms per point is 40 ms unscaled.
 		animator.AnimateTo(image.Point{X: 200}, 1000, 1000, 0.2)
@@ -135,13 +144,14 @@ func TestNewScaled(t *testing.T) {
 
 	tests := []struct {
 		name      string
-		scale     func() float64
+		scale     func(image.Point) float64
 		move      func(*Animator)
 		wantSteps int
 	}{
 		{name: "unscaled", scale: nil, move: jump, wantSteps: 40},
 		{name: "200%", scale: double, move: jump, wantSteps: 20},
-		{name: "unknown scale", scale: func() float64 { return 0 }, move: jump, wantSteps: 40},
+		{name: "unknown scale", scale: unknown, move: jump, wantSteps: 40},
+		{name: "scale at the target", scale: doubleAtTarget, move: jump, wantSteps: 20},
 		{
 			name:  "fixed relative duration at 200%",
 			scale: double,

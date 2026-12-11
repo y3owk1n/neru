@@ -556,8 +556,9 @@ func (s *SystemAdapter) RequestScreenCapturePermission(
 }
 
 // desktopScale is ScreenScale for the cursor animator, which converts
-// duration_per_pixel from points. Linux scale is desktop-wide, so no bounds.
-func (s *SystemAdapter) desktopScale() float64 {
+// duration_per_pixel from points. Linux scale is desktop-wide, so it ignores
+// the target.
+func (s *SystemAdapter) desktopScale(image.Point) float64 {
 	scale, err := s.ScreenScale(context.Background(), image.Rectangle{})
 	if err != nil {
 		return 1
