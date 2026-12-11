@@ -4,6 +4,7 @@ package windows
 
 import (
 	"errors"
+	"os"
 	"runtime"
 	"testing"
 	"time"
@@ -40,9 +41,14 @@ func loneTapWindowProc(hwnd, message, wParam, lParam uintptr) uintptr {
 // TestHoldModifiers checks that an Alt or Win that Neru lifts, presses or
 // presses back never reads as a lone tap, which opens the menu bar or Start.
 func TestHoldModifiers(t *testing.T) {
-	runtime.LockOSThread()
+	if os.Getenv("NERU_DESKTOP_TESTS") == "" {
+		t.Skip("skipping desktop-driving test; run `just test-desktop` to include it")
+	}
 
-	defer runtime.UnlockOSThread()
+	// The window must be destroyed on this thread, so unlock in the first
+	// cleanup, which runs last.
+	runtime.LockOSThread()
+	t.Cleanup(runtime.UnlockOSThread)
 
 	hwnd := newLoneTapTestWindow(t)
 
