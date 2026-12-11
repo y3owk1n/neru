@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+
+	"github.com/y3owk1n/neru/internal/domain/keyvocab"
 )
 
 // testChord is the binding these tests press, spelled as a user would.
@@ -525,6 +527,9 @@ func TestEvdevProxy_SessionModifierTap(t *testing.T) {
 func TestEvdevProxy_SessionBothSides(t *testing.T) {
 	t.Parallel()
 
+	shiftDown := keyvocab.ModifierToggleEvent(evdevModifierShift, true)
+	shiftUp := keyvocab.ModifierToggleEvent(evdevModifierShift, false)
+
 	proxy := newTestProxy()
 	tap, keys := collectKeys(t)
 	tap.SetStickyModifierToggle(true)
@@ -534,7 +539,7 @@ func TestEvdevProxy_SessionBothSides(t *testing.T) {
 	proxy.handle(keyEvent(evdevKeyRightShift, evdevValuePress))
 	proxy.handle(keyEvent(evdevKeyRightShift, evdevValueRelease))
 
-	if got := nextKey(t, keys); got != "__modifier_shift_down" {
+	if got := nextKey(t, keys); got != shiftDown {
 		t.Fatalf("dispatched %q for the first shift press, want a sticky toggle", got)
 	}
 
@@ -542,7 +547,7 @@ func TestEvdevProxy_SessionBothSides(t *testing.T) {
 
 	proxy.handle(keyEvent(evdevKeyLeftShift, evdevValueRelease))
 
-	if got := nextKey(t, keys); got != "__modifier_shift_up" {
+	if got := nextKey(t, keys); got != shiftUp {
 		t.Fatalf("dispatched %q for the last shift release, want a sticky toggle", got)
 	}
 }
