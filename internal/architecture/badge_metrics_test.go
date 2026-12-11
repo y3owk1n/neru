@@ -33,6 +33,16 @@ func TestBadgeMetricsMatchDarwin(t *testing.T) {
 			float64(badge.HintPaddingXMin), badge.HintPaddingXRatio),
 		fmt.Sprintf("MAX(%.1f, round(self.hintFont.pointSize * %g))",
 			float64(badge.HintPaddingYMin), badge.HintPaddingYRatio),
+		// Grid and recursive grid label plates, then the mode and sticky
+		// indicators.
+		fmt.Sprintf("MAX(%.1f, round(font.pointSize * %g))",
+			float64(badge.HintPaddingXMin), badge.HintPaddingXRatio),
+		fmt.Sprintf("MAX(%.1f, round(font.pointSize * %g))",
+			float64(badge.HintPaddingYMin), badge.HintPaddingYRatio),
+		fmt.Sprintf("MAX(%.1f, round(fontSize * %g))",
+			float64(badge.HintPaddingXMin), badge.HintPaddingXRatio),
+		fmt.Sprintf("MAX(%.1f, round(fontSize * %g))",
+			float64(badge.HintPaddingYMin), badge.HintPaddingYRatio),
 		fmt.Sprintf("MAX(%.1f, self.searchInputFont.pointSize * %g)",
 			float64(badge.SearchPaddingXMin), badge.SearchPaddingXRatio),
 		fmt.Sprintf("MAX(%.1f, self.searchInputFont.pointSize * %g)",
