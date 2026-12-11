@@ -39,7 +39,10 @@ func (h *handlerState) syncModifierPassthrough(mode domain.Mode) {
 	if enabled {
 		keymap, globalHotkeys = h.settledKeymaps()
 
-		blacklist = append(blacklist, h.config.General.PassthroughUnboundedKeysBlacklist...)
+		// The macOS tap matches entries by spelling, so aliases go in canonical.
+		for _, key := range h.config.General.PassthroughUnboundedKeysBlacklist {
+			blacklist = append(blacklist, keyvocab.CanonicalHotkeyForPlatform(key))
+		}
 
 		// Blacklist the mode's keys and the global chords it falls back to, so
 		// the tap consumes them and the app never gets the user's hotkey.
