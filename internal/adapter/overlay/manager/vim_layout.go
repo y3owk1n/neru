@@ -42,6 +42,9 @@ const (
 	vimContainerInsetY = 4
 	vimContainerRadius = 6
 	vimOutlineStroke   = 1
+	// vimMarkRadius rounds a selection, the current match and the pending
+	// cursor.
+	vimMarkRadius = 2
 	// The block around the container is outlined further out, at a third of
 	// the container outline's opacity.
 	vimBlockInsetX    = 12
@@ -262,16 +265,16 @@ func LayoutVim(scene VimScene, style VimStyle, measure VimMeasure) []VimOp {
 	}
 
 	for _, rect := range scene.Selection {
-		painter.ops = append(
-			painter.ops,
-			VimOp{Kind: VimOpRect, Bounds: rect, Fill: badge.ParseHexARGB(style.SelectionColor)},
-		)
+		painter.ops = append(painter.ops, VimOp{
+			Kind: VimOpRoundedRect, Bounds: rect, Radius: painter.markRadius(),
+			Fill: badge.ParseHexARGB(style.SelectionColor),
+		})
 	}
 
 	for index, rect := range scene.Matches {
 		if index == scene.Current {
 			painter.ops = append(painter.ops, VimOp{
-				Kind: VimOpRect, Bounds: rect,
+				Kind: VimOpRoundedRect, Bounds: rect, Radius: painter.markRadius(),
 				Fill:   match&vimAlphaMask | vimCurrentMatchAlpha<<vimAlphaShift,
 				Border: match, LineWidth: vimMatchStroke,
 			})
@@ -314,10 +317,10 @@ func LayoutVim(scene VimScene, style VimStyle, measure VimMeasure) []VimOp {
 // which a selection's fill and a match's underline never have.
 func (p *vimPainter) cursor(box image.Rectangle, pending bool, color uint32) {
 	if pending {
-		p.ops = append(
-			p.ops,
-			VimOp{Kind: VimOpRect, Bounds: box, Border: color, LineWidth: vimCursorStroke},
-		)
+		p.ops = append(p.ops, VimOp{
+			Kind: VimOpRoundedRect, Bounds: box, Radius: p.markRadius(),
+			Border: color, LineWidth: vimCursorStroke,
+		})
 
 		return
 	}
@@ -332,12 +335,17 @@ func (p *vimPainter) cursor(box image.Rectangle, pending bool, color uint32) {
 	)
 }
 
+// markRadius is vimMarkRadius in device pixels.
+func (p *vimPainter) markRadius() float64 {
+	return vimMarkRadius * p.scale()
+}
+
 // labels draws each jump label as a hint badge centered on the character it
 // names.
 func (p *vimPainter) labels(labels []VimLabel) {
 	face := vimFace{family: p.style.Badge.FontFamily, size: vimBadgeFontSize(p.style), bold: true}
 	textColor := badge.ParseHexARGB(p.style.Badge.Text)
-	height := badge.EstimateTextHeight(face.size) + p.style.Badge.PaddingY*vimSides
+	height := badge.LineHeight(face.size) + p.style.Badge.PaddingY*vimSides
 
 	for _, label := range labels {
 		width := p.width(label.Text, face) + p.style.Badge.PaddingX*vimSides
@@ -360,7 +368,7 @@ func (p *vimPainter) lens(scene VimScene, cursor uint32) {
 	widths := [3]int{p.width(before, plain), p.width(marked, bold), p.width(after, plain)}
 	padX, padY := p.style.Badge.PaddingX, p.style.Badge.PaddingY
 	width := widths[0] + widths[1] + widths[2] + padX*vimSides
-	height := badge.EstimateTextHeight(plain.size) + padY*vimSides
+	height := badge.LineHeight(plain.size) + padY*vimSides
 
 	top := scene.Cursor.Min.Y - p.px(vimLensGap) - height
 	if top < 0 {
