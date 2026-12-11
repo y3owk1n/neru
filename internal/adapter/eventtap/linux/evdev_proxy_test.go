@@ -520,6 +520,60 @@ func TestEvdevProxy_SessionModifierTap(t *testing.T) {
 	}
 }
 
+// TestEvdevProxy_SessionModeSwitch checks a mode switch, which disarms sticky
+// detection, still counts the first modifier tap in the new mode.
+func TestEvdevProxy_SessionModeSwitch(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		// held is the modifier down through the switch, 0 for none.
+		held uint16
+	}{
+		{name: "nothing held"},
+		{name: "switch chord held", held: evdevKeyLeftMeta},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			proxy := newTestProxy()
+			tap, keys := collectKeys(t)
+			tap.SetStickyModifierToggle(true)
+			beginSession(proxy, tap)
+
+			if test.held != 0 {
+				proxy.handle(keyEvent(test.held, evdevValuePress))
+				nextKey(t, keys) // the old mode's sticky toggle
+			}
+
+			tap.SetStickyModifierToggle(true)
+
+			if test.held != 0 {
+				// A tap under the switch chord is not a sticky toggle.
+				proxy.handle(keyEvent(evdevKeyLeftShift, evdevValuePress))
+				proxy.handle(keyEvent(evdevKeyLeftShift, evdevValueRelease))
+				noKey(t, keys)
+
+				proxy.handle(keyEvent(test.held, evdevValueRelease))
+				noKey(t, keys)
+			}
+
+			proxy.handle(keyEvent(evdevKeyLeftShift, evdevValuePress))
+			proxy.handle(keyEvent(evdevKeyLeftShift, evdevValueRelease))
+
+			if got := nextKey(t, keys); got != "__modifier_shift_down" {
+				t.Fatalf("dispatched %q for a shift press, want a sticky toggle", got)
+			}
+
+			if got := nextKey(t, keys); got != "__modifier_shift_up" {
+				t.Fatalf("dispatched %q for a shift release, want a sticky toggle", got)
+			}
+		})
+	}
+}
+
 func TestEvdevProxy_SessionStrayRelease(t *testing.T) {
 	t.Parallel()
 
