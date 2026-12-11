@@ -1,5 +1,7 @@
 #include "badge_paint.h"
 
+#include "font_fallback.h"
+
 #include <string.h>
 
 int neru_badge_look_equal(const NeruBadgeLook *a, const NeruBadgeLook *b) {
@@ -55,16 +57,12 @@ void neru_badge_paint(cairo_t *cr, const NeruBadgeLook *look) {
 	// Centered on the same integer point drawTextCentered picks.
 	double center_x = look->pad + look->width / 2;
 	double center_y = look->pad + look->height / 2;
-	cairo_text_extents_t extents;
 	cairo_save(cr);
 	cairo_select_font_face(
 	    cr, look->family, CAIRO_FONT_SLANT_NORMAL, look->bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
 	cairo_set_font_size(cr, look->font_size);
-	cairo_text_extents(cr, look->text, &extents);
 	neru_badge_color(cr, look->text_color);
-	cairo_move_to(
-	    cr, center_x - (extents.width / 2.0) - extents.x_bearing,
-	    center_y - (extents.height / 2.0) - extents.y_bearing);
+	neru_font_move_centered(cr, look->text, center_x, center_y);
 	cairo_show_text(cr, look->text);
 	cairo_restore(cr);
 }
