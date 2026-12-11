@@ -2396,6 +2396,181 @@ func TestSimulation_ReleaseHeldButtonsOnExit(t *testing.T) {
 	})
 }
 
+// Escape with a modifier held leaves the mode unless the chord is bound.
+func TestSimulation_ModifiedEscape(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(cfg *config.Config)
+		mode  domain.Mode
+		check func(t *testing.T, sim *simHarness)
+	}{
+		{
+			name: "ends a drag",
+			mode: domain.ModeGrid,
+			check: func(t *testing.T, sim *simHarness) {
+				t.Helper()
+
+				sim.press("Shift+I")
+				sim.waitFor("mouse down recorded", func() bool {
+					return len(sim.ax.recordedClicks()) >= 1
+				})
+
+				releasesBefore := sim.ax.releaseCount()
+
+				sim.press("Shift+Escape")
+				sim.waitMode(domain.ModeIdle)
+				sim.waitFor("held button released", func() bool {
+					return sim.ax.releaseCount() > releasesBefore
+				})
+			},
+		},
+		{
+			name: "Ctrl held",
+			mode: domain.ModeGrid,
+			check: func(t *testing.T, sim *simHarness) {
+				t.Helper()
+
+				sim.press("Ctrl+Escape")
+				sim.waitMode(domain.ModeIdle)
+			},
+		},
+		{
+			name: "a binding wins",
+			setup: func(cfg *config.Config) {
+				cfg.Grid.Hotkeys["Shift+Escape"] = config.StringOrStringArray{config.CmdRightClick}
+			},
+			mode: domain.ModeGrid,
+			check: func(t *testing.T, sim *simHarness) {
+				t.Helper()
+
+				sim.press("Shift+Escape")
+				sim.waitFor("right click recorded", func() bool {
+					clicks := sim.ax.recordedClicks()
+
+					return len(clicks) == 1 && clicks[0].action == action.TypeRightClick
+				})
+				sim.neverMode(domain.ModeIdle, 200*time.Millisecond)
+			},
+		},
+		{
+			name: "a global chord wins",
+			setup: func(cfg *config.Config) {
+				cfg.Hotkeys.Bindings["Ctrl+Escape"] = []string{config.CmdRightClick}
+			},
+			mode: domain.ModeGrid,
+			check: func(t *testing.T, sim *simHarness) {
+				t.Helper()
+
+				sim.press("Ctrl+Escape")
+				sim.waitFor("right click recorded", func() bool {
+					clicks := sim.ax.recordedClicks()
+
+					return len(clicks) == 1 && clicks[0].action == action.TypeRightClick
+				})
+				sim.neverMode(domain.ModeIdle, 200*time.Millisecond)
+			},
+		},
+		{
+			name: "held repeat",
+			setup: func(cfg *config.Config) {
+				cfg.HeldRepeat.Enabled = true
+				cfg.HeldRepeat.InitialDelay = 5
+				cfg.HeldRepeat.Interval = 5
+				cfg.Grid.Hotkeys[config.KeyDisplayEscape] = config.StringOrStringArray{
+					"action scroll_down",
+				}
+			},
+			mode: domain.ModeGrid,
+			check: func(t *testing.T, sim *simHarness) {
+				t.Helper()
+
+				sim.press("Shift+Escape")
+				sim.waitFor("held Escape repeated", func() bool {
+					return len(sim.ax.recordedScrolls()) >= 3
+				})
+
+				sim.press("__keyup_Escape")
+				sim.waitFor("repeat stopped after key release", func() bool {
+					before := len(sim.ax.recordedScrolls())
+
+					time.Sleep(50 * time.Millisecond)
+
+					return len(sim.ax.recordedScrolls()) == before
+				})
+			},
+		},
+		{
+			name: "Escape disabled",
+			setup: func(cfg *config.Config) {
+				cfg.Grid.Hotkeys[config.KeyDisplayEscape] = config.StringOrStringArray{
+					config.DisabledSentinel,
+				}
+			},
+			mode: domain.ModeGrid,
+			check: func(t *testing.T, sim *simHarness) {
+				t.Helper()
+
+				sim.press("Shift+Escape")
+				sim.neverMode(domain.ModeIdle, 200*time.Millisecond)
+			},
+		},
+		{
+			name: "vim",
+			mode: domain.ModeVim,
+			check: func(t *testing.T, sim *simHarness) {
+				t.Helper()
+
+				sim.press("Shift+Escape")
+				sim.waitMode(domain.ModeIdle)
+			},
+		},
+		{
+			name: "vim typing",
+			mode: domain.ModeVim,
+			check: func(t *testing.T, sim *simHarness) {
+				t.Helper()
+
+				sim.press("0", "w", "c", "i", "w")
+				vimFrameShows(sim, "typing into the app", func(f ports.VimFrame) bool {
+					return f.Status.Mode == vimInsertMode
+				})
+
+				sim.press("Shift+Escape")
+				vimFrameShows(sim, "back in normal mode", func(f ports.VimFrame) bool {
+					return f.Status.Mode == vimNormalMode
+				})
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var sim *simHarness
+
+			hotkey := gridHotkey
+			if test.mode == domain.ModeVim {
+				hotkey = vimHotkey
+				sim = vimHarness(t, map[string]image.Rectangle{
+					vimWordFile: image.Rect(100, 100, 160, 130),
+					vimWordEdit: image.Rect(200, 100, 260, 130),
+				})
+			} else {
+				cfg := simConfig()
+				if test.setup != nil {
+					test.setup(cfg)
+				}
+
+				sim = newSimHarness(t, cfg, nil)
+			}
+
+			sim.pressHotkey(hotkey)
+			sim.waitMode(test.mode)
+
+			test.check(t, sim)
+		})
+	}
+}
+
 // TestSimulation_ModeSwitchKeyboard is the test for a Linux
 // regression. Switching from scroll to recursive grid released the keyboard
 // until the new mode drew, and grid keys went to the focused app. No disable

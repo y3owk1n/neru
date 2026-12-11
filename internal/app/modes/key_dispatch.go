@@ -173,6 +173,23 @@ func (h *handlerState) handleKeyPress(key string) {
 		return
 	}
 
+	// A modifier still held, such as the Shift of Shift+I starting a drag,
+	// turns Escape into a chord. With nothing bound to it, it does what Escape
+	// does.
+	if strings.HasSuffix(keyvocab.NormalizeKeyForComparison(key), "+"+keyvocab.KeyNameEscape) {
+		chord := key
+		key = config.KeyDisplayEscape
+
+		if actions, bindKey, modeName, ok := h.handleHotkey(key); ok {
+			// Hold under the chord, since its OS repeats arrive as the chord.
+			if len(actions) > 0 {
+				h.maybeStartHeldRepeat(chord, bindKey, modeName, actions)
+			}
+
+			return
+		}
+	}
+
 	h.handleModeSpecificKey(key)
 }
 
