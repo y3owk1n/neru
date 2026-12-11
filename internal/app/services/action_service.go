@@ -398,7 +398,6 @@ func (s *ActionService) MoveMouseToCenterOfWindow(
 	)
 }
 
-// cursorScreenScale is ports.SystemPort.ScreenScale for the screen under the
 // settleCursor finishes any cursor animation (ports.CursorSettler).
 func (s *ActionService) settleCursor(ctx context.Context) {
 	settler, ok := s.system.(ports.CursorSettler)
@@ -412,6 +411,7 @@ func (s *ActionService) settleCursor(ctx context.Context) {
 	}
 }
 
+// cursorScreenScale is ports.SystemPort.ScreenScale for the screen under the
 // cursor, 1 when it can't be read.
 func (s *ActionService) cursorScreenScale(ctx context.Context) float64 {
 	scale, err := s.system.ScreenScale(ctx, image.Rectangle{})
