@@ -137,6 +137,47 @@ func TestNavigationKeyRoundTrip(t *testing.T) {
 	}
 }
 
+// With NumLock on, numpad keys are named by their character, so a chord on
+// one matches as on the main keys (and as on macOS and Linux).
+func TestKeyNameFromVirtualKey(t *testing.T) {
+	t.Parallel()
+
+	const (
+		vkNumpad0  = 0x60
+		vkNumpad9  = 0x69
+		vkMultiply = 0x6A
+		vkAdd      = 0x6B
+		vkSubtract = 0x6D
+		vkDivide   = 0x6F
+	)
+
+	testCases := []struct {
+		name       string
+		virtualKey uint32
+		want       string
+	}{
+		{name: "numpad 0", virtualKey: vkNumpad0, want: "0"},
+		{name: "numpad 9", virtualKey: vkNumpad9, want: "9"},
+		{name: "multiply", virtualKey: vkMultiply, want: "*"},
+		{name: "add", virtualKey: vkAdd, want: "+"},
+		{name: "subtract", virtualKey: vkSubtract, want: "-"},
+		{name: "divide", virtualKey: vkDivide, want: "/"},
+		// Numpad Enter sends VK_RETURN with the extended flag.
+		{name: "enter", virtualKey: vkReturn, want: "Return"},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := KeyNameFromVirtualKey(testCase.virtualKey); got != testCase.want {
+				t.Fatalf("KeyNameFromVirtualKey(%#x) = %q, want %q",
+					testCase.virtualKey, got, testCase.want)
+			}
+		})
+	}
+}
+
 func TestFunctionKeyOutOfRange(t *testing.T) {
 	t.Parallel()
 
