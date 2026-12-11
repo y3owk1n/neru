@@ -49,6 +49,8 @@
 //     docs/reference/configuration.md come from the event catalog.
 //   - hotkey_delete_key_test.go: "Delete" and "Backspace" in [hotkeys] both
 //     mean the backspace key on every platform.
+//   - indicator_easing_test.go: macOS still eases the click indicator with
+//     the Core Animation curves motion.Ease copies.
 //   - ipc_schema_test.go: schemas/ipc.schema.json matches the IPC wire types.
 //   - ipc_reference_test.go: docs/reference/ipc.md states the daemon's
 //     protocol version, and its Commands table lists exactly the commands the
