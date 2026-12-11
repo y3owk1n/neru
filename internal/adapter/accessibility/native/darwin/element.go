@@ -600,8 +600,10 @@ func (e *Element) IsClickable(
 		clickableRolesMu.RUnlock()
 	}
 
+	// The flag skips the press action, hidden and hit tests, never the role
+	// filter.
 	if ignoreClickableCheck {
-		return true
+		return isRoleAllowed
 	}
 
 	if isRoleAllowed {

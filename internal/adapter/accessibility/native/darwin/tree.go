@@ -563,8 +563,7 @@ func buildChildrenSequential(
 // area around the element, so a half-visible element is labeled, hit tested
 // and clicked at the center of the part that shows.
 func clipFrame(info *ElementInfo, bounds image.Rectangle) {
-	clipped := rectFromInfo(info).Intersect(bounds)
-	if !clipped.Empty() {
+	if clipped, inside := element.ClipToFrame(rectFromInfo(info), bounds); inside {
 		info.position = clipped.Min
 		info.size = clipped.Size()
 	}
