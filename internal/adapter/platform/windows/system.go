@@ -272,12 +272,7 @@ func (s *SystemAdapter) MoveCursorBy(
 	if err == nil {
 		s.cursorAnimator.AnimateRelativeBy(
 			delta,
-			func(point image.Point) image.Point {
-				return image.Point{
-					X: geometry.ClampInt(point.X, bounds.Min.X, max(bounds.Max.X-1, bounds.Min.X)),
-					Y: geometry.ClampInt(point.Y, bounds.Min.Y, max(bounds.Max.Y-1, bounds.Min.Y)),
-				}
-			},
+			func(point image.Point) image.Point { return geometry.ClampToRect(point, bounds) },
 			anim.Cursor.Steps,
 			anim.Cursor.RelativeMovementDuration,
 		)

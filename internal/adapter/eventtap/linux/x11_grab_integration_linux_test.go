@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/y3owk1n/neru/internal/adapter/platform"
+	"github.com/y3owk1n/neru/internal/domain/keyvocab"
 )
 
 // x11HotkeyHold is how long the test holds the activating hotkey after the tap
@@ -63,6 +64,46 @@ func TestEventTap_X11GrabAfterRelease(t *testing.T) {
 		t.Fatal(
 			"the tap dispatched no key after the hotkey came up, so the mode's keys reached the focused window",
 		)
+	}
+}
+
+// TestEventTap_X11StickyFirstTap checks the first modifier tap in a mode
+// entered with nothing held is a sticky toggle.
+func TestEventTap_X11StickyFirstTap(t *testing.T) {
+	if os.Getenv("NERU_DESKTOP_TESTS") == "" {
+		t.Skip("skipping desktop-driving test; run `just test-desktop` to include it")
+	}
+
+	if os.Getenv("DISPLAY") == "" || platform.DetectLinuxBackend().IsWayland() {
+		t.Skip("skipping: no X11 session; this drives the X11 keyboard grab")
+	}
+
+	keys := make(chan string, 64)
+	eventTap := NewEventTap(func(key string) { keys <- key }, nil)
+	eventTap.SetStickyModifierToggle(true)
+
+	eventTap.Enable()
+	defer eventTap.Destroy()
+
+	time.Sleep(x11GrabSettle)
+
+	err := pressX11Keys("LFSH")
+	if err != nil {
+		t.Fatalf("tapping Shift in the mode: %v", err)
+	}
+
+	want := keyvocab.ModifierToggleEvent(evdevModifierShift, true)
+	deadline := time.After(x11KeysWait)
+
+	for {
+		select {
+		case key := <-keys:
+			if key == want {
+				return
+			}
+		case <-deadline:
+			t.Fatal("the first Shift tap in the mode was not a sticky toggle")
+		}
 	}
 }
 
