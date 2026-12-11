@@ -2715,7 +2715,7 @@ void NeruResizeOverlayToActiveScreen(OverlayWindow window) {
 	OverlayWindowController *controller = (__bridge OverlayWindowController *)window;
 	dispatch_async(dispatch_get_main_queue(), ^{
 		@autoreleasepool {
-			NSScreen *activeScreen = NeruScreenNearestPoint([NSEvent mouseLocation]);
+			NSScreen *activeScreen = NeruScreenContainingQuartzPoint(NeruGetCurrentCursorPosition());
 			if (!activeScreen)
 				return;
 
@@ -2747,7 +2747,7 @@ void NeruResizeOverlayToActiveScreenWithCallback(
 	OverlayWindowController *controller = (__bridge OverlayWindowController *)window;
 	dispatch_async(dispatch_get_main_queue(), ^{
 		@autoreleasepool {
-			NSScreen *activeScreen = NeruScreenNearestPoint([NSEvent mouseLocation]);
+			NSScreen *activeScreen = NeruScreenContainingQuartzPoint(NeruGetCurrentCursorPosition());
 			if (!activeScreen) {
 				if (callback)
 					callback(context);
@@ -3800,7 +3800,6 @@ void NeruShowCursorIndicator(OverlayWindow window, CGPoint position, CursorIndic
 }
 
 static NSPoint NeruAppKitPointFromQuartzPoint(CGPoint point);
-static NSScreen *NeruScreenContainingQuartzPoint(CGPoint point);
 
 /// Move a small overlay window onto the cursor and draw the virtual pointer.
 void NeruPositionAndDrawVirtualPointer(
@@ -3975,26 +3974,6 @@ static NSPoint NeruAppKitPointFromQuartzPoint(CGPoint point) {
 
 	CGFloat primaryHeight = NSScreen.screens.firstObject.frame.size.height;
 	return NSMakePoint(point.x, primaryHeight - point.y);
-}
-
-/// The screen holding point, else the nearest one. nil only with no screens.
-static NSScreen *NeruScreenContainingQuartzPoint(CGPoint point) {
-	CGDirectDisplayID displayID = 0;
-	uint32_t displayCount = 0;
-	CGGetDisplaysWithPoint(point, 1, &displayID, &displayCount);
-
-	if (displayCount > 0) {
-		for (NSScreen *screen in [NSScreen screens]) {
-			NSNumber *screenNumber = screen.deviceDescription[@"NSScreenNumber"];
-			if (screenNumber.unsignedIntValue == displayID)
-				return screen;
-		}
-	}
-
-	// Off every display. Quartz and AppKit share x, and y flips about the
-	// primary screen's height.
-	CGFloat primaryHeight = NSScreen.screens.firstObject.frame.size.height;
-	return NeruScreenNearestPoint(NSMakePoint(point.x, primaryHeight - point.y));
 }
 
 /// Center the window on a Quartz point and clamp it to one display. A window

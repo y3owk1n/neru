@@ -313,9 +313,9 @@ CGRect NeruGetActiveScreenBounds(void);
 
 @class NSScreen;
 
-/// The screen holding point (AppKit coordinates), else the nearest one. nil
+/// The screen holding point (Quartz coordinates), else the nearest one. nil
 /// only with no screens.
-NSScreen *NeruScreenNearestPoint(NSPoint point);
+NSScreen *NeruScreenContainingQuartzPoint(CGPoint point);
 
 /// One connected screen. Localized name and bounds in CG coordinates
 /// (top-left origin, Y down).
