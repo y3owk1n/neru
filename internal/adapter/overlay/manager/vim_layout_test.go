@@ -165,6 +165,11 @@ func TestLayoutVim_JumpLabels(t *testing.T) {
 		t.Fatalf("badge is %d wide, want the label's 8 plus the hint padding", box.Bounds.Dx())
 	}
 
+	// A 10 pt line is 12 high. The 1.2x line height matches macOS at 11 and 13 pt.
+	if box.Bounds.Dy() != 12+2*4 {
+		t.Fatalf("badge is %d high, want a 10 pt line's 12 plus the hint padding", box.Bounds.Dy())
+	}
+
 	center := char.Min.Add(char.Size().Div(2))
 	if got := box.Bounds.Min.Add(
 		box.Bounds.Size().Div(2),
@@ -416,6 +421,53 @@ func TestLayoutVim_Scale(t *testing.T) {
 
 			if got := underline.Dy(); got != testCase.wantUnderline {
 				t.Errorf("match underline is %d tall, want %d", got, testCase.wantUnderline)
+			}
+		})
+	}
+}
+
+// Selections, the current match and the pending cursor have 2 pt corners, as
+// macOS draws them. The cursor's fill and bar stay square.
+func TestLayoutVim_MarkCorners(t *testing.T) {
+	selection := image.Rect(100, 100, 140, 116)
+	match := image.Rect(200, 100, 230, 116)
+	cursor := image.Rect(300, 100, 308, 116)
+	outset := cursor.Inset(-2)
+
+	for _, test := range []struct {
+		name    string
+		pending bool
+		bounds  image.Rectangle
+		kind    manager.VimOpKind
+		radius  float64
+	}{
+		{name: "selection", bounds: selection, kind: manager.VimOpRoundedRect, radius: 4},
+		{name: "current match", bounds: match, kind: manager.VimOpRoundedRect, radius: 4},
+		{name: "pending cursor", pending: true, bounds: outset, kind: manager.VimOpRoundedRect, radius: 4},
+		{name: "cursor fill", bounds: outset, kind: manager.VimOpRect},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ops := manager.LayoutVim(manager.VimScene{
+				Selection: []image.Rectangle{selection},
+				Matches:   []image.Rectangle{match},
+				Cursor:    cursor,
+				Pending:   test.pending,
+			}, manager.VimStyle{
+				FontSize: 13, Scale: 2, SelectionColor: "#334455",
+				MatchColor: "#AA5500", CursorColor: "#00AA55",
+			}, measureEightPerRune)
+
+			found := slices.IndexFunc(
+				ops,
+				func(op manager.VimOp) bool { return op.Bounds == test.bounds },
+			)
+			if found < 0 {
+				t.Fatalf("ops = %v, want one at %v", ops, test.bounds)
+			}
+
+			if op := ops[found]; op.Kind != test.kind || op.Radius != test.radius {
+				t.Fatalf("op at %v is kind %v radius %v, want %v radius %v",
+					test.bounds, op.Kind, op.Radius, test.kind, test.radius)
 			}
 		})
 	}
