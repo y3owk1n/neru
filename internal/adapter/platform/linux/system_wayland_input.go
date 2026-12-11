@@ -348,16 +348,10 @@ func waylandModifierEvent(modifier string, isDown bool) error {
 
 	// KWin and Mutter open the launcher on a lone Super press and release, so a
 	// key with no symbol goes in first, as the evdev proxy does (ADR 0014). The
-	// release is sent even when that tap fails, so the modifier never sticks.
-	cancelErr := libeiKey(keycodeUnknown, true)
-	if cancelErr == nil {
-		cancelErr = libeiKey(keycodeUnknown, false)
+	// tap is best effort, so only the release's result is returned.
+	if libeiKey(keycodeUnknown, true) == nil {
+		_ = libeiKey(keycodeUnknown, false)
 	}
 
-	err = libeiKey(keycode, false)
-	if err != nil {
-		return err
-	}
-
-	return cancelErr
+	return libeiKey(keycode, false)
 }
