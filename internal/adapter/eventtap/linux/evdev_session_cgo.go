@@ -70,8 +70,13 @@ func (s *evdevSession) handlePress(code uint16, modifier string, forwarded bool)
 
 		// A mode switch can leave detection off with nothing held.
 		s.armIfClear()
+
+		wasHeld := s.state.modifiers.held(modifier)
 		s.state.trackModifier(code, modifier, true)
-		s.dispatchStickyToggle(modifier, true)
+
+		if !wasHeld {
+			s.dispatchStickyToggle(modifier, true)
+		}
 
 		return
 	}
@@ -132,7 +137,10 @@ func (s *evdevSession) handleRelease(code uint16, modifier string, forwarded boo
 			return
 		}
 
-		s.dispatchStickyToggle(modifier, false)
+		if !s.state.modifiers.held(modifier) {
+			s.dispatchStickyToggle(modifier, false)
+		}
+
 		s.armIfClear()
 
 		return

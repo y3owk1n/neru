@@ -167,3 +167,115 @@ func TestX11KeysymText(t *testing.T) {
 		})
 	}
 }
+
+func TestLinuxModifierState_Held(t *testing.T) {
+	t.Parallel()
+
+	type step struct {
+		isDown bool
+		want   bool
+	}
+
+	tests := []struct {
+		name  string
+		steps []step
+	}{
+		{"tap", []step{{true, true}, {false, false}}},
+		{"both sides overlap", []step{{true, true}, {true, true}, {false, true}, {false, false}}},
+		{"release with no press, then a tap", []step{{false, false}, {true, true}, {false, false}}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			var state linuxModifierState
+
+			for index, step := range test.steps {
+				state.update(evdevModifierShift, step.isDown)
+
+				if got := state.held(evdevModifierShift); got != step.want {
+					t.Fatalf("step %d: held = %v, want %v", index, got, step.want)
+				}
+			}
+		})
+	}
+}
+
+func TestLinuxModifierState_CapAt(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		physical linuxModifierState
+		queried  linuxModifierState
+		want     linuxModifierState
+	}{
+		{
+			"released during a yield",
+			linuxModifierState{ctrl: 1},
+			linuxModifierState{},
+			linuxModifierState{},
+		},
+		{
+			"held by Neru, not the user",
+			linuxModifierState{},
+			linuxModifierState{ctrl: 1},
+			linuxModifierState{},
+		},
+		{
+			"one of two released",
+			linuxModifierState{shift: 2},
+			linuxModifierState{shift: 1},
+			linuxModifierState{shift: 1},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := test.physical
+			got.capAt(test.queried)
+
+			if got != test.want {
+				t.Errorf("capAt = %+v, want %+v", got, test.want)
+			}
+		})
+	}
+}
+
+func TestLinuxModifierState_Minus(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		state linuxModifierState
+		other linuxModifierState
+		want  linuxModifierState
+	}{
+		{
+			"sticky hold under a user hold",
+			linuxModifierState{ctrl: 2},
+			linuxModifierState{ctrl: 1},
+			linuxModifierState{ctrl: 1},
+		},
+		{
+			"never below zero",
+			linuxModifierState{},
+			linuxModifierState{shift: 1},
+			linuxModifierState{},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := test.state.minus(test.other)
+			if got != test.want {
+				t.Errorf("minus = %+v, want %+v", got, test.want)
+			}
+		})
+	}
+}

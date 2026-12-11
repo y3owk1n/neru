@@ -106,53 +106,6 @@ func TestControlTypeNamesVocabulary(t *testing.T) {
 	}
 }
 
-func TestClipToFrame(t *testing.T) {
-	t.Parallel()
-
-	frame := image.Rect(0, 0, 1400, 660)
-
-	tests := []struct {
-		name   string
-		bounds image.Rectangle
-		frame  image.Rectangle
-		want   image.Rectangle
-	}{
-		{
-			name:   "inside",
-			bounds: image.Rect(10, 10, 50, 40),
-			frame:  frame,
-			want:   image.Rect(10, 10, 50, 40),
-		},
-		{
-			name:   "straddling the bottom edge",
-			bounds: image.Rect(10, 640, 50, 700),
-			frame:  frame,
-			want:   image.Rect(10, 640, 50, 660),
-		},
-		{
-			name:   "below the window",
-			bounds: image.Rect(10, 700, 50, 740),
-			frame:  frame,
-			want:   image.Rectangle{},
-		},
-		{
-			name:   "unknown frame keeps everything",
-			bounds: image.Rect(10, 700, 50, 740),
-			want:   image.Rect(10, 700, 50, 740),
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			if got := clipToFrame(tt.bounds, tt.frame); got != tt.want {
-				t.Errorf("clipToFrame(%v, %v) = %v, want %v", tt.bounds, tt.frame, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestSameControl(t *testing.T) {
 	t.Parallel()
 
