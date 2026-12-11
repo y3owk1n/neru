@@ -52,13 +52,15 @@ still runs with fewer features. See [Running without the permissions](#running-w
 
 ## Runtime libraries
 
-The binary links these dynamically. If one is missing, the daemon stops
-before any Neru code runs. The install script lists each missing library
-first. On apt, dnf and pacman it also prints the command that finds the
-package.
+The binary links these dynamically, except tesseract. If one of the others
+is missing, the daemon stops before any Neru code runs. The install script
+lists each missing library first. On apt, dnf and pacman it also prints the
+command that finds the package.
 
-- **tesseract** reads screen text for `hints.strategy = "vision"`, and is
-  required whatever the strategy is.
+- **tesseract** reads screen text for `hints.strategy = "vision"` and vim
+  mode. It is optional. Neru loads it the first time one of them reads text.
+  Without it, those two report an error that names the package, and the rest
+  of Neru works.
 - **tesseract English language data** is a separate package. Without it the
   `vision` strategy reports that `eng.traineddata` is missing. Set
   `TESSDATA_PREFIX` to use language data from elsewhere, such as `tessdata_fast`.
@@ -91,8 +93,7 @@ Find the package for any other missing library with
 
 ### Fedora
 
-The library is `tesseract-libs`, not `tesseract`, and it needs
-[a compatibility link](#error-while-loading-shared-libraries-libtesseractso5).
+The library is `tesseract-libs`, not `tesseract`.
 
 ```bash
 sudo dnf install -y \
@@ -245,20 +246,6 @@ Linux has under [Known gaps](../reference/platform-support.md#known-gaps).
 ## Troubleshooting
 
 General problems are in [Troubleshooting](troubleshooting.md).
-
-### "error while loading shared libraries: libtesseract.so.5"
-
-Release binaries expect `libtesseract.so.5`, and Fedora ships
-`libtesseract.so.5.5`. The installer detects this and points here. Add a link,
-using the name `ls` prints:
-
-```bash
-sudo dnf install -y tesseract-libs tesseract-langpack-eng
-ls /usr/lib64/libtesseract.so.5.*
-sudo ln -s libtesseract.so.5.5 /usr/lib64/libtesseract.so.5
-```
-
-Debian, Ubuntu, Arch and builds from source do not need this.
 
 ### "WAYLAND_DISPLAY is not set"
 

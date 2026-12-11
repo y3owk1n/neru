@@ -100,7 +100,7 @@ func TestVisionAdapter_DetectCancelable(t *testing.T) {
 func TestVisionAdapter_HealthMissingLinux(t *testing.T) {
 	// Words a user would search for. Which one this run hits depends on the
 	// session, because DetectLinuxBackend caches the backend per process.
-	nameable := []string{"display", "screencopy", "traineddata", "CGO"}
+	nameable := []string{"display", "screencopy", "traineddata", "tesseract", "CGO"}
 
 	adapter := vision.NewAdapter(nil)
 

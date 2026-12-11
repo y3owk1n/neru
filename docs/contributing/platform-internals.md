@@ -144,9 +144,13 @@ How each platform handles Neru's own windows in a capture:
   labels before it captures, and snap refuses those strategies while a mode is
   open.
 
-⁵ **Vision.** Linux uses tesseract. It finds language data through
-`TESSDATA_PREFIX` and then the distribution paths. A missing
-`eng.traineddata` gets `ERR_NOT_SUPPORTED` naming that file.
+⁵ **Vision.** Linux uses tesseract. The binary does not link it. `ocr.c`
+loads `libtesseract.so.5`, or a full version name such as Fedora's
+`libtesseract.so.5.5`, the first time text recognition runs, and tries again
+on a later call after a failure. A missing library gets `ERR_NOT_SUPPORTED`
+naming the package. It finds language data through `TESSDATA_PREFIX` and then
+the distribution paths. A missing `eng.traineddata` gets `ERR_NOT_SUPPORTED`
+naming that file.
 
 On Linux, a vim accurate read reads the frame a second time in the languages of other
 scripts the locale names, such as Chinese or Russian. With none named, vim

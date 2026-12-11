@@ -125,16 +125,17 @@ func LinuxCapabilities() PlatformCapabilities {
 			"dark mode detection via freedesktop appearance portal (Settings.Read), with kdeglobals fallback",
 		),
 		// Static, so the detail lists what a machine can still lack: KDE's
-		// one-time screen sharing consent, the tesseract language data (a
-		// separate package) and an engine in the CGO-off build.
+		// one-time screen sharing consent, libtesseract and its language data
+		// (loaded at run time, each its own package) and an engine in the
+		// CGO-off build.
 		// VisionPort.Health checks the live session.
 		Vision: supportedCapability(
 			"vision element detection via tesseract OCR over a screen capture " +
 				"(wlr-screencopy on wlroots, XGetImage on X11, the xdg-desktop-portal " +
 				"ScreenCast session on KDE and COSMIC, which asks for screen-sharing consent " +
 				"once), with button shapes from the contour detector over the same " +
-				"frame. Text needs a cgo build and the tesseract eng language data installed, " +
-				"which vim mode also reads a character at a time, with a second read in the " +
+				"frame. Text needs a cgo build, libtesseract and the tesseract eng language " +
+				"data installed, which vim mode also reads a character at a time, with a second read in the " +
 				"languages of other scripts the locale names when their data is installed",
 		),
 		KeyFeed: supportedCapability(

@@ -393,3 +393,27 @@ The two halves differ from macOS in four recorded ways:
   `merge_iou_threshold` is dropped, so the word keeps its hint and the label
   hint search matches. Rectangles add hints where OCR found no text, such as
   icon buttons.
+
+## Amendment: tesseract is loaded at first use
+
+This ADR linked tesseract like every other native library and named it a
+required install, because a missing `libtesseract.so` stopped the daemon
+before any Neru code ran. It rejected `dlopen` as a binding pattern nothing
+else used, and one that finds a changed ABI only at run time.
+
+`ocr.c` now loads tesseract with `dlopen` at first use. A missing library is a
+`CodeNotSupported` from text recognition, and the daemon starts. The trade
+changed for three reasons:
+
+- The required library cost more than this ADR counted. Tesseract and its
+  dependencies are 30 packages and 52 MB on Ubuntu, for a strategy most
+  installs never turn on, and grid modes need none of it.
+- The function pointers take their types from `<tesseract/capi.h>` at build
+  time, so the compiler checks every call as it did when linked. The ABI risk
+  left is the one dynamic linking already had.
+- Loading by name lets the binary find Fedora's `libtesseract.so.5.5`, which
+  the linked binary could not, so the compatibility link the install guide
+  asked for is gone.
+
+The binding pattern is still new to the Linux tree. It stays in the one C
+file that needs it.

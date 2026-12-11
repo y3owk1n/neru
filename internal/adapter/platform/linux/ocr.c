@@ -2,14 +2,98 @@
 
 #include "screencapture.h"
 
+#include <dlfcn.h>
 #include <errno.h>
 #include <pthread.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <tesseract/capi.h>
 #include <time.h>
+
+// Tesseract is loaded at first use rather than linked, so a system without it
+// still starts and only text recognition reports it missing.
+#define NERU_TESS_FUNCS(X)                                                                                             \
+	X(TessBaseAPIClear)                                                                                                \
+	X(TessBaseAPICreate)                                                                                               \
+	X(TessBaseAPIDelete)                                                                                               \
+	X(TessBaseAPIEnd)                                                                                                  \
+	X(TessBaseAPIGetIterator)                                                                                          \
+	X(TessBaseAPIInit2)                                                                                                \
+	X(TessBaseAPIRecognize)                                                                                            \
+	X(TessBaseAPISetImage)                                                                                             \
+	X(TessBaseAPISetPageSegMode)                                                                                       \
+	X(TessBaseAPISetSourceResolution)                                                                                  \
+	X(TessBaseAPISetVariable)                                                                                          \
+	X(TessDeleteText)                                                                                                  \
+	X(TessMonitorCreate)                                                                                               \
+	X(TessMonitorDelete)                                                                                               \
+	X(TessMonitorSetCancelFunc)                                                                                        \
+	X(TessMonitorSetCancelThis)                                                                                        \
+	X(TessMonitorSetDeadlineMSecs)                                                                                     \
+	X(TessPageIteratorBoundingBox)                                                                                     \
+	X(TessPageIteratorIsAtBeginningOf)                                                                                 \
+	X(TessResultIteratorConfidence)                                                                                    \
+	X(TessResultIteratorDelete)                                                                                        \
+	X(TessResultIteratorGetPageIteratorConst)                                                                          \
+	X(TessResultIteratorGetUTF8Text)                                                                                   \
+	X(TessResultIteratorNext)
+
+static struct {
+#define NERU_TESS_FIELD(name) __typeof__(&name) name;
+	NERU_TESS_FUNCS(NERU_TESS_FIELD)
+#undef NERU_TESS_FIELD
+} neru_tess;
+
+// A failed load is tried again on the next call, so installing tesseract
+// needs no restart.
+static pthread_mutex_t neru_tess_mutex = PTHREAD_MUTEX_INITIALIZER;
+static int neru_tess_status = NERU_OCR_ERR_LIBRARY;
+
+// Fedora names the library after its full version (libtesseract.so.5.5).
+static void *neru_tess_open(void) {
+	void *handle = dlopen("libtesseract.so.5", RTLD_NOW | RTLD_LOCAL);
+	char name[32];
+
+	for (int minor = 20; handle == NULL && minor >= 0; minor--) {
+		snprintf(name, sizeof(name), "libtesseract.so.5.%d", minor);
+		handle = dlopen(name, RTLD_NOW | RTLD_LOCAL);
+	}
+
+	return handle;
+}
+
+static void neru_tess_load_locked(void) {
+	void *handle = neru_tess_open();
+	if (handle == NULL) {
+		return;
+	}
+
+#define NERU_TESS_LOOKUP(name)                                                                                         \
+	neru_tess.name = (__typeof__(&name))dlsym(handle, #name);                                                          \
+	if (neru_tess.name == NULL) {                                                                                      \
+		dlclose(handle);                                                                                               \
+		memset(&neru_tess, 0, sizeof(neru_tess));                                                                      \
+		return;                                                                                                        \
+	}
+	NERU_TESS_FUNCS(NERU_TESS_LOOKUP)
+#undef NERU_TESS_LOOKUP
+
+	neru_tess_status = NERU_OCR_OK;
+}
+
+int neru_ocr_load(void) {
+	pthread_mutex_lock(&neru_tess_mutex);
+	if (neru_tess_status != NERU_OCR_OK) {
+		neru_tess_load_locked();
+	}
+	int status = neru_tess_status;
+	pthread_mutex_unlock(&neru_tess_mutex);
+
+	return status;
+}
 
 // Cached for the daemon's lifetime, since TessBaseAPIInit2 takes hundreds of
 // ms. Frames never are. TessBaseAPI isn't thread safe, so recognition holds the
@@ -94,8 +178,8 @@ static int neru_ocr_string_equal(const char *a, const char *b) {
 
 static void neru_ocr_release_locked(NeruOCREngine *engine) {
 	if (engine->api != NULL) {
-		TessBaseAPIEnd(engine->api);
-		TessBaseAPIDelete(engine->api);
+		neru_tess.TessBaseAPIEnd(engine->api);
+		neru_tess.TessBaseAPIDelete(engine->api);
 		engine->api = NULL;
 	}
 
@@ -120,36 +204,36 @@ static TessBaseAPI *neru_ocr_acquire_locked(NeruOCREngine *engine, const NeruOCR
 
 	neru_ocr_release_locked(engine);
 
-	TessBaseAPI *api = TessBaseAPICreate();
+	TessBaseAPI *api = neru_tess.TessBaseAPICreate();
 	if (api == NULL) {
 		return NULL;
 	}
 
 	// LSTM only. Legacy is slower, needs extra data files, and tesseract 5
 	// moved off it.
-	int initialized = TessBaseAPIInit2(api, config->datapath, config->language, OEM_LSTM_ONLY) == 0;
+	int initialized = neru_tess.TessBaseAPIInit2(api, config->datapath, config->language, OEM_LSTM_ONLY) == 0;
 
 	if (!initialized) {
-		TessBaseAPIDelete(api);
+		neru_tess.TessBaseAPIDelete(api);
 
 		return NULL;
 	}
 
 	// Sparse text. UI text is scattered labels, and document layout analysis
 	// merges unrelated controls into "paragraphs".
-	TessBaseAPISetPageSegMode(api, PSM_SPARSE_TEXT);
+	neru_tess.TessBaseAPISetPageSegMode(api, PSM_SPARSE_TEXT);
 
 	// Privacy settings. tessedit_write_images dumps the input to tessinput.tif
 	// in the working directory, and debug_file can quote recognized text.
-	TessBaseAPISetVariable(api, "tessedit_write_images", "F");
-	TessBaseAPISetVariable(api, "debug_file", "/dev/null");
+	neru_tess.TessBaseAPISetVariable(api, "tessedit_write_images", "F");
+	neru_tess.TessBaseAPISetVariable(api, "debug_file", "/dev/null");
 
 	engine->datapath = strdup(config->datapath);
 	engine->language = strdup(config->language);
 
 	if (engine->datapath == NULL || engine->language == NULL) {
-		TessBaseAPIEnd(api);
-		TessBaseAPIDelete(api);
+		neru_tess.TessBaseAPIEnd(api);
+		neru_tess.TessBaseAPIDelete(api);
 		free(engine->datapath);
 		engine->datapath = NULL;
 		free(engine->language);
@@ -169,9 +253,14 @@ static TessBaseAPI *neru_ocr_acquire_locked(NeruOCREngine *engine, const NeruOCR
 // Skips TessBaseAPIClearAdaptiveClassifier on purpose. It also resets the
 // document dictionary, which took a 1904x994 frame from 0.5s to 3.5s. What
 // stays is character shape templates, never text or pixels, and never on disk.
-static void neru_ocr_reset_locked(TessBaseAPI *api) { TessBaseAPIClear(api); }
+static void neru_ocr_reset_locked(TessBaseAPI *api) { neru_tess.TessBaseAPIClear(api); }
 
 int neru_ocr_probe(const NeruOCRConfig *config) {
+	int loaded = neru_ocr_load();
+	if (loaded != NERU_OCR_OK) {
+		return loaded;
+	}
+
 	NeruOCREngine *engine = neru_ocr_engine_for(config);
 
 	int locked = neru_ocr_lock(engine, config != NULL ? config->timeoutMS : 0);
@@ -229,7 +318,7 @@ static int neru_ocr_append(
 static int neru_ocr_collect(
     TessResultIterator *iterator, TessPageIteratorLevel level, NeruOCRWord **words, int *count, int *capacity) {
 	do {
-		char *text = TessResultIteratorGetUTF8Text(iterator, level);
+		char *text = neru_tess.TessResultIteratorGetUTF8Text(iterator, level);
 		if (text == NULL) {
 			// continue in a do-while runs the advance, so this skips the
 			// element.
@@ -241,12 +330,12 @@ static int neru_ocr_collect(
 		int right = 0;
 		int bottom = 0;
 
-		const TessPageIterator *page = TessResultIteratorGetPageIteratorConst(iterator);
+		const TessPageIterator *page = neru_tess.TessResultIteratorGetPageIteratorConst(iterator);
 
 		int status = NERU_OCR_OK;
-		if (page != NULL && TessPageIteratorBoundingBox(page, level, &left, &top, &right, &bottom) && right > left &&
-		    bottom > top) {
-			float confidence = TessResultIteratorConfidence(iterator, level) / 100.0f;
+		if (page != NULL && neru_tess.TessPageIteratorBoundingBox(page, level, &left, &top, &right, &bottom) &&
+		    right > left && bottom > top) {
+			float confidence = neru_tess.TessResultIteratorConfidence(iterator, level) / 100.0f;
 			if (confidence < 0.0f) {
 				confidence = 0.0f;
 			}
@@ -259,12 +348,12 @@ static int neru_ocr_collect(
 
 		// The tesseract string held screen text. Wipe it before freeing.
 		neru_capture_wipe((unsigned char *)text, strlen(text));
-		TessDeleteText(text);
+		neru_tess.TessDeleteText(text);
 
 		if (status != NERU_OCR_OK) {
 			return status;
 		}
-	} while (TessResultIteratorNext(iterator, level));
+	} while (neru_tess.TessResultIteratorNext(iterator, level));
 
 	return NERU_OCR_OK;
 }
@@ -304,14 +393,14 @@ static int neru_ocr_run_locked(
 		return NERU_OCR_ERR_INIT;
 	}
 
-	TessBaseAPISetImage(api, pixels, width, height, NERU_OCR_BYTES_PER_PIXEL, stride);
-	TessBaseAPISetSourceResolution(api, NERU_OCR_SOURCE_DPI);
+	neru_tess.TessBaseAPISetImage(api, pixels, width, height, NERU_OCR_BYTES_PER_PIXEL, stride);
+	neru_tess.TessBaseAPISetSourceResolution(api, NERU_OCR_SOURCE_DPI);
 
 	// A monitor is the only way to stop tesseract on a deadline or cancel, and
 	// a caller blocked in cgo can't be canceled from Go.
 	ETEXT_DESC *monitor = NULL;
 	if (config->timeoutMS > 0 || config->cancel != NULL) {
-		monitor = TessMonitorCreate();
+		monitor = neru_tess.TessMonitorCreate();
 		if (monitor == NULL) {
 			neru_ocr_reset_locked(api);
 			pthread_mutex_unlock(&engine->mutex);
@@ -320,24 +409,24 @@ static int neru_ocr_run_locked(
 		}
 
 		if (config->timeoutMS > 0) {
-			TessMonitorSetDeadlineMSecs(monitor, config->timeoutMS);
+			neru_tess.TessMonitorSetDeadlineMSecs(monitor, config->timeoutMS);
 		}
 
 		if (config->cancel != NULL) {
-			TessMonitorSetCancelFunc(monitor, neru_ocr_canceled);
-			TessMonitorSetCancelThis(monitor, config->cancel);
+			neru_tess.TessMonitorSetCancelFunc(monitor, neru_ocr_canceled);
+			neru_tess.TessMonitorSetCancelThis(monitor, config->cancel);
 		}
 	}
 
 	int64_t started = neru_ocr_now_ms();
 
-	int recognized = TessBaseAPIRecognize(api, monitor);
+	int recognized = neru_tess.TessBaseAPIRecognize(api, monitor);
 
 	int64_t elapsed = neru_ocr_now_ms() - started;
 	*elapsedMS = (int)(elapsed > 0 ? elapsed : 0);
 
 	if (monitor != NULL) {
-		TessMonitorDelete(monitor);
+		neru_tess.TessMonitorDelete(monitor);
 	}
 
 	// A canceled read returns nothing, whether tesseract stopped or finished
@@ -377,6 +466,11 @@ int neru_ocr_recognize(
 	out->count = 0;
 	out->elapsedMS = 0;
 
+	int loaded = neru_ocr_load();
+	if (loaded != NERU_OCR_OK) {
+		return loaded;
+	}
+
 	NeruOCREngine *engine = neru_ocr_engine_for(config);
 	TessBaseAPI *api = NULL;
 	int ran = neru_ocr_run_locked(engine, pixels, width, height, stride, config, &out->elapsedMS, &api);
@@ -391,10 +485,10 @@ int neru_ocr_recognize(
 	int capacity = 0;
 	int status = NERU_OCR_OK;
 
-	TessResultIterator *iterator = TessBaseAPIGetIterator(api);
+	TessResultIterator *iterator = neru_tess.TessBaseAPIGetIterator(api);
 	if (iterator != NULL) {
 		status = neru_ocr_collect(iterator, level, &words, &count, &capacity);
-		TessResultIteratorDelete(iterator);
+		neru_tess.TessResultIteratorDelete(iterator);
 	}
 
 	neru_ocr_reset_locked(api);
@@ -416,7 +510,7 @@ int neru_ocr_recognize(
 // Walks the result one character at a time, numbering each one's line and its
 // word in the line.
 static int neru_ocr_collect_symbols(TessResultIterator *iterator, NeruOCRSymbol **symbols, int *count, int *capacity) {
-	const TessPageIterator *page = TessResultIteratorGetPageIteratorConst(iterator);
+	const TessPageIterator *page = neru_tess.TessResultIteratorGetPageIteratorConst(iterator);
 	if (page == NULL) {
 		return NERU_OCR_OK;
 	}
@@ -425,11 +519,11 @@ static int neru_ocr_collect_symbols(TessResultIterator *iterator, NeruOCRSymbol 
 	int word = -1;
 
 	do {
-		if (TessPageIteratorIsAtBeginningOf(page, RIL_TEXTLINE)) {
+		if (neru_tess.TessPageIteratorIsAtBeginningOf(page, RIL_TEXTLINE)) {
 			line++;
 			word = -1;
 		}
-		if (TessPageIteratorIsAtBeginningOf(page, RIL_WORD)) {
+		if (neru_tess.TessPageIteratorIsAtBeginningOf(page, RIL_WORD)) {
 			word++;
 		}
 
@@ -437,12 +531,12 @@ static int neru_ocr_collect_symbols(TessResultIterator *iterator, NeruOCRSymbol 
 		int top = 0;
 		int right = 0;
 		int bottom = 0;
-		if (!TessPageIteratorBoundingBox(page, RIL_SYMBOL, &left, &top, &right, &bottom) || right <= left ||
+		if (!neru_tess.TessPageIteratorBoundingBox(page, RIL_SYMBOL, &left, &top, &right, &bottom) || right <= left ||
 		    bottom <= top) {
 			continue;
 		}
 
-		char *text = TessResultIteratorGetUTF8Text(iterator, RIL_SYMBOL);
+		char *text = neru_tess.TessResultIteratorGetUTF8Text(iterator, RIL_SYMBOL);
 		if (text == NULL) {
 			continue;
 		}
@@ -466,7 +560,7 @@ static int neru_ocr_collect_symbols(TessResultIterator *iterator, NeruOCRSymbol 
 
 		// The tesseract string held screen text. Wipe it before freeing.
 		neru_capture_wipe((unsigned char *)text, strlen(text));
-		TessDeleteText(text);
+		neru_tess.TessDeleteText(text);
 
 		if (status != NERU_OCR_OK) {
 			return status;
@@ -482,7 +576,7 @@ static int neru_ocr_collect_symbols(TessResultIterator *iterator, NeruOCRSymbol 
 		    .word = word < 0 ? 0 : word,
 		};
 		(*count)++;
-	} while (TessResultIteratorNext(iterator, RIL_SYMBOL));
+	} while (neru_tess.TessResultIteratorNext(iterator, RIL_SYMBOL));
 
 	return NERU_OCR_OK;
 }
@@ -497,6 +591,11 @@ int neru_ocr_recognize_lines(
 	out->count = 0;
 	out->elapsedMS = 0;
 
+	int loaded = neru_ocr_load();
+	if (loaded != NERU_OCR_OK) {
+		return loaded;
+	}
+
 	NeruOCREngine *engine = neru_ocr_engine_for(config);
 	TessBaseAPI *api = NULL;
 	int ran = neru_ocr_run_locked(engine, pixels, width, height, stride, config, &out->elapsedMS, &api);
@@ -509,10 +608,10 @@ int neru_ocr_recognize_lines(
 	int capacity = 0;
 	int status = NERU_OCR_OK;
 
-	TessResultIterator *iterator = TessBaseAPIGetIterator(api);
+	TessResultIterator *iterator = neru_tess.TessBaseAPIGetIterator(api);
 	if (iterator != NULL) {
 		status = neru_ocr_collect_symbols(iterator, &symbols, &count, &capacity);
-		TessResultIteratorDelete(iterator);
+		neru_tess.TessResultIteratorDelete(iterator);
 	}
 
 	neru_ocr_reset_locked(api);

@@ -6,6 +6,10 @@ package linux
 // Only tesseract, not lept. ocr.c includes <tesseract/capi.h>, which needs no
 // leptonica header, and libtesseract.so links leptonica itself. Requiring
 // lept.pc would only fail builds where the library exists without its .pc file.
+//
+// ocr.c loads libtesseract with dlopen, so pkg-config is here for the headers.
+// --as-needed keeps the binary from requiring the library it never calls.
+#cgo linux LDFLAGS: -Wl,--as-needed -ldl
 #cgo linux pkg-config: tesseract
 #include <stdlib.h>
 #include "ocr.h"
@@ -40,7 +44,21 @@ const (
 	) + uint(
 		ocrStatusCanceled-C.NERU_OCR_ERR_CANCELED,
 	)
+	_ = uint(
+		C.NERU_OCR_ERR_LIBRARY-ocrStatusLibrary,
+	) + uint(
+		ocrStatusLibrary-C.NERU_OCR_ERR_LIBRARY,
+	)
 )
+
+// tesseractLoaded returns why libtesseract can't be used, or nil.
+func tesseractLoaded() error {
+	if status := C.neru_ocr_load(); status != C.NERU_OCR_OK {
+		return ocrError(ocrStatus(status))
+	}
+
+	return nil
+}
 
 // ocrConfig builds the native config for one call. Always call the returned
 // free func, it releases the two C strings.
@@ -76,6 +94,11 @@ func ocrConfig(datapath string, params OCRParams) (C.NeruOCRConfig, func()) {
 // language data and initializes the engine, so bad tessdata shows up early and
 // the first recognition gets a warm engine.
 func OCRHealth() error {
+	err := tesseractLoaded()
+	if err != nil {
+		return err
+	}
+
 	datapath, err := tessdataDir()
 	if err != nil {
 		return err
@@ -99,6 +122,11 @@ func OCRHealth() error {
 // the recognized text.
 func RecognizeText(img *image.RGBA, params OCRParams) ([]OCRWord, OCRStats, error) {
 	var stats OCRStats
+
+	err := tesseractLoaded()
+	if err != nil {
+		return nil, stats, err
+	}
 
 	datapath, err := tessdataDir()
 	if err != nil {
@@ -165,6 +193,11 @@ func RecognizeText(img *image.RGBA, params OCRParams) ([]OCRWord, OCRStats, erro
 // derived from the result.
 func RecognizeLines(img *image.RGBA, params OCRParams) ([]OCRSymbol, OCRStats, error) {
 	var stats OCRStats
+
+	err := tesseractLoaded()
+	if err != nil {
+		return nil, stats, err
+	}
 
 	datapath, err := tessdataDir()
 	if err != nil {
@@ -270,7 +303,12 @@ func readableImage(img *image.RGBA) bool {
 // LinesReadable returns why RecognizeLines can't run (missing tesseract
 // language data), or nil. Cheap, so callers can check before capturing.
 func LinesReadable() error {
-	_, err := tessdataDir()
+	err := tesseractLoaded()
+	if err != nil {
+		return err
+	}
+
+	_, err = tessdataDir()
 
 	return err
 }

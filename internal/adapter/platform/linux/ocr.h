@@ -28,6 +28,8 @@
 // Canceled through the config's cancel flag. Returns no lines, even if some
 // were read.
 #define NERU_OCR_ERR_CANCELED 7
+// libtesseract isn't installed, or lacks a function Neru calls.
+#define NERU_OCR_ERR_LIBRARY 8
 
 typedef struct {
 	// NUL terminated UTF-8, owned by the result.
@@ -71,6 +73,10 @@ typedef struct {
 	// sets it from another thread.
 	int *cancel;
 } NeruOCRConfig;
+
+// Loads libtesseract, or tries again after a failed load. NERU_OCR_OK or
+// NERU_OCR_ERR_LIBRARY. The calls below load it too.
+int neru_ocr_load(void);
 
 // Sets a cancel flag a recognition is watching.
 void neru_ocr_cancel(int *flag);
