@@ -68,8 +68,8 @@ type cursorRequest struct {
 type Animator struct {
 	pos  func() image.Point
 	move func(image.Point) error
-	// scale is pixels per point, or nil for 1.
-	scale func() float64
+	// scale is pixels per point at a glide's target, or nil for 1.
+	scale func(image.Point) float64
 
 	mu     sync.Mutex
 	reqCh  chan cursorRequest
@@ -102,12 +102,12 @@ func New(
 }
 
 // NewScaled is New for a platform whose pixels are smaller than points.
-// durationPerPixel is per point, divided by scale. scale runs on the worker,
-// so it may block.
+// durationPerPixel is per point, divided by scale at the glide's target.
+// scale runs on the worker, so it may block.
 func NewScaled(
 	pos func() image.Point,
 	move func(image.Point) error,
-	scale func() float64,
+	scale func(image.Point) float64,
 ) *Animator {
 	animator := New(pos, move)
 	animator.scale = scale
@@ -341,7 +341,7 @@ restart:
 
 	perPixel := req.durationPerPixel
 	if a.scale != nil {
-		if scale := a.scale(); scale > 0 {
+		if scale := a.scale(req.end); scale > 0 {
 			perPixel /= scale
 		}
 	}

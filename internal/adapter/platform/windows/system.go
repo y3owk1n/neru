@@ -27,10 +27,11 @@ type SystemAdapter struct {
 // NewSystemAdapter creates a new SystemAdapter.
 func NewSystemAdapter() *SystemAdapter {
 	adapter := &SystemAdapter{}
-	adapter.cursorAnimator = cursoranim.New(
+	adapter.cursorAnimator = cursoranim.NewScaled(
 		adapter.currentCursorPosition,
 		// dragStepTo so an animated move with a button held moves as a drag.
 		dragStepTo,
+		DPIScaleAt,
 	)
 
 	return adapter
@@ -220,12 +221,12 @@ func (s *SystemAdapter) MoveCursorToPoint(
 
 	anim, ok := currentAnimation()
 	if ok && anim.Cursor.MoveMouseEnabled && !bypassSmooth {
-		// duration_per_pixel is per point, as on macOS.
+		// The animator converts duration_per_pixel from points.
 		s.cursorAnimator.AnimateTo(
 			point,
 			anim.Cursor.Steps,
 			anim.Cursor.MaxDuration,
-			anim.Cursor.DurationPerPixel/DPIScaleAt(point),
+			anim.Cursor.DurationPerPixel,
 		)
 
 		return nil
