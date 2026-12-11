@@ -2471,6 +2471,35 @@ func TestSimulation_ModifiedEscape(t *testing.T) {
 			},
 		},
 		{
+			name: "held repeat",
+			setup: func(cfg *config.Config) {
+				cfg.HeldRepeat.Enabled = true
+				cfg.HeldRepeat.InitialDelay = 5
+				cfg.HeldRepeat.Interval = 5
+				cfg.Grid.Hotkeys[config.KeyDisplayEscape] = config.StringOrStringArray{
+					"action scroll_down",
+				}
+			},
+			mode: domain.ModeGrid,
+			check: func(t *testing.T, sim *simHarness) {
+				t.Helper()
+
+				sim.press("Shift+Escape")
+				sim.waitFor("held Escape repeated", func() bool {
+					return len(sim.ax.recordedScrolls()) >= 3
+				})
+
+				sim.press("__keyup_Escape")
+				sim.waitFor("repeat stopped after key release", func() bool {
+					before := len(sim.ax.recordedScrolls())
+
+					time.Sleep(50 * time.Millisecond)
+
+					return len(sim.ax.recordedScrolls()) == before
+				})
+			},
+		},
+		{
 			name: "Escape disabled",
 			setup: func(cfg *config.Config) {
 				cfg.Grid.Hotkeys[config.KeyDisplayEscape] = config.StringOrStringArray{

@@ -177,9 +177,15 @@ func (h *handlerState) handleKeyPress(key string) {
 	// turns Escape into a chord. With nothing bound to it, it does what Escape
 	// does.
 	if strings.HasSuffix(keyvocab.NormalizeKeyForComparison(key), "+"+keyvocab.KeyNameEscape) {
+		chord := key
 		key = config.KeyDisplayEscape
 
-		if _, _, _, ok := h.handleHotkey(key); ok {
+		if actions, bindKey, modeName, ok := h.handleHotkey(key); ok {
+			// Hold under the chord, since its OS repeats arrive as the chord.
+			if len(actions) > 0 {
+				h.maybeStartHeldRepeat(chord, bindKey, modeName, actions)
+			}
+
 			return
 		}
 	}
