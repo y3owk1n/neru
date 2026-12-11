@@ -11,6 +11,7 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/y3owk1n/neru/internal/derrors"
 )
@@ -25,6 +26,11 @@ var (
 	uinputKeyboardFd   C.int
 	errUinputKeyboard  error
 )
+
+// uinputKeyboardSettleDelay is how long the first feed waits after creating
+// the keyboard. The kernel drops keys written before the compositor opens the
+// device, which took KWin 20 to 33 ms.
+const uinputKeyboardSettleDelay = 100 * time.Millisecond
 
 // uinputKeyboardMu serializes chord emission. A chord is several write() calls
 // to the shared fd, and concurrent feeds must not interleave them.
@@ -52,6 +58,8 @@ func ensureUinputKeyboard() error {
 		}
 
 		uinputKeyboardFd = deviceFd
+
+		time.Sleep(uinputKeyboardSettleDelay)
 	})
 
 	return errUinputKeyboard
