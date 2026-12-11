@@ -28,6 +28,8 @@ func TestTreeNode_FindClickableElements(t *testing.T) {
 		t.Skip("Finder has no menu bar to read")
 	}
 
+	t.Cleanup(menuBar.Release)
+
 	previous := ClickableRoles()
 
 	SetClickableRoles([]string{string(element.RoleMenuBarItem)}, nil)
@@ -37,6 +39,8 @@ func TestTreeNode_FindClickableElements(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildTree: %v", err)
 	}
+
+	t.Cleanup(func() { ReleaseTreeExcept(tree, nil) })
 
 	// The flag skips the press action, hidden and hit tests, never the role
 	// filter, as on Linux and Windows.
