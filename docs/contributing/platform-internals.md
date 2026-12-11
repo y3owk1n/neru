@@ -374,6 +374,14 @@ keyboard hook also taps it before each Alt or Win release the user makes. It
 taps on the release because a key sent from inside the hook arrives ahead of
 the event the hook is handling.
 
+**A lone modifier tap on Wayland** opens the launcher in KWin and Mutter when
+the modifier is Super, and fires a Hyprland release bind. While sticky
+modifiers are on, the evdev proxy taps `KEY_UNKNOWN` before each modifier
+release Neru reads as a sticky toggle, so the compositor reads the tap as a
+chord. Neru taps it before each modifier release it sends through libei too.
+The overlay keyboard fallback has no proxy, so a tap there still reaches the
+compositor.
+
 **One key, one name.** Each backend names a key by the character it types
 without Shift, or by keysym name when it types none. So Shift plus the `;` key
 is `Shift+;` everywhere. The Linux taps also send the character the key types

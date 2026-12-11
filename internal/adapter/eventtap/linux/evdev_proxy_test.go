@@ -522,6 +522,63 @@ func TestEvdevProxy_SessionModifierTap(t *testing.T) {
 	}
 }
 
+// A lone modifier tap in a mode is a sticky toggle when sticky modifiers are
+// on, so the compositor must not read it as its own bare modifier shortcut.
+func TestEvdevProxy_SessionLoneModifier(t *testing.T) {
+	t.Parallel()
+
+	type emitted struct {
+		code  uint16
+		value int32
+	}
+
+	cancelTap := []emitted{{evdevKeyUnknown, evdevValuePress}, {evdevKeyUnknown, evdevValueRelease}}
+
+	tests := []struct {
+		name   string
+		sticky bool
+		// heldBefore holds Super from before the mode, as an activation chord.
+		heldBefore bool
+		want       []emitted
+	}{
+		{"sticky on", true, false, cancelTap},
+		{"sticky off", false, false, nil},
+		{"held from before the mode", true, true, nil},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			proxy := newTestProxy()
+			tap, _ := collectKeys(t)
+			tap.SetStickyModifierToggle(test.sticky)
+
+			if test.heldBefore {
+				proxy.handle(keyEvent(evdevKeyLeftMeta, evdevValuePress))
+			}
+
+			beginSession(proxy, tap)
+
+			var got []emitted
+
+			proxy.emitted = func(code uint16, value int32) {
+				got = append(got, emitted{code, value})
+			}
+
+			if !test.heldBefore {
+				proxy.handle(keyEvent(evdevKeyLeftMeta, evdevValuePress))
+			}
+
+			proxy.handle(keyEvent(evdevKeyLeftMeta, evdevValueRelease))
+
+			if !slices.Equal(got, test.want) {
+				t.Fatalf("proxy emitted %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
 // Left and right keys of one modifier are one hold, so a short tap of one
 // while the other is held long is not a sticky toggle of its own.
 func TestEvdevProxy_SessionBothSides(t *testing.T) {

@@ -386,7 +386,7 @@ func (p *evdevProxy) handleKey(event waylandEvdevEvent) {
 
 		// A chord the idle matcher takes is withheld, like on macOS. Modifiers are
 		// never withheld, so compositor binds on a bare modifier still fire in a mode
-		// (#1665).
+		// (#1665), unless the tap is a sticky toggle (see the release).
 		withhold := modifier == "" && (p.session != nil || p.matchHotkey(code))
 
 		forwarded := p.rule.press(code, withhold)
@@ -422,6 +422,10 @@ func (p *evdevProxy) handleKey(event waylandEvdevEvent) {
 			if p.lifted[code] {
 				delete(p.lifted, code)
 			} else {
+				if modifier != "" && p.session != nil && p.session.ownsModifierTap() {
+					p.cancelModifierShortcut()
+				}
+
 				p.emit(event)
 			}
 		}
@@ -432,10 +436,10 @@ func (p *evdevProxy) handleKey(event waylandEvdevEvent) {
 	}
 }
 
-// cancelModifierShortcut handles a withheld press under a held modifier. KWin,
-// Mutter and Hyprland fire release binds on a modifier pressed and released
-// alone, and the compositor never saw the key between. A KEY_UNKNOWN tap has
-// no symbol, so no app sees it.
+// cancelModifierShortcut handles a withheld press under a held modifier, and a
+// sticky modifier tap. KWin, Mutter and Hyprland fire release binds on a
+// modifier pressed and released alone, and the compositor never saw the key
+// between. A KEY_UNKNOWN tap has no symbol, so no app sees it.
 func (p *evdevProxy) cancelModifierShortcut() {
 	p.emitKey(evdevKeyUnknown, evdevValuePress)
 	p.emitKey(evdevKeyUnknown, evdevValueRelease)
