@@ -36,7 +36,7 @@ func TestTaskStateWord(t *testing.T) {
 		{state: taskStateRunning, want: "running"},
 		{state: taskStateReady, want: "ready (not running)"},
 		{state: taskStateQueued, want: "queued"},
-		{state: taskStateDisabled, want: "disabled"},
+		{state: taskStateDisabled, want: "stopped"},
 		{state: taskStateUnknown, want: "unknown"},
 		{state: 99, want: taskWordUnknown},
 	}
@@ -79,6 +79,16 @@ func TestDescribeServiceStatus_Windows(t *testing.T) {
 				triggerEnabled: true,
 			},
 			want: []string{taskWordReady, "disabled at login"},
+		},
+		{
+			name: "stopped",
+			state: serviceTaskState{
+				installed:      true,
+				path:           serviceTaskPath,
+				state:          taskStateDisabled,
+				triggerEnabled: true,
+			},
+			want: []string{"Service installed: stopped, disabled at login"},
 		},
 		{
 			name: "task enabled but its logon trigger switched off",

@@ -19,7 +19,7 @@
 static int showAlertOnMainThread(const char *title, const char *body, const char *configPath);
 static int showOnboardingAlertOnMainThread(const char *configPath);
 static int showAccessibilityPermissionStartupAlertOnMainThread(void);
-static void showStartupFailureAlertOnMainThread(const char *errorMessage);
+static void showStartupFailureAlertOnMainThread(const char *title, const char *body);
 
 /// Startup alerts run before the tray creates NSApp, and without it an alert
 /// returns without showing. Call on the main thread.
@@ -92,30 +92,31 @@ static int showAlertOnMainThread(const char *title, const char *body, const char
 }
 
 /// Show an alert saying Neru failed to start, before the daemon exits.
-/// @param errorMessage The startup error to display
-void NeruShowStartupFailureAlert(const char *errorMessage) {
+/// @param title The alert heading
+/// @param body The startup error and where to look next
+void NeruShowStartupFailureAlert(const char *title, const char *body) {
 	@autoreleasepool {
 		if ([NSThread isMainThread]) {
-			showStartupFailureAlertOnMainThread(errorMessage);
+			showStartupFailureAlertOnMainThread(title, body);
 		} else {
 			dispatch_sync(dispatch_get_main_queue(), ^{
-				showStartupFailureAlertOnMainThread(errorMessage);
+				showStartupFailureAlertOnMainThread(title, body);
 			});
 		}
 	}
 }
 
 /// Internal function to show the startup failure alert on main thread.
-/// @param errorMessage The startup error to display
-static void showStartupFailureAlertOnMainThread(const char *errorMessage) {
+/// @param title The alert heading
+/// @param body The startup error and where to look next
+static void showStartupFailureAlertOnMainThread(const char *title, const char *body) {
 	ensureApplication();
 
-	NSString *error = errorMessage ? [NSString stringWithUTF8String:errorMessage] : @"Unknown error";
-
 	NSAlert *alert = [[NSAlert alloc] init];
-	alert.messageText = @"Neru Could Not Start";
-	alert.informativeText = [NSString
-	    stringWithFormat:@"%@\n\nThe log has the details. Run neru doctor in a terminal to check the setup.", error];
+	NSString *heading = title ? [NSString stringWithUTF8String:title] : nil;
+	NSString *text = body ? [NSString stringWithUTF8String:body] : nil;
+	alert.messageText = heading ?: @"";
+	alert.informativeText = text ?: @"";
 	alert.alertStyle = NSAlertStyleWarning;
 	alert.icon = [NSImage imageNamed:NSImageNameCaution];
 

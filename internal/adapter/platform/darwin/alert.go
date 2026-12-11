@@ -66,10 +66,12 @@ func RefuseAlerts() {
 
 // ShowStartupFailure displays a native macOS alert saying Neru failed to start.
 func ShowStartupFailure(errorMessage string) {
-	cError := C.CString(errorMessage)
-	defer C.free(unsafe.Pointer(cError))
+	cTitle := C.CString(configalert.StartupTitle)
+	cBody := C.CString(configalert.StartupBody(errorMessage))
+	defer C.free(unsafe.Pointer(cTitle))
+	defer C.free(unsafe.Pointer(cBody))
 
-	C.NeruShowStartupFailureAlert(cError)
+	C.NeruShowStartupFailureAlert(cTitle, cBody)
 }
 
 // ShowNotification displays a native macOS notification with a title and message.

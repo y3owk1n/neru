@@ -3,6 +3,7 @@
 package platform
 
 import (
+	"github.com/y3owk1n/neru/internal/adapter/platform/configalert"
 	"github.com/y3owk1n/neru/internal/adapter/platform/windows"
 	"github.com/y3owk1n/neru/internal/ports"
 )
@@ -30,7 +31,7 @@ func ShowConfigOnboardingAlert(configPath string) int {
 
 // ShowStartupFailureAlert displays a native Windows dialog saying Neru failed to start.
 func ShowStartupFailureAlert(errorMessage string) {
-	windows.ShowAlert("Neru could not start", errorMessage)
+	windows.ShowAlert(configalert.StartupTitle, configalert.StartupBody(errorMessage))
 }
 
 // ShowConfigValidationErrorAlert displays a native Windows dialog for config validation errors.

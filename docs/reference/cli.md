@@ -1602,7 +1602,7 @@ installed and running.
 | -------- | ---------- | ----- |
 | macOS    | launchd plist in `~/Library/LaunchAgents` | `install` refuses if a plist exists, so run `uninstall` first. `stop` runs `launchctl disable` and `bootout`, and `restart` runs `launchctl kickstart -k`. `status` reads the agent's launchd state (running, loaded but not running, stopped). For where its output goes, see [Log file locations](../guide/troubleshooting.md#log-file-locations). |
 | Linux    | systemd user unit | See [Linux setup](../guide/linux.md#systemd-user-service). |
-| Windows  | Task Scheduler task `\Neru`, logon trigger | Runs `neru launch` as you with an interactive token, restarts on failure, no time limit, no admin rights. `status` reads the task state (running, ready, queued, disabled). `stop` works like `schtasks /Change /DISABLE` followed by `schtasks /End`. |
+| Windows  | Task Scheduler task `\Neru`, logon trigger | Runs `neru launch` as you with an interactive token, restarts on failure, no time limit, no admin rights. `status` reads the task state (running, ready, queued, stopped). `stop` works like `schtasks /Change /DISABLE` followed by `schtasks /End`. |
 
 On Linux and Windows, every subcommand but `status` refuses to touch a unit or
 task Neru did not write. With no service installed, `start`, `stop` and

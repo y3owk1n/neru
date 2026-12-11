@@ -53,3 +53,36 @@ func TestBody(t *testing.T) {
 		})
 	}
 }
+
+func TestStartupBody(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name         string
+		errorMessage string
+		want         string
+	}{
+		{
+			"error",
+			"listen: address in use",
+			"listen: address in use\n\n" +
+				"Run neru doctor in a terminal to check the setup.",
+		},
+		{
+			"invalid UTF-8",
+			"bad \xff",
+			"bad \uFFFD\n\n" +
+				"Run neru doctor in a terminal to check the setup.",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := configalert.StartupBody(test.errorMessage); got != test.want {
+				t.Errorf("StartupBody(%q) = %q, want %q", test.errorMessage, got, test.want)
+			}
+		})
+	}
+}
