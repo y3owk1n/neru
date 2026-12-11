@@ -100,7 +100,7 @@ func TestWinOverlayDrawRecursiveGrid_Duration(t *testing.T) {
 	deeper := image.Rect(300, 300, 400, 400)
 
 	next, _ := overlay.zoom.Plan(
-		true, 3, deeper,
+		true, duration, 3, deeper,
 		recursivegrid.ComputeGridCells(deeper, domain.GridDimensions{Cols: 2, Rows: 2}),
 		recursivegridcomponent.VirtualPointerState{},
 	)

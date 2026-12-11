@@ -256,7 +256,12 @@ func (o *winOverlay) DrawRecursiveGrid(
 	settled := style.FitDraw(o.scale(), cellRects, nextDims)
 
 	plan, animate := o.zoom.Plan(
-		animEnabled && animDuration > 0, depth, bounds, cellRects, virtualPointer,
+		animEnabled,
+		animDuration,
+		depth,
+		bounds,
+		cellRects,
+		virtualPointer,
 	)
 	if animate {
 		o.startTransition(transitionPlan{
