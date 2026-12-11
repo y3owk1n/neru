@@ -26,22 +26,17 @@ func SetKeyboardYielder(yielder tap.KeyboardYielder) {
 	keyboardYielderMu.Unlock()
 }
 
-// FeedKeyX11 types a key or chord such as "Ctrl+Shift+Space" into the focused
-// window through XTest, with the tap yielded for the key. XTest returns once
-// the server has handled the key, so the grab can't come back early.
-// Modifiers share the click hold, so a held modifier isn't pressed twice.
-func FeedKeyX11(key string) error {
-	names, keycode, err := linuxplatform.ParseFeedKey(key)
+// parseX11Chord splits key into the modifiers to hold and the evdev code to
+// tap, placing a character with resolve.
+func parseX11Chord(key string, resolve linuxplatform.LayoutKey) (action.Modifiers, uint32, error) {
+	names, keycode, err := linuxplatform.ParseFeedKey(key, resolve)
 	if err != nil {
-		return err
+		return 0, 0, err
 	}
 
 	modifiers, err := action.ParseModifiers(strings.Join(names, ","))
-	if err != nil {
-		return err
-	}
 
-	return YieldKeyboard(func() error { return x11FeedKey(modifiers, keycode) })
+	return modifiers, keycode, err
 }
 
 // YieldKeyboard runs send inside the wired tap's tap.KeyboardYielder, or as

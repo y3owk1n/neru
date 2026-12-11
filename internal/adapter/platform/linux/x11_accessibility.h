@@ -18,6 +18,8 @@ void neru_ax_close_display(Display *display);
 int neru_ax_move_pointer(Display *display, int x, int y);
 int neru_ax_button(Display *display, unsigned int button, int pressed);
 unsigned int neru_ax_keysym_to_keycode(Display *display, KeySym keysym);
+void neru_ax_sync(Display *display);
+unsigned int neru_ax_keycode_for_char(Display *display, unsigned int codepoint, int *shift);
 void neru_ax_query_keymap(Display *display, char *keys32);
 int neru_ax_keycode_is_held(const char *keys32, unsigned int keycode);
 void neru_ax_key_event(Display *display, unsigned int keycode, int pressed);

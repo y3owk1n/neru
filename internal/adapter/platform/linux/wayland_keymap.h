@@ -69,6 +69,11 @@ const char *neru_xkb_state_layout_name(neru_xkb_state *state, int layout);
 // Index of the reference layout, or -1 when keys resolve in the live one.
 int neru_xkb_state_reference_index(neru_xkb_state *state);
 
+// Evdev code of the key that types the Unicode character in the reference
+// layout, at its base or Shift level, for feeding it. *shift says it takes
+// Shift. 0 when no key types it.
+uint16_t neru_xkb_state_code_for_char(neru_xkb_state *state, uint32_t codepoint, int *shift);
+
 // Builds a state from wl_keyboard.keymap format text, with no display, so it
 // never gets a new keymap. For tests pinning names against real layouts. Free
 // with neru_xkb_state_destroy. NULL when the text doesn't compile.

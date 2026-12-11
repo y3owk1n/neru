@@ -275,3 +275,62 @@ func TestEventTap_SetKeyboardLayout(t *testing.T) {
 		})
 	}
 }
+
+// Every character a key types, with or without Shift, is fed on a key that
+// types it. A fresh xkb state checks what the fed key types. A character some
+// key types unshifted is fed unshifted.
+func TestWaylandEvdevCapture_CodeForChar(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name, layout, variant string
+	}{
+		{name: "french", layout: "fr"},
+		{name: "german", layout: "de"},
+		{name: "dvorak", layout: "us", variant: "dvorak"},
+		{name: "czech", layout: "cz"},
+		{name: "russian", layout: "ru"},
+		{name: "latin then cyrillic", layout: testXkbLatinThenCyrillic, variant: testXkbDefaultVariants},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			capture, err := newTestXkbCapture(test.layout, test.variant, "")
+			if err != nil {
+				t.Skipf("no XKB data for %s: %v", test.layout, err)
+			}
+			defer capture.destroyTestXkb()
+
+			group := capture.referenceGroup()
+			unshifted := map[rune]bool{}
+
+			for code := uint16(1); code < 128; code++ {
+				unshifted[typed(test.layout, test.variant, group, code, false)] = true
+			}
+
+			checked := 0
+
+			for code := uint16(1); code < 128; code++ {
+				for _, shift := range []bool{false, true} {
+					char := typed(test.layout, test.variant, group, code, shift)
+					if char <= ' ' || char == 0x7f {
+						continue
+					}
+
+					fed, fedShift := capture.codeForChar(char)
+					if fed == 0 || typed(test.layout, test.variant, group, fed, fedShift) != char ||
+						(fedShift && unshifted[char]) {
+						t.Errorf("%q (key %d, shift %v) feeds as key %d, shift %v",
+							char, code, shift, fed, fedShift)
+					}
+
+					checked++
+				}
+			}
+
+			if checked < 80 {
+				t.Errorf("only %d characters checked", checked)
+			}
+		})
+	}
+}
