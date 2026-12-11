@@ -704,12 +704,12 @@ func appendControl(
 //
 // Role is checked first so a rejected element costs one cached read.
 func extractWinElement(
-	element unsafe.Pointer,
+	control unsafe.Pointer,
 	frame image.Rectangle,
 	keptRoles map[string]struct{},
 ) (winElement, bool) {
 	var controlType int32
-	if failed(comCall(element, vtGetCachedControlType, uintptr(unsafe.Pointer(&controlType)))) {
+	if failed(comCall(control, vtGetCachedControlType, uintptr(unsafe.Pointer(&controlType)))) {
 		return winElement{}, false
 	}
 
@@ -724,28 +724,30 @@ func extractWinElement(
 	}
 
 	var offscreen int32
-	if !failed(comCall(element, vtGetCachedIsOffscreen, uintptr(unsafe.Pointer(&offscreen)))) &&
+	if !failed(comCall(control, vtGetCachedIsOffscreen, uintptr(unsafe.Pointer(&offscreen)))) &&
 		offscreen != 0 {
 		return winElement{}, false
 	}
 
 	var rect winRect
-	if failed(comCall(element, vtGetCachedBoundingRectangle, uintptr(unsafe.Pointer(&rect)))) {
+	if failed(comCall(control, vtGetCachedBoundingRectangle, uintptr(unsafe.Pointer(&rect)))) {
 		return winElement{}, false
 	}
 
-	bounds := clipToFrame(
+	// Chromium leaves IsOffscreen false for controls past the window edge
+	// (Edge's long vertical tab strip), so the clip catches them.
+	bounds, inside := element.ClipToFrame(
 		image.Rect(int(rect.left), int(rect.top), int(rect.right), int(rect.bottom)),
 		frame,
 	)
-	if bounds.Empty() {
+	if !inside {
 		return winElement{}, false
 	}
 
 	return winElement{
 		bounds:    bounds,
 		role:      role,
-		name:      cachedString(element, vtGetCachedName),
+		name:      cachedString(control, vtGetCachedName),
 		clickable: true,
 	}, true
 }
@@ -764,18 +766,6 @@ func readControlDetails(element unsafe.Pointer, control *winElement, readState b
 		control.identifier = cachedString(element, vtGetCachedAutomationID)
 		control.focused = cachedBool(element, vtGetCachedHasKeyboardFocus, false)
 	}
-}
-
-// clipToFrame returns the part of bounds inside frame. An empty frame means
-// unknown and returns bounds unchanged. Chromium leaves IsOffscreen false for
-// controls past the window edge (Edge's long vertical tab strip), so this
-// catches them.
-func clipToFrame(bounds, frame image.Rectangle) image.Rectangle {
-	if frame.Empty() {
-		return bounds
-	}
-
-	return bounds.Intersect(frame)
 }
 
 // cachedString reads the cached BSTR property behind the getter at slot and

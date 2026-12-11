@@ -38,11 +38,12 @@ type atspiNode struct {
 }
 
 // clipToFrame cuts each node to the window frame, so a half-visible element is
-// labeled, hit tested and clicked at the center of the part that shows. An
-// empty frame is unknown and changes nothing.
+// labeled, hit tested and clicked at the center of the part that shows. A node
+// entirely outside keeps its rect, since GTK 3 puts an open menu's items under
+// the window, past its edge.
 func clipToFrame(nodes []*atspiNode, frame image.Rectangle) {
 	for _, node := range nodes {
-		if clipped := node.rect.Intersect(frame); !clipped.Empty() {
+		if clipped, inside := element.ClipToFrame(node.rect, frame); inside {
 			node.rect = clipped
 		}
 	}
