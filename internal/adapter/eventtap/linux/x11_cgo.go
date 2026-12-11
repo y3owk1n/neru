@@ -205,9 +205,11 @@ func (et *EventTap) runX11() {
 					return
 				}
 
-				// Keys may have changed while the window had them.
+				// Keys may have changed while the window had them. Neru's own
+				// XTest holds are left out, or they hide a release the user made.
+				injected := modState.minus(physical)
 				modState = x11QueryModifierState(display)
-				physical.capAt(modState)
+				physical.capAt(modState.minus(injected))
 				x11ForgetReleasedKeys(display, down)
 			case <-time.After(x11PollingInterval):
 			}

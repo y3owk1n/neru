@@ -244,3 +244,38 @@ func TestLinuxModifierState_CapAt(t *testing.T) {
 		})
 	}
 }
+
+func TestLinuxModifierState_Minus(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		state linuxModifierState
+		other linuxModifierState
+		want  linuxModifierState
+	}{
+		{
+			"sticky hold under a user hold",
+			linuxModifierState{ctrl: 2},
+			linuxModifierState{ctrl: 1},
+			linuxModifierState{ctrl: 1},
+		},
+		{
+			"never below zero",
+			linuxModifierState{},
+			linuxModifierState{shift: 1},
+			linuxModifierState{},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := test.state.minus(test.other)
+			if got != test.want {
+				t.Errorf("minus = %+v, want %+v", got, test.want)
+			}
+		})
+	}
+}

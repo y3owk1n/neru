@@ -80,6 +80,16 @@ func (s *linuxModifierState) capAt(limit linuxModifierState) {
 	s.cmd = min(s.cmd, limit.cmd)
 }
 
+// minus returns each count less other's, never below zero.
+func (s *linuxModifierState) minus(other linuxModifierState) linuxModifierState {
+	return linuxModifierState{
+		shift: max(s.shift-other.shift, 0),
+		ctrl:  max(s.ctrl-other.ctrl, 0),
+		alt:   max(s.alt-other.alt, 0),
+		cmd:   max(s.cmd-other.cmd, 0),
+	}
+}
+
 func (s *linuxModifierState) allZero() bool {
 	return s.shift <= 0 && s.ctrl <= 0 && s.alt <= 0 && s.cmd <= 0
 }
