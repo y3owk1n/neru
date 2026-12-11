@@ -188,13 +188,22 @@ func (h modifierHold) release() {
 // Start.
 const vkMenuMask = 0xE8
 
-// sendModifierKey sends one modifier key edit for a hold. It taps vkMenuMask
+// opensOnLoneTap reports whether a lone tap of the key opens the menu bar or
+// Start.
+func opensOnLoneTap(virtualKey uint16) bool {
+	switch virtualKey {
+	case vkLMenu, vkRMenu, vkLWin, vkRWin:
+		return true
+	}
+
+	return false
+}
+
+// sendModifierKey sends one modifier key press or release. It taps vkMenuMask
 // before an Alt or Win up, which Neru sends, and after an Alt or Win down,
 // which the user may release later.
 func sendModifierKey(virtualKey uint16, isUp bool) error {
-	switch virtualKey {
-	case vkLMenu, vkRMenu, vkLWin, vkRWin:
-	default:
+	if !opensOnLoneTap(virtualKey) {
 		return sendKeyboardInput(virtualKey, isUp)
 	}
 
@@ -280,5 +289,5 @@ func PostModifierKey(modifier string, isDown bool) error {
 		return fmt.Errorf("%w: %q", errUnknownModifier, modifier)
 	}
 
-	return sendKeyboardInput(key, !isDown)
+	return sendModifierKey(key, !isDown)
 }

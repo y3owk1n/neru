@@ -363,6 +363,13 @@ through uinput or the compositor gives no sign of when it has reached the app,
 so Neru cannot release the keyboard for it. There the tap reports that keys do
 not reach the app, and vim mode refuses each edit before it clicks or types.
 
+**A lone Alt or Win tap on Windows** opens the menu bar or Start. Neru taps
+the unassigned virtual key 0xE8 next to each Alt or Win press or release it
+sends, for a held modifier or a sticky one. While sticky modifiers are on, the
+keyboard hook also taps it before each Alt or Win release the user makes. It
+taps on the release because a key sent from inside the hook arrives ahead of
+the event the hook is handling.
+
 **One key, one name.** Each backend names a key by the character it types
 without Shift, or by keysym name when it types none. So Shift plus the `;` key
 is `Shift+;` everywhere. The Linux taps also send the character the key types

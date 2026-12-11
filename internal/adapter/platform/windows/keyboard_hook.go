@@ -59,6 +59,15 @@ type KeyboardHook struct {
 	doneCh   chan struct{}
 	startErr chan error
 	stopOnce sync.Once
+
+	maskModifierTaps atomic.Bool
+}
+
+// SetMaskModifierTaps makes the hook tap vkMenuMask before each physical Alt
+// or Win release. The event tap turns it on with sticky modifier detection,
+// where a lone tap is Neru's.
+func (h *KeyboardHook) SetMaskModifierTaps(enabled bool) {
+	h.maskModifierTaps.Store(enabled)
 }
 
 var (
@@ -196,6 +205,12 @@ func keyboardHookProc(code int, wParam uintptr, lParam unsafe.Pointer) uintptr {
 	}
 
 	isUp := wParam == wmKeyUp || wParam == wmSysKeyUp || kbd.flags&llkhfUp != 0
+
+	// Input sent from the hook lands before the event it handles, so the mask
+	// goes in ahead of the release.
+	if isUp && current.maskModifierTaps.Load() && opensOnLoneTap(uint16(kbd.vkCode)) {
+		tapMenuMask()
+	}
 
 	// Record physical modifier releases before the callback can swallow them.
 	// A modifier hold can't read them from the keyboard.
