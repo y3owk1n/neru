@@ -29,6 +29,12 @@ func requireEngine(t *testing.T) {
 		return
 	}
 
+	// The build needs tesseract's headers, which ship with the library, so a
+	// failed load here is a loader bug, not a missing install.
+	if err.Error() == ocrError(ocrStatusLibrary).Error() {
+		t.Fatalf("libtesseract did not load: %v", err)
+	}
+
 	if derrors.IsNotSupported(err) {
 		t.Skipf("no usable OCR engine: %v", err)
 	}
