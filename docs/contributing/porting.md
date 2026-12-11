@@ -70,8 +70,7 @@ not implement one with methods that do nothing.
 Three extensions sit outside `ports`, on the `tap.Tap` backend contract.
 `SyntheticModifierSink` and `KeyboardYielder` are Linux only. They exist
 because only X11 cannot tell its own injected key events from the user's.
-`TypedKeySource` sends the character a key types, which the Linux and Windows
-taps know.
+`TypedKeySource` sends the character a key types. Every tap implements it.
 
 ### Not ports
 

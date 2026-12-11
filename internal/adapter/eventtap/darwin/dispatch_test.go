@@ -28,7 +28,7 @@ func TestEventTapEnqueueKey_FullQueue(t *testing.T) {
 
 	defer eventTap.stopDispatcher()
 
-	eventTap.enqueueKey("first", darwin.KeyStamp{})
+	eventTap.enqueueKey("first", "", darwin.KeyStamp{})
 
 	deadline := time.Now().Add(200 * time.Millisecond)
 
@@ -42,11 +42,11 @@ func TestEventTapEnqueueKey_FullQueue(t *testing.T) {
 
 	// Enqueueing into the unbounded queue never blocks, even with the consumer
 	// blocked.
-	eventTap.enqueueKey("second", darwin.KeyStamp{})
+	eventTap.enqueueKey("second", "", darwin.KeyStamp{})
 
 	start := time.Now()
 
-	eventTap.enqueueKey("third", darwin.KeyStamp{})
+	eventTap.enqueueKey("third", "", darwin.KeyStamp{})
 
 	if time.Since(start) > 25*time.Millisecond {
 		t.Fatal("enqueueKey blocked")
@@ -89,16 +89,16 @@ func TestEventTapEnqueuePassthrough_Order(t *testing.T) {
 		appendEvent("key:" + key)
 	}
 
-	eventTap.enqueueKey("u", darwin.KeyStamp{})
+	eventTap.enqueueKey("u", "", darwin.KeyStamp{})
 	eventTap.enqueuePassthrough(func() {
 		appendEvent("passthrough:first")
 	})
-	eventTap.enqueueKey("i", darwin.KeyStamp{})
+	eventTap.enqueueKey("i", "", darwin.KeyStamp{})
 	eventTap.enqueuePassthrough(func() {
 		appendEvent("passthrough:second")
 	})
-	eventTap.enqueueKey("j", darwin.KeyStamp{})
-	eventTap.enqueueKey("k", darwin.KeyStamp{})
+	eventTap.enqueueKey("j", "", darwin.KeyStamp{})
+	eventTap.enqueueKey("k", "", darwin.KeyStamp{})
 
 	select {
 	case <-done:
@@ -143,42 +143,109 @@ func TestEventTapEnqueuePassthrough_Order(t *testing.T) {
 // handleKeyCallback releases callbackMu before invoking, and Destroy takes it
 // only after the join, so the dispatcher takes no tap lock.
 func TestEventTap_DestroyInFlightKey(t *testing.T) {
-	callbackEntered := make(chan struct{})
-	releaseCallback := make(chan struct{})
+	for _, test := range []struct {
+		name  string
+		typed bool
+	}{{name: "plain"}, {name: "typed", typed: true}} {
+		t.Run(test.name, func(t *testing.T) {
+			callbackEntered := make(chan struct{})
+			releaseCallback := make(chan struct{})
+
+			deliver := func() {
+				close(callbackEntered)
+				<-releaseCallback
+			}
+
+			eventTap := &EventTap{
+				logger:       zap.NewNop(),
+				callback:     func(string) { deliver() },
+				queue:        newUnboundedQueue(),
+				stopDispatch: make(chan struct{}),
+			}
+			if test.typed {
+				eventTap.typedCallback = func(_, _ string) { deliver() }
+			}
+
+			eventTap.startDispatcher()
+
+			eventTap.enqueueKey("u", "", darwin.KeyStamp{})
+			<-callbackEntered
+
+			destroyReturned := make(chan struct{})
+
+			go func() {
+				defer close(destroyReturned)
+
+				eventTap.Destroy()
+			}()
+
+			select {
+			case <-destroyReturned:
+				t.Fatal("Destroy returned while a key was still being delivered")
+			case <-time.After(50 * time.Millisecond):
+			}
+
+			close(releaseCallback)
+
+			select {
+			case <-destroyReturned:
+			case <-time.After(2 * time.Second):
+				t.Fatal("Destroy never returned after the key finished being delivered")
+			}
+		})
+	}
+}
+
+// A Shift chord carries the character it types to the typed handler. German
+// Shift+2 types ", where the US table says @.
+func TestEventTap_SetTypedHandler(t *testing.T) {
+	type typed struct{ key, text string }
+
+	arrived := make(chan typed, 1)
 
 	eventTap := &EventTap{
-		logger: zap.NewNop(),
-		callback: func(string) {
-			close(callbackEntered)
-			<-releaseCallback
-		},
+		logger:       zap.NewNop(),
+		callback:     func(string) { t.Error("the plain callback ran while a typed handler was set") },
 		queue:        newUnboundedQueue(),
 		stopDispatch: make(chan struct{}),
 	}
+	eventTap.SetTypedHandler(func(key, text string) { arrived <- typed{key, text} })
 	eventTap.startDispatcher()
 
-	eventTap.enqueueKey("u", darwin.KeyStamp{})
-	<-callbackEntered
+	defer eventTap.stopDispatcher()
 
-	destroyReturned := make(chan struct{})
-
-	go func() {
-		defer close(destroyReturned)
-
-		eventTap.Destroy()
-	}()
+	eventTap.enqueueKey("Shift+2", `"`, darwin.KeyStamp{})
 
 	select {
-	case <-destroyReturned:
-		t.Fatal("Destroy returned while a key was still being delivered")
-	case <-time.After(50 * time.Millisecond):
+	case got := <-arrived:
+		if want := (typed{"Shift+2", `"`}); got != want {
+			t.Errorf("typed handler got %+v, want %+v", got, want)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the key never reached the typed handler")
+	}
+}
+
+func TestPrintableText(t *testing.T) {
+	tests := []struct {
+		name, text, want string
+	}{
+		{"quote", `"`, `"`},
+		{"umlaut", "Ü", "Ü"},
+		{"none", "", ""},
+		{"tab", "\t", ""},
+		{"return", "\r", ""},
+		{"space", " ", ""},
+		{"escape", "\x1b", ""},
+		{"delete", "\x7f", ""},
+		{"key name", "Return", ""},
 	}
 
-	close(releaseCallback)
-
-	select {
-	case <-destroyReturned:
-	case <-time.After(2 * time.Second):
-		t.Fatal("Destroy never returned after the key finished being delivered")
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := printableText(test.text); got != test.want {
+				t.Errorf("printableText(%q) = %q, want %q", test.text, got, test.want)
+			}
+		})
 	}
 }

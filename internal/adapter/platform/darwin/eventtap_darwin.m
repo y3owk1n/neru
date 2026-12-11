@@ -20,6 +20,7 @@ typedef struct {
 	CFMachPortRef eventTap;                            ///< Event tap reference
 	CFRunLoopSourceRef runLoopSource;                  ///< Run loop source
 	EventTapCallback callback;                         ///< Callback function
+	EventTapTypedCallback typedCallback;               ///< Callback for Shift chords, may be NULL
 	EventTapPassthroughCallback passthroughCallback;   ///< Called when a modifier shortcut passes through
 	void *userData;                                    ///< User data pointer
 	NSDictionary *__strong hotkeyLookup;               ///< Immutable hotkey lookup table: @(lookupKey) -> @YES
@@ -675,7 +676,10 @@ CGEventRef eventTapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef 
 			// Handle Shift+Letter for direct action matching (before Unicode translation)
 			if (hasShift && !hasCmd && !hasAlt && !hasCtrl) {
 				NSString *keyName = NeruKeyCodeToName(keyCode);
-				if (!keyName) {
+				NSString *typed = nil;
+				if (keyName) {
+					typed = NeruKeyCodeToCharacter(keyCode, flags);
+				} else {
 					keyName = specialKeyName(keyCode);
 				}
 
@@ -683,7 +687,9 @@ CGEventRef eventTapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef 
 					NSMutableString *fullKey = [NSMutableString stringWithString:@"Shift+"];
 					[fullKey appendString:keyName];
 
-					if (context->callback) {
+					if (context->typedCallback) {
+						context->typedCallback([fullKey UTF8String], [typed UTF8String], context->userData);
+					} else if (context->callback) {
 						context->callback([fullKey UTF8String], context->userData);
 					}
 					return NULL;
@@ -971,12 +977,13 @@ static void observeAccessibilityChanges(void);
 /// @param callback Callback function
 /// @param userData User data pointer
 /// @return Event tap handle
-EventTap NeruCreateEventTap(EventTapCallback callback, void *userData) {
+EventTap NeruCreateEventTap(EventTapCallback callback, EventTapTypedCallback typedCallback, void *userData) {
 	EventTapContext *context = (EventTapContext *)calloc(1, sizeof(EventTapContext));
 	if (!context)
 		return NULL;
 
 	context->callback = callback;
+	context->typedCallback = typedCallback;
 	context->userData = userData;
 
 	// Hotkey state behind os_unfair_locks (no dispatch queue overhead)
