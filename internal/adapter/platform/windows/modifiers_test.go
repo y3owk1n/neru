@@ -105,13 +105,19 @@ func TestNoteModifierReleased_OpenHold(t *testing.T) {
 
 func TestModifierHold_KeepForRelease(t *testing.T) {
 	plan := modifierstate.Plan{
-		Suppress: []modifierstate.Edit{{Keycode: vkLControl, Modifier: action.ModCtrl}},
-		Press:    []modifierstate.Edit{{Keycode: vkLShift, Modifier: action.ModShift}},
+		Suppress: []modifierstate.Edit{
+			{Keycode: vkLShift, Modifier: action.ModShift},
+			{Keycode: vkRControl, Modifier: action.ModCtrl},
+			{Keycode: vkLControl, Modifier: action.ModCtrl},
+		},
+		Press: []modifierstate.Edit{{Keycode: vkLMenu, Modifier: action.ModAlt}},
 	}
 
 	modifierHoldMu.Lock()
 	beginReleaseTracking()
 
+	// The right Ctrl comes up during the press, Shift during the drag.
+	noteModifierReleased(vkRControl)
 	modifierHold{plan: plan}.keepForRelease(action.ButtonLeft)
 
 	if !modifierHoldMu.TryLock() {
@@ -120,7 +126,7 @@ func TestModifierHold_KeepForRelease(t *testing.T) {
 
 	modifierHoldMu.Unlock()
 
-	noteModifierReleased(vkLControl)
+	noteModifierReleased(vkLShift)
 
 	if released := endReleaseTracking(); released != nil {
 		t.Fatalf("release tracking stayed open across the drag: %v", released)
@@ -129,11 +135,6 @@ func TestModifierHold_KeepForRelease(t *testing.T) {
 	resumed, err := resumeModifierHold(action.ButtonLeft, 0)
 	if err != nil {
 		t.Fatalf("resumeModifierHold: %v", err)
-	}
-
-	if !slices.Equal(keycodes(resumed.plan.Suppress), keycodes(plan.Suppress)) ||
-		!slices.Equal(keycodes(resumed.plan.Press), keycodes(plan.Press)) {
-		t.Fatalf("resumed plan = %+v, want the press's plan %+v", resumed.plan, plan)
 	}
 
 	if modifierHoldMu.TryLock() {
@@ -152,5 +153,13 @@ func TestModifierHold_KeepForRelease(t *testing.T) {
 
 	if _, held := windowsDragModifiers.Take(uint32(action.ButtonLeft)); held {
 		t.Fatal("the press's plan survived its release")
+	}
+
+	if got := keycodes(resumed.plan.Suppress); !slices.Equal(got, []uint32{vkLControl}) {
+		t.Errorf("keys to restore = %#x, want only the left Ctrl still held at mouse-up", got)
+	}
+
+	if !slices.Equal(keycodes(resumed.plan.Press), keycodes(plan.Press)) {
+		t.Errorf("keys to release = %+v, want %+v", resumed.plan.Press, plan.Press)
 	}
 }

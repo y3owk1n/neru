@@ -210,7 +210,8 @@ when you pick a hint would make a ctrl+click. Neru releases those modifiers,
 presses the requested ones, and restores both afterwards. This holds across an
 animated scroll and until a drag's release. On Wayland the evdev proxy does
 this. Without a forwarding proxy (no `/dev/uinput`, or the wl-keyboard
-fallback) the click stays modified.
+fallback) the click stays modified. On Windows a modifier you let go of during
+a drag stays up when the drag ends.
 
 ⁷ **Tray and notifications.** Linux tray menus have no item tooltips, because
 `com.canonical.dbusmenu` defines none. Windows notifications are balloon tips

@@ -86,14 +86,17 @@ var (
 	releasedDuringHold   map[uint32]struct{}
 )
 
-// noteModifierReleased records a physical modifier key up during a hold.
-func noteModifierReleased(vk uint32) {
+// noteModifierReleased records a physical modifier key up during a hold, and
+// drops the key from any drag waiting for its release.
+func noteModifierReleased(virtualKey uint32) {
 	releasedDuringHoldMu.Lock()
 	defer releasedDuringHoldMu.Unlock()
 
 	if releasedDuringHold != nil {
-		releasedDuringHold[vk] = struct{}{}
+		releasedDuringHold[virtualKey] = struct{}{}
 	}
+
+	windowsDragModifiers.ForgetReleasedKey(virtualKey)
 }
 
 func beginReleaseTracking() {
@@ -235,14 +238,18 @@ var windowsDragModifiers modifierstate.Stash
 // keepForRelease stashes the hold for button's release. The modifiers stay
 // down for the drag.
 //
-// Only the plan is kept. The lock and release tracking are dropped here so a
-// scroll mid drag can take them. Like X11, a suppressed key the user lets go
-// of mid drag is pressed back at the end and reads held until tapped again.
+// Only the plan is kept, minus the keys the user let go of so far. The lock
+// and release tracking are dropped here so a scroll mid drag can take them.
+// A key let go of later comes off the plan through noteModifierReleased.
 func (h modifierHold) keepForRelease(button action.MouseButton) {
 	defer modifierHoldMu.Unlock()
 
-	endReleaseTracking()
+	// Stashed first, so a key up before tracking ends reaches the plan.
 	windowsDragModifiers.Put(uint32(button), h.plan)
+
+	for vk := range endReleaseTracking() {
+		windowsDragModifiers.ForgetReleasedKey(vk)
+	}
 }
 
 // resumeModifierHold reuses the hold that button's press kept. If Neru made no
@@ -257,12 +264,14 @@ func resumeModifierHold(
 ) (modifierHold, error) {
 	modifierHoldMu.Lock()
 
-	if plan, held := windowsDragModifiers.Take(uint32(button)); held {
-		beginReleaseTracking()
+	// Track first, so a key up while the plan leaves the stash is still seen.
+	beginReleaseTracking()
 
+	if plan, held := windowsDragModifiers.Take(uint32(button)); held {
 		return modifierHold{plan: plan}, nil
 	}
 
+	endReleaseTracking()
 	modifierHoldMu.Unlock()
 
 	return holdModifiers(modifiers)
