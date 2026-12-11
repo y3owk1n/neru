@@ -244,13 +244,15 @@ func (et *EventTap) runX11() {
 				et.stickyArmDetection()
 			}
 
+			wasHeld := modState.held(modifier)
 			modState.update(modifier, isDown)
 
 			if et.consumeSyntheticModifierEvent(modifier, isDown) {
 				continue
 			}
 
-			if et.stickyToggleEnabled() && et.stickyDetectionArmed() {
+			if wasHeld != modState.held(modifier) && et.stickyToggleEnabled() &&
+				et.stickyDetectionArmed() {
 				et.dispatchKey(keyvocab.ModifierToggleEvent(modifier, isDown))
 			}
 

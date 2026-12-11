@@ -41,16 +41,34 @@ func (s *linuxModifierState) update(modifier string, isDown bool) {
 		delta = -1
 	}
 
+	// A release whose press came before the grab doesn't go below zero.
 	switch modifier {
 	case evdevModifierShift:
-		s.shift += delta
+		s.shift = max(0, s.shift+delta)
 	case evdevModifierCtrl:
-		s.ctrl += delta
+		s.ctrl = max(0, s.ctrl+delta)
 	case evdevModifierAlt:
-		s.alt += delta
+		s.alt = max(0, s.alt+delta)
 	case evdevModifierCmd:
-		s.cmd += delta
+		s.cmd = max(0, s.cmd+delta)
 	}
+}
+
+// held reports whether any key of modifier is down. Left and right count as
+// one, so a sticky toggle reads the first press and the last release.
+func (s *linuxModifierState) held(modifier string) bool {
+	switch modifier {
+	case evdevModifierShift:
+		return s.shift > 0
+	case evdevModifierCtrl:
+		return s.ctrl > 0
+	case evdevModifierAlt:
+		return s.alt > 0
+	case evdevModifierCmd:
+		return s.cmd > 0
+	}
+
+	return false
 }
 
 func (s *linuxModifierState) allZero() bool {
