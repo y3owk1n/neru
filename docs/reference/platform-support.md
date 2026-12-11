@@ -104,7 +104,8 @@ of a list row. Linux and Windows search only the element's own title,
 description and value.
 
 ⁴ **Modified clicks on Wayland** need a writable `/dev/uinput`, see
-[Linux setup](../guide/linux.md#setup-steps).
+[Linux setup](../guide/linux.md#setup-steps). On KDE they also need the
+keyboard in the Remote Control grant.
 
 ⁵ **Smooth scroll granularity.** X11 animates in whole wheel notches. On
 Wayland each app scales the distance, so one `scroll_step` moves apps
