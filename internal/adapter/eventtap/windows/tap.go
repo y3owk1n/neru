@@ -121,6 +121,7 @@ func (et *EventTap) Enable() {
 
 	et.mu.Lock()
 	et.hook = hook
+	hook.SetMaskModifierTaps(et.stickyModifierToggle)
 	et.mu.Unlock()
 }
 
@@ -223,6 +224,10 @@ func (et *EventTap) SetStickyModifierToggle(enabled bool) {
 	defer et.mu.Unlock()
 
 	et.stickyModifierToggle = enabled
+
+	if et.hook != nil {
+		et.hook.SetMaskModifierTaps(enabled)
+	}
 }
 
 // PostModifierEvent injects a modifier press or release. Injected keys are
