@@ -185,6 +185,10 @@ func (et *EventTap) runX11() {
 	// and counting modifier repeats would keep sticky detection disarmed.
 	down := make(map[C.uint]struct{})
 
+	// Modifiers the user pressed since the grab. A sticky modifier Neru holds
+	// through XTest is left out, so a tap of its other key still clears it.
+	var physical linuxModifierState
+
 	for {
 		select {
 		case <-et.stopCh:
@@ -201,8 +205,11 @@ func (et *EventTap) runX11() {
 					return
 				}
 
-				// Keys may have changed while the window had them.
+				// Keys may have changed while the window had them. Neru's own
+				// XTest holds are left out, or they hide a release the user made.
+				injected := modState.minus(physical)
 				modState = x11QueryModifierState(display)
+				physical.capAt(modState.minus(injected))
 				x11ForgetReleasedKeys(display, down)
 			case <-time.After(x11PollingInterval):
 			}
@@ -250,7 +257,11 @@ func (et *EventTap) runX11() {
 				continue
 			}
 
-			if et.stickyToggleEnabled() && et.stickyDetectionArmed() {
+			wasHeld := physical.held(modifier)
+			physical.update(modifier, isDown)
+
+			if wasHeld != physical.held(modifier) && et.stickyToggleEnabled() &&
+				et.stickyDetectionArmed() {
 				et.dispatchKey(keyvocab.ModifierToggleEvent(modifier, isDown))
 			}
 

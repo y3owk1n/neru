@@ -200,3 +200,38 @@ func TestEventTap_DestroyInFlightKey(t *testing.T) {
 		t.Fatal("Destroy never returned: the dispatcher is parked on a lock Destroy holds")
 	}
 }
+
+func TestEventTap_ModifierRepeat(t *testing.T) {
+	t.Parallel()
+
+	eventTap := newTestTap(t)
+	eventTap.SetStickyModifierToggle(true)
+
+	arrived := make(chan string, 8)
+	eventTap.SetHandler(func(key string) { arrived <- key })
+
+	// Windows repeats a held modifier's down.
+	for range 3 {
+		eventTap.handleKey("Ctrl", false)
+	}
+
+	eventTap.handleKey("Ctrl", true)
+
+	want := []string{"__modifier_ctrl_down", "__modifier_ctrl_up"}
+	for index, wantKey := range want {
+		select {
+		case got := <-arrived:
+			if got != wantKey {
+				t.Fatalf("event %d = %q, want %q", index, got, wantKey)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("event %d never arrived", index)
+		}
+	}
+
+	select {
+	case extra := <-arrived:
+		t.Fatalf("got %q after the release, want each repeat dropped", extra)
+	case <-time.After(50 * time.Millisecond):
+	}
+}

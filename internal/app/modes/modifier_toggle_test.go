@@ -233,20 +233,45 @@ func TestHandleModifierToggle_UsedInChord(t *testing.T) {
 }
 
 func TestHandleModifierToggle_AfterChord(t *testing.T) {
-	testHandler := newTestHandler()
+	tests := []struct {
+		name string
+		// Whether the chord key reaches the handler. A passed-through chord
+		// or a global hotkey doesn't.
+		chordKey bool
+		// Whether the tap delivers the chord modifier's release. macOS hides it.
+		chordRelease bool
+	}{
+		{"release delivered", true, true},
+		{"release hidden", true, false},
+		{"passed through, release hidden", false, false},
+	}
 
-	testHandler.mu.Lock()
-	testHandler.handleModifierToggle("__modifier_cmd_down")
-	testHandler.markHeldModifiersUsedInChord()
-	testHandler.cancelPendingModifierToggle()
-	testHandler.handleModifierToggle("__modifier_cmd_up")
-	testHandler.handleModifierToggle("__modifier_cmd_down")
-	testHandler.handleModifierToggle("__modifier_cmd_up")
-	testHandler.mu.Unlock()
-	awaitDebounce(t, testHandler)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			testHandler := newTestHandler()
 
-	if got := testHandler.modifierState.Current(); got != action.ModCmd {
-		t.Errorf("Expected ModCmd after fresh tap following chord use, got %v", got)
+			testHandler.mu.Lock()
+			testHandler.handleModifierToggle("__modifier_cmd_down")
+
+			if test.chordKey {
+				testHandler.markHeldModifiersUsedInChord()
+			}
+
+			testHandler.cancelPendingModifierToggle()
+
+			if test.chordRelease {
+				testHandler.handleModifierToggle("__modifier_cmd_up")
+			}
+
+			testHandler.handleModifierToggle("__modifier_cmd_down")
+			testHandler.handleModifierToggle("__modifier_cmd_up")
+			testHandler.mu.Unlock()
+			awaitDebounce(t, testHandler)
+
+			if got := testHandler.modifierState.Current(); got != action.ModCmd {
+				t.Errorf("Expected ModCmd after fresh tap following chord use, got %v", got)
+			}
+		})
 	}
 }
 
@@ -305,38 +330,19 @@ func TestHandleModifierToggle_Disabled(t *testing.T) {
 }
 
 func TestHandleModifierToggle_HeldTooLong(t *testing.T) {
-	tests := []struct {
-		name    string
-		repeats int
-	}{
-		{name: "one down"},
-		// Windows repeats the down while the key is held.
-		{name: "repeated down", repeats: 3},
-	}
+	testHandler := newTestHandler()
+	testHandler.config.StickyModifiers.TapMaxDuration = 100
 
-	for _, testCase := range tests {
-		t.Run(testCase.name, func(t *testing.T) {
-			testHandler := newTestHandler()
-			testHandler.config.StickyModifiers.TapMaxDuration = 100
+	testHandler.mu.Lock()
+	defer testHandler.mu.Unlock()
 
-			testHandler.mu.Lock()
-			defer testHandler.mu.Unlock()
+	testHandler.handleModifierToggle("__modifier_shift_down")
+	// Backdate the down to fake a 200 ms hold.
+	testHandler.pendingModifierKeys[action.ModShift] = time.Now().Add(-200 * time.Millisecond)
+	testHandler.handleModifierToggle("__modifier_shift_up")
 
-			testHandler.handleModifierToggle("__modifier_shift_down")
-			// Backdate the down to fake a 200 ms hold.
-			testHandler.pendingModifierKeys[action.ModShift] = time.Now().
-				Add(-200 * time.Millisecond)
-
-			for range testCase.repeats {
-				testHandler.handleModifierToggle("__modifier_shift_down")
-			}
-
-			testHandler.handleModifierToggle("__modifier_shift_up")
-
-			if len(testHandler.pendingModifierTimers) != 0 {
-				t.Error("Expected no sticky toggle scheduled after holding too long")
-			}
-		})
+	if len(testHandler.pendingModifierTimers) != 0 {
+		t.Error("Expected no sticky toggle scheduled after holding too long")
 	}
 }
 

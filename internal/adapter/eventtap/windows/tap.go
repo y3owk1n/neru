@@ -302,15 +302,20 @@ func (et *EventTap) notePostedModifier(modifier string, isDown bool) {
 	et.postedModifiers[modifier] = struct{}{}
 }
 
-// noteHeldModifier records a modifier the user pressed or released.
-func (et *EventTap) noteHeldModifier(modifier string, isDown bool) {
+// noteHeldModifier records a modifier the user pressed or released, and
+// reports a down for one already held (Windows autorepeat).
+func (et *EventTap) noteHeldModifier(modifier string, isDown bool) bool {
 	et.mu.Lock()
 	defer et.mu.Unlock()
 
 	if !isDown {
 		delete(et.heldModifiers, modifier)
 
-		return
+		return false
+	}
+
+	if _, held := et.heldModifiers[modifier]; held {
+		return true
 	}
 
 	if et.heldModifiers == nil {
@@ -318,6 +323,8 @@ func (et *EventTap) noteHeldModifier(modifier string, isDown bool) {
 	}
 
 	et.heldModifiers[modifier] = struct{}{}
+
+	return false
 }
 
 // physicalChord returns chord without modifiers only the tap holds.
@@ -368,9 +375,11 @@ func (et *EventTap) handleKey(key string, isUp bool) bool {
 	}
 
 	if mod := keyvocab.CanonicalModifier(key); mod != "" {
-		et.noteHeldModifier(mod, !isUp)
+		// Only the first down of a hold reaches the handler, so
+		// tap_max_duration measures the whole hold.
+		repeat := et.noteHeldModifier(mod, !isUp)
 
-		if et.stickyToggleEnabled() {
+		if !repeat && et.stickyToggleEnabled() {
 			et.dispatchKey(keyvocab.ModifierToggleEvent(mod, !isUp))
 		}
 

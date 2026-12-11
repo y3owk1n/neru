@@ -41,15 +41,52 @@ func (s *linuxModifierState) update(modifier string, isDown bool) {
 		delta = -1
 	}
 
+	// A release whose press came before the grab doesn't go below zero.
 	switch modifier {
 	case evdevModifierShift:
-		s.shift += delta
+		s.shift = max(0, s.shift+delta)
 	case evdevModifierCtrl:
-		s.ctrl += delta
+		s.ctrl = max(0, s.ctrl+delta)
 	case evdevModifierAlt:
-		s.alt += delta
+		s.alt = max(0, s.alt+delta)
 	case evdevModifierCmd:
-		s.cmd += delta
+		s.cmd = max(0, s.cmd+delta)
+	}
+}
+
+// held reports whether any key of modifier is down. Left and right count as
+// one, so a sticky toggle reads the first press and the last release.
+func (s *linuxModifierState) held(modifier string) bool {
+	switch modifier {
+	case evdevModifierShift:
+		return s.shift > 0
+	case evdevModifierCtrl:
+		return s.ctrl > 0
+	case evdevModifierAlt:
+		return s.alt > 0
+	case evdevModifierCmd:
+		return s.cmd > 0
+	}
+
+	return false
+}
+
+// capAt lowers each count to at most limit's, so keys released out of sight
+// drop out and nothing new is added.
+func (s *linuxModifierState) capAt(limit linuxModifierState) {
+	s.shift = min(s.shift, limit.shift)
+	s.ctrl = min(s.ctrl, limit.ctrl)
+	s.alt = min(s.alt, limit.alt)
+	s.cmd = min(s.cmd, limit.cmd)
+}
+
+// minus returns each count less other's, never below zero.
+func (s *linuxModifierState) minus(other linuxModifierState) linuxModifierState {
+	return linuxModifierState{
+		shift: max(s.shift-other.shift, 0),
+		ctrl:  max(s.ctrl-other.ctrl, 0),
+		alt:   max(s.alt-other.alt, 0),
+		cmd:   max(s.cmd-other.cmd, 0),
 	}
 }
 
