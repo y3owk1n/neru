@@ -92,7 +92,8 @@ see [Getting started](../guide/getting-started.md#bind-your-first-hotkey).
 - **Shift with a symbol** names the key, not the character Shift types.
   `Shift` plus the `;` key is `"Shift+;"`, not `"Shift+:"`. Writing the
   character is deprecated and is removed in v2. Until then such a chord loads
-  with a warning, and Linux still matches it, but macOS does not.
+  with a warning. Linux still matches it. Windows matches it as a global
+  hotkey, and in a mode when Shift is its only modifier. macOS does not.
 - `Delete` and `Backspace` both name the key that erases to the left. Inside
   a mode the forward-delete key matches them too, including a global
   `[hotkeys]` binding the mode does not bind. Outside a mode a global binding

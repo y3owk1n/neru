@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf16"
+	"unsafe"
 )
 
 // Virtual key parsing and key name normalization.
@@ -59,6 +61,9 @@ const (
 	functionKeyCount  = vkF24 - vkF1 + 1
 	functionKeyPrefix = "f"
 
+	// vkCapital is VK_CAPITAL, CapsLock. Its low key state bit is the toggle.
+	vkCapital = 0x14
+
 	// mapvkVkToChar is MAPVK_VK_TO_CHAR, virtual key to unshifted character.
 	// The high bit of the result flags a dead key.
 	mapvkVkToChar = 2
@@ -76,6 +81,7 @@ const (
 
 var (
 	procGetAsyncKeyState = user32.NewProc("GetAsyncKeyState")
+	procGetKeyState      = user32.NewProc("GetKeyState")
 	procMapVirtualKeyW   = user32.NewProc("MapVirtualKeyW")
 	procVkKeyScanW       = user32.NewProc("VkKeyScanW")
 )
@@ -315,6 +321,55 @@ func pressedModifierNames() []string {
 	}
 
 	return mods
+}
+
+// TypedText returns the character virtualKey types on the reference layout
+// with the held Shift and CapsLock, as the Linux taps report it. "" for a
+// chord with Ctrl, Alt or Win.
+func TypedText(virtualKey uint32) string {
+	if isVirtualKeyDown(vkControl) || isVirtualKeyDown(vkMenu) ||
+		isVirtualKeyDown(vkLWin) || isVirtualKeyDown(vkRWin) {
+		return ""
+	}
+
+	capsLock, _, _ := procGetKeyState.Call(vkCapital)
+
+	return typedTextOn(referenceLayout(), virtualKey, isVirtualKeyDown(vkShift), capsLock&1 != 0)
+}
+
+// typedTextOn returns the character virtualKey types on layout. "" for a dead
+// key, space or a control character. The system's dead key state is left
+// alone.
+func typedTextOn(layout uintptr, virtualKey uint32, shift, capsLock bool) string {
+	var (
+		state [256]byte
+		buf   [4]uint16
+	)
+
+	if shift {
+		state[vkShift] = 0x80
+	}
+
+	if capsLock {
+		state[vkCapital] = 1
+	}
+
+	scan, _, _ := procMapVirtualKeyExW.Call(uintptr(virtualKey), mapvkVkToVsc, layout)
+
+	written, _, _ := procToUnicodeEx.Call(
+		uintptr(virtualKey),
+		scan,
+		uintptr(unsafe.Pointer(&state[0])),
+		uintptr(unsafe.Pointer(&buf[0])),
+		uintptr(len(buf)),
+		toUnicodeNoStateChange,
+		layout,
+	)
+	if int32(written) != 1 || buf[0] <= 0x20 || buf[0] == 0x7F {
+		return ""
+	}
+
+	return string(utf16.Decode(buf[:1]))
 }
 
 func isVirtualKeyDown(vk uint32) bool {

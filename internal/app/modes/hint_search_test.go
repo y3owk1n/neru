@@ -129,7 +129,7 @@ func TestHandleSearchInputKey_Shift(t *testing.T) {
 	}
 }
 
-// A tap that sends the typed character (Linux) types the layout's own symbol.
+// A tap that sends the typed character types the layout's own symbol.
 // German Shift+7 is "/", where the US table says "&".
 func TestHandleTypedKeyPress_HintSearch(t *testing.T) {
 	t.Parallel()

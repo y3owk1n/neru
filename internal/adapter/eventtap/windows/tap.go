@@ -22,7 +22,9 @@ const dispatchChBufferSize = 256
 // dispatchEvent is a key for the handler or a passthrough notification.
 // Both share one queue to keep their order.
 type dispatchEvent struct {
-	key         string
+	key string
+	// text is the character the key types, "" for none (tap.TypedKeySource).
+	text        string
 	passthrough tap.PassthroughCallback
 	epoch       uint64
 	// read is when the hook read the key, zero if untimed.
@@ -37,6 +39,7 @@ type EventTap struct {
 
 	mu                   sync.RWMutex
 	callback             tap.Callback
+	typedCallback        func(key, text string)
 	passthroughCallback  tap.PassthroughCallback
 	hotkeys              map[string]struct{} // comparison form
 	stickyModifierToggle bool
@@ -270,6 +273,15 @@ func (et *EventTap) SetHandler(handler func(key string)) {
 	et.callback = handler
 }
 
+// SetTypedHandler sets a callback that also gets the character each key
+// types. It replaces the SetHandler callback while set.
+func (et *EventTap) SetTypedHandler(handler func(key, text string)) {
+	et.mu.Lock()
+	defer et.mu.Unlock()
+
+	et.typedCallback = handler
+}
+
 // EnableWithContext enables the event tap with context.
 func (et *EventTap) EnableWithContext(_ context.Context) error {
 	et.Enable()
@@ -369,7 +381,7 @@ func (et *EventTap) isRegisteredHotkey(key string) bool {
 	return ok
 }
 
-func (et *EventTap) handleKey(key string, isUp bool) bool {
+func (et *EventTap) handleKey(key, text string, isUp bool) bool {
 	if key == "" {
 		return false
 	}
@@ -424,7 +436,7 @@ func (et *EventTap) handleKey(key string, isUp bool) bool {
 	}
 
 	// Consume every other key down, as on macOS.
-	et.dispatchKey(normalized)
+	et.dispatchTypedKey(normalized, text)
 
 	return true
 }
@@ -468,8 +480,12 @@ func (et *EventTap) firePassthroughCallback() {
 // dispatchKey queues a key for the dispatcher. Never blocks, since it runs on
 // the hook thread.
 func (et *EventTap) dispatchKey(key string) {
+	et.dispatchTypedKey(key, "")
+}
+
+func (et *EventTap) dispatchTypedKey(key, text string) {
 	if key != "" {
-		et.enqueue(dispatchEvent{key: key, read: et.keyTimer.Stamp(key)})
+		et.enqueue(dispatchEvent{key: key, text: text, read: et.keyTimer.Stamp(key)})
 	}
 }
 
@@ -510,11 +526,16 @@ func (et *EventTap) deliver(event dispatchEvent) {
 
 	et.mu.RLock()
 	callback := et.callback
+	typedCallback := et.typedCallback
 	et.mu.RUnlock()
 
 	switch {
 	case event.passthrough != nil:
 		event.passthrough()
+	case typedCallback != nil:
+		began := et.keyTimer.Begin(event.read)
+		typedCallback(event.key, event.text)
+		et.keyTimer.End(event.read, began)
 	case callback != nil:
 		began := et.keyTimer.Begin(event.read)
 		callback(event.key)

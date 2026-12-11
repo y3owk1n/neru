@@ -15,8 +15,9 @@ const shiftedSymbols = `~!@#$%^&*()_+{}|:"<>?`
 
 // warnShiftedChords warns about a Shift chord that may be named by the
 // character Shift types. That spelling is deprecated and is removed in v2.
-// Until then Linux matches it by that character, and so do Windows global
-// hotkeys. macOS never does.
+// Until then Linux matches it by that character. Windows does for global
+// hotkeys, and in a mode for a chord whose only modifier is Shift. macOS never
+// does.
 func (c *Config) warnShiftedChords(warnings *Warnings) {
 	warnShiftedKeys(warnings, "hotkeys", c.Hotkeys.Bindings)
 

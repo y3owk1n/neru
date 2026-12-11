@@ -27,24 +27,24 @@ func TestEventTap_StickyNoHotkey(t *testing.T) {
 
 	// Pressing Shift as well makes it the user's chord again, even with the sticky
 	// one still posted.
-	tap.handleKey("Shift", false)
+	tap.handleKey("Shift", "", false)
 
-	if tap.handleKey("Ctrl+Shift+J", false) {
+	if tap.handleKey("Ctrl+Shift+J", "", false) {
 		t.Fatal("physical Shift+Ctrl+J under sticky Shift was not handed to RegisterHotKey")
 	}
 
 	// A held modifier autorepeats its key down, but one release ends it.
-	tap.handleKey("Shift", false)
-	tap.handleKey("Shift", true)
+	tap.handleKey("Shift", "", false)
+	tap.handleKey("Shift", "", true)
 
-	if !tap.handleKey("Ctrl+Shift+J", false) {
+	if !tap.handleKey("Ctrl+Shift+J", "", false) {
 		t.Fatal("Ctrl+J after the physical Shift release was handed to RegisterHotKey")
 	}
 
 	// Releasing the sticky modifier restores the handoff for a physical press.
 	tap.notePostedModifier("shift", false)
 
-	if tap.handleKey("Ctrl+Shift+J", false) {
+	if tap.handleKey("Ctrl+Shift+J", "", false) {
 		t.Fatal("physical Ctrl+Shift+J was consumed instead of handed to RegisterHotKey")
 	}
 }
