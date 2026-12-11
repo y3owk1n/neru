@@ -184,8 +184,8 @@ func TestStickyModifiers(t *testing.T) {
 
 		keyMenus = 0
 
-		sendPhysicalKey(test.key, false)
-		sendPhysicalKey(test.key, true)
+		sendPhysicalKey(t, test.key, false)
+		sendPhysicalKey(t, test.key, true)
 		// Sticky detection posts the press after its debounce.
 		pumpLoneTapWindow(200 * time.Millisecond)
 
@@ -224,14 +224,19 @@ func TestStickyModifiers(t *testing.T) {
 
 // sendPhysicalKey sends a key without neruInjectedTag, so the keyboard hook
 // treats it as the user's.
-func sendPhysicalKey(virtualKey uint16, isUp bool) {
+func sendPhysicalKey(t *testing.T, virtualKey uint16, isUp bool) {
+	t.Helper()
+
 	var event keyInput
 
 	event.inputType = inputKeyboard
 	event.ki.wVk = virtualKey
 	event.ki.dwFlags = keyUpFlag(isUp)
 
-	_ = sendOneInput(unsafe.Pointer(&event), unsafe.Sizeof(event))
+	ret, _, err := procSendInput.Call(1, uintptr(unsafe.Pointer(&event)), unsafe.Sizeof(event))
+	if ret == 0 {
+		t.Fatalf("SendInput: %v", err)
+	}
 }
 
 // newLoneTapTestWindow is newForegroundTestWindow with loneTapWindowProc.
