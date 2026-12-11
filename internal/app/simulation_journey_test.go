@@ -1860,6 +1860,34 @@ func TestSimulation_MonitorSelectJourney(t *testing.T) {
 	})
 }
 
+// Mirrored outputs share bounds and get one panel, as move_monitor counts them
+// once.
+func TestSimulation_MonitorSelectMirror(t *testing.T) {
+	cfg := monitorSelectConfig()
+
+	second := image.Rect(1920, 0, 3840, 1080)
+	sim := newSimHarnessWithDisplays(t, cfg, nil, []simDisplay{
+		{name: mainDisplayName, bounds: simScreen},
+		{name: "Mirror", bounds: simScreen},
+		{name: secondDisplayName, bounds: second},
+	})
+
+	sim.pressHotkey(monitorSelectHotkey)
+	sim.waitMode(domain.ModeMonitorSelect)
+	sim.waitFor("monitor panels drawn", func() bool {
+		return len(sim.overlay.lastMonitorTargets()) > 0
+	})
+
+	targets := sim.overlay.lastMonitorTargets()
+	if len(targets) != 2 {
+		t.Fatalf("drew %d panels %v, want one per distinct display", len(targets), targets)
+	}
+
+	if targets[0].Bounds == targets[1].Bounds {
+		t.Fatalf("both panels on %v, want the mirror merged", targets[0].Bounds)
+	}
+}
+
 func TestSimulation_MonitorSelectSharedName(t *testing.T) {
 	cfg := monitorSelectConfig()
 

@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	configpkg "github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/internal/ports"
 )
 
 const (
@@ -52,6 +53,19 @@ func newMonitorSelectSession(
 func sortSpatially(monitors []monitorSelectTarget) {
 	slices.SortStableFunc(monitors, func(left, right monitorSelectTarget) int {
 		return compareSpatially(left.Bounds, left.Name, right.Bounds, right.Name)
+	})
+}
+
+// distinctScreens returns screens in spatial order with mirrored outputs, which
+// share bounds, counted once.
+func distinctScreens(screens []ports.Screen) []ports.Screen {
+	screens = slices.Clone(screens)
+	slices.SortStableFunc(screens, func(left, right ports.Screen) int {
+		return compareSpatially(left.Bounds, left.Name, right.Bounds, right.Name)
+	})
+
+	return slices.CompactFunc(screens, func(left, right ports.Screen) bool {
+		return left.Bounds == right.Bounds
 	})
 }
 
