@@ -437,3 +437,44 @@ func TestPerformActionAtPoint_InvalidAction(t *testing.T) {
 		t.Fatal("expected error for invalid action string")
 	}
 }
+
+func TestPerformActionAtPoint_SettlesCursor(t *testing.T) {
+	tests := []struct {
+		act        string
+		wantSettle int
+	}{
+		{leftClickAction, 1},
+		{"left_mouse_down", 1},
+		{"move_mouse", 0},
+	}
+
+	for _, test := range tests {
+		t.Run(test.act, func(t *testing.T) {
+			system := &settlingSystemPort{}
+			settledAtAction := -1
+			mouse := &portmocks.MockMousePort{
+				PerformActionAtPointFunc: func(
+					context.Context, action.Type, image.Point, action.Modifiers,
+				) error {
+					settledAtAction = system.settleCalls
+
+					return nil
+				},
+			}
+
+			err := newTestActionService(mouse, system).
+				PerformActionAtPoint(context.Background(), test.act, image.Point{X: 5, Y: 5}, 0)
+			if err != nil {
+				t.Fatalf("PerformActionAtPoint() error = %v", err)
+			}
+
+			if settledAtAction != test.wantSettle {
+				t.Errorf(
+					"settle calls before the action = %d, want %d",
+					settledAtAction,
+					test.wantSettle,
+				)
+			}
+		})
+	}
+}
