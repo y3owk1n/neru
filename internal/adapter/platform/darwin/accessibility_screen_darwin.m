@@ -484,7 +484,7 @@ CGRect NeruGetMainScreenBounds(void) {
 /// @return Active screen bounds rectangle
 CGRect NeruGetActiveScreenBounds(void) {
 	@autoreleasepool {
-		NSScreen *activeScreen = NeruScreenNearestPoint([NSEvent mouseLocation]);
+		NSScreen *activeScreen = NeruScreenContainingQuartzPoint(NeruGetCurrentCursorPosition());
 		if (!activeScreen) {
 			return CGRectZero;
 		}
@@ -504,9 +504,33 @@ CGRect NeruGetActiveScreenBounds(void) {
 	}
 }
 
+static NSScreen *NeruScreenNearestPoint(NSPoint point);
+
+/// The screen holding point (Quartz coordinates), else the nearest one. nil
+/// only with no screens. The cursor is looked up in Quartz because AppKit gives
+/// a display's top pixel row to the display stacked above it.
+NSScreen *NeruScreenContainingQuartzPoint(CGPoint point) {
+	CGDirectDisplayID displayID = 0;
+	uint32_t displayCount = 0;
+	CGGetDisplaysWithPoint(point, 1, &displayID, &displayCount);
+
+	if (displayCount > 0) {
+		for (NSScreen *screen in [NSScreen screens]) {
+			NSNumber *screenNumber = screen.deviceDescription[@"NSScreenNumber"];
+			if (screenNumber.unsignedIntValue == displayID)
+				return screen;
+		}
+	}
+
+	// Off every display. Quartz and AppKit share x, and y flips about the
+	// primary screen's height.
+	CGFloat primaryHeight = NSScreen.screens.firstObject.frame.size.height;
+	return NeruScreenNearestPoint(NSMakePoint(point.x, primaryHeight - point.y));
+}
+
 /// The screen holding point (AppKit coordinates), else the nearest one. nil
 /// only with no screens.
-NSScreen *NeruScreenNearestPoint(NSPoint point) {
+static NSScreen *NeruScreenNearestPoint(NSPoint point) {
 	NSScreen *nearest = nil;
 	CGFloat nearestDistance = CGFLOAT_MAX;
 
