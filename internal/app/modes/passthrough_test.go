@@ -430,6 +430,35 @@ func TestSyncModifierPassthrough_Global(t *testing.T) {
 	}
 }
 
+func TestSyncModifierPassthrough_BlacklistAliases(t *testing.T) {
+	t.Parallel()
+
+	for _, entry := range []string{"Primary+W", "Control+A", "ctrl+A"} {
+		t.Run(entry, func(t *testing.T) {
+			t.Parallel()
+
+			cfg := &config.Config{
+				General: config.GeneralConfig{
+					PassthroughUnboundedKeys:          true,
+					PassthroughUnboundedKeysBlacklist: []string{entry},
+				},
+			}
+
+			_, tap := newPassthroughHandler(t, cfg, "", (*Handler).SetModeRecursiveGrid)
+
+			_, blacklist := tap.ModifierPassthrough()
+			if want := keyvocab.CanonicalHotkeyForPlatform(
+				entry,
+			); !slices.Contains(
+				blacklist,
+				want,
+			) {
+				t.Errorf("blacklist is %v, want %q among them", blacklist, want)
+			}
+		})
+	}
+}
+
 // Shift alone is never passed through, so it needs no entry.
 func TestSyncModifierPassthrough_SelectWith(t *testing.T) {
 	t.Parallel()
