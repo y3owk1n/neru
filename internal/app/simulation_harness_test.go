@@ -809,6 +809,8 @@ type simClick struct {
 	action    action.Type
 	point     image.Point
 	modifiers action.Modifiers
+	// midGlide is set when the cursor's glide was still running.
+	midGlide bool
 }
 
 // simAXPort plays the role of the OS accessibility tree. It serves a fixed
@@ -817,6 +819,7 @@ type simAXPort struct {
 	mu         sync.Mutex
 	elements   []*element.Element
 	clicks     []simClick
+	cursor     *simCursor
 	scrolls    []image.Point
 	scrollMods []action.Modifiers
 	releases   int
@@ -896,7 +899,12 @@ func (a *simAXPort) PerformActionAtPoint(
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
-	a.clicks = append(a.clicks, simClick{action: actionType, point: point, modifiers: modifiers})
+	a.clicks = append(a.clicks, simClick{
+		action:    actionType,
+		point:     point,
+		modifiers: modifiers,
+		midGlide:  a.cursor.isGliding(),
+	})
 
 	return a.clickErr
 }
@@ -1187,6 +1195,8 @@ type simCursor struct {
 	mu    sync.Mutex
 	pos   image.Point
 	moves []image.Point
+	// gliding models a smooth cursor glide, which runs until a settle.
+	gliding bool
 }
 
 func (c *simCursor) moveTo(p image.Point) {
@@ -1195,6 +1205,45 @@ func (c *simCursor) moveTo(p image.Point) {
 
 	c.pos = p
 	c.moves = append(c.moves, p)
+}
+
+// glideTo moves the cursor as smooth_cursor would, with the glide still
+// running until a settle.
+func (c *simCursor) glideTo(p image.Point) {
+	c.moveTo(p)
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.gliding = true
+}
+
+func (c *simCursor) settle() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.gliding = false
+}
+
+func (c *simCursor) isGliding() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.gliding
+}
+
+// simSystemPort adds ports.CursorSettler to the system mock, ending the
+// cursor's glide.
+type simSystemPort struct {
+	*mocks.MockSystemPort
+
+	cursor *simCursor
+}
+
+func (s simSystemPort) SettleCursor(context.Context) error {
+	s.cursor.settle()
+
+	return nil
 }
 
 func (c *simCursor) position() image.Point {
@@ -1542,13 +1591,13 @@ func buildSimHarness(
 
 	cfg = running
 
-	axPort := &simAXPort{elements: elements, focusedApp: simFixtureBundleID}
-	vision := simVision(recorder)
-	appearance := &atomic.Bool{}
-	watcher := &mocks.MockAppWatcherPort{}
 	cursor := &simCursor{pos: displays[0].bounds.Min.Add(
 		image.Point{X: displays[0].bounds.Dx() / 2, Y: displays[0].bounds.Dy() / 2},
 	)}
+	axPort := &simAXPort{elements: elements, focusedApp: simFixtureBundleID, cursor: cursor}
+	vision := simVision(recorder)
+	appearance := &atomic.Bool{}
+	watcher := &mocks.MockAppWatcherPort{}
 	accessibility := &simAccessibility{}
 	hotkeys := &simHotkeyPort{permissionDenied: &accessibility.denied}
 	tap := &simEventTap{MockEventTapPort: &mocks.MockEventTapPort{}}
@@ -1622,8 +1671,12 @@ func buildSimHarness(
 
 			return activeBounds(), true, nil
 		},
-		MoveCursorToPointFunc: func(_ context.Context, point image.Point, _ bool) error {
-			cursor.moveTo(point)
+		MoveCursorToPointFunc: func(_ context.Context, point image.Point, bypassSmooth bool) error {
+			if bypassSmooth {
+				cursor.moveTo(point)
+			} else {
+				cursor.glideTo(point)
+			}
 
 			return nil
 		},
@@ -1650,7 +1703,7 @@ func buildSimHarness(
 		app.WithWatcher(watcher),
 		app.WithHotkeyService(hotkeys),
 		app.WithOverlayPort(overlayPort),
-		app.WithSystemPort(system),
+		app.WithSystemPort(simSystemPort{MockSystemPort: system, cursor: cursor}),
 		app.WithAccessibility(axPort),
 		app.WithMouse(axPort),
 		app.WithVisionPort(vision),

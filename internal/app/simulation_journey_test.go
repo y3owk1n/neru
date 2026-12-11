@@ -166,6 +166,10 @@ func TestSimulation_HintsJourney_Click(t *testing.T) {
 					clicks[0].point, save.Center())
 			}
 
+			if clicks[0].midGlide {
+				t.Fatal("clicked while the cursor glide was still running")
+			}
+
 			if got := sim.cursor.position(); got != save.Center() {
 				t.Fatalf("cursor at %v after click, expected element center %v",
 					got, save.Center())

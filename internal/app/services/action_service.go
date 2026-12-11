@@ -77,6 +77,12 @@ func (s *ActionService) PerformActionAtPoint(
 		zap.Int("y", point.Y),
 		zap.String("modifiers", modifiers.String()))
 
+	// Stop a running glide first, or its later steps move the cursor off the
+	// click or drag a held button.
+	if actionType.IsMouseButton() {
+		s.settleCursor(ctx)
+	}
+
 	performActionErr := s.mouse.PerformActionAtPoint(ctx, actionType, point, modifiers)
 	if performActionErr != nil {
 		return derrors.WrapActionFailed(performActionErr, actionType.String()+" at point")
@@ -164,12 +170,7 @@ func (s *ActionService) ReleaseHeldButtons(ctx context.Context) error {
 		return nil
 	}
 
-	if settler, ok := s.system.(ports.CursorSettler); ok {
-		err := settler.SettleCursor(ctx)
-		if err != nil {
-			s.logger.Warn("Failed to settle cursor animation", zap.Error(err))
-		}
-	}
+	s.settleCursor(ctx)
 
 	return s.mouse.ReleaseHeldButtons(ctx)
 }
@@ -215,12 +216,7 @@ const cursorSyncTimeout = 150 * time.Millisecond
 // leaves that cache stale when no mode activation resynced it. Observers that
 // mustn't cut an animation short use CursorPosition.
 func (s *ActionService) CursorPositionForAction(ctx context.Context) (image.Point, error) {
-	if settler, ok := s.system.(ports.CursorSettler); ok {
-		err := settler.SettleCursor(ctx)
-		if err != nil {
-			s.logger.Warn("Failed to settle cursor animation", zap.Error(err))
-		}
-	}
+	s.settleCursor(ctx)
 
 	err := s.syncCursorCache(ctx)
 	if err != nil {
@@ -400,6 +396,19 @@ func (s *ActionService) MoveMouseToCenterOfWindow(
 		zap.Int("offset_x", offsetX),
 		zap.Int("offset_y", offsetY),
 	)
+}
+
+// settleCursor finishes any cursor animation (ports.CursorSettler).
+func (s *ActionService) settleCursor(ctx context.Context) {
+	settler, ok := s.system.(ports.CursorSettler)
+	if !ok {
+		return
+	}
+
+	err := settler.SettleCursor(ctx)
+	if err != nil {
+		s.logger.Warn("Failed to settle cursor animation", zap.Error(err))
+	}
 }
 
 // cursorScreenScale is ports.SystemPort.ScreenScale for the screen under the
