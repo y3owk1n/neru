@@ -13,7 +13,7 @@ func OCRHealth() error {
 	return derrors.New(
 		derrors.CodeNotSupported,
 		"the vision hint strategy requires CGO-enabled Linux builds: text "+
-			"recognition is linked against tesseract",
+			"recognition uses tesseract through cgo",
 	)
 }
 

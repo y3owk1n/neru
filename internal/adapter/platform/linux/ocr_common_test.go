@@ -107,6 +107,7 @@ func TestOCRError_EveryStatus(t *testing.T) {
 		{ocrStatusBusy, false},
 		{ocrStatusTimeout, false},
 		{ocrStatusCanceled, false},
+		{ocrStatusLibrary, true},
 		{ocrStatus(99), false},
 	}
 

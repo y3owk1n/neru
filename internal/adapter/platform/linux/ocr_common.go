@@ -53,6 +53,7 @@ const (
 	ocrStatusBusy
 	ocrStatusTimeout
 	ocrStatusCanceled
+	ocrStatusLibrary
 )
 
 // OCRWord is one run of recognized text. Bounds are relative to the image's
@@ -98,10 +99,17 @@ type OCRParams struct {
 	Done <-chan struct{}
 }
 
-// ocrError maps a native OCR status to a derrors error. Only init failure is
-// CodeNotSupported, so callers degrade. Everything else is one failed read.
+// ocrError maps a native OCR status to a derrors error. A missing library or
+// failed init is CodeNotSupported, so callers degrade. Everything else is one
+// failed read.
 func ocrError(status ocrStatus) error {
 	switch status {
+	case ocrStatusLibrary:
+		return derrors.New(
+			derrors.CodeNotSupported,
+			"text recognition needs tesseract 5, which could not be loaded, so install "+
+				"the tesseract package (tesseract-ocr on Debian and Ubuntu)",
+		)
 	case ocrStatusInit:
 		return derrors.New(
 			derrors.CodeNotSupported,

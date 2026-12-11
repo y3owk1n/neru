@@ -22,17 +22,17 @@
   libxtst,
   libxi,
   fontconfig,
-  # tesseract backs the `vision` hint strategy on Linux. It is a required
-  # dependency rather than an optional one: neru links libtesseract dynamically,
-  # so a missing library stops the daemon before any neru code runs, whatever
-  # hints.strategy is set to. The language data ships in the same derivation, at
-  # $out/share/tessdata, and the wrapper below is what points neru at it — a Nix
-  # store path is not somewhere the runtime search of /usr/share could find.
+  # tesseract backs the `vision` hint strategy and vim mode's text reading on
+  # Linux. neru loads libtesseract with dlopen at first use, so it is not a
+  # needed library of the binary, and dontPatchELF below keeps its directory on
+  # the run path. The language data ships in the same derivation, at
+  # $out/share/tessdata, and the wrapper below is what points neru at it, since
+  # a Nix store path is not somewhere the runtime search of /usr/share could find.
   tesseract,
   # pipewire is how KDE Plasma sessions read the screen. KWin implements no
   # screencopy protocol, so capture there goes through xdg-desktop-portal's
-  # ScreenCast session and its frames arrive over PipeWire. Like tesseract it is
-  # required rather than optional: neru links libpipewire-0.3 dynamically, so a
+  # ScreenCast session and its frames arrive over PipeWire. It is required
+  # rather than optional: neru links libpipewire-0.3 dynamically, so a
   # missing library stops the daemon before any neru code runs, whatever desktop
   # it was started on.
   pipewire,
@@ -149,6 +149,10 @@ if useZip then
     # segment, and the loader segfaults before neru runs.
     dontStrip = stdenv.hostPlatform.isLinux;
 
+    # Fixup shrinks the run path to the binary's needed libraries. neru loads
+    # libtesseract with dlopen, so that would drop its directory.
+    dontPatchELF = stdenv.hostPlatform.isLinux;
+
     # only install completions on macOS
     # unable to make it work on Linux (do it manually please, sorry)
     postInstall = ''
@@ -198,6 +202,10 @@ else
   buildGoModule (finalAttrs: {
     pname = "neru";
     version = pversion;
+
+    # Fixup shrinks the run path to the binary's needed libraries. neru loads
+    # libtesseract with dlopen, so that would drop its directory.
+    dontPatchELF = stdenv.hostPlatform.isLinux;
 
     src = lib.cleanSource ../.;
 
