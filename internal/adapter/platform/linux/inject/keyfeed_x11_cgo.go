@@ -48,14 +48,15 @@ func FeedKeyX11(key string) error {
 
 	return YieldKeyboard(func() error {
 		hold := x11HoldModifiersFor(display, modifiers, true)
-		defer hold.release()
 
 		// ParseFeedKey codes all land in X's 8 to 255.
 		code := C.uint(keycode + x11KeycodeOffset)
 		C.neru_ax_key_event(display, code, 1)
 		C.neru_ax_key_event(display, code, 0)
+		hold.release()
 
-		// Sync inside the yield, so the key lands before the tap grabs again.
+		// Sync inside the yield, so the key and the modifier releases land
+		// before the tap grabs again.
 		C.neru_ax_sync(display)
 
 		return nil

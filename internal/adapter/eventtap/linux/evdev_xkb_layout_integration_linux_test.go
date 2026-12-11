@@ -2,10 +2,7 @@
 
 package linux
 
-import (
-	"testing"
-	"unicode/utf8"
-)
+import "testing"
 
 // Scan codes the tests press that the proxy has no constant for, from
 // linux/input-event-codes.h.
@@ -279,9 +276,9 @@ func TestEventTap_SetKeyboardLayout(t *testing.T) {
 	}
 }
 
-// A fed character lands on a key that types it. A key the tap names with it
-// unshifted is found unshifted. Keypad keys name * and + but type keypad
-// keysyms, so those land on the shifted main key.
+// Every character a key types, with or without Shift, is fed on a key that
+// types it. A fresh xkb state checks what the fed key types. A character some
+// key types unshifted is fed unshifted.
 func TestWaylandEvdevCapture_CodeForChar(t *testing.T) {
 	t.Parallel()
 
@@ -304,27 +301,35 @@ func TestWaylandEvdevCapture_CodeForChar(t *testing.T) {
 			}
 			defer capture.destroyTestXkb()
 
+			group := capture.referenceGroup()
+			unshifted := map[rune]bool{}
+
+			for code := uint16(1); code < 128; code++ {
+				unshifted[typed(test.layout, test.variant, group, code, false)] = true
+			}
+
 			checked := 0
 
 			for code := uint16(1); code < 128; code++ {
-				name := capture.keyName(code)
+				for _, shift := range []bool{false, true} {
+					char := typed(test.layout, test.variant, group, code, shift)
+					if char <= ' ' || char == 0x7f {
+						continue
+					}
 
-				char, size := utf8.DecodeRuneInString(name)
-				if name == "" || size != len(name) || char <= ' ' {
-					continue
+					fed, fedShift := capture.codeForChar(char)
+					if fed == 0 || typed(test.layout, test.variant, group, fed, fedShift) != char ||
+						(fedShift && unshifted[char]) {
+						t.Errorf("%q (key %d, shift %v) feeds as key %d, shift %v",
+							char, code, shift, fed, fedShift)
+					}
+
+					checked++
 				}
-
-				fed, shift := capture.codeForChar(char)
-				if fed == 0 || (!shift && capture.keyName(fed) != name) {
-					t.Errorf("%q (key %d) feeds as key %d shift %v, named %q",
-						name, code, fed, shift, capture.keyName(fed))
-				}
-
-				checked++
 			}
 
-			if checked < 40 {
-				t.Errorf("only %d keys name one character", checked)
+			if checked < 80 {
+				t.Errorf("only %d characters checked", checked)
 			}
 		})
 	}
