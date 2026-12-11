@@ -8,12 +8,15 @@ package darwin
 #include <stdlib.h>
 
 extern void eventTapCallbackBridge(char* key, void* userData);
+extern void eventTapTypedCallbackBridge(char* key, char* text, void* userData);
 extern void eventTapPassthroughBridge(void* userData);
 */
 import "C"
 
 import (
 	"sync"
+	"unicode"
+	"unicode/utf8"
 	"unsafe"
 
 	"go.uber.org/zap"
@@ -30,8 +33,10 @@ const (
 )
 
 type callbackEvent struct {
-	kind                callbackEventKind
-	key                 string
+	kind callbackEventKind
+	key  string
+	// text is the character the key types, "" for none (tap.TypedKeySource).
+	text                string
 	passthroughCallback tap.PassthroughCallback
 	// stamp times the key to the screen when debug logging is on.
 	stamp darwin.KeyStamp
@@ -94,6 +99,7 @@ type EventTap struct {
 
 	callbackMu          sync.RWMutex
 	callback            tap.Callback
+	typedCallback       func(key, text string)
 	passthroughCallback tap.PassthroughCallback
 
 	queue        *unboundedQueue
@@ -118,7 +124,11 @@ func NewEventTap(callback tap.Callback, logger *zap.Logger) *EventTap {
 		stopDispatch: make(chan struct{}),
 	}
 
-	eventTap.handle = C.NeruCreateEventTap(C.EventTapCallback(C.eventTapCallbackBridge), nil)
+	eventTap.handle = C.NeruCreateEventTap(
+		C.EventTapCallback(C.eventTapCallbackBridge),
+		C.EventTapTypedCallback(C.eventTapTypedCallbackBridge),
+		nil,
+	)
 	if eventTap.handle == nil {
 		logger.Warn("Failed to create event tap, check Accessibility permissions")
 
@@ -342,18 +352,32 @@ func (et *EventTap) Destroy() {
 	defer et.callbackMu.Unlock()
 
 	et.callback = nil
+	et.typedCallback = nil
 	et.passthroughCallback = nil
 
 	et.logger.Debug("Event tap destroyed")
 }
 
+// SetTypedHandler sets a callback that also gets the character each key
+// types. It replaces the NewEventTap callback while set.
+func (et *EventTap) SetTypedHandler(handler func(key, text string)) {
+	et.callbackMu.Lock()
+	defer et.callbackMu.Unlock()
+
+	et.typedCallback = handler
+}
+
 // handleKeyCallback passes a key from the C tap to the callback, if set.
-func (et *EventTap) handleKeyCallback(key string) {
+func (et *EventTap) handleKeyCallback(key, text string) {
 	et.callbackMu.RLock()
 	callback := et.callback
+	typedCallback := et.typedCallback
 	et.callbackMu.RUnlock()
 
-	if callback != nil {
+	switch {
+	case typedCallback != nil:
+		typedCallback(key, text)
+	case callback != nil:
 		callback(key)
 	}
 }
@@ -377,7 +401,7 @@ func (et *EventTap) startDispatcher() {
 					}
 					switch event.kind {
 					case callbackEventKey:
-						et.handleKeyCallback(event.key)
+						et.handleKeyCallback(event.key, event.text)
 					case callbackEventPassthrough:
 						et.handlePassthroughCallback(event.passthroughCallback)
 					}
@@ -391,7 +415,7 @@ func (et *EventTap) startDispatcher() {
 			}
 			switch event.kind {
 			case callbackEventKey:
-				et.handleKeyCallback(event.key)
+				et.handleKeyCallback(event.key, event.text)
 				darwin.KeyHandled(event.stamp)
 			case callbackEventPassthrough:
 				et.handlePassthroughCallback(event.passthroughCallback)
@@ -409,7 +433,7 @@ func (et *EventTap) stopDispatcher() {
 	et.dispatchWg.Wait()
 }
 
-func (et *EventTap) enqueueKey(key string, stamp darwin.KeyStamp) {
+func (et *EventTap) enqueueKey(key, text string, stamp darwin.KeyStamp) {
 	select {
 	case <-et.stopDispatch:
 		return
@@ -419,6 +443,7 @@ func (et *EventTap) enqueueKey(key string, stamp darwin.KeyStamp) {
 	et.queue.push(callbackEvent{
 		kind:  callbackEventKey,
 		key:   key,
+		text:  text,
 		stamp: stamp,
 	})
 }
@@ -458,8 +483,40 @@ func eventTapCallbackBridge(key *C.char, _ unsafe.Pointer) {
 
 	if eventTap != nil && key != nil {
 		goKey := C.GoString(key)
-		eventTap.enqueueKey(goKey, darwin.TakeKeyStamp())
+		eventTap.enqueueKey(goKey, "", darwin.TakeKeyStamp())
 	}
+}
+
+// eventTapTypedCallbackBridge receives a Shift chord and the character it
+// types from C and queues them for the dispatcher.
+//
+//export eventTapTypedCallbackBridge
+func eventTapTypedCallbackBridge(key, text *C.char, _ unsafe.Pointer) {
+	globalEventTapMu.RLock()
+	eventTap := globalEventTap
+	globalEventTapMu.RUnlock()
+
+	if eventTap == nil || key == nil {
+		return
+	}
+
+	goText := ""
+	if text != nil {
+		goText = printableText(C.GoString(text))
+	}
+
+	eventTap.enqueueKey(C.GoString(key), goText, darwin.TakeKeyStamp())
+}
+
+// printableText returns text if it is one printable rune other than space,
+// else "". Shift+Tab translates to a tab, which vim would take for Tab.
+func printableText(text string) string {
+	r, size := utf8.DecodeRuneInString(text)
+	if size != len(text) || r == ' ' || !unicode.IsPrint(r) {
+		return ""
+	}
+
+	return text
 }
 
 // eventTapPassthroughBridge runs on the tap thread when a modifier shortcut

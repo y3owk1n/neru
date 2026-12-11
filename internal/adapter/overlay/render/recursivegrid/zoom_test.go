@@ -4,6 +4,7 @@ import (
 	"image"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/y3owk1n/neru/internal/domain"
 	domainrecursivegrid "github.com/y3owk1n/neru/internal/domain/recursivegrid"
@@ -51,7 +52,7 @@ func TestZoom_Frame(t *testing.T) {
 			pickedCells := domainrecursivegrid.ComputeGridCells(picked, dims)
 			pickedPointer := pointerAt(300, 300)
 
-			plan, animate := zoom.Plan(true, 2, picked, pickedCells, pickedPointer)
+			plan, animate := zoom.Plan(true, time.Second, 2, picked, pickedCells, pickedPointer)
 			if !animate {
 				t.Fatal("a depth change with animation on must zoom")
 			}
@@ -75,13 +76,14 @@ func TestZoom_Frame(t *testing.T) {
 			}
 
 			if testCase.inPlace {
-				zoom.Plan(false, 2, picked, pickedCells, pickedPointer)
+				zoom.Plan(false, time.Second, 2, picked, pickedCells, pickedPointer)
 			}
 
 			zoom.Drew(2, picked, pickedCells, pickedPointer)
 
 			next, _ := zoom.Plan(
 				true,
+				time.Second,
 				3,
 				deeper,
 				domainrecursivegrid.ComputeGridCells(deeper, dims),
@@ -107,6 +109,50 @@ func TestZoom_Frame(t *testing.T) {
 					"next zoom starts from %v with the pointer at %v, want %v at %v",
 					next.From, next.FromPointer, wantFrom, wantPointer,
 				)
+			}
+		})
+	}
+}
+
+func TestZoom_Plan(t *testing.T) {
+	t.Parallel()
+
+	dims := domain.GridDimensions{Cols: 2, Rows: 2}
+	screen := image.Rect(0, 0, 400, 400)
+	picked := image.Rect(200, 200, 400, 400)
+
+	tests := []struct {
+		name     string
+		enabled  bool
+		duration time.Duration
+		depth    int
+		want     bool
+	}{
+		{name: "depth change zooms", enabled: true, duration: time.Second, depth: 2, want: true},
+		{name: "animation off paints in place", duration: time.Second, depth: 2},
+		{name: "0 ms paints in place", enabled: true, depth: 2},
+		{name: "same depth paints in place", enabled: true, duration: time.Second, depth: 1},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			var zoom Zoom
+
+			zoom.Drew(
+				1,
+				screen,
+				domainrecursivegrid.ComputeGridCells(screen, dims),
+				VirtualPointerState{},
+			)
+
+			_, got := zoom.Plan(
+				testCase.enabled, testCase.duration, testCase.depth, picked,
+				domainrecursivegrid.ComputeGridCells(picked, dims), VirtualPointerState{},
+			)
+			if got != testCase.want {
+				t.Fatalf("animate = %v, want %v", got, testCase.want)
 			}
 		})
 	}

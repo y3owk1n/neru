@@ -25,7 +25,7 @@ func routedKey(t *testing.T, eventTap *EventTap, key string) ([]string, bool) {
 
 	eventTap.SetHandler(func(key string) { arrived <- key })
 
-	consumed := eventTap.handleKey(key, false)
+	consumed := eventTap.handleKey(key, "", false)
 
 	eventTap.dispatchKey(sentinel)
 

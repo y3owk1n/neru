@@ -28,6 +28,30 @@ static char *neru_test_keymap_text(const char *layout, const char *variant, cons
 	xkb_keymap_unref(keymap);
 	return text;
 }
+
+// neru_test_typed is the character evdev code types in layout, with or
+// without Shift, read through a fresh xkb_state rather than the level tables.
+// 0 for none.
+static uint32_t neru_test_typed(const char *layout, const char *variant, int group, uint16_t code, int shift) {
+	struct xkb_context *ctx = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+	if (!ctx)
+		return 0;
+
+	struct xkb_rule_names names = {.layout = layout, .variant = variant};
+	struct xkb_keymap *keymap = xkb_keymap_new_from_names(ctx, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
+	xkb_context_unref(ctx);
+	if (!keymap)
+		return 0;
+
+	struct xkb_state *state = xkb_state_new(keymap);
+	xkb_mod_mask_t mods = shift ? 1u << xkb_keymap_mod_get_index(keymap, XKB_MOD_NAME_SHIFT) : 0;
+	xkb_state_update_mask(state, mods, 0, 0, 0, 0, (xkb_layout_index_t)group);
+	uint32_t typed = xkb_state_key_get_utf32(state, (xkb_keycode_t)code + 8);
+
+	xkb_state_unref(state);
+	xkb_keymap_unref(keymap);
+	return typed;
+}
 */
 import "C"
 
@@ -67,4 +91,36 @@ func newTestXkbCapture(layout, variant, options string) (*waylandEvdevCapture, e
 func (capture *waylandEvdevCapture) destroyTestXkb() {
 	C.neru_xkb_state_destroy((*C.neru_xkb_state)(capture.xkbState))
 	capture.xkbState = nil
+}
+
+// typed is the character code types in group of the named layouts, with or
+// without Shift, from a fresh xkb state. 0 for none.
+func typed(layout, variant string, group int, code uint16, shift bool) rune {
+	cLayout := C.CString(layout)
+	defer C.free(unsafe.Pointer(cLayout))
+
+	cVariant := C.CString(variant)
+	defer C.free(unsafe.Pointer(cVariant))
+
+	var cShift C.int
+	if shift {
+		cShift = 1
+	}
+
+	return rune(C.neru_test_typed(cLayout, cVariant, C.int(group), C.uint16_t(code), cShift))
+}
+
+// referenceGroup is the layout index keys resolve in, 0 for the live one.
+func (capture *waylandEvdevCapture) referenceGroup() int {
+	return max(int(C.neru_xkb_state_reference_index((*C.neru_xkb_state)(capture.xkbState))), 0)
+}
+
+// codeForChar is the key feeds type char with, and whether it takes Shift.
+func (capture *waylandEvdevCapture) codeForChar(char rune) (uint16, bool) {
+	var shift C.int
+
+	code := C.neru_xkb_state_code_for_char(
+		(*C.neru_xkb_state)(capture.xkbState), C.uint32_t(char), &shift)
+
+	return uint16(code), shift != 0
 }

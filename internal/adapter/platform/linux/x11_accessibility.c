@@ -1,10 +1,12 @@
 #include "x11_accessibility.h"
 
+#include <X11/XKBlib.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/XTest.h>
 #include <X11/keysym.h>
 #include <stdlib.h>
+#include <xkbcommon/xkbcommon.h>
 
 Display *neru_ax_open_display(void) { return XOpenDisplay(NULL); }
 
@@ -30,6 +32,45 @@ int neru_ax_button(Display *display, unsigned int button, int pressed) {
  * without right Alt). */
 unsigned int neru_ax_keysym_to_keycode(Display *display, KeySym keysym) {
 	return (unsigned int)XKeysymToKeycode(display, keysym);
+}
+
+/* Waits until the server has handled every request sent so far. */
+void neru_ax_sync(Display *display) { XSync(display, False); }
+
+/* Keycode that types the Unicode character in the active group, at its base or
+ * Shift level, for feeding it. *shift says it takes Shift. 0 when none does.
+ * X and xkbcommon number keysyms the same. */
+unsigned int neru_ax_keycode_for_char(Display *display, unsigned int codepoint, int *shift) {
+	*shift = 0;
+
+	XkbStateRec state;
+	if (XkbGetState(display, XkbUseCoreKbd, &state) != Success)
+		return 0;
+
+	XkbDescPtr xkb = XkbGetMap(display, XkbKeyTypesMask | XkbKeySymsMask, XkbUseCoreKbd);
+	if (!xkb)
+		return 0;
+
+	// Base levels first, so a key that types it unshifted wins.
+	unsigned int found = 0;
+	for (int level = 0; level < 2 && found == 0; level++) {
+		for (int key = xkb->min_key_code; found == 0 && key <= xkb->max_key_code; key++) {
+			int groups = XkbKeyNumGroups(xkb, key);
+			if (groups == 0)
+				continue;
+
+			// A key with fewer groups wraps, the XKB default.
+			int group = state.group % groups;
+			if (level < XkbKeyGroupWidth(xkb, key, group) &&
+			    xkb_keysym_to_utf32(XkbKeySymEntry(xkb, key, level, group)) == codepoint) {
+				found = (unsigned int)key;
+				*shift = level;
+			}
+		}
+	}
+
+	XkbFreeKeyboard(xkb, 0, True);
+	return found;
 }
 
 /* Fills the 32-byte XQueryKeymap vector, one bit per keycode. The only way to

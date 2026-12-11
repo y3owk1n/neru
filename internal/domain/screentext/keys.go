@@ -25,7 +25,8 @@ var namedKeys = map[string]vim.Key{
 }
 
 // shifted maps a digit or symbol to its Shift character on a US layout. Every
-// tap sends "Shift+4" for "$". Linux also sends the typed character (TypedKey).
+// tap sends "Shift+4" for "$", with the typed character (TypedKey) when it has
+// one. This table covers a key sent without it.
 var shifted = map[string]string{
 	"1": "!", "2": "@", "3": "#", "4": "$", "5": "%", "6": "^", "7": "&", "8": "*",
 	"9": "(", "0": ")", "-": "_", "=": "+", "[": "{", "]": "}", "\\": "|",

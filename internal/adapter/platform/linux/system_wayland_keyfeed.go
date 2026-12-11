@@ -5,6 +5,8 @@ package linux
 import (
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/y3owk1n/neru/internal/derrors"
 )
@@ -94,7 +96,7 @@ var modifierNameMap = map[string]string{
 // a keyboard.
 func FeedKey(key string) error {
 	// Validate first so a bad key is CodeInvalidInput on every backend.
-	modifiers, keycode, err := parseKeyString(key)
+	modifiers, keycode, err := parseKeyString(key, waylandLayoutKey)
 	if err != nil {
 		return err
 	}
@@ -110,6 +112,12 @@ func FeedKey(key string) error {
 	}
 
 	if hasVKB {
+		// The virtual keyboard types in its own US keymap.
+		modifiers, keycode, err = parseKeyString(key, nil)
+		if err != nil {
+			return err
+		}
+
 		return feedKeyWlroots(modifiers, keycode)
 	}
 
@@ -196,15 +204,24 @@ func feedKeyWithModifiers(modifiers []string, key func(isDown bool) error) error
 	return err
 }
 
+// LayoutKey resolves a character to the evdev code of the key that types it
+// on the user's layout, and whether that takes Shift. ok is false when no key
+// does.
+type LayoutKey func(char rune) (code uint32, shift, ok bool)
+
 // ParseFeedKey splits a FeedKey key into modifier names (ctrl, shift, alt,
-// cmd) and the main key's evdev keycode, for the X11 XTest path.
-func ParseFeedKey(key string) ([]string, uint32, error) {
-	return parseKeyString(key)
+// cmd) and the main key's evdev keycode, for the X11 XTest path. resolve
+// places a character on the layout, nil for the US table alone.
+func ParseFeedKey(key string, resolve LayoutKey) ([]string, uint32, error) {
+	return parseKeyString(key, resolve)
 }
 
 // parseKeyString splits a canonical key string into lowercase modifier names
-// and the main key's evdev keycode.
-func parseKeyString(key string) ([]string, uint32, error) {
+// and the main key's evdev keycode. A single character goes through resolve
+// first, which adds Shift when the layout needs it (1 on AZERTY). Named keys,
+// and characters resolve can't place, use the US table. A to Z arrive with Shift
+// already added (NormalizeKeyForFeed), so they resolve lowercase.
+func parseKeyString(key string, resolve LayoutKey) ([]string, uint32, error) {
 	parts := strings.Split(key, "+")
 
 	var modifiers []string
@@ -223,6 +240,21 @@ func parseKeyString(key string) ([]string, uint32, error) {
 	mainKey := strings.TrimSpace(parts[len(parts)-1])
 	if mainKey == "" {
 		return nil, 0, derrors.New(derrors.CodeInvalidInput, "key is required")
+	}
+
+	if char, size := utf8.DecodeRuneInString(mainKey); resolve != nil && size == len(mainKey) &&
+		unicode.IsPrint(char) && char != ' ' {
+		if char >= 'A' && char <= 'Z' {
+			char = unicode.ToLower(char)
+		}
+
+		if code, shift, ok := resolve(char); ok {
+			if shift && !slices.Contains(modifiers, modNameShift) {
+				modifiers = append(modifiers, modNameShift)
+			}
+
+			return modifiers, code, nil
+		}
 	}
 
 	code, ok := evdevKeycode[strings.ToLower(mainKey)]

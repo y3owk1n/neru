@@ -26,10 +26,7 @@ const (
 	extendedKeyBit = 1 << 24
 )
 
-var (
-	procSetFocus    = user32.NewProc("SetFocus")
-	procGetKeyState = user32.NewProc("GetKeyState")
-)
+var procSetFocus = user32.NewProc("SetFocus")
 
 func TestFeedKey_ArrivesInOwnedWindow(t *testing.T) {
 	// Window, injection and pump share one thread. Messages go to the creating

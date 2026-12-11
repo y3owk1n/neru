@@ -109,7 +109,7 @@ func TestEnumerateMonitors_StatelessPasses(t *testing.T) {
 }
 
 func TestStartKeyboardHook_OneCallback(t *testing.T) {
-	passThrough := func(string, bool) bool { return false }
+	passThrough := func(string, string, bool) bool { return false }
 
 	warmUp, err := StartKeyboardHook(passThrough)
 	if err != nil {

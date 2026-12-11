@@ -42,7 +42,7 @@ func TestEventTap_BlockedHandler(t *testing.T) {
 
 	returned := make(chan bool, 1)
 
-	go func() { returned <- eventTap.handleKey("a", false) }()
+	go func() { returned <- eventTap.handleKey("a", "", false) }()
 
 	select {
 	case <-handlerEntered:
@@ -82,7 +82,7 @@ func TestEventTap_DispatchKeyOrder(t *testing.T) {
 	})
 
 	for _, key := range keys {
-		eventTap.handleKey(key, false)
+		eventTap.handleKey(key, "", false)
 	}
 
 	for index, want := range keys {
@@ -97,107 +97,166 @@ func TestEventTap_DispatchKeyOrder(t *testing.T) {
 	}
 }
 
-func TestEventTap_DisableFromHandler(t *testing.T) {
+// A key carries the character the hook read for it to the typed handler.
+// German Shift+2 types ", where the US table says @.
+func TestEventTap_SetTypedHandler(t *testing.T) {
 	t.Parallel()
 
-	// A bare letter, so key normalization leaves it as written.
-	const exitKey = "q"
-
 	eventTap := newTestTap(t)
-	eventTap.mu.Lock()
-	eventTap.enabled = true
-	eventTap.mu.Unlock()
 
-	arrived := make(chan string, 8)
-	exitDone := make(chan struct{})
+	type typed struct{ key, text string }
 
-	eventTap.SetHandler(func(key string) {
-		arrived <- key
+	arrived := make(chan typed, 1)
 
-		if key != exitKey {
-			return
-		}
+	eventTap.SetHandler(
+		func(string) { t.Error("the plain handler ran while a typed handler was set") },
+	)
+	eventTap.SetTypedHandler(func(key, text string) { arrived <- typed{key, text} })
 
-		hookReturned := make(chan struct{})
-
-		go func() {
-			defer close(hookReturned)
-
-			eventTap.handleKey("x", false)
-		}()
-
-		select {
-		case <-hookReturned:
-		case <-time.After(time.Second):
-			t.Error("the hook thread waited on the handler during a mode exit")
-		}
-
-		eventTap.Disable()
-		close(exitDone)
-	})
-
-	eventTap.handleKey(exitKey, false)
-
-	select {
-	case <-exitDone:
-	case <-time.After(2 * time.Second):
-		t.Fatal("Disable from the handler never returned: the dispatcher deadlocked against itself")
-	}
-
-	if got := <-arrived; got != exitKey {
-		t.Fatalf("first delivery was %q, want %q", got, exitKey)
-	}
+	eventTap.handleKey("shift+2", `"`, false)
 
 	select {
 	case got := <-arrived:
-		t.Fatalf("%q was delivered after the mode exited", got)
-	case <-time.After(50 * time.Millisecond):
+		if want := (typed{"shift+2", `"`}); got != want {
+			t.Errorf("typed handler got %+v, want %+v", got, want)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the key never reached the typed handler")
 	}
+}
 
-	if eventTap.IsEnabled() {
-		t.Error("the tap reports enabled after Disable")
+func TestEventTap_DisableFromHandler(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name  string
+		typed bool
+	}{{name: "plain"}, {name: "typed", typed: true}} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			// A bare letter, so key normalization leaves it as written.
+			const exitKey = "q"
+
+			eventTap := newTestTap(t)
+			eventTap.mu.Lock()
+			eventTap.enabled = true
+			eventTap.mu.Unlock()
+
+			arrived := make(chan string, 8)
+			exitDone := make(chan struct{})
+
+			handler := func(key string) {
+				arrived <- key
+
+				if key != exitKey {
+					return
+				}
+
+				hookReturned := make(chan struct{})
+
+				go func() {
+					defer close(hookReturned)
+
+					eventTap.handleKey("x", "", false)
+				}()
+
+				select {
+				case <-hookReturned:
+				case <-time.After(time.Second):
+					t.Error("the hook thread waited on the handler during a mode exit")
+				}
+
+				eventTap.Disable()
+				close(exitDone)
+			}
+
+			if test.typed {
+				eventTap.SetTypedHandler(func(key, _ string) { handler(key) })
+			} else {
+				eventTap.SetHandler(handler)
+			}
+
+			eventTap.handleKey(exitKey, "", false)
+
+			select {
+			case <-exitDone:
+			case <-time.After(2 * time.Second):
+				t.Fatal(
+					"Disable from the handler never returned: the dispatcher deadlocked against itself",
+				)
+			}
+
+			if got := <-arrived; got != exitKey {
+				t.Fatalf("first delivery was %q, want %q", got, exitKey)
+			}
+
+			select {
+			case got := <-arrived:
+				t.Fatalf("%q was delivered after the mode exited", got)
+			case <-time.After(50 * time.Millisecond):
+			}
+
+			if eventTap.IsEnabled() {
+				t.Error("the tap reports enabled after Disable")
+			}
+		})
 	}
 }
 
 func TestEventTap_DestroyInFlightKey(t *testing.T) {
 	t.Parallel()
 
-	var eventTap *EventTap
+	for _, test := range []struct {
+		name  string
+		typed bool
+	}{{name: "plain"}, {name: "typed", typed: true}} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 
-	callbackEntered := make(chan struct{})
-	releaseCallback := make(chan struct{})
+			var eventTap *EventTap
 
-	eventTap = NewEventTap(func(string) {
-		close(callbackEntered)
-		<-releaseCallback
+			callbackEntered := make(chan struct{})
+			releaseCallback := make(chan struct{})
 
-		// Blocks forever if Destroy holds et.mu across its wait.
-		eventTap.SetHotkeys(nil)
-	}, nil)
+			deliver := func() {
+				close(callbackEntered)
+				<-releaseCallback
 
-	eventTap.dispatchKey("u")
-	<-callbackEntered
+				// Blocks forever if Destroy holds et.mu across its wait.
+				eventTap.SetHotkeys(nil)
+			}
 
-	destroyReturned := make(chan struct{})
+			eventTap = NewEventTap(func(string) { deliver() }, nil)
+			if test.typed {
+				eventTap.SetTypedHandler(func(_, _ string) { deliver() })
+			}
 
-	go func() {
-		defer close(destroyReturned)
+			eventTap.dispatchKey("u")
+			<-callbackEntered
 
-		eventTap.Destroy()
-	}()
+			destroyReturned := make(chan struct{})
 
-	select {
-	case <-destroyReturned:
-		t.Fatal("Destroy returned while a key was still being delivered")
-	case <-time.After(50 * time.Millisecond):
-	}
+			go func() {
+				defer close(destroyReturned)
 
-	close(releaseCallback)
+				eventTap.Destroy()
+			}()
 
-	select {
-	case <-destroyReturned:
-	case <-time.After(2 * time.Second):
-		t.Fatal("Destroy never returned: the dispatcher is parked on a lock Destroy holds")
+			select {
+			case <-destroyReturned:
+				t.Fatal("Destroy returned while a key was still being delivered")
+			case <-time.After(50 * time.Millisecond):
+			}
+
+			close(releaseCallback)
+
+			select {
+			case <-destroyReturned:
+			case <-time.After(2 * time.Second):
+				t.Fatal("Destroy never returned: the dispatcher is parked on a lock Destroy holds")
+			}
+		})
 	}
 }
 
@@ -212,10 +271,10 @@ func TestEventTap_ModifierRepeat(t *testing.T) {
 
 	// Windows repeats a held modifier's down.
 	for range 3 {
-		eventTap.handleKey("Ctrl", false)
+		eventTap.handleKey("Ctrl", "", false)
 	}
 
-	eventTap.handleKey("Ctrl", true)
+	eventTap.handleKey("Ctrl", "", true)
 
 	want := []string{"__modifier_ctrl_down", "__modifier_ctrl_up"}
 	for index, wantKey := range want {

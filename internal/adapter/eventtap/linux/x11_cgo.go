@@ -170,12 +170,7 @@ func (et *EventTap) runX11() {
 	et.x11Grabbed.Store(true)
 	defer et.x11Grabbed.Store(false)
 
-	// Count modifiers held at grab time so their releases don't arm
-	// detection early. With none held it arms now, as evdev does.
-	modState := x11QueryModifierState(display)
-	if modState.allZero() {
-		et.stickyArmDetection()
-	}
+	modifiers := et.x11BeginModifiers(x11QueryModifierState(display))
 
 	// Read per activation, so a layout change applies at the next mode start.
 	asciiGroups := uint(C.neru_eventtap_ascii_groups(display))
@@ -184,10 +179,6 @@ func (et *EventTap) runX11() {
 	// Keycodes down since the grab. Detectable autorepeat repeats KeyPress,
 	// and counting modifier repeats would keep sticky detection disarmed.
 	down := make(map[C.uint]struct{})
-
-	// Modifiers the user pressed since the grab. A sticky modifier Neru holds
-	// through XTest is left out, so a tap of its other key still clears it.
-	var physical linuxModifierState
 
 	for {
 		select {
@@ -205,11 +196,8 @@ func (et *EventTap) runX11() {
 					return
 				}
 
-				// Keys may have changed while the window had them. Neru's own
-				// XTest holds are left out, or they hide a release the user made.
-				injected := modState.minus(physical)
-				modState = x11QueryModifierState(display)
-				physical.capAt(modState.minus(injected))
+				// Keys may have changed while the window had them.
+				modifiers.resync(x11QueryModifierState(display))
 				x11ForgetReleasedKeys(display, down)
 			case <-time.After(x11PollingInterval):
 			}
@@ -243,33 +231,7 @@ func (et *EventTap) runX11() {
 				continue
 			}
 
-			isDown := eventType == C.KeyPress
-
-			// A mode switch, or releases hidden by a yield, can leave detection
-			// off with nothing held.
-			if isDown && !et.stickyDetectionArmed() && modState.allZero() {
-				et.stickyArmDetection()
-			}
-
-			modState.update(modifier, isDown)
-
-			if et.consumeSyntheticModifierEvent(modifier, isDown) {
-				continue
-			}
-
-			wasHeld := physical.held(modifier)
-			physical.update(modifier, isDown)
-
-			if wasHeld != physical.held(modifier) && et.stickyToggleEnabled() &&
-				et.stickyDetectionArmed() {
-				et.dispatchKey(keyvocab.ModifierToggleEvent(modifier, isDown))
-			}
-
-			// Re-arm once nothing is held, so releasing the activation chord
-			// doesn't toggle.
-			if !isDown && !et.stickyDetectionArmed() && modState.allZero() {
-				et.stickyArmDetection()
-			}
+			et.x11ModifierKey(&modifiers, modifier, eventType == C.KeyPress)
 
 			continue
 		}
@@ -287,7 +249,7 @@ func (et *EventTap) runX11() {
 		xkey.state &^= C.ShiftMask
 		length, keysym := x11LookupInGroup(xkey, group, buffer)
 
-		key := x11ChordFromLookup(&modState, length, buffer, keysym)
+		key := x11ChordFromLookup(&modifiers.held, length, buffer, keysym)
 		if key == "" {
 			continue
 		}

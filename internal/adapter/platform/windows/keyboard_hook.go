@@ -54,7 +54,7 @@ type KeyboardHook struct {
 	mu       sync.Mutex
 	hook     uintptr
 	threadID uint32
-	callback func(key string, isUp bool) bool
+	callback func(key, text string, isUp bool) bool
 	stopCh   chan struct{}
 	doneCh   chan struct{}
 	startErr chan error
@@ -101,8 +101,9 @@ var (
 	)
 )
 
-// StartKeyboardHook installs a WH_KEYBOARD_LL hook and begins dispatching events.
-func StartKeyboardHook(callback func(key string, isUp bool) bool) (*KeyboardHook, error) {
+// StartKeyboardHook installs a WH_KEYBOARD_LL hook and begins dispatching
+// events. text is TypedText for a key down, else "".
+func StartKeyboardHook(callback func(key, text string, isUp bool) bool) (*KeyboardHook, error) {
 	if callback == nil {
 		return nil, errKeyboardHookCallbackNil
 	}
@@ -219,7 +220,13 @@ func keyboardHookProc(code int, wParam uintptr, lParam unsafe.Pointer) uintptr {
 	}
 
 	key := hookKeyName(kbd.vkCode, isUp)
-	if key != "" && current.callback(key, isUp) {
+
+	text := ""
+	if key != "" && !isUp && !isModifierVirtualKey(kbd.vkCode) {
+		text = TypedText(kbd.vkCode)
+	}
+
+	if key != "" && current.callback(key, text, isUp) {
 		return 1
 	}
 

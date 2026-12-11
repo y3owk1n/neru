@@ -159,12 +159,17 @@ func TestTransitionOrigins_Precedence(t *testing.T) {
 }
 
 // easeOut is the config default curve.
-const easeOut = "ease_out"
+const (
+	easeIn    = "ease_in"
+	easeOut   = "ease_out"
+	easeInOut = "ease_in_out"
+)
 
 func TestEase(t *testing.T) {
 	t.Parallel()
 
-	const eps = 1e-9
+	// Core Animation's own values (CAMediaTimingFunction), to four places.
+	const eps = 5e-5
 
 	tests := []struct {
 		name     string
@@ -173,14 +178,19 @@ func TestEase(t *testing.T) {
 		want     float64
 	}{
 		{"linear midpoint", "linear", 0.5, 0.5},
-		{"ease_in midpoint", "ease_in", 0.5, 0.125},
-		{"ease_out midpoint", easeOut, 0.5, 0.875},
-		{"ease_in_out midpoint", "ease_in_out", 0.5, 0.5},
-		{"ease_in_out quarter is smoothstep", "ease_in_out", 0.25, 0.15625},
-		{"unknown falls back to ease_out", "wobble", 0.5, 0.875},
-		{"empty falls back to ease_out", "", 0.5, 0.875},
+		{"ease_in quarter", easeIn, 0.25, 0.0935},
+		{"ease_in midpoint", easeIn, 0.5, 0.3154},
+		{"ease_in three quarters", easeIn, 0.75, 0.6219},
+		{"ease_out quarter", easeOut, 0.25, 0.3781},
+		{"ease_out midpoint", easeOut, 0.5, 0.6846},
+		{"ease_out three quarters", easeOut, 0.75, 0.9065},
+		{"ease_in_out quarter", easeInOut, 0.25, 0.1292},
+		{"ease_in_out midpoint", easeInOut, 0.5, 0.5},
+		{"ease_in_out three quarters", easeInOut, 0.75, 0.8708},
+		{"unknown falls back to ease_out", "wobble", 0.5, 0.6846},
+		{"empty falls back to ease_out", "", 0.5, 0.6846},
 		{"clamped low", "linear", -1, 0},
-		{"clamped high", "ease_in", 2, 1},
+		{"clamped high", easeIn, 2, 1},
 		{"zero", easeOut, 0, 0},
 		{"one", easeOut, 1, 1},
 	}

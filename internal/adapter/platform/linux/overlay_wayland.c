@@ -1481,14 +1481,11 @@ void neru_wayland_overlay_text(
 		double scr_y = y - scr->y;
 
 		cairo_t *cr = scr->cr;
-		cairo_text_extents_t extents;
 		cairo_save(cr);
 		cairo_select_font_face(
 		    cr, resolved_family, CAIRO_FONT_SLANT_NORMAL, bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
 		cairo_set_font_size(cr, font_size);
-		cairo_text_extents(cr, text, &extents);
-		cairo_move_to(
-		    cr, scr_x - (extents.width / 2.0) - extents.x_bearing, scr_y - (extents.height / 2.0) - extents.y_bearing);
+		neru_font_move_centered(cr, text, scr_x, scr_y);
 		// cairo_show_text advances the current point, so the rest follows the prefix.
 		if (matched_len > 0) {
 			neru_wayland_overlay_color(cr, matched_color);

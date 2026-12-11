@@ -2,6 +2,7 @@ package recursivegrid
 
 import (
 	"image"
+	"time"
 
 	"github.com/y3owk1n/neru/internal/adapter/overlay/render/motion"
 )
@@ -35,13 +36,18 @@ type ZoomPlan struct {
 }
 
 // Plan returns the transition from the last draw to cells at depth. It returns
-// false when the draw paints in place: animation off, nothing drawn since
-// Forget, or the same depth. Then the last transition's cells are dropped.
+// false when the draw paints in place: animation off or 0 ms, nothing drawn
+// since Forget, or the same depth. Then the last transition's cells are
+// dropped.
 func (z *Zoom) Plan(
-	animate bool, depth int, bounds image.Rectangle, cells []image.Rectangle,
+	enabled bool,
+	duration time.Duration,
+	depth int,
+	bounds image.Rectangle,
+	cells []image.Rectangle,
 	pointer VirtualPointerState,
 ) (ZoomPlan, bool) {
-	if !animate || !z.hasLast || depth == z.lastDepth || z.lastBounds.Empty() {
+	if !enabled || duration <= 0 || !z.hasLast || depth == z.lastDepth || z.lastBounds.Empty() {
 		z.animRects = nil
 
 		return ZoomPlan{}, false

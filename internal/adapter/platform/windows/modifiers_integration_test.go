@@ -148,7 +148,7 @@ func TestStickyModifiers(t *testing.T) {
 
 	hwnd := newLoneTapTestWindow(t)
 
-	hook, err := StartKeyboardHook(func(string, bool) bool { return false })
+	hook, err := StartKeyboardHook(func(string, string, bool) bool { return false })
 	if err != nil {
 		t.Skipf("skipping: cannot install a keyboard hook here (%v)", err)
 	}

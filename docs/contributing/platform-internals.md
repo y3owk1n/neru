@@ -385,7 +385,7 @@ compositor.
 
 **One key, one name.** Each backend names a key by the character it types
 without Shift, or by keysym name when it types none. So Shift plus the `;` key
-is `Shift+;` everywhere. The Linux taps also send the character the key types
+is `Shift+;` everywhere. Every tap also sends the character the key types
 with Shift (`tap.TypedKeySource`). Hint search and vim type it, and a binding
 written with it (`Shift+:`) still matches until v2, which removes that
 spelling. On a non-QWERTY layout, a `[hotkeys]` chord binds the key that types
@@ -405,6 +405,13 @@ when its letter row types ASCII.
 - `general.kb_layout_to_use` forces the reference: an XKB layout name on Linux,
   which the X11 `[hotkeys]` grab also follows, or a keyboard layout identifier
   on Windows.
+
+`action feed` places a lone character by the layout too, at its base or Shift
+level. X11 looks it up in the active group with XKB, since XTest types in that
+group. Wayland looks it up in the reference layout of a keymap that Neru reads
+over its own connection at startup. That lookup ignores
+`general.kb_layout_to_use`. The wlroots virtual keyboard uploads a US keymap, so it keeps US codes. Anything
+not found, named keys included, uses the US table.
 
 With `us,ru` or `ru,us`, bindings, hint labels and grid keys stay on their
 physical keys while Russian is active. Caps Lock, NumLock and AltGr still pick

@@ -67,10 +67,10 @@ Some extensions have no fallback, such as `SystemCursorHider`. A caller that
 finds no implementation refuses with `CodeNotSupported`. So a platform must
 not implement one with methods that do nothing.
 
-Three extensions sit outside `ports`, on the Linux `tap.Tap` backend
-contract. `SyntheticModifierSink` and `KeyboardYielder` exist because only X11
-cannot tell its own injected key events from the user's. `TypedKeySource`
-sends the character a key types, which only the Linux taps know.
+Three extensions sit outside `ports`, on the `tap.Tap` backend contract.
+`SyntheticModifierSink` and `KeyboardYielder` are Linux only. They exist
+because only X11 cannot tell its own injected key events from the user's.
+`TypedKeySource` sends the character a key types. Every tap implements it.
 
 ### Not ports
 

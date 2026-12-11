@@ -690,9 +690,9 @@ func (o *sharedOverlay) drawRecursiveGridWithSubKeyPreview(
 
 	cellRects := recursivegrid.ComputeGridCells(bounds, dims)
 
-	plan, animate := o.zoom.Plan(
-		animEnabled && animDurationMS > 0, depth, bounds, cellRects, virtualPointer,
-	)
+	duration := time.Duration(animDurationMS) * time.Millisecond
+
+	plan, animate := o.zoom.Plan(animEnabled, duration, depth, bounds, cellRects, virtualPointer)
 	if animate {
 		animStop := make(chan struct{})
 		animDone := make(chan struct{})
@@ -703,7 +703,7 @@ func (o *sharedOverlay) drawRecursiveGridWithSubKeyPreview(
 			plan,
 			[]rune(strings.ToUpper(keys)), []rune(strings.ToUpper(nextKeys)),
 			nextDims, style,
-			time.Duration(animDurationMS)*time.Millisecond, animStop, animDone,
+			duration, animStop, animDone,
 		)
 	} else {
 		o.clearAndDraw(

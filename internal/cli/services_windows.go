@@ -804,13 +804,16 @@ func logonTriggerEnabled(xml string) bool {
 	return !strings.Contains(trigger, "<Enabled>false</Enabled>")
 }
 
-// Task states in Task Scheduler's words. "ready" is glossed since it means not
-// running.
+// Task states as `neru services status` prints them, mostly in Task
+// Scheduler's words. "ready" is glossed since it means not running. A disabled
+// task reads stopped, as on macOS and Linux. taskWordDisabled is for the login
+// column.
 const (
 	taskWordRunning  = "running"
 	taskWordReady    = "ready (not running)"
 	taskWordQueued   = "queued"
 	taskWordDisabled = "disabled"
+	taskWordStopped  = "stopped"
 	taskWordUnknown  = "unknown"
 )
 
@@ -823,7 +826,7 @@ func taskStateWord(state int32) string {
 	case taskStateQueued:
 		return taskWordQueued
 	case taskStateDisabled:
-		return taskWordDisabled
+		return taskWordStopped
 	default:
 		return taskWordUnknown
 	}

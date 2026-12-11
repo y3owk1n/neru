@@ -19,9 +19,11 @@
 /// @return 1 if user clicked OK, 2 if user clicked Copy Path, 0 otherwise
 int NeruShowConfigValidationErrorAlert(const char *title, const char *body, const char *configPath);
 
-/// Show an alert saying Neru failed to start, before the daemon exits.
-/// @param errorMessage The startup error to display
-void NeruShowStartupFailureAlert(const char *errorMessage);
+/// Show an alert saying Neru failed to start, before the daemon exits, worded
+/// by configalert
+/// @param title The alert heading
+/// @param body The startup error and where to look next
+void NeruShowStartupFailureAlert(const char *title, const char *body);
 
 /// Show a config onboarding alert for new users
 /// @param configPath The default config path that will be created

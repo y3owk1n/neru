@@ -6,8 +6,12 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/y3owk1n/neru/internal/adapter/eventtap/tap"
+	eventtapwindows "github.com/y3owk1n/neru/internal/adapter/eventtap/windows"
 	infrasystray "github.com/y3owk1n/neru/internal/adapter/systray"
 )
+
+// The factory only builds the Windows tap, which sends typed characters.
+var _ tap.TypedKeySource = (*eventtapwindows.EventTap)(nil)
 
 // initializePlatformLogger is a no-op on Windows.
 func initializePlatformLogger(_ *zap.Logger) {}
@@ -21,8 +25,12 @@ func registerSyntheticModifierSink(_ tap.Tap, _ *zap.Logger) {}
 // typed keys through.
 func registerKeyboardYielder(_ tap.Tap, _ *zap.Logger) {}
 
-// registerTypedKeys is a no-op on Windows, whose tap sends no typed character.
-func registerTypedKeys(_ tap.Tap, _ *App) {}
+// registerTypedKeys has the tap send each key's typed character with it.
+func registerTypedKeys(built tap.Tap, app *App) {
+	if source, ok := built.(tap.TypedKeySource); ok {
+		source.SetTypedHandler(app.HandleTypedKeyPress)
+	}
+}
 
 // connectUIChangeSource is a no-op on Windows. The app watcher already
 // watches the focused app's UI.

@@ -68,6 +68,8 @@ func WarmWaylandInput() error {
 		return nil
 	}
 
+	warmFeedKeymap()
+
 	hasVirtualPointer, err := wlrootsHasVirtualPointer()
 	if err != nil {
 		return err
