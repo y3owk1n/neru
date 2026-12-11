@@ -133,7 +133,7 @@ func holdModifiers(modifiers action.Modifiers) (modifierHold, error) {
 	hold := modifierHold{plan: modifierstate.PlanFor(modifierKeysFrom(isVirtualKeyDown), modifiers)}
 
 	for index, edit := range hold.plan.Suppress {
-		err := sendKeyboardInput(uint16(edit.Keycode), true)
+		err := sendModifierKey(uint16(edit.Keycode), true)
 		if err != nil {
 			hold.plan.Suppress = hold.plan.Suppress[:index]
 			hold.plan.Press = nil
@@ -144,7 +144,7 @@ func holdModifiers(modifiers action.Modifiers) (modifierHold, error) {
 	}
 
 	for index, edit := range hold.plan.Press {
-		err := sendKeyboardInput(uint16(edit.Keycode), false)
+		err := sendModifierKey(uint16(edit.Keycode), false)
 		if err != nil {
 			hold.plan.Press = hold.plan.Press[:index]
 			hold.release()
@@ -167,7 +167,7 @@ func (h modifierHold) release() {
 	released := endReleaseTracking()
 
 	for _, edit := range h.plan.Press {
-		_ = sendKeyboardInput(uint16(edit.Keycode), true)
+		_ = sendModifierKey(uint16(edit.Keycode), true)
 	}
 
 	if len(h.plan.Suppress) == 0 {
@@ -179,8 +179,44 @@ func (h modifierHold) release() {
 			continue
 		}
 
-		_ = sendKeyboardInput(uint16(edit.Keycode), false)
+		_ = sendModifierKey(uint16(edit.Keycode), false)
 	}
+}
+
+// vkMenuMask is an unassigned virtual key. Tapping it beside an Alt or Win
+// edit keeps Windows from reading a lone tap, which opens the menu bar or
+// Start.
+const vkMenuMask = 0xE8
+
+// sendModifierKey sends one modifier key edit for a hold. It taps vkMenuMask
+// before an Alt or Win up, which Neru sends, and after an Alt or Win down,
+// which the user may release later.
+func sendModifierKey(virtualKey uint16, isUp bool) error {
+	switch virtualKey {
+	case vkLMenu, vkRMenu, vkLWin, vkRWin:
+	default:
+		return sendKeyboardInput(virtualKey, isUp)
+	}
+
+	if isUp {
+		tapMenuMask()
+
+		return sendKeyboardInput(virtualKey, true)
+	}
+
+	err := sendKeyboardInput(virtualKey, false)
+	if err == nil {
+		tapMenuMask()
+	}
+
+	return err
+}
+
+// tapMenuMask presses and releases vkMenuMask. A failure only risks the menu
+// it guards against, so it is dropped.
+func tapMenuMask() {
+	_ = sendKeyboardInput(vkMenuMask, false)
+	_ = sendKeyboardInput(vkMenuMask, true)
 }
 
 // windowsDragModifiers keeps a mouse down's hold until the mouse up that ends
