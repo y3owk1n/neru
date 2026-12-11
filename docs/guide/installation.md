@@ -32,7 +32,7 @@ All flags, and where each file goes, are in
 ### Channels and versions
 
 The default is the latest **stable** release. **Nightly** is rebuilt from
-each push to `main`. A rerun stays on the installed channel, and the script
+each commit on `main` that passes CI. A rerun stays on the installed channel, and the script
 asks before it switches channels.
 
 ```bash
