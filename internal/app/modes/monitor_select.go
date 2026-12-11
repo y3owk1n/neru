@@ -234,6 +234,8 @@ func (h *handlerState) discoverMonitorsForSelection() ([]monitorSelectTarget, er
 		return nil, err
 	}
 
+	screens = distinctScreens(screens)
+
 	monitors := make([]monitorSelectTarget, 0, len(screens))
 	for _, screen := range screens {
 		monitors = append(monitors, monitorSelectTarget{
