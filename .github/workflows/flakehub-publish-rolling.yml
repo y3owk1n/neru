@@ -1,17 +1,26 @@
-name: "Publish every Git push to main to FlakeHub"
+name: "Publish main to FlakeHub once CI passes"
+# Publishes a commit only after CI passed on it, as nightly does. The checkout is
+# the commit CI tested, and flakehub-push versions what is checked out.
 on:
-    push:
-        branches:
-            - "main"
+    workflow_run:
+        workflows: [CI]
+        types: [completed]
+        branches: [main]
+concurrency:
+    group: flakehub-publish
+    cancel-in-progress: true
 jobs:
     flakehub-publish:
+        if: github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success'
         runs-on: "ubuntu-latest"
+        timeout-minutes: 30
         permissions:
             id-token: "write"
             contents: "read"
         steps:
             - uses: "actions/checkout@v7"
               with:
+                  ref: ${{ github.event.workflow_run.head_sha }}
                   persist-credentials: false
             # Both third-party actions below are pinned by commit, because this job has
             # `id-token: write` and they could publish a flake as this repo. Tags and

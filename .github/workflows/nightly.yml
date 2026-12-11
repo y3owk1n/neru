@@ -1,7 +1,11 @@
+# Nightly publishes a commit only after CI passed on it. SHA is the commit the
+# CI run tested, which main may have moved past by now (GITHUB_SHA here is main's
+# tip). A CHANGELOG-only release commit skips CI, so it gets no nightly of its own.
 on:
-    push:
-        branches:
-            - main
+    workflow_run:
+        workflows: [CI]
+        types: [completed]
+        branches: [main]
 
 concurrency:
     group: nightly
@@ -14,7 +18,10 @@ name: nightly
 
 jobs:
     prepare-nightly-release:
+        if: github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success'
         runs-on: ubuntu-latest
+        env:
+            SHA: ${{ github.event.workflow_run.head_sha }}
         outputs:
             release_tag: ${{ steps.meta.outputs.release_tag }}
             version_override: ${{ steps.meta.outputs.version_override }}
@@ -23,6 +30,7 @@ jobs:
         steps:
             - uses: actions/checkout@v7
               with:
+                  ref: ${{ github.event.workflow_run.head_sha }}
                   fetch-depth: 0
 
             - name: Compute nightly metadata
@@ -30,7 +38,7 @@ jobs:
               run: |
                   echo "release_tag=nightly" >> "$GITHUB_OUTPUT"
                   TIMESTAMP="$(date -u +'%Y%m%d%H%M%S')"
-                  echo "version_override=nightly-${TIMESTAMP}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+                  echo "version_override=nightly-${TIMESTAMP}-${SHA::7}" >> "$GITHUB_OUTPUT"
                   echo "macos_bundle_version=${TIMESTAMP}" >> "$GITHUB_OUTPUT"
                   echo "macos_short_version=0.0.0" >> "$GITHUB_OUTPUT"
 
@@ -38,8 +46,8 @@ jobs:
               env:
                   GH_TOKEN: ${{ github.token }}
               run: |
-                  SHORT_SHA="${GITHUB_SHA::7}"
-                  COMMIT_URL="https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
+                  SHORT_SHA="${SHA::7}"
+                  COMMIT_URL="https://github.com/${GITHUB_REPOSITORY}/commit/${SHA}"
                   NOTES_FILE="$(mktemp)"
                   cat > "${NOTES_FILE}" <<EOF
                   This pre-release is automatically built from the latest commit on \`main\`.
@@ -51,7 +59,7 @@ jobs:
 
                   - **Commit:** [\`${SHORT_SHA}\`](${COMMIT_URL})
                   - **Branch:** \`main\`
-                  - **Full SHA:** \`${GITHUB_SHA}\`
+                  - **Full SHA:** \`${SHA}\`
 
                   ### Artifacts
 
@@ -67,18 +75,18 @@ jobs:
                   If nightly regresses, please include the commit above when filing an issue so we can narrow it down faster.
                   EOF
 
-                  git tag -f nightly "${GITHUB_SHA}"
+                  git tag -f nightly "${SHA}"
                   git push origin refs/tags/nightly:refs/tags/nightly --force
 
                   if gh release view nightly &>/dev/null; then
                       gh release edit nightly \
-                        --target "${GITHUB_SHA}" \
+                        --target "${SHA}" \
                         --notes-file "${NOTES_FILE}" \
                         --prerelease \
                         --latest=false
                   else
                       gh release create nightly \
-                        --target "${GITHUB_SHA}" \
+                        --target "${SHA}" \
                         --title "Neru Nightly" \
                         --notes-file "${NOTES_FILE}" \
                         --prerelease \
@@ -96,6 +104,7 @@ jobs:
             attestations: write
         uses: ./.github/workflows/publish-artifacts.yml
         with:
+            ref: ${{ github.event.workflow_run.head_sha }}
             release_tag: ${{ needs.prepare-nightly-release.outputs.release_tag }}
             version_override: ${{ needs.prepare-nightly-release.outputs.version_override }}
             macos_bundle_version: ${{ needs.prepare-nightly-release.outputs.macos_bundle_version }}

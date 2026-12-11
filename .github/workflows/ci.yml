@@ -19,11 +19,12 @@ name: CI
 permissions:
     contents: read
     pull-requests: read
-# A force-push makes the running PR job obsolete, so cancel it instead of
-# queueing another 17-job matrix. Runs on main are not canceled.
+# A newer push makes the running job obsolete, on a PR and on main. The run on
+# main's newest commit still checks everything merged before it, and nightly and
+# FlakeHub publish only a commit whose run passed.
 concurrency:
     group: ci-${{ github.workflow }}-${{ github.ref }}
-    cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+    cancel-in-progress: true
 jobs:
     checks:
         name: ${{ matrix.check }} (${{ matrix.os }})
@@ -34,17 +35,14 @@ jobs:
             fail-fast: false
             matrix:
                 os: [macos-latest, ubuntu-latest, windows-latest]
+                # Two jobs per OS. static runs lint, vet, build, vuln (and clang-format on
+                # macOS) one after another, which still ends before test. An account runs
+                # at most 5 macOS jobs at once, and every job spends 20 to 100 s on setup.
+                #
                 # vuln runs on every OS. govulncheck follows build tags, so a Windows-only
                 # dependency is invisible from a macOS run.
-                check: [lint, vet, test, build, vuln]
+                check: [static, test]
                 include:
-                    # Formatting check only on macOS (Objective-C clang-format)
-                    - os: macos-latest
-                      check: formatting
-                    # Coverage only on macOS, the reference platform. The other platforms would
-                    # only differ by build tags.
-                    - os: macos-latest
-                      check: coverage
                     # The desktop test tier, once per Linux display stack. `desktop` is sway on
                     # the wlroots headless backend, the blessed stack of ADR 0013 (behavioral
                     # parity). `desktop-x11` runs under Xvfb, where ADR 0013 asks for capability
@@ -63,8 +61,12 @@ jobs:
                       session: Xvfb with openbox (X11)
                       session_packages: xvfb x11-utils x11-xkb-utils openbox
         runs-on: ${{ matrix.os }}
-        # Both desktop legs block. They are the only jobs that test Linux behavior,
-        # and Neru is developed on macOS. Advisory jobs let Linux regressions merge.
+        # A hung job would hold a macOS slot for the 6 hour default. The desktop legs
+        # get longer, since their test step alone may take 40 minutes.
+        timeout-minutes: ${{ startsWith(matrix.check, 'desktop') && 50 || 25 }}
+        # Both desktop legs fail the run, but the ruleset doesn't require them, so a
+        # red leg doesn't block a merge. They are the only jobs that test Linux
+        # behavior, and Neru is developed on macOS.
         #
         # They went 40 runs each on PRs and main with no failing step (counted from
         # step conclusions, since job-level continue-on-error reports success). Detail
@@ -106,37 +108,75 @@ jobs:
             # versions in oku.lock, on every OS. The action installs the oku release that
             # matches its tag.
             - name: Setup the toolchain
+              id: toolchain
               uses: y3owk1n/oku@v0.18.5
               env:
                   GITHUB_TOKEN: ${{ github.token }}
 
-            # Run checks on macOS
-            - name: Run just lint
-              if: matrix.check == 'lint' && runner.os == 'macOS'
-              run: just lint
+            # Go's build and module caches, and golangci-lint's. Every run restores
+            # the newest one saved from main. A push to main saves one at most once a
+            # day. PR runs never save, which keeps the entries few.
+            - name: Locate the Go caches
+              id: gocache
+              shell: bash
+              run: |
+                  {
+                    echo "day=$(date -u +%F)"
+                    echo "build=$(go env GOCACHE)"
+                    echo "modules=$(go env GOMODCACHE)"
+                  } >> "$GITHUB_OUTPUT"
+                  echo "GOLANGCI_LINT_CACHE=${RUNNER_TEMP}/golangci-lint" >> "$GITHUB_ENV"
 
+            - name: Restore the Go caches
+              id: gocache-restore
+              uses: actions/cache/restore@v6
+              with:
+                  path: |
+                      ${{ steps.gocache.outputs.build }}
+                      ${{ steps.gocache.outputs.modules }}
+                      ${{ runner.temp }}/golangci-lint
+                  key: go-${{ runner.os }}-${{ matrix.check }}-${{ hashFiles('go.sum') }}-${{ steps.gocache.outputs.day }}
+                  restore-keys: |
+                      go-${{ runner.os }}-${{ matrix.check }}-${{ hashFiles('go.sum') }}-
+                      go-${{ runner.os }}-${{ matrix.check }}-
+
+            # Each static step runs even when an earlier one failed, so one run reports
+            # every problem, as long as the toolchain is there.
             - name: Run just fmt-check
-              if: matrix.check == 'formatting' && runner.os == 'macOS'
+              if: matrix.check == 'static' && runner.os == 'macOS'
               run: just fmt-check
 
+            - name: Run just lint
+              if: ${{ !cancelled() && steps.toolchain.outcome == 'success' && matrix.check == 'static' }}
+              run: just lint
+
             - name: Run just vet
-              if: matrix.check == 'vet' && runner.os == 'macOS'
+              if: ${{ !cancelled() && steps.toolchain.outcome == 'success' && matrix.check == 'static' }}
               run: just vet
 
             - name: Run just build
-              if: matrix.check == 'build' && runner.os == 'macOS'
+              if: ${{ !cancelled() && steps.toolchain.outcome == 'success' && matrix.check == 'static' }}
               run: just build
-
-            - name: Run just test-ci
-              if: matrix.check == 'test' && runner.os == 'macOS'
-              run: just test-ci
+              shell: bash
 
             - name: Run just vuln
-              if: matrix.check == 'vuln' && runner.os == 'macOS'
+              if: ${{ !cancelled() && steps.toolchain.outcome == 'success' && matrix.check == 'static' }}
               run: just vuln
+              shell: bash
 
+            - name: Run just test-ci
+              if: matrix.check == 'test'
+              run: just test-ci
+              shell: bash
+
+            - name: Run just test-nocgo
+              if: matrix.check == 'test' && runner.os == 'Linux'
+              run: just test-nocgo
+
+            # Coverage on macOS, the reference platform, for main only. It reruns the
+            # unit tests and gates nothing, so a PR doesn't wait for it.
             - name: Run just coverage
-              if: matrix.check == 'coverage'
+              if: matrix.check == 'test' && runner.os == 'macOS' && github.event_name == 'push'
               run: |
                   just coverage
                   {
@@ -148,40 +188,12 @@ jobs:
                   } >> "$GITHUB_STEP_SUMMARY"
 
             - name: Upload coverage profile
-              if: matrix.check == 'coverage'
+              if: matrix.check == 'test' && runner.os == 'macOS' && github.event_name == 'push'
               uses: actions/upload-artifact@v7
               with:
                   name: coverage
                   path: coverage.txt
                   retention-days: 14
-
-            # Run checks directly on Windows & Linux
-            - name: Run just lint (native)
-              if: matrix.check == 'lint' && (runner.os == 'Windows' || runner.os == 'Linux')
-              run: just lint
-
-            - name: Run just vet (native)
-              if: matrix.check == 'vet' && (runner.os == 'Windows' || runner.os == 'Linux')
-              run: just vet
-
-            - name: Run just build (native)
-              if: matrix.check == 'build' && (runner.os == 'Windows' || runner.os == 'Linux')
-              run: just build
-              shell: bash
-
-            - name: Run just test-ci (native)
-              if: matrix.check == 'test' && (runner.os == 'Windows' || runner.os == 'Linux')
-              run: just test-ci
-              shell: bash
-
-            - name: Run just test-nocgo
-              if: matrix.check == 'test' && runner.os == 'Linux'
-              run: just test-nocgo
-
-            - name: Run just vuln (native)
-              if: matrix.check == 'vuln' && (runner.os == 'Windows' || runner.os == 'Linux')
-              run: just vuln
-              shell: bash
 
             # ---------------------------------------------------------------
             # Desktop legs: the steps below run only when matrix.check starts with
@@ -489,7 +501,7 @@ jobs:
                   {
                     echo "### Linux desktop tier — ${SESSION}"
                     echo ""
-                    echo "Blocking: a failure here reds the pull request."
+                    echo "A failure here reds the pull request."
                     echo "See docs/contributing/development.md for what it covers."
                     echo ""
                     echo "| | Count |"
@@ -574,3 +586,13 @@ jobs:
                       ${{ runner.temp }}/net-supported.log
                   if-no-files-found: warn
                   retention-days: 14
+
+            - name: Save the Go caches
+              if: ${{ !cancelled() && steps.gocache.outcome == 'success' && github.event_name == 'push' && steps.gocache-restore.outputs.cache-hit != 'true' }}
+              uses: actions/cache/save@v6
+              with:
+                  path: |
+                      ${{ steps.gocache.outputs.build }}
+                      ${{ steps.gocache.outputs.modules }}
+                      ${{ runner.temp }}/golangci-lint
+                  key: go-${{ runner.os }}-${{ matrix.check }}-${{ hashFiles('go.sum') }}-${{ steps.gocache.outputs.day }}

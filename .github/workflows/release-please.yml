@@ -13,7 +13,9 @@ jobs:
             release_created: ${{ steps.release.outputs.release_created }}
             tag_name: ${{ steps.release.outputs.tag_name }}
         steps:
-            - uses: googleapis/release-please-action@v5
+            # Pinned by commit, since it gets the release token. Keep the version
+            # comment so Dependabot can bump it.
+            - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
               id: release
               with:
                   token: ${{ secrets.MY_RELEASE_PLEASE_TOKEN }}
