@@ -76,7 +76,8 @@ neru_xkb_state *neru_xkb_state_create_from_keymap(const char *keymap);
 
 // Names a resolved keysym: its character when it types one, else the keysym
 // name folded to Neru's spelling. The rule neru_xkb_state_key_get_name uses,
-// exposed for tests. 0 on success, -1 when the keysym has no name.
+// and the overlay keyboard fallback's. 0 on success, -1 when the keysym has
+// no name.
 int neru_xkb_keysym_name(uint32_t keysym, char *buf, size_t buf_size);
 
 void neru_xkb_state_sync_leds(neru_xkb_state *state, int num_lock_on, int caps_lock_on);
