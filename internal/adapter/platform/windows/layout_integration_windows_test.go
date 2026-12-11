@@ -19,6 +19,7 @@ import (
 const (
 	// Keyboard layout identifiers, as LoadKeyboardLayout takes them.
 	klidUS      = "00000409"
+	klidGerman  = "00000407"
 	klidRussian = "00000419"
 
 	// klfNoTellShell keeps the test layout out of the user's language bar.
@@ -179,5 +180,44 @@ func TestSetReferenceLayoutChangeHandler_OnChange(t *testing.T) {
 	case <-changed:
 	case <-time.After(3 * referenceLayoutPollInterval):
 		t.Fatal("the reference layout changed but the handler was not called")
+	}
+}
+
+func TestTypedTextOn(t *testing.T) {
+	usLayout := loadTestKeyboardLayout(t, klidUS)
+	germanLayout := loadTestKeyboardLayout(t, klidGerman)
+
+	const (
+		vkOEM1 = 0xBA // ü on German
+		vkOEM5 = 0xDC // ^ on German, a dead key
+	)
+
+	tests := []struct {
+		name     string
+		layout   uintptr
+		key      uint32
+		shift    bool
+		capsLock bool
+		want     string
+	}{
+		{"us shift 2", usLayout, '2', true, false, "@"},
+		{"german shift 2", germanLayout, '2', true, false, `"`},
+		{"german u umlaut", germanLayout, vkOEM1, true, false, "Ü"},
+		{"caps lock letter", usLayout, 'A', false, true, "A"},
+		{"space", usLayout, vkSpace, false, false, ""},
+		{"dead key", germanLayout, vkOEM5, false, false, ""},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := typedTextOn(
+				test.layout,
+				test.key,
+				test.shift,
+				test.capsLock,
+			); got != test.want {
+				t.Errorf("typedTextOn = %q, want %q", got, test.want)
+			}
+		})
 	}
 }

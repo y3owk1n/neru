@@ -96,10 +96,10 @@ recognized text.
 ³ **Hint search reads the keys Neru captures**, the same way on every
 platform, so an input method never sees them. You find text in another script
 by typing its romanization, so `shenzhen` finds 深圳 and `boris` finds Борис.
-Japanese kanji match by their Chinese reading. On macOS and Windows a shifted
-key types what a US layout puts on that key. A layout with other characters
-there, such as the digits on AZERTY, cannot type them. Linux types what the
-key gives with Shift on the reference layout.
+Japanese kanji match by their Chinese reading. On macOS a shifted key types
+what a US layout puts on that key. A layout with other characters there, such
+as the digits on AZERTY, cannot type them. Linux and Windows type what the key
+gives with Shift on the reference layout.
 
 On macOS the search also matches text inside an element, such as the labels
 of a list row. Linux and Windows search only the element's own title,
