@@ -201,3 +201,11 @@ void neru_font_family_to_draw(const char *family, const char *text, char *out, s
 	if (strcmp(out, drawable) != 0 && !neru_font_draws(out))
 		snprintf(out, out_len, "%s", drawable);
 }
+
+void neru_font_move_centered(cairo_t *cr, const char *text, double x, double y) {
+	cairo_text_extents_t text_extents;
+	cairo_font_extents_t font_extents;
+	cairo_text_extents(cr, text, &text_extents);
+	cairo_font_extents(cr, &font_extents);
+	cairo_move_to(cr, x - text_extents.x_advance / 2.0, y + (font_extents.ascent - font_extents.descent) / 2.0);
+}
