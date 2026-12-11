@@ -3,6 +3,7 @@
 package linux
 
 import (
+	"sync"
 	"testing"
 	"time"
 
@@ -319,6 +320,10 @@ func TestEventTap_PassthroughInOrder(t *testing.T) {
 	}, nil)
 	defer eventTap.Destroy()
 
+	// Runs before Destroy, which waits for the handler held on "a".
+	release := sync.OnceFunc(func() { close(releaseFirst) })
+	defer release()
+
 	eventTap.SetPassthroughCallback(func() { order <- "passthrough" })
 
 	eventTap.dispatchKey("a")
@@ -331,7 +336,7 @@ func TestEventTap_PassthroughInOrder(t *testing.T) {
 
 	eventTap.firePassthroughCallback()
 	eventTap.dispatchKey("b")
-	close(releaseFirst)
+	release()
 
 	for _, want := range []string{"a", "passthrough", "b"} {
 		select {
