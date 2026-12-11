@@ -237,6 +237,13 @@ func (et *EventTap) runX11() {
 			}
 
 			isDown := eventType == C.KeyPress
+
+			// A mode switch, or releases hidden by a yield, can leave detection
+			// off with nothing held.
+			if isDown && !et.stickyDetectionArmed() && modState.allZero() {
+				et.stickyArmDetection()
+			}
+
 			modState.update(modifier, isDown)
 
 			if et.consumeSyntheticModifierEvent(modifier, isDown) {

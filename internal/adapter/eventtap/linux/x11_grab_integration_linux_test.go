@@ -68,7 +68,7 @@ func TestEventTap_X11GrabAfterRelease(t *testing.T) {
 }
 
 // TestEventTap_X11StickyFirstTap checks the first modifier tap in a mode
-// entered with nothing held is a sticky toggle.
+// entered with nothing held is a sticky toggle, also after a mode switch.
 func TestEventTap_X11StickyFirstTap(t *testing.T) {
 	if os.Getenv("NERU_DESKTOP_TESTS") == "" {
 		t.Skip("skipping desktop-driving test; run `just test-desktop` to include it")
@@ -78,32 +78,58 @@ func TestEventTap_X11StickyFirstTap(t *testing.T) {
 		t.Skip("skipping: no X11 session; this drives the X11 keyboard grab")
 	}
 
-	keys := make(chan string, 64)
-	eventTap := NewEventTap(func(key string) { keys <- key }, nil)
-	eventTap.SetStickyModifierToggle(true)
-
-	eventTap.Enable()
-	defer eventTap.Destroy()
-
-	time.Sleep(x11GrabSettle)
-
-	err := pressX11Keys("LFSH")
-	if err != nil {
-		t.Fatalf("tapping Shift in the mode: %v", err)
+	tests := []struct {
+		name string
+		// switched sets the sticky toggle again with the tap live, as a mode
+		// switch does.
+		switched bool
+	}{
+		{name: "mode entry"},
+		{name: "mode switch", switched: true},
 	}
 
-	want := keyvocab.ModifierToggleEvent(evdevModifierShift, true)
-	deadline := time.After(x11KeysWait)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			keys := make(chan string, 64)
+			eventTap := NewEventTap(func(key string) { keys <- key }, nil)
+			eventTap.SetStickyModifierToggle(true)
 
-	for {
-		select {
-		case key := <-keys:
-			if key == want {
-				return
+			eventTap.Enable()
+			defer eventTap.Destroy()
+
+			// Armed at grab start, with nothing held. A switch must come after.
+			armDeadline := time.Now().Add(x11KeysWait)
+			for !eventTap.stickyDetectionArmed() {
+				if time.Now().After(armDeadline) {
+					t.Fatal("the tap did not take the keyboard")
+				}
+
+				time.Sleep(10 * time.Millisecond)
 			}
-		case <-deadline:
-			t.Fatal("the first Shift tap in the mode was not a sticky toggle")
-		}
+
+			if test.switched {
+				eventTap.SetStickyModifierToggle(true)
+			}
+
+			err := pressX11Keys("LFSH")
+			if err != nil {
+				t.Fatalf("tapping Shift in the mode: %v", err)
+			}
+
+			want := keyvocab.ModifierToggleEvent(evdevModifierShift, true)
+			deadline := time.After(x11KeysWait)
+
+			for {
+				select {
+				case key := <-keys:
+					if key == want {
+						return
+					}
+				case <-deadline:
+					t.Fatal("the first Shift tap in the mode was not a sticky toggle")
+				}
+			}
+		})
 	}
 }
 
