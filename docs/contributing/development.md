@@ -110,12 +110,13 @@ go test -tags=integration ./internal/adapter/accessibility/
 ### What `just ci` covers, and what it does not
 
 `just ci` runs `fmt-check lint vet build check-cross test-ci vuln`, in that
-order, on this host. CI runs `lint`, `vet`, `build`, `test-ci` and `vuln`
-natively on macOS, Linux and Windows. So a green local run covers one leg of
-three.
+order, on this host. CI runs the same checks natively on macOS, Linux and
+Windows, in two jobs per OS. `static` runs `lint`, `vet`, `build` and `vuln`,
+plus `fmt-check` on macOS. `test` runs `test-ci`. So a green local run
+covers one leg of three.
 
-The Linux test leg also runs `test-nocgo`. `fmt-check` and `coverage` run on
-macOS only. The two
+The Linux test leg also runs `test-nocgo`. `coverage` runs on macOS for pushes
+to `main` only. The two
 [Linux desktop legs](#what-the-linux-desktop-legs-cover-and-what-they-do-not)
 run on Ubuntu. CI does not run `check-cross`. For the deepest local check on a
 real desktop session, also run `just test-all`.
@@ -128,10 +129,11 @@ real desktop session, also run `just test-all`.
 
 ### What the Linux desktop legs cover, and what they do not
 
-Two required CI jobs run `just test-desktop` in a disposable Linux session
+Two CI jobs run `just test-desktop` in a disposable Linux session
 with D-Bus and AT-SPI. (On a local machine it takes over the desktop.) Both
 need `CGO_ENABLED=1` and a responding accessibility bus. Both check their
-session before any test runs.
+session before any test runs. A failure reds the run, but the ruleset does not
+require these jobs, so it does not block a merge.
 
 | Job | Session | Required | Bar under [ADR 0013](../adr/0013-parity-is-measured-in-words-not-subsystems.md) |
 | --- | ------- | -------- | --- |
