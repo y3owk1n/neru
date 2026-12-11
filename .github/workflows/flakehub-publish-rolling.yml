@@ -6,8 +6,9 @@ on:
         workflows: [CI]
         types: [completed]
         branches: [main]
+# Only a run that publishes joins the group, as in nightly.
 concurrency:
-    group: flakehub-publish
+    group: ${{ github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && 'flakehub-publish' || format('flakehub-skip-{0}', github.run_id) }}
     cancel-in-progress: true
 jobs:
     flakehub-publish:

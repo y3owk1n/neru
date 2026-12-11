@@ -125,7 +125,6 @@ jobs:
                     echo "build=$(go env GOCACHE)"
                     echo "modules=$(go env GOMODCACHE)"
                   } >> "$GITHUB_OUTPUT"
-                  echo "GOLANGCI_LINT_CACHE=${RUNNER_TEMP}/golangci-lint" >> "$GITHUB_ENV"
 
             - name: Restore the Go caches
               id: gocache-restore
@@ -134,7 +133,7 @@ jobs:
                   path: |
                       ${{ steps.gocache.outputs.build }}
                       ${{ steps.gocache.outputs.modules }}
-                      ${{ runner.temp }}/golangci-lint
+                      .golangci-cache
                   key: go-${{ runner.os }}-${{ matrix.check }}-${{ hashFiles('go.sum') }}-${{ steps.gocache.outputs.day }}
                   restore-keys: |
                       go-${{ runner.os }}-${{ matrix.check }}-${{ hashFiles('go.sum') }}-
@@ -594,5 +593,5 @@ jobs:
                   path: |
                       ${{ steps.gocache.outputs.build }}
                       ${{ steps.gocache.outputs.modules }}
-                      ${{ runner.temp }}/golangci-lint
+                      .golangci-cache
                   key: go-${{ runner.os }}-${{ matrix.check }}-${{ hashFiles('go.sum') }}-${{ steps.gocache.outputs.day }}

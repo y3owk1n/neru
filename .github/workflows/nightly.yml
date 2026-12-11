@@ -7,8 +7,10 @@ on:
         types: [completed]
         branches: [main]
 
+# Only a run that publishes joins the group. A failed or cancelled CI run would
+# otherwise cancel a publish in progress and replace it with nothing.
 concurrency:
-    group: nightly
+    group: ${{ github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && 'nightly' || format('nightly-skip-{0}', github.run_id) }}
     cancel-in-progress: true
 
 permissions:
