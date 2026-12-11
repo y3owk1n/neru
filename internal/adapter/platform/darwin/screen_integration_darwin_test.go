@@ -6,6 +6,7 @@ import (
 	"image"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
 )
@@ -40,8 +41,17 @@ func TestActiveScreenBounds_TopRow(t *testing.T) {
 	before := darwin.CursorPosition()
 	t.Cleanup(func() { darwin.MoveMouse(before, true) })
 
-	x := max(primary.Min.X, above.Min.X) + 10
-	darwin.MoveMouse(image.Point{X: x, Y: primary.Min.Y}, true)
+	target := image.Point{X: max(primary.Min.X, above.Min.X) + 10, Y: primary.Min.Y}
+	darwin.MoveMouse(target, true)
+
+	// The move is posted, so wait for the cursor to land.
+	for deadline := time.Now().Add(time.Second); darwin.CursorPosition() != target; {
+		if time.Now().After(deadline) {
+			t.Fatalf("cursor at %v, never reached %v", darwin.CursorPosition(), target)
+		}
+
+		time.Sleep(10 * time.Millisecond)
+	}
 
 	if got := darwin.ActiveScreenBounds(); got != primary {
 		t.Errorf(
