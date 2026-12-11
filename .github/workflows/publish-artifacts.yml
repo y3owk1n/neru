@@ -1,6 +1,12 @@
 on:
     workflow_call:
         inputs:
+            # The commit to build. Empty builds the commit that triggered the caller.
+            # Nightly passes the commit CI tested.
+            ref:
+                required: false
+                type: string
+                default: ""
             release_tag:
                 required: true
                 type: string
@@ -47,21 +53,25 @@ name: publish-artifacts
 #
 #  - setup-just is pinned by commit, not tag, because these jobs later hand the
 #    release token to the upload script. Dependabot only updates a SHA pin
-#    that has a version comment, so keep the trailing `# vX.Y.Z`. actions/*,
-#    googleapis/* and golangci/* stay tag-pinned across the repo on purpose
-#    (less update churn, accepted risk).
+#    that has a version comment, so keep the trailing `# vX.Y.Z`. actions/*
+#    and golangci/* stay tag-pinned across the repo on purpose (less update
+#    churn, accepted risk). release-please-action is pinned too, since it gets
+#    the release token.
 #
 #  - The Go version comes from go.mod, as in ci.yml. A hardcoded version here
 #    once went stale unnoticed.
 jobs:
     build-darwin-arm64-artifacts:
         runs-on: macos-15
+        timeout-minutes: 30
         permissions:
             contents: write # upload the release files
             id-token: write # attest-build-provenance: sign the provenance
             attestations: write # attest-build-provenance: store it on the repo
         steps:
             - uses: actions/checkout@v7
+              with:
+                  ref: ${{ inputs.ref }}
 
             - uses: actions/setup-go@v7
               with:
@@ -108,13 +118,17 @@ jobs:
                   .github/scripts/upload-release-assets.sh "${{ inputs.release_tag }}" neru-darwin-arm64.zip neru-darwin-arm64.zip.sha256
 
     build-darwin-amd64-artifacts:
-        runs-on: macos-15-intel
+        # Cross-compiled on Apple Silicon. Go passes -arch x86_64 to clang.
+        runs-on: macos-15
+        timeout-minutes: 30
         permissions:
             contents: write # upload the release files
             id-token: write # attest-build-provenance: sign the provenance
             attestations: write # attest-build-provenance: store it on the repo
         steps:
             - uses: actions/checkout@v7
+              with:
+                  ref: ${{ inputs.ref }}
 
             - uses: actions/setup-go@v7
               with:
@@ -155,12 +169,15 @@ jobs:
 
     build-linux-amd64-artifacts:
         runs-on: ubuntu-latest
+        timeout-minutes: 30
         permissions:
             contents: write # upload the release files
             id-token: write # attest-build-provenance: sign the provenance
             attestations: write # attest-build-provenance: store it on the repo
         steps:
             - uses: actions/checkout@v7
+              with:
+                  ref: ${{ inputs.ref }}
 
             - name: Install Linux build dependencies
               run: |
@@ -222,12 +239,15 @@ jobs:
 
     build-linux-arm64-artifacts:
         runs-on: ubuntu-24.04-arm
+        timeout-minutes: 30
         permissions:
             contents: write # upload the release files
             id-token: write # attest-build-provenance: sign the provenance
             attestations: write # attest-build-provenance: store it on the repo
         steps:
             - uses: actions/checkout@v7
+              with:
+                  ref: ${{ inputs.ref }}
 
             - name: Install Linux build dependencies
               run: |
@@ -289,12 +309,15 @@ jobs:
 
     build-windows-amd64-artifacts:
         runs-on: windows-latest
+        timeout-minutes: 30
         permissions:
             contents: write # upload the release files
             id-token: write # attest-build-provenance: sign the provenance
             attestations: write # attest-build-provenance: store it on the repo
         steps:
             - uses: actions/checkout@v7
+              with:
+                  ref: ${{ inputs.ref }}
 
             - uses: actions/setup-go@v7
               with:
@@ -345,12 +368,15 @@ jobs:
 
     build-windows-arm64-artifacts:
         runs-on: windows-latest
+        timeout-minutes: 30
         permissions:
             contents: write # upload the release files
             id-token: write # attest-build-provenance: sign the provenance
             attestations: write # attest-build-provenance: store it on the repo
         steps:
             - uses: actions/checkout@v7
+              with:
+                  ref: ${{ inputs.ref }}
 
             - uses: actions/setup-go@v7
               with:
