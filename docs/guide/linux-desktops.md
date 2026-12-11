@@ -16,8 +16,9 @@ Supported on Plasma 6.
 4. Bind your modes. See [Global hotkeys on Wayland](#global-hotkeys-on-wayland).
 
 > [!WARNING]
-> If you allow without ticking **Enable keyboard**, modified clicks degrade
-> and `neru action feed` is refused. See
+> If you allow without ticking **Enable keyboard**, modified clicks and sticky
+> modifiers are refused. `neru action feed` still works when `/dev/uinput` is
+> writable, and is refused otherwise. See
 > [the fix](#key-feeding-unavailable-the-remotedesktop-portal-session-did-not-grant-a-keyboard-device).
 
 Neru keeps the grant in `remote-desktop.<desktop>.token` under
@@ -55,6 +56,9 @@ The grant is missing the keyboard. Clear it, restart the daemon, and tick
 - **Plasma 6.3 or later, from a terminal:**
   `flatpak permission-remove kde-authorized remote-desktop ""`. This clears
   KDE's portal permissions for every host app, flatpak or not.
+
+A writable `/dev/uinput` also clears this error, since key feeding then needs
+no grant. See [Linux setup](linux.md#setup-steps).
 
 ## COSMIC (Wayland)
 

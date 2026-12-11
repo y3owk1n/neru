@@ -124,6 +124,12 @@ func FeedKey(key string) error {
 	return feedKeyLibei(modifiers, keycode)
 }
 
+// UinputKeyboardAvailable reports whether fed keys can go through uinput, which
+// needs no portal grant. Creates the keyboard on first call.
+func UinputKeyboardAvailable() bool {
+	return uinputKeyboardAvailable()
+}
+
 // uinputModifierCodes maps parseKeyString's modifier names to evdev keycodes
 // in order. libeiModifierKeycodes works for any provider despite its name.
 func uinputModifierCodes(modifiers []string) ([]int, error) {
