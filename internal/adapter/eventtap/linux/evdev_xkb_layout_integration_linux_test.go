@@ -2,7 +2,10 @@
 
 package linux
 
-import "testing"
+import (
+	"testing"
+	"unicode/utf8"
+)
 
 // Scan codes the tests press that the proxy has no constant for, from
 // linux/input-event-codes.h.
@@ -271,6 +274,57 @@ func TestEventTap_SetKeyboardLayout(t *testing.T) {
 			if layouts.Reference != test.reference {
 				t.Errorf("forcing %q: reference = %q, want %q (layouts %q)",
 					test.requested, layouts.Reference, test.reference, layouts.Names)
+			}
+		})
+	}
+}
+
+// A fed character lands on a key that types it. A key the tap names with it
+// unshifted is found unshifted. Keypad keys name * and + but type keypad
+// keysyms, so those land on the shifted main key.
+func TestWaylandEvdevCapture_CodeForChar(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name, layout, variant string
+	}{
+		{name: "french", layout: "fr"},
+		{name: "german", layout: "de"},
+		{name: "dvorak", layout: "us", variant: "dvorak"},
+		{name: "czech", layout: "cz"},
+		{name: "russian", layout: "ru"},
+		{name: "latin then cyrillic", layout: testXkbLatinThenCyrillic, variant: testXkbDefaultVariants},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			capture, err := newTestXkbCapture(test.layout, test.variant, "")
+			if err != nil {
+				t.Skipf("no XKB data for %s: %v", test.layout, err)
+			}
+			defer capture.destroyTestXkb()
+
+			checked := 0
+
+			for code := uint16(1); code < 128; code++ {
+				name := capture.keyName(code)
+
+				char, size := utf8.DecodeRuneInString(name)
+				if name == "" || size != len(name) || char <= ' ' {
+					continue
+				}
+
+				fed, shift := capture.codeForChar(char)
+				if fed == 0 || (!shift && capture.keyName(fed) != name) {
+					t.Errorf("%q (key %d) feeds as key %d shift %v, named %q",
+						name, code, fed, shift, capture.keyName(fed))
+				}
+
+				checked++
+			}
+
+			if checked < 40 {
+				t.Errorf("only %d keys name one character", checked)
 			}
 		})
 	}

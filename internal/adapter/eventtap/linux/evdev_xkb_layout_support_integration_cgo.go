@@ -68,3 +68,13 @@ func (capture *waylandEvdevCapture) destroyTestXkb() {
 	C.neru_xkb_state_destroy((*C.neru_xkb_state)(capture.xkbState))
 	capture.xkbState = nil
 }
+
+// codeForChar is the key feeds type char with, and whether it takes Shift.
+func (capture *waylandEvdevCapture) codeForChar(char rune) (uint16, bool) {
+	var shift C.int
+
+	code := C.neru_xkb_state_code_for_char(
+		(*C.neru_xkb_state)(capture.xkbState), C.uint32_t(char), &shift)
+
+	return uint16(code), shift != 0
+}

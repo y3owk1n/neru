@@ -39,7 +39,7 @@ type x11ModifierHold struct {
 	display *C.Display
 	plan    modifierstate.Plan
 
-	// unannounced skips announcing keys to the tap (x11FeedKey).
+	// unannounced skips announcing keys to the tap (FeedKeyX11).
 	unannounced bool
 }
 

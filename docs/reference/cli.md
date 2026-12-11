@@ -1054,6 +1054,9 @@ Key names: `a` to `z`, `0` to `9`, symbols such as `=`, `-`, `[`, `]`,
 `cmd` (also `win` or `super`), `shift`, `alt`, `ctrl`, `LeftCmd`,
 `RightShift`.
 
+On Linux and Windows a character is typed with your keyboard layout. See
+[note 18](platform-support.md#notes).
+
 ### neru action bisect
 
 ```

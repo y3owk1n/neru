@@ -49,7 +49,7 @@ it alone.
 | Smooth scroll                  | ✅    | ⚠️ ⁵      | ✅ ⁵              | ⚠️ ⁵          | ✅      |
 | Global hotkeys                 | ✅    | ✅        | ⚠️ ⁶              | ⚠️ ⁶          | ✅      |
 | Modifier passthrough           | ✅    | ❌        | ⚠️ ⁶              | ⚠️ ⁶          | ✅      |
-| Sticky modifiers, `action feed` | ✅   | ✅        | ✅                | ✅            | ✅      |
+| Sticky modifiers, `action feed` | ✅ ¹⁸ | ✅ ¹⁸    | ✅ ¹⁸             | ✅ ¹⁸         | ✅ ¹⁸   |
 | Copy a hint's text (`copy_text`) | ✅ ¹⁵ | ⚠️ ¹⁴ ¹⁵ | ⚠️ ¹⁴ ¹⁵         | ⚠️ ¹⁴ ¹⁵     | ✅ ¹⁵   |
 | Per-app config                 | ✅    | ✅        | ⚠️ ⁷              | ⚠️ ⁷          | ✅      |
 | Screen capture for hints       | ✅    | ⚠️ ¹²     | ⚠️ ¹²             | ⚠️ ⁸ ¹²       | ✅      |
@@ -214,6 +214,14 @@ The Chinese engine reads small text less reliably at 100% scaling than at
 engine gives a box for each word only, so vim mode places each character by
 its ink. In a word whose letters touch, the cursor can sit a little off a
 character.
+
+¹⁸ **`action feed` types a character with your keyboard layout on Linux and
+Windows**, adding Shift when the layout needs it, so `1` works on French
+AZERTY. macOS presses the key a US keyboard has in that place. On Linux, X11
+uses the active layout and Wayland uses the first Latin one, since the
+compositor tells only the focused window which layout is active. On Linux, a
+character behind AltGr still goes on the US key, and so does every character
+on wlroots without a writable `/dev/uinput`.
 
 **Windows on ARM** draws overlays with GDI, the CPU fallback, instead of
 Direct2D.

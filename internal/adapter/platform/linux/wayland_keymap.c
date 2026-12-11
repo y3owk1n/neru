@@ -514,6 +514,35 @@ int neru_xkb_state_reference_index(neru_xkb_state *state) {
 	return (int)state->kr.reference_layout;
 }
 
+uint16_t neru_xkb_state_code_for_char(neru_xkb_state *state, uint32_t codepoint, int *shift) {
+	*shift = 0;
+	if (!state || !state->state)
+		return 0;
+
+	struct xkb_keymap *keymap = xkb_state_get_keymap(state->state);
+	xkb_layout_index_t layout = state->kr.reference_layout;
+	if (layout == XKB_LAYOUT_INVALID)
+		layout = xkb_state_serialize_layout(state->state, XKB_STATE_LAYOUT_EFFECTIVE);
+
+	// Base levels first, so a key that types it unshifted wins.
+	for (xkb_level_index_t level = 0; level < 2; level++) {
+		for (xkb_keycode_t key = xkb_keymap_min_keycode(keymap); key <= xkb_keymap_max_keycode(keymap); key++) {
+			if (key < 8 || layout >= xkb_keymap_num_layouts_for_key(keymap, key) ||
+			    level >= xkb_keymap_num_levels_for_key(keymap, key, layout))
+				continue;
+
+			const xkb_keysym_t *syms;
+			int count = xkb_keymap_key_get_syms_by_level(keymap, key, layout, level, &syms);
+			if (count == 1 && xkb_keysym_to_utf32(syms[0]) == codepoint) {
+				*shift = (int)level;
+				return (uint16_t)(key - 8);
+			}
+		}
+	}
+
+	return 0;
+}
+
 neru_xkb_state *neru_xkb_state_create_from_keymap(const char *keymap) {
 	neru_xkb_state *state = calloc(1, sizeof(neru_xkb_state));
 	if (!state)

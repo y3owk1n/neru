@@ -405,6 +405,13 @@ when its letter row types ASCII.
   which the X11 `[hotkeys]` grab also follows, or a keyboard layout identifier
   on Windows.
 
+`action feed` places a lone character by the layout too, at its base or Shift
+level. X11 looks it up in the active group with XKB, since XTest types in that
+group. Wayland looks it up in the reference layout of a keymap that Neru reads
+over its own connection at startup. That lookup ignores
+`general.kb_layout_to_use`. The wlroots virtual keyboard uploads a US keymap, so it keeps US codes. Anything
+not found, named keys included, uses the US table.
+
 With `us,ru` or `ru,us`, bindings, hint labels and grid keys stay on their
 physical keys while Russian is active. Caps Lock, NumLock and AltGr still pick
 the level, and Shift does for the typed character. Modifiers are read from the
