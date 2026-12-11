@@ -93,7 +93,7 @@ type EventTap struct {
 	dispatchWg sync.WaitGroup
 	destroyed  bool
 
-	// dispatchEpoch is bumped on every Disable so dispatchLoop drops keys
+	// dispatchEpoch is bumped on every Disable so dispatchLoop drops what was
 	// buffered before it.
 	dispatchEpoch atomic.Uint64
 
@@ -114,12 +114,14 @@ type EventTap struct {
 	overlayCapture atomic.Bool
 }
 
-// dispatchedKey is a key queued for the callback. text is the character it
-// types, "" for none. read is when the tap read it, zero if untimed.
+// dispatchedKey is a key for the handler or a passthrough callback. Both share
+// one queue to keep their order. text is the character the key types, "" for
+// none. read is when the tap read it, zero if untimed.
 type dispatchedKey struct {
-	key  string
-	text string
-	read time.Duration
+	key         string
+	text        string
+	passthrough tap.PassthroughCallback
+	read        time.Duration
 }
 
 // NewEventTap creates a new EventTap.
@@ -475,15 +477,15 @@ func (et *EventTap) shouldPassthroughChord(chord, text string) bool {
 	return true
 }
 
-// firePassthroughCallback runs the passthrough callback in a new goroutine
-// without et.mu, so it can't block the reader or deadlock on the handler lock.
+// firePassthroughCallback queues the passthrough callback, if any, behind
+// earlier keys.
 func (et *EventTap) firePassthroughCallback() {
 	et.mu.RLock()
 	cb := et.passthroughCallback
 	et.mu.RUnlock()
 
 	if cb != nil {
-		go cb()
+		et.enqueue(dispatchedKey{passthrough: cb})
 	}
 }
 
@@ -510,6 +512,10 @@ func (et *EventTap) dispatchTypedKey(key, text string) {
 		return
 	}
 
+	et.enqueue(dispatchedKey{key: key, text: text, read: et.keyTimer.Stamp(key)})
+}
+
+func (et *EventTap) enqueue(dispatched dispatchedKey) {
 	et.mu.RLock()
 	destroyed := et.destroyed
 	et.mu.RUnlock()
@@ -519,7 +525,7 @@ func (et *EventTap) dispatchTypedKey(key, text string) {
 	}
 
 	select {
-	case et.dispatchCh <- dispatchedKey{key: key, text: text, read: et.keyTimer.Stamp(key)}:
+	case et.dispatchCh <- dispatched:
 	default:
 		if et.logger != nil && et.dropWarned.CompareAndSwap(false, true) {
 			et.logger.Warn("Dispatch channel full, dropping keys")
@@ -527,7 +533,8 @@ func (et *EventTap) dispatchTypedKey(key, text string) {
 	}
 }
 
-// dispatchLoop feeds queued keys to the callback until dispatchCh closes.
+// dispatchLoop runs queued keys and passthrough callbacks until dispatchCh
+// closes.
 func (et *EventTap) dispatchLoop() {
 	defer et.dispatchWg.Done()
 
@@ -539,7 +546,11 @@ func (et *EventTap) dispatchLoop() {
 		typed := et.typedCallback
 		et.mu.RUnlock()
 
-		if (plain != nil || typed != nil) && et.dispatchEpoch.Load() == epoch {
+		switch {
+		case et.dispatchEpoch.Load() != epoch:
+		case dispatched.passthrough != nil:
+			dispatched.passthrough()
+		case plain != nil || typed != nil:
 			began := et.keyTimer.Begin(dispatched.read)
 
 			if typed != nil {
