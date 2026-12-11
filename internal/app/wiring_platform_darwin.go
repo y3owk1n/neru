@@ -5,10 +5,14 @@ package app
 import (
 	"go.uber.org/zap"
 
+	eventtapdarwin "github.com/y3owk1n/neru/internal/adapter/eventtap/darwin"
 	"github.com/y3owk1n/neru/internal/adapter/eventtap/tap"
 	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
 	infrasystray "github.com/y3owk1n/neru/internal/adapter/systray"
 )
+
+// The factory only builds the macOS tap, which sends typed characters.
+var _ tap.TypedKeySource = (*eventtapdarwin.EventTap)(nil)
 
 // initializePlatformLogger hands logger to the darwin package.
 func initializePlatformLogger(logger *zap.Logger) {
@@ -23,8 +27,12 @@ func registerSyntheticModifierSink(_ tap.Tap, _ *zap.Logger) {}
 // keys through.
 func registerKeyboardYielder(_ tap.Tap, _ *zap.Logger) {}
 
-// registerTypedKeys is a no-op on macOS, whose tap sends no typed character.
-func registerTypedKeys(_ tap.Tap, _ *App) {}
+// registerTypedKeys has the tap send each key's typed character with it.
+func registerTypedKeys(built tap.Tap, app *App) {
+	if source, ok := built.(tap.TypedKeySource); ok {
+		source.SetTypedHandler(app.HandleTypedKeyPress)
+	}
+}
 
 // connectUIChangeSource is a no-op on macOS. The app watcher already
 // watches the focused app's UI.

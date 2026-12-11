@@ -28,6 +28,13 @@ typedef enum {
 /// @param userData User data pointer
 typedef void (*EventTapCallback)(const char *key, void *userData);
 
+/// Callback for a Shift chord, with the character it types on the reference
+/// layout.
+/// @param key Pressed key, such as "Shift+2"
+/// @param text Character the key types, or NULL for none
+/// @param userData User data pointer
+typedef void (*EventTapTypedCallback)(const char *key, const char *text, void *userData);
+
 /// Passthrough notification callback type.
 /// Invoked when a modifier shortcut passes through to macOS.
 /// @param userData User data pointer
@@ -49,9 +56,10 @@ typedef void *EventTap;
 
 /// Create event tap
 /// @param callback Callback function
+/// @param typedCallback Callback for Shift chords, or NULL to use callback
 /// @param userData User data pointer
 /// @return Event tap handle
-EventTap NeruCreateEventTap(EventTapCallback callback, void *userData);
+EventTap NeruCreateEventTap(EventTapCallback callback, EventTapTypedCallback typedCallback, void *userData);
 
 /// Enable event tap
 /// @param tap Event tap handle
