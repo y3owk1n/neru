@@ -168,6 +168,10 @@ With either one:
 - A laptop touchpad stops pausing while you type.
   [Mark the proxy as built in](#the-touchpad-stays-active-while-typing) to
   restore it.
+- With sticky modifiers on, a modifier tapped alone in a mode turns sticky and
+  never reaches the compositor as a tap. A compositor bind on a bare modifier,
+  such as a Hyprland `bindr` on Super, does not fire inside a mode. Set
+  `[sticky_modifiers] enabled = false` to keep it.
 
 ## Wayland scroll injection permissions
 

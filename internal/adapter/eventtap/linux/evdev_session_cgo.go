@@ -166,9 +166,15 @@ func (s *evdevSession) chordName(code uint16) string {
 }
 
 func (s *evdevSession) dispatchStickyToggle(modifier string, isDown bool) {
-	if s.tap.stickyToggleEnabled() && s.tap.stickyDetectionArmed() {
+	if s.ownsModifierTap() {
 		s.tap.dispatchKey(keyvocab.ModifierToggleEvent(modifier, isDown))
 	}
+}
+
+// ownsModifierTap reports whether a lone modifier tap is Neru's sticky toggle
+// rather than the compositor's bare modifier shortcut.
+func (s *evdevSession) ownsModifierTap() bool {
+	return s.tap.stickyToggleEnabled() && s.tap.stickyDetectionArmed()
 }
 
 // armIfClear arms sticky detection once every held modifier was pressed in the

@@ -18,6 +18,7 @@ const (
 	keycodeLeftCtrl  = 29  // KEY_LEFTCTRL
 	keycodeLeftAlt   = 56  // KEY_LEFTALT
 	keycodeLeftMeta  = 125 // KEY_LEFTMETA
+	keycodeUnknown   = 240 // KEY_UNKNOWN, no symbol in any keymap
 )
 
 // Modifier names for key injection.
@@ -341,5 +342,22 @@ func waylandModifierEvent(modifier string, isDown bool) error {
 		)
 	}
 
-	return libeiKey(keycode, isDown)
+	if isDown {
+		return libeiKey(keycode, true)
+	}
+
+	// KWin and Mutter open the launcher on a lone Super press and release, so a
+	// key with no symbol goes in first, as the evdev proxy does (ADR 0014). The
+	// release is sent even when that tap fails, so the modifier never sticks.
+	cancelErr := libeiKey(keycodeUnknown, true)
+	if cancelErr == nil {
+		cancelErr = libeiKey(keycodeUnknown, false)
+	}
+
+	err = libeiKey(keycode, false)
+	if err != nil {
+		return err
+	}
+
+	return cancelErr
 }

@@ -87,6 +87,12 @@ bare modifier keeps firing while a mode is open (#1665). The other platforms
 already do this. The macOS tap returns every flags-changed event, and the
 Windows hook forwards every modifier.
 
+Sticky modifiers are the exception. With them on, a lone modifier tap in a
+mode is Neru's sticky toggle, not the compositor's shortcut, so the proxy
+masks it as below. That undoes #1666 while sticky modifiers are on. A bare
+modifier bind no longer fires inside a mode, and the Linux guide says so. The
+Windows hook masks a lone Alt or Win tap the same way (#2175).
+
 Withholding has one side effect the tap never had, because the tap left the
 chord's key with the compositor. A modifier pressed and released with nothing
 in between is a shortcut of its own. KWin and Mutter open the launcher on it,
@@ -96,9 +102,14 @@ whether another key went down under the modifier. Neru keeps that key, so with
 
 So the proxy taps `KEY_UNKNOWN` in place of any non-modifier press it
 withholds under a held modifier (`cancelModifierShortcut`), whether a chord's
-key or a mode's. The code has no symbol in any xkb keymap, so no application
-acts on it. It is still a key pressed under the modifier, which is all the
-compositor checks for.
+key or a mode's. `KEY_UNKNOWN` has no symbol in any xkb keymap, so no
+application acts on it. It is still a key pressed under the modifier, which is
+all the compositor checks for.
+
+With sticky modifiers on, the proxy also taps it before a modifier release
+that Neru reads as a sticky toggle. Every modifier release Neru sends through
+libei gets the same tap. The wlroots virtual keyboard sets modifier state
+without key events, so it needs none.
 
 ## Considered options
 
