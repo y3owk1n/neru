@@ -1,10 +1,10 @@
-// Package configalert words the alert for a config file Neru rejected, so it
-// reads the same on every platform, at launch and on reload.
+// Package configalert words the alerts for a config file Neru rejected and for
+// a failed start, so they read the same on every platform.
 package configalert
 
 import "strings"
 
-// Title heads the alert.
+// Title heads the config alert.
 const Title = "Neru could not load your config"
 
 // Body is the error, the file, and what Neru does next. reload says Neru is
@@ -18,6 +18,18 @@ func Body(errorMessage, configPath string, reload bool) string {
 
 	return strings.ToValidUTF8(
 		errorMessage+"\n\nConfig file: "+configPath+"\n\n"+next,
+		"\uFFFD",
+	)
+}
+
+// StartupTitle heads the alert for a daemon that failed to start.
+const StartupTitle = "Neru could not start"
+
+// StartupBody is the startup error and where to look next. Only macOS and a
+// systemd launch keep stderr, so it points to neru doctor rather than a log.
+func StartupBody(errorMessage string) string {
+	return strings.ToValidUTF8(
+		errorMessage+"\n\nRun neru doctor in a terminal to check the setup.",
 		"\uFFFD",
 	)
 }

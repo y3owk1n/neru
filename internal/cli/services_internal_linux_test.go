@@ -267,7 +267,7 @@ func TestDescribeServiceStatus_Linux(t *testing.T) {
 				active:        "active",
 				enabled:       "enabled",
 			},
-			want: "Service installed: active, enabled at login",
+			want: "Service installed: running, enabled at login",
 		},
 		{
 			name: "installed, stopped and not enabled",
@@ -278,7 +278,18 @@ func TestDescribeServiceStatus_Linux(t *testing.T) {
 				active:        "inactive",
 				enabled:       "disabled",
 			},
-			want: "Service installed: inactive, disabled at login",
+			want: "Service installed: stopped, disabled at login",
+		},
+		{
+			name: "installed and failed",
+			state: serviceUnitState{
+				systemdBooted: true,
+				installed:     true,
+				unitPath:      unitPath,
+				active:        "failed",
+				enabled:       "enabled",
+			},
+			want: "Service installed: failed, enabled at login",
 		},
 	}
 

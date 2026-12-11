@@ -546,7 +546,20 @@ func describeServiceStatus(state serviceUnitState, docsURL string) string {
 			". Run `neru services install` to create it"
 	}
 
-	return "Service installed: " + state.active + ", " + state.enabled + " at login"
+	return "Service installed: " + activeWord(state.active) + ", " + state.enabled + " at login"
+}
+
+// activeWord says running or stopped like macOS and Windows, and passes other
+// systemctl words such as failed through.
+func activeWord(active string) string {
+	switch active {
+	case "active":
+		return "running"
+	case "inactive":
+		return "stopped"
+	default:
+		return active
+	}
 }
 
 func statusService() serviceStatus {
