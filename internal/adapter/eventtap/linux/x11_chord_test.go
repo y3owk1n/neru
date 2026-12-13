@@ -22,6 +22,7 @@ const (
 	x11KeysymAudioMute  = 0x1008FF12 // XF86XK_AudioMute
 	x11KeysymISOLeftTab = 0xFE20     // XK_ISO_Left_Tab, what Shift+Tab resolves to
 	x11KeysymKPMultiply = 0xFFAA     // XK_KP_Multiply
+	x11KeysymKPDecimal  = 0xFFAE     // XK_KP_Decimal
 	x11KeysymKPEqual    = 0xFFBD     // XK_KP_Equal
 	x11KeysymDelete     = 0xFFFF     // XK_Delete, which types \x7f
 )
@@ -50,6 +51,7 @@ func TestX11BaseKeyName(t *testing.T) {
 		// NumLock on keypad keysyms are outside Latin-1 too. Wayland names them
 		// by their character.
 		{name: "a keypad digit is its character", keysym: x11KeysymKP0, want: "0"},
+		{name: "keypad decimal is its character", keysym: x11KeysymKPDecimal, want: "."},
 		{name: "a keypad operator is its character", keysym: x11KeysymKPMultiply, want: "*"},
 		{name: "keypad equal is its character", keysym: x11KeysymKPEqual, want: "="},
 		{name: "forward delete is named", keysym: x11KeysymDelete, want: "Delete"},

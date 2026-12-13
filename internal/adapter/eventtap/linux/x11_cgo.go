@@ -445,16 +445,12 @@ func x11ChordName(modState *linuxModifierState, base string) string {
 }
 
 // x11BaseKeyName returns the name of a keysym's key, ignoring modifiers. Named keys come
-// first, then NumLock on keypad keys by character, then the character the keysym
-// types, such as ő on Hungarian. A dead key gets its keysym name, dead_acute
-// for ´, as on Wayland. Else "".
+// first, then the character the keysym types, such as ő on Hungarian or 7 on a
+// NumLock keypad. A dead key gets its keysym name, dead_acute for ´, as on
+// Wayland. Else "".
 func x11BaseKeyName(keysym uint32) string {
 	// Named keys first, so XK_space (0x20) becomes "Space".
 	if name := x11KeysymName(C.KeySym(keysym)); name != "" {
-		return name
-	}
-
-	if name := x11KeypadCharName(keysym); name != "" {
 		return name
 	}
 
@@ -465,23 +461,6 @@ func x11BaseKeyName(keysym uint32) string {
 	// The server's string for a dead key is its accent in Latin-1, not UTF-8.
 	if name := xkbKeysymName(keysym); strings.HasPrefix(name, "dead_") {
 		return name
-	}
-
-	return ""
-}
-
-// x11KeypadCharName returns the character a NumLock on keypad keysym types
-// ("0", "*", "="), as the Wayland keymap names it. Else "".
-func x11KeypadCharName(keysym uint32) string {
-	const (
-		keypadMultiply = 0xffaa // XK_KP_Multiply, first of the run to XK_KP_9
-		keypad9        = 0xffb9 // XK_KP_9
-		keypadEqual    = 0xffbd // XK_KP_Equal
-		keypadToASCII  = 0xff80 // these keysyms minus this are their characters
-	)
-
-	if (keysym >= keypadMultiply && keysym <= keypad9) || keysym == keypadEqual {
-		return string(rune(keysym - keypadToASCII))
 	}
 
 	return ""
@@ -507,7 +486,7 @@ const x11KeypadBeginName = "5"
 //
 // Keypad keysyms (NumLock off) fold onto the main keyboard names, as
 // neru_normalize_xkb_name does in internal/adapter/platform/linux/wayland_keymap.c.
-// With NumLock on they name by character in x11KeypadCharName.
+// With NumLock on they name by character in x11BaseKeyName.
 func x11KeysymName(keysym C.KeySym) string {
 	switch keysym {
 	// KP_Enter types "\r", which the lookup trims away.
