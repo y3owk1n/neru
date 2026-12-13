@@ -399,9 +399,10 @@ when its letter row types ASCII.
   focused client, so with two Latin layouts such as `us` and Dvorak, bindings
   stay on the first.
 - **Windows**: letters and digits use virtual-key codes, fixed on every
-  layout. Punctuation follows the X11 rule, with the foreground window's layout
-  as active and the installed layouts as fallback. Neru re-registers hotkeys
-  within a second of a change.
+  layout. Punctuation and the other characters on VK_OEM keys, such as `é` on
+  Hungarian, follow the X11 rule. The foreground window's layout counts as
+  active, and the installed layouts are the fallback. Neru re-registers
+  hotkeys within a second of a change.
 - `general.kb_layout_to_use` forces the reference: an XKB layout name on Linux,
   which the X11 `[hotkeys]` grab also follows, or a keyboard layout identifier
   on Windows.
@@ -411,7 +412,10 @@ level. X11 looks it up in the active group with XKB, since XTest types in that
 group. Wayland looks it up in the reference layout of a keymap that Neru reads
 over its own connection at startup. That lookup ignores
 `general.kb_layout_to_use`. The wlroots virtual keyboard uploads a US keymap, so it keeps US codes. Anything
-not found, named keys included, uses the US table.
+not found, named keys included, uses the US table. Windows looks it up with
+VkKeyScan in the daemon thread's layout. A non-ASCII character first takes the
+VK_OEM key that the reference layout names after it. So `í` on Hungarian types
+from its own key, not as AltGr+J.
 
 With `us,ru` or `ru,us`, bindings, hint labels and grid keys stay on their
 physical keys while Russian is active. Caps Lock, NumLock and AltGr still pick
