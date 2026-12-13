@@ -451,8 +451,8 @@ func (p *evdevProxy) cancelModifierShortcut() {
 	}
 }
 
-// cancelTapKeys are tried in order. A tap on a key the user holds would
-// release it early, so the first one not down is tapped.
+// cancelTapKeys are the keys cancelModifierShortcut can tap, in order. It skips
+// a held one, since a tap would release it early.
 var cancelTapKeys = [...]uint16{evdevKeyF15, evdevKeyF14, evdevKeyF16}
 
 // trackGlobal records every press and release on every device, whoever
