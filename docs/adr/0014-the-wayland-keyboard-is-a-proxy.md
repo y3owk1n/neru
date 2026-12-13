@@ -100,11 +100,27 @@ and a Hyprland release bind fires on it. Each decides "nothing in between" by
 whether another key went down under the modifier. Neru keeps that key, so with
 `Super+;` bound, the launcher opened on every activation.
 
-So the proxy taps `KEY_UNKNOWN` in place of any non-modifier press it
-withholds under a held modifier (`cancelModifierShortcut`), whether a chord's
-key or a mode's. `KEY_UNKNOWN` has no symbol in any xkb keymap, so no
-application acts on it. It is still a key pressed under the modifier, which is
-all the compositor checks for.
+So the proxy taps `KEY_F15` in place of any non-modifier press it withholds
+under a held modifier (`cancelModifierShortcut`), whether a chord's key or a
+mode's. It is a key pressed under the modifier, which is all the compositor
+checks for.
+
+`KEY_UNKNOWN` filled that role first, because it has no keysym and so
+nothing can bind it. Hyprland reads a key with no keysym from a virtual
+keyboard as a wheel event, since its `CKeybindManager` marks scroll input
+with keysym 0 (seen in 0.56.2). With `SUPER + mouse_down` bound, every
+`Super+;` activation switched workspaces one by one down to the last.
+
+`KEY_F15` arrives as `XF86Launch6` in the default xkb keymap, which no desktop
+binds by default. The cost is that it is a real key. A bind on the held
+modifier plus F15 fires once per activation, and a tool that ignores
+modifiers sees a short F15 tap. Neru does not pick the key per compositor,
+because a missed Hyprland detection would bring the workspace switching back
+silently.
+
+A tap on a key the user holds would release it early. So while F15 is down
+the proxy taps F14 (`XF86Launch5`), and while both are down it taps F16
+(`XF86Launch7`). With all three down it taps nothing.
 
 With sticky modifiers on, the proxy also taps it before a modifier release
 that Neru reads as a sticky toggle. Every modifier release Neru sends through

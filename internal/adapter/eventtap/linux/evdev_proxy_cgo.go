@@ -439,11 +439,21 @@ func (p *evdevProxy) handleKey(event waylandEvdevEvent) {
 // cancelModifierShortcut handles a withheld press under a held modifier, and a
 // sticky modifier tap. KWin, Mutter and Hyprland fire release binds on a
 // modifier pressed and released alone, and the compositor never saw the key
-// between. A KEY_UNKNOWN tap has no symbol, so no app sees it.
+// between. A tap on a key nothing binds fills that gap (ADR 0014).
 func (p *evdevProxy) cancelModifierShortcut() {
-	p.emitKey(evdevKeyUnknown, evdevValuePress)
-	p.emitKey(evdevKeyUnknown, evdevValueRelease)
+	for _, code := range cancelTapKeys {
+		if !p.rule.isDown(code) {
+			p.emitKey(code, evdevValuePress)
+			p.emitKey(code, evdevValueRelease)
+
+			return
+		}
+	}
 }
+
+// cancelTapKeys are the keys cancelModifierShortcut can tap, in order. It skips
+// a held one, since a tap would release it early.
+var cancelTapKeys = [...]uint16{evdevKeyF15, evdevKeyF14, evdevKeyF16}
 
 // trackGlobal records every press and release on every device, whoever
 // consumed it. The idle matcher builds chords from it, and passthrough reads

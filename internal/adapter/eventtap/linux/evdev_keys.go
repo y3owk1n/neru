@@ -38,9 +38,9 @@ const (
 	evdevKeyInsert     uint16 = 110
 	evdevKeyLeftMeta   uint16 = 125
 	evdevKeyRightMeta  uint16 = 126
-	// evdevKeyUnknown is KEY_UNKNOWN, with no symbol in any keymap.
-	// cancelModifierShortcut taps it.
-	evdevKeyUnknown uint16 = 240
+	evdevKeyF14        uint16 = 184
+	evdevKeyF15        uint16 = 185
+	evdevKeyF16        uint16 = 186
 
 	evdevModifierShift = "shift"
 	evdevModifierCtrl  = "ctrl"
