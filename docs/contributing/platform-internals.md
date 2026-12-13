@@ -402,7 +402,8 @@ when its letter row types ASCII.
   layout. Punctuation and the other characters on VK_OEM keys, such as `é` on
   Hungarian, follow the X11 rule. The foreground window's layout counts as
   active, and the installed layouts are the fallback. Neru re-registers
-  hotkeys within a second of a change.
+  hotkeys within a second of a change. A dead key has no name. It goes to
+  the app so accents compose, and it still ends a sticky modifier tap.
 - `general.kb_layout_to_use` forces the reference: an XKB layout name on Linux,
   which the X11 `[hotkeys]` grab also follows, or a keyboard layout identifier
   on Windows.

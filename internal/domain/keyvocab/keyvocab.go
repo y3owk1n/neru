@@ -10,6 +10,10 @@ const (
 	// ModifierTogglePrefix marks a synthetic modifier transition
 	// ("__modifier_<name>_<down|up>"), used for sticky modifier tracking.
 	ModifierTogglePrefix = "__modifier_"
+
+	// UnnamedKeyEvent marks a key press with no name, such as a dead key. It
+	// ends a pending sticky modifier tap and does nothing else.
+	UnnamedKeyEvent = "__unnamed_key"
 )
 
 // Canonical modifier names as they appear in configs, key strings and

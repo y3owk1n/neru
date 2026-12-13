@@ -8,6 +8,7 @@ import (
 
 	configpkg "github.com/y3owk1n/neru/internal/config"
 	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/internal/domain/keyvocab"
 	"github.com/y3owk1n/neru/internal/domain/state"
 )
 
@@ -203,6 +204,26 @@ func TestHandleModifierToggle_RegularKey(t *testing.T) {
 
 	if got := testHandler.modifierState.Current(); got != 0 {
 		t.Errorf("Expected 0 after regular key canceled pending, got %v", got)
+	}
+}
+
+// A dead key the tap can't name still makes Ctrl part of a chord.
+func TestHandleModifierToggle_UnnamedKey(t *testing.T) {
+	testHandler := newTestHandler()
+
+	testHandler.mu.Lock()
+	testHandler.handleModifierToggle("__modifier_ctrl_down")
+	testHandler.handleKeyPress(keyvocab.UnnamedKeyEvent)
+	testHandler.handleModifierToggle("__modifier_ctrl_up")
+	timers := len(testHandler.pendingModifierTimers)
+	testHandler.mu.Unlock()
+
+	if timers != 0 {
+		t.Errorf("Ctrl around an unnamed key left %d toggle timer(s), want none", timers)
+	}
+
+	if got := testHandler.modifierState.Current(); got != 0 {
+		t.Errorf("Ctrl around an unnamed key went sticky: %v", got)
 	}
 }
 

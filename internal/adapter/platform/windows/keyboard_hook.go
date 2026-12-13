@@ -226,7 +226,9 @@ func keyboardHookProc(code int, wParam uintptr, lParam unsafe.Pointer) uintptr {
 		text = TypedText(kbd.vkCode)
 	}
 
-	if key != "" && current.callback(key, text, isUp) {
+	// An unnamed key down still goes to the callback. The callback lets it
+	// through.
+	if (key != "" || !isUp) && current.callback(key, text, isUp) {
 		return 1
 	}
 
