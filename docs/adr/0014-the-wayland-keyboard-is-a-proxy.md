@@ -102,15 +102,20 @@ whether another key went down under the modifier. Neru keeps that key, so with
 
 So the proxy taps `KEY_F15` in place of any non-modifier press it withholds
 under a held modifier (`cancelModifierShortcut`), whether a chord's key or a
-mode's. It is still a key pressed under the modifier, which is all the
-compositor checks for.
+mode's. It is a key pressed under the modifier, which is all the compositor
+checks for.
 
-`KEY_UNKNOWN` filled that role until Hyprland was found to read a key with no
-keysym as a wheel event: with Super held and the cursor near a screen edge, a
-`Super+;` activation walked the workspace strip to its end, because
-`CKeybindManager` treats a keysym of zero as scroll input (Hyprland 0.56.2).
-`KEY_F15` is the first key after `F12` that no desktop binds by default, so it
-reads as a chord key and nothing acts on it.
+`KEY_UNKNOWN` filled that role first, because it has no keysym and so
+nothing can bind it. Hyprland reads a key with no keysym from a virtual
+keyboard as a wheel event (`CKeybindManager` marks scroll input with keysym
+0, Hyprland 0.56.2). With `SUPER + mouse_down` bound, every `Super+;`
+activation walked the workspace strip to its end.
+
+`KEY_F15` arrives as `XF86Launch6` in the default xkb keymap, which no desktop
+binds by default. The cost is that it is a real key. A bind on the held
+modifier plus F15 fires once per activation, and a tool that ignores
+modifiers sees a short F15 tap. Neru does not pick the key per compositor,
+because a missed Hyprland detection would bring the walk back silently.
 
 With sticky modifiers on, the proxy also taps it before a modifier release
 that Neru reads as a sticky toggle. Every modifier release Neru sends through
