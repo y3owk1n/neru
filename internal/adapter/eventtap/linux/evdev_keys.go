@@ -38,8 +38,7 @@ const (
 	evdevKeyInsert     uint16 = 110
 	evdevKeyLeftMeta   uint16 = 125
 	evdevKeyRightMeta  uint16 = 126
-	// evdevKeyF15 is KEY_F15, with a real keysym. cancelModifierShortcut taps it
-	// because Hyprland reads a NoSymbol key as a wheel event under held Super.
+	// evdevKeyF15 is KEY_F15. cancelModifierShortcut taps it (ADR 0014).
 	evdevKeyF15 uint16 = 185
 
 	evdevModifierShift = "shift"
