@@ -419,7 +419,7 @@ func x11LookupInGroup(xkey *C.XKeyEvent, group uint, buffer []C.char) (C.int, C.
 // a control character (Ctrl+C is \x03). The caller looks it up without Shift,
 // matching the evdev backend.
 //
-// Other keysyms outside Latin-1 fall back to the server's character,
+// A keysym that types no character falls back to the server's string,
 // unprefixed.
 func x11ChordFromLookup(
 	modState *linuxModifierState,
@@ -445,8 +445,8 @@ func x11ChordName(modState *linuxModifierState, base string) string {
 }
 
 // x11BaseKeyName returns the name of a keysym's key, ignoring modifiers. Named keys come
-// first, then NumLock on keypad keys by character, then Latin-1 keysyms, which
-// equal their code point. Else "".
+// first, then NumLock on keypad keys by character, then the character the keysym
+// types, such as ő on Hungarian. Else "".
 func x11BaseKeyName(keysym uint32) string {
 	// Named keys first, so XK_space (0x20) becomes "Space".
 	if name := x11KeysymName(C.KeySym(keysym)); name != "" {
@@ -457,19 +457,7 @@ func x11BaseKeyName(keysym uint32) string {
 		return name
 	}
 
-	const (
-		asciiPrintableFirst = 0x20
-		asciiPrintableLast  = 0x7e
-		latin1First         = 0xa0
-		latin1Last          = 0xff
-	)
-
-	if (keysym >= asciiPrintableFirst && keysym <= asciiPrintableLast) ||
-		(keysym >= latin1First && keysym <= latin1Last) {
-		return string(rune(keysym))
-	}
-
-	return ""
+	return x11KeysymText(keysym)
 }
 
 // x11KeypadCharName returns the character a NumLock on keypad keysym types

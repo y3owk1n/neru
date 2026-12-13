@@ -18,6 +18,7 @@ const (
 	x11KeysymLowerG     = 0x067  // XK_g
 	x11KeysymReturnKey  = 0xFF0D // XK_Return
 	x11KeysymCyrillicA  = 0x6C1  // XK_Cyrillic_a, outside Latin-1
+	x11KeysymDeadAcute  = 0xFE51 // XK_dead_acute
 	x11KeysymISOLeftTab = 0xFE20 // XK_ISO_Left_Tab, what Shift+Tab resolves to
 	x11KeysymKPMultiply = 0xFFAA // XK_KP_Multiply
 	x11KeysymKPEqual    = 0xFFBD // XK_KP_Equal
@@ -39,7 +40,8 @@ func TestX11BaseKeyName(t *testing.T) {
 		// XK_space is 0x20, inside the printable range, but must still be named.
 		{name: "a named key wins over its character", keysym: x11KeysymSpace, want: "Space"},
 		{name: "a named key with no character", keysym: x11KeysymReturnKey, want: "Return"},
-		{name: "a keysym outside Latin-1 is unnamed", keysym: x11KeysymCyrillicA, want: ""},
+		{name: "a keysym outside Latin-1 is its character", keysym: x11KeysymCyrillicA, want: "а"},
+		{name: "a dead key is unnamed", keysym: x11KeysymDeadAcute, want: ""},
 		// NumLock on keypad keysyms are outside Latin-1 too. Wayland names them
 		// by their character.
 		{name: "a keypad digit is its character", keysym: x11KeysymKP0, want: "0"},
@@ -119,7 +121,7 @@ func TestX11ChordName(t *testing.T) {
 			// Unnamed with no string, so nothing to dispatch.
 			name:   "an unnamed keysym with no character is dropped",
 			mods:   linuxModifierState{ctrl: 1},
-			keysym: x11KeysymCyrillicA,
+			keysym: x11KeysymDeadAcute,
 			want:   "",
 		},
 	}
