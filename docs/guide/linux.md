@@ -181,7 +181,7 @@ Elsewhere it scrolls through the compositor.
 
 Most distros make `/dev/uinput` root-only. The udev rule in [step 3](#setup-steps) opens it to the `input`
 group. The same device lets the keyboard proxy re-emit keys and gives
-`neru key` its fast path. Restart the daemon after adding the rule.
+`neru action feed` its fast path. Restart the daemon after adding the rule.
 
 ## Running without the permissions
 
