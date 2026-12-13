@@ -377,9 +377,11 @@ the event the hook is handling.
 
 **A lone modifier tap on Wayland** opens the launcher in KWin and Mutter when
 the modifier is Super, and fires a Hyprland release bind. While sticky
-modifiers are on, the evdev proxy taps `KEY_UNKNOWN` before each modifier
-release Neru reads as a sticky toggle, so the compositor reads the tap as a
-chord. Neru taps it before each modifier release it sends through libei too.
+modifiers are on, the evdev proxy taps `KEY_F15` before each modifier release
+Neru reads as a sticky toggle, so the compositor reads the tap as a chord. It
+is a key with a real keysym on purpose: Hyprland reads a keysym-less key such
+as `KEY_UNKNOWN` as a wheel event, and walks the workspace strip with Super
+held. Neru taps it before each modifier release it sends through libei too.
 The overlay keyboard fallback has no proxy, so a tap there still reaches the
 compositor.
 

@@ -276,7 +276,7 @@ func TestEvdevProxy_WithheldUnderModifier(t *testing.T) {
 		value int32
 	}
 
-	cancelTap := []emitted{{evdevKeyUnknown, evdevValuePress}, {evdevKeyUnknown, evdevValueRelease}}
+	cancelTap := []emitted{{evdevKeyF15, evdevValuePress}, {evdevKeyF15, evdevValueRelease}}
 
 	tests := []struct {
 		name   string
@@ -343,7 +343,7 @@ func TestEvdevProxy_SessionUnderModifier(t *testing.T) {
 	taps := 0
 
 	proxy.emitted = func(code uint16, _ int32) {
-		if code == evdevKeyUnknown {
+		if code == evdevKeyF15 {
 			taps++
 		}
 	}
@@ -532,7 +532,7 @@ func TestEvdevProxy_SessionLoneModifier(t *testing.T) {
 		value int32
 	}
 
-	cancelTap := []emitted{{evdevKeyUnknown, evdevValuePress}, {evdevKeyUnknown, evdevValueRelease}}
+	cancelTap := []emitted{{evdevKeyF15, evdevValuePress}, {evdevKeyF15, evdevValueRelease}}
 
 	tests := []struct {
 		name   string
@@ -987,8 +987,8 @@ func TestEvdevProxy_LiftsModifiers(t *testing.T) {
 			wantRestore: []emitted{
 				{evdevKeyLeftAlt, evdevValuePress},
 				{evdevKeyLeftMeta, evdevValuePress},
-				{evdevKeyUnknown, evdevValuePress},
-				{evdevKeyUnknown, evdevValueRelease},
+				{evdevKeyF15, evdevValuePress},
+				{evdevKeyF15, evdevValueRelease},
 			},
 			wantForwarded: map[uint16]bool{evdevKeyLeftAlt: true, evdevKeyLeftMeta: true},
 		},
@@ -997,8 +997,8 @@ func TestEvdevProxy_LiftsModifiers(t *testing.T) {
 			releaseDuring: []uint16{evdevKeyLeftMeta},
 			wantRestore: []emitted{
 				{evdevKeyLeftAlt, evdevValuePress},
-				{evdevKeyUnknown, evdevValuePress},
-				{evdevKeyUnknown, evdevValueRelease},
+				{evdevKeyF15, evdevValuePress},
+				{evdevKeyF15, evdevValueRelease},
 			},
 			wantForwarded: map[uint16]bool{evdevKeyLeftAlt: true},
 		},

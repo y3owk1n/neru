@@ -439,10 +439,11 @@ func (p *evdevProxy) handleKey(event waylandEvdevEvent) {
 // cancelModifierShortcut handles a withheld press under a held modifier, and a
 // sticky modifier tap. KWin, Mutter and Hyprland fire release binds on a
 // modifier pressed and released alone, and the compositor never saw the key
-// between. A KEY_UNKNOWN tap has no symbol, so no app sees it.
+// between. F15 has a real keysym, unlike KEY_UNKNOWN, which Hyprland reads as
+// a scroll event and walks the workspace strip with Super held.
 func (p *evdevProxy) cancelModifierShortcut() {
-	p.emitKey(evdevKeyUnknown, evdevValuePress)
-	p.emitKey(evdevKeyUnknown, evdevValueRelease)
+	p.emitKey(evdevKeyF15, evdevValuePress)
+	p.emitKey(evdevKeyF15, evdevValueRelease)
 }
 
 // trackGlobal records every press and release on every device, whoever
