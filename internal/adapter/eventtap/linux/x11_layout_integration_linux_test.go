@@ -123,6 +123,12 @@ func TestEventTap_X11ReferenceLayout(t *testing.T) {
 			want:   "ő",
 		},
 		{
+			name:   "a dead key is its keysym name",
+			layout: "de",
+			keys:   []string{"AE12"},
+			want:   keysymNameDeadAcute,
+		},
+		{
 			name:   "a keymap with no Latin layout follows a switch to its second",
 			layout: testXkbNoLatinLayout,
 			keys:   []string{x11KeyRightCtrl, x11KeyQ},

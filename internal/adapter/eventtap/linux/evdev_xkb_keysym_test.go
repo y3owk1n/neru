@@ -4,6 +4,9 @@ package linux
 
 import "testing"
 
+// keysymNameDeadAcute is how both Linux taps name the dead acute key.
+const keysymNameDeadAcute = "dead_acute"
+
 // XKB keysyms from xkbcommon-keysyms.h, the same frozen numbers as X11's. Written
 // as literals because a test file can't use cgo.
 const (
@@ -77,7 +80,7 @@ func TestXkbKeysymName(t *testing.T) {
 		{name: "keypad digit is its character", keysym: xkbKeysymKP7, want: "7"},
 		// No character and no Neru name gives the keysym name, which no binding spells.
 		// A blank would be dropped silently.
-		{name: "a dead key keeps its name", keysym: xkbKeysymDeadAcute, want: "dead_acute"},
+		{name: "a dead key keeps its name", keysym: xkbKeysymDeadAcute, want: keysymNameDeadAcute},
 		{name: "no symbol is no name", keysym: xkbKeysymNoSymbol, want: ""},
 	}
 
