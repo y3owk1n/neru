@@ -18,9 +18,11 @@ import (
 
 const (
 	// Keyboard layout identifiers, as LoadKeyboardLayout takes them.
-	klidUS      = "00000409"
-	klidGerman  = "00000407"
-	klidRussian = "00000419"
+	klidUS        = "00000409"
+	klidGerman    = "00000407"
+	klidRussian   = "00000419"
+	klidHungarian = "0000040E"
+	klidSpanish   = "0000040A"
 
 	// klfNoTellShell keeps the test layout out of the user's language bar.
 	klfNoTellShell = 0x80
@@ -65,6 +67,55 @@ func TestKeyNameFromVirtualKey_NonLatinLayout(t *testing.T) {
 			t.Fatalf("with Russian active, %q parses to %#x, which names as %q",
 				name, virtualKey, got)
 		}
+	}
+}
+
+func TestKeyNameFromVirtualKey_AccentedLayout(t *testing.T) {
+	loadTestKeyboardLayout(t, klidHungarian)
+
+	t.Cleanup(func() { SetReferenceKeyboardLayout("") })
+
+	if !SetReferenceKeyboardLayout(klidHungarian) {
+		t.Fatal("SetReferenceKeyboardLayout found no Hungarian layout")
+	}
+
+	// Hungarian types these on VK_OEM keys. Each key needs this name and must
+	// parse back to the same key. A key with no name goes to the app.
+	for name, virtualKey := range map[string]uint32{
+		"é": 0xBA, "ó": 0xBB, "ü": 0xBF, "ö": 0xC0,
+		"ő": 0xDB, "ű": 0xDC, "ú": 0xDD, "á": 0xDE, "í": 0xE2,
+	} {
+		if got := KeyNameFromVirtualKey(virtualKey); got != name {
+			t.Errorf("KeyNameFromVirtualKey(%#x) = %q, want %q", virtualKey, got, name)
+		}
+
+		if got, ok := nameToVirtualKey(name); !ok || got != virtualKey {
+			t.Errorf("nameToVirtualKey(%q) = %#x, %v, want %#x", name, got, ok, virtualKey)
+		}
+	}
+}
+
+func TestFeedVirtualKey_ReferenceLayoutSymbol(t *testing.T) {
+	loadTestKeyboardLayout(t, klidSpanish)
+
+	t.Cleanup(func() { SetReferenceKeyboardLayout("") })
+
+	if !SetReferenceKeyboardLayout(klidSpanish) {
+		t.Fatal("SetReferenceKeyboardLayout found no Spanish layout")
+	}
+
+	// ¡ is a symbol, so the feed does not parse it as a letter. It must still
+	// type with the key named ¡.
+	const vkOEM6 = 0xDD
+
+	if got := KeyNameFromVirtualKey(vkOEM6); got != "¡" {
+		t.Fatalf("KeyNameFromVirtualKey(VK_OEM_6) on Spanish = %q, want ¡", got)
+	}
+
+	virtualKey, modifiers, ok := feedVirtualKey("¡")
+	if !ok || virtualKey != vkOEM6 || modifiers != 0 {
+		t.Fatalf("feedVirtualKey(¡) = %#x, %v, %v, want VK_OEM_6 with no modifiers",
+			virtualKey, modifiers, ok)
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf16"
+	"unicode/utf8"
 	"unsafe"
 )
 
@@ -220,7 +221,9 @@ func functionKeyVirtualKey(name string) (uint32, bool) {
 }
 
 // charNameFromVirtualKey returns the unshifted character for vk in the
-// reference layout, lowercased, or "" for none or a dead key.
+// reference layout, lowercased, or "" for none or a dead key. Non-ASCII
+// characters count, such as é and ő on Hungarian. A key with no name goes to
+// the app.
 func charNameFromVirtualKey(vk uint32) string {
 	ret, _, _ := procMapVirtualKeyExW.Call(uintptr(vk), mapvkVkToChar, referenceLayout())
 	if ret == 0 && isOEMVirtualKey(vk) && forgetFallbackLayout() {
@@ -232,7 +235,7 @@ func charNameFromVirtualKey(vk uint32) string {
 	}
 
 	keyChar := rune(ret & loWordMask)
-	if keyChar < 0x20 || keyChar > 0x7E {
+	if !unicode.IsGraphic(keyChar) {
 		return ""
 	}
 
@@ -426,19 +429,37 @@ func nameToVirtualKey(name string) (uint32, bool) {
 			return vk, true
 		}
 
-		if len(name) == 1 {
-			keyRune := rune(name[0])
-			if unicode.IsLetter(keyRune) {
+		keyRune, size := utf8.DecodeRuneInString(name)
+		if size == len(name) && keyRune != utf8.RuneError {
+			if keyRune < utf8.RuneSelf && unicode.IsLetter(keyRune) {
 				return uint32(unicode.ToUpper(keyRune)), true
 			}
 
-			if unicode.IsDigit(keyRune) {
+			if keyRune >= '0' && keyRune <= '9' {
 				return uint32(keyRune), true
+			}
+
+			// VkKeyScan may pick an AltGr chord, such as AltGr+J for í on
+			// Hungarian. A non-ASCII name maps back to the key with that name.
+			if keyRune >= utf8.RuneSelf {
+				return oemVirtualKeyNamed(name)
 			}
 
 			if vk, ok := virtualKeyFromChar(keyRune); ok {
 				return vk, true
 			}
+		}
+	}
+
+	return 0, false
+}
+
+// oemVirtualKeyNamed returns the VK_OEM key whose charNameFromVirtualKey name
+// is name.
+func oemVirtualKeyNamed(name string) (uint32, bool) {
+	for vk := uint32(vkOEM1); vk <= vkOEM102; vk++ {
+		if isOEMVirtualKey(vk) && charNameFromVirtualKey(vk) == name {
+			return vk, true
 		}
 	}
 

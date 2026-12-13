@@ -132,9 +132,17 @@ func feedModifier(token string) (action.Modifiers, error) {
 // feedVirtualKey resolves a key name to its virtual key and the modifiers the
 // layout needs. Named keys and letters need none. Other single characters ask
 // VkKeyScan, which knows "1" is Shift+& on French and "!" is Shift+1 on US.
+// A non-ASCII one, such as ¡ on Spanish, first tries the key with that name.
+// VkKeyScan reads the daemon thread's layout, which can differ from the user's.
 func feedVirtualKey(name string) (uint16, action.Modifiers, bool) {
 	keyRune, size := utf8.DecodeRuneInString(name)
 	if size == len(name) && !unicode.IsLetter(keyRune) {
+		if keyRune >= utf8.RuneSelf {
+			if virtualKey, ok := oemVirtualKeyNamed(name); ok {
+				return uint16(virtualKey), 0, true
+			}
+		}
+
 		return virtualKeyWithLayoutModifiers(keyRune)
 	}
 
