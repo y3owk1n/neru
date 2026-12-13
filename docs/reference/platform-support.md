@@ -22,7 +22,7 @@ On Linux, Neru supports X11 and the Wayland desktops listed in
 - **Alpha**: core navigation works, but hint coverage is incomplete and per-app
   config does not re-apply on focus change.
 
-Windows has one known gap and Linux has two, under [Known gaps](#known-gaps).
+Windows has one known gap and Linux has three, under [Known gaps](#known-gaps).
 Both stay Beta because they are proven by CI more than by daily use. A Beta
 platform becomes Stable after six releases in a row with no bug filed against
 it alone.
