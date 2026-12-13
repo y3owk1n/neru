@@ -111,6 +111,18 @@ func TestEventTap_X11ReferenceLayout(t *testing.T) {
 			want:    "q",
 		},
 		{
+			name:   "an accented letter in Latin-1 is its character",
+			layout: "hu",
+			keys:   []string{"AC10"},
+			want:   "é",
+		},
+		{
+			name:   "an accented letter outside Latin-1 is its character",
+			layout: "hu",
+			keys:   []string{"AD11"},
+			want:   "ő",
+		},
+		{
 			name:   "a keymap with no Latin layout follows a switch to its second",
 			layout: testXkbNoLatinLayout,
 			keys:   []string{x11KeyRightCtrl, x11KeyQ},
