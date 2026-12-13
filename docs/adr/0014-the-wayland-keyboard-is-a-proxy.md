@@ -114,8 +114,10 @@ activation walked the workspace strip to its end.
 `KEY_F15` arrives as `XF86Launch6` in the default xkb keymap, which no desktop
 binds by default. The cost is that it is a real key. A bind on the held
 modifier plus F15 fires once per activation, and a tool that ignores
-modifiers sees a short F15 tap. Neru does not pick the key per compositor,
-because a missed Hyprland detection would bring the walk back silently.
+modifiers sees a short F15 tap. While the user holds F15, the proxy taps F14
+instead, so the tap's release cannot lift the held key. Neru does not pick
+the key per compositor, because a missed Hyprland detection would bring the
+walk back silently.
 
 With sticky modifiers on, the proxy also taps it before a modifier release
 that Neru reads as a sticky toggle. Every modifier release Neru sends through

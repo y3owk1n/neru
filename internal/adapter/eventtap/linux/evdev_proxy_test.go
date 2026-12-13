@@ -292,6 +292,15 @@ func TestEvdevProxy_WithheldUnderModifier(t *testing.T) {
 			want: cancelTap,
 		},
 		{
+			name: "hotkey chord with F15 held taps F14",
+			events: []waylandEvdevEvent{
+				keyEvent(evdevKeyF15, evdevValuePress),
+				keyEvent(evdevKeyLeftMeta, evdevValuePress),
+				keyEvent(evdevKeySemicolon, evdevValuePress),
+			},
+			want: []emitted{{evdevKeyF14, evdevValuePress}, {evdevKeyF14, evdevValueRelease}},
+		},
+		{
 			name: "unbound key under Super is forwarded",
 			events: []waylandEvdevEvent{
 				keyEvent(evdevKeyLeftMeta, evdevValuePress),

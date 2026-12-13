@@ -38,7 +38,8 @@ const (
 	evdevKeyInsert     uint16 = 110
 	evdevKeyLeftMeta   uint16 = 125
 	evdevKeyRightMeta  uint16 = 126
-	// evdevKeyF15 is KEY_F15. cancelModifierShortcut taps it (ADR 0014).
+	// cancelModifierShortcut taps KEY_F15, or KEY_F14 while F15 is down (ADR 0014).
+	evdevKeyF14 uint16 = 184
 	evdevKeyF15 uint16 = 185
 
 	evdevModifierShift = "shift"
