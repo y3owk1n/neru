@@ -5292,6 +5292,30 @@ func TestSimulation_VimEscapeAfterTyping(t *testing.T) {
 	})
 }
 
+// A dead key on Windows reaches the mode as a nameless press. Vim must not
+// type it into the app.
+func TestSimulation_VimUnnamedKeyWhileTyping(t *testing.T) {
+	sim := vimHarness(t, map[string]image.Rectangle{
+		vimWordFile: image.Rect(100, 100, 160, 130),
+		vimWordEdit: image.Rect(200, 100, 260, 130),
+	})
+
+	sim.pressHotkey(vimHotkey)
+	sim.waitMode(domain.ModeVim)
+
+	sim.press("0", "w", "c", "i", "w")
+	vimFrameShows(sim, "typing into the app", func(f ports.VimFrame) bool {
+		return f.Status.Mode == vimInsertMode
+	})
+
+	sim.press(keyvocab.UnnamedKeyEvent, "a")
+	sim.waitFor("a typed", func() bool { return slices.Contains(sim.keyFeed.FedKeys(), "a") })
+
+	if slices.Contains(sim.keyFeed.FedKeys(), keyvocab.UnnamedKeyEvent) {
+		t.Fatalf("fed %q, want the unnamed key left out", sim.keyFeed.FedKeys())
+	}
+}
+
 // TestSimulation_VimTypingUnreachable fakes Linux Wayland without the keyboard
 // proxy, where typed keys come back to Neru's overlay.
 func TestSimulation_VimTypingUnreachable(t *testing.T) {

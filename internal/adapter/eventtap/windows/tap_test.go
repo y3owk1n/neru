@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/y3owk1n/neru/internal/domain/keyvocab"
 )
 
 // newTestTap builds a tap whose dispatcher is stopped when the test ends.
@@ -292,5 +294,20 @@ func TestEventTap_ModifierRepeat(t *testing.T) {
 	case extra := <-arrived:
 		t.Fatalf("got %q after the release, want each repeat dropped", extra)
 	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+// A dead key has no name. It goes to the app but still ends a modifier tap.
+func TestEventTap_UnnamedKey(t *testing.T) {
+	t.Parallel()
+
+	dispatched, consumed := routedKey(t, newTestTap(t), "")
+
+	if consumed {
+		t.Fatal("an unnamed key was consumed, want it passed to the app")
+	}
+
+	if len(dispatched) != 1 || dispatched[0] != keyvocab.UnnamedKeyEvent {
+		t.Fatalf("dispatched = %v, want only %q", dispatched, keyvocab.UnnamedKeyEvent)
 	}
 }

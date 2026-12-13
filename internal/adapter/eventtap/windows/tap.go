@@ -382,7 +382,13 @@ func (et *EventTap) isRegisteredHotkey(key string) bool {
 }
 
 func (et *EventTap) handleKey(key, text string, isUp bool) bool {
+	// An unnamed key, such as a dead key, goes to the app so accents still
+	// compose. It still ends a modifier tap.
 	if key == "" {
+		if !isUp {
+			et.dispatchKey(keyvocab.UnnamedKeyEvent)
+		}
+
 		return false
 	}
 

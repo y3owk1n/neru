@@ -99,6 +99,14 @@ func (h *handlerState) handleKeyPress(key string) {
 		return
 	}
 
+	// Ctrl plus a dead key is a chord, so Ctrl doesn't go sticky.
+	if key == keyvocab.UnnamedKeyEvent {
+		h.markHeldModifiersUsedInChord()
+		h.cancelPendingModifierToggle()
+
+		return
+	}
+
 	// Drop OS key repeats while our own held repeat or glide runs.
 	// heldRepeatingKey is stored with sticky modifiers stripped.
 	if h.heldRepeatingKey != "" || h.motion != nil {
