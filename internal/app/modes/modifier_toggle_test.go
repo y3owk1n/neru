@@ -207,7 +207,7 @@ func TestHandleModifierToggle_RegularKey(t *testing.T) {
 	}
 }
 
-// A dead key the tap can't name still makes Ctrl part of a chord.
+// A key the tap can't name still makes Ctrl part of a chord.
 func TestHandleModifierToggle_UnnamedKey(t *testing.T) {
 	testHandler := newTestHandler()
 

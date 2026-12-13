@@ -272,3 +272,32 @@ func TestTypedTextOn(t *testing.T) {
 		})
 	}
 }
+
+func TestKeyNameFromVirtualKey_DeadKey(t *testing.T) {
+	loadTestKeyboardLayout(t, klidGerman)
+
+	t.Cleanup(func() { SetReferenceKeyboardLayout("") })
+
+	if !SetReferenceKeyboardLayout(klidGerman) {
+		t.Fatal("SetReferenceKeyboardLayout found no German layout")
+	}
+
+	// A dead key is named by its accent, so a mode keeps it from the app.
+	for name, virtualKey := range map[string]uint32{"^": 0xDC, "´": 0xDD} {
+		if got := KeyNameFromVirtualKey(virtualKey); got != name {
+			t.Errorf("KeyNameFromVirtualKey(%#x) = %q, want %q", virtualKey, got, name)
+		}
+
+		if got, ok := nameToVirtualKey(name); !ok || got != virtualKey {
+			t.Errorf("nameToVirtualKey(%q) = %#x, %v, want %#x", name, got, ok, virtualKey)
+		}
+	}
+
+	// Vim feeds it back on the same key, with no modifier, so the app composes.
+	// ^ is ASCII and takes its own key only while German is also active.
+	fed, modifiers, ok := feedVirtualKey("´")
+	if !ok || fed != 0xDD || modifiers != 0 {
+		t.Errorf("feedVirtualKey(%q) = %#x, %v, %v, want 0xdd with no modifiers",
+			"´", fed, modifiers, ok)
+	}
+}

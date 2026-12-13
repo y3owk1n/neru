@@ -99,7 +99,7 @@ func (h *handlerState) handleKeyPress(key string) {
 		return
 	}
 
-	// Ctrl plus a dead key is a chord, so Ctrl doesn't go sticky.
+	// Ctrl plus a key with no name is a chord, so Ctrl doesn't go sticky.
 	if key == keyvocab.UnnamedKeyEvent {
 		h.markHeldModifiersUsedInChord()
 		h.cancelPendingModifierToggle()
