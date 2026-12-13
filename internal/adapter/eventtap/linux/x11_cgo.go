@@ -446,7 +446,8 @@ func x11ChordName(modState *linuxModifierState, base string) string {
 
 // x11BaseKeyName returns the name of a keysym's key, ignoring modifiers. Named keys come
 // first, then NumLock on keypad keys by character, then the character the keysym
-// types, such as ő on Hungarian. Else "".
+// types, such as ő on Hungarian. A dead key gets its keysym name, dead_acute
+// for ´, as on Wayland. Else "".
 func x11BaseKeyName(keysym uint32) string {
 	// Named keys first, so XK_space (0x20) becomes "Space".
 	if name := x11KeysymName(C.KeySym(keysym)); name != "" {
@@ -457,7 +458,16 @@ func x11BaseKeyName(keysym uint32) string {
 		return name
 	}
 
-	return x11KeysymText(keysym)
+	if text := x11KeysymText(keysym); text != "" {
+		return text
+	}
+
+	// The server's string for a dead key is its accent in Latin-1, not UTF-8.
+	if name := xkbKeysymName(keysym); strings.HasPrefix(name, "dead_") {
+		return name
+	}
+
+	return ""
 }
 
 // x11KeypadCharName returns the character a NumLock on keypad keysym types

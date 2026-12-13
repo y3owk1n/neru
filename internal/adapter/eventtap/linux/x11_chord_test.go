@@ -10,19 +10,20 @@ import "testing"
 
 // X11 keysyms from X11/keysym.h, frozen protocol numbers.
 const (
-	x11KeysymSpace      = 0x020  // XK_space
-	x11KeysymSemicolon  = 0x03b  // XK_semicolon
-	x11KeysymColon      = 0x03a  // XK_colon
-	x11KeysymUpperG     = 0x047  // XK_G
-	x11KeysymLowerC     = 0x063  // XK_c
-	x11KeysymLowerG     = 0x067  // XK_g
-	x11KeysymReturnKey  = 0xFF0D // XK_Return
-	x11KeysymCyrillicA  = 0x6C1  // XK_Cyrillic_a, outside Latin-1
-	x11KeysymDeadAcute  = 0xFE51 // XK_dead_acute
-	x11KeysymISOLeftTab = 0xFE20 // XK_ISO_Left_Tab, what Shift+Tab resolves to
-	x11KeysymKPMultiply = 0xFFAA // XK_KP_Multiply
-	x11KeysymKPEqual    = 0xFFBD // XK_KP_Equal
-	x11KeysymDelete     = 0xFFFF // XK_Delete, which types \x7f
+	x11KeysymSpace      = 0x020      // XK_space
+	x11KeysymSemicolon  = 0x03b      // XK_semicolon
+	x11KeysymColon      = 0x03a      // XK_colon
+	x11KeysymUpperG     = 0x047      // XK_G
+	x11KeysymLowerC     = 0x063      // XK_c
+	x11KeysymLowerG     = 0x067      // XK_g
+	x11KeysymReturnKey  = 0xFF0D     // XK_Return
+	x11KeysymCyrillicA  = 0x6C1      // XK_Cyrillic_a, outside Latin-1
+	x11KeysymDeadAcute  = 0xFE51     // XK_dead_acute
+	x11KeysymAudioMute  = 0x1008FF12 // XF86XK_AudioMute
+	x11KeysymISOLeftTab = 0xFE20     // XK_ISO_Left_Tab, what Shift+Tab resolves to
+	x11KeysymKPMultiply = 0xFFAA     // XK_KP_Multiply
+	x11KeysymKPEqual    = 0xFFBD     // XK_KP_Equal
+	x11KeysymDelete     = 0xFFFF     // XK_Delete, which types \x7f
 )
 
 func TestX11BaseKeyName(t *testing.T) {
@@ -41,7 +42,11 @@ func TestX11BaseKeyName(t *testing.T) {
 		{name: "a named key wins over its character", keysym: x11KeysymSpace, want: "Space"},
 		{name: "a named key with no character", keysym: x11KeysymReturnKey, want: "Return"},
 		{name: "a keysym outside Latin-1 is its character", keysym: x11KeysymCyrillicA, want: "а"},
-		{name: "a dead key is unnamed", keysym: x11KeysymDeadAcute, want: ""},
+		{
+			name:   "a dead key is its keysym name",
+			keysym: x11KeysymDeadAcute,
+			want:   keysymNameDeadAcute,
+		},
 		// NumLock on keypad keysyms are outside Latin-1 too. Wayland names them
 		// by their character.
 		{name: "a keypad digit is its character", keysym: x11KeysymKP0, want: "0"},
@@ -121,7 +126,7 @@ func TestX11ChordName(t *testing.T) {
 			// Unnamed with no string, so nothing to dispatch.
 			name:   "an unnamed keysym with no character is dropped",
 			mods:   linuxModifierState{ctrl: 1},
-			keysym: x11KeysymDeadAcute,
+			keysym: x11KeysymAudioMute,
 			want:   "",
 		},
 	}
