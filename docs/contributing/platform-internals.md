@@ -402,8 +402,10 @@ when its letter row types ASCII.
   layout. Punctuation and the other characters on VK_OEM keys, such as `é` on
   Hungarian, follow the X11 rule. The foreground window's layout counts as
   active, and the installed layouts are the fallback. Neru re-registers
-  hotkeys within a second of a change. A dead key has no name. It goes to
-  the app so accents compose, and it still ends a sticky modifier tap.
+  hotkeys within a second of a change. Neru names a dead key by its accent,
+  as on macOS (`^` on German). Vim types it back in insert mode, so accents
+  still compose. A key with no name goes to the app and still ends a sticky
+  modifier tap.
 - `general.kb_layout_to_use` forces the reference: an XKB layout name on Linux,
   which the X11 `[hotkeys]` grab also follows, or a keyboard layout identifier
   on Windows.
@@ -415,8 +417,9 @@ over its own connection at startup. That lookup ignores
 `general.kb_layout_to_use`. The wlroots virtual keyboard uploads a US keymap, so it keeps US codes. Anything
 not found, named keys included, uses the US table. Windows looks it up with
 VkKeyScan in the daemon thread's layout. A non-ASCII character first takes the
-VK_OEM key that the reference layout names after it. So `í` on Hungarian types
-from its own key, not as AltGr+J.
+VK_OEM key that the reference layout names after it, and so does an ASCII one
+while the reference layout is the active one. So `í` on Hungarian types from
+its own key, not as AltGr+J, and the dead `^` on German types from its own key.
 
 With `us,ru` or `ru,us`, bindings, hint labels and grid keys stay on their
 physical keys while Russian is active. Caps Lock, NumLock and AltGr still pick

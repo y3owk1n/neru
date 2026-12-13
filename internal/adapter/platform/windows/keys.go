@@ -221,16 +221,16 @@ func functionKeyVirtualKey(name string) (uint32, bool) {
 }
 
 // charNameFromVirtualKey returns the unshifted character for vk in the
-// reference layout, lowercased, or "" for none or a dead key. Non-ASCII
-// characters count, such as é and ő on Hungarian. A key with no name goes to
-// the app.
+// reference layout, lowercased, or "" for none. Non-ASCII characters count,
+// such as é and ő on Hungarian, and so does a dead key's accent (´ on German),
+// as on macOS. A key with no name goes to the app.
 func charNameFromVirtualKey(vk uint32) string {
 	ret, _, _ := procMapVirtualKeyExW.Call(uintptr(vk), mapvkVkToChar, referenceLayout())
 	if ret == 0 && isOEMVirtualKey(vk) && forgetFallbackLayout() {
 		ret, _, _ = procMapVirtualKeyExW.Call(uintptr(vk), mapvkVkToChar, referenceLayout())
 	}
 
-	if ret == 0 || ret&0x80000000 != 0 {
+	if ret == 0 {
 		return ""
 	}
 
@@ -439,10 +439,10 @@ func nameToVirtualKey(name string) (uint32, bool) {
 				return uint32(keyRune), true
 			}
 
-			// VkKeyScan may pick an AltGr chord, such as AltGr+J for í on
-			// Hungarian. A non-ASCII name maps back to the key with that name.
-			if keyRune >= utf8.RuneSelf {
-				return oemVirtualKeyNamed(name)
+			// The key the hook names after it first. VkKeyScan may pick an
+			// AltGr chord (AltGr+J for í on Hungarian).
+			if vk, ok := oemVirtualKeyNamed(name); ok || keyRune >= utf8.RuneSelf {
+				return vk, ok
 			}
 
 			if vk, ok := virtualKeyFromChar(keyRune); ok {

@@ -297,7 +297,7 @@ func TestEventTap_ModifierRepeat(t *testing.T) {
 	}
 }
 
-// A dead key has no name. It goes to the app but still ends a modifier tap.
+// A key with no name goes to the app but still ends a modifier tap.
 func TestEventTap_UnnamedKey(t *testing.T) {
 	t.Parallel()
 

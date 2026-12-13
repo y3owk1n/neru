@@ -5292,8 +5292,8 @@ func TestSimulation_VimEscapeAfterTyping(t *testing.T) {
 	})
 }
 
-// A dead key on Windows reaches the mode as a nameless press. Vim must not
-// type it into the app.
+// A key the Windows tap can't name reaches the mode as a nameless press. Vim
+// must not type it into the app.
 func TestSimulation_VimUnnamedKeyWhileTyping(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
 		vimWordFile: image.Rect(100, 100, 160, 130),

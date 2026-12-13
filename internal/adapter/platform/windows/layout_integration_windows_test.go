@@ -10,6 +10,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
 // Real Win32 test for the reference layout. With a non-Latin layout active in
@@ -270,5 +272,84 @@ func TestTypedTextOn(t *testing.T) {
 				t.Errorf("typedTextOn = %q, want %q", got, test.want)
 			}
 		})
+	}
+}
+
+func TestKeyNameFromVirtualKey_DeadKey(t *testing.T) {
+	loadTestKeyboardLayout(t, klidGerman)
+
+	t.Cleanup(func() { SetReferenceKeyboardLayout("") })
+
+	if !SetReferenceKeyboardLayout(klidGerman) {
+		t.Fatal("SetReferenceKeyboardLayout found no German layout")
+	}
+
+	// A dead key is named by its accent, so a mode keeps it from the app.
+	for name, virtualKey := range map[string]uint32{"^": 0xDC, "´": 0xDD} {
+		if got := KeyNameFromVirtualKey(virtualKey); got != name {
+			t.Errorf("KeyNameFromVirtualKey(%#x) = %q, want %q", virtualKey, got, name)
+		}
+
+		if got, ok := nameToVirtualKey(name); !ok || got != virtualKey {
+			t.Errorf("nameToVirtualKey(%q) = %#x, %v, want %#x", name, got, ok, virtualKey)
+		}
+	}
+
+	// Vim feeds it back on the same key, with no modifier, so the app composes.
+	// ^ is ASCII and takes its own key only while German is also active.
+	fed, modifiers, ok := feedVirtualKey("´")
+	if !ok || fed != 0xDD || modifiers != 0 {
+		t.Errorf("feedVirtualKey(%q) = %#x, %v, %v, want 0xdd with no modifiers",
+			"´", fed, modifiers, ok)
+	}
+}
+
+func TestFeedVirtualKey_ActiveLayoutDeadKey(t *testing.T) {
+	// activeLayout asks the foreground window's thread, so the window and the
+	// layout switch share this one.
+	runtime.LockOSThread()
+
+	defer runtime.UnlockOSThread()
+
+	newForegroundTestWindow(t)
+
+	usLayout := loadTestKeyboardLayout(t, klidUS)
+	german := loadTestKeyboardLayout(t, klidGerman)
+
+	previous, _, _ := procActivateKeyboardLayout.Call(german, 0)
+	t.Cleanup(func() { discardCall(procActivateKeyboardLayout.Call(previous, 0)) })
+
+	if activeLayout() != german {
+		t.Skip("skipping: the session did not make German the foreground window's layout")
+	}
+
+	// Feed from a thread on US, as the daemon's thread can be. ^ must still
+	// type with German's dead key, not Shift+6. The goroutine exits locked, so
+	// Go ends its thread.
+	const vkOEM5 = 0xDC
+
+	var (
+		virtualKey uint16
+		modifiers  action.Modifiers
+		found      bool
+	)
+
+	done := make(chan struct{})
+
+	go func() {
+		runtime.LockOSThread()
+
+		discardCall(procActivateKeyboardLayout.Call(usLayout, 0))
+
+		virtualKey, modifiers, found = feedVirtualKey("^")
+
+		close(done)
+	}()
+
+	<-done
+
+	if !found || virtualKey != vkOEM5 || modifiers != 0 {
+		t.Fatalf("feedVirtualKey(^) = %#x, %v, %v, want VK_OEM_5 with no modifiers",
+			virtualKey, modifiers, found)
 	}
 }
