@@ -113,7 +113,7 @@ function typing(target: EventTarget | null): boolean {
 addEventListener('keydown', (event) => {
   if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
   if (!layer) {
-    if (event.key !== 'f' || keyOff() || event.repeat || typing(event.target) || document.querySelector('dialog[open]')) return;
+    if (event.key !== 'f' || keyOff || event.repeat || typing(event.target) || document.querySelector('dialog[open]')) return;
     event.preventDefault();
     show();
     return;
@@ -135,30 +135,33 @@ addEventListener('keydown', (event) => {
   render();
 }, { capture: true });
 
-// The f key's switch, kept across pages and visits.
+// The f key's switch, kept across pages and visits where the browser allows
+// storage, and for this page where it does not.
 const store = 'neru-hint-key';
-
-function keyOff(): boolean {
-  return localStorage.getItem(store) === 'off';
-}
+let keyOff = false;
+try {
+  keyOff = localStorage.getItem(store) === 'off';
+} catch {}
 
 function applyKey() {
-  const off = keyOff();
-  if (off) document.documentElement.dataset.hintKey = 'off';
+  if (keyOff) document.documentElement.dataset.hintKey = 'off';
   else delete document.documentElement.dataset.hintKey;
   for (const button of document.querySelectorAll('[data-hint-jump]')) {
-    if (off) button.removeAttribute('aria-keyshortcuts');
+    if (keyOff) button.removeAttribute('aria-keyshortcuts');
     else button.setAttribute('aria-keyshortcuts', 'f');
   }
   for (const button of document.querySelectorAll('[data-hint-key-toggle]')) {
-    button.textContent = off ? 'Turn on the F key' : 'Turn off the F key';
+    button.textContent = keyOff ? 'Turn on the F key' : 'Turn off the F key';
   }
 }
 
 for (const button of document.querySelectorAll('[data-hint-key-toggle]')) {
   button.addEventListener('click', () => {
-    if (keyOff()) localStorage.removeItem(store);
-    else localStorage.setItem(store, 'off');
+    keyOff = !keyOff;
+    try {
+      if (keyOff) localStorage.setItem(store, 'off');
+      else localStorage.removeItem(store);
+    } catch {}
     applyKey();
   });
 }
