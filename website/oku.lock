@@ -6,24 +6,24 @@ include = []
 name = 'node'
 ref = './.oku/node.toml'
 manifest_sha256 = 'dac06b5356b71310287375b86870692576109d54d5cca334ee7c9b039722e572'
-version = '26.12.1'
-tag = 'v26.12.1'
+version = '26.15.0'
+tag = 'v26.15.0'
 
 [package.platform]
 [package.platform.darwin-arm64]
 strategy = 'artifact'
-url = 'https://nodejs.org/dist/v26.12.1/node-v26.12.1-darwin-arm64.tar.gz'
-sha256 = '1901d539912c02afa10d1cc126943a8855a7eedebe830119463470db5e6c59e8'
+url = 'https://nodejs.org/dist/v26.15.0/node-v26.15.0-darwin-arm64.tar.gz'
+sha256 = '6de622de10ad1bd66a25d6d5d9cef09aafc9b9985a79e83dfa0d52f0c93be406'
 verified = 'checksum-file'
 
 [package.platform.linux-amd64-glibc]
 strategy = 'artifact'
-url = 'https://nodejs.org/dist/v26.12.1/node-v26.12.1-linux-x64.tar.gz'
-sha256 = '0fd1eb7770598f52a21995edf6ed35fc690400fa437c2386af329519e9143132'
+url = 'https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64.tar.gz'
+sha256 = 'a531f5c08156828506cb0db029ef0ed4c4411482a2961763bcb1408ff2dbc0c0'
 verified = 'checksum-file'
 
 [package.platform.linux-arm64-glibc]
 strategy = 'artifact'
-url = 'https://nodejs.org/dist/v26.12.1/node-v26.12.1-linux-arm64.tar.gz'
-sha256 = 'a6c01af459dd8972ab3fb08ee5da81244d26ba8c4944a62d5bbba8c597ae154f'
+url = 'https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-arm64.tar.gz'
+sha256 = '7fee839b2ac4e5f1ed4cf56c2e484b317e9ca8e06b7829fa10ba465a98251e67'
 verified = 'checksum-file'

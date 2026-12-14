@@ -9,6 +9,8 @@ export default defineConfig({
   site,
   base,
   trailingSlash: 'always',
+  // Zero-specificity scoped styles, the cascade the site's CSS was written against.
+  scopedStyleStrategy: 'where',
   outDir: `./dist/${channel}`,
   markdown: { processor: unified({ remarkPlugins: [remarkNeruDocs] }) },
   integrations: [
