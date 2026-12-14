@@ -158,6 +158,7 @@ const clip = (name: string, ext: string) => modeClip(name, ext)!;
                 muted
                 loop
                 playsinline
+                controls
                 preload="none"
                 aria-label={`${modeList[0].name} mode, recorded on this site`}></video>
               <figcaption>
@@ -200,11 +201,10 @@ const clip = (name: string, ext: string) => modeClip(name, ext)!;
 
     <script>
       // Each mode's row puts its clip in the player. Clips play on their own
-      // unless the reader asked for reduced motion, who gets the controls.
+      // unless the reader asked for reduced motion.
       const player = document.querySelector<HTMLVideoElement>('.player video')!;
       const tour = document.querySelector<HTMLAnchorElement>('.player figcaption a')!;
       const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      player.controls = still;
       const rows = [...document.querySelectorAll<HTMLButtonElement>('.keymap button')];
       const pick = (row: HTMLButtonElement) => {
         if (row.getAttribute('aria-pressed') === 'true') return;
