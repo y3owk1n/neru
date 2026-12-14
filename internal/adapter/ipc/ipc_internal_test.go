@@ -210,6 +210,7 @@ func TestClient_SendCloseError(t *testing.T) {
 					return
 				}
 
+				//nolint:errchkjson // The client may close the pipe first.
 				_ = json.NewEncoder(daemon).Encode(Response{Success: true, Code: CodeOK})
 			}()
 
