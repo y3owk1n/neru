@@ -79,10 +79,19 @@ func TestConverse_CloseError(t *testing.T) {
 				}
 
 				encoder := json.NewEncoder(daemon)
-				_ = encoder.Encode(reply{Protocol: ProtocolVersion, Success: testCase.success})
+
+				encodeErr := encoder.Encode(
+					reply{Protocol: ProtocolVersion, Success: testCase.success},
+				)
+				if encodeErr != nil {
+					return
+				}
 
 				if testCase.stream {
-					_ = encoder.Encode(WatchLine{Event: "snapshot"})
+					encodeErr = encoder.Encode(WatchLine{Event: "snapshot"})
+					if encodeErr != nil {
+						return
+					}
 				}
 
 				// Keep the stream open until the client closes it.

@@ -657,7 +657,7 @@ lint-cross:
     BASE
     docker build -q -t neru-linux-lint - >/dev/null <<'LINT'
     FROM neru-linux-ci
-    RUN go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+    RUN go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
     LINT
     echo "Linting for linux/amd64 (CGO on)..."
     docker run --rm -v "$PWD":/src -w /src \

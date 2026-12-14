@@ -78,11 +78,14 @@ func TestClient_StreamCloseError(t *testing.T) {
 				}
 
 				encoder := json.NewEncoder(daemon)
-				_ = encoder.Encode(testCase.reply)
 
-				if testCase.reply.Success {
-					_ = encoder.Encode(WatchLine{Event: "snapshot"})
+				encodeErr := encoder.Encode(testCase.reply)
+				if encodeErr != nil || !testCase.reply.Success {
+					return
 				}
+
+				//nolint:errchkjson // The client may close the pipe first.
+				_ = encoder.Encode(WatchLine{Event: "snapshot"})
 			}()
 
 			response, err := streamOver(
