@@ -1,6 +1,8 @@
 ---
 import '../styles/landing.css';
-import { channel, channelBases, docHref, latestVersion, ogImage, repo, site, siteTitle } from '../site.mjs';
+import { channel, channelBases, docHref, docsMap, installCommands, latestVersion, modeClip, modes, ogImage, repo, site, siteTitle } from '../site.mjs';
+import HintJump from '../components/HintJump.astro';
+import HintKey from '../components/HintKey.astro';
 import icon from '../assets/neru-appicon.png';
 import { formatStars, starCount } from '../stars.mjs';
 
@@ -13,6 +15,19 @@ const title = `${siteTitle} | The mouse is now optional`;
 const current = channel === 'latest' ? latestVersion : 'Nightly';
 const otherBase = channelBases[channel === 'latest' ? 'nightly' : 'latest'];
 const stars = await starCount();
+const map = docsMap();
+const install = installCommands();
+// What each mode does, in a line. The hotkeys and links come from the tour.
+const blurbs: Record<string, string> = {
+  Hints: 'Labels every clickable element in the window. Type a label to land on it.',
+  'Recursive grid': 'Splits the screen into nine cells and zooms into the one you pick. Needs nothing from the app.',
+  Bisect: 'Keeps half or a quarter of the screen with each key, until the cursor is on target.',
+  Grid: 'Labels cells across the whole screen, for long jumps on large monitors.',
+  Scroll: 'Scrolls the pane under the cursor with j and k.',
+  Vim: "Reads the window's text and puts a cursor in it, to move, search and copy with vim's keys.",
+};
+const modeList = modes(Object.keys(blurbs));
+const clip = (name: string, ext: string) => modeClip(name, ext)!;
 ---
 
 <!doctype html>
@@ -35,7 +50,7 @@ const stars = await starCount();
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#060b1f" />
+    <meta name="theme-color" content="#0f1014" />
     <link rel="icon" href={`${base}favicon.png`} />
     <link rel="apple-touch-icon" href={`${base}apple-touch-icon.png`} />
   </head>
@@ -47,6 +62,7 @@ const stars = await starCount();
       </a>
       <span class="channel" title="The docs and site you are reading">{current}</span>
       <nav aria-label="Main">
+        <HintJump />
         <a href={otherBase}>
           {channel === 'latest' ? 'Nightly' : <>Latest<span class="version">{latestVersion}</span></>}
         </a>
@@ -58,33 +74,119 @@ const stars = await starCount();
       </nav>
     </header>
 
-    <main class="hero">
-      <div class="copy">
+    <main>
+      <section class="hero">
         <h1>The mouse is now optional.</h1>
-        <p class="lede">Hints, grids and vim keys for your whole desktop.</p>
-        <div class="actions">
-          <a class="button primary" href={start}>Get started</a>
-          <a class="button" href={repo}>
-            Star on GitHub
-            {stars !== null && <span class="stars" aria-label={`${stars} stars`}>★ {formatStars(stars)}</span>}
-          </a>
+        <div class="pitch">
+          <p class="lede">
+            Hints, grids and vim keys for your whole desktop. For macOS, Linux and Windows. Free and open source, with no
+            telemetry.
+          </p>
+          <div class="actions">
+            <a class="button primary" href={start}>Get started</a>
+            <a class="button" href={repo}>
+              Star on GitHub
+              {stars !== null && <span class="stars" aria-label={`${stars} stars`}>★ {formatStars(stars)}</span>}
+            </a>
+          </div>
+          <HintKey class="try" />
         </div>
-      </div>
+        {
+          install.length > 0 && (
+            <div class="terminal" aria-label="Install">
+              {install.map((c) => (
+                <div class="line">
+                  <span class="for">{c.label}</span>
+                  <code>
+                    {c.command.split('/').map((part, j, all) => (
+                      <>
+                        {part}
+                        {j < all.length - 1 && (
+                          <>
+                            /<wbr />
+                          </>
+                        )}
+                      </>
+                    ))}
+                  </code>
+                  <button type="button" class="copy-button" data-copy={c.command} aria-label={`Copy the ${c.label} command`}>
+                    Copy
+                  </button>
+                </div>
+              ))}
+              <a class="more" href={docHref('guide/installation.md')}>Nix, oku, binaries and other ways to install</a>
+            </div>
+          )
+        }
+      </section>
 
-      <figure class="demo">
-        <div class="frame" style={`background-image: url(${base}media/neru-demo-poster.jpg)`}>
-          <video
-            src={`${base}media/neru-demo.mp4`}
-            poster={`${base}media/neru-demo-poster.jpg`}
-            muted
-            loop
-            playsinline
-            controls
-            preload="metadata"
-            aria-label="A short tour of Neru's modes"></video>
-        </div>
-        <figcaption>For macOS, Linux and Windows. Free and open source, with no telemetry.</figcaption>
-      </figure>
+      {
+        modeList.length > 0 && (
+          <section class="modes" aria-labelledby="modes-title">
+            <div class="modes-head">
+              <h2 id="modes-title">Modes</h2>
+              <p>
+                Every mode works the same way. Press its hotkey, type keys to pick a point, then <kbd>Shift</kbd>
+                <kbd>L</kbd> to click. Primary is Cmd on macOS and Ctrl on Linux and Windows.
+              </p>
+            </div>
+            <ol class="keymap">
+              {modeList.map((mode, i) => (
+                <li>
+                  <button
+                    type="button"
+                    aria-pressed={i === 0 ? 'true' : 'false'}
+                    data-video={clip(mode.name, 'mp4')}
+                    data-poster={clip(mode.name, 'jpg')}
+                    data-href={mode.href}
+                    data-name={mode.name}>
+                    <span class="name">{mode.name}</span>
+                    <span class="keys">
+                      {mode.hotkey ? mode.hotkey.split('+').map((k) => <kbd>{k}</kbd>) : <code>{mode.command}</code>}
+                    </span>
+                    <span class="what">{blurbs[mode.name]}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+            <figure class="player">
+              <video
+                src={clip(modeList[0].name, 'mp4')}
+                poster={clip(modeList[0].name, 'jpg')}
+                width="1280"
+                height="720"
+                muted
+                loop
+                playsinline
+                preload="none"
+                aria-label={`${modeList[0].name} mode, recorded on this site`}></video>
+              <figcaption>
+                <a href={modeList[0].href}>Read docs about {modeList[0].name.toLowerCase()}</a>
+              </figcaption>
+            </figure>
+          </section>
+        )
+      }
+
+      {
+        map.length > 0 && (
+          <section class="contents" aria-labelledby="contents-title">
+            <h2 id="contents-title">Documentation</h2>
+            <dl>
+              {map.map((group) => (
+                <div>
+                  <dt>{group.label}</dt>
+                  <dd>
+                    {group.links.map((link) => (
+                      <a href={link.href}>{link.label}</a>
+                    ))}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )
+      }
     </main>
 
     <footer class="foot">
@@ -97,12 +199,52 @@ const stars = await starCount();
     </footer>
 
     <script>
-      // The demo loops muted with its controls showing. It stays on the poster
-      // for a reader who asked for reduced motion or to save data.
-      const video = document.querySelector<HTMLVideoElement>('.demo video')!;
-      const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !saveData) {
-        video.play().catch(() => {});
+      // Each mode's row puts its clip in the player. Clips play on their own
+      // unless the reader asked for reduced motion, who gets the controls.
+      const player = document.querySelector<HTMLVideoElement>('.player video')!;
+      const tour = document.querySelector<HTMLAnchorElement>('.player figcaption a')!;
+      const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      player.controls = still;
+      const rows = [...document.querySelectorAll<HTMLButtonElement>('.keymap button')];
+      const pick = (row: HTMLButtonElement) => {
+        if (row.getAttribute('aria-pressed') === 'true') return;
+        for (const r of rows) r.setAttribute('aria-pressed', String(r === row));
+        player.src = row.dataset.video!;
+        player.poster = row.dataset.poster!;
+        player.setAttribute('aria-label', `${row.dataset.name} mode, recorded on this site`);
+        tour.href = row.dataset.href!;
+        tour.textContent = `Read docs about ${row.dataset.name!.toLowerCase()}`;
+        if (!still) player.play().catch(() => {});
+      };
+      for (const row of rows) {
+        row.addEventListener('click', () => {
+          pick(row);
+          // The player sits above the list, maybe out of sight.
+          const box = player.getBoundingClientRect();
+          if (box.top < 0 || box.bottom > innerHeight) {
+            player.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
+          }
+        });
+        row.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && pick(row));
+      }
+      // The first clip starts once the section scrolls into view.
+      if (!still) {
+        new IntersectionObserver((entries, observer) => {
+          if (!entries[0].isIntersecting) return;
+          player.play().catch(() => {});
+          observer.disconnect();
+        }).observe(player);
+      }
+
+      // The clipboard API needs https or localhost. Elsewhere the command is
+      // still there to select.
+      for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+        button.hidden = !navigator.clipboard;
+        button.addEventListener('click', async () => {
+          await navigator.clipboard.writeText(button.dataset.copy!);
+          button.textContent = 'Copied';
+          setTimeout(() => (button.textContent = 'Copy'), 1500);
+        });
       }
     </script>
   </body>

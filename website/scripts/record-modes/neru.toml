@@ -1,0 +1,23 @@
+# Scratch config for recording the landing page's mode clips. No global
+# hotkeys and no tray icon, so it runs beside an everyday Neru.
+[hotkeys]
+
+[systray]
+enabled = false
+
+# The clips show the site at 200% zoom, so the overlay is doubled to keep
+# its size against the page as it is at 100%.
+[hints.ui]
+font_size = 20
+
+[grid.ui]
+font_size = 20
+
+[recursive_grid.ui]
+font_size = 20
+
+[bisect.ui]
+font_size = 20
+
+[vim.ui]
+font_size = 26

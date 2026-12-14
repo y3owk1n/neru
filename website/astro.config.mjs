@@ -40,10 +40,17 @@ export default defineConfig({
       // docs/ and the root CHANGELOG.md.
       markdown: { processedDirs: [repoRoot] },
       // Compositor configs in the Linux guides highlight as ini.
-      expressiveCode: { shiki: { langAlias: { sway: 'ini', hyprlang: 'ini' } } },
+      // Shell blocks drop the untitled terminal frame, and long lines such as
+      // install commands wrap instead of hiding past a scrollbar.
+      expressiveCode: {
+        shiki: { langAlias: { sway: 'ini', hyprlang: 'ini' } },
+        defaultProps: { frame: 'code', wrap: true },
+        styleOverrides: { borderRadius: '8px', borderColor: 'var(--sl-color-hairline-light)' },
+      },
       customCss: ['./src/styles/theme.css'],
       components: {
         Banner: './src/components/Banner.astro',
+        Footer: './src/components/Footer.astro',
         SocialIcons: './src/components/SocialIcons.astro',
       },
       sidebar: sidebar(),

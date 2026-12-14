@@ -37,8 +37,9 @@ import { channel, channelBases, latestVersion, movedSections, renamedPages, spli
 <style>
   .sl-banner {
     padding: var(--sl-nav-pad-y) var(--sl-nav-pad-x);
-    background-color: var(--sl-color-bg-accent);
-    color: var(--sl-color-text-invert);
+    background-color: var(--sl-color-accent-low);
+    border-bottom: 1px solid var(--sl-color-hairline-light);
+    color: var(--sl-color-gray-1);
     line-height: var(--sl-line-height-headings);
     font-size: var(--sl-text-sm);
     text-align: center;
@@ -48,7 +49,10 @@ import { channel, channelBases, latestVersion, movedSections, renamedPages, spli
     outline: 2px solid currentColor;
     outline-offset: 2px;
   }
-  .sl-banner a,
+  .sl-banner a {
+    color: var(--sl-color-text-accent);
+    font-weight: 600;
+  }
   .sl-banner code {
     color: inherit;
   }

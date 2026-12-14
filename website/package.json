@@ -15,6 +15,8 @@
   "dependencies": {
     "@astrojs/markdown-remark": "7.4.0",
     "@astrojs/starlight": "0.43.3",
+    "@fontsource-variable/inter": "5.3.2",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
     "astro": "7.5.1",
     "sharp": "0.35.6"
   },

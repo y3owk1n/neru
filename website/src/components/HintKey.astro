@@ -1,0 +1,57 @@
+---
+// Says what the f key does, with the switch that turns it off. Single-key
+// shortcuts must be possible to turn off (WCAG 2.1.4). Hidden where there is
+// no keyboard, like the Jump button.
+const { class: className } = Astro.props;
+---
+
+<p class:list={['hint-key', className]}>
+  <span class="on">Press <kbd>F</kbd> to label every link on this page, then type a label to follow it.</span>
+  <span class="off">The F key is off. Jump in the header still labels every link.</span>
+  <button type="button" data-hint-key-toggle>Turn off the F key</button>
+</p>
+
+<style>
+  :where(.hint-key) {
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-sm, 0.875rem);
+  }
+
+  .hint-key kbd {
+    margin-inline: 0.15em;
+    vertical-align: 1px;
+  }
+
+  .hint-key button {
+    margin-inline-start: 0.3em;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+  }
+
+  .hint-key button:hover {
+    color: var(--sl-color-white, currentColor);
+  }
+
+  .hint-key button:focus-visible {
+    outline: 2px solid var(--neru-hint-border);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  :global(html:not([data-hint-key='off'])) .off,
+  :global(html[data-hint-key='off']) .on {
+    display: none;
+  }
+
+  @media (hover: none) {
+    .hint-key {
+      display: none;
+    }
+  }
+</style>

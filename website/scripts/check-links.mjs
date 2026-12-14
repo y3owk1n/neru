@@ -32,7 +32,8 @@ for (const [file, html] of pages) {
       broken.push(`${file}: ${url} is outside the base ${base}`);
       continue;
     }
-    const [target, fragment] = url.slice(base.length).split('#');
+    const [rest, fragment] = url.slice(base.length).split('#');
+    const target = rest.split('?')[0];
     const decoded = decodeURIComponent(target);
     const candidate = decoded === '' || decoded.endsWith('/') ? `${decoded}index.html` : decoded;
     if (!pages.has(candidate) && !fs.existsSync(path.join(root, candidate))) {

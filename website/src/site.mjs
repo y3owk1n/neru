@@ -1,6 +1,7 @@
 // Build settings shared by the Astro config, the content loader and the
 // components. scripts/build.sh sets them once per channel. The defaults give
 // `npm run dev` a nightly build of the working tree's docs/.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +25,23 @@ export const siteTitle = channel === 'latest' ? 'Neru' : 'Neru nightly';
 export const ogImage = new URL(`${rootBase}og.png`, site).href;
 export const repoRoot = path.dirname(docsDir);
 export const changelogPath = path.join(repoRoot, 'CHANGELOG.md');
+
+// public/, from the working directory astro runs in. The build bundles this
+// module elsewhere, so import.meta.url does not lead there.
+const publicDir = path.resolve('public');
+
+// A file in public/ by its URL. The hash in the query makes a new recording a
+// new URL, so no cache serves the old one.
+export function mediaUrl(file) {
+  const hash = createHash('sha256').update(fs.readFileSync(path.join(publicDir, file))).digest('hex').slice(0, 8);
+  return `${base}${file}?v=${hash}`;
+}
+
+// A mode's clip or poster, recorded by scripts/record-modes, or null if it has none.
+export function modeClip(mode, ext) {
+  const file = `media/modes/${mode.toLowerCase().replaceAll(' ', '-')}.${ext}`;
+  return fs.existsSync(path.join(publicDir, file)) ? mediaUrl(file) : null;
+}
 
 function withSlashes(p) {
   return `/${p.replace(/^\/+|\/+$/g, '')}/`.replace('//', '/');
@@ -120,31 +138,59 @@ export function sidebar() {
   }
 
   const listed = new Set();
-  const groups = [];
-  for (const line of fs.readFileSync(indexPath, 'utf8').split('\n')) {
-    const heading = line.match(/^## (.+)/);
-    if (heading) {
-      groups.push({ label: heading[1].trim(), items: [] });
-      continue;
-    }
-    const link = line.match(/^- \[([^\]]+)\]\(([^)#]+)\)/);
-    if (!link || !groups.length) continue;
-    const [, label, target] = link;
-    if (target.endsWith('/')) {
-      const files = docs.filter((d) => d.startsWith(target));
-      files.forEach((d) => listed.add(d));
-      if (files.length) groups.at(-1).items.push({ label, collapsed: true, items: files.map(docId) });
-    } else if (target === '../CHANGELOG.md') {
-      if (fs.existsSync(changelogPath)) groups.at(-1).items.push({ label, link: '/changelog/' });
-    } else if (docs.includes(target)) {
+  const groups = readIndex(indexPath).map(({ label, entries }) => ({
+    label,
+    items: entries.flatMap(({ label, target }) => {
+      if (target.endsWith('/')) {
+        const files = docs.filter((d) => d.startsWith(target));
+        files.forEach((d) => listed.add(d));
+        return files.length ? [{ label, collapsed: true, items: files.map(docId) }] : [];
+      }
+      if (target === '../CHANGELOG.md') {
+        return fs.existsSync(changelogPath) ? [{ label, link: '/changelog/' }] : [];
+      }
+      if (!docs.includes(target)) return [];
       listed.add(target);
-      groups.at(-1).items.push(docId(target));
-    }
-  }
+      return [docId(target)];
+    }),
+  }));
 
   const rest = docs.filter((d) => !listed.has(d));
   if (rest.length) groups.push({ label: 'More', items: rest.map(docId) });
   return groups.filter((g) => g.items.length);
+}
+
+// docs/README.md as groups of links.
+function readIndex(indexPath) {
+  const groups = [];
+  for (const line of fs.readFileSync(indexPath, 'utf8').split('\n')) {
+    const heading = line.match(/^## (.+)/);
+    if (heading) {
+      groups.push({ label: heading[1].trim(), entries: [] });
+      continue;
+    }
+    const link = line.match(/^- \[([^\]]+)\]\(([^)#]+)\)/);
+    if (link && groups.length) groups.at(-1).entries.push({ label: link[1], target: link[2] });
+  }
+  return groups;
+}
+
+// The published pages of docs/README.md, for the landing page's contents.
+export function docsMap() {
+  const indexPath = path.join(docsDir, 'README.md');
+  if (!fs.existsSync(indexPath)) return [];
+  const docs = publishedDocs();
+  return readIndex(indexPath)
+    .map(({ label, entries }) => ({
+      label,
+      links: entries
+        .filter(({ target }) => docs.includes(target) || (target === '../CHANGELOG.md' && fs.existsSync(changelogPath)))
+        .map(({ label, target }) => ({
+          label,
+          href: target === '../CHANGELOG.md' ? `${base}changelog/` : `${base}${docId(target)}/`,
+        })),
+    }))
+    .filter((g) => g.links.length);
 }
 
 // The first of several doc paths that exists in this channel's docs/, as a
@@ -153,4 +199,51 @@ export function sidebar() {
 export function docHref(...relPaths) {
   const found = relPaths.find((p) => fs.existsSync(path.join(docsDir, p))) ?? relPaths[0];
   return `${base}${docId(found)}/`;
+}
+
+// The install commands the landing page shows, read from the installation
+// guide so they have one home. A command the guide lacks is left out.
+export function installCommands() {
+  const file = path.join(docsDir, 'guide/installation.md');
+  if (!fs.existsSync(file)) return [];
+  const text = fs.readFileSync(file, 'utf8');
+  const script = section(text, 'Install script');
+  const firstLine = (/** @type {string | undefined} */ code) => code?.split('\n').find((l) => l.trim() && !l.startsWith('#'))?.replace(/\s+#.*$/, '');
+  return [
+    { label: 'macOS and Linux', command: firstLine(codeBlock(script, 'bash')) },
+    { label: 'Windows', command: firstLine(codeBlock(script, 'powershell')) },
+    { label: 'Homebrew', command: firstLine(codeBlock(section(text, 'Homebrew'), 'bash')) },
+  ].flatMap(({ label, command }) => (command ? [{ label, command }] : []));
+}
+
+// Each mode's section in the tour, with the hotkey and command its first line
+// gives, such as "`Primary+Shift+Space`, or `neru hints`.".
+/** @param {string[]} names */
+export function modes(names) {
+  const rel = 'guide/using-neru.md';
+  const file = path.join(docsDir, rel);
+  if (!fs.existsSync(file)) return [];
+  const text = fs.readFileSync(file, 'utf8');
+  return names.map((name) => {
+    const codes = [...(section(text, name).trim().split('\n')[0] ?? '').matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+    return {
+      name,
+      href: `${base}${docId(rel)}/#${name.toLowerCase().replaceAll(' ', '-')}`,
+      hotkey: codes.length > 1 ? codes[0] : undefined,
+      command: codes.at(-1),
+    };
+  });
+}
+
+/** @param {string} text @param {string} heading */
+function section(text, heading) {
+  const start = text.indexOf(`\n## ${heading}\n`);
+  if (start < 0) return '';
+  const end = text.indexOf('\n## ', start + 1);
+  return text.slice(start + heading.length + 5, end < 0 ? undefined : end);
+}
+
+/** @param {string} text @param {string} lang @returns {string | undefined} */
+function codeBlock(text, lang) {
+  return text.match(new RegExp('```' + lang + '\\n([\\s\\S]*?)```'))?.[1];
 }
