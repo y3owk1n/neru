@@ -1,15 +1,24 @@
-/* One screen in the promo video's look, with Neru's dark theme palette on
-   an indigo field and the system typeface. */
+/* The landing page, in the docs' neutral dark theme and typeface. Neru's
+   indigo marks the primary action and the hint labels, nothing else. */
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+
 :root {
-  --field: #060b1f;
-  --surface: #0a1338;
-  --accent-alt: #8fa2f0;
-  --on-accent: #081022;
-  --text: #e8eeff;
-  --muted: #9aa5c9;
-  --line: rgb(110 130 214 / 0.4);
-  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI',
-    system-ui, sans-serif;
+  --field: #0f1014;
+  --raised: #16171c;
+  --line: rgb(255 255 255 / 0.1);
+  --text: #f3f4f6;
+  --muted: #9a9ea8;
+  --accent: #8fa2f0;
+  --on-accent: #0b0d1a;
+  --font: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --neru-hint-bg: rgb(10 19 56 / 0.95);
+  --neru-hint-text: #e8eeff;
+  --neru-hint-match: #8fa2f0;
+  --neru-hint-border: #6e82d6;
+  --hint-jump-text: var(--muted);
+  --hint-jump-hover: var(--text);
   color-scheme: dark;
 }
 
@@ -17,45 +26,56 @@
   box-sizing: border-box;
 }
 
-html {
-  background: var(--field);
-}
-
 body {
   margin: 0;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  font-family: var(--font);
-  font-size: 1.0625rem;
-  line-height: 1.5;
+  background: var(--field);
   color: var(--text);
-  background:
-    radial-gradient(60rem 36rem at 12% -10%, rgb(42 56 132 / 0.9), transparent 70%),
-    radial-gradient(50rem 32rem at 100% 100%, rgb(32 30 96 / 0.6), transparent 70%),
-    var(--field);
+  font: 1.0625rem/1.55 var(--font);
   -webkit-font-smoothing: antialiased;
 }
 
-a:focus-visible {
-  outline: 2px solid var(--accent-alt);
+main {
+  flex: 1;
+}
+
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 
 .nav,
 .hero,
+.modes,
+.contents,
 .foot {
-  width: min(72rem, 100% - 2rem);
+  width: min(72rem, 100% - 2.5rem);
   margin-inline: auto;
 }
 
+kbd {
+  display: inline-block;
+  min-width: 1.7em;
+  padding: 0 0.4em;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--raised);
+  color: var(--text);
+  font: 500 0.8em/1.6 var(--mono);
+  text-align: center;
+}
+
+/* Header. Every target is at least 44px tall for a thumb. */
 .nav {
   display: flex;
   align-items: center;
-  padding-block: 0.5rem;
+  padding-block: 0.75rem;
 }
 
-/* Every nav target is at least 44px tall for a thumb. */
 .brand,
 .nav nav a {
   display: flex;
@@ -75,10 +95,32 @@ a:focus-visible {
   border-radius: 7px;
 }
 
+/* Which docs channel this page belongs to. */
+.channel {
+  margin-left: 0.75rem;
+  padding: 0.05rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
 .nav nav {
   display: flex;
   gap: 2rem;
   margin-left: auto;
+}
+
+.nav nav a {
+  white-space: nowrap;
+  color: var(--muted);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.nav nav a:hover {
+  color: var(--text);
 }
 
 /* The star count after "GitHub" and "Star on GitHub". */
@@ -93,64 +135,38 @@ a:focus-visible {
   margin-inline-start: 0.3em;
 }
 
-/* Which docs channel this page belongs to. */
-.channel {
-  margin-left: 0.75rem;
-  padding: 0.1rem 0.6rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  color: var(--muted);
-  font-size: 0.82rem;
-  font-weight: 600;
-}
-
-.nav nav a {
-  white-space: nowrap;
-  color: var(--muted);
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.nav nav a:hover {
-  color: var(--text);
-}
-
+/* Hero. The headline runs the width of the page, with the pitch on the left
+   and the install lines on the right under it. */
 .hero {
-  flex: 1;
   display: grid;
-  gap: 2rem;
-  align-content: start;
-  justify-items: center;
-  text-align: center;
-  padding-block: 1.5rem 3rem;
-}
-
-.copy {
-  max-width: 44rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 2.5rem 4rem;
+  padding-block: 4.5rem 3rem;
 }
 
 h1 {
+  grid-column: 1 / -1;
+  max-width: 11em;
   margin: 0;
-  font-size: clamp(2.5rem, 7vw, 4.25rem);
-  line-height: 1;
-  letter-spacing: -0.035em;
+  font-size: clamp(3rem, 8.5vw, 6.5rem);
   font-weight: 700;
-  color: var(--accent-alt);
+  line-height: 0.95;
+  letter-spacing: -0.045em;
   text-wrap: balance;
 }
 
 .lede {
-  margin: 1.1rem auto 0;
-  font-size: clamp(1.125rem, 2vw, 1.375rem);
-  color: var(--text);
-  max-width: 40ch;
+  margin: 0;
+  max-width: 30rem;
+  color: var(--muted);
+  font-size: 1.2rem;
+  line-height: 1.5;
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.9rem;
+  gap: 0.75rem;
   margin-top: 1.75rem;
 }
 
@@ -158,21 +174,21 @@ h1 {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
-  padding: 0.7rem 1.3rem;
+  padding: 0 1.2rem;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 8px;
   color: var(--text);
   font-weight: 600;
   text-decoration: none;
 }
 
 .button:hover {
-  border-color: var(--accent-alt);
+  border-color: rgb(255 255 255 / 0.3);
 }
 
 .button.primary {
-  background: var(--accent-alt);
-  border-color: var(--accent-alt);
+  border-color: var(--accent);
+  background: var(--accent);
   color: var(--on-accent);
 }
 
@@ -180,47 +196,248 @@ h1 {
   background: #a9b8f6;
 }
 
-.button.primary:focus-visible {
-  outline-color: var(--text);
+/* An invitation to try hints on this page. */
+.try {
+  margin: 1.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
 }
 
-.demo {
-  --demo-width: min(100%, 60rem);
+/* The install commands, one line per platform, as a terminal shows them. */
+.terminal {
+  align-self: start;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #0a0b0e;
+  font: 0.84rem/1.6 var(--mono);
+}
+
+.line {
   display: grid;
-  justify-items: center;
-  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.15rem 1rem;
+  align-items: center;
+  padding: 0.85rem 0.75rem 0.85rem 1.1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.for {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font: 500 0.78rem var(--font);
+}
+
+.line code {
+  color: var(--text);
+  font: inherit;
+}
+
+.line code::before {
+  content: '$ ';
+  color: var(--muted);
+}
+
+.copy-button {
+  min-height: 2.75rem;
+  min-width: 4.25rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: 600 0.8rem var(--font);
+  cursor: pointer;
+}
+
+.copy-button:hover {
+  border-color: rgb(255 255 255 / 0.3);
+  color: var(--text);
+}
+
+.more {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding-inline: 1.1rem;
+  color: var(--muted);
+  font: 500 0.85rem var(--font);
+  text-underline-offset: 3px;
+}
+
+.more:hover {
+  color: var(--text);
+}
+
+/* Section titles. */
+:is(.modes, .contents) h2 {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+/* Modes: the recording of the mode in focus right under the hero, then the
+   keymap sheet that picks it. */
+.modes {
+  display: grid;
+  gap: 2rem;
+  padding-block: 0 5rem;
+}
+
+.modes-head {
+  grid-row: 2;
+  margin-top: 2rem;
+}
+
+.modes-head p {
+  max-width: 40rem;
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+}
+
+.keymap {
+  display: grid;
+  grid-row: 3;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.keymap li {
+  display: grid;
+  border-top: 1px solid var(--line);
+}
+
+.keymap button {
+  display: grid;
   width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.2rem 1rem;
+  align-content: start;
+  padding: 0.95rem 0.75rem 1.1rem;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.keymap .name {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.keymap .keys {
+  display: flex;
+  gap: 0.25rem;
+  justify-self: end;
+}
+
+.keymap .keys code {
+  font: 0.82rem var(--mono);
+}
+
+.keymap .what {
+  grid-column: 1 / -1;
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.keymap button:focus-visible {
+  outline-offset: -2px;
+}
+
+.keymap button:hover,
+.keymap button[aria-pressed='true'] {
+  background: var(--raised);
+}
+
+.keymap button[aria-pressed='true'] .name {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+}
+
+.player {
+  grid-row: 1;
   margin: 0;
 }
 
-.frame {
-  width: var(--demo-width);
-  overflow: hidden;
-  border: 1px solid #2b3354;
-  border-radius: 14px;
-  /* The poster also backs the frame, so playback never starts from black. */
-  background: var(--surface) center / cover no-repeat;
-  box-shadow:
-    0 3rem 6rem -2rem rgb(0 0 0 / 0.8),
-    0 0 9rem -2rem rgb(70 95 188 / 0.45);
-}
-
-.demo video {
+.player video {
   display: block;
   width: 100%;
   height: auto;
   aspect-ratio: 16 / 9;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
 }
 
-.demo figcaption {
-  width: var(--demo-width);
-  text-align: center;
+.player figcaption a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
   color: var(--muted);
-  font-size: 0.95rem;
+  font-size: 0.92rem;
+  text-underline-offset: 3px;
 }
 
-/* The footer sits at the bottom of a tall screen and follows the content on
-   a short one, since the hero takes the spare height. */
+.player figcaption a:hover {
+  color: var(--text);
+}
+
+/* Every page of the docs, a row per group of docs/README.md. */
+.contents {
+  padding-block: 1rem 5rem;
+}
+
+.contents dl {
+  margin: 1.75rem 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.contents dl > div {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr);
+  gap: 0.25rem 2rem;
+  padding-block: 0.4rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.contents dt {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.contents dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.75rem;
+  margin: 0;
+}
+
+.contents dd a {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--text);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.contents dd a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* Footer. */
 .foot {
   display: flex;
   flex-wrap: wrap;
@@ -228,7 +445,7 @@ h1 {
   justify-content: space-between;
   gap: 0.5rem 1.5rem;
   padding-block: 0.75rem 1rem;
-  border-top: 1px solid rgb(110 130 214 / 0.18);
+  border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 0.9rem;
 }
@@ -250,39 +467,47 @@ h1 {
   color: var(--text);
 }
 
-/* On a wide screen the demo shares the first screen with the headline. */
-@media (min-width: 60rem) {
-  .demo {
-    --demo-width: min(100%, 60rem, calc((100vh - 30rem) * 16 / 9));
+@media (max-width: 56rem) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 2.5rem;
+  }
+
+  .modes {
+    padding-bottom: 3.5rem;
+  }
+
+  .keymap {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 30rem) {
+  .keymap {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .nav nav {
     gap: 1.25rem;
   }
 
-  /* The hero centers in the spare height, so no gap opens above the footer. */
-  .hero {
-    gap: 1.5rem;
-    align-content: center;
-    padding-block: 0.75rem 1.5rem;
-  }
-
-  .lede {
-    margin-top: 0.75rem;
-  }
-
-  .actions {
-    margin-top: 1.25rem;
-  }
-
   h1 {
-    letter-spacing: -0.03em;
+    letter-spacing: -0.035em;
   }
 
-  .frame {
-    border-radius: 10px;
+  .contents dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding-top: 0.75rem;
+  }
+
+  .contents dt {
+    min-height: 0;
+  }
+
+  /* No room for the jump button, and a phone has no keyboard for it. */
+  .nav .hint-jump {
+    display: none;
   }
 
   /* No room for both Docs and Get started, which go to the same page, or for

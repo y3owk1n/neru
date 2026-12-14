@@ -1,68 +1,236 @@
-/* The docs in Neru's own theme palette (internal/config/theme_palette.go), so
-   the landing page and the docs read as one site. Dark mode reuses the
-   landing page's field and surface. Starlight keeps its rules in CSS layers,
-   so these plain declarations win without specificity tricks. */
+/* Neutral grays carry the page. Neru's indigo (internal/config/theme_palette.go)
+   marks only what you can act on and where you are: links, the current page,
+   focus, hint labels and asides. Starlight keeps its rules in
+   CSS layers, so these plain declarations win without specificity tricks. */
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+
 :root {
-  --sl-font:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI',
-    system-ui, sans-serif;
+  --sl-font: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --sl-font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --sl-color-white: #f5f7ff;
-  --sl-color-gray-1: #e8eeff;
-  --sl-color-gray-2: #c6d0f0;
-  --sl-color-gray-3: #92a0cc;
-  --sl-color-gray-4: #4a5890;
-  --sl-color-gray-5: #1f2b5c;
-  --sl-color-gray-6: #0a1338;
-  --sl-color-black: #060b1f;
+  /* A 1.25 scale. Starlight's own runs to 42px headings, too loud for
+     reference pages that are mostly headings. */
+  --sl-text-h1: 2rem;
+  --sl-text-h2: 1.5rem;
+  --sl-text-h3: 1.25rem;
+  --sl-text-h4: 1.0625rem;
+  --sl-text-h5: 1rem;
+  --sl-text-code: 0.875rem;
+  --sl-line-height: 1.7;
+  --sl-line-height-headings: 1.25;
 
-  --sl-color-accent-low: #1b2a66;
+  --sl-sidebar-width: 17rem;
+  --sl-content-width: 46rem;
+
+  --sl-color-white: #f3f4f6;
+  --sl-color-gray-1: #e4e5e9;
+  --sl-color-gray-2: #c2c5cc;
+  --sl-color-gray-3: #989ca7;
+  --sl-color-gray-4: #5b5f6a;
+  --sl-color-gray-5: #2a2c33;
+  --sl-color-gray-6: #17181d;
+  --sl-color-black: #0f1014;
+
+  --sl-color-accent-low: #1d2246;
   --sl-color-accent: #6e82d6;
   --sl-color-accent-high: #b8c5f8;
 
-  --sl-color-text-invert: #081022;
+  --sl-color-text-invert: #0b0d1a;
   --sl-color-bg-accent: #8fa2f0;
-  --sl-color-backdrop-overlay: rgb(6 11 31 / 0.72);
+  --sl-color-bg-nav: #0f1014;
+  --sl-color-bg-sidebar: #0f1014;
+  --sl-color-bg-inline-code: #1b1c22;
+  --sl-color-hairline: #1e1f25;
+  --sl-color-hairline-light: #2a2c33;
+  --sl-color-backdrop-overlay: rgb(8 9 12 / 0.72);
 
   /* Note asides sit on the accent hue instead of Starlight's pure blue. */
   --sl-hue-blue: 228;
+
+  /* Hint label colors, Neru's defaults for this theme. */
+  --neru-hint-bg: rgb(10 19 56 / 0.95);
+  --neru-hint-text: #e8eeff;
+  --neru-hint-match: #8fa2f0;
+  --neru-hint-border: #6e82d6;
+}
+
+@media (min-width: 50em) {
+  :root {
+    --sl-text-h1: 2.5rem;
+    --sl-text-h2: 1.75rem;
+    --sl-text-h3: 1.375rem;
+    --sl-text-h4: 1.125rem;
+    --sl-nav-height: 3.75rem;
+  }
 }
 
 :root[data-theme='light'] {
-  --sl-color-white: #0b1a45;
-  --sl-color-gray-1: #17327a;
-  --sl-color-gray-2: #2c417e;
-  --sl-color-gray-3: #55659a;
-  --sl-color-gray-4: #8d9bc8;
-  --sl-color-gray-5: #c3cdea;
-  --sl-color-gray-6: #e3e9fb;
-  --sl-color-gray-7: #eef2ff;
-  --sl-color-black: #f8faff;
+  --sl-color-white: #111318;
+  --sl-color-gray-1: #1d2026;
+  --sl-color-gray-2: #353941;
+  --sl-color-gray-3: #5a5f6a;
+  --sl-color-gray-4: #9a9ea8;
+  --sl-color-gray-5: #d5d7dc;
+  --sl-color-gray-6: #eceef1;
+  --sl-color-gray-7: #f6f7f9;
+  --sl-color-black: #ffffff;
 
-  --sl-color-accent-low: #d8e0fb;
+  --sl-color-accent-low: #e7ebfc;
   --sl-color-accent: #465fbc;
-  --sl-color-accent-high: #0b2377;
+  --sl-color-accent-high: #2c3f99;
 
-  --sl-color-text-invert: #f8faff;
+  --sl-color-text-invert: #ffffff;
   --sl-color-bg-accent: #465fbc;
-  --sl-color-backdrop-overlay: rgb(23 50 122 / 0.5);
+  --sl-color-bg-nav: #ffffff;
+  --sl-color-bg-sidebar: #fbfbfc;
+  --sl-color-bg-inline-code: #f2f3f5;
+  --sl-color-hairline: #eceef1;
+  --sl-color-hairline-light: #e2e4e8;
+  --sl-color-backdrop-overlay: rgb(17 19 24 / 0.4);
+
+  --neru-hint-bg: rgb(238 242 255 / 0.95);
+  --neru-hint-text: #17327a;
+  --neru-hint-match: #0b2377;
+  --neru-hint-border: #465fbc;
 }
 
-/* The current page in the sidebar looks like a hint label in the product,
-   with a surface fill and an accent border. */
-a[aria-current='page'],
-a[aria-current='page']:hover,
-a[aria-current='page']:focus {
-  background-color: var(--sl-color-accent-low);
-  color: var(--sl-color-white);
-  box-shadow: inset 0 0 0 1px var(--sl-color-accent);
-}
-
-.site-title img {
-  border-radius: 7px;
+body {
+  -webkit-font-smoothing: antialiased;
 }
 
 .site-title {
+  gap: 0.6rem;
+  color: var(--sl-color-white);
+  font-size: var(--sl-text-lg);
   font-weight: 700;
   letter-spacing: -0.01em;
+}
+
+.site-title img {
+  height: 1.75rem;
+  border-radius: 6px;
+}
+
+/* Sidebar. Group names are quiet headings over the pages they hold. */
+.sidebar-content .large {
+  font-size: var(--sl-text-sm);
+  font-weight: 700;
+  color: var(--sl-color-white);
+}
+
+.sidebar-content a {
+  font-size: var(--sl-text-sm);
+  color: var(--sl-color-gray-2);
+}
+
+.sidebar-content a:hover {
+  color: var(--sl-color-white);
+}
+
+/* The current page gets the accent, the one place the sidebar uses it. */
+.sidebar-content a[aria-current='page'],
+.sidebar-content a[aria-current='page']:hover,
+.sidebar-content a[aria-current='page']:focus {
+  background-color: var(--sl-color-accent-low);
+  color: var(--sl-color-accent-high);
+  font-weight: 600;
+}
+
+/* Contents list. Only the current section opens its subsections, so the
+   long reference pages keep a list that fits the screen. */
+starlight-toc li:not(:has([aria-current='true'])) > ul {
+  display: none;
+}
+
+starlight-toc a {
+  font-size: var(--sl-text-sm);
+}
+
+starlight-toc a[aria-current='true'] {
+  font-weight: 600;
+}
+
+/* Content. */
+.sl-markdown-content :is(h1, h2, h3, h4, h5) {
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+/* Each h2 opens a section, so it gets a rule above it. Not the first one,
+   which sits under the title's own rule. */
+.sl-markdown-content .sl-heading-wrapper.level-h2:not(:first-child) {
+  margin-top: 2.75rem;
+  padding-top: 1.75rem;
+  border-top: 1px solid var(--sl-color-hairline-light);
+}
+
+.sl-markdown-content code:not(:where(.not-content *, pre *)) {
+  padding: 0.1em 0.35em;
+  border: 1px solid var(--sl-color-hairline-light);
+  border-radius: 5px;
+  font-size: 0.9em;
+  /* Code that wraps keeps its box closed on both lines. */
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* A mode's clip in the tour, full column width at the recording's shape. */
+.sl-markdown-content .mode-clip {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--sl-color-hairline-light);
+  border-radius: 0.5rem;
+  background: var(--sl-color-black);
+}
+
+/* Tables fill the column, and their box scrolls when they cannot fit. */
+.sl-markdown-content .table-box {
+  overflow-x: auto;
+}
+
+.sl-markdown-content table:not(:where(.not-content *)) {
+  display: table;
+  width: 100%;
+  font-size: var(--sl-text-sm);
+  line-height: 1.55;
+}
+
+.sl-markdown-content td code:not(:where(.not-content *)) {
+  font-size: 0.85em;
+}
+
+.sl-markdown-content th:not(:where(.not-content *)) {
+  color: var(--sl-color-gray-3);
+  font-weight: 600;
+  text-align: start;
+}
+
+.sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+  padding: 0.6rem 0.875rem 0.6rem 0;
+  border-bottom: 1px solid var(--sl-color-hairline-light);
+}
+
+.starlight-aside {
+  border-radius: 0 8px 8px 0;
+}
+
+/* Previous and next pages, as quiet links at the foot of the page. */
+.pagination-links a {
+  padding: 0.875rem 1.125rem;
+  border-color: var(--sl-color-hairline-light);
+  box-shadow: none;
+  font-size: var(--sl-text-sm);
+}
+
+.pagination-links a:hover {
+  border-color: var(--sl-color-accent);
+  background: var(--sl-color-accent-low);
+}
+
+.pagination-links .link-title {
+  font-size: var(--sl-text-lg);
+  font-weight: 600;
 }

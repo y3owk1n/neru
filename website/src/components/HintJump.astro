@@ -1,0 +1,122 @@
+---
+// The button that shows hint labels, and the f key behind it. Hidden where
+// there is no keyboard to type a label with.
+---
+
+<button class="hint-jump" type="button" data-hint-jump aria-keyshortcuts="f" title="Label every link, then type a label to follow it">
+  <kbd>F</kbd>
+  <span>Jump</span>
+</button>
+
+<script>
+  import '../scripts/hint-jump';
+</script>
+
+<style>
+  .hint-jump {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 2.75rem;
+    padding: 0 0.5rem;
+    border: 0;
+    background: none;
+    color: var(--hint-jump-text, var(--sl-color-gray-2));
+    font: inherit;
+    font-size: var(--sl-text-sm, 0.875rem);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .hint-jump:hover {
+    color: var(--hint-jump-hover, var(--sl-color-white));
+  }
+
+  .hint-jump:focus-visible {
+    outline: 2px solid var(--neru-hint-border);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  /* With the f key off, the key is not shown. */
+  :global(html[data-hint-key='off']) .hint-jump kbd {
+    display: none;
+  }
+
+  /* Just past Starlight's 50rem breakpoint the header is full, so the key
+     alone shows. The word stays for screen readers. */
+  @media (min-width: 50rem) and (max-width: 56rem) {
+    :global(html:not([data-hint-key='off'])) .hint-jump span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+
+  @media (hover: none) {
+    .hint-jump {
+      display: none;
+    }
+  }
+</style>
+
+<style is:global>
+  /* Neru's default hint badge (hints.ui): the platform sans in bold at 10pt,
+     4 by 2 padding, at least as wide as it is tall, a 1px border and a
+     corner radius of half its height up to 6. */
+  :root {
+    --neru-hint-font: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  }
+
+  .neru-hints {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    pointer-events: none;
+  }
+
+  .neru-hint,
+  .hint-jump kbd,
+  .hint-key kbd {
+    box-sizing: border-box;
+    display: inline-block;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border: 1px solid var(--neru-hint-border);
+    border-radius: 6px;
+    background: var(--neru-hint-bg);
+    color: var(--neru-hint-text);
+    font: 700 10px/16px var(--neru-hint-font);
+    text-align: center;
+    text-transform: uppercase;
+  }
+
+  .neru-hint {
+    position: absolute;
+  }
+
+  .neru-hint[hidden] {
+    display: none;
+  }
+
+  /* The arrow from the badge's top edge to the centre of its target. */
+  .neru-hint::before {
+    content: '';
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    translate: -50% 0;
+    border-inline: 1.75px solid transparent;
+    border-bottom: 3px solid var(--neru-hint-border);
+  }
+
+  .neru-hint b {
+    color: var(--neru-hint-match);
+    font-weight: inherit;
+  }
+</style>

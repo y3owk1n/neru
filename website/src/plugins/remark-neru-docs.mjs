@@ -1,14 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { base, changelogPath, docId, docsDir, isPublished, ref, repo } from '../site.mjs';
+import { base, changelogPath, docId, docsDir, isPublished, modeClip, ref, repo } from '../site.mjs';
 
 const repoRoot = path.dirname(docsDir);
 const external = /^([a-z][a-z0-9+.-]*:|#|\/\/)/i;
 
 // Renders docs/ as written for GitHub: drops the leading H1 (Starlight prints
 // the title), turns GitHub alerts into asides, points links between published
-// docs at their site routes, and points links to anything else in the repo at
-// GitHub.
+// docs at their site routes, points links to anything else in the repo at
+// GitHub, puts each table in a box that scrolls sideways, and swaps a mode's
+// GIF for the site's own clip of it.
 export default function remarkNeruDocs() {
   return (tree, file) => {
     if (!file.path?.startsWith(docsDir + path.sep) && file.path !== changelogPath) return;
@@ -24,11 +25,39 @@ export default function remarkNeruDocs() {
     const dir = path.dirname(file.path);
     visit(tree, (node) => {
       if (node.type === 'blockquote') toAside(node);
+      if (node.type === 'image') toClip(node);
       if (!['link', 'definition', 'image'].includes(node.type) || !node.url) return;
       if (external.test(node.url)) return;
       node.url = rewrite(dir, node.url, node.type === 'image');
     });
+    wrapTables(tree);
   };
+}
+
+// The tour's GIFs are hosted on GitHub and show an older look. On the site a
+// mode's GIF, found by its alt text, becomes the clip the landing page plays.
+function toClip(node) {
+  const mode = node.alt?.match(/^Animated demo of (.+) mode$/)?.[1];
+  const src = mode && modeClip(mode, 'mp4');
+  if (!src) return;
+  const poster = modeClip(mode, 'jpg');
+  Object.assign(node, {
+    type: 'html',
+    value: `<video class="mode-clip" src="${src}" poster="${poster}" width="1280" height="720" controls muted loop playsinline preload="none" aria-label="${node.alt}"></video>`,
+  });
+}
+
+// A table too wide for the column scrolls in its box, so the table itself can
+// fill the column instead of Starlight's display: block.
+function wrapTables(node) {
+  node.children?.forEach((child, i) => {
+    if (child.type !== 'table') return wrapTables(child);
+    node.children[i] = {
+      type: 'tableBox',
+      data: { hName: 'div', hProperties: { className: ['table-box'] } },
+      children: [child],
+    };
+  });
 }
 
 // Maps each GitHub alert kind to a Starlight aside variant, plus a title when

@@ -1,11 +1,23 @@
 <!doctype html>
-<!-- The social preview card. Regenerate public/og.png with a 1200x630 browser
-     screenshot, run from website/, for example with headless Firefox:
-     firefox --headless --window-size=1200,630 --screenshot public/og.png file://$PWD/scripts/og-card.html -->
+<!-- The social preview card, in the landing page's colours and type.
+     Regenerate public/og.png with a 1200x630 browser screenshot, run from
+     website/, for example with headless Chrome:
+     chrome --headless --hide-scrollbars --window-size=1200,630 --screenshot=public/og.png file://$PWD/scripts/og-card.html -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <style>
+      @font-face {
+        font-family: 'Inter Variable';
+        font-weight: 100 900;
+        src: url('../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+      }
+      @font-face {
+        font-family: 'JetBrains Mono Variable';
+        font-weight: 100 800;
+        src: url('../node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2')
+          format('woff2');
+      }
       html,
       body {
         margin: 0;
@@ -15,103 +27,81 @@
       }
       body {
         position: relative;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        padding: 0 96px 64px;
         box-sizing: border-box;
-        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif;
-        color: #e8eeff;
-        background:
-          radial-gradient(900px 560px at 8% -12%, rgb(42 56 132 / 0.95), transparent 70%),
-          radial-gradient(760px 480px at 100% 110%, rgb(32 30 96 / 0.7), transparent 70%),
-          #060b1f;
+        padding: 72px 88px;
+        background: #0f1014;
+        color: #f3f4f6;
+        font-family: 'Inter Variable', sans-serif;
         -webkit-font-smoothing: antialiased;
       }
       .brand {
         display: flex;
         align-items: center;
-        gap: 28px;
+        gap: 18px;
+        font-size: 38px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
       }
       .brand img {
-        width: 112px;
-        height: 112px;
-        border-radius: 26px;
-      }
-      .brand span {
-        font-size: 104px;
-        font-weight: 700;
-        letter-spacing: -0.035em;
+        width: 60px;
+        height: 60px;
+        border-radius: 14px;
       }
       h1 {
-        margin: 44px 0 0;
-        font-size: 64px;
-        line-height: 1.05;
+        margin: 64px 0 0;
+        font-size: 116px;
         font-weight: 700;
-        letter-spacing: -0.03em;
-        color: #8fa2f0;
+        line-height: 0.95;
+        letter-spacing: -0.045em;
       }
       p {
-        margin: 18px 0 0;
-        font-size: 30px;
-        color: #9aa5c9;
+        margin: 36px 0 0;
+        font-size: 32px;
+        line-height: 1.35;
+        color: #9a9ea8;
       }
-      /* The bottom row lists the platforms Neru runs on and links its source. */
-      .foot {
+      /* Neru's hint badge, hung from the full stop the way Neru places one. */
+      .hint {
         position: absolute;
-        left: 96px;
-        right: 96px;
-        bottom: 56px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
+        left: 748px;
+        top: 400px;
+        box-sizing: border-box;
+        min-width: 40px;
+        height: 40px;
+        padding: 0 9px;
+        border: 2px solid #6e82d6;
+        border-radius: 12px;
+        background: rgb(10 19 56 / 0.95);
+        color: #e8eeff;
+        font: 700 22px/36px -apple-system, BlinkMacSystemFont, sans-serif;
+        text-align: center;
       }
-      .chips {
-        display: flex;
-        gap: 12px;
+      .hint::before {
+        content: '';
+        position: absolute;
+        bottom: 100%;
+        left: 50%;
+        translate: -50% 0;
+        border-inline: 4px solid transparent;
+        border-bottom: 6px solid #6e82d6;
       }
-      .chips span {
-        padding: 8px 20px;
-        border: 1.5px solid rgb(110 130 214 / 0.5);
-        border-radius: 999px;
-        background: rgb(20 30 70 / 0.55);
-        font-size: 22px;
-        font-weight: 600;
-      }
-      .repo {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        font-size: 24px;
-        font-weight: 600;
-        color: #c6d0f0;
-      }
-      .repo svg {
-        width: 30px;
-        height: 30px;
-        fill: currentColor;
+      .site {
+        position: absolute;
+        right: 88px;
+        top: 86px;
+        font: 500 24px 'JetBrains Mono Variable', monospace;
+        color: #9a9ea8;
       }
     </style>
   </head>
   <body>
     <div class="brand">
       <img src="../src/assets/neru-appicon.png" alt="" />
-      <span>Neru</span>
+      Neru
     </div>
-    <h1>The mouse is now optional.</h1>
-    <p>Hints, grids and vim keys for your whole desktop.</p>
-
-    <div class="foot">
-      <div class="chips">
-        <span>macOS</span>
-        <span>Linux</span>
-        <span>Windows</span>
-        <span>Free and open source</span>
-      </div>
-      <div class="repo">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-        github.com/y3owk1n/neru
-      </div>
-    </div>
+    <span class="site">neru.kylewong.my</span>
+    <h1>The mouse is<br />now optional.</h1>
+    <span class="hint">F</span>
+    <p>Hints, grids and vim keys for your whole desktop.<br />For macOS, Linux and Windows. Free and open source.</p>
   </body>
 </html>
