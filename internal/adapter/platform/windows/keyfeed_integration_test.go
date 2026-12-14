@@ -79,6 +79,7 @@ func TestFeedKey_HeldModifier(t *testing.T) {
 	}{
 		{name: "held shift stays out of the key", held: vkLShift, key: "b"},
 		{name: "held ctrl stays out of the key", held: vkLControl, key: "b"},
+		{name: "held right ctrl stays out of the key", held: vkRControl, key: "b"},
 		{
 			name:      "held shift survives a shifted key",
 			held:      vkLShift,
@@ -88,13 +89,13 @@ func TestFeedKey_HeldModifier(t *testing.T) {
 	}
 
 	for _, test := range tests {
-		err := sendKeyboardInput(test.held, false)
+		err := pressAsKeyboard(test.held, false)
 		if err != nil {
 			t.Fatalf("%s: press held key: %v", test.name, err)
 		}
 
 		// A failed wait must not leave the key down for later tests.
-		t.Cleanup(func() { _ = sendKeyboardInput(test.held, true) })
+		t.Cleanup(func() { _ = pressAsKeyboard(test.held, true) })
 
 		err = FeedKey(test.key)
 		if err != nil {
@@ -109,9 +110,13 @@ func TestFeedKey_HeldModifier(t *testing.T) {
 
 		stillHeld := isVirtualKeyDown(uint32(test.held))
 
-		_ = sendKeyboardInput(test.held, true)
+		_ = pressAsKeyboard(test.held, true)
 
 		drainWindowMessages(hwnd)
+
+		if keyStateDown(vkShift) || keyStateDown(vkControl) {
+			t.Errorf("%s: a modifier stayed down after the held key came up", test.name)
+		}
 
 		if shift != test.wantShift || ctrl != test.wantCtrl {
 			t.Errorf("%s: key arrived with shift %v ctrl %v, want %v %v",
@@ -122,6 +127,19 @@ func TestFeedKey_HeldModifier(t *testing.T) {
 			t.Errorf("%s: held key came up after the feed", test.name)
 		}
 	}
+}
+
+// pressAsKeyboard presses or releases a key with the scan code and extended
+// flag a physical keyboard sends.
+func pressAsKeyboard(virtualKey uint16, isUp bool) error {
+	scan, _, _ := procMapVirtualKeyW.Call(uintptr(virtualKey), mapvkVkToVsc)
+
+	flags := keyUpFlag(isUp)
+	if extendedVirtualKeys[virtualKey] {
+		flags |= keyeventfExtendedKey
+	}
+
+	return sendKeyEvent(virtualKey, uint16(scan), flags)
 }
 
 // keyStateDown reports a key's state as of the message being handled.
