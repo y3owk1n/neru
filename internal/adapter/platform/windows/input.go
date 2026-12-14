@@ -151,7 +151,15 @@ func sendMouseInput(flags uint32, data uint32) error {
 
 // sendKeyboardInput presses or releases one virtual key.
 func sendKeyboardInput(virtualKey uint16, isUp bool) error {
-	return sendKeyEvent(virtualKey, 0, keyUpFlag(isUp))
+	flags := keyUpFlag(isUp)
+
+	// Without the extended flag Windows reads right Ctrl and right Alt as the
+	// left key.
+	if extendedVirtualKeys[virtualKey] {
+		flags |= keyeventfExtendedKey
+	}
+
+	return sendKeyEvent(virtualKey, 0, flags)
 }
 
 // sendKeyEvent posts one KEYBDINPUT record tagged with neruInjectedTag.
