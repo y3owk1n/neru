@@ -262,7 +262,9 @@ func TestPrintHealth_MissingScreenRecording(t *testing.T) {
 		t.Fatalf("PrintHealth() error = %v, want nil", err)
 	}
 
-	if want := "⚠️  screen_recording"; !strings.Contains(output.String(), want) {
-		t.Errorf("PrintHealth() printed %q, want it to include %q", output.String(), want)
+	for _, want := range []string{"All components healthy, with warnings", "⚠️  screen_recording"} {
+		if !strings.Contains(output.String(), want) {
+			t.Errorf("PrintHealth() printed %q, want it to include %q", output.String(), want)
+		}
 	}
 }
