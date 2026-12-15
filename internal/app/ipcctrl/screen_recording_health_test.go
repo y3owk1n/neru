@@ -27,7 +27,7 @@ func TestIPCController_HealthScreenRecording(t *testing.T) {
 		want    string
 	}{
 		{"granted", true, "ok"},
-		{"not granted", false, "not granted (needed for vim mode and screen-capture hints)"},
+		{"not granted", false, "not granted (needed for vim mode and screen-capture hints, restart Neru after granting)"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()

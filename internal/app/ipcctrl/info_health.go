@@ -80,7 +80,7 @@ func (c *Controller) handleHealth(ctx context.Context, _ ipc.Command) ipc.Respon
 	if runtime.GOOS == "darwin" && c.System != nil {
 		components["screen_recording"] = "ok"
 		if !c.System.CheckScreenCapturePermission(ctx) {
-			components["screen_recording"] = "not granted (needed for vim mode and screen-capture hints)"
+			components["screen_recording"] = "not granted (needed for vim mode and screen-capture hints, restart Neru after granting)"
 		}
 	}
 

@@ -173,7 +173,7 @@ func (h *handlerState) startVim(activation modecmd.Activation) {
 		// once granted.
 		h.logger.Warn("Vim mode needs the screen recording permission")
 		h.activationRefusal = derrors.New(derrors.CodeActionFailed,
-			"vim mode needs the screen recording permission, run it again once it is granted")
+			"vim mode needs the screen recording permission, restart Neru after granting it")
 
 		system, ctx := h.system, h.ctx
 		go system.RequestScreenCapturePermission(ctx)
