@@ -241,3 +241,28 @@ func TestPrintHealth_RefusalReason(t *testing.T) {
 		}
 	}
 }
+
+// TestPrintHealth_MissingScreenRecording pins a missing Screen Recording grant
+// as a warning, since most modes work without it.
+func TestPrintHealth_MissingScreenRecording(t *testing.T) {
+	t.Parallel()
+
+	var output bytes.Buffer
+
+	cmd := &cobra.Command{}
+	cmd.SetOut(&output)
+
+	err := NewOutputFormatter().PrintHealth(cmd, ipc.Response{
+		Success: true,
+		Data: map[string]any{
+			"components": map[string]any{"screen_recording": "not granted"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("PrintHealth() error = %v, want nil", err)
+	}
+
+	if want := "⚠️  screen_recording"; !strings.Contains(output.String(), want) {
+		t.Errorf("PrintHealth() printed %q, want it to include %q", output.String(), want)
+	}
+}
