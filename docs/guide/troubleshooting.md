@@ -69,10 +69,12 @@ list, add it again, and [restart the daemon](#restart-the-daemon).
 ### Screen Recording is still reported missing after granting it
 
 `neru doctor` shows the grant as `screen_recording`. If it says `not granted`
-while Neru is switched on in System Settings, the entry belongs to an older
-build, which happens after every update. Switching it off and on does not help.
-Run `neru vim`, click **Request Permission** once in Neru's alert to reset the
-entry, switch Neru on, and [restart the daemon](#restart-the-daemon).
+while Neru is switched on in System Settings, [restart the
+daemon](#restart-the-daemon) first. macOS applies the grant only after a
+restart. If it still says `not granted`, the entry belongs to an older build,
+which can happen after an update. Run `neru vim`, click **Request Permission**
+once in Neru's alert to reset the entry, switch Neru on, and restart the
+daemon.
 
 ### Modes do not open while a password field is focused
 
