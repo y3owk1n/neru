@@ -66,6 +66,13 @@ Neru needs Accessibility permission. See
 an error, often after an upgrade. If so, remove Neru from the Accessibility
 list, add it again, and [restart the daemon](#restart-the-daemon).
 
+### Screen Recording is still reported missing after granting it
+
+`neru doctor` shows the grant as `screen_recording`. If it says `not granted`
+while Neru is switched on in System Settings, the entry is stale, often after
+an upgrade. Run `tccutil reset ScreenCapture com.y3owk1n.neru`, add Neru to
+Screen Recording again, and [restart the daemon](#restart-the-daemon).
+
 ### Modes do not open while a password field is focused
 
 macOS secure input is on. It blocks all apps from reading keys, including

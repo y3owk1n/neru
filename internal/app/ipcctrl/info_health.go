@@ -75,6 +75,15 @@ func (c *Controller) handleHealth(ctx context.Context, _ ipc.Command) ipc.Respon
 		hasErrors = hasErrors || !found
 	}
 
+	// Vim mode and the screen-capture hint strategies need Screen Recording.
+	// A missing grant is shown but does not fail the doctor.
+	if runtime.GOOS == "darwin" && c.System != nil {
+		components["screen_recording"] = "ok"
+		if !c.System.CheckScreenCapturePermission(ctx) {
+			components["screen_recording"] = "not granted (needed for vim mode and screen-capture hints)"
+		}
+	}
+
 	for key, value := range capabilities {
 		// Skip prose fields. See detailSuffix.
 		if strings.HasSuffix(key, detailSuffix) {

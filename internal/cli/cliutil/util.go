@@ -238,9 +238,13 @@ func (f *OutputFormatter) PrintHealth(cmd *cobra.Command, response ipc.Response)
 			status = strVal
 		}
 
-		if isHealthyHealthStatus(key, status) {
+		switch {
+		case isHealthyHealthStatus(key, status):
 			cmd.Printf("  ✅ %-*s %s\n", componentWidth, key, status)
-		} else {
+		case key == "screen_recording":
+			// Optional permission: shown, but not a failure.
+			cmd.Printf("  ⚠️  %-*s %s\n", componentWidth, key, status)
+		default:
 			cmd.Printf("  ❌ %-*s %s\n", componentWidth, key, status)
 		}
 	}
