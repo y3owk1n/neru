@@ -66,6 +66,16 @@ Neru needs Accessibility permission. See
 an error, often after an upgrade. If so, remove Neru from the Accessibility
 list, add it again, and [restart the daemon](#restart-the-daemon).
 
+### Screen Recording stays not granted after you grant it
+
+`neru doctor` shows the grant as `screen_recording`. If it says `not granted`
+while Neru is switched on in System Settings, [restart the
+daemon](#restart-the-daemon) first. macOS applies the grant only after a
+restart. If it still says `not granted`, the entry belongs to an older build,
+which can happen after an update. Run `neru vim`, click **Request Permission**
+once in Neru's alert to reset the entry, switch Neru on, and restart the
+daemon.
+
 ### Modes do not open while a password field is focused
 
 macOS secure input is on. It blocks all apps from reading keys, including

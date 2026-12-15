@@ -241,3 +241,28 @@ func TestPrintHealth_RefusalReason(t *testing.T) {
 		}
 	}
 }
+
+func TestPrintHealth_MissingScreenRecording(t *testing.T) {
+	t.Parallel()
+
+	var output bytes.Buffer
+
+	cmd := &cobra.Command{}
+	cmd.SetOut(&output)
+
+	err := NewOutputFormatter().PrintHealth(cmd, ipc.Response{
+		Success: true,
+		Data: map[string]any{
+			"components": map[string]any{"screen_recording": "not granted"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("PrintHealth() error = %v, want nil", err)
+	}
+
+	for _, want := range []string{"All components healthy, with warnings", "⚠️  screen_recording"} {
+		if !strings.Contains(output.String(), want) {
+			t.Errorf("PrintHealth() printed %q, want it to include %q", output.String(), want)
+		}
+	}
+}

@@ -219,10 +219,13 @@ func (f *OutputFormatter) PrintHealth(cmd *cobra.Command, response ipc.Response)
 		return ErrUnhealthy
 	}
 
-	if success {
-		cmd.Println("  ✅ All components healthy")
-	} else {
+	switch {
+	case !success:
 		cmd.Println("  ⚠️  Some components are unhealthy")
+	case hasHealthWarning(components):
+		cmd.Println("  ✅ All components healthy, with warnings")
+	default:
+		cmd.Println("  ✅ All components healthy")
 	}
 
 	cmd.Println()
@@ -238,9 +241,12 @@ func (f *OutputFormatter) PrintHealth(cmd *cobra.Command, response ipc.Response)
 			status = strVal
 		}
 
-		if isHealthyHealthStatus(key, status) {
+		switch {
+		case isHealthyHealthStatus(key, status):
 			cmd.Printf("  ✅ %-*s %s\n", componentWidth, key, status)
-		} else {
+		case isOptionalHealthComponent(key):
+			cmd.Printf("  ⚠️  %-*s %s\n", componentWidth, key, status)
+		default:
 			cmd.Printf("  ❌ %-*s %s\n", componentWidth, key, status)
 		}
 	}
@@ -291,6 +297,24 @@ func isHealthyHealthStatus(componentKey, status string) bool {
 	if componentKey == "capability.platform" {
 		switch status {
 		case "darwin", "linux", "windows":
+			return true
+		}
+	}
+
+	return false
+}
+
+// isOptionalHealthComponent reports whether a failing component is only a
+// warning. Most modes work without Screen Recording.
+func isOptionalHealthComponent(componentKey string) bool {
+	return componentKey == "screen_recording"
+}
+
+// hasHealthWarning reports whether an optional component is failing.
+func hasHealthWarning(components map[string]any) bool {
+	for key, value := range components {
+		status, _ := value.(string)
+		if isOptionalHealthComponent(key) && !isHealthyHealthStatus(key, status) {
 			return true
 		}
 	}

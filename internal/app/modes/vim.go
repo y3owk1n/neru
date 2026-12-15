@@ -170,10 +170,10 @@ func (h *handlerState) startVim(activation modecmd.Activation) {
 
 	if h.system != nil && !h.system.CheckScreenCapturePermission(h.ctx) {
 		// The dialog blocks, so ask off h.mu and abandon. The user retries
-		// once granted.
+		// after granting and restarting Neru.
 		h.logger.Warn("Vim mode needs the screen recording permission")
 		h.activationRefusal = derrors.New(derrors.CodeActionFailed,
-			"vim mode needs the screen recording permission, run it again once it is granted")
+			"vim mode needs the screen recording permission, restart Neru after granting it")
 
 		system, ctx := h.system, h.ctx
 		go system.RequestScreenCapturePermission(ctx)

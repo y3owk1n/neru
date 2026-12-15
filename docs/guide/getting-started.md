@@ -29,7 +29,7 @@ For a bug report, attach the output of `neru doctor --json`.
   restarts.
 
 If a grant does not take after an upgrade, see
-[Troubleshooting](troubleshooting.md#neru-does-nothing-on-macos).
+[Troubleshooting](troubleshooting.md#permissions).
 
 ### Linux
 
