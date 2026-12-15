@@ -76,7 +76,7 @@ func (c *Controller) handleHealth(ctx context.Context, _ ipc.Command) ipc.Respon
 	}
 
 	// Vim mode and the screen-capture hint strategies need Screen Recording.
-	// A missing grant is shown but does not fail the doctor.
+	// A missing grant warns but does not fail the doctor.
 	if runtime.GOOS == "darwin" && c.System != nil {
 		components["screen_recording"] = "ok"
 		if !c.System.CheckScreenCapturePermission(ctx) {

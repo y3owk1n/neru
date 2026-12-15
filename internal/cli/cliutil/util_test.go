@@ -242,8 +242,6 @@ func TestPrintHealth_RefusalReason(t *testing.T) {
 	}
 }
 
-// TestPrintHealth_MissingScreenRecording pins a missing Screen Recording grant
-// as a warning, since most modes work without it.
 func TestPrintHealth_MissingScreenRecording(t *testing.T) {
 	t.Parallel()
 

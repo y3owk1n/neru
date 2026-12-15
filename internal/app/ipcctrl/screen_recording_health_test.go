@@ -16,8 +16,6 @@ import (
 	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
 )
 
-// TestIPCController_HealthScreenRecording pins the screen_recording row
-// of neru doctor: whether the grant is there on macOS, and no row elsewhere.
 func TestIPCController_HealthScreenRecording(t *testing.T) {
 	t.Parallel()
 

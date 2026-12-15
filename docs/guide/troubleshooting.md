@@ -66,7 +66,7 @@ Neru needs Accessibility permission. See
 an error, often after an upgrade. If so, remove Neru from the Accessibility
 list, add it again, and [restart the daemon](#restart-the-daemon).
 
-### Screen Recording is still reported missing after granting it
+### Screen Recording stays not granted after you grant it
 
 `neru doctor` shows the grant as `screen_recording`. If it says `not granted`
 while Neru is switched on in System Settings, [restart the
