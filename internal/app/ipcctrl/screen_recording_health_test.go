@@ -9,6 +9,7 @@ import (
 
 	"github.com/y3owk1n/neru/internal/adapter/ipc"
 	"github.com/y3owk1n/neru/internal/app/ipcctrl"
+	"github.com/y3owk1n/neru/internal/app/services"
 	"github.com/y3owk1n/neru/internal/config"
 	"github.com/y3owk1n/neru/internal/config/loader"
 	"github.com/y3owk1n/neru/internal/domain"
@@ -32,18 +33,48 @@ func TestIPCController_HealthScreenRecording(t *testing.T) {
 
 			cfg := config.DefaultConfig()
 			logger := zap.NewNop()
+			accessibility := &portmocks.MockAccessibilityPort{}
+			overlay := &portmocks.MockOverlayPort{}
+			mouse := &portmocks.MockMousePort{}
+			system := &portmocks.MockSystemPort{
+				CheckScreenCapturePermissionFunc: func(context.Context) bool {
+					return test.granted
+				},
+			}
 			controller := ipcctrl.New(ipcctrl.Deps{
+				HintService: services.NewHintService(
+					accessibility, overlay, system, nil, cfg.Hints, logger, nil,
+				),
+				GridService: services.NewGridService(overlay),
+				ActionService: services.NewActionService(
+					accessibility,
+					mouse,
+					overlay,
+					system,
+					logger,
+				),
+				ScrollService: services.NewScrollService(
+					accessibility,
+					mouse,
+					system,
+					cfg.Scroll,
+					logger,
+				),
 				ConfigService: loader.NewService(cfg, "", logger, nil),
 				AppState:      state.NewAppState(),
 				Config:        cfg,
-				System: &portmocks.MockSystemPort{
-					CheckScreenCapturePermissionFunc: func(context.Context) bool {
-						return test.granted
-					},
-				},
-				Logger: logger,
+				System:        system,
+				Logger:        logger,
 			})
-			controller.SetInfrastructure(&portmocks.MockEventTapPort{}, &portmocks.MockIPCPort{})
+
+			ipcServer := &portmocks.MockIPCPort{}
+
+			err := ipcServer.Start(context.Background())
+			if err != nil {
+				t.Fatalf("Start() error = %v", err)
+			}
+
+			controller.SetInfrastructure(&portmocks.MockEventTapPort{}, ipcServer)
 
 			resp := controller.HandleCommand(
 				context.Background(),
@@ -52,6 +83,10 @@ func TestIPCController_HealthScreenRecording(t *testing.T) {
 
 			healthData, _ := resp.Data.(map[string]any)
 			components, _ := healthData["components"].(map[string]string)
+
+			if !resp.Success {
+				t.Errorf("Success = false, want true, components = %v", components)
+			}
 
 			got, present := components["screen_recording"]
 			if runtime.GOOS != "darwin" {
