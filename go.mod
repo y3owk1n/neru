@@ -18,7 +18,7 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/tc-hib/go-winres v0.3.3
 	github.com/y3owk1n/fude/vim v0.4.5
-	github.com/y3owk1n/yomi v0.0.0-20261213153138-f9332bddcf0f
+	github.com/y3owk1n/yomi v0.0.0-20261216125347-124e2dbff87d
 	go.uber.org/goleak v1.3.0
 	go.uber.org/multierr v1.11.0
 	go.uber.org/zap v1.28.0
