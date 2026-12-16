@@ -115,6 +115,11 @@ typedef struct {
 	int configured;
 	int keyboard_interactivity_set;
 
+	// Our surface holding keyboard focus, NULL when none does. A leave sets
+	// focus_lost and the next poll clears it.
+	struct wl_surface *keyboard_focus;
+	int focus_lost;
+
 	int event_fd;
 	int running;
 

@@ -324,9 +324,17 @@ static void neru_keyboard_keymap(void *data, struct wl_keyboard *keyboard, uint3
 }
 
 static void neru_keyboard_enter(
-    void *data, struct wl_keyboard *keyboard, uint32_t serial, struct wl_surface *surface, struct wl_array *keys) {}
+    void *data, struct wl_keyboard *keyboard, uint32_t serial, struct wl_surface *surface, struct wl_array *keys) {
+	NeruWaylandOverlay *overlay = (NeruWaylandOverlay *)data;
+	overlay->keyboard_focus = surface;
+}
 
 static void neru_keyboard_leave(void *data, struct wl_keyboard *keyboard, uint32_t serial, struct wl_surface *surface) {
+	// One keyboard has one focus. The leave for a destroyed surface (hide, an
+	// unplugged output) carries NULL, so don't compare.
+	NeruWaylandOverlay *overlay = (NeruWaylandOverlay *)data;
+	overlay->keyboard_focus = NULL;
+	overlay->focus_lost = 1;
 }
 
 static void neru_keyboard_key(
@@ -1497,6 +1505,33 @@ void neru_wayland_overlay_text(
 	}
 }
 
+// Takes keyboard focus back after it left our surfaces while capture is on.
+// KWin doesn't hold exclusive focus. A click activates the window it lands on,
+// and the mode's keys go there. Turning interactivity off and on again makes
+// KWin activate the overlay again.
+static void neru_reclaim_keyboard(NeruWaylandOverlay *overlay) {
+	if (!overlay->focus_lost)
+		return;
+	overlay->focus_lost = 0;
+
+	if (overlay->keyboard_focus ||
+	    overlay->keyboard_interactivity_set != ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE)
+		return;
+
+	for (int i = 0; i < overlay->nr_screens; i++) {
+		NeruWaylandOverlayScreen *scr = &overlay->screens[i];
+		if (!scr->layer_surface || !scr->wl_surface)
+			continue;
+		zwlr_layer_surface_v1_set_keyboard_interactivity(
+		    scr->layer_surface, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
+		wl_surface_commit(scr->wl_surface);
+		zwlr_layer_surface_v1_set_keyboard_interactivity(
+		    scr->layer_surface, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);
+		wl_surface_commit(scr->wl_surface);
+	}
+	wl_display_flush(overlay->display);
+}
+
 int neru_wayland_overlay_poll(NeruWaylandOverlay *overlay) {
 	if (!overlay || !overlay->display)
 		return -1;
@@ -1530,6 +1565,7 @@ int neru_wayland_overlay_poll(NeruWaylandOverlay *overlay) {
 	}
 
 	wl_display_dispatch_pending(display);
+	neru_reclaim_keyboard(overlay);
 	return ret;
 }
 
