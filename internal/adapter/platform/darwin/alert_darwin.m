@@ -214,12 +214,19 @@ int NeruShowAccessibilityPermissionStartupAlert(void) {
 static int showAccessibilityPermissionStartupAlertOnMainThread(void) {
 	ensureApplication();
 
+	// macOS 27.3 has no prompt, so the user adds Neru to the list by hand.
+	static const NSOperatingSystemVersion macOS273 = {27, 3, 0};
+	NSString *steps = [[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:macOS273]
+	                      ? @"Click Request Permission to open System Settings. Click +, pick Neru under Recently "
+	                        @"Requested, then click Override System Protections, not Choose Apps. Return here and "
+	                        @"click Granted, Start Neru."
+	                      : @"Click Request Permission to open the macOS permission flow, grant access in System "
+	                        @"Settings, then return here and click Granted, Start Neru.";
+
 	while (NeruCheckAccessibilityPermissions() != 1) {
 		NSAlert *alert = [[NSAlert alloc] init];
 		alert.messageText = @"Accessibility Permission Needed";
-		alert.informativeText =
-		    @"Neru needs Accessibility permission to work. Click Request Permission to open the macOS permission "
-		    @"flow, grant access in System Settings, then return here and click Granted, Start Neru.";
+		alert.informativeText = [@"Neru needs Accessibility permission to work. " stringByAppendingString:steps];
 		alert.alertStyle = NSAlertStyleWarning;
 		alert.icon = [NSImage imageNamed:NSImageNameCaution];
 

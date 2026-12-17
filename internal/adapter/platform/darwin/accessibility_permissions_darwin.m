@@ -46,6 +46,14 @@ int NeruCheckAccessibilityPermissions(void) {
 	}
 }
 
+/// Opens the pane that lists apps allowed to control the Mac. macOS 27.3
+/// calls it System & App Protection Override.
+static void openAccessibilitySettings(void) {
+	NSURL *url = [NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"];
+	if (url == nil || ![[NSWorkspace sharedWorkspace] openURL:url])
+		NeruLog(NeruLogLevelWarn, @"Failed to open the Accessibility settings pane", nil);
+}
+
 /// Request accessibility permissions from macOS
 /// @return 1 if permissions are granted after the request, 0 otherwise
 int NeruRequestAccessibilityPermissions(void) {
@@ -59,8 +67,15 @@ int NeruRequestAccessibilityPermissions(void) {
 
 		resetAccessibilityPermissionDecision();
 
+		// macOS 27.3 shows no dialog. The request still lists Neru under
+		// Recently Requested, so open the pane where the user adds it.
 		NSDictionary *options = @{(__bridge id)kAXTrustedCheckOptionPrompt : @YES};
 		Boolean trusted = AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
+
+		static const NSOperatingSystemVersion macOS273 = {27, 3, 0};
+		if (!trusted && [[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:macOS273])
+			openAccessibilitySettings();
+
 		return trusted ? 1 : 0;
 	}
 }

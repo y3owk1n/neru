@@ -62,9 +62,15 @@ On Linux a runtime library is missing. See
 ### Neru does nothing on macOS
 
 Neru needs Accessibility permission. See
-[Grant permissions](getting-started.md#macos). `neru doctor` may still report
-an error, often after an upgrade. If so, remove Neru from the Accessibility
-list, add it again, and [restart the daemon](#restart-the-daemon).
+[Grant permissions](getting-started.md#macos).
+
+Neru is not signed with a developer certificate, so macOS treats each update
+as a new app. The old entry stays in the list but no longer applies. Neru
+shows its permission alert at launch. Click **Request Permission** to remove
+the stale entry, then add Neru again as Grant permissions describes.
+
+If `neru doctor` still reports an error, remove Neru from the list with **-**,
+add it again, and [restart the daemon](#restart-the-daemon).
 
 ### Screen Recording stays not granted after you grant it
 

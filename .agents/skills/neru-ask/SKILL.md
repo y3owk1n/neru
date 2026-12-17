@@ -158,7 +158,8 @@ Things a user often does not know:
   Troubleshooting doc as above. Its Permissions and Hotkeys Not Working
   sections cover most reports. On macOS, a hotkey that never fires after an
   update is usually a stale Accessibility grant. Remove Neru from the list
-  and add it again.
+  and add it again. On macOS 27.3 the list is System & App Protection
+  Override.
 - A bug or a missing feature goes to a GitHub issue on `y3owk1n/neru`.
   Blank issues are disabled, so use the issue forms. Include
   `neru --version` and `neru doctor` output. Questions and config help go

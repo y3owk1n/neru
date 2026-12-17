@@ -21,8 +21,16 @@ For a bug report, attach the output of `neru doctor --json`.
 
 ### macOS
 
-- **Accessibility** is required. Neru asks for it at launch. Grant it in
-  **System Settings > Privacy & Security > Accessibility**.
+- **Accessibility** is required. Neru asks for it at launch. Where you grant
+  it depends on the macOS version, all under **System Settings > Privacy &
+  Security**:
+  - macOS 26 and earlier: **Accessibility**.
+  - macOS 27.0 to 27.2: **Device Control and Data Access**.
+  - macOS 27.3 and later: **System & App Protection Override**. macOS no
+    longer shows a prompt, so **Request Permission** in Neru's alert opens
+    this list. Click **+**, pick Neru under **Recently Requested**, then click
+    **Override System Protections** and allow it. **Choose Apps**, the default
+    button, limits Neru to the apps you pick.
 - **Screen Recording** is needed only for vim mode and for the `vision`,
   `contour` and `segment` hint strategies, in hints or in `neru action snap`.
   Neru asks the first time one runs, and macOS applies the grant after Neru

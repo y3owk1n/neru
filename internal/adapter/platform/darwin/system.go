@@ -166,7 +166,7 @@ func (s *SystemAdapter) CheckPermissions(ctx context.Context) error {
 	if !CheckAccessibilityPermissions() {
 		return derrors.New(
 			derrors.CodeAccessibilityDenied,
-			"accessibility permissions not granted, enable them in System Preferences > Privacy & Security > Accessibility",
+			"accessibility permissions not granted, enable them in System Settings > Privacy & Security > Accessibility, or System & App Protection Override on macOS 27.3",
 		)
 	}
 
