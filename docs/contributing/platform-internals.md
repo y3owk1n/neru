@@ -174,6 +174,8 @@ read also reads the frame with an engine for the first Chinese, Japanese or
 Korean language in `GlobalizationPreferences.Languages`, built with
 `TryCreateFromLanguage`. It merges the lines as Linux does. With no such
 language, or when the first engine already reads it, vim keeps the fast read.
+Its character boxes are exact, so a wide run's cells come from them, not
+from an even pitch.
 
 Each engine runs on its own worker thread, and the accurate read has its own
 copy of the first engine. A fast read does not queue behind it.

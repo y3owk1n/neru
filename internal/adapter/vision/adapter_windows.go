@@ -348,7 +348,7 @@ func linesFromWords(
 		word++
 	}
 
-	return piecesFromSymbols(symbols, img, region)
+	return piecesFromSymbols(symbols, img, region, true)
 }
 
 // ReadText reports CodeNotSupported. The detection pass already reads

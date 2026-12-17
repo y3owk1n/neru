@@ -14,11 +14,12 @@ import (
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// Divisors for a half, a third and a quarter of a length.
+// Divisors for a half, a third, a quarter and a sixth of a length.
 const (
 	halfDivisor    = 2
 	thirdDivisor   = 3
 	quarterDivisor = 4
+	sixthDivisor   = 6
 )
 
 // lineSymbol is one recognized character, its ink box in image pixels, and
@@ -33,15 +34,17 @@ type lineSymbol struct {
 // region's global coordinates, as the macOS bridge does. A word's cells meet
 // halfway between their ink and snap to blank columns, since tesseract boxes
 // are rough. A word whose ink runs backwards becomes one piece. Chinese,
-// Japanese and Korean runs are placed from the ink (placeWideRuns).
+// Japanese and Korean runs are placed by placeWideRuns, from the recognizer's
+// character boxes when fromBoxes says they are exact.
 func piecesFromSymbols(
 	symbols []lineSymbol,
 	img *image.RGBA,
 	region image.Rectangle,
+	fromBoxes bool,
 ) [][]ports.TextPiece {
 	var lines [][]ports.TextPiece
 
-	placed := placeWideRuns(symbols, img)
+	placed := placeWideRuns(symbols, img, snapWindow(img.Rect, region), fromBoxes)
 	spans := lineSpans(symbols)
 
 	for start := 0; start < len(symbols); {
@@ -136,9 +139,15 @@ func piecesFromSymbols(
 // placeWideRuns places runs of single character words or double width
 // characters that contain at least one double width character, keyed by
 // symbol index. A run counts as one word, since Chinese and Japanese have no
-// spaces. A space ends a run, keeping Korean words apart. evenPitchCells cuts
-// the cells.
-func placeWideRuns(symbols []lineSymbol, img *image.RGBA) map[int]wideCell {
+// spaces. A space ends a run, keeping Korean words apart. wideRunCells cuts
+// the cells from exact boxes (Windows OCR), evenPitchCells from the ink
+// otherwise (tesseract).
+func placeWideRuns(
+	symbols []lineSymbol,
+	img *image.RGBA,
+	window int,
+	fromBoxes bool,
+) map[int]wideCell {
 	single := func(index int) bool {
 		symbol := symbols[index]
 		sameWord := func(other int) bool {
@@ -181,7 +190,14 @@ func placeWideRuns(symbols []lineSymbol, img *image.RGBA) map[int]wideCell {
 			run,
 			func(symbol lineSymbol) bool { return textHasWide(symbol.text) },
 		) {
-			for index, cell := range evenPitchCells(run, img) {
+			var cells []image.Rectangle
+			if fromBoxes {
+				cells = wideRunCells(symbols, start, end, img, window)
+			} else {
+				cells = evenPitchCells(run, img)
+			}
+
+			for index, cell := range cells {
 				placed[start+index] = wideCell{cell: cell, word: run[0].word}
 			}
 		}
@@ -235,6 +251,84 @@ func allPlaced(placed map[int]wideCell, start, end int) bool {
 	}
 
 	return true
+}
+
+// wideRunCells cuts symbols[start:end] into cells that meet halfway between
+// the characters' boxes and snap to blank columns, as other words do. The
+// ends follow the run's ink up to its neighbors on the line, since the
+// recognizer's end boxes can stop before it.
+func wideRunCells(
+	symbols []lineSymbol,
+	start, end int,
+	img *image.RGBA,
+	window int,
+) []image.Rectangle {
+	run := symbols[start:end]
+
+	box := run[0].ink
+	for _, symbol := range run[1:] {
+		box = box.Union(symbol.ink)
+	}
+
+	visible := box.Intersect(img.Rect)
+	if visible.Empty() {
+		return nil
+	}
+
+	floor, ceiling := box.Min.X-box.Dy(), box.Max.X+box.Dy()
+	if start > 0 && symbols[start-1].line == run[0].line {
+		floor = max(floor, symbols[start-1].ink.Max.X)
+	}
+
+	if end < len(symbols) && symbols[end].line == run[0].line {
+		ceiling = min(ceiling, symbols[end].ink.Min.X)
+	}
+
+	edges := snapToBlankColumns(symbolCells(run), img, box, window)
+	left, right := inkEnds(img, visible, floor, ceiling)
+	last := len(edges) - 1
+	edges[0][0] = min(left, edges[0][1]-1)
+	edges[last][1] = max(right, edges[last][0]+1)
+
+	cells := make([]image.Rectangle, len(run))
+	for index, edge := range edges {
+		cells[index] = image.Rect(edge[0], box.Min.Y, edge[1], box.Max.Y)
+	}
+
+	return cells
+}
+
+// inkEnds is where the ink touching box's ends stops, within floor and
+// ceiling. Ink starting up to a sixth of the box height past an end counts as
+// touching.
+func inkEnds(img *image.RGBA, box image.Rectangle, floor, ceiling int) (int, int) {
+	background := lumaOf(img, box)
+	inked := func(column int) bool { return inkedColumn(img, column, box, background) }
+	reach := max(box.Dy()/sixthDivisor, 1)
+
+	left := box.Min.X
+	for column := box.Min.X - 1; column >= max(box.Min.X-reach, floor); column-- {
+		if inked(column) {
+			left = column
+		}
+	}
+
+	for left < box.Min.X && left > floor && inked(left-1) {
+		left--
+	}
+
+	right := box.Max.X
+	for column := box.Max.X; column < min(box.Max.X+reach, ceiling); column++ {
+		if inked(column) {
+			right = column + 1
+		}
+	}
+
+	for right > box.Max.X && right < ceiling && inked(right) {
+		right++
+	}
+
+	return left, right
 }
 
 // evenPitchCells cuts the ink under run into one cell per character with
