@@ -173,7 +173,8 @@ URL has recipes to copy for common requests:
   key.
 - **A stale Accessibility grant looks like a broken hotkey.** After an
   update on macOS, remove Neru from the Accessibility list and add it back
-  before touching the config.
+  before touching the config. On macOS 27.3 the list is System & App
+  Protection Override.
 
 ## Installing the service
 
