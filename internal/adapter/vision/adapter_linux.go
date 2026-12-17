@@ -467,7 +467,7 @@ func readLinePieces(
 		})
 	}
 
-	return piecesFromSymbols(symbols, img, region), stats, nil
+	return piecesFromSymbols(symbols, img, region, false), stats, nil
 }
 
 // accurateReadPreparation is nil. tesseract compiles nothing.
