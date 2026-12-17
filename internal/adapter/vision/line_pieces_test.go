@@ -192,11 +192,15 @@ func TestPiecesFromSymbols_WideFromBoxes(t *testing.T) {
 		t.Fatalf("lines = %v, want %d pieces", lines, len(text))
 	}
 
+	// Vim's cursor sits at a piece's center, so it must fall in the
+	// character's own cell.
 	for index, piece := range lines[0] {
-		center := (symbols[index].ink.Min.X + symbols[index].ink.Max.X) / 2
-		if center < piece.Bounds.Min.X || center >= piece.Bounds.Max.X {
-			t.Fatalf("%q spans %d to %d, want it on its ink at %d",
-				piece.Text, piece.Bounds.Min.X, piece.Bounds.Max.X, center)
+		left := 10 + 22*index
+
+		center := (piece.Bounds.Min.X + piece.Bounds.Max.X) / 2
+		if center < left || center >= left+22 {
+			t.Fatalf("%q centered at %d, want it in its cell %d to %d",
+				piece.Text, center, left, left+22)
 		}
 	}
 }
