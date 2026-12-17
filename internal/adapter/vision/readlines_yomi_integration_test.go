@@ -22,10 +22,9 @@ import (
 // minCJKAccuracy of the characters must read right. On each line read exactly
 // right, every character must come back as a piece of its own whose box holds
 // its ink, within maxMeanInkOffset points of it on average. A misread line is
-// left out of that, since a wrong character count moves the cells
-// placeWideRuns cuts for the characters around it. yomi misreads 4 of the 44
-// characters today (们 as ¶」, 散 as 歇, 测 as its traditional form), all on
-// the first two lines.
+// left out of that, since its pieces don't pair up with the characters. yomi
+// misreads 4 of the 44 characters today (们 as ¶」, 散 as 歇, 测 as its
+// traditional form), all on the first two lines.
 func TestReadYomiLines_ReadsChineseAndJapaneseWithoutALocale(t *testing.T) {
 	const minCJKAccuracy = 0.9
 

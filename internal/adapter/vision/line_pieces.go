@@ -3,9 +3,9 @@ package vision
 import (
 	"image"
 	"image/color"
-	"math"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/clipperhouse/displaywidth"
 
@@ -15,12 +15,11 @@ import (
 // bytesPerRGBA is the bytes of one pixel in an image.RGBA.
 const bytesPerRGBA = 4
 
-// Divisors for a half, a third, a quarter and a sixth of a length.
+// Divisors for a half, a third and a sixth of a length.
 const (
-	halfDivisor    = 2
-	thirdDivisor   = 3
-	quarterDivisor = 4
-	sixthDivisor   = 6
+	halfDivisor  = 2
+	thirdDivisor = 3
+	sixthDivisor = 6
 )
 
 // lineSymbol is one recognized character, its ink box in image pixels, and
@@ -35,18 +34,16 @@ type lineSymbol struct {
 // region's global coordinates. A word's cells meet halfway between their ink
 // and snap to blank columns, since recognizer boxes are rough (yomi places
 // characters by the time steps it read them at). A word whose ink runs
-// backwards becomes one piece. Chinese, Japanese and Korean runs are placed
-// by placeWideRuns, from the recognizer's character boxes when fromBoxes says
-// they are exact.
+// backwards becomes one piece. Chinese, Japanese and Korean runs are joined
+// into one word (placeWideRuns).
 func piecesFromSymbols(
 	symbols []lineSymbol,
 	img *image.RGBA,
 	region image.Rectangle,
-	fromBoxes bool,
 ) [][]ports.TextPiece {
 	var lines [][]ports.TextPiece
 
-	placed := placeWideRuns(symbols, img, snapWindow(img.Rect, region), fromBoxes)
+	placed := placeWideRuns(symbols, img, snapWindow(img.Rect, region))
 	spans := lineSpans(symbols)
 	borders := newBorderScan(img)
 
@@ -142,15 +139,9 @@ func piecesFromSymbols(
 // placeWideRuns places runs of single character words or double width
 // characters that contain at least one double width character, keyed by
 // symbol index. A run counts as one word, since Chinese and Japanese have no
-// spaces. A space ends a run, keeping Korean words apart. wideRunCells cuts
-// the cells from exact boxes (Windows OCR), evenPitchCells from the ink
-// otherwise (tesseract).
-func placeWideRuns(
-	symbols []lineSymbol,
-	img *image.RGBA,
-	window int,
-	fromBoxes bool,
-) map[int]wideCell {
+// spaces. A space ends a run, keeping Korean words apart, but the blank
+// inside a fullwidth mark like ， doesn't. wideRunCells cuts the cells.
+func placeWideRuns(symbols []lineSymbol, img *image.RGBA, window int) map[int]wideCell {
 	single := func(index int) bool {
 		symbol := symbols[index]
 		sameWord := func(other int) bool {
@@ -175,7 +166,8 @@ func placeWideRuns(
 		// A space between multi character words (Korean) ends the run. Boxes
 		// drift, so look for the space in the pixels.
 		joins := func(index int) bool {
-			if symbols[index].word == symbols[index-1].word || single(index) || single(index-1) {
+			if symbols[index].word == symbols[index-1].word || single(index) || single(index-1) ||
+				fullwidthMark(symbols[index-1].text) || fullwidthMark(symbols[index].text) {
 				return true
 			}
 
@@ -193,14 +185,7 @@ func placeWideRuns(
 			run,
 			func(symbol lineSymbol) bool { return textHasWide(symbol.text) },
 		) {
-			var cells []image.Rectangle
-			if fromBoxes {
-				cells = wideRunCells(symbols, start, end, img, window)
-			} else {
-				cells = evenPitchCells(run, img)
-			}
-
-			for index, cell := range cells {
+			for index, cell := range wideRunCells(symbols, start, end, img, window) {
 				placed[start+index] = wideCell{cell: cell, word: run[0].word}
 			}
 		}
@@ -334,128 +319,6 @@ func inkEnds(img *image.RGBA, box image.Rectangle, floor, ceiling int) (int, int
 	return left, right
 }
 
-// evenPitchCells cuts the ink under run into one cell per character with
-// evenPitchCuts. The pitch keeps a gap inside a character (the halves of 测)
-// from making a sliver cell.
-func evenPitchCells(run []lineSymbol, img *image.RGBA) []image.Rectangle {
-	box := run[0].ink
-	for _, symbol := range run[1:] {
-		box = box.Union(symbol.ink)
-	}
-
-	box = box.Intersect(img.Rect)
-	if box.Empty() {
-		return nil
-	}
-
-	background := lumaOf(img, box)
-
-	inked := func(column int) bool { return inkedColumn(img, column, box, background) }
-
-	// Extend to the ink at each end, at most one character height past the
-	// box, so an inked background can't stretch it to the frame edges.
-	left, right := box.Min.X, box.Max.X
-	for left > box.Min.X-box.Dy() && inked(left-1) {
-		left--
-	}
-
-	for left < right && !inked(left) {
-		left++
-	}
-
-	for right < box.Max.X+box.Dy() && inked(right) {
-		right++
-	}
-
-	for right > left && !inked(right-1) {
-		right--
-	}
-
-	edges := evenPitchCuts(left, right, inked, len(run))
-
-	cells := make([]image.Rectangle, len(run))
-	for index := range run {
-		cells[index] = image.Rect(
-			edges[index],
-			box.Min.Y,
-			max(edges[index+1], edges[index]+1),
-			box.Max.Y,
-		)
-	}
-
-	return cells
-}
-
-// evenPitchCuts cuts left..right into count cells closest to an even pitch by
-// squared error. A cut through ink costs as much as half a pitch off, so cuts
-// favor gaps. Returns count+1 edges, evenly spaced when nothing fits.
-func evenPitchCuts(left, right int, inked func(int) bool, count int) []int {
-	width := right - left
-	pitch := float64(width) / float64(count)
-	inkCost := pitch * pitch / quarterDivisor
-
-	even := func() []int {
-		edges := make([]int, count+1)
-		for index := range edges {
-			edges[index] = left + width*index/count
-		}
-
-		return edges
-	}
-
-	// A cell is a third of a pitch to two pitches wide.
-	narrowest := max(int(pitch/thirdDivisor), 1)
-	widest := int(pitch*halfDivisor) + 1
-
-	// best[cells][offset] is the least cost of cutting left..left+offset into
-	// that many cells. from[cells][offset] is where the last one starts.
-	best := make([][]float64, count+1)
-	from := make([][]int, count+1)
-
-	for cells := range best {
-		best[cells] = make([]float64, width+1)
-		from[cells] = make([]int, width+1)
-
-		for offset := range best[cells] {
-			best[cells][offset] = math.Inf(1)
-		}
-	}
-
-	best[0][0] = 0
-
-	for cells := 1; cells <= count; cells++ {
-		for offset := 1; offset <= width; offset++ {
-			cut := 0.0
-			if cells < count && inked(left+offset) {
-				cut = inkCost
-			}
-
-			for size := narrowest; size <= min(widest, offset); size++ {
-				diff := float64(size) - pitch
-
-				total := best[cells-1][offset-size] + diff*diff + cut
-				if total < best[cells][offset] {
-					best[cells][offset], from[cells][offset] = total, offset-size
-				}
-			}
-		}
-	}
-
-	if math.IsInf(best[count][width], 1) {
-		return even()
-	}
-
-	edges := make([]int, count+1)
-	edges[count] = right
-
-	for cells, offset := count, width; cells > 0; cells-- {
-		offset = from[cells][offset]
-		edges[cells-1] = left + offset
-	}
-
-	return edges
-}
-
 // fullwidthPunctuation maps ASCII punctuation a recognizer read in a Chinese
 // or Japanese run to its fullwidth form, such as "，" for ",".
 func fullwidthPunctuation(text string) string {
@@ -466,6 +329,12 @@ func fullwidthPunctuation(text string) string {
 	}
 
 	return text
+}
+
+// fullwidthMark reports whether text is fullwidth punctuation, such as ， or
+// 「, whose cell has blank room on one side.
+func fullwidthMark(text string) bool {
+	return textHasWide(text) && strings.IndexFunc(text, unicode.IsPunct) >= 0
 }
 
 // textHasWide reports whether text has a character that takes two cells.

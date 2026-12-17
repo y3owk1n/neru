@@ -252,5 +252,5 @@ func readYomiLines(
 		return nil, err
 	}
 
-	return piecesFromSymbols(yomiSymbols(found), img, region, false), nil
+	return piecesFromSymbols(yomiSymbols(found), img, region), nil
 }

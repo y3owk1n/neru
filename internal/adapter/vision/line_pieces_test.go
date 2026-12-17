@@ -19,7 +19,7 @@ func TestPiecesFromSymbols_CellLayout(t *testing.T) {
 		{text: "d", ink: image.Rect(10, 50, 18, 70), line: 1, word: 0},
 	}
 
-	lines := piecesFromSymbols(symbols, img, image.Rect(1000, 500, 1100, 550), false)
+	lines := piecesFromSymbols(symbols, img, image.Rect(1000, 500, 1100, 550))
 
 	if len(lines) != 2 || len(lines[0]) != 3 || len(lines[1]) != 1 {
 		t.Fatalf("lines = %v, want three pieces then one", lines)
@@ -59,7 +59,7 @@ func TestPiecesFromSymbols_CrossedInk(t *testing.T) {
 		{text: "t", ink: image.Rect(19, 12, 39, 30), line: 0, word: 0},
 	}
 
-	lines := piecesFromSymbols(symbols, img, img.Rect, false)
+	lines := piecesFromSymbols(symbols, img, img.Rect)
 
 	if len(lines) != 1 || len(lines[0]) != 1 {
 		t.Fatalf("lines = %v, want the word as one piece", lines)
@@ -85,7 +85,7 @@ func TestPiecesFromSymbols_BoundaryToGap(t *testing.T) {
 		{text: "b", ink: image.Rect(24, 10, 34, 30), line: 0, word: 0},
 	}
 
-	lines := piecesFromSymbols(symbols, img, img.Rect, false)
+	lines := piecesFromSymbols(symbols, img, img.Rect)
 
 	if len(lines) != 1 || len(lines[0]) != 2 {
 		t.Fatalf("lines = %v, want two pieces", lines)
@@ -104,7 +104,8 @@ func TestPiecesFromSymbols_BoundaryToGap(t *testing.T) {
 //nolint:gosmopolitan // The fixtures are Chinese text.
 func TestPiecesFromSymbols_WideFromInk(t *testing.T) {
 	// The middle character is in two halves with a 2-pixel gap, like 测.
-	// The recognizer reads each as a separate word with boxes drifting right.
+	// The recognizer reads each as a separate word with boxes a few pixels
+	// off, as yomi's are.
 	img := image.NewRGBA(image.Rect(0, 0, 100, 40))
 	draw.Draw(img, img.Rect, image.NewUniform(color.White), image.Point{}, draw.Src)
 
@@ -119,11 +120,11 @@ func TestPiecesFromSymbols_WideFromInk(t *testing.T) {
 
 	symbols := []lineSymbol{
 		{text: "今", ink: image.Rect(10, 10, 30, 30), line: 0, word: 0},
-		{text: "测", ink: image.Rect(44, 10, 56, 30), line: 0, word: 1},
-		{text: ",", ink: image.Rect(70, 10, 78, 30), line: 0, word: 2},
+		{text: "测", ink: image.Rect(36, 10, 56, 30), line: 0, word: 1},
+		{text: ",", ink: image.Rect(60, 10, 76, 30), line: 0, word: 2},
 	}
 
-	lines := piecesFromSymbols(symbols, img, img.Rect, false)
+	lines := piecesFromSymbols(symbols, img, img.Rect)
 
 	if len(lines) != 1 || len(lines[0]) != 3 {
 		t.Fatalf("lines = %v, want three pieces", lines)
@@ -156,10 +157,10 @@ func TestPiecesFromSymbols_WideFromInk(t *testing.T) {
 }
 
 //nolint:gosmopolitan // The fixtures are Chinese text.
-func TestPiecesFromSymbols_WideFromBoxes(t *testing.T) {
+func TestPiecesFromSymbols_WidePunctuation(t *testing.T) {
 	// 今天的天气很好，我们去公园散步。 on a 22-pixel pitch, each character in
-	// two halves like 们. A comma or stop inks only the left of its cell.
-	// Windows OCR reads each character as a word with an exact box.
+	// two halves like 们. A comma or stop inks only the left of its cell. The
+	// recognizer ends a word after the comma, at its blank.
 	text := []string{
 		"今", "天", "的", "天", "气", "很", "好", "，",
 		"我", "们", "去", "公", "园", "散", "步", "。",
@@ -168,23 +169,28 @@ func TestPiecesFromSymbols_WideFromBoxes(t *testing.T) {
 	draw.Draw(img, img.Rect, image.NewUniform(color.White), image.Point{}, draw.Src)
 
 	symbols := make([]lineSymbol, len(text))
+	inks := make([]image.Rectangle, len(text))
 
 	for index, char := range text {
 		left := 10 + 22*index
-
-		ink := image.Rect(left+1, 10, left+21, 30)
 		if char == "，" || char == "。" {
-			ink = image.Rect(left+2, 24, left+7, 30)
-			drawGlyph(img, ink)
+			inks[index] = image.Rect(left+2, 24, left+7, 30)
+			drawGlyph(img, inks[index])
 		} else {
+			inks[index] = image.Rect(left+1, 10, left+21, 30)
 			drawGlyph(img, image.Rect(left+1, 10, left+9, 30))
 			drawGlyph(img, image.Rect(left+12, 10, left+21, 30))
 		}
 
-		symbols[index] = lineSymbol{text: char, ink: ink, line: 0, word: index}
+		word := 0
+		if index > 7 {
+			word = 1
+		}
+
+		symbols[index] = lineSymbol{text: char, ink: inks[index], line: 0, word: word}
 	}
 
-	lines := piecesFromSymbols(symbols, img, img.Rect, true)
+	lines := piecesFromSymbols(symbols, img, img.Rect)
 	if len(lines) != 1 || len(lines[0]) != len(text) {
 		t.Fatalf("lines = %v, want %d pieces", lines, len(text))
 	}
@@ -192,6 +198,10 @@ func TestPiecesFromSymbols_WideFromBoxes(t *testing.T) {
 	// Vim's cursor sits at a piece's center, so it must fall in the
 	// character's own cell.
 	for index, piece := range lines[0] {
+		if piece.Word != 0 {
+			t.Fatalf("%q is in word %d, want the line as one word, 0", piece.Text, piece.Word)
+		}
+
 		left := 10 + 22*index
 
 		center := (piece.Bounds.Min.X + piece.Bounds.Max.X) / 2
@@ -223,7 +233,7 @@ func TestPiecesFromSymbols_WideWordSpace(t *testing.T) {
 		{text: "스", ink: inks[3], line: 0, word: 1},
 	}
 
-	lines := piecesFromSymbols(symbols, img, img.Rect, false)
+	lines := piecesFromSymbols(symbols, img, img.Rect)
 
 	if len(lines) != 1 || len(lines[0]) != 4 {
 		t.Fatalf("lines = %v, want four pieces", lines)
@@ -264,7 +274,7 @@ func TestPiecesFromSymbols_WideOnGradient(t *testing.T) {
 		{text: "好", ink: image.Rect(100, 10, 106, 30), line: 0, word: 2},
 	}
 
-	lines := piecesFromSymbols(symbols, img, img.Rect, false)
+	lines := piecesFromSymbols(symbols, img, img.Rect)
 	if len(lines) != 1 || len(lines[0]) != 3 {
 		t.Fatalf("lines = %v, want three pieces", lines)
 	}
