@@ -65,3 +65,6 @@ func captureResult(capture *C.NeruCapture) (*image.RGBA, error) {
 
 	return img, nil
 }
+
+// captureBuilt reports whether this build can capture. A cgo build can.
+func captureBuilt() error { return nil }

@@ -258,11 +258,24 @@ func TestVisionAdapter_ReadTextLinux(t *testing.T) {
 // region vim mode uses as a probe before it captures. Recognition is compiled
 // in, so it always answers CodeInvalidInput.
 func TestVisionAdapter_ReadLines(t *testing.T) {
-	lines, err := vision.NewAdapter(nil).ReadLines(
-		context.Background(), image.Rectangle{}, ports.TextFast,
-	)
-	if lines != nil || derrors.GetCode(err) != derrors.CodeInvalidInput {
-		t.Fatalf("ReadLines(empty) = %v, %v, want nothing and CodeInvalidInput", lines, err)
+	adapter := vision.NewAdapter(nil)
+
+	lines, err := adapter.ReadLines(context.Background(), image.Rectangle{}, ports.TextFast)
+	if lines != nil || err == nil {
+		t.Fatalf("ReadLines(empty) = %v, %v, want nothing and an error", lines, err)
+	}
+
+	healthErr := adapter.Health(context.Background())
+	if healthErr != nil && !derrors.IsNotSupported(err) {
+		t.Fatalf(
+			"ReadLines(empty) = %v where capture cannot run (%v), want CodeNotSupported",
+			err,
+			healthErr,
+		)
+	}
+
+	if healthErr == nil && derrors.GetCode(err) != derrors.CodeInvalidInput {
+		t.Fatalf("ReadLines(empty) = %v where capture runs, want CodeInvalidInput", err)
 	}
 }
 

@@ -218,6 +218,12 @@ func (a *Adapter) ReadLines(
 	level ports.TextLevel,
 ) ([][]ports.TextPiece, error) {
 	if region.Empty() {
+		// Vim probes with an empty region, so say here if capture can't run.
+		err := platformlinux.ScreenCaptureSupported(a.backend())
+		if err != nil {
+			return nil, err
+		}
+
 		return nil, derrors.New(
 			derrors.CodeInvalidInput,
 			"reading lines needs a region with an area",

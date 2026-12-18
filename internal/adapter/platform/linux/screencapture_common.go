@@ -221,6 +221,11 @@ func captureScreenRegion(
 // error a capture would. It only checks the label. KDE consent is
 // SystemPort.CheckScreenCapturePermission's job.
 func ScreenCaptureSupported(backend string) error {
+	err := captureBuilt()
+	if err != nil {
+		return err
+	}
+
 	if backend == backendX11 || backendUsesWlrClientStack(backend) {
 		return nil
 	}
