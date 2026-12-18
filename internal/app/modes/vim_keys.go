@@ -728,8 +728,9 @@ const vimJumpLabelChars = "asdfghjklqwertyuiopzxcvbnm"
 // findVimJumpTargets matches the query against the folded screen text
 // (screentext.Fold) as a substring or word initials (screentext.Initials),
 // smart case. Matches start at a character's spelling start, so en finds no
-// 深 (Shen). Labels go nearest first and skip letters that would continue a
-// match, so typing more never jumps.
+// 深 (Shen). A query with a non-ASCII character matches only that exact text,
+// so á finds no a (screentext.Exact). Labels go nearest first and skip letters
+// that would continue a match, so typing more never jumps.
 func (h *handlerState) findVimJumpTargets() {
 	session := h.vim
 	jump := session.jump
@@ -740,11 +741,23 @@ func (h *handlerState) findVimJumpTargets() {
 		return
 	}
 
-	haystack, chars := screentext.Fold(session.host.Screen().String())
+	screen := session.host.Screen().String()
+	haystack, chars := screentext.Fold(screen)
 	starts := screentext.WordStarts(haystack)
+	exact := screentext.Exact(jump.query)
 
-	if strings.ToLower(jump.query) == jump.query {
+	ignoreCase := strings.ToLower(jump.query) == jump.query
+	if ignoreCase {
 		query, haystack = strings.ToLower(query), strings.ToLower(haystack)
+	}
+
+	// same reports whether the screen text under a folded match is the query.
+	same := func(match [2]int) bool {
+		if ignoreCase {
+			return strings.EqualFold(screen[match[0]:match[1]], jump.query)
+		}
+
+		return screen[match[0]:match[1]] == jump.query
 	}
 
 	// taken holds letters that would continue a match (the next letter or the
@@ -778,7 +791,12 @@ func (h *handlerState) findVimJumpTargets() {
 
 		// A match ending inside a character's spelling takes the whole
 		// character (sh takes 深).
-		jump.matches = append(jump.matches, [2]int{chars[start][0], chars[end-1][1]})
+		match := [2]int{chars[start][0], chars[end-1][1]}
+		if exact && !same(match) {
+			continue
+		}
+
+		jump.matches = append(jump.matches, match)
 		matched[start] = true
 
 		continues(end - 1)
@@ -786,8 +804,13 @@ func (h *handlerState) findVimJumpTargets() {
 
 	// Word initials match too (sas finds Save As, sz finds 深圳). A match ends
 	// at its first landing, and every landing reserves its continuing letters,
-	// since sa can continue to sas through the A of As.
+	// since sa can continue to sas through the A of As. An exact query has no
+	// initials.
 	for wordStart := range len(haystack) {
+		if exact {
+			break
+		}
+
 		landed := screentext.Initials(haystack, starts, query, wordStart)
 		for _, last := range landed {
 			continues(last)

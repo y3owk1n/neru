@@ -139,7 +139,8 @@ Vim mode has no default hotkey, so bind one:
    The jump and search find text in another script by its romanization, so
    `shenzhen` finds 深圳 and `boris` finds Борис. This works once Neru has
    read that script. The jump also finds the initials of words, so `sas`
-   jumps to "Save As".
+   jumps to "Save As". In the jump and search, type a letter with an accent
+   to match it exactly, so `a` finds a and á but `á` finds only á.
 3. Act on it. `Return` clicks the character under the cursor, `y` and a
    motion copy the text as read, and `i`, `c` or `d` edit the app's text in
    place.
