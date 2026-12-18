@@ -22,7 +22,7 @@
   libxtst,
   libxi,
   fontconfig,
-  # tesseract is for the release binary alone. Releases up to v1.63.0 link
+  # tesseract is for the release binary alone. Releases up to v1.64.0 link
   # libtesseract dynamically and read its language data from
   # TESSDATA_PREFIX. Source builds read text with yomi, compiled in. Drop it
   # once the pinned release reads with yomi.

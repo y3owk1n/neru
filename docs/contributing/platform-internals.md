@@ -155,7 +155,9 @@ read reads nothing a fast one did not. `copy_text` keeps the text the hints
 pass read, since that read is already accurate.
 
 yomi gives each word's characters in reading order with a box each. A run of
-Chinese or Japanese characters is cut into cells of even pitch from its ink.
+Chinese or Japanese characters gets one cell per character from those boxes.
+Cells meet halfway between characters and snap to blank columns, and the run's
+ends follow its ink.
 On Windows the frame is in physical pixels, and yomi reads it at the monitor's
 DPI scale.
 

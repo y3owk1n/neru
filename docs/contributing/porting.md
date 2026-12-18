@@ -122,6 +122,7 @@ enforces these, so a violation fails `just test`:
 | `*_linux_wayland_<compositor>.go` | one compositor family needing a distinct path             |
 | `*_cgo.go` / `*_nocgo.go`         | CGO and pure-Go variants of the same slot                 |
 | `*_integration_cgo.go`            | cgo scaffolding for an integration test, `//go:build … && integration` so it never ships |
+| no OS token, `//go:build darwin \|\| linux \|\| windows` | code every platform with a capture backend shares (`vision/yomi_read.go`) |
 
 Inside a one-platform package (`adapter/*/darwin`, `adapter/*/linux`,
 `adapter/platform/windows`) drop the OS token, because the directory already

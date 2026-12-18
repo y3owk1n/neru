@@ -43,7 +43,7 @@ it alone.
 | Menu bar, Dock and other system surfaces in hints | ✅ | ➖ | ➖          | ➖            | ➖      |
 | Scroll mode                    | ✅    | ✅        | ✅                | ✅            | ✅      |
 | Monitor select                 | ✅    | ✅        | ✅                | ✅            | ✅      |
-| Vim mode                       | ✅    | ⚠️ ¹⁶     | ⚠️ ¹⁶             | ⚠️ ¹⁶         | ✅      |
+| Vim mode                       | ✅    | ✅        | ⚠️ ¹⁶             | ⚠️ ¹⁶         | ✅      |
 | Clicks, drag, modified clicks  | ✅    | ✅        | ✅ ⁴              | ✅ ⁴          | ✅      |
 | Smooth cursor and held-key glide | ✅  | ✅        | ✅                | ✅            | ✅      |
 | Smooth scroll                  | ✅    | ⚠️ ⁵      | ✅ ⁵              | ⚠️ ⁵          | ✅      |
@@ -162,12 +162,8 @@ read** on every platform, since yomi reads small interface text in every
 script from the whole screen. `contour` and `segment` hints have no text, so
 they have nothing to copy.
 
-¹⁶ **Linux vim mode reads every script yomi reads**: Latin, Greek and
-Cyrillic, Chinese, Japanese and Korean, Arabic and Hebrew, the Indic scripts,
-Thai, Lao, Khmer and Myanmar, Georgian, Armenian and Ethiopic, with no
-language data to install and no locale to set.
-
-On niri 26.04 and earlier, a tiled window gives no bounds, as on the other
+¹⁶ **Vim mode on Wayland has two limits.** On niri 26.04 and earlier, a
+tiled window gives no bounds, as on the other
 compositors under
 [wlroots compositors](../guide/linux-desktops.md#wlroots-compositors). Vim
 mode then reads the whole screen. Floating the window reads just the window.
