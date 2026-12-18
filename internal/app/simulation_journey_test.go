@@ -4804,6 +4804,31 @@ func TestSimulation_VimJumpAccent(t *testing.T) {
 	})
 }
 
+func TestSimulation_VimSearchAccent(t *testing.T) {
+	sim := vimHarness(t, map[string]image.Rectangle{
+		"nyár": image.Rect(100, 100, 160, 130),
+		"nap":  image.Rect(200, 100, 245, 130),
+	})
+
+	sim.pressHotkey(vimHotkey)
+	sim.waitMode(domain.ModeVim)
+
+	sim.press("g", "g", "0", "/", "a")
+	vimFrameShows(sim, "a highlighted the á and the a", func(f ports.VimFrame) bool {
+		return len(f.Matches) == 2
+	})
+
+	sim.press("Escape", "/", "á")
+	vimFrameShows(sim, "á highlighted only the á", func(f ports.VimFrame) bool {
+		return len(f.Matches) == 1 && f.Matches[0] == image.Rect(130, 100, 145, 130)
+	})
+
+	sim.press("Return", "n")
+	vimFrameShows(sim, "n stayed on the á", func(f ports.VimFrame) bool {
+		return f.Cursor == image.Rect(130, 100, 145, 130)
+	})
+}
+
 //nolint:gosmopolitan // The fixture is Chinese text.
 func TestSimulation_VimSearchRomanized(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{
