@@ -10,7 +10,9 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+	"unicode/utf8"
 
+	"github.com/clipperhouse/uax29/v2/graphemes"
 	"github.com/y3owk1n/yomi"
 	"github.com/y3owk1n/yomi/models/caucasian"
 	"github.com/y3owk1n/yomi/models/cjk"
@@ -219,16 +221,26 @@ func yomiWords(lines []yomi.Line, wordLevel bool) []recognizedWord {
 }
 
 // yomiSymbols gives lines as one symbol per character, in reading order
-// within each word, for piecesFromSymbols.
+// within each word, for piecesFromSymbols. yomi boxes each rune, so a
+// character's box joins its runes' boxes.
 func yomiSymbols(lines []yomi.Line) []lineSymbol {
 	var symbols []lineSymbol
 
 	for lineIndex, line := range lines {
 		for wordIndex, word := range line.Words {
-			for charIndex, char := range []rune(word.Text) {
+			runeIndex := 0
+
+			for char := graphemes.FromString(word.Text); char.Next(); {
+				var ink image.Rectangle
+
+				for range utf8.RuneCountInString(char.Value()) {
+					ink = ink.Union(word.Chars[runeIndex])
+					runeIndex++
+				}
+
 				symbols = append(symbols, lineSymbol{
-					text: string(char),
-					ink:  word.Chars[charIndex],
+					text: char.Value(),
+					ink:  ink,
 					line: lineIndex,
 					word: wordIndex,
 				})
