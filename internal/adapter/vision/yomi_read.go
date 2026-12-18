@@ -88,6 +88,9 @@ func wholeScale(scale float64) int {
 // returns its lines with boxes in img's pixels, origin at the top-left of the
 // buffer.
 func readYomi(ctx context.Context, img *image.RGBA, scale float64) ([]yomi.Line, error) {
+	// yomi reads a scale below 1 as 1, so its boxes come back at that.
+	scale = max(1, scale)
+
 	engine, err := yomiEngine()
 	if err != nil {
 		return nil, err
