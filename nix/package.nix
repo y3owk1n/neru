@@ -22,12 +22,10 @@
   libxtst,
   libxi,
   fontconfig,
-  # tesseract backs the `vision` hint strategy and vim mode's text reading on
-  # Linux. neru loads libtesseract with dlopen at first use, so it is not a
-  # needed library of the binary, and dontPatchELF below keeps its directory on
-  # the run path. The language data ships in the same derivation, at
-  # $out/share/tessdata, and the wrapper below is what points neru at it, since
-  # a Nix store path is not somewhere the runtime search of /usr/share could find.
+  # tesseract is for the release binary alone. Releases up to v1.64.0 link
+  # libtesseract dynamically and read its language data from
+  # TESSDATA_PREFIX. Source builds read text with yomi, compiled in. Drop it
+  # once the pinned release reads with yomi.
   tesseract,
   # pipewire is how KDE Plasma sessions read the screen. KWin implements no
   # screencopy protocol, so capture there goes through xdg-desktop-portal's
@@ -149,10 +147,6 @@ if useZip then
     # segment, and the loader segfaults before neru runs.
     dontStrip = stdenv.hostPlatform.isLinux;
 
-    # Fixup shrinks the run path to the binary's needed libraries. neru loads
-    # libtesseract with dlopen, so that would drop its directory.
-    dontPatchELF = stdenv.hostPlatform.isLinux;
-
     # only install completions on macOS
     # unable to make it work on Linux (do it manually please, sorry)
     postInstall = ''
@@ -168,8 +162,7 @@ if useZip then
       fi
     ''
     + lib.optionalString stdenv.hostPlatform.isLinux ''
-      # --set-default, so a user who exports their own TESSDATA_PREFIX (a
-      # tessdata_fast checkout, another language) keeps it.
+      # --set-default, so a user who exports their own TESSDATA_PREFIX keeps it.
       wrapProgram $out/bin/neru \
         --set-default TESSDATA_PREFIX ${tesseract}/share/tessdata
     '';
@@ -203,10 +196,6 @@ else
     pname = "neru";
     version = pversion;
 
-    # Fixup shrinks the run path to the binary's needed libraries. neru loads
-    # libtesseract with dlopen, so that would drop its directory.
-    dontPatchELF = stdenv.hostPlatform.isLinux;
-
     src = lib.cleanSource ../.;
 
     # scripts/update-nix-hashes.sh writes this, and the four zip hashes above.
@@ -230,7 +219,6 @@ else
     ]
     ++ lib.optionals stdenv.hostPlatform.isLinux [
       pkg-config
-      makeWrapper
     ];
 
     buildInputs =
@@ -248,7 +236,6 @@ else
         libxtst
         libxi
         fontconfig
-        tesseract
         pipewire
       ]
       ++ lib.optionals stdenv.hostPlatform.isDarwin [
@@ -288,13 +275,6 @@ else
       	--fish <($out/bin/neru completion fish) \
       	--zsh <($out/bin/neru completion zsh)
       fi
-    ''
-    + lib.optionalString stdenv.hostPlatform.isLinux ''
-      # tesseract resolves its language data at run time, and it lives in a
-      # store path no filesystem search would find. --set-default, so a user who
-      # exports their own TESSDATA_PREFIX keeps it.
-      wrapProgram $out/bin/neru \
-        --set-default TESSDATA_PREFIX ${tesseract}/share/tessdata
     ''
     + lib.optionalString stdenv.hostPlatform.isDarwin ''
       # Create a simple .app bundle on the fly for macOS source builds.

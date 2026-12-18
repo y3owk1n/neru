@@ -44,7 +44,7 @@ void neru_capture_free(NeruCapture *capture);
 int neru_capture_begin(NeruCapture *out, int w, int h);
 
 // Zeroes size bytes of buf through a volatile pointer so the write isn't
-// elided. For backend scratch buffers and ocr.c's recognized strings.
+// elided. For backend scratch buffers.
 void neru_capture_wipe(unsigned char *buf, size_t size);
 
 #endif /* SCREENCAPTURE_H */

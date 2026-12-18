@@ -3,23 +3,23 @@ package vision
 import (
 	"image"
 	"image/color"
-	"math"
 	"slices"
 	"strings"
 	"unicode"
 
 	"github.com/clipperhouse/displaywidth"
-	"github.com/clipperhouse/uax29/v2/graphemes"
 
 	"github.com/y3owk1n/neru/internal/ports"
 )
 
-// Divisors for a half, a third, a quarter and a sixth of a length.
+// bytesPerRGBA is the bytes of one pixel in an image.RGBA.
+const bytesPerRGBA = 4
+
+// Divisors for a half, a third and a sixth of a length.
 const (
-	halfDivisor    = 2
-	thirdDivisor   = 3
-	quarterDivisor = 4
-	sixthDivisor   = 6
+	halfDivisor  = 2
+	thirdDivisor = 3
+	sixthDivisor = 6
 )
 
 // lineSymbol is one recognized character, its ink box in image pixels, and
@@ -31,21 +31,21 @@ type lineSymbol struct {
 }
 
 // piecesFromSymbols turns recognized characters into ReadLines pieces in
-// region's global coordinates, as the macOS bridge does. A word's cells meet
-// halfway between their ink and snap to blank columns, since tesseract boxes
-// are rough. A word whose ink runs backwards becomes one piece. Chinese,
-// Japanese and Korean runs are placed by placeWideRuns, from the recognizer's
-// character boxes when fromBoxes says they are exact.
+// region's global coordinates. A word's cells meet halfway between their ink
+// and snap to blank columns, since recognizer boxes are rough (yomi places
+// characters by the time steps it read them at). A word whose ink runs
+// backwards becomes one piece. Chinese, Japanese and Korean runs are joined
+// into one word (placeWideRuns).
 func piecesFromSymbols(
 	symbols []lineSymbol,
 	img *image.RGBA,
 	region image.Rectangle,
-	fromBoxes bool,
 ) [][]ports.TextPiece {
 	var lines [][]ports.TextPiece
 
-	placed := placeWideRuns(symbols, img, snapWindow(img.Rect, region), fromBoxes)
+	placed := placeWideRuns(symbols, img, snapWindow(img.Rect, region))
 	spans := lineSpans(symbols)
+	borders := newBorderScan(img)
 
 	for start := 0; start < len(symbols); {
 		end := start + 1
@@ -66,7 +66,7 @@ func piecesFromSymbols(
 			lines = append(lines, nil)
 		}
 
-		above, below := bordersOf(img, box, spans[line])
+		above, below := borders.bordersOf(box, spans[line])
 		above, below = toRegionLength(
 			above,
 			img.Rect,
@@ -139,15 +139,9 @@ func piecesFromSymbols(
 // placeWideRuns places runs of single character words or double width
 // characters that contain at least one double width character, keyed by
 // symbol index. A run counts as one word, since Chinese and Japanese have no
-// spaces. A space ends a run, keeping Korean words apart. wideRunCells cuts
-// the cells from exact boxes (Windows OCR), evenPitchCells from the ink
-// otherwise (tesseract).
-func placeWideRuns(
-	symbols []lineSymbol,
-	img *image.RGBA,
-	window int,
-	fromBoxes bool,
-) map[int]wideCell {
+// spaces. A space ends a run, keeping Korean words apart, but the blank
+// inside a fullwidth mark like ， doesn't. wideRunCells cuts the cells.
+func placeWideRuns(symbols []lineSymbol, img *image.RGBA, window int) map[int]wideCell {
 	single := func(index int) bool {
 		symbol := symbols[index]
 		sameWord := func(other int) bool {
@@ -172,7 +166,8 @@ func placeWideRuns(
 		// A space between multi character words (Korean) ends the run. Boxes
 		// drift, so look for the space in the pixels.
 		joins := func(index int) bool {
-			if symbols[index].word == symbols[index-1].word || single(index) || single(index-1) {
+			if symbols[index].word == symbols[index-1].word || single(index) || single(index-1) ||
+				fullwidthMark(symbols[index-1].text) || fullwidthMark(symbols[index].text) {
 				return true
 			}
 
@@ -190,14 +185,7 @@ func placeWideRuns(
 			run,
 			func(symbol lineSymbol) bool { return textHasWide(symbol.text) },
 		) {
-			var cells []image.Rectangle
-			if fromBoxes {
-				cells = wideRunCells(symbols, start, end, img, window)
-			} else {
-				cells = evenPitchCells(run, img)
-			}
-
-			for index, cell := range cells {
+			for index, cell := range wideRunCells(symbols, start, end, img, window) {
 				placed[start+index] = wideCell{cell: cell, word: run[0].word}
 			}
 		}
@@ -331,130 +319,8 @@ func inkEnds(img *image.RGBA, box image.Rectangle, floor, ceiling int) (int, int
 	return left, right
 }
 
-// evenPitchCells cuts the ink under run into one cell per character with
-// evenPitchCuts. The pitch keeps a gap inside a character (the halves of 测)
-// from making a sliver cell.
-func evenPitchCells(run []lineSymbol, img *image.RGBA) []image.Rectangle {
-	box := run[0].ink
-	for _, symbol := range run[1:] {
-		box = box.Union(symbol.ink)
-	}
-
-	box = box.Intersect(img.Rect)
-	if box.Empty() {
-		return nil
-	}
-
-	background := lumaOf(img, box)
-
-	inked := func(column int) bool { return inkedColumn(img, column, box, background) }
-
-	// Extend to the ink at each end, at most one character height past the
-	// box, so an inked background can't stretch it to the frame edges.
-	left, right := box.Min.X, box.Max.X
-	for left > box.Min.X-box.Dy() && inked(left-1) {
-		left--
-	}
-
-	for left < right && !inked(left) {
-		left++
-	}
-
-	for right < box.Max.X+box.Dy() && inked(right) {
-		right++
-	}
-
-	for right > left && !inked(right-1) {
-		right--
-	}
-
-	edges := evenPitchCuts(left, right, inked, len(run))
-
-	cells := make([]image.Rectangle, len(run))
-	for index := range run {
-		cells[index] = image.Rect(
-			edges[index],
-			box.Min.Y,
-			max(edges[index+1], edges[index]+1),
-			box.Max.Y,
-		)
-	}
-
-	return cells
-}
-
-// evenPitchCuts cuts left..right into count cells closest to an even pitch by
-// squared error. A cut through ink costs as much as half a pitch off, so cuts
-// favor gaps. Returns count+1 edges, evenly spaced when nothing fits.
-func evenPitchCuts(left, right int, inked func(int) bool, count int) []int {
-	width := right - left
-	pitch := float64(width) / float64(count)
-	inkCost := pitch * pitch / quarterDivisor
-
-	even := func() []int {
-		edges := make([]int, count+1)
-		for index := range edges {
-			edges[index] = left + width*index/count
-		}
-
-		return edges
-	}
-
-	// A cell is a third of a pitch to two pitches wide.
-	narrowest := max(int(pitch/thirdDivisor), 1)
-	widest := int(pitch*halfDivisor) + 1
-
-	// best[cells][offset] is the least cost of cutting left..left+offset into
-	// that many cells. from[cells][offset] is where the last one starts.
-	best := make([][]float64, count+1)
-	from := make([][]int, count+1)
-
-	for cells := range best {
-		best[cells] = make([]float64, width+1)
-		from[cells] = make([]int, width+1)
-
-		for offset := range best[cells] {
-			best[cells][offset] = math.Inf(1)
-		}
-	}
-
-	best[0][0] = 0
-
-	for cells := 1; cells <= count; cells++ {
-		for offset := 1; offset <= width; offset++ {
-			cut := 0.0
-			if cells < count && inked(left+offset) {
-				cut = inkCost
-			}
-
-			for size := narrowest; size <= min(widest, offset); size++ {
-				diff := float64(size) - pitch
-
-				total := best[cells-1][offset-size] + diff*diff + cut
-				if total < best[cells][offset] {
-					best[cells][offset], from[cells][offset] = total, offset-size
-				}
-			}
-		}
-	}
-
-	if math.IsInf(best[count][width], 1) {
-		return even()
-	}
-
-	edges := make([]int, count+1)
-	edges[count] = right
-
-	for cells, offset := count, width; cells > 0; cells-- {
-		offset = from[cells][offset]
-		edges[cells-1] = left + offset
-	}
-
-	return edges
-}
-
-// fullwidthPunctuation maps ASCII punctuation tesseract read in a Chinese or
-// Japanese run to its fullwidth form, such as "，" for ",".
+// fullwidthPunctuation maps ASCII punctuation a recognizer read in a Chinese
+// or Japanese run to its fullwidth form, such as "，" for ",".
 func fullwidthPunctuation(text string) string {
 	const fullwidthOffset = 0xFEE0
 
@@ -463,6 +329,12 @@ func fullwidthPunctuation(text string) string {
 	}
 
 	return text
+}
+
+// fullwidthMark reports whether text is fullwidth punctuation, such as ， or
+// 「, whose cell has blank room on one side.
+func fullwidthMark(text string) bool {
+	return textHasWide(text) && strings.IndexFunc(text, unicode.IsPunct) >= 0
 }
 
 // textHasWide reports whether text has a character that takes two cells.
@@ -474,91 +346,6 @@ func textHasWide(text string) bool {
 	}
 
 	return false
-}
-
-// wordSymbols splits a word box (img pixels) into one symbol per character.
-// The narrowest gaps between ink runs merge until there's one run per
-// character, as on macOS. With fewer runs than characters (touching letters)
-// it splits by character width.
-func wordSymbols(img *image.RGBA, text string, box image.Rectangle, line, word int) []lineSymbol {
-	var chars []string
-	for char := graphemes.FromString(text); char.Next(); {
-		chars = append(chars, char.Value())
-	}
-
-	symbol := func(char string, left, right int) lineSymbol {
-		return lineSymbol{
-			text: char, ink: image.Rect(left, box.Min.Y, right, box.Max.Y), line: line, word: word,
-		}
-	}
-
-	visible := box.Intersect(img.Rect)
-	if len(chars) <= 1 || visible.Empty() {
-		return []lineSymbol{symbol(text, box.Min.X, box.Max.X)}
-	}
-
-	runs := inkRuns(img, visible)
-
-	for len(runs) > len(chars) {
-		narrowest := 0
-
-		for index := 1; index+1 < len(runs); index++ {
-			if runs[index+1][0]-runs[index][1] < runs[narrowest+1][0]-runs[narrowest][1] {
-				narrowest = index
-			}
-		}
-
-		next := narrowest + 1
-		runs[narrowest][1] = runs[next][1]
-		runs = slices.Delete(runs, next, next+1)
-	}
-
-	symbols := make([]lineSymbol, len(chars))
-
-	if len(runs) == len(chars) {
-		for index, char := range chars {
-			symbols[index] = symbol(char, runs[index][0], runs[index][1])
-		}
-
-		return symbols
-	}
-
-	total := 0
-	for _, char := range chars {
-		total += max(displaywidth.String(char), 1)
-	}
-
-	left, cells := box.Min.X, 0
-
-	for index, char := range chars {
-		cells += max(displaywidth.String(char), 1)
-		right := box.Min.X + box.Dx()*cells/total
-		symbols[index] = symbol(char, left, right)
-		left = right
-	}
-
-	return symbols
-}
-
-// inkRuns returns the inked column runs of box as [first, last+1).
-func inkRuns(img *image.RGBA, box image.Rectangle) [][2]int {
-	background := lumaOf(img, box)
-
-	var runs [][2]int
-
-	for column := box.Min.X; column < box.Max.X; column++ {
-		if !inkedColumn(img, column, box, background) {
-			continue
-		}
-
-		if len(runs) > 0 && runs[len(runs)-1][1] == column {
-			runs[len(runs)-1][1] = column + 1
-		} else {
-			runs = append(runs, [2]int{column, column + 1})
-		}
-	}
-
-	return runs
 }
 
 // leftToRight reports whether each character's ink in word starts and ends
@@ -607,7 +394,7 @@ func symbolCells(word []lineSymbol) [][2]int {
 }
 
 // snapPoints is how far a character boundary may move to a blank column, in
-// points. Same as macOS.
+// points.
 const snapPoints = 3
 
 // snapWindow is snapPoints in image pixels.
@@ -619,12 +406,11 @@ func snapWindow(pixels, region image.Rectangle) int {
 	return max(snapPoints*pixels.Dx()/region.Dx(), 1)
 }
 
-// inkContrast is the luma distance from background that counts as ink. Same
-// as macOS.
+// inkContrast is the luma distance from background that counts as ink.
 const inkContrast = 64
 
 // snapToBlankColumns moves each boundary between cells to the nearest blank
-// column within window pixels, since tesseract's rough boxes can put the
+// column within window pixels, since a recognizer's rough boxes can put the
 // midpoint inside a character.
 func snapToBlankColumns(cells [][2]int, img *image.RGBA, box image.Rectangle, window int) [][2]int {
 	if len(cells) <= 1 {
@@ -674,9 +460,10 @@ func inkedColumn(img *image.RGBA, column int, box image.Rectangle, background in
 		return false
 	}
 
+	box = box.Intersect(img.Rect)
 	for y := box.Min.Y; y < box.Max.Y; y++ {
-		pixel := img.RGBAAt(column, y)
-		if abs(luma(pixel.R, pixel.G, pixel.B)-background) > inkContrast {
+		i := img.PixOffset(column, y)
+		if abs(luma(img.Pix[i], img.Pix[i+1], img.Pix[i+2])-background) > inkContrast {
 			return true
 		}
 	}
@@ -692,10 +479,11 @@ func inkedColumn(img *image.RGBA, column int, box image.Rectangle, background in
 func lumaOf(img *image.RGBA, box image.Rectangle) int {
 	var histogram [256]int
 
+	box = box.Intersect(img.Rect)
 	for y := box.Min.Y; y < box.Max.Y; y++ {
-		for x := box.Min.X; x < box.Max.X; x++ {
-			pixel := img.RGBAAt(x, y)
-			histogram[luma(pixel.R, pixel.G, pixel.B)]++
+		row := img.Pix[img.PixOffset(box.Min.X, y):img.PixOffset(box.Max.X, y)]
+		for i := 0; i+2 < len(row); i += bytesPerRGBA {
+			histogram[luma(row[i], row[i+1], row[i+2])]++
 		}
 	}
 
@@ -806,16 +594,61 @@ const (
 // border across span (the line's columns), or 0. Checking the whole line
 // keeps underlines and the line above from counting.
 func bordersOf(img *image.RGBA, box image.Rectangle, span [2]int) (int, int) {
+	return newBorderScan(img).bordersOf(box, span)
+}
+
+// borderScan answers bordersOf for the words of one image, remembering each
+// row it has checked against a span and background. The words of a line share
+// both, so a line's rows are scanned once rather than once per word.
+type borderScan struct {
+	img  *image.RGBA
+	rows map[borderLine][]int8
+}
+
+// borderLine is a span and background rows are checked against. Its row
+// answers are 0 for not yet checked, 1 for a border and -1 for none.
+type borderLine struct {
+	span       [2]int
+	background color.RGBA
+}
+
+func newBorderScan(img *image.RGBA) *borderScan {
+	return &borderScan{img: img, rows: map[borderLine][]int8{}}
+}
+
+func (s *borderScan) bordersOf(box image.Rectangle, span [2]int) (int, int) {
+	img := s.img
+
 	background, found := rawBackgroundOf(img, box)
 	if !found || span[1] <= span[0] {
 		return 0, 0
+	}
+
+	key := borderLine{span: span, background: background}
+
+	rows := s.rows[key]
+	if rows == nil {
+		rows = make([]int8, img.Rect.Dy())
+		s.rows[key] = rows
+	}
+
+	border := func(y int) bool {
+		answer := &rows[y-img.Rect.Min.Y]
+		if *answer == 0 {
+			*answer = -1
+			if borderRow(img, y, span, background) {
+				*answer = 1
+			}
+		}
+
+		return *answer == 1
 	}
 
 	reach := borderReachLines * box.Dy()
 	above, below := 0, 0
 
 	for y := box.Min.Y - 1; y >= max(img.Rect.Min.Y, box.Min.Y-reach); y-- {
-		if borderRow(img, y, span, background) {
+		if border(y) {
 			above = box.Min.Y - y
 
 			break
@@ -823,7 +656,7 @@ func bordersOf(img *image.RGBA, box image.Rectangle, span [2]int) (int, int) {
 	}
 
 	for y := box.Max.Y; y < min(img.Rect.Max.Y, box.Max.Y+reach); y++ {
-		if borderRow(img, y, span, background) {
+		if border(y) {
 			below = y - box.Max.Y + 1
 
 			break
@@ -846,11 +679,14 @@ func borderRow(img *image.RGBA, row int, span [2]int, background color.RGBA) boo
 	var first color.RGBA
 
 	seen := false
+	pix := img.Pix[img.PixOffset(left, row) : img.PixOffset(right-1, row)+bytesPerRGBA]
 
 	for x := left; x < right; x += step {
 		samples++
 
-		pixel := img.RGBAAt(x, row)
+		i := (x - left) * bytesPerRGBA
+		pixel := color.RGBA{R: pix[i], G: pix[i+1], B: pix[i+2], A: pix[i+3]}
+
 		if !contrasts(pixel, background) {
 			continue
 		}
@@ -883,27 +719,48 @@ func rawBackgroundOf(img *image.RGBA, box image.Rectangle) (color.RGBA, bool) {
 		return color.RGBA{}, false
 	}
 
-	counts := map[color.RGBA]int{}
+	// A box's edge holds a few colors, so a short list counts them faster
+	// than a map.
+	type tally struct {
+		pixel color.RGBA
+		count int
+	}
+
+	var counts []tally
+
+	add := func(x, y int) {
+		i := img.PixOffset(x, y)
+		pixel := color.RGBA{R: img.Pix[i], G: img.Pix[i+1], B: img.Pix[i+2], A: img.Pix[i+3]}
+
+		for k := range counts {
+			if counts[k].pixel == pixel {
+				counts[k].count++
+
+				return
+			}
+		}
+
+		counts = append(counts, tally{pixel, 1})
+	}
 
 	for x := box.Min.X; x < box.Max.X; x++ {
-		counts[img.RGBAAt(x, box.Min.Y)]++
-		counts[img.RGBAAt(x, box.Max.Y-1)]++
+		add(x, box.Min.Y)
+		add(x, box.Max.Y-1)
 	}
 
 	for y := box.Min.Y; y < box.Max.Y; y++ {
-		counts[img.RGBAAt(box.Min.X, y)]++
-		counts[img.RGBAAt(box.Max.X-1, y)]++
+		add(box.Min.X, y)
+		add(box.Max.X-1, y)
 	}
 
-	var best color.RGBA
-
-	for pixel, count := range counts {
-		if count > counts[best] || (count == counts[best] && pixelLess(pixel, best)) {
-			best = pixel
+	best := counts[0]
+	for _, t := range counts[1:] {
+		if t.count > best.count || (t.count == best.count && pixelLess(t.pixel, best.pixel)) {
+			best = t
 		}
 	}
 
-	return best, true
+	return best.pixel, true
 }
 
 // pixelLess orders colors so ties break the same way every time.
@@ -931,8 +788,8 @@ func backgroundOf(img *image.RGBA, box image.Rectangle) uint32 {
 	var counts [levels * levels * levels]int
 
 	tally := func(x, y int) {
-		pixel := img.RGBAAt(x, y)
-		counts[(int(pixel.R>>shift)*levels+int(pixel.G>>shift))*levels+int(pixel.B>>shift)]++
+		i := img.PixOffset(x, y)
+		counts[(int(img.Pix[i]>>shift)*levels+int(img.Pix[i+1]>>shift))*levels+int(img.Pix[i+2]>>shift)]++
 	}
 
 	for x := box.Min.X; x < box.Max.X; x++ {
@@ -957,70 +814,4 @@ func backgroundOf(img *image.RGBA, box image.Rectangle) uint32 {
 	blue := uint32(best%levels) << shift
 
 	return red<<16 | green<<8 | blue
-}
-
-// mergeSecondLines replaces eng lines with an overlapping second language line
-// when that line is in another script (lineInOtherScript) and they aren't.
-// Those are lines eng garbled. Lines only the second read found are added.
-// Lines match when they overlap by half the smaller box, as on macOS.
-func mergeSecondLines(detected, second [][]ports.TextPiece) [][]ports.TextPiece {
-	merged := slices.Clone(detected)
-
-	for _, line := range second {
-		if !lineInOtherScript(line) {
-			continue
-		}
-
-		box := lineBounds(line)
-		overlaps := func(other []ports.TextPiece) bool {
-			otherBox := lineBounds(other)
-			smaller := min(area(box), area(otherBox))
-
-			return smaller > 0 && area(box.Intersect(otherBox))*halfDivisor >= smaller
-		}
-
-		if slices.ContainsFunc(merged, func(other []ports.TextPiece) bool {
-			return overlaps(other) && lineInOtherScript(other)
-		}) {
-			continue
-		}
-
-		merged = append(slices.DeleteFunc(merged, overlaps), line)
-	}
-
-	return merged
-}
-
-// lineInOtherScript reports whether a line has a character taking two cells,
-// or whether most of its letters are outside Latin script.
-func lineInOtherScript(line []ports.TextPiece) bool {
-	letters, other := 0, 0
-
-	for _, piece := range line {
-		if textHasWide(piece.Text) {
-			return true
-		}
-
-		for _, r := range piece.Text {
-			if unicode.IsLetter(r) {
-				letters++
-
-				if !unicode.Is(unicode.Latin, r) {
-					other++
-				}
-			}
-		}
-	}
-
-	return other > 0 && other*halfDivisor >= letters
-}
-
-// lineBounds is the box around a line's pieces.
-func lineBounds(line []ports.TextPiece) image.Rectangle {
-	var box image.Rectangle
-	for _, piece := range line {
-		box = box.Union(piece.Bounds)
-	}
-
-	return box
 }

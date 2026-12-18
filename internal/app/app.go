@@ -47,10 +47,7 @@ type SystrayComponent interface {
 type App struct {
 	ctx    context.Context //nolint:containedctx // Root context for all App operations
 	cancel context.CancelFunc
-	// linesHelper is the hidden command the vision adapter runs as a separate
-	// process to read text lines.
-	linesHelper string
-	config      *config.Config
+	config *config.Config
 	// writtenConfig is config before derived values were filled in, so a later
 	// `neru config set` derives from what the user wrote.
 	writtenConfig *config.Config

@@ -112,8 +112,8 @@ name from the same `docs/` URL:
 Things a user often does not know:
 
 - **Hints have four strategies.** `axtree` reads the accessibility tree
-  and is the default. `vision` recognises text on a screen capture, and
-  rectangles too on macOS. `contour` finds edges on every platform.
+  and is the default. `vision` recognises text and button shapes on a
+  screen capture. `contour` finds edges on every platform.
   `segment` finds controls and words from pixels on every platform. For an
   app with a poor tree, such as an Electron app or a game, use `--strategy
   vision` for one call or set a per-app strategy in config.

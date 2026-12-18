@@ -1,4 +1,4 @@
-//go:build integration && (darwin || linux)
+//go:build integration && (darwin || linux || windows)
 
 package vision
 
@@ -67,5 +67,6 @@ var cjkInk = [][]inkCenter{
 }
 
 // maxMeanInkOffset is how far, in points, a box's center may be from its
-// character's ink on average.
-const maxMeanInkOffset = 1.25
+// character's ink on average. Cells come from yomi's character boxes, which
+// sit up to 2 points left of the ink here.
+const maxMeanInkOffset = 1.3

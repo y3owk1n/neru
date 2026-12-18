@@ -122,6 +122,7 @@ enforces these, so a violation fails `just test`:
 | `*_linux_wayland_<compositor>.go` | one compositor family needing a distinct path             |
 | `*_cgo.go` / `*_nocgo.go`         | CGO and pure-Go variants of the same slot                 |
 | `*_integration_cgo.go`            | cgo scaffolding for an integration test, `//go:build … && integration` so it never ships |
+| no OS token, `//go:build darwin \|\| linux \|\| windows` | code every platform with a capture backend shares (`vision/yomi_read.go`) |
 
 Inside a one-platform package (`adapter/*/darwin`, `adapter/*/linux`,
 `adapter/platform/windows`) drop the OS token, because the directory already
@@ -132,7 +133,7 @@ the spelling for a mixed package, and none uses them today.
 The `*_integration_cgo.go` row exists because Go rejects `import "C"` in a
 `_test.go` file. Darwin scaffolding in a mixed package is spelled
 `*_integration_darwin.go`. The package needs the OS token, and darwin code has
-no cgo tag (`vision/readtext_support_integration_darwin.go`).
+no cgo tag.
 
 The guardrail rejects `_stub.go`, `_default.go`, `_fallback.go`, `_noop.go`
 and similar names. It requires an OS tag on every file in a single-platform

@@ -8,8 +8,8 @@ import (
 	"github.com/y3owk1n/neru/internal/domain/element"
 )
 
-// VisionPort detects UI elements from screenshots (Vision on macOS, or the
-// platform equivalent).
+// VisionPort detects UI elements from screen captures through text
+// recognition and rectangle detection.
 //
 // Used only for the frontmost window when hints.strategy is "vision". The menu
 // bar, Dock and notification center always use the AX tree.
@@ -67,11 +67,9 @@ type VisionPort interface {
 	ReadText(ctx context.Context, rect image.Rectangle) (string, error)
 
 	// PrepareAccurateRead warms up TextAccurate on first call and returns a
-	// channel closed when done. Never blocks. On macOS Vision compiles its
-	// models on first use after an install or OS update (up to a minute), so
-	// the adapter reads a sample of every script. Wait on the channel before
-	// an accurate read or the models compile twice. Already closed where
-	// nothing compiles.
+	// channel closed when done. Never blocks. Wait on the channel before an
+	// accurate read. yomi needs no preparation, so the channel comes back
+	// closed on every platform today.
 	PrepareAccurateRead() <-chan struct{}
 
 	// ReadLines reads region (global coordinates) top to bottom, one slice of

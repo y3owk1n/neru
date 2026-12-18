@@ -51,3 +51,8 @@ func pipewireCaptureNode(
 		"portal screen capture requires CGO-enabled Linux builds",
 	)
 }
+
+// captureBuilt refuses, since every capture backend needs cgo.
+func captureBuilt() error {
+	return derrors.New(derrors.CodeNotSupported, "screen capture requires CGO-enabled Linux builds")
+}
