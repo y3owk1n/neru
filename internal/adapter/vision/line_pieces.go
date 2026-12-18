@@ -394,7 +394,7 @@ func symbolCells(word []lineSymbol) [][2]int {
 }
 
 // snapPoints is how far a character boundary may move to a blank column, in
-// points. Same as macOS.
+// points.
 const snapPoints = 3
 
 // snapWindow is snapPoints in image pixels.
@@ -406,8 +406,7 @@ func snapWindow(pixels, region image.Rectangle) int {
 	return max(snapPoints*pixels.Dx()/region.Dx(), 1)
 }
 
-// inkContrast is the luma distance from background that counts as ink. Same
-// as macOS.
+// inkContrast is the luma distance from background that counts as ink.
 const inkContrast = 64
 
 // snapToBlankColumns moves each boundary between cells to the nearest blank

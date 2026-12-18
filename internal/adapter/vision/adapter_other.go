@@ -90,7 +90,10 @@ func (a *Adapter) Health(_ context.Context) error {
 
 // ReadText reports CodeNotSupported.
 func (a *Adapter) ReadText(_ context.Context, _ image.Rectangle) (string, error) {
-	return "", derrors.New(derrors.CodeNotSupported, "text reading is only supported on macOS")
+	return "", derrors.New(
+		derrors.CodeNotSupported,
+		"text reading is not supported on this platform",
+	)
 }
 
 // ReadLines reports CodeNotSupported.
@@ -99,7 +102,7 @@ func (a *Adapter) ReadLines(
 	_ image.Rectangle,
 	_ ports.TextLevel,
 ) ([][]ports.TextPiece, error) {
-	return nil, derrors.New(derrors.CodeNotSupported, "reading lines is only supported on macOS")
+	return nil, derrors.New(derrors.CodeNotSupported, "reading lines needs macOS, Linux or Windows")
 }
 
 // accurateReadPreparation is nil. Nothing to prepare.
