@@ -4771,6 +4771,39 @@ func TestSimulation_VimJumpRomanized(t *testing.T) {
 	})
 }
 
+func TestSimulation_VimJumpAccent(t *testing.T) {
+	sim := vimHarness(t, map[string]image.Rectangle{
+		"nyár": image.Rect(100, 100, 160, 130),
+		"nap":  image.Rect(200, 100, 245, 130),
+		"Árak": image.Rect(300, 100, 360, 130),
+	})
+
+	sim.pressHotkey(vimHotkey)
+	sim.waitMode(domain.ModeVim)
+
+	sim.press("s", "a")
+	vimFrameShows(sim, "a matched every a and á", func(f ports.VimFrame) bool {
+		return len(f.Matches) == 4
+	})
+
+	sim.press("Escape", "s", "á")
+	vimFrameShows(sim, "á matched only the á and Á", func(f ports.VimFrame) bool {
+		return len(f.Matches) == 2 &&
+			slices.Contains(f.Matches, image.Rect(130, 100, 145, 130)) &&
+			slices.Contains(f.Matches, image.Rect(300, 100, 315, 130))
+	})
+
+	sim.press("Escape", "s", "Á")
+	vimFrameShows(sim, "Á matched only the Á", func(f ports.VimFrame) bool {
+		return len(f.Matches) == 1 && f.Matches[0] == image.Rect(300, 100, 315, 130)
+	})
+
+	sim.press("Escape", "s", "á", "p")
+	vimFrameShows(sim, "áp matched nothing", func(f ports.VimFrame) bool {
+		return strings.Contains(f.Status.Text, "sáp") && len(f.Matches) == 0
+	})
+}
+
 //nolint:gosmopolitan // The fixture is Chinese text.
 func TestSimulation_VimSearchRomanized(t *testing.T) {
 	sim := vimHarness(t, map[string]image.Rectangle{

@@ -36,3 +36,16 @@ func Fold(text string) (string, [][2]int) {
 
 	return out.String(), spans
 }
+
+// Exact reports whether query has a non-ASCII character, which makes a
+// search match the screen text as typed instead of its Fold spelling. So á
+// finds only á while a finds a and á.
+func Exact(query string) bool {
+	for _, r := range query {
+		if r >= utf8.RuneSelf {
+			return true
+		}
+	}
+
+	return false
+}
