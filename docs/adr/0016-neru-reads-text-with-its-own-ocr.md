@@ -42,5 +42,5 @@ releases.
 - Button shapes on macOS come from the contour detector, as on Linux and
   Windows, since Vision's rectangle detector went with Vision. The default
   `rectangle_min_size` rose to 0.07 to match.
-- `TESSDATA_PREFIX` is no longer read. The nix package keeps tesseract only
-  until the release it pins reads with yomi.
+- `TESSDATA_PREFIX` is no longer read. The nix package dropped tesseract once
+  it pinned v1.65.0, the first release that reads with yomi.
