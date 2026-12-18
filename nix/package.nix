@@ -51,19 +51,19 @@ if useZip then
       {
         "aarch64-darwin" = {
           url = "https://github.com/y3owk1n/neru/releases/download/v${version}/neru-darwin-arm64.zip";
-          sha256 = "sha256-DtxVDkZsOrKQccEKh8vegCS6y1A8A1NZrFFKhFkynk4=";
+          sha256 = "sha256-bgO/es8N8TS/stIgmHa44kYCRgFxUFC0gkUrCHiQ5ek=";
         };
         "x86_64-darwin" = {
           url = "https://github.com/y3owk1n/neru/releases/download/v${version}/neru-darwin-amd64.zip";
-          sha256 = "sha256-SnCtHS0QzTfmgCW5Ah31Ynh1KnVSKZDLvVwcZV/e0MM=";
+          sha256 = "sha256-qzTu4NCn9hG123kw4dw1kWx3JSE0mp/j1OmVOwpEqSU=";
         };
         "aarch64-linux" = {
           url = "https://github.com/y3owk1n/neru/releases/download/v${version}/neru-linux-arm64.zip";
-          sha256 = "sha256-GfYHC8MZCX12css7csiuIlFCKDVqY5Djl1qT/3g5ba8=";
+          sha256 = "sha256-XuLx2opnauWjfSRjhoqxGS8O2Xt+eDc2JPupZjds/58=";
         };
         "x86_64-linux" = {
           url = "https://github.com/y3owk1n/neru/releases/download/v${version}/neru-linux-amd64.zip";
-          sha256 = "sha256-hiW+PaRCRdsHR7FnkB+8Snj0tz+JPorvbXJbqwVF95I=";
+          sha256 = "sha256-z9h+fZM6s3KPd48MEzQYd9eA0PfB3I6XozPBcXhsi+Y=";
         };
       }
       .${stdenv.hostPlatform.system} or (throw "Unsupported system: ${stdenv.hostPlatform.system}");
