@@ -417,3 +417,9 @@ changed for three reasons:
 
 The binding pattern is still new to the Linux tree. It stays in the one C
 file that needs it.
+
+## Amendment: text is read with yomi
+
+ADR 0016 replaced Vision, tesseract and Windows.Media.Ocr with yomi, compiled
+in on every platform. The tesseract amendment above no longer applies. The contour
+detector now covers the rectangle half on macOS too.
