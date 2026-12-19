@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.65.1](https://github.com/y3owk1n/neru/compare/v1.65.0...v1.65.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **vim:** select text with gs in Chrome and Electron apps ([#2234](https://github.com/y3owk1n/neru/issues/2234)) ([b89e9e7](https://github.com/y3owk1n/neru/commit/b89e9e797d8404d7b8a3dce620e13c52b44de8d4))
+
 ## [1.65.0](https://github.com/y3owk1n/neru/compare/v1.64.0...v1.65.0) (2026-12-18)
 
 
