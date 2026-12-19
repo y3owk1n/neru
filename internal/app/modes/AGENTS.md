@@ -85,7 +85,7 @@ Hints activation and refresh, a monitor move, a screen change and vim's fast rea
 Vim reads text under `h.mu` on activation, on `Ctrl+L` and after each edit, undo or click (`ReadLines`, bounded by `HintTimeout` across capture and recognition). Every fast read records its frame in the vision adapter's `lastRead`, whose mutex is a leaf held across a pointer swap.
 
 - **Waits a keystroke makes under the lock, each bounded:**
-  - `vimClickSettle` (60 ms) after a caret click
+  - `vimClickSettle` (60 ms) after a caret click, and between the steps of a `gs` drag
   - the smooth-cursor glide before a click at the cursor (`vimGlideLimit`, 1 s)
   - up to `vimMaxClicks` (3) clicks, `postActionSettleDelay` (75 ms) apart
   - `vimSettleDelay` (80 ms) before a re-read

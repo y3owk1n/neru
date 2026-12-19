@@ -26,7 +26,8 @@ const (
 	// doesn't outrun the app. It limits keys. The read waits for the screen to
 	// stop moving.
 	vimScrollSettle = 150 * time.Millisecond
-	// vimClickSettle gives the app time to place its caret after a click.
+	// vimClickSettle gives the app time to handle a click, or each step of a
+	// drag. Chromium drops a drag whose steps arrive with no gap.
 	vimClickSettle = 60 * time.Millisecond
 	// vimFlashDuration is how long a yank's flash stays on screen.
 	vimFlashDuration = 250 * time.Millisecond
@@ -344,7 +345,11 @@ func (h *handlerState) vimDragRange(start, end int) {
 		{action.NameLeftMouseUp, release},
 	}
 
-	for _, step := range steps {
+	for index, step := range steps {
+		if index > 0 {
+			time.Sleep(vimClickSettle)
+		}
+
 		err := h.actionService.PerformActionAtPoint(h.ctx, string(step.name), step.point, 0)
 		if err != nil {
 			h.logger.Warn("Vim drag failed", zap.String("step", string(step.name)), zap.Error(err))
