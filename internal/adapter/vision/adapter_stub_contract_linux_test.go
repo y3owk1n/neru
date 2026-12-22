@@ -247,13 +247,6 @@ func TestVisionAdapter_OwnWindowsLinux(t *testing.T) {
 	}
 }
 
-func TestVisionAdapter_ReadTextLinux(t *testing.T) {
-	text, err := vision.NewAdapter(nil).ReadText(context.Background(), image.Rect(0, 0, 100, 100))
-	if !derrors.IsNotSupported(err) || text != "" {
-		t.Fatalf("ReadText = %q, %v, want no text and CodeNotSupported", text, err)
-	}
-}
-
 // TestVisionAdapter_ReadLines sends the empty
 // region vim mode uses as a probe before it captures. Recognition is compiled
 // in, so it always answers CodeInvalidInput.

@@ -5,6 +5,7 @@ package vision
 import (
 	"context"
 	"image"
+	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -22,6 +23,34 @@ import (
 //
 // Recognized text is screen content. It goes to element title and search text
 // only. Never log it.
+
+// ReadText captures rect and returns the text in it, lines joined by spaces.
+// Empty when it holds none.
+func (a *Adapter) ReadText(ctx context.Context, rect image.Rectangle) (string, error) {
+	region, err := detectionRegion(ctx, rect, "text")
+	if err != nil {
+		return "", err
+	}
+
+	img, _, scale, err := a.captureText(ctx, region)
+	if err != nil {
+		return "", err
+	}
+
+	lines, err := readYomi(ctx, img, scale)
+	if err != nil {
+		return "", err
+	}
+
+	words := yomiWords(lines, false)
+	texts := make([]string, len(words))
+
+	for i, word := range words {
+		texts[i] = word.Text
+	}
+
+	return strings.Join(texts, " "), nil
+}
 
 // DetectElements captures screenBounds (global unscaled pixels, usually the
 // focused window) and returns the text and button shapes in it as elements.

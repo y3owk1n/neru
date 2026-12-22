@@ -61,9 +61,9 @@ type VisionPort interface {
 	// write it to disk, or keep it past the detection that asked for it.
 	CaptureScreen(ctx context.Context) (*image.RGBA, error)
 
-	// ReadText reads the text in rect (global coordinates) alone, a second
-	// look at one hint for copy_text. Returns CodeNotSupported where
-	// DetectElements already reads text accurately. Never log the text.
+	// ReadText reads the text in rect (global coordinates), for copy_text on
+	// a contour or segment hint, which has none of its own. Empty when rect
+	// holds no text. Never log the text.
 	ReadText(ctx context.Context, rect image.Rectangle) (string, error)
 
 	// PrepareAccurateRead warms up TextAccurate on first call and returns a

@@ -211,7 +211,7 @@ func (m *MockVisionPort) PrepareCallCount() int {
 func (m *MockVisionPort) ForgetLastRead() {}
 
 // ReadText implements ports.VisionPort. Without ReadTextFunc it reports
-// CodeNotSupported, as Linux and Windows do.
+// CodeNotSupported.
 func (m *MockVisionPort) ReadText(ctx context.Context, rect image.Rectangle) (string, error) {
 	if m.ReadTextFunc != nil {
 		return m.ReadTextFunc(ctx, rect)

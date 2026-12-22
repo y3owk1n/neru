@@ -216,12 +216,6 @@ func scaleRects(rects []image.Rectangle, factor float64) []image.Rectangle {
 	return out
 }
 
-// ReadText reports CodeNotSupported. The detection pass already reads
-// accurately, so copy_text uses the hint's text.
-func (a *Adapter) ReadText(_ context.Context, _ image.Rectangle) (string, error) {
-	return "", derrors.New(derrors.CodeNotSupported, "accurate re-reading is not needed on Windows")
-}
-
 // ReadLines captures region and has yomi read it. Both levels read the same
 // way, since one pass reads every script accurately.
 func (a *Adapter) ReadLines(

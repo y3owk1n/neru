@@ -152,7 +152,8 @@ platform's own OCR.
 One yomi engine holds every recognizer and a router that picks each line's
 script. So a read needs no language data, OCR pack or locale, and an accurate
 read reads nothing a fast one did not. `copy_text` keeps the text the hints
-pass read, since that read is already accurate.
+pass read, since that read is already accurate. A `contour` or `segment` hint
+has no text, so `copy_text` captures the hint's box and reads it.
 
 yomi gives each word's characters in reading order with a box each. A run of
 Chinese or Japanese characters gets one cell per character from those boxes.

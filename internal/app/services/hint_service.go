@@ -176,14 +176,25 @@ func (s *HintService) CaptureShowsOwnWindows() bool {
 	return s.vision != nil && !s.vision.CaptureExcludesOwnWindows()
 }
 
-// ReadText rereads one screen region for copy_text. CodeNotSupported with no
-// vision port.
+// readTextPadding widens a hint's box before ReadText reads it. A segment box
+// ends at its glyphs, and yomi misses glyphs cut at the edge.
+const readTextPadding = 4
+
+// ReadText reads one screen region for copy_text. CodeNotSupported with no
+// vision port, or where the capture would read the hint labels too.
 func (s *HintService) ReadText(ctx context.Context, rect image.Rectangle) (string, error) {
 	if s.vision == nil {
 		return "", derrors.New(derrors.CodeNotSupported, "text reading needs a vision backend")
 	}
 
-	return s.vision.ReadText(ctx, rect)
+	if s.CaptureShowsOwnWindows() {
+		return "", derrors.New(
+			derrors.CodeNotSupported,
+			"the capture would read Neru's own overlay",
+		)
+	}
+
+	return s.vision.ReadText(ctx, s.padOnScreen(ctx, rect))
 }
 
 // Generator returns the generator for a label direction, or the default when
@@ -607,6 +618,24 @@ func (s *HintService) scopeBounds(
 	}
 
 	return screenBounds, true
+}
+
+// padOnScreen widens rect by readTextPadding and clips it to the screen that
+// holds it. Linux and Windows refuse a capture that runs past the edge. It
+// returns rect unchanged when no single screen holds it.
+func (s *HintService) padOnScreen(ctx context.Context, rect image.Rectangle) image.Rectangle {
+	screens, err := s.system.Screens(ctx)
+	if err != nil {
+		return rect
+	}
+
+	for _, screen := range screens {
+		if rect.In(screen.Bounds) {
+			return rect.Inset(-readTextPadding).Intersect(screen.Bounds)
+		}
+	}
+
+	return rect
 }
 
 // clipToScreens returns the bounding box of window's on-screen parts, and

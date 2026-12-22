@@ -24,6 +24,7 @@ const (
 	stepIdle          = "idle"
 	stepSessionAction = "action session_action"
 	hintsCopyText     = "hints --action copy_text"
+	hintsCopyRepeat   = "hints --action copy_text --repeat"
 	copyTextAction    = "copy_text"
 )
 
@@ -56,7 +57,7 @@ func TestSimulation_CopyText_ModeAction(t *testing.T) {
 
 func TestSimulation_CopyText_Repeat(t *testing.T) {
 	cfg := simConfig()
-	cfg.Hotkeys.Bindings[hintsHotkey] = []string{"hints --action copy_text --repeat"}
+	cfg.Hotkeys.Bindings[hintsHotkey] = []string{hintsCopyRepeat}
 
 	sim := newSimHarness(t, cfg, saveButton(t))
 

@@ -163,18 +163,22 @@ type handlerState struct {
 	// in session selectWithSession. Label keys are dropped meanwhile.
 	selectWithInFlight bool
 	selectWithSession  uint64
+	// holdLabelKeys is set while a --repeat copy runs. Label keys go to
+	// heldLabelKeys then, for the hints it reopens.
+	holdLabelKeys bool
+	heldLabelKeys []labelKey
 	// hintSelected is set once a hint is selected after a mode opens.
 	// selectedHintText is its text, for copy_text.
 	hintSelected     bool
 	selectedHintText string
-	// selectedHintBounds, selectedHintRereadable and selectedHintSession tell
-	// copy_text whether it can read the hint again. Rereadable means it came
-	// from a screen read and nothing since can have changed it.
-	selectedHintBounds     image.Rectangle
-	selectedHintRereadable bool
-	selectedHintSession    uint64
-	keymapSettledFor       keymapInputs
-	keymapSettled          bool
+	// selectedHintBounds, selectedHintReadable and selectedHintSession tell
+	// copy_text whether it can read a hint with no text off the screen.
+	// Readable means the hint came from a capture and no step has run since.
+	selectedHintBounds   image.Rectangle
+	selectedHintReadable bool
+	selectedHintSession  uint64
+	keymapSettledFor     keymapInputs
+	keymapSettled        bool
 
 	// eventTap is nil until phase 8 calls SetEventTap. Use the nil safe
 	// helpers in eventtap.go.

@@ -271,6 +271,12 @@ func (h *handlerState) handleHintsModeKey(key string) {
 // select_with set in comparison form, or empty. Only the key that completes
 // the label uses it.
 func (h *handlerState) handleHintsLabelKey(key, modifiers string) {
+	if h.holdingLabelKeys() {
+		h.heldLabelKeys = append(h.heldLabelKeys, labelKey{key, modifiers, h.typedText})
+
+		return
+	}
+
 	if h.selectWithPending() {
 		h.logger.Debug("Label key dropped while a select_with entry runs")
 

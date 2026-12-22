@@ -206,13 +206,6 @@ func TestVisionAdapter_OwnWindows2004(t *testing.T) {
 	}
 }
 
-func TestVisionAdapter_ReadTextWindows(t *testing.T) {
-	text, err := vision.NewAdapter(nil).ReadText(context.Background(), image.Rect(0, 0, 100, 100))
-	if !derrors.IsNotSupported(err) || text != "" {
-		t.Fatalf("ReadText = %q, %v, want no text and CodeNotSupported", text, err)
-	}
-}
-
 func TestVisionAdapter_OnceChangedWindows(t *testing.T) {
 	adapter := vision.NewAdapter(nil)
 
