@@ -47,6 +47,27 @@ func (r *textReads) all() []image.Rectangle {
 	return slices.Clone(r.rects)
 }
 
+// detectOne is a contour scan that finds one button at bounds.
+func detectOne(
+	bounds image.Rectangle,
+	opts ...element.Option,
+) func(context.Context, image.Rectangle, config.HintsContourConfig) ([]*element.Element, error) {
+	return func(
+		context.Context,
+		image.Rectangle,
+		config.HintsContourConfig,
+	) ([]*element.Element, error) {
+		found, err := element.NewElement(
+			"found",
+			bounds,
+			element.RoleButton,
+			append(opts, element.WithClickable(true))...,
+		)
+
+		return []*element.Element{found}, err
+	}
+}
+
 // shapeSim starts a contour-strategy harness with one hint that has no text.
 // read handles ReadText calls, which are recorded.
 func shapeSim(
@@ -65,21 +86,10 @@ func shapeSim(
 	sim.desktop.focusWindow(image.Rect(50, 50, 900, 700))
 
 	sim.vision.ExcludesOwnWindows = true
-	sim.vision.DetectContoursFunc = func(
-		context.Context,
-		image.Rectangle,
-		config.HintsContourConfig,
-	) ([]*element.Element, error) {
-		shape, err := element.NewElement(
-			"shape",
-			shapeBounds,
-			element.RoleButton,
-			element.WithSource(element.SourceContour),
-			element.WithClickable(true),
-		)
-
-		return []*element.Element{shape}, err
-	}
+	sim.vision.DetectContoursFunc = detectOne(
+		shapeBounds,
+		element.WithSource(element.SourceContour),
+	)
 	sim.vision.ReadTextFunc = func(ctx context.Context, rect image.Rectangle) (string, error) {
 		reads.record(rect)
 
@@ -110,8 +120,28 @@ func TestSimulation_CopyText_Shape(t *testing.T) {
 		return slices.Equal(sim.clipboard.Written(), []string{screenText})
 	})
 
-	if got := reads.all(); len(got) != 1 || got[0] != shapeBounds {
-		t.Errorf("ReadText regions = %v, want one read of the hint's box %v", got, shapeBounds)
+	want := []image.Rectangle{image.Rect(96, 96, 304, 134)}
+	if got := reads.all(); !slices.Equal(got, want) {
+		t.Errorf("ReadText regions = %v, want the hint's box and its padding %v", got, want)
+	}
+}
+
+// TestSimulation_CopyText_ShapeAtScreenEdge reads no pixels past the screen.
+// Linux and Windows refuse a capture that does.
+func TestSimulation_CopyText_ShapeAtScreenEdge(t *testing.T) {
+	sim, reads := shapeSim(t, copySession(), readScreen)
+	sim.desktop.focusWindow(image.Rect(0, 0, 900, 700))
+	sim.vision.DetectContoursFunc = detectOne(
+		image.Rect(0, 100, 200, 130),
+		element.WithSource(element.SourceContour),
+	)
+
+	sim.typeLabel(sim.openHints()[0])
+	sim.waitMode(domain.ModeIdle)
+
+	want := []image.Rectangle{image.Rect(0, 96, 204, 134)}
+	if got := reads.all(); !slices.Equal(got, want) {
+		t.Errorf("ReadText regions = %v, want %v", got, want)
 	}
 }
 
@@ -151,22 +181,11 @@ func TestSimulation_CopyText_ShapeUnread(t *testing.T) {
 // second read.
 func TestSimulation_CopyText_VisionHint(t *testing.T) {
 	sim, reads := shapeSim(t, copySession(), readScreen)
-	sim.vision.DetectContoursFunc = func(
-		context.Context,
-		image.Rectangle,
-		config.HintsContourConfig,
-	) ([]*element.Element, error) {
-		hint, err := element.NewElement(
-			"text",
-			shapeBounds,
-			element.RoleButton,
-			element.WithSource(element.SourceVision),
-			element.WithClickable(true),
-			element.WithTitle(copyTextTitle),
-		)
-
-		return []*element.Element{hint}, err
-	}
+	sim.vision.DetectContoursFunc = detectOne(
+		shapeBounds,
+		element.WithSource(element.SourceVision),
+		element.WithTitle(copyTextTitle),
+	)
 
 	sim.typeLabel(sim.openHints()[0])
 
