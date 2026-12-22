@@ -127,7 +127,12 @@ Or use a window manager that makes the cursor follow focus.
 Run `neru roles --explain` to see which roles your config hints. If you changed
 `hints.clickable_roles`, restore it from the
 [default config](https://github.com/y3owk1n/neru/blob/main/configs/default-config.toml)
-and run `neru config reload`. If the default misses it too, open an issue.
+and run `neru config reload`.
+
+If the default misses it too, the app probably reports the element under a role
+Neru does not hint.
+[Find the role and add it](recipes.md#find-a-missing-role-and-add-it) for that
+app.
 
 ### Hints appear on things I cannot see
 
