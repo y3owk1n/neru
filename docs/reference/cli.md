@@ -1147,7 +1147,8 @@ you type without clicking it:
 - It fails with `ERR_INVALID_INPUT` when no hint has been selected since a mode
   last opened, and with `ERR_ACTION_FAILED` when the hint has no text. As the
   mode's `--action`, a copy that fails closes hints as canceled and runs no
-  `--on-exit`.
+  `--on-exit`. With `--repeat`, Neru skips a hint with no text and keeps
+  hints open.
 - It never copies a password field's text.
 - On Linux it needs a clipboard tool, listed in
   [Linux setup](../guide/linux.md#runtime-libraries). Without one it fails with

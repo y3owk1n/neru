@@ -176,11 +176,18 @@ func (s *HintService) CaptureShowsOwnWindows() bool {
 	return s.vision != nil && !s.vision.CaptureExcludesOwnWindows()
 }
 
-// ReadText rereads one screen region for copy_text. CodeNotSupported with no
-// vision port.
+// ReadText reads one screen region for copy_text. CodeNotSupported with no
+// vision port, or where the capture would read the hint labels too.
 func (s *HintService) ReadText(ctx context.Context, rect image.Rectangle) (string, error) {
 	if s.vision == nil {
 		return "", derrors.New(derrors.CodeNotSupported, "text reading needs a vision backend")
+	}
+
+	if s.CaptureShowsOwnWindows() {
+		return "", derrors.New(
+			derrors.CodeNotSupported,
+			"the capture would read Neru's own overlay",
+		)
 	}
 
 	return s.vision.ReadText(ctx, rect)

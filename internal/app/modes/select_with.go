@@ -84,15 +84,16 @@ func (h *handlerState) selectWithEntry(point image.Point, entry configpkg.Bindin
 		zap.Int("step_count", len(entry.Steps)))
 
 	if !copiesBeforeOtherSteps(entry.Steps, isCopyTextAction(h.hints.Context.PendingAction())) {
-		h.selectedHintRereadable = false
+		h.selectedHintReadable = false
 	}
 
 	h.runSelectionSteps(point, entry.Key, entry.Steps)
 }
 
 // copyTextSelection copies the selected hint's text in a copy_text session.
-// The re-read and clipboard write run on a goroutine off h.mu, since either
-// can be slow.
+// The screen read and clipboard write run on a goroutine off h.mu, since either
+// can be slow. Under --repeat, label keys typed meanwhile are held for the
+// reopened hints.
 //
 // Caller must hold h.mu.
 func (h *handlerState) copyTextSelection(point image.Point) {
@@ -107,6 +108,8 @@ func (h *handlerState) copyTextSelection(point image.Point) {
 
 	h.selectWithInFlight = true
 	h.selectWithSession = plan.session
+	h.holdLabelKeys = plan.repeat
+	h.heldLabelKeys = nil
 
 	hint := h.selectedHintCopy()
 
@@ -118,14 +121,16 @@ func (h *handlerState) copyTextSelection(point image.Point) {
 		}()
 
 		text, err := h.textToCopy(h.ctx, hint)
+		// --repeat skips a hint with no text and stays open.
+		plan.failed = err != nil && !plan.repeat
+
 		if err == nil {
 			err = h.clipboard.WriteText(h.ctx, text)
+			plan.failed = err != nil
 		}
 
 		if err != nil {
 			h.logger.Warn("Failed to copy the hint's text", zap.Error(err))
-
-			plan.failed = true
 		}
 
 		h.outer.finishSelectWithAfterSteps(plan)
@@ -153,6 +158,8 @@ func (h *handlerState) runSelectionSteps(point image.Point, source string, steps
 	plan.settle = true
 	h.selectWithInFlight = true
 	h.selectWithSession = plan.session
+	h.holdLabelKeys = false
+	h.heldLabelKeys = nil
 
 	steps = append([]string(nil), steps...)
 
@@ -215,6 +222,14 @@ func (h *handlerState) selectWithPending() bool {
 	return h.selectWithInFlight && h.selectWithSession == h.modeSession
 }
 
+// holdingLabelKeys reports whether a --repeat copy made in the current session
+// is still running.
+//
+// Caller must hold h.mu.
+func (h *handlerState) holdingLabelKeys() bool {
+	return h.holdLabelKeys && h.selectWithPending()
+}
+
 // finishSelectWith ends a select_with selection as the session's --action
 // would. Hints reopen under --repeat or with no --action, otherwise they exit
 // and run --on-exit.
@@ -226,9 +241,14 @@ func (h *handlerState) selectWithPending() bool {
 //
 // Caller must hold h.mu.
 func (h *handlerState) finishSelectWith(plan selectWithPlan) {
+	var held []labelKey
+
 	// Clear only this selection's guard. A later session may have one running.
 	if h.selectWithSession == plan.session {
+		held = h.heldLabelKeys
 		h.selectWithInFlight = false
+		h.holdLabelKeys = false
+		h.heldLabelKeys = nil
 	}
 
 	if h.modeSession != plan.session {
@@ -259,6 +279,7 @@ func (h *handlerState) finishSelectWith(plan selectWithPlan) {
 			plan.pendingModifier,
 			plan.repeat,
 		)
+		h.typeHeldLabelKeys(held)
 
 		return
 	}
@@ -267,6 +288,35 @@ func (h *handlerState) finishSelectWith(plan selectWithPlan) {
 	h.exitAction = plan.actionName
 	h.exitMode()
 	h.runOnExit(plan.onExit, plan.env)
+}
+
+// labelKey is one label key, the select_with modifiers held with it and the
+// character it types.
+type labelKey struct {
+	key, modifiers, text string
+}
+
+// typeHeldLabelKeys types the keys held during a copy into the reopened hints.
+// One that completes a label starts the next copy, which holds the rest. With
+// --search they go to the search box.
+//
+// Caller must hold h.mu.
+func (h *handlerState) typeHeldLabelKeys(keys []labelKey) {
+	defer func() { h.typedText = "" }()
+
+	for _, held := range keys {
+		if h.appState.CurrentMode() != domain.ModeHints {
+			return
+		}
+
+		h.typedText = held.text
+
+		if h.hints.Context.SearchActive() {
+			h.handleSearchInputKey(held.key)
+		} else {
+			h.handleHintsLabelKey(held.key, held.modifiers)
+		}
+	}
 }
 
 // selectWithChords returns every chord a select_with modifier set makes with a
@@ -301,12 +351,12 @@ func (h *handlerState) rememberSelectedHint(elem *element.Element) {
 	h.hintSelected = true
 	h.selectedHintText = elem.Text()
 	h.selectedHintBounds = elem.Bounds()
-	h.selectedHintRereadable = elem.IsVisionOnly()
+	h.selectedHintReadable = elem.IsVisionOnly()
 	h.selectedHintSession = h.modeSession
 }
 
 // copiesBeforeOtherSteps reports whether every copy_text step comes before any
-// other step, so the screen is unchanged when the hint is re-read. With
+// other step, so the screen is unchanged when the hint is read. With
 // sessionCopies, session_action counts as copy_text.
 func copiesBeforeOtherSteps(steps []string, sessionCopies bool) bool {
 	otherRan := false
@@ -332,9 +382,9 @@ type hintCopy struct {
 	text     string
 	bounds   image.Rectangle
 	selected bool
-	// reread means the hint came from a screen read and its hints are still
-	// open.
-	reread bool
+	// readable means the hint came from a screen capture and its hints are
+	// still open.
+	readable bool
 }
 
 // hintToCopy reads the selected hint under h.mu.
@@ -353,22 +403,20 @@ func (h *handlerState) selectedHintCopy() hintCopy {
 		text:     h.selectedHintText,
 		bounds:   h.selectedHintBounds,
 		selected: h.hintSelected,
-		reread: h.selectedHintRereadable &&
+		readable: h.selectedHintReadable &&
 			h.appState.CurrentMode() == domain.ModeHints &&
 			h.modeSession == h.selectedHintSession,
 	}
 }
 
-// textRereadTimeout bounds copy_text's re-read of a hint. Past it, the hint
-// pass's text is used.
-const textRereadTimeout = 500 * time.Millisecond
+// textReadTimeout bounds copy_text's screen read of a hint with no text.
+const textReadTimeout = 2 * time.Second
 
 // HintTextToCopy returns the last selected hint's text, for copy_text. Errors
 // when no hint was selected since a mode opened or the hint has no text.
 //
-// A vision hint is re-read while its hints are still open, since the full
-// frame pass can misread small text. Otherwise, or if the re-read fails, times
-// out or isn't supported, the pass's text is used. Runs without h.mu.
+// A contour or segment hint is only a shape, so its text is read off the
+// screen while its hints are still open. Runs without h.mu.
 func (h *Handler) HintTextToCopy(ctx context.Context) (string, error) {
 	return h.textToCopy(ctx, h.hintToCopy())
 }
@@ -381,26 +429,29 @@ func (h *handlerState) textToCopy(ctx context.Context, hint hintCopy) (string, e
 		return "", derrors.New(derrors.CodeInvalidInput, "copy_text needs a selected hint")
 	}
 
-	if hint.reread && h.hintService != nil {
-		readCtx, cancel := context.WithTimeout(ctx, textRereadTimeout)
-		read, err := h.hintService.ReadText(readCtx, hint.bounds)
+	if hint.text != "" {
+		return hint.text, nil
+	}
 
-		cancel()
+	if hint.readable && h.hintService != nil {
+		readCtx, cancel := context.WithTimeout(ctx, textReadTimeout)
+		defer cancel()
 
-		if err == nil && strings.TrimSpace(read) != "" {
-			return read, nil
+		text, err := h.hintService.ReadText(readCtx, hint.bounds)
+		if err != nil {
+			return "", derrors.Wrap(
+				err,
+				derrors.CodeActionFailed,
+				"failed to read the selected hint's text",
+			)
 		}
 
-		if err != nil && !derrors.IsNotSupported(err) {
-			h.logger.Debug("Re-reading the hint failed, copying the pass's text", zap.Error(err))
+		if strings.TrimSpace(text) != "" {
+			return text, nil
 		}
 	}
 
-	if hint.text == "" {
-		return "", derrors.New(derrors.CodeActionFailed, "the selected hint has no text")
-	}
-
-	return hint.text, nil
+	return "", derrors.New(derrors.CodeActionFailed, "the selected hint has no text")
 }
 
 // isCopyTextAction reports whether a session's --action is copy_text.

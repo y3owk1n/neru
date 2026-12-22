@@ -159,8 +159,11 @@ works right away.
 
 ¹⁵ **`copy_text` on a hint found on screen copies what the hints pass
 read** on every platform, since yomi reads small interface text in every
-script from the whole screen. `contour` and `segment` hints have no text, so
-they have nothing to copy.
+script from the whole screen. `contour` and `segment` find shapes and read no
+text, so `copy_text` reads the selected hint's box when it copies. The hints
+must still be open, and no other step may run first. The copy fails where a
+capture includes Neru's own overlay, which it does on Windows before Windows 10
+version 2004.
 
 ¹⁶ **Vim mode on Wayland has two limits.** On niri 26.04 and earlier, a
 tiled window gives no bounds, as on the other

@@ -145,6 +145,15 @@ func (m *HintsMode) ResetInput() {}
 func (m *HintsMode) Backspace() {
 	handler := m.handler
 
+	// During a --repeat copy the typed keys are held, not in the manager.
+	if handler.holdingLabelKeys() {
+		if count := len(handler.heldLabelKeys); count > 0 {
+			handler.heldLabelKeys = handler.heldLabelKeys[:count-1]
+		}
+
+		return
+	}
+
 	if handler.hints != nil && handler.hints.Context != nil &&
 		handler.hints.Context.Manager() != nil {
 		backspaceErr := handler.hints.Context.Manager().HandleBackspace()

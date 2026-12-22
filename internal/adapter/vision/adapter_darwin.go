@@ -314,12 +314,6 @@ func (a *Adapter) logCapture(path string, started time.Time, img *image.RGBA) {
 	)
 }
 
-// ReadText reports CodeNotSupported. The detection pass already reads
-// accurately, so copy_text uses the hint's text.
-func (a *Adapter) ReadText(_ context.Context, _ image.Rectangle) (string, error) {
-	return "", derrors.New(derrors.CodeNotSupported, "accurate re-reading is not needed on macOS")
-}
-
 // readLinesScale is ReadLines' capture resolution, Retina's 2x.
 const readLinesScale = 2
 

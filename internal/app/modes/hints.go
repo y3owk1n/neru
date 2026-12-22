@@ -60,6 +60,12 @@ func filterHintsForScreen(
 
 // activateHintModeWithAction activates hints mode with the activation's flags.
 func (h *handlerState) activateHintModeWithAction(activation modecmd.Activation) {
+	// Start a new session, so a --repeat copy still running doesn't reopen its
+	// own hints over these.
+	if h.holdingLabelKeys() {
+		h.modeSession++
+	}
+
 	h.activateHintModeInternal(activation)
 
 	// Repeat is stored after activation, by which point the context exists.
