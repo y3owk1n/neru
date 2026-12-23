@@ -198,6 +198,56 @@ hotkeys = {
 These keys merge over `[hints.hotkeys]` for Brave only. Other modes'
 `app_configs` work the same way.
 
+### Find a missing role and add it
+
+An app may report something you can click under a role that
+[`clickable_roles`](../reference/configuration.md#clickable-roles) leaves out,
+such as an image or plain text. Find that role, then add it for that app only.
+
+1. Try the likely roles. `--role` applies to one run and changes no config.
+   Switch to the app during the sleep:
+
+   ```bash
+   sleep 3; neru hints --role image
+   ```
+
+   Try `static_text` and `heading` too. `neru roles` lists the rest.
+
+2. If none of them hints the element, look its role up in the accessibility
+   tree. On macOS, use one of
+   [these inspectors](#inspect-an-apps-accessibility-tree-macos). On Linux, use
+   Accerciser. On Windows, use Accessibility Insights. Write a role that
+   `neru roles` does not list with its
+   [prefix](../reference/configuration.md#native-roles), as in
+   `ax:AXDateTimeArea`.
+
+3. Get the app's `bundle_id`. Switch to the app during the sleep again:
+
+   ```bash
+   sleep 3; neru query app
+   ```
+
+4. Add the role for that app. Neru refuses two `[[hints.app_configs]]` entries
+   for one app, so if you already have one, add the role there. Finder, for
+   example, reports the files in icon view as images:
+
+   ```toml
+   [[hints.app_configs]]
+   bundle_id = "com.apple.finder"
+   additional_clickable_roles = ["image"]
+   ```
+
+5. Run `neru config reload` and show hints in the app again.
+
+Avoid adding `static_text` or `image` to the global `clickable_roles`. Most
+apps use them for things you cannot click, and each one would get a label.
+
+If the role is right and the element still has no hint, try
+`ignore_clickable_check = true` in the same entry. If the element is not in the
+accessibility tree at all, no role can reach it. Use a
+[hint strategy](../reference/configuration.md#hints) that reads the screen, such
+as `segment`.
+
 ### Inspect an app's accessibility tree (macOS)
 
 Find an element's role and text for `clickable_roles` or `--role` with one of:
