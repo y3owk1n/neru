@@ -25,10 +25,13 @@ func TestLoad_VimKeymapCase(t *testing.T) {
 `, `
 [vim.keymaps.normal]
 "<Space>j" = "<Plug>(jump)"
+"<Esc>" = "<Nop>"
 `)
 	normal := result.Config.Vim.Keymaps.Normal
 
-	want := map[string]string{"H": "^", "h": "<Nop>", "<Space>j": "<Plug>(jump)"}
+	want := map[string]string{
+		"H": "^", "h": "<Nop>", "<Space>j": "<Plug>(jump)", "<Esc>": "<Nop>",
+	}
 	for from, to := range want {
 		if normal[from] != to {
 			t.Errorf("vim.keymaps.normal[%q] = %q, want %q", from, normal[from], to)
@@ -49,9 +52,14 @@ func TestLoad_BadVimMapping(t *testing.T) {
 		want string
 	}{
 		{
-			name: "escape typed",
-			toml: "[vim.keymaps.normal]\n\"<Esc>\" = \"<Nop>\"\n",
+			name: "escape running a key",
+			toml: "[vim.keymaps.normal]\n\"<Esc>\" = \"j\"\n",
 			want: `vim.keymaps.normal "<Esc>"`,
+		},
+		{
+			name: "escape disabled in visual mode",
+			toml: "[vim.keymaps.visual]\n\"<Esc>\" = \"<Nop>\"\n",
+			want: `vim.keymaps.visual "<Esc>"`,
 		},
 		{
 			name: "escape inside a sequence",

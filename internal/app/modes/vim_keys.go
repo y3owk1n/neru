@@ -25,6 +25,7 @@ import (
 const (
 	vimReturn vim.Key = "<CR>"
 	vimEscape vim.Key = "<Esc>"
+	vimCtrlC  vim.Key = "<C-c>"
 	// vimTab and vimShiftTab cycle ex commands on the command line.
 	vimTab      vim.Key = "\t"
 	vimShiftTab vim.Key = "<S-Tab>"
@@ -33,7 +34,7 @@ const (
 // vimControlKeys are the Ctrl chords vim commands use. An open session holds
 // them back from the app, along with the keymap's chords. While typing they
 // reach the app through the key feed.
-const vimControlKeys = "abdefgilnoprtuvwxy["
+const vimControlKeys = "abcdefgilnoprtuvwxy["
 
 // vimMapTimeout is how long keys that start a longer mapping wait before
 // running as typed. Vim's timeoutlen.
@@ -71,8 +72,9 @@ func (h *handlerState) vimChords() []string {
 	return slices.Compact(chords)
 }
 
-// handleVimKey runs one key. With nothing pending, Escape leaves the mode.
-// Everything else goes to the machine, and what it asks of the app runs after.
+// handleVimKey runs one key. With nothing pending, Escape leaves the mode,
+// unless mapped to <Nop>. Everything else goes to the machine, and what it asks
+// of the app runs after.
 func (h *handlerState) handleVimKey(key string) {
 	session := h.vim
 
@@ -154,7 +156,7 @@ func (h *handlerState) handleVimMachineKey(vimKey vim.Key) {
 	if machine.Idle() {
 		session.commandKeys = nil
 
-		if vimKey == vimEscape {
+		if vimKey == vimEscape && !h.vimMapsKey(vimKey) {
 			h.exitMode()
 
 			return
@@ -676,15 +678,15 @@ type vimJump struct {
 }
 
 // handleVimJumpKey handles an s jump key. A label jumps, Return goes to the
-// nearest, Backspace deletes, Escape cancels. Other characters extend the
-// query. Labels do too until the accurate read finishes, because the fast read
-// may miss text such as Chinese.
+// nearest, Backspace deletes, Escape and Ctrl+C cancel. Other characters extend
+// the query. Labels do too until the accurate read finishes, because the fast
+// read may miss text such as Chinese.
 func (h *handlerState) handleVimJumpKey(key vim.Key) {
 	session := h.vim
 	jump := session.jump
 
 	switch _, size := utf8.DecodeRuneInString(string(key)); {
-	case key == vimEscape:
+	case key == vimEscape || key == vimCtrlC:
 		session.jump = nil
 	case key == vimReturn:
 		if len(jump.matches) > 0 {

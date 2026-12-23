@@ -1279,8 +1279,9 @@ counts, so `H` and `h` are different keys. Both tables ship empty.
 - Mappings apply in normal and visual mode. Vim mode does not map keys typed
   on the `:` line, after an operator such as `d`, after `f` or `r`, during an
   `s` jump, or into the app after `i`.
-- Neru refuses a mapping of `Escape`, which always cancels and leaves. It
-  also refuses:
+- `"<Esc>" = "<Nop>"` in `[vim.keymaps.normal]` stops `Escape` from leaving
+  vim mode. It still cancels what is pending, and `:q` leaves.
+- Neru refuses any other mapping of `Escape`. It also refuses:
   - keys it does not read, such as `<Del>` and `<S-Left>`
   - a name vim does not know, such as `<M-j>`
   - a `<Plug>` name vim mode does not have
@@ -1318,7 +1319,8 @@ Visual mode maps `<CR>` to `gs`, the drag operator.
 
 `[vim.hotkeys]` ships empty, because vim mode uses every key. A key you bind
 there runs its action, and vim does not see it. Binding `"Escape"` means
-Escape no longer leaves visual mode either.
+Escape no longer leaves visual mode either. To keep that and stop Escape from
+leaving vim mode, map it to `<Nop>` in [`[vim.keymaps.normal]`](#vim-keymaps).
 
 A two-letter sequence such as `"jk"` takes its first key as the start of the
 sequence, so `j` alone would no longer move. While vim types into the app, the
