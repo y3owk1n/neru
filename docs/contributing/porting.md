@@ -355,6 +355,7 @@ The homes:
 | Build recipes, Linux build dependencies, test tiers, `just ci` contents, docs site, release | [development guide](development.md) |
 | Contribution process, commits, PRs, starter tasks | [CONTRIBUTING.md](../../CONTRIBUTING.md) |
 | Go style, logging, naming | [AGENTS.md](../../AGENTS.md) (Conventions) |
+| A project built on Neru by someone else | [community projects](../project/community-projects.md) |
 | What comes next | [roadmap](../project/roadmap.md), intent and priority only |
 
 ## Contributing safely

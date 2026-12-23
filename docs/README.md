@@ -49,6 +49,8 @@ commands for lookup.
 ## Project
 
 - [Roadmap](project/roadmap.md): what comes next.
+- [Community projects](project/community-projects.md): tools and setups built
+  with Neru.
 - [Community configurations](project/showcases.md): setups shared by users.
 - [Changelog](../CHANGELOG.md): what changed in each release.
 

@@ -5,7 +5,8 @@ launcher, voice control or another program that drives the cursor.
 
 Each command a hotkey runs is also a `neru` command and an IPC request. A tool
 can do anything a binding can. It can also read what Neru sees and follow what
-it does. Shell recipes are in [Scripting](scripting.md).
+it does. Shell recipes are in [Scripting](scripting.md). Tools people have
+already built are in [Community projects](../project/community-projects.md).
 
 With a coding agent, the `neru-build-integration` skill makes the same
 choices and checks them against your installed version. See
