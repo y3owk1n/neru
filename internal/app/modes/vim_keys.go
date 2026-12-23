@@ -25,6 +25,7 @@ import (
 const (
 	vimReturn vim.Key = "<CR>"
 	vimEscape vim.Key = "<Esc>"
+	vimCtrlC  vim.Key = "<C-c>"
 	// vimTab and vimShiftTab cycle ex commands on the command line.
 	vimTab      vim.Key = "\t"
 	vimShiftTab vim.Key = "<S-Tab>"
@@ -677,15 +678,15 @@ type vimJump struct {
 }
 
 // handleVimJumpKey handles an s jump key. A label jumps, Return goes to the
-// nearest, Backspace deletes, Escape cancels. Other characters extend the
-// query. Labels do too until the accurate read finishes, because the fast read
-// may miss text such as Chinese.
+// nearest, Backspace deletes, Escape and Ctrl+C cancel. Other characters extend
+// the query. Labels do too until the accurate read finishes, because the fast
+// read may miss text such as Chinese.
 func (h *handlerState) handleVimJumpKey(key vim.Key) {
 	session := h.vim
 	jump := session.jump
 
 	switch _, size := utf8.DecodeRuneInString(string(key)); {
-	case key == vimEscape:
+	case key == vimEscape || key == vimCtrlC:
 		session.jump = nil
 	case key == vimReturn:
 		if len(jump.matches) > 0 {

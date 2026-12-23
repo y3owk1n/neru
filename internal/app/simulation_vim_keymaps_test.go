@@ -173,6 +173,18 @@ func TestSimulation_VimKeymapsEscapeNop(t *testing.T) {
 	}
 }
 
+func TestSimulation_VimJumpCtrlC(t *testing.T) {
+	sim := vimKeymapHarness(t, nil, vimThreeWords)
+
+	sim.pressHotkey(vimHotkey)
+	sim.waitMode(domain.ModeVim)
+
+	sim.press("g", "g", "0", "s", "e", "Ctrl+C", "w")
+	vimFrameShows(sim, "a plain w, onto the E of Edit", func(f ports.VimFrame) bool {
+		return f.Cursor == image.Rect(200, 100, 215, 130) && f.Status.Mode == "NORMAL"
+	})
+}
+
 func TestSimulation_VimKeymapsSideways(t *testing.T) {
 	sim := vimKeymapHarness(t, nil,
 		map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)})
