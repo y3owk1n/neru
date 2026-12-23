@@ -174,10 +174,17 @@ func TestSimulation_VimKeymapsEscapeNop(t *testing.T) {
 }
 
 func TestSimulation_VimJumpCtrlC(t *testing.T) {
-	sim := vimKeymapHarness(t, nil, vimThreeWords)
+	sim := vimKeymapHarness(t, nil, vimThreeWords,
+		func(cfg *config.Config) { cfg.General.PassthroughUnboundedKeys = true })
 
 	sim.pressHotkey(vimHotkey)
 	sim.waitMode(domain.ModeVim)
+
+	chord := keyvocab.CanonicalHotkeyForPlatform("Ctrl+C")
+
+	sim.waitFor("Ctrl+C held back from the app", func() bool {
+		return slices.Contains(sim.tap.InterceptedModifierKeys(), chord)
+	})
 
 	sim.press("g", "g", "0", "s", "e", "Ctrl+C", "w")
 	vimFrameShows(sim, "a plain w, onto the E of Edit", func(f ports.VimFrame) bool {

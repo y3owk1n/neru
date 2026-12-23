@@ -34,7 +34,7 @@ const (
 // vimControlKeys are the Ctrl chords vim commands use. An open session holds
 // them back from the app, along with the keymap's chords. While typing they
 // reach the app through the key feed.
-const vimControlKeys = "abdefgilnoprtuvwxy["
+const vimControlKeys = "abcdefgilnoprtuvwxy["
 
 // vimMapTimeout is how long keys that start a longer mapping wait before
 // running as typed. Vim's timeoutlen.
