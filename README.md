@@ -167,7 +167,7 @@ or browse [docs/](docs/README.md) here on GitHub.
 
 [![Community YouTube Review](https://img.youtube.com/vi/OFnpYTDA2gY/maxresdefault.jpg)](https://www.youtube.com/watch?v=OFnpYTDA2gY)
 
-- [Neru Dojo](https://bernatgene.github.io/neru-dojo/): a browser game to train recursive grid and hints.
+- [Community projects](docs/project/community-projects.md): tools and setups built with Neru, and a browser game to practice with.
 - [Community configs](docs/project/showcases.md): setups shared by users.
 - [Discord](https://discord.gg/KZwnwr9dz6): questions and setups.
 
