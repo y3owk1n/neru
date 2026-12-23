@@ -137,6 +137,42 @@ func TestSimulation_VimKeymapsEscape(t *testing.T) {
 	sim.waitMode(domain.ModeIdle)
 }
 
+func TestSimulation_VimKeymapsEscapeNop(t *testing.T) {
+	tests := []struct {
+		name    string
+		pending []string
+	}{
+		{name: "nothing pending"},
+		{name: "a count", pending: []string{"3"}},
+		{name: "an operator", pending: []string{"d"}},
+		{name: "a find", pending: []string{"f"}},
+		{name: "visual mode", pending: []string{"v"}},
+		{name: "the command line", pending: []string{":"}},
+		{name: "a search", pending: []string{"/", "e"}},
+		{name: "a jump", pending: []string{"s", "e"}},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			sim := vimKeymapHarness(t, map[string]string{"<Esc>": "<Nop>"}, vimThreeWords)
+
+			sim.pressHotkey(vimHotkey)
+			sim.waitMode(domain.ModeVim)
+
+			sim.press("g", "g", "0")
+			sim.press(testCase.pending...)
+			sim.press("Escape", "Escape", "Escape", "w")
+			vimFrameShows(sim, "a plain w, onto the E of Edit", func(f ports.VimFrame) bool {
+				return f.Cursor == image.Rect(200, 100, 215, 130) &&
+					f.Status.Mode == "NORMAL" && f.Status.Text == ""
+			})
+
+			sim.press(":", "q", "Return")
+			sim.waitMode(domain.ModeIdle)
+		})
+	}
+}
+
 func TestSimulation_VimKeymapsSideways(t *testing.T) {
 	sim := vimKeymapHarness(t, nil,
 		map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)})

@@ -111,10 +111,16 @@ func (k Keymap) With(over Keymap) Keymap {
 	return out
 }
 
-// Apply maps k on the machine, over what it maps for the same keys.
+// Apply maps k on the machine, over what it maps for the same keys. It leaves
+// out <Esc>, since the machine maps keys after a count too, and 3<Esc> must
+// still cancel.
 func (k Keymap) Apply(machine *vim.Machine) {
 	for mode, mappings := range k {
 		for from, to := range mappings {
+			if vim.Notation(from) == string(keyEscape) {
+				continue
+			}
+
 			machine.Map(mode, from, to)
 		}
 	}
@@ -217,10 +223,16 @@ func ctrlLetter(key vim.Key) (string, bool) {
 }
 
 // CheckMapping returns why from can't map to runs, or nil. Typed keys must be
-// ones the event taps name, and never Escape, which always cancels. Every
-// <Plug>(name) must be a Plugs command. Every <name> must be one vim knows,
-// since vim reads an unknown one as characters, so <M-j> would map < then M.
-func CheckMapping(from, runs string) error {
+// ones the event taps name. Escape always cancels, so it maps only to <Nop> in
+// normal mode, which stops it leaving vim mode. Every <Plug>(name) must be a
+// Plugs command. Every <name> must be one vim knows, since vim reads an unknown
+// one as characters, so <M-j> would map < then M.
+func CheckMapping(mode vim.Mode, from, runs string) error {
+	if mode == vim.Normal && vim.Notation(from) == string(keyEscape) &&
+		vim.Notation(runs) == "<Nop>" {
+		return nil
+	}
+
 	for _, side := range []string{from, runs} {
 		if name, ok := unknownName(side); ok {
 			return fmt.Errorf("%w: %s, write <lt> for a <", errNotAKey, name)
@@ -263,7 +275,7 @@ func CheckMapping(from, runs string) error {
 
 var (
 	errNoKeys      = errors.New("maps no keys")
-	errMapsEscape  = errors.New("escape always cancels and leaves, so no mapping may use it")
+	errMapsEscape  = errors.New("escape always cancels, so it can only map to <Nop> in normal mode")
 	errMapsNothing = errors.New("maps to nothing, write <Nop> to make the keys do nothing")
 	errNotAKey     = errors.New("not a key vim mode reads")
 	errNotACommand = errors.New("not a command vim mode has")

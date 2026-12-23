@@ -71,8 +71,9 @@ func (h *handlerState) vimChords() []string {
 	return slices.Compact(chords)
 }
 
-// handleVimKey runs one key. With nothing pending, Escape leaves the mode.
-// Everything else goes to the machine, and what it asks of the app runs after.
+// handleVimKey runs one key. With nothing pending, Escape leaves the mode,
+// unless mapped to <Nop>. Everything else goes to the machine, and what it asks
+// of the app runs after.
 func (h *handlerState) handleVimKey(key string) {
 	session := h.vim
 
@@ -154,7 +155,7 @@ func (h *handlerState) handleVimMachineKey(vimKey vim.Key) {
 	if machine.Idle() {
 		session.commandKeys = nil
 
-		if vimKey == vimEscape {
+		if vimKey == vimEscape && !h.vimMapsKey(vimKey) {
 			h.exitMode()
 
 			return
