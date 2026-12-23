@@ -17,6 +17,7 @@ import (
 	"github.com/y3owk1n/yomi/models/caucasian"
 	"github.com/y3owk1n/yomi/models/cjk"
 	"github.com/y3owk1n/yomi/models/indic"
+	"github.com/y3owk1n/yomi/models/phonetic"
 	"github.com/y3owk1n/yomi/models/router"
 	"github.com/y3owk1n/yomi/models/rtl"
 	"github.com/y3owk1n/yomi/models/sea"
@@ -28,7 +29,9 @@ import (
 
 // yomiEngine is the text recognizer, loaded on first use. It has every yomi
 // recognizer and the router, which picks the recognizer for each line, so no
-// setting or locale chooses the languages it reads.
+// setting or locale chooses the languages it reads. The phonetic recognizer
+// rereads the Latin lines the others are unsure of. It reads the
+// pronunciations in a dictionary.
 var yomiEngine = sync.OnceValues(func() (*yomi.Engine, error) {
 	loads := []func() (*yomi.Model, error){
 		cjk.Model,
@@ -36,6 +39,7 @@ var yomiEngine = sync.OnceValues(func() (*yomi.Engine, error) {
 		indic.Model,
 		sea.Model,
 		caucasian.Model,
+		phonetic.Model,
 	}
 	opts := make([]yomi.Option, 0, len(loads)+1)
 

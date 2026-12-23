@@ -23,10 +23,9 @@ import (
 // right, every character must come back as a piece of its own whose box holds
 // its ink, within maxMeanInkOffset points of it on average. A misread line is
 // left out of that, since its pieces don't pair up with the characters. yomi
-// misreads 4 of the 44 characters today (们 as ¶」, 散 as 歇, 测 as its
-// traditional form), all on the first two lines.
+// misreads 1 of the 44 characters today, the fullwidth ） as a plain one.
 func TestReadYomiLines_ReadsChineseAndJapaneseWithoutALocale(t *testing.T) {
-	const minCJKAccuracy = 0.9
+	const minCJKAccuracy = 0.95
 
 	img := loadFixtureImage(
 		t,
@@ -158,6 +157,39 @@ func TestReadYomiLines_ReadsRussianBesideEnglishWithoutALocale(t *testing.T) {
 		func(text string) bool { return strings.HasPrefix(text, "Variousversions") },
 	) {
 		t.Fatalf("lines read %q, want the English line read in English", texts)
+	}
+}
+
+// TestReadYomi_ReadsPronunciations reads phonetic-2x.png, a page of dictionary
+// entries in English and Chinese. It expects two lines of pronunciations, a
+// Chinese line and an English line with numbers to read exactly.
+func TestReadYomi_ReadsPronunciations(t *testing.T) {
+	img := loadFixtureImage(
+		t,
+		filepath.Join("..", "platform", "testdata", "scripts", "phonetic-2x.png"),
+	)
+
+	lines, err := readYomi(context.Background(), img, 2)
+	if err != nil {
+		t.Fatalf("reading: %v", err)
+	}
+
+	words := yomiWords(lines, false)
+	texts := make([]string, 0, len(words))
+
+	for _, word := range words {
+		texts = append(texts, word.Text)
+	}
+
+	for _, want := range []string{
+		"BrE ˈæltshaɪməz dɪziːz, AmE ˈɑltshaɪmərz dɪˌziz",
+		"UK [ˈʃedjuːl] US [ˈskedʒuːl]",
+		"阿尔茨海默病", //nolint:gosmopolitan
+		"The time is 10:45 and the ratio is 3:2.",
+	} {
+		if !slices.Contains(texts, want) {
+			t.Errorf("lines read %q, want %q", texts, want)
+		}
 	}
 }
 
