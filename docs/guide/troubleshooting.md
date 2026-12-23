@@ -130,9 +130,8 @@ Run `neru roles --explain` to see which roles your config hints. If you changed
 and run `neru config reload`.
 
 If the default misses it too, the app probably reports the element under a role
-Neru does not hint.
-[Find the role and add it](recipes.md#find-a-missing-role-and-add-it) for that
-app.
+Neru does not hint. See
+[Find a missing role and add it](recipes.md#find-a-missing-role-and-add-it).
 
 ### Hints appear on things I cannot see
 

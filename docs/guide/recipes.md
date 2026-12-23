@@ -208,26 +208,28 @@ such as an image or plain text. Find that role, then add it for that app only.
    Switch to the app during the sleep:
 
    ```bash
-   sleep 3 && neru hints --role image
+   sleep 3; neru hints --role image
    ```
 
-   Good ones to try are `image`, `static_text` and `heading`. `neru roles`
-   lists the rest.
+   Try `static_text` and `heading` too. `neru roles` lists the rest.
 
-2. If none of them hints the element, look its role up in the
-   [accessibility tree](#inspect-an-apps-accessibility-tree-macos). Write a
-   role that `neru roles` does not list with its
+2. If none of them hints the element, look its role up in the accessibility
+   tree. On macOS, use one of
+   [these inspectors](#inspect-an-apps-accessibility-tree-macos). On Linux, use
+   Accerciser. On Windows, use Accessibility Insights. Write a role that
+   `neru roles` does not list with its
    [prefix](../reference/configuration.md#native-roles), as in
    `ax:AXDateTimeArea`.
 
-3. Get the app's `bundle_id` the same way:
+3. Get the app's `bundle_id`. Switch to the app during the sleep again:
 
    ```bash
-   sleep 3 && neru query app
+   sleep 3; neru query app
    ```
 
-4. Add the role for that app. Finder, for example, reports the files in icon
-   view as images:
+4. Add the role for that app. Neru refuses two `[[hints.app_configs]]` entries
+   for one app, so if you already have one, add the role there. Finder, for
+   example, reports the files in icon view as images:
 
    ```toml
    [[hints.app_configs]]
