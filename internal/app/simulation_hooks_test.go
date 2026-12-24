@@ -1,13 +1,17 @@
 package app_test
 
 import (
+	"context"
 	"fmt"
 	"image"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -96,16 +100,43 @@ func recordEnvStep(name, outVar string) string {
 	return fmt.Sprintf("exec printf '%%s' \"$%s\" > \"$%s\"", name, outVar)
 }
 
-// useRecordShell sets the shell recordEnvStep's steps are written for.
-func useRecordShell(cfg *config.Config) {
-	if runtime.GOOS == goosWindows {
-		cfg.General.Shell.Windows = []string{
-			filepath.Join(
-				os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe",
-			),
-			"-NoProfile", "-NonInteractive", "-Command",
-		}
+var warmRecordShell sync.Once
+
+// useRecordShell sets the shell recordEnvStep's steps are written for. It
+// also starts PowerShell once, because the first start on a fresh machine can
+// take longer than a test waits for its hook.
+func useRecordShell(t *testing.T, cfg *config.Config) {
+	t.Helper()
+
+	if runtime.GOOS != goosWindows {
+		return
 	}
+
+	shell := []string{
+		filepath.Join(
+			os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe",
+		),
+		"-NoProfile", "-NonInteractive", "-Command",
+	}
+	cfg.General.Shell.Windows = shell
+
+	warmRecordShell.Do(func() {
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+		defer cancel()
+
+		args := append(
+			slices.Clone(shell[1:]),
+			"Set-Content -NoNewline -LiteralPath $env:NERU_TEST_WARM -Value ready",
+		)
+		command := exec.CommandContext(ctx, shell[0], args...)
+
+		command.Env = append(os.Environ(), "NERU_TEST_WARM="+filepath.Join(t.TempDir(), "warm"))
+
+		output, runErr := command.CombinedOutput()
+		if runErr != nil {
+			t.Fatalf("starting PowerShell: %v\n%s", runErr, output)
+		}
+	})
 }
 
 func TestSimulation_PauseClosedMode(t *testing.T) {
@@ -120,7 +151,7 @@ func TestSimulation_PauseClosedMode(t *testing.T) {
 	t.Setenv("NERU_TEST_OUT", recorded)
 
 	cfg := simConfig()
-	useRecordShell(cfg)
+	useRecordShell(t, cfg)
 	cfg.Hooks.OnModeExit = config.StringOrStringArray{recordEnvStep("NERU_MODE", "NERU_TEST_OUT")}
 
 	sim := newSimHarness(t, cfg, nil)
@@ -206,7 +237,7 @@ func TestSimulation_QuitHook(t *testing.T) {
 	})
 
 	cfg := simConfig()
-	useRecordShell(cfg)
+	useRecordShell(t, cfg)
 	cfg.Hooks.OnQuit = config.StringOrStringArray{
 		hookScrollStep,
 		recordEnvStep("NERU_EVENT", "NERU_TEST_OUT"),
@@ -254,7 +285,7 @@ func TestSimulation_StickyModifiersHook(t *testing.T) {
 	t.Setenv("NERU_TEST_OUT", recorded)
 
 	cfg := simConfig()
-	useRecordShell(cfg)
+	useRecordShell(t, cfg)
 	cfg.Hooks.OnStickyModifiers = config.StringOrStringArray{
 		recordEnvStep("NERU_MODIFIERS", "NERU_TEST_OUT"),
 	}
@@ -277,7 +308,7 @@ func TestSimulation_SelectHookPoint(t *testing.T) {
 	t.Setenv("NERU_SELECT_OUT", recorded)
 
 	cfg := simConfig()
-	useRecordShell(cfg)
+	useRecordShell(t, cfg)
 	cfg.Hotkeys.Bindings[hintsHotkey] = []string{"hints --action left_click"}
 	cfg.Hooks.OnSelect = config.StringOrStringArray{recordEnvStep("NERU_X", "NERU_SELECT_OUT")}
 
@@ -302,7 +333,7 @@ func TestSimulation_OnExitPoint(t *testing.T) {
 	t.Setenv("NERU_ON_EXIT_OUT", recorded)
 
 	cfg := simConfig()
-	useRecordShell(cfg)
+	useRecordShell(t, cfg)
 	cfg.Macros = map[string]config.StringOrStringArray{
 		"record": {recordEnvStep("NERU_X", "NERU_ON_EXIT_OUT")},
 	}
