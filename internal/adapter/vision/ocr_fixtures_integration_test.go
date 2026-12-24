@@ -13,21 +13,15 @@ import (
 // ../platform/testdata/ocr, lines in the macOS system font at UI sizes on a
 // white frame the size of a 1080p or 4K screen, and expects each phrase word
 // for word from the pass hints mode runs. copy_text relies on it, since there
-// is no second, more careful read. "CLI" at 11 pt still reads as "CLl", so
-// that phrase is checked on the larger frames only, and a third line, a path
-// with a tilde, is left unchecked.
+// is no second, more careful read.
 func TestReadYomi_ReadsSmallUITextOnAWholeScreen(t *testing.T) {
-	const menu = "Settings Downloads Help"
-
-	both := []string{"denotes breaking CLI changes.", menu}
-	tests := map[string][]string{
-		"1080p-11pt.png": {menu},
-		"1080p-13pt.png": both,
-		"4k-11pt.png":    {menu},
-		"4k-16.5pt.png":  both,
+	phrases := []string{
+		"denotes breaking CLI changes.",
+		"run neru --cfg-dir ~/.nerurc",
+		"Settings Downloads Help",
 	}
 
-	for name, phrases := range tests {
+	for _, name := range []string{"1080p-11pt.png", "1080p-13pt.png", "4k-11pt.png", "4k-16.5pt.png"} {
 		t.Run(name, func(t *testing.T) {
 			img := loadFixtureImage(t, filepath.Join("..", "platform", "testdata", "ocr", name))
 

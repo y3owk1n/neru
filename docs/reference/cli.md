@@ -721,7 +721,8 @@ selects and a key for each it types.
 yomi, built into Neru, reads the text on every platform. It finds each line's
 script, so it reads Chinese, Japanese, Korean, Thai, Russian, Arabic, the Indic
 scripts and the others [platform support](platform-support.md#notes) lists,
-with no language to set.
+with no language to set. It also reads the pronunciations in a dictionary,
+such as /ˈskedʒuːl/.
 
 A wide character such as 中 takes two columns. A character the app moves over
 in one step, such as a Thai consonant with its vowel sign, is one character to
