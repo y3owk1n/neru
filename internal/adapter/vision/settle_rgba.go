@@ -121,6 +121,8 @@ func (a *Adapter) DetectSegmentsAsRead(
 	region image.Rectangle,
 	cfg config.HintsSegmentConfig,
 ) ([]*element.Element, error) {
+	defer a.release.schedule(releaseDelay)
+
 	frame, _, remembered := a.lastRead.recall(region)
 	if !remembered {
 		return a.DetectSegments(ctx, region, cfg)
@@ -142,6 +144,8 @@ func (a *Adapter) ReadLinesOnceChanged(
 	ctx context.Context,
 	region image.Rectangle,
 ) ([][]ports.TextPiece, error) {
+	defer a.release.schedule(releaseDelay)
+
 	if region.Empty() {
 		return a.ReadLines(ctx, region, ports.TextFast)
 	}

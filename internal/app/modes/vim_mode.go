@@ -3,7 +3,6 @@ package modes
 import (
 	"context"
 	"image"
-	"runtime/debug"
 
 	"github.com/y3owk1n/neru/v2/internal/domain/modecmd"
 )
@@ -72,8 +71,7 @@ func (m *VimMode) RefreshForScreenChange(_ context.Context) bool {
 }
 
 // Exit tears vim mode down, so registers and macros last one session. It drops
-// the vision port's last frame and frees memory to the OS off the lock, since
-// screen reads copy pixels several times and the runtime takes minutes.
+// the vision port's last frame.
 func (m *VimMode) Exit() {
 	if m.handler.vim != nil {
 		if m.handler.vim.mapTimer != nil {
@@ -81,13 +79,15 @@ func (m *VimMode) Exit() {
 		}
 
 		m.handler.stopScrolledRead()
-		m.handler.cancelYoungRefine()
+
+		// At any age, since nothing uses the result after exit.
+		if m.handler.vim.refining {
+			m.handler.vim.refineCancel()
+		}
 
 		if m.handler.vision != nil {
 			m.handler.vision.ForgetLastRead()
 		}
-
-		go debug.FreeOSMemory()
 	}
 
 	m.handler.vim = nil

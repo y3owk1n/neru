@@ -240,6 +240,7 @@ func (h *handlerState) startVim(activation modecmd.Activation) {
 		showErr := h.showFrameResult(h.vimFrame(), "show vim overlay")
 		if showErr != nil {
 			h.vim = nil
+			h.abandonVim(false)
 			h.clearOverlayFrame()
 			h.activationRefusal = showErr
 
@@ -261,10 +262,17 @@ func (h *handlerState) startVim(activation modecmd.Activation) {
 }
 
 // abandonVim gives up an activation. A refresh also exits, or the overlay
-// would show stale text.
+// would show stale text. Otherwise there is no session whose exit would drop
+// the frame just read.
 func (h *handlerState) abandonVim(isRefresh bool) {
 	if isRefresh {
 		h.exitMode()
+
+		return
+	}
+
+	if h.vision != nil {
+		h.vision.ForgetLastRead()
 	}
 }
 

@@ -4403,6 +4403,67 @@ func TestSimulation_VimNoScreenRead(t *testing.T) {
 	sim.waitMode(domain.ModeGrid)
 }
 
+// TestSimulation_VimDropsFrame checks that no screen frame stays in memory
+// once vim is closed or an activation that read the screen is given up.
+func TestSimulation_VimDropsFrame(t *testing.T) {
+	word := map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)}
+
+	tests := map[string]struct {
+		words     map[string]image.Rectangle
+		noOverlay bool
+		opens     bool
+	}{
+		"closed":     {words: word, opens: true},
+		"no text":    {},
+		"no overlay": {words: word, noOverlay: true},
+	}
+
+	for name, testCase := range tests {
+		t.Run(name, func(t *testing.T) {
+			cfg := simConfig()
+			cfg.Hotkeys.Bindings[vimHotkey] = []string{domain.ModeNameVim}
+
+			sim := newSimHarness(t, cfg, nil)
+			if testCase.noOverlay {
+				sim = newSimHarnessHeadlessOverlay(
+					t, cfg, []simDisplay{{name: mainDisplayName, bounds: simScreen}},
+				)
+			}
+
+			simWords(t, sim, testCase.words)
+
+			var read atomic.Bool
+
+			readLines := sim.vision.ReadLinesFunc
+			sim.vision.ReadLinesFunc = func(
+				ctx context.Context, region image.Rectangle, level ports.TextLevel,
+			) ([][]ports.TextPiece, error) {
+				read.Store(read.Load() || !region.Empty())
+
+				return readLines(ctx, region, level)
+			}
+
+			sim.pressHotkey(vimHotkey)
+
+			if testCase.opens {
+				sim.waitMode(domain.ModeVim)
+				sim.press("Escape")
+				sim.waitMode(domain.ModeIdle)
+			} else {
+				sim.neverMode(domain.ModeVim, 250*time.Millisecond)
+			}
+
+			if !read.Load() {
+				t.Fatal("vim never read the screen")
+			}
+
+			if sim.vision.HoldsLastRead() {
+				t.Error("the frame of the last read is still held")
+			}
+		})
+	}
+}
+
 // TestSimulation_VimNoCapturePrompt uses a platform that can't read lines and
 // lacks screen capture permission, like a Linux portal desktop.
 func TestSimulation_VimNoCapturePrompt(t *testing.T) {

@@ -43,6 +43,7 @@ type MockVisionPort struct {
 	contourN int
 	segmentN int
 	prepareN int
+	holds    bool
 }
 
 // Health implements ports.VisionPort.
@@ -207,8 +208,22 @@ func (m *MockVisionPort) PrepareCallCount() int {
 	return m.prepareN
 }
 
-// ForgetLastRead implements ports.VisionPort. It remembers nothing to forget.
-func (m *MockVisionPort) ForgetLastRead() {}
+// ForgetLastRead implements ports.VisionPort.
+func (m *MockVisionPort) ForgetLastRead() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.holds = false
+}
+
+// HoldsLastRead reports whether a fast read's frame is held, as an adapter
+// holds it from the read until ForgetLastRead.
+func (m *MockVisionPort) HoldsLastRead() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return m.holds
+}
 
 // ReadText implements ports.VisionPort. Without ReadTextFunc it reports
 // CodeNotSupported.
@@ -227,11 +242,18 @@ func (m *MockVisionPort) ReadLines(
 	region image.Rectangle,
 	level ports.TextLevel,
 ) ([][]ports.TextPiece, error) {
-	if m.ReadLinesFunc != nil {
-		return m.ReadLinesFunc(ctx, region, level)
+	if m.ReadLinesFunc == nil {
+		return nil, derrors.New(derrors.CodeNotSupported, "reading lines not supported")
 	}
 
-	return nil, derrors.New(derrors.CodeNotSupported, "reading lines not supported")
+	lines, err := m.ReadLinesFunc(ctx, region, level)
+	if err == nil && level == ports.TextFast && !region.Empty() {
+		m.mu.Lock()
+		m.holds = true
+		m.mu.Unlock()
+	}
+
+	return lines, err
 }
 
 // Ensure MockVisionPort implements ports.VisionPort.

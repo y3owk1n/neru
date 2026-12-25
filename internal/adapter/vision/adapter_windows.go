@@ -76,6 +76,8 @@ func (a *Adapter) DetectContours(
 	screenBounds image.Rectangle,
 	cfg config.HintsContourConfig,
 ) ([]*element.Element, error) {
+	defer a.release.schedule(releaseDelay)
+
 	frame, err := a.captureDetectionFrame(ctx, screenBounds, "contour")
 	if err != nil {
 		return nil, err
@@ -97,6 +99,8 @@ func (a *Adapter) DetectSegments(
 	screenBounds image.Rectangle,
 	cfg config.HintsSegmentConfig,
 ) ([]*element.Element, error) {
+	defer a.release.schedule(releaseDelay)
+
 	frame, err := a.captureDetectionFrame(ctx, screenBounds, "segment")
 	if err != nil {
 		return nil, err
@@ -223,6 +227,8 @@ func (a *Adapter) ReadLines(
 	region image.Rectangle,
 	level ports.TextLevel,
 ) ([][]ports.TextPiece, error) {
+	defer a.release.schedule(releaseDelay)
+
 	if region.Empty() {
 		return nil, derrors.New(
 			derrors.CodeInvalidInput,

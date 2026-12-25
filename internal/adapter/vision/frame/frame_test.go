@@ -98,8 +98,8 @@ func TestResample_SwapsBGRAAndAverages(t *testing.T) {
 		t.Errorf("Resample(BGRA, 2) = %v, want red and blue swapped and averaged %v", got, want)
 	}
 
-	copied := frame.Resample(pix, len(pix), 2, 1, frame.BGRA, 1)
+	copied := frame.OpaqueRGBA(pix, len(pix), 2, 1)
 	if got, want := copied.RGBAAt(1, 0), (color.RGBA{70, 60, 50, 255}); got != want {
-		t.Errorf("Resample(BGRA, 1) = %v, want %v", got, want)
+		t.Errorf("OpaqueRGBA() = %v, want %v", got, want)
 	}
 }
