@@ -6,7 +6,6 @@
 #include <pthread.h>
 #include <spa/param/video/format-utils.h>
 #include <stdint.h>
-#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -180,7 +179,7 @@ static int neru_pipewire_convert(NeruPipewireCtx *ctx, const struct spa_buffer *
 		return cropped;
 	}
 
-	unsigned char *pixels = malloc((size_t)crop_width * (size_t)crop_height * 4u);
+	unsigned char *pixels = neru_capture_alloc(crop_width, crop_height);
 	if (!pixels) {
 		return NERU_CAPTURE_ERR_ALLOC;
 	}
@@ -238,8 +237,8 @@ static void neru_pipewire_on_param_changed(void *data, uint32_t id, const struct
 static void neru_pipewire_on_process(void *data) {
 	NeruPipewireCtx *ctx = (NeruPipewireCtx *)data;
 
-	// Checked here too. A second frame would overwrite out->pixels and strand
-	// the first allocation unwiped in freed heap.
+	// Checked here too. A second frame would overwrite out->pixels and leak
+	// the first one unwiped.
 	if (ctx->finished) {
 		return;
 	}

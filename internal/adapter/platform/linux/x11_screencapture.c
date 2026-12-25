@@ -88,9 +88,7 @@ static int neru_x11_capture_convert(XImage *image, int width, int height, NeruCa
 		return NERU_CAPTURE_ERR_FORMAT;
 	}
 
-	size_t size = (size_t)width * (size_t)height * 4u;
-
-	unsigned char *pixels = malloc(size);
+	unsigned char *pixels = neru_capture_alloc(width, height);
 	if (!pixels) {
 		return NERU_CAPTURE_ERR_ALLOC;
 	}

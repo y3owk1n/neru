@@ -9,7 +9,6 @@
 #include <errno.h>
 #include <poll.h>
 #include <stdint.h>
-#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <time.h>
@@ -400,7 +399,7 @@ static int neru_screencopy_convert(const NeruScreencopyCtx *ctx, const unsigned 
 	int width = (int)ctx->width;
 	int height = (int)ctx->height;
 
-	unsigned char *pixels = malloc((size_t)width * (size_t)height * 4u);
+	unsigned char *pixels = neru_capture_alloc(width, height);
 	if (!pixels) {
 		return NERU_CAPTURE_ERR_ALLOC;
 	}
