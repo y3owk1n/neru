@@ -642,6 +642,10 @@ func (e *Element) IsClickable(
 	return false
 }
 
+// maxCachedPIDs is the size at which the PID caches are emptied. Entries for
+// exited processes are never removed one by one.
+const maxCachedPIDs = 256
+
 // pidBundleCache maps a PID to its bundle ID to save Cocoa lookups. Failed
 // lookups aren't cached, so a reused PID is queried again.
 var (
@@ -660,7 +664,7 @@ func resolveVisibleCheckEnabled(pid int, settingsSource ax.SettingsSource) bool 
 	}
 
 	pidBundleCacheMu.Lock()
-	if cfg != lastSettings {
+	if cfg != lastSettings || len(pidBundleCache) >= maxCachedPIDs {
 		pidVisibleCheckCache = make(map[int]bool)
 		pidBundleCache = make(map[int]string)
 		lastSettings = cfg
