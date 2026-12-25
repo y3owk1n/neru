@@ -4,7 +4,7 @@ This file is the shared source of truth for any AI agent working on this repo (C
 
 Area-specific contracts live in nested `AGENTS.md` files. Read the nearest one (and its parents) before editing there: `internal/app/modes/`, `internal/config/`, `internal/adapter/overlay/`, `internal/adapter/platform/` and its `darwin/` and `linux/` subdirectories. Personal overrides go in gitignored `AGENTS.local.md` / `CLAUDE.local.md`.
 
-Neru is a keyboard-driven, mouse-free navigation tool (hints / grid / recursive grid / scroll modes) written in Go. It has native bridges per platform (Objective-C on macOS, X11/Wayland/evdev on Linux, Win32 on Windows). macOS is the primary platform. Linux and Windows are partially supported.
+Neru is a keyboard-driven, mouse-free navigation tool (hints / grid / recursive grid / scroll modes) written in Go. It has native bridges per platform (Objective-C on macOS, X11/Wayland/evdev on Linux, Win32 on Windows). All three platforms are stable. What differs is in `docs/reference/platform-support.md`.
 
 ## Product Direction
 

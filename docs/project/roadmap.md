@@ -6,18 +6,15 @@ what is missing under [Known Gaps](../reference/platform-support.md#known-gaps).
 
 ## Where things stand
 
-Each platform's label is in
-[Platform status](../reference/platform-support.md#platform-status). Linux and
-Windows have nothing left to build for theirs. A platform reaches Stable
-through use, not features, as described in
-[What the labels mean](../reference/platform-support.md#what-the-labels-mean).
-So the roadmap has no platform feature list.
+macOS, Linux and Windows are all stable since Neru 2
+([Platform status](../reference/platform-support.md#platform-status)), so the
+roadmap has no platform feature list.
 
 ## Near term
 
-1. **Prove Linux and Windows in use.** A bug filed against either platform
-   comes before any new capability. Windows has had little real-world use, so
-   expect bugs and report them.
+1. **Bugs on any platform.** A bug on Linux or Windows comes before any new
+   capability, as one on macOS does. Both have fewer users than macOS, so please
+   report what you find there.
 2. **Reliability over features.** Startup, config reload and mode transitions
    fail loudly and recover cleanly. Regressions here are fixed before anything
    else ships.

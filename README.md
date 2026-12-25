@@ -13,9 +13,9 @@ Hints, grids and vim keys for your whole desktop. Free, open source, one binary,
 
 |     macOS 14+     |   Linux (X11, Wayland)   |     Windows 10+     |
 | :---------------: | :----------------------: | :-----------------: |
-|     Stable ✅     |      Beta, daily 🔵      |    Beta, daily 🔵   |
+|     Stable ✅     |        Stable ✅         |      Stable ✅      |
 
-<sub>[What the labels mean](docs/reference/platform-support.md#what-the-labels-mean)</sub>
+<sub>[What works where](docs/reference/platform-support.md#capability-matrix)</sub>
 
 </div>
 

@@ -8,24 +8,15 @@ implements it is in the contributor docs.
 | Platform | Status     | Default `Primary` | Ships as                          |
 | -------- | ---------- | ---------------- | --------------------------------- |
 | macOS 14+     | **Stable** | `Cmd`            | `Neru.app`, codesigned            |
-| Linux    | **Beta**   | `Ctrl`           | Binary and install script         |
-| Windows 10+  | **Beta**   | `Ctrl`           | Binary and install script         |
+| Linux    | **Stable** | `Ctrl`           | Binary and install script         |
+| Windows 10+  | **Stable** | `Ctrl`           | Binary and install script         |
 
 On Linux, Neru supports X11 and the Wayland desktops listed in
 [Linux setup](../guide/linux.md#supported-desktops).
 
-### What the labels mean
-
-- **Stable**: fully featured and proven in daily use. A gap here is a bug.
-- **Beta**: ready for daily use, and every mode works as on a stable platform.
-  Something is still missing, or what is there is proven only by CI.
-- **Alpha**: core navigation works, but hint coverage is incomplete and per-app
-  config does not re-apply on focus change.
-
-Windows has no known gaps and Linux has two, under [Known gaps](#known-gaps).
-Both stay Beta because they are proven by CI more than by daily use. A Beta
-platform becomes Stable after six releases in a row with no bug filed against
-it alone.
+**Stable** means every mode works and is ready for daily use. A bug on one
+platform gets the same priority as a bug on another. Windows has no known gaps
+and Linux has two, under [Known gaps](#known-gaps).
 
 ## Capability matrix
 
