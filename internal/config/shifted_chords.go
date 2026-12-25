@@ -5,57 +5,86 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/y3owk1n/neru/internal/derrors"
 )
 
-// shiftedSymbols are the characters Shift types on a US layout. Linux named a
-// Shift chord by one of them (Shift+:) until its key names left the Shift
-// level out, as macOS and Windows do (Shift+;). Some are a key of their own on
-// other layouts (German #), so the warning says "may".
-const shiftedSymbols = `~!@#$%^&*()_+{}|:"<>?`
+// shiftedSymbols maps each character Shift types on a US layout to its key.
+var shiftedSymbols = map[string]string{
+	"~": "`", "!": "1", "@": "2", "#": "3", "$": "4", "%": "5", "^": "6", "&": "7",
+	"*": "8", "(": "9", ")": "0", "_": "-", "{": "[", "}": "]", "|": `\`, ":": ";",
+	`"`: "'", "<": ",", ">": ".", "?": "/",
+}
 
-// warnShiftedChords warns about a Shift chord that may be named by the
-// character Shift types. That spelling is deprecated and is removed in v2.
-// Until then Linux matches it by that character. macOS and Windows do in a
-// mode for a chord whose only modifier is Shift, and Windows for global
-// hotkeys.
-func (c *Config) warnShiftedChords(warnings *Warnings) {
-	warnShiftedKeys(warnings, "hotkeys", c.Hotkeys.Bindings)
+// ValidateShiftedChords refuses a Shift chord named by the character Shift
+// types (Shift+:), which v2 stopped matching. It also refuses a symbol that is
+// a key of its own on another layout (German #), since the layout isn't known
+// here.
+func (c *Config) ValidateShiftedChords() error {
+	err := refuseShiftedKeys("hotkeys", c.Hotkeys.Bindings)
+	if err != nil {
+		return err
+	}
 
 	for idx, appConfig := range c.AppConfigs {
-		warnShiftedKeys(warnings, fmt.Sprintf("app_configs[%d].hotkeys", idx), appConfig.Hotkeys)
+		err := refuseShiftedKeys(fmt.Sprintf("app_configs[%d].hotkeys", idx), appConfig.Hotkeys)
+		if err != nil {
+			return err
+		}
 	}
 
 	for _, mode := range c.modeBindingTables() {
-		warnShiftedKeys(warnings, mode.field, mode.table)
-	}
-}
-
-// warnShiftedKeys warns about each shifted chord bound in table, in key order.
-func warnShiftedKeys[V any](warnings *Warnings, field string, table map[string]V) {
-	for _, key := range slices.Sorted(maps.Keys(table)) {
-		if isShiftedChord(key) {
-			warnings.Addf(
-				"%s.%s may name the character Shift types rather than its key. "+
-					"That spelling is deprecated and is removed in v2. "+
-					"Name the key, such as Shift+; for \":\"",
-				field, key,
-			)
+		err := refuseShiftedKeys(mode.field, mode.table)
+		if err != nil {
+			return err
 		}
 	}
-}
 
-// isShiftedChord reports whether chord holds Shift and ends in a character
-// Shift types, such as Shift+: or Ctrl+Shift+?.
-func isShiftedChord(chord string) bool {
-	i := strings.LastIndex(chord, "+")
-	if i <= 0 {
-		return false
+	for idx, chord := range c.General.PassthroughUnboundedKeysBlacklist {
+		err := refuseShiftedChord(
+			fmt.Sprintf("general.passthrough_unbounded_keys_blacklist[%d]", idx),
+			chord,
+		)
+		if err != nil {
+			return err
+		}
 	}
 
-	modifiers, base := chord[:i], chord[i+1:]
+	return nil
+}
 
-	return len(base) == 1 && strings.Contains(shiftedSymbols, base) &&
-		slices.ContainsFunc(strings.Split(modifiers, "+"), func(part string) bool {
-			return strings.EqualFold(strings.TrimSpace(part), "shift")
-		})
+// refuseShiftedKeys refuses the first shifted chord bound in table, in key
+// order.
+func refuseShiftedKeys[V any](field string, table map[string]V) error {
+	for _, chord := range slices.Sorted(maps.Keys(table)) {
+		err := refuseShiftedChord(field, chord)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func refuseShiftedChord(field, chord string) error {
+	split := strings.LastIndex(chord, "+")
+	if split <= 0 {
+		return nil
+	}
+
+	key, shifted := shiftedSymbols[strings.TrimSpace(chord[split+1:])]
+
+	holdsShift := slices.ContainsFunc(strings.Split(chord[:split], "+"), func(part string) bool {
+		return strings.EqualFold(strings.TrimSpace(part), "shift")
+	})
+	if !shifted || !holdsShift {
+		return nil
+	}
+
+	return derrors.Newf(
+		derrors.CodeInvalidConfig,
+		"%s: %s names the character Shift types, a spelling removed in v2. "+
+			"Name the key instead, %s%s on a US layout",
+		field, chord, chord[:split+1], key,
+	)
 }

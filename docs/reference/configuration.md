@@ -39,11 +39,11 @@ Each problem it finds is either refused or warned about.
 
 - **Refused.** A TOML syntax error, a wrong type, a malformed color, a value
   out of range, a conflict this page marks as refused, or anything
-  [removed in v2](#removed-in-v2). Neru drops the whole
-  file, not just the bad line. At launch it prints the error, shows an alert
-  where the platform can ([platform support](platform-support.md)), and
-  exits. A reload shows the same alert and keeps the config already running,
-  and [`on_config_reload`](#hooks) sees `NERU_OK=false`.
+  [removed in v2](#removed-in-v2). Neru drops the whole file, not just the bad
+  line. At launch it prints the error, shows an alert where the platform can
+  ([platform support](platform-support.md)), and exits. A reload shows the same
+  alert and keeps the config already running, and [`on_config_reload`](#hooks)
+  sees `NERU_OK=false`.
 - **Warned.** An unknown key, an option that does nothing on this platform, or
   a setting that loads but cannot take effect. The file loads anyway.
 
@@ -53,9 +53,10 @@ warned about is in [ADR 0002](../adr/0002-severity-tiered-config-validation.md).
 
 ### Removed in v2
 
-A file that still uses one of these is refused, and the error names the
-replacement. It applies to the
-[override file](../guide/configuring.md#how-the-layers-combine) too.
+Neru refuses a file that still uses one of these, and the error names the
+replacement. That includes the
+[override file](../guide/configuring.md#how-the-layers-combine). Delete the
+line there by hand, since `neru config reset` refuses a removed key.
 
 | Removed                                | Use instead                            |
 | -------------------------------------- | -------------------------------------- |
@@ -63,6 +64,7 @@ replacement. It applies to the
 | `hints.on_mission_control_activated`   | [`hooks.on_mission_control_activated`](#hooks)   |
 | `hints.on_mission_control_deactivated` | [`hooks.on_mission_control_deactivated`](#hooks) |
 | `mouse_down`, `mouse_up` actions       | `left_mouse_down`, `left_mouse_up`               |
+| `"Shift+:"`, and any other chord that names the character Shift types | `"Shift+;"`, the key Shift is held with |
 
 ## Hotkeys
 
@@ -103,10 +105,10 @@ see [Getting started](../guide/getting-started.md#bind-your-first-hotkey).
 | Function   | `F1` to `F24` (`F21` to `F24` on Linux and Windows only)                                              |
 
 - **Shift with a symbol** names the key, not the character Shift types.
-  `Shift` plus the `;` key is `"Shift+;"`, not `"Shift+:"`. Writing the
-  character is deprecated and is removed in v2. Until then such a chord loads
-  with a warning. Linux still matches it. macOS and Windows match it in a mode
-  when Shift is its only modifier, and Windows also as a global hotkey.
+  `Shift` plus the `;` key is `"Shift+;"`, not `"Shift+:"`. Neru refuses a
+  file that names the character. That covers every symbol Shift types on a US
+  layout, even one with its own key on yours, such as `#` on German or `:` on
+  French.
 - `Delete` and `Backspace` both name the key that erases to the left. Inside
   a mode the forward-delete key matches them too, including a global
   `[hotkeys]` binding the mode does not bind. Outside a mode a global binding

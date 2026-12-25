@@ -67,8 +67,7 @@ func (h *Handler) HandleKeyPress(key string) {
 }
 
 // HandleTypedKeyPress is HandleKeyPress with the character the key types, ""
-// for none. Hint search and vim type that character, and a binding written
-// with it (Shift+:, the old Linux name) still matches.
+// for none. Hint search and vim type that character.
 func (h *Handler) HandleTypedKeyPress(key, text string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -332,27 +331,14 @@ func (h *handlerState) handleHotkey(key string) (
 		// through Phase 2/3.
 	}
 
-	// A binding may name the typed character (Shift+:), as Linux did before
-	// Shift left key names. Deprecated, removed in v2.
-	candidates := [...]string{normalizedKey, ""}
-	if chord := keyvocab.TypedChord(key, h.typedText); chord != "" {
-		candidates[1] = keyvocab.NormalizeKeyForComparison(chord)
-	}
-
 	// Phase 2: direct single-key match. Phase 2b: a global [hotkeys] chord
 	// the mode doesn't bind. On Linux the exclusive capture means nothing
 	// else would run it (settledKeymaps).
 	for _, table := range [...]config.Keymap{keymap, globalHotkeys} {
-		for _, candidate := range candidates {
-			if candidate == "" {
-				continue
-			}
+		if binding, ok := table.Lookup(normalizedKey); ok {
+			h.dispatchHotkeyActions(currentModeName, binding.Key, key, binding.Steps)
 
-			if binding, ok := table.Lookup(candidate); ok {
-				h.dispatchHotkeyActions(currentModeName, binding.Key, key, binding.Steps)
-
-				return binding.Steps, binding.Key, currentModeName, true
-			}
+			return binding.Steps, binding.Key, currentModeName, true
 		}
 	}
 

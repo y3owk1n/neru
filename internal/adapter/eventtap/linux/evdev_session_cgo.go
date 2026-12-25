@@ -92,11 +92,9 @@ func (s *evdevSession) handlePress(code uint16, modifier string, forwarded bool)
 		return
 	}
 
-	text := s.proxy.capture.keyText(code)
-
 	// Modifier passthrough. An unbound Ctrl/Alt/Cmd chord goes out on the
 	// proxy and stays the compositor's until released.
-	if s.tap.shouldPassthroughChord(chord, text) {
+	if s.tap.shouldPassthroughChord(chord) {
 		s.proxy.forwardWithheld(code)
 		s.tap.firePassthroughCallback()
 
@@ -104,7 +102,7 @@ func (s *evdevSession) handlePress(code uint16, modifier string, forwarded bool)
 	}
 
 	s.dispatchedDown[code] = true
-	s.tap.dispatchTypedKey(chord, text)
+	s.tap.dispatchTypedKey(chord, s.proxy.capture.keyText(code))
 }
 
 func (s *evdevSession) handleRepeat(code uint16, modifier string, forwarded bool) {
