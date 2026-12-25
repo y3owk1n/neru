@@ -19,4 +19,4 @@ func (m *Manager) unregisterX11Hotkey(id ports.HotkeyID) {
 	_ = id
 }
 
-func (m *Manager) unregisterAllX11Hotkeys() {}
+func (m *Manager) unregisterAllX11Hotkeys() func() { return func() {} }

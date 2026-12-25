@@ -154,11 +154,15 @@ func (m *Manager) Unregister(hotkeyID ports.HotkeyID) {
 
 // UnregisterAll removes all currently registered hotkeys.
 func (m *Manager) UnregisterAll() {
+	// Runs after the unlock below, since the X11 poll loop takes m.mu.
+	stopX11 := func() {}
+	defer func() { stopX11() }()
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	if m.backend == platform.BackendX11 {
-		m.unregisterAllX11Hotkeys()
+		stopX11 = m.unregisterAllX11Hotkeys()
 	}
 
 	m.callbacks = make(map[ports.HotkeyID]hotkeyCallbacks)
