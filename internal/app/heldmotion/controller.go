@@ -181,7 +181,8 @@ func (c *Controller) release(key heldKey) bool {
 	entry, ok := c.held[key]
 	delete(c.held, key)
 
-	if !ok || entry.traveled >= entry.step || time.Now().After(entry.tapUntil) {
+	// After a failed loop the key is still held, but nothing would run the tap.
+	if !ok || !c.running || entry.traveled >= entry.step || time.Now().After(entry.tapUntil) {
 		return ok
 	}
 
@@ -236,13 +237,15 @@ func (c *Controller) advance(
 	return pos, true
 }
 
-// finish marks loop id stopped unless a newer loop took over.
+// finish marks loop id stopped and drops the taps it never ran, unless a
+// newer loop took over.
 func (c *Controller) finish(id uint64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	if c.loopID == id {
 		c.running = false
+		c.taps = nil
 	}
 }
 

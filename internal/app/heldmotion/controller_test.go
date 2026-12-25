@@ -5,9 +5,11 @@ import (
 	"image"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/y3owk1n/neru/v2/internal/app/heldmotion"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 	"github.com/y3owk1n/neru/v2/internal/domain/motion"
 	"github.com/y3owk1n/neru/v2/internal/ports"
 	"github.com/y3owk1n/neru/v2/internal/ports/mocks"
@@ -333,5 +335,60 @@ func TestGroup_DiagonalGlide(t *testing.T) {
 
 	if last.X != last.Y {
 		t.Errorf("diagonal drifted: %v", last)
+	}
+}
+
+// A press whose glide could not start must not move the cursor later.
+func TestGroup_TapWithoutCursor(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		// releaseFirst releases the key before the cursor read fails.
+		releaseFirst bool
+	}{
+		{name: "released before the read fails", releaseFirst: true},
+		{name: "released after the read fails"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				rec := &recorder{}
+				gate := make(chan struct{})
+				system := &mocks.MockSystemPort{
+					CursorPositionFunc: func(context.Context) (image.Point, error) {
+						<-gate
+
+						return image.Point{}, derrors.New(derrors.CodeActionFailed, "no cursor")
+					},
+					MoveCursorToPointFunc: rec.record,
+				}
+				ramp := motion.Ramp{Interval: 10 * time.Millisecond, Multiplier: 1}
+				keys := heldmotion.New(
+					t.Context(), system, func() motion.Ramp { return ramp }, nil,
+				).Group("test")
+
+				keys.Press("h", motion.Direction{X: -1}, 10)
+
+				if test.releaseFirst {
+					keys.Release("h")
+				}
+
+				close(gate)
+				synctest.Wait()
+				keys.Release("h")
+
+				system.CursorPositionFunc = func(context.Context) (image.Point, error) {
+					return image.Point{X: 100, Y: 100}, nil
+				}
+
+				// Only this tap may move the cursor.
+				keys.Press("j", motion.Direction{Y: 1}, 10)
+				keys.Release("j")
+				time.Sleep(time.Second)
+
+				last, _ := rec.last()
+				if last.X != 100 || last.Y < 108 || last.Y > 112 {
+					t.Fatalf("cursor landed at %v, want about (100, 110)", last)
+				}
+			})
+		})
 	}
 }
