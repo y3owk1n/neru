@@ -265,8 +265,11 @@ static void neru_pipewire_on_process(void *data) {
 		// dataType allows nothing else, so a null mapping is a buffer kind we
 		// can't read.
 		status = NERU_CAPTURE_ERR_FORMAT;
-	} else if (buffer->datas[0].chunk == NULL || buffer->datas[0].chunk->size == 0) {
-		// Empty chunk, nothing new this frame. The next one has pixels.
+	} else if (
+	    buffer->datas[0].chunk == NULL || buffer->datas[0].chunk->size == 0 ||
+	    (buffer->datas[0].chunk->flags & SPA_CHUNK_FLAG_CORRUPTED) != 0) {
+		// Nothing was drawn in this frame, so wait for the next one. KWin sends
+		// it full size and black, with only the corrupted flag set.
 		pw_stream_queue_buffer(ctx->stream, pw_buf);
 
 		return;
