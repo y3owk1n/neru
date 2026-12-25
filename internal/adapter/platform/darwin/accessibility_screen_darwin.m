@@ -459,9 +459,12 @@ bool NeruIsMissionControlActive(void) {
 		return getCachedMissionControlState();
 	}
 
-	// Cache expired or not yet set, so perform synchronous detection and update cache
+	// Only the detection queue may record a change, since it also sends the
+	// event. Recording it here would lose that event.
 	bool result = detectMissionControlActive();
-	setCachedMissionControlState(result);
+	if (result != getCachedMissionControlState()) {
+		NeruUpdateMissionControlState();
+	}
 
 	return result;
 }
