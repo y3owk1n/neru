@@ -81,7 +81,7 @@ func (h *Handler) Snap(ctx context.Context, opts SnapOptions) (element.Target, e
 
 	strategy, blocked := h.snapStrategy(bundleID, opts.Strategy)
 	if blocked {
-		h.requestScreenCapturePermissionForSnap()
+		h.requestScreenCapturePermission()
 
 		return element.Target{}, errSnapNeedsScreenCapture
 	}
@@ -178,18 +178,30 @@ func (h *Handler) snapStrategy(bundleID, override string) (string, bool) {
 	return strategy, h.needsScreenCapturePermission(strategy)
 }
 
-// requestScreenCapturePermissionForSnap opens the permission dialog, at most
-// one at a time. The snap already failed since IPC would time out, so a grant
-// helps the next snap. Quit shuts Neru down.
-func (h *Handler) requestScreenCapturePermissionForSnap() {
-	if !h.snapPermissionOpen.CompareAndSwap(false, true) {
+// askScreenCapturePermission opens the permission dialog on a goroutine and
+// calls answered off h.mu with the choice. While a dialog is open, the latest
+// caller gets its answer and no other dialog opens, since each one holds a
+// thread.
+func (h *Handler) askScreenCapturePermission(answered func(ports.ScreenCaptureConsent)) {
+	if h.captureAnswer.Swap(&answered) != nil {
 		return
 	}
 
-	go func() {
-		defer h.snapPermissionOpen.Store(false)
+	system, ctx := h.system, h.ctx
 
-		if h.system.RequestScreenCapturePermission(h.ctx) != ports.ScreenCaptureQuit {
+	go func() {
+		consent := system.RequestScreenCapturePermission(ctx)
+
+		(*h.captureAnswer.Swap(nil))(consent)
+	}()
+}
+
+// requestScreenCapturePermission opens the permission dialog for a snap or vim
+// press that already failed, so a grant helps the next press. Quit shuts Neru
+// down.
+func (h *Handler) requestScreenCapturePermission() {
+	h.askScreenCapturePermission(func(consent ports.ScreenCaptureConsent) {
+		if consent != ports.ScreenCaptureQuit {
 			return
 		}
 
@@ -199,7 +211,7 @@ func (h *Handler) requestScreenCapturePermissionForSnap() {
 		if h.ctx.Err() == nil {
 			h.shutdown()
 		}
-	}()
+	})
 }
 
 // readSnapScope reads what a snap needs from the active mode.

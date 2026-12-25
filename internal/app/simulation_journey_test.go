@@ -4489,6 +4489,61 @@ func TestSimulation_VimNoCapturePrompt(t *testing.T) {
 	}
 }
 
+// TestSimulation_OnePermissionDialog presses hotkeys that need the missing
+// screen capture permission while its dialog is open. The last press gets the
+// answer.
+func TestSimulation_OnePermissionDialog(t *testing.T) {
+	const hintsHotkey = "Cmd+Shift+Y"
+
+	cfg := simConfig()
+	cfg.Hotkeys.Bindings[vimHotkey] = []string{domain.ModeNameVim}
+	cfg.Hotkeys.Bindings[hintsHotkey] = []string{"hints --strategy segment"}
+
+	sim := newSimHarness(t, cfg, nil)
+	simWords(t, sim, nil)
+	sim.vision.DetectSegmentsFunc = func(
+		context.Context, image.Rectangle, config.HintsSegmentConfig,
+	) ([]*element.Element, error) {
+		found, err := element.NewElement(
+			"button", image.Rect(100, 100, 140, 140), element.RoleButton,
+		)
+
+		return []*element.Element{found}, err
+	}
+	sim.screenCapture.denied.Store(true)
+
+	for range 3 {
+		sim.pressHotkey(vimHotkey)
+		sim.pressHotkey(hintsHotkey)
+	}
+
+	sim.neverMode(domain.ModeVim, 250*time.Millisecond)
+
+	if got := sim.screenCapture.requests.Load(); got != 1 {
+		t.Fatalf("%d permission dialogs opened, want 1", got)
+	}
+
+	// Answered, so the next press may ask again.
+	sim.screenCapture.consents <- ports.ScreenCaptureCanceled
+
+	deadline := time.Now().Add(2 * time.Second)
+	for sim.screenCapture.requests.Load() != 2 {
+		if time.Now().After(deadline) {
+			t.Fatal("no dialog opened after the first was answered")
+		}
+
+		sim.pressHotkey(vimHotkey)
+		time.Sleep(simPollInterval)
+	}
+
+	sim.pressHotkey(hintsHotkey)
+	sim.neverMode(domain.ModeHints, 250*time.Millisecond)
+
+	sim.screenCapture.consents <- ports.ScreenCaptureGranted
+
+	sim.waitMode(domain.ModeHints)
+}
+
 func TestSimulation_VimNoOverlay(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hotkeys.Bindings[vimHotkey] = []string{domain.ModeNameVim}
