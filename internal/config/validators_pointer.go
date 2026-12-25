@@ -239,6 +239,16 @@ func (c *Config) ValidateMouseAction() error {
 	}
 
 	for index, actionName := range c.MouseAction.Actions {
+		removedErr := action.RefuseRemoved(actionName)
+		if removedErr != nil {
+			return derrors.Newf(
+				derrors.CodeInvalidConfig,
+				"mouse_action_indicator.actions[%d]: %s",
+				index,
+				derrors.Message(removedErr),
+			)
+		}
+
 		actionType, parseErr := action.ParseType(actionName)
 		if parseErr != nil || !actionType.IsMouseButton() {
 			return derrors.Newf(

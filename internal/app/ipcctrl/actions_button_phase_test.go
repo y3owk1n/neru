@@ -150,7 +150,7 @@ func TestResolveMouseButtonPhase_Rejections(t *testing.T) {
 		},
 		{
 			name:        "state on a press action",
-			actionName:  "mouse_down",
+			actionName:  "left_mouse_down",
 			parsed:      parsedActionArgs{hasState: true, stateStr: "up"},
 			wantMessage: msgStateOnlyOnClicks,
 		},

@@ -93,16 +93,6 @@ func (s *ActionService) PerformActionAtPoint(
 	return nil
 }
 
-// mouseActionIndicatorIncludes reports whether actions names actionType.
-// Entries are parsed first so deprecated spellings (mouse_down, mouse_up) match.
-func mouseActionIndicatorIncludes(actions []string, actionType action.Type) bool {
-	return slices.ContainsFunc(actions, func(configured string) bool {
-		configuredType, parseErr := action.ParseType(configured)
-
-		return parseErr == nil && configuredType == actionType
-	})
-}
-
 // FocusedAppBundleID returns the bundle ID of the currently focused application.
 func (s *ActionService) FocusedAppBundleID(ctx context.Context) (string, error) {
 	return s.accessibility.FocusedAppBundleID(ctx)
@@ -451,7 +441,7 @@ func (s *ActionService) syncCursorCache(ctx context.Context) error {
 
 func (s *ActionService) drawMouseActionIndicator(point image.Point, actionType action.Type) {
 	cfg := s.mouseActionConfig()
-	if !cfg.Enabled || !mouseActionIndicatorIncludes(cfg.Actions, actionType) {
+	if !cfg.Enabled || !slices.Contains(cfg.Actions, actionType.String()) {
 		return
 	}
 

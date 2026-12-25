@@ -48,7 +48,7 @@ const (
 
 	// ProtocolVersion is the wire contract in docs/reference/ipc.md. Bump it
 	// only for breaking changes, never for additions.
-	ProtocolVersion = 1
+	ProtocolVersion = 2
 )
 
 // buildVersion is the build version client and server compare to catch a

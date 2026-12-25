@@ -419,6 +419,12 @@ func validateHotkeyActionString(actionStr string) error {
 		}
 
 		name := args[0]
+
+		removedErr := action.RefuseRemoved(name)
+		if removedErr != nil {
+			return removedErr
+		}
+
 		if strings.Contains(name, ",") {
 			return validateActionChain(name)
 		}

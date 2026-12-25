@@ -28,8 +28,6 @@ func PlatformSupport() parity.Declaration {
 			string(NameMiddleClick),
 			string(NameLeftMouseDown),
 			string(NameLeftMouseUp),
-			string(NameMouseDown),
-			string(NameMouseUp),
 			string(NameRightMouseDown),
 			string(NameRightMouseUp),
 			string(NameMiddleMouseDown),

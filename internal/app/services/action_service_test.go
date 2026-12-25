@@ -58,13 +58,6 @@ func TestPerformActionAtPoint_Indicator(t *testing.T) {
 			actions: []string{leftClickAction},
 			act:     "right_click",
 		},
-		{
-			name:     "deprecated config name",
-			enabled:  true,
-			actions:  []string{"mouse_down"},
-			act:      "left_mouse_down",
-			wantDraw: true,
-		},
 		// A typo in the config list matches nothing and does not panic.
 		{
 			name:    "unparseable entry",

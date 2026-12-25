@@ -62,6 +62,7 @@ replacement. It applies to the
 | `general.exec_shell`, `general.exec_shell_args` | [`general.shell`](#general)   |
 | `hints.on_mission_control_activated`   | [`hooks.on_mission_control_activated`](#hooks)   |
 | `hints.on_mission_control_deactivated` | [`hooks.on_mission_control_deactivated`](#hooks) |
+| `mouse_down`, `mouse_up` actions       | `left_mouse_down`, `left_mouse_up`               |
 
 ## Hotkeys
 
@@ -178,8 +179,8 @@ the other.
 A press that arrives while the binding's sequence is still running is dropped,
 not queued. It is the key repeating, or a second tap during the run. Two copies
 of one binding would share the cursor slot their steps save and restore, and
-their `mouse_down` and `mouse_up` steps would interleave on the way to the
-application.
+their `left_mouse_down` and `left_mouse_up` steps would interleave on the way
+to the application.
 
 So a binding whose sequence sleeps or waits on a mode ignores its own key until
 that run finishes. Different bindings do not wait for each other, and nothing

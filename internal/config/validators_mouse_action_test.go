@@ -11,7 +11,7 @@ const testMouseActionLeftClick = "left_click"
 func TestValidateMouseAction(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.MouseAction.Enabled = true
-	cfg.MouseAction.Actions = []string{testMouseActionLeftClick, "mouse_down"}
+	cfg.MouseAction.Actions = []string{testMouseActionLeftClick, "left_mouse_down"}
 
 	err := cfg.ValidateMouseAction()
 	if err != nil {

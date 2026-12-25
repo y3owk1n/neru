@@ -42,9 +42,6 @@ var actionFlagSupport = map[string][]string{
 	string(action.NameLeftMouseToggle):   heldButtonFlags,
 	string(action.NameRightMouseToggle):  heldButtonFlags,
 	string(action.NameMiddleMouseToggle): heldButtonFlags,
-	// Deprecated left button names are still accepted.
-	string(action.NameMouseDown): heldButtonFlags, //nolint:staticcheck // still accepted
-	string(action.NameMouseUp):   heldButtonFlags, //nolint:staticcheck // still accepted
 
 	string(action.NameMoveMouse): {
 		flagX, flagY, flagCenter, flagWindow, flagSelection, flagBare,

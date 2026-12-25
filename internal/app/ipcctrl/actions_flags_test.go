@@ -64,7 +64,6 @@ func TestActionFlagSupport_Dispatchable(t *testing.T) {
 		action.NameMiddleMouseDown, action.NameMiddleMouseUp,
 		action.NameLeftMouseToggle, action.NameRightMouseToggle,
 		action.NameMiddleMouseToggle,
-		action.NameMouseDown, action.NameMouseUp, //nolint:staticcheck // still accepted
 		action.NameMoveMouse, action.NameMoveMouseRelative, action.NameMoveMonitor,
 		action.NameMoveCell, action.NameBisect,
 		action.NameScroll,
@@ -216,6 +215,11 @@ func TestHandleAction_FormerlyIgnoredFlags(t *testing.T) {
 		args        []string
 		wantMessage string
 	}{
+		{
+			name:        "a removed action",
+			args:        []string{"mouse_down"},
+			wantMessage: "mouse_down was removed in v2, use left_mouse_down instead",
+		},
 		{name: "backspace with steps", args: []string{backspaceAction, stepsThree}},
 		{name: "backspace with toggle", args: []string{backspaceAction, flagToggle}},
 		{name: "backspace with backward", args: []string{backspaceAction, flagBackward}},

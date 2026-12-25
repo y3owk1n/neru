@@ -346,9 +346,16 @@ func TestValidateHotkeyBindings_ActionChains(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name:    "chain of legacy button spellings",
-			action:  "action mouse_down,mouse_up",
-			wantErr: false,
+			name:    "removed name",
+			action:  "action mouse_down",
+			wantErr: true,
+			errMsg:  "mouse_down was removed in v2, use left_mouse_down instead",
+		},
+		{
+			name:    "removed name in a chain",
+			action:  "action left_mouse_down,mouse_up",
+			wantErr: true,
+			errMsg:  "mouse_up was removed in v2, use left_mouse_up instead",
 		},
 		{
 			name:    "chain with empty element",

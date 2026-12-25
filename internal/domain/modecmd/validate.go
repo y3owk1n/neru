@@ -204,6 +204,11 @@ func validateAction(activation Activation) error {
 		return nil
 	}
 
+	removedErr := action.RefuseRemoved(*activation.Action)
+	if removedErr != nil {
+		return removedErr
+	}
+
 	entries := strings.Split(*activation.Action, ",")
 
 	for index, entry := range entries {

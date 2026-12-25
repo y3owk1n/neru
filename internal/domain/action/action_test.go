@@ -11,8 +11,6 @@ const (
 	testLeftClick         = "left_click"
 	testRightClick        = "right_click"
 	testMiddleClick       = "middle_click"
-	testMouseDown         = "mouse_down"
-	testMouseUp           = "mouse_up"
 	testLeftMouseDown     = "left_mouse_down"
 	testLeftMouseUp       = "left_mouse_up"
 	testMoveMouse         = "move_mouse"
@@ -30,8 +28,6 @@ func TestParseType(t *testing.T) {
 		{testLeftClick, action.TypeLeftClick, false},
 		{testRightClick, action.TypeRightClick, false},
 		{testMiddleClick, action.TypeMiddleClick, false},
-		{testMouseDown, action.TypeLeftMouseDown, false},
-		{testMouseUp, action.TypeLeftMouseUp, false},
 		{testLeftMouseDown, action.TypeLeftMouseDown, false},
 		{testLeftMouseUp, action.TypeLeftMouseUp, false},
 		{testMoveMouse, action.TypeMoveMouse, false},
@@ -100,8 +96,6 @@ func TestIsKnownName(t *testing.T) {
 		{action.NameLeftClick, true},
 		{action.NameRightClick, true},
 		{action.NameMiddleClick, true},
-		{action.NameMouseDown, true},
-		{action.NameMouseUp, true},
 		{action.NameMoveMouse, true},
 		{action.NameMoveMouseRelative, true},
 		{action.NameScroll, true},
@@ -154,8 +148,6 @@ func TestIsScrollSubAction(t *testing.T) {
 		{testLeftClick, false},
 		{testRightClick, false},
 		{testMiddleClick, false},
-		{testMouseDown, false},
-		{testMouseUp, false},
 		{testMoveMouse, false},
 		{testMoveMouseRelative, false},
 		{testScroll, false},
@@ -250,8 +242,6 @@ func TestName_ToType(t *testing.T) {
 		{action.NameLeftClick, action.TypeLeftClick, false},
 		{action.NameRightClick, action.TypeRightClick, false},
 		{action.NameMiddleClick, action.TypeMiddleClick, false},
-		{action.NameMouseDown, action.TypeLeftMouseDown, false},
-		{action.NameMouseUp, action.TypeLeftMouseUp, false},
 		{action.NameLeftMouseDown, action.TypeLeftMouseDown, false},
 		{action.NameLeftMouseUp, action.TypeLeftMouseUp, false},
 		{action.NameMoveMouse, action.TypeMoveMouse, false},

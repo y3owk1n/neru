@@ -84,14 +84,15 @@ func TestServer_ProtocolCheck(t *testing.T) {
 		wantRun  bool
 	}{
 		{"no protocol runs", `{"action":"ping"}`, CodeOK, true},
-		{"current protocol runs", `{"action":"ping","protocol":1}`, CodeOK, true},
+		{"current protocol runs", `{"action":"ping","protocol":2}`, CodeOK, true},
+		{"older protocol runs", `{"action":"ping","protocol":1}`, CodeOK, true},
 		{
 			"this build's version runs",
 			`{"action":"ping","version":"` + BuildVersion() + `"}`,
 			CodeOK,
 			true,
 		},
-		{"protocol 2 is refused", `{"action":"ping","protocol":2}`, CodeVersionMismatch, false},
+		{"protocol 3 is refused", `{"action":"ping","protocol":3}`, CodeVersionMismatch, false},
 		{"protocol -1 is refused", `{"action":"ping","protocol":-1}`, CodeInvalidInput, false},
 		{"unknown field is refused", `{"action":"ping","params":{}}`, CodeInvalidInput, false},
 	}

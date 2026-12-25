@@ -8,6 +8,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/y3owk1n/neru/internal/adapter/ipc"
+	"github.com/y3owk1n/neru/internal/derrors"
 	"github.com/y3owk1n/neru/internal/domain/action"
 )
 
@@ -70,6 +71,11 @@ func (c *Controller) handleAction(ctx context.Context, cmd ipc.Command) ipc.Resp
 
 	if action.Name(actionName) == action.NameSleep {
 		return c.handleSleepAction(ctx, cmd.Args[1:])
+	}
+
+	removedErr := action.RefuseRemoved(actionName)
+	if removedErr != nil {
+		return refuseAction(derrors.Message(removedErr))
 	}
 
 	parsed, parseFailed := parseActionArgs(cmd.Args[1:])
