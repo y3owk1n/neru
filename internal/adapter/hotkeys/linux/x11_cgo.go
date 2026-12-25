@@ -50,7 +50,6 @@ type x11HotkeyState struct {
 	dispatch *eventtaplinux.HotkeyDispatcher
 	stopCh   chan struct{} // signals runX11HotkeyLoop to exit
 	doneCh   chan struct{} // closed when runX11HotkeyLoop has exited
-	once     sync.Once
 }
 
 // x11IgnoredModifierMasks are the lock modifier states each grab is repeated
@@ -172,29 +171,33 @@ func (m *Manager) unregisterX11Hotkey(hotkeyID ports.HotkeyID) {
 	delete(state.bindings, hotkeyID)
 }
 
-func (m *Manager) unregisterAllX11Hotkeys() {
+// unregisterAllX11Hotkeys releases every grab and detaches the connection.
+// Caller must hold m.mu, then call the returned func without it to stop the
+// poll loop, which takes m.mu for each key event.
+func (m *Manager) unregisterAllX11Hotkeys() func() {
 	stateAny, ok := x11States.Load(m)
 	if !ok {
-		return
+		return func() {}
 	}
 	state, ok := stateAny.(*x11HotkeyState)
 	if !ok {
-		return
+		return func() {}
 	}
 
 	for id := range state.bindings {
 		m.unregisterX11Hotkey(id)
 	}
 
-	state.once.Do(func() {
+	x11States.Delete(m)
+
+	return func() {
 		// Stop the loop before closing the display to avoid a use after free.
 		close(state.stopCh)
 		<-state.doneCh
 
 		state.dispatch.Stop()
 		state.closeDisplay()
-		x11States.Delete(m)
-	})
+	}
 }
 
 func (m *Manager) ensureX11State() (*x11HotkeyState, error) {
