@@ -337,18 +337,9 @@ func (c *Config) validateHintScanDepth() error {
 	return validateMinValue(c.Hints.MaxDepth, 0, "hints.max_depth")
 }
 
-// validateHintMissionControl checks the steps run as Mission Control opens and
-// closes, and the settings they depend on.
+// validateHintMissionControl checks the settings Mission Control detection
+// depends on.
 func (c *Config) validateHintMissionControl() error {
-	if (len(c.Hints.OnMissionControlActivated) > 0 ||
-		len(c.Hints.OnMissionControlDeactivated) > 0) &&
-		!c.Hints.DetectMissionControl {
-		return derrors.Newf(
-			derrors.CodeInvalidConfig,
-			"hints.on_mission_control_activated/deactivated requires hints.detect_mission_control = true",
-		)
-	}
-
 	if c.Hints.DetectMissionControl && !c.Hints.IncludeDockHints {
 		return derrors.Newf(
 			derrors.CodeInvalidConfig,
@@ -357,18 +348,7 @@ func (c *Config) validateHintMissionControl() error {
 		)
 	}
 
-	activatedErr := validateHookSteps(
-		"hints.on_mission_control_activated",
-		c.Hints.OnMissionControlActivated,
-	)
-	if activatedErr != nil {
-		return activatedErr
-	}
-
-	return validateHookSteps(
-		"hints.on_mission_control_deactivated",
-		c.Hints.OnMissionControlDeactivated,
-	)
+	return nil
 }
 
 // validateHookSteps checks one list of steps run when an event fires.

@@ -11,9 +11,8 @@ func HookField(name event.Name) string {
 }
 
 // ValidateHooks checks every hook's steps. It warns when a Mission Control or
-// sticky modifier hook is set but its feature is off, when a quit hook has a
-// non exec step, and when a Mission Control hook sits under [hints]
-// (deprecated).
+// sticky modifier hook is set but its feature is off, and when a quit hook has
+// a non exec step.
 func (c *Config) ValidateHooks(warnings *Warnings) error {
 	for _, name := range event.All() {
 		err := validateHookSteps(HookField(name), c.Hooks.Steps(name))
@@ -41,24 +40,6 @@ func (c *Config) ValidateHooks(warnings *Warnings) error {
 		warnings.Addf(
 			"hooks.on_sticky_modifiers never runs while sticky_modifiers.enabled is false",
 		)
-	}
-
-	deprecated := []struct {
-		field string
-		steps StringOrStringArray
-	}{
-		{field: "on_mission_control_activated", steps: c.Hints.OnMissionControlActivated},
-		{field: "on_mission_control_deactivated", steps: c.Hints.OnMissionControlDeactivated},
-	}
-
-	for _, hook := range deprecated {
-		if len(hook.steps) > 0 {
-			warnings.Addf(
-				"hints.%s is deprecated and is removed in v2. Move it to hooks.%s",
-				hook.field,
-				hook.field,
-			)
-		}
 	}
 
 	return nil

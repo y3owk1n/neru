@@ -210,22 +210,6 @@ func (c *Config) eachBindingAction(visit func(field, actionStr string) error) er
 		}
 	}
 
-	// The deprecated [hints] Mission Control hooks run like any binding.
-	hooks := []struct {
-		steps []string
-		field string
-	}{
-		{field: "hints.on_mission_control_activated", steps: c.Hints.OnMissionControlActivated},
-		{field: "hints.on_mission_control_deactivated", steps: c.Hints.OnMissionControlDeactivated},
-	}
-
-	for _, hook := range hooks {
-		err := visitActions(hook.field, hook.steps, visit)
-		if err != nil {
-			return err
-		}
-	}
-
 	for _, name := range event.All() {
 		err := visitActions(HookField(name), c.Hooks.Steps(name), visit)
 		if err != nil {

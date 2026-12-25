@@ -120,15 +120,6 @@ func TestSetField_StepCommas(t *testing.T) {
 			got:   func(cfg *config.Config) config.StringOrStringArray { return cfg.Hooks.OnModeExit },
 			want:  config.StringOrStringArray{stepWithComma, "idle"},
 		},
-		{
-			name:  "a deprecated hint hook",
-			path:  "hints.on_mission_control_activated",
-			value: stepWithComma,
-			got: func(cfg *config.Config) config.StringOrStringArray {
-				return cfg.Hints.OnMissionControlActivated
-			},
-			want: config.StringOrStringArray{stepWithComma},
-		},
 	}
 
 	for _, testCase := range tests {

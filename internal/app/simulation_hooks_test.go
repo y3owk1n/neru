@@ -193,14 +193,11 @@ func TestSimulation_ShutdownRunningHook(t *testing.T) {
 	sim.waitMode(domain.ModeScroll)
 }
 
-// TestSimulation_MissionControlHooks runs the deprecated [hints]
-// steps beside [hooks]. Both run until v2.
 func TestSimulation_MissionControlHooks(t *testing.T) {
 	cfg := simConfig()
 	cfg.Hints.DetectMissionControl = true
 	cfg.Hints.IncludeDockHints = true
 	cfg.Hooks.OnMissionControlActivated = config.StringOrStringArray{hookScrollStep}
-	cfg.Hints.OnMissionControlActivated = config.StringOrStringArray{"action scroll_up"}
 
 	sim := newSimHarness(t, cfg, nil)
 	events := subscribeEvents(t, sim)
@@ -208,12 +205,7 @@ func TestSimulation_MissionControlHooks(t *testing.T) {
 	sim.watcher.EmitMissionControlActivated()
 
 	events.expect(event.Event{Name: event.MissionControlActivated})
-	sim.waitFor("both hooks scrolled", func() bool { return len(sim.ax.recordedScrolls()) == 2 })
-
-	scrolls := sim.ax.recordedScrolls()
-	if scrolls[0].Y*scrolls[1].Y >= 0 {
-		t.Errorf("scrolls = %v, want one down from [hooks] and one up from [hints]", scrolls)
-	}
+	sim.waitFor("hook scrolled", func() bool { return len(sim.ax.recordedScrolls()) == 1 })
 }
 
 func TestSimulation_ReadyHook(t *testing.T) {

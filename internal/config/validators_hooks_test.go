@@ -172,25 +172,3 @@ func TestValidateHooks_QuitNonExec(t *testing.T) {
 		t.Errorf("warnings %q, want one naming step 2 only", messages)
 	}
 }
-
-func TestValidateHooks_DeprecatedKeys(t *testing.T) {
-	t.Parallel()
-
-	cfg := config.DefaultConfig()
-	cfg.Hints.DetectMissionControl = true
-	cfg.Hints.IncludeDockHints = true
-	cfg.Hints.OnMissionControlDeactivated = config.StringOrStringArray{"idle"}
-
-	warnings := &config.Warnings{}
-
-	err := cfg.ValidateWithWarnings(warnings, config.WrittenConfig{})
-	if err != nil {
-		t.Fatalf("ValidateWithWarnings() refused a deprecated key: %v", err)
-	}
-
-	messages := strings.Join(warnings.Messages(), "\n")
-	if !strings.Contains(messages, "hooks.on_mission_control_deactivated") ||
-		!strings.Contains(messages, "deprecated") {
-		t.Errorf("warnings %q do not name the deprecation and its replacement", messages)
-	}
-}

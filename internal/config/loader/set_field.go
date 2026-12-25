@@ -23,6 +23,11 @@ func SetField(cfg *config.Config, path, value string) error {
 		return derrors.New(derrors.CodeInvalidConfig, "config path cannot be empty")
 	}
 
+	removedErr := config.RefuseRemoved(path)
+	if removedErr != nil {
+		return removedErr
+	}
+
 	target := reflect.ValueOf(cfg).Elem()
 	for partIdx, part := range parts {
 		field := findFieldByTomlTag(target, part)

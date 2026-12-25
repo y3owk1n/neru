@@ -70,8 +70,6 @@ func PlatformSupport() parity.Declaration {
 		),
 		parity.On(parity.KindOption, darwinOnly, noteMissionControl,
 			"hints.detect_mission_control",
-			"hints.on_mission_control_activated",
-			"hints.on_mission_control_deactivated",
 			"hooks.on_mission_control_activated",
 			"hooks.on_mission_control_deactivated",
 		),
@@ -194,8 +192,6 @@ func PlatformSupport() parity.Declaration {
 		parity.Everywhere(parity.KindOption, passthroughOptions...),
 		parity.Everywhere(parity.KindOption,
 			"general.excluded_apps",
-			"general.exec_shell",
-			"general.exec_shell_args",
 			// Each PerPlatform entry is read only on its platform. Shared files
 			// carry all three, so none of them warns.
 			"general.kb_layout_to_use.darwin",

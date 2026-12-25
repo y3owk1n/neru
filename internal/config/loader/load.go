@@ -44,11 +44,17 @@ func (s *Service) LoadWithValidation(path string) *config.LoadResult {
 		return refuse(result, decodeErr)
 	}
 
+	overridePath := overrideFileToLayer(result.ConfigPath)
+
+	removedErr := refuseRemovedOptions(raw, overridePath)
+	if removedErr != nil {
+		return refuse(result, removedErr)
+	}
+
 	warnUnknownKeys(warnings, undecoded, result.Config)
 
 	// The hotkey merges normalize Primary, so apply the override's Primary
 	// first.
-	overridePath := overrideFileToLayer(result.ConfigPath)
 	if overridePath != "" {
 		primaryErr := layerOverridePrimaryModifier(result.Config, overridePath)
 		if primaryErr != nil {
@@ -222,6 +228,26 @@ func (s *Service) decodeConfigFile(
 	}
 
 	return raw, meta.Undecoded(), nil
+}
+
+// refuseRemovedOptions refuses either file when it sets an option v2 removed.
+// The error names the override file, since `neru config set` wrote it.
+func refuseRemovedOptions(raw map[string]any, overridePath string) error {
+	err := config.RefuseRemoved(writtenPaths(raw, "")...)
+	if err != nil {
+		return err
+	}
+
+	err = config.RefuseRemoved(writtenPaths(nil, overridePath)...)
+	if err != nil {
+		return derrors.WrapConfigFailed(err, "read of override file "+overridePath)
+	}
+
+	return nil
+}
+
+func writtenPaths(raw map[string]any, overridePath string) []string {
+	return slices.Collect(maps.Keys(writtenConfiguration(raw, overridePath).Options))
 }
 
 // warnUnknownKeys warns about each key no option reads (ADR 0002). An unknown

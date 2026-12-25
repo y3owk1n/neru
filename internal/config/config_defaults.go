@@ -337,11 +337,8 @@ func defaultGeneral() GeneralConfig {
 		PassthroughUnboundedKeysBlacklist: []string{},
 		HideOverlayInScreenShare:          false,
 		// Empty on every platform picks a layout automatically.
-		KBLayoutToUse: PerPlatform[string]{Darwin: "", Linux: "", Windows: ""},
-		Shell:         defaultShell(),
-		// Unset, so general.shell decides. Both are deprecated.
-		ExecShell:       nil,
-		ExecShellArgs:   nil,
+		KBLayoutToUse:   PerPlatform[string]{Darwin: "", Linux: "", Windows: ""},
+		Shell:           defaultShell(),
 		PrimaryModifier: defaultPrimaryModifier(),
 	}
 }
@@ -488,8 +485,6 @@ func defaultHints() HintsConfig {
 		IncludePIPHints:               false,
 		IncludeScreenCaptureHints:     false,
 		DetectMissionControl:          false,
-		OnMissionControlActivated:     nil,
-		OnMissionControlDeactivated:   nil,
 
 		// Semantic roles, resolved per platform at load. See
 		// internal/domain/element/vocabulary.go.

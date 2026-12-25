@@ -38,18 +38,30 @@ Neru checks the file each time it loads it, at launch and on every reload.
 Each problem it finds is either refused or warned about.
 
 - **Refused.** A TOML syntax error, a wrong type, a malformed color, a value
-  out of range, or a conflict this page marks as refused. Neru drops the whole
+  out of range, a conflict this page marks as refused, or anything
+  [removed in v2](#removed-in-v2). Neru drops the whole
   file, not just the bad line. At launch it prints the error, shows an alert
   where the platform can ([platform support](platform-support.md)), and
   exits. A reload shows the same alert and keeps the config already running,
   and [`on_config_reload`](#hooks) sees `NERU_OK=false`.
-- **Warned.** An unknown key, an option that does nothing on this platform, a
-  deprecated key, or a setting that loads but cannot take effect. The file
-  loads anyway.
+- **Warned.** An unknown key, an option that does nothing on this platform, or
+  a setting that loads but cannot take effect. The file loads anyway.
 
 `neru config validate` prints both without touching the daemon. The daemon
 logs each warning when it loads the file. Why a problem is refused or only
 warned about is in [ADR 0002](../adr/0002-severity-tiered-config-validation.md).
+
+### Removed in v2
+
+A file that still uses one of these is refused, and the error names the
+replacement. It applies to the
+[override file](../guide/configuring.md#how-the-layers-combine) too.
+
+| Removed                                | Use instead                            |
+| -------------------------------------- | -------------------------------------- |
+| `general.exec_shell`, `general.exec_shell_args` | [`general.shell`](#general)   |
+| `hints.on_mission_control_activated`   | [`hooks.on_mission_control_activated`](#hooks)   |
+| `hints.on_mission_control_deactivated` | [`hooks.on_mission_control_deactivated`](#hooks) |
 
 ## Hotkeys
 
@@ -376,17 +388,9 @@ three compare:
 `--on-exit` and `on_select` both start after the selection, in no set order,
 so do not give both a step that opens a mode.
 
-`hints.on_mission_control_activated` and `hints.on_mission_control_deactivated`
-are deprecated and are removed in v2. Move their steps to the two keys here,
-which take the same values. Until then the `[hints]` keys still run, alongside
-these. Both pairs need `hints.detect_mission_control = true`, and act
-differently when it is off:
-
-- The deprecated `[hints]` keys refuse the file.
-- The `[hooks]` keys load, and `neru config validate` warns that they never
-  run.
-
-With it on, `neru config validate` warns about each deprecated key set.
+`on_mission_control_activated` and `on_mission_control_deactivated` need
+`hints.detect_mission_control = true`. With it off they load, and `neru config
+validate` warns that they never run.
 
 ### What a hook's steps see
 
@@ -465,8 +469,6 @@ passthrough_unbounded_keys = true
 | `passthrough_unbounded_keys_blacklist` | array  | `[]`          | Shortcuts to keep consumed when passthrough is on                                           |
 | `shell`                                | per platform | see below | The shell and arguments an `exec` step runs, with the command string appended last. See below |
 | `primary_modifier`                     | per platform | see below | The modifier `Primary` stands for. See below                                          |
-| `exec_shell`                           | string | none          | Deprecated, removed in v2. Use `shell`. When set, replaces the shell on every platform      |
-| `exec_shell_args`                      | array  | none          | Deprecated, removed in v2. Use `shell`. When set, replaces the arguments on every platform  |
 
 `passthrough_unbounded_keys` and `should_exit_after_passthrough` work on macOS,
 Windows and Wayland with the evdev keyboard proxy. X11 cannot pass a grabbed
@@ -510,11 +512,6 @@ Windows refuses it.
 The default is `["/bin/bash", "-lc"]` on macOS and Linux and
 `['C:\Windows\System32\cmd.exe', "/c"]` on Windows. If Windows is installed on
 another drive, set the `windows` entry.
-
-Until v2, the deprecated `exec_shell` and `exec_shell_args` still work. When
-set, `exec_shell` replaces the shell and `exec_shell_args` replaces the
-arguments, on every platform. `neru config validate` warns about each one that
-is set.
 
 `primary_modifier` names the modifier a `Primary` hotkey uses. Each entry is
 one of `Cmd`, `Ctrl` or `Alt`, or an alias of one from the
@@ -630,8 +627,6 @@ font_size = 12
 | `include_pip_hints`                | bool         | `false`                  | Show hints on Picture in Picture controls                                                                                                                  |
 | `include_screen_capture_hints`     | bool         | `false`                  | Show hints on Screen Capture controls                                                                                                                      |
 | `detect_mission_control`           | bool         | `false`                  | Detect Mission Control, so hints target its windows and desktops instead of the frontmost window. Refused without `include_dock_hints = true` |
-| `on_mission_control_activated`     | string/array | none                     | Deprecated, removed in v2. Use [`hooks.on_mission_control_activated`](#hooks). Refused without `detect_mission_control = true`                                                                              |
-| `on_mission_control_deactivated`   | string/array | none                     | Deprecated, removed in v2. Use [`hooks.on_mission_control_deactivated`](#hooks). Refused without `detect_mission_control = true`                                                                            |
 | `additional_menubar_hints_targets` | array        | macOS-specific defaults  | Extra menubar bundle IDs                                                                                                                                   |
 | `clickable_roles`                  | array        | shared semantic defaults | Roles that generate hints. See [Clickable roles](#clickable-roles)                                                                                         |
 | `ignore_clickable_check`           | bool         | `false`                  | Hint elements of the clickable roles even when the app reports them as disabled. On macOS it also skips the press-action, hidden and hit tests |

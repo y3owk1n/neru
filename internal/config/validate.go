@@ -26,7 +26,7 @@ func (c *Config) ValidateWithWarnings(warnings *Warnings, written WrittenConfig)
 
 	for _, step := range []func() error{
 		func() error { return c.ValidateFinite() },
-		func() error { return c.ValidateGeneral(warnings) },
+		func() error { return c.ValidateGeneral() },
 		func() error { return c.ValidateTheme() },
 		func() error { return c.ValidateModes() },
 		func() error { return c.ValidateMonitorSelect() },
@@ -142,9 +142,8 @@ func (c *Config) ValidateHotkeyBindings() error {
 	return nil
 }
 
-// ValidateGeneral validates general settings, and warns about each deprecated
-// shell key that is set.
-func (c *Config) ValidateGeneral(warnings *Warnings) error {
+// ValidateGeneral validates general settings.
+func (c *Config) ValidateGeneral() error {
 	err := c.General.PrimaryModifier.validate()
 	if err != nil {
 		return err
@@ -178,7 +177,7 @@ func (c *Config) ValidateGeneral(warnings *Warnings) error {
 		}
 	}
 
-	return c.General.validateShell(warnings)
+	return c.General.validateShell()
 }
 
 // ValidateModeIndicator validates the mode indicator configuration.
