@@ -91,8 +91,9 @@ func cgImageToRGBA(cgImage C.CGImageRef) (*image.RGBA, error) {
 
 // cgImageToFrame copies a CGImage into an RGBA buffer, box filtered down by
 // factor. Drawing as BGRA in the image's color space matches ScreenCaptureKit,
-// so Core Graphics just copies. frame.Resample swizzles and filters in one
-// pass. Pixels go straight to Go memory, so there's no native copy to wipe.
+// so Core Graphics just copies. An unscaled frame swizzles in place, since a
+// second buffer for a 4K display is 33 MB. Pixels go straight to Go memory, so
+// there's no native copy to wipe.
 func cgImageToFrame(cgImage C.CGImageRef, factor int) (*image.RGBA, error) {
 	width := int(C.CGImageGetWidth(cgImage))
 	height := int(C.CGImageGetHeight(cgImage))
@@ -128,6 +129,10 @@ func cgImageToFrame(cgImage C.CGImageRef, factor int) (*image.RGBA, error) {
 		size:   C.CGSize{width: C.double(width), height: C.double(height)},
 	}, cgImage)
 
+	if factor <= 1 {
+		return frame.OpaqueRGBA(pix, stride, width, height), nil
+	}
+
 	return frame.Resample(pix, stride, width, height, frame.BGRA, factor), nil
 }
 
@@ -156,6 +161,8 @@ func (a *Adapter) DetectContours(
 	screenBounds image.Rectangle,
 	cfg config.HintsContourConfig,
 ) ([]*element.Element, error) {
+	defer a.release.schedule(releaseDelay)
+
 	frame, err := a.captureDetectionFrame(ctx, screenBounds, "contour")
 	if err != nil {
 		return nil, err
@@ -176,6 +183,8 @@ func (a *Adapter) DetectSegments(
 	screenBounds image.Rectangle,
 	cfg config.HintsSegmentConfig,
 ) ([]*element.Element, error) {
+	defer a.release.schedule(releaseDelay)
+
 	frame, err := a.captureDetectionFrame(ctx, screenBounds, "segment")
 	if err != nil {
 		return nil, err
@@ -324,6 +333,8 @@ func (a *Adapter) ReadLines(
 	region image.Rectangle,
 	level ports.TextLevel,
 ) ([][]ports.TextPiece, error) {
+	defer a.release.schedule(releaseDelay)
+
 	if region.Empty() {
 		return nil, derrors.New(
 			derrors.CodeInvalidInput,
@@ -386,6 +397,8 @@ func (a *Adapter) ReadLinesOnceChanged(
 	ctx context.Context,
 	region image.Rectangle,
 ) ([][]ports.TextPiece, error) {
+	defer a.release.schedule(releaseDelay)
+
 	if region.Empty() {
 		return a.ReadLines(ctx, region, ports.TextFast)
 	}

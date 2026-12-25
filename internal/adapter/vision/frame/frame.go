@@ -48,6 +48,21 @@ func Downsample(img *image.RGBA, factor int) *image.RGBA {
 	return Resample(img.Pix, img.Stride, img.Rect.Dx(), img.Rect.Dy(), RGBA, factor)
 }
 
+// OpaqueRGBA turns packed BGRA rows into an opaque RGBA frame in place. The
+// frame owns pix afterwards.
+func OpaqueRGBA(pix []byte, stride, width, height int) *image.RGBA {
+	Rows(height, func(y0, y1 int) {
+		for y := y0; y < y1; y++ {
+			row := pix[y*stride:][:width*bytesPerPixel]
+			for i := 0; i < len(row); i += bytesPerPixel {
+				row[i], row[i+2], row[i+3] = row[i+2], row[i], 0xff
+			}
+		}
+	})
+
+	return &image.RGBA{Pix: pix, Stride: stride, Rect: image.Rect(0, 0, width, height)}
+}
+
 // Resample converts width x height packed pixels from pix (rows stride bytes
 // apart) to an opaque RGBA frame, averaging each factor x factor block. A
 // factor of one is a plain copy. pix must hold every row.

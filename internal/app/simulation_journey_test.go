@@ -4403,6 +4403,67 @@ func TestSimulation_VimNoScreenRead(t *testing.T) {
 	sim.waitMode(domain.ModeGrid)
 }
 
+// TestSimulation_VimDropsFrame checks that no screen frame stays in memory
+// once vim is closed or an activation that read the screen is given up.
+func TestSimulation_VimDropsFrame(t *testing.T) {
+	word := map[string]image.Rectangle{vimWordFile: image.Rect(100, 100, 160, 130)}
+
+	tests := map[string]struct {
+		words     map[string]image.Rectangle
+		noOverlay bool
+		opens     bool
+	}{
+		"closed":     {words: word, opens: true},
+		"no text":    {},
+		"no overlay": {words: word, noOverlay: true},
+	}
+
+	for name, testCase := range tests {
+		t.Run(name, func(t *testing.T) {
+			cfg := simConfig()
+			cfg.Hotkeys.Bindings[vimHotkey] = []string{domain.ModeNameVim}
+
+			sim := newSimHarness(t, cfg, nil)
+			if testCase.noOverlay {
+				sim = newSimHarnessHeadlessOverlay(
+					t, cfg, []simDisplay{{name: mainDisplayName, bounds: simScreen}},
+				)
+			}
+
+			simWords(t, sim, testCase.words)
+
+			var read atomic.Bool
+
+			readLines := sim.vision.ReadLinesFunc
+			sim.vision.ReadLinesFunc = func(
+				ctx context.Context, region image.Rectangle, level ports.TextLevel,
+			) ([][]ports.TextPiece, error) {
+				read.Store(read.Load() || !region.Empty())
+
+				return readLines(ctx, region, level)
+			}
+
+			sim.pressHotkey(vimHotkey)
+
+			if testCase.opens {
+				sim.waitMode(domain.ModeVim)
+				sim.press("Escape")
+				sim.waitMode(domain.ModeIdle)
+			} else {
+				sim.neverMode(domain.ModeVim, 250*time.Millisecond)
+			}
+
+			if !read.Load() {
+				t.Fatal("vim never read the screen")
+			}
+
+			if sim.vision.HoldsLastRead() {
+				t.Error("the frame of the last read is still held")
+			}
+		})
+	}
+}
+
 // TestSimulation_VimNoCapturePrompt uses a platform that can't read lines and
 // lacks screen capture permission, like a Linux portal desktop.
 func TestSimulation_VimNoCapturePrompt(t *testing.T) {
@@ -4426,6 +4487,61 @@ func TestSimulation_VimNoCapturePrompt(t *testing.T) {
 	if asked.Load() != 0 {
 		t.Fatalf("the screen capture permission was asked for %d times, want none", asked.Load())
 	}
+}
+
+// TestSimulation_OnePermissionDialog presses hotkeys that need the missing
+// screen capture permission while its dialog is open. The last press gets the
+// answer.
+func TestSimulation_OnePermissionDialog(t *testing.T) {
+	const hintsHotkey = "Cmd+Shift+Y"
+
+	cfg := simConfig()
+	cfg.Hotkeys.Bindings[vimHotkey] = []string{domain.ModeNameVim}
+	cfg.Hotkeys.Bindings[hintsHotkey] = []string{"hints --strategy segment"}
+
+	sim := newSimHarness(t, cfg, nil)
+	simWords(t, sim, nil)
+	sim.vision.DetectSegmentsFunc = func(
+		context.Context, image.Rectangle, config.HintsSegmentConfig,
+	) ([]*element.Element, error) {
+		found, err := element.NewElement(
+			"button", image.Rect(100, 100, 140, 140), element.RoleButton,
+		)
+
+		return []*element.Element{found}, err
+	}
+	sim.screenCapture.denied.Store(true)
+
+	for range 3 {
+		sim.pressHotkey(vimHotkey)
+		sim.pressHotkey(hintsHotkey)
+	}
+
+	sim.neverMode(domain.ModeVim, 250*time.Millisecond)
+
+	if got := sim.screenCapture.requests.Load(); got != 1 {
+		t.Fatalf("%d permission dialogs opened, want 1", got)
+	}
+
+	// Answered, so the next press may ask again.
+	sim.screenCapture.consents <- ports.ScreenCaptureCanceled
+
+	deadline := time.Now().Add(2 * time.Second)
+	for sim.screenCapture.requests.Load() != 2 {
+		if time.Now().After(deadline) {
+			t.Fatal("no dialog opened after the first was answered")
+		}
+
+		sim.pressHotkey(vimHotkey)
+		time.Sleep(simPollInterval)
+	}
+
+	sim.pressHotkey(hintsHotkey)
+	sim.neverMode(domain.ModeHints, 250*time.Millisecond)
+
+	sim.screenCapture.consents <- ports.ScreenCaptureGranted
+
+	sim.waitMode(domain.ModeHints)
 }
 
 func TestSimulation_VimNoOverlay(t *testing.T) {

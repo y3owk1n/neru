@@ -27,6 +27,8 @@ import (
 // ReadText captures rect and returns the text in it, lines joined by spaces.
 // Empty when it holds none.
 func (a *Adapter) ReadText(ctx context.Context, rect image.Rectangle) (string, error) {
+	defer a.release.schedule(releaseDelay)
+
 	region, err := detectionRegion(ctx, rect, "text")
 	if err != nil {
 		return "", err
@@ -62,6 +64,8 @@ func (a *Adapter) DetectElements(
 	cfg config.HintsVisionConfig,
 	splitWord bool,
 ) ([]*element.Element, error) {
+	defer a.release.schedule(releaseDelay)
+
 	region, err := detectionRegion(ctx, screenBounds, "vision")
 	if err != nil {
 		return nil, err

@@ -359,14 +359,11 @@ func (h *handlerState) requestScreenCapturePermissionAndResume(
 	activation modecmd.Activation,
 ) {
 	session := h.modeSession
-	system := h.system
-	ctx := h.ctx
 	outer := h.outer
 
-	go func() {
-		consent := system.RequestScreenCapturePermission(ctx)
+	outer.askScreenCapturePermission(func(consent ports.ScreenCaptureConsent) {
 		outer.resumeHintActivationAfterPermission(consent, session, activation)
-	}()
+	})
 }
 
 // resumeHintActivationAfterPermission handles the permission dialog's answer.

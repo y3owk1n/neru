@@ -16,6 +16,8 @@ type Adapter struct {
 	// lastRead is the last fast read. ReadLinesOnceChanged waits for the
 	// screen to change from it.
 	lastRead lastRead
+	// release gives a read's memory back to the OS.
+	release idleRelease
 	// accurateReady is set by the first PrepareAccurateRead call.
 	accurateReady atomic.Pointer[chan struct{}]
 }
@@ -33,7 +35,10 @@ func NewAdapter(logger *zap.Logger) ports.VisionPort {
 var _ ports.VisionPort = (*Adapter)(nil)
 
 // ForgetLastRead implements ports.VisionPort.
-func (a *Adapter) ForgetLastRead() { a.lastRead.forget() }
+func (a *Adapter) ForgetLastRead() {
+	a.lastRead.forget()
+	a.release.schedule(0)
+}
 
 // PrepareAccurateRead implements ports.VisionPort. The first call starts
 // accurateReadPreparation in a goroutine. Every call returns the channel it

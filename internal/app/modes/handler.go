@@ -64,9 +64,9 @@ type Handler struct {
 	// holds, and nothing holding h.mu takes snapMu.
 	snapMu sync.Mutex
 
-	// snapPermissionOpen is true while a snap's screen capture permission
-	// dialog is open, so repeats don't open another.
-	snapPermissionOpen atomic.Bool
+	// captureAnswer takes the choice from the open screen capture permission
+	// dialog. It is nil while none is open.
+	captureAnswer atomic.Pointer[func(ports.ScreenCaptureConsent)]
 
 	// seqMu protects handlerState.seqInFlight (key_dispatch.go). It is a leaf
 	// below h.mu. Dispatch claims a slot under h.mu and the sequence goroutine

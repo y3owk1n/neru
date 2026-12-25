@@ -175,8 +175,7 @@ func (h *handlerState) startVim(activation modecmd.Activation) {
 		h.activationRefusal = derrors.New(derrors.CodeActionFailed,
 			"vim mode needs the screen recording permission, restart Neru after granting it")
 
-		system, ctx := h.system, h.ctx
-		go system.RequestScreenCapturePermission(ctx)
+		h.outer.requestScreenCapturePermission()
 
 		h.abandonVim(isRefresh)
 
@@ -240,6 +239,7 @@ func (h *handlerState) startVim(activation modecmd.Activation) {
 		showErr := h.showFrameResult(h.vimFrame(), "show vim overlay")
 		if showErr != nil {
 			h.vim = nil
+			h.abandonVim(false)
 			h.clearOverlayFrame()
 			h.activationRefusal = showErr
 
@@ -261,10 +261,17 @@ func (h *handlerState) startVim(activation modecmd.Activation) {
 }
 
 // abandonVim gives up an activation. A refresh also exits, or the overlay
-// would show stale text.
+// would show stale text. Otherwise there is no session whose exit would drop
+// the frame just read.
 func (h *handlerState) abandonVim(isRefresh bool) {
 	if isRefresh {
 		h.exitMode()
+
+		return
+	}
+
+	if h.vision != nil {
+		h.vision.ForgetLastRead()
 	}
 }
 
