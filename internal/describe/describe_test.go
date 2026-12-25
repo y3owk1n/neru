@@ -3,8 +3,8 @@ package describe_test
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/describe"
-	"github.com/y3owk1n/neru/internal/domain/parity"
+	"github.com/y3owk1n/neru/v2/internal/describe"
+	"github.com/y3owk1n/neru/v2/internal/domain/parity"
 )
 
 func TestBuild_HerePlatform(t *testing.T) {

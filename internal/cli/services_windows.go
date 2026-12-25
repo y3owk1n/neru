@@ -13,7 +13,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // On Windows the service is a Task Scheduler task with a logon trigger for the

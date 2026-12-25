@@ -6,11 +6,11 @@ import (
 	"context"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/accessibility"
-	"github.com/y3owk1n/neru/internal/adapter/accessibility/native"
-	nativedarwin "github.com/y3owk1n/neru/internal/adapter/accessibility/native/darwin"
-	"github.com/y3owk1n/neru/internal/adapter/logger"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/adapter/accessibility"
+	"github.com/y3owk1n/neru/v2/internal/adapter/accessibility/native"
+	nativedarwin "github.com/y3owk1n/neru/v2/internal/adapter/accessibility/native/darwin"
+	"github.com/y3owk1n/neru/v2/internal/adapter/logger"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // leakWalkCount is how many full scans the leak test runs. A leak grows with

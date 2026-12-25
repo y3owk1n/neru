@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/domain"
-	domainrecursivegrid "github.com/y3owk1n/neru/internal/domain/recursivegrid"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	domainrecursivegrid "github.com/y3owk1n/neru/v2/internal/domain/recursivegrid"
 )
 
 func TestZoom_Frame(t *testing.T) {

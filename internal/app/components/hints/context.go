@@ -1,9 +1,9 @@
 package hints
 
 import (
-	"github.com/y3owk1n/neru/internal/app/components/session"
-	domainHint "github.com/y3owk1n/neru/internal/domain/hint"
-	"github.com/y3owk1n/neru/internal/domain/modecmd"
+	"github.com/y3owk1n/neru/v2/internal/app/components/session"
+	domainHint "github.com/y3owk1n/neru/v2/internal/domain/hint"
+	"github.com/y3owk1n/neru/v2/internal/domain/modecmd"
 )
 
 // baseContext provides common functionality for mode component contexts.

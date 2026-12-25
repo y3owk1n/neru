@@ -10,7 +10,7 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
-	eventtaplinux "github.com/y3owk1n/neru/internal/adapter/eventtap/linux"
+	eventtaplinux "github.com/y3owk1n/neru/v2/internal/adapter/eventtap/linux"
 )
 
 // TestManager_EnsureWaylandNoCgo compiles only under

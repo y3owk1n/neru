@@ -2,7 +2,7 @@
 
 package linux
 
-import "github.com/y3owk1n/neru/internal/derrors"
+import "github.com/y3owk1n/neru/v2/internal/derrors"
 
 // errUinputScrollNoCGO reports that uinput scroll injection is compiled out.
 // Callers check it with derrors.IsNotSupported.

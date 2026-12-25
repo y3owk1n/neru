@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // Tokens the fakes pass around. Opaque to the policy. Tests check which was

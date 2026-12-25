@@ -2,7 +2,7 @@
 
 package native
 
-import "github.com/y3owk1n/neru/internal/adapter/accessibility/native/windows"
+import "github.com/y3owk1n/neru/v2/internal/adapter/accessibility/native/windows"
 
 // These aliases and forwards bind the shell in client.go and query.go to this
 // platform.

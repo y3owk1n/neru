@@ -3,9 +3,9 @@ package ipcctrl
 import (
 	"context"
 
-	"github.com/y3owk1n/neru/internal/adapter/ipc"
-	"github.com/y3owk1n/neru/internal/domain/element"
-	"github.com/y3owk1n/neru/internal/domain/modecmd"
+	"github.com/y3owk1n/neru/v2/internal/adapter/ipc"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/domain/modecmd"
 )
 
 // probeOptions is what a hints probe needs. A probe draws and enters nothing,

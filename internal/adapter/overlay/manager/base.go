@@ -6,13 +6,13 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/grid"
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/hints"
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/modeindicator"
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/recursivegrid"
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/stickyindicator"
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/virtualpointer"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/grid"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/hints"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/modeindicator"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/recursivegrid"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/stickyindicator"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/virtualpointer"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // defaultSubscriberCapacity sizes the subscriber map. A session has a handful.

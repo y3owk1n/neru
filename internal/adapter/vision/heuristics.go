@@ -4,7 +4,7 @@ import (
 	"image"
 	"math"
 
-	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/config"
 )
 
 // DetectedRegion is a region of interest the detection pass found: a word

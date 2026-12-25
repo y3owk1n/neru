@@ -7,9 +7,9 @@ import (
 	"runtime"
 	"testing"
 
-	hotkeys "github.com/y3owk1n/neru/internal/adapter/hotkeys/darwin"
-	"github.com/y3owk1n/neru/internal/adapter/logger"
-	"github.com/y3owk1n/neru/internal/adapter/platform/darwin" // Link CGO implementations
+	hotkeys "github.com/y3owk1n/neru/v2/internal/adapter/hotkeys/darwin"
+	"github.com/y3owk1n/neru/v2/internal/adapter/logger"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin" // Link CGO implementations
 )
 
 // Lock the main thread during init so TestMain runs on it.

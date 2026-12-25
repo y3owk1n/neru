@@ -7,7 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/config"
 )
 
 // Overlay holds the sticky modifiers indicator config and theme on non-darwin

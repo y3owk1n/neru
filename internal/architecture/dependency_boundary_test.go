@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-const forbiddenImport = "github.com/y3owk1n/neru/internal/adapter/platform/darwin"
+const forbiddenImport = "github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin"
 
 func TestDarwinImportBoundary(t *testing.T) {
 	repoRoot := findRepoRoot(t)

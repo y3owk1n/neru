@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform"
 )
 
 // XKB names of the keys the X11 tests press: the key left of W, and right Ctrl,

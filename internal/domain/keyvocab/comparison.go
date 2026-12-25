@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/domain/parity"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/parity"
 )
 
 // What NormalizeKeyForComparison returns for the control characters a tap

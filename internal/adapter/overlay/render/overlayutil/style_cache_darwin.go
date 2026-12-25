@@ -6,7 +6,7 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin"
 )
 
 // CachedStyle holds pointers to C strings for style properties.

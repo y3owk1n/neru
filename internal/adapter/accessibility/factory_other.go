@@ -5,8 +5,8 @@ package accessibility
 import (
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/accessibility/ax"
-	"github.com/y3owk1n/neru/internal/adapter/accessibility/native"
+	"github.com/y3owk1n/neru/v2/internal/adapter/accessibility/ax"
+	"github.com/y3owk1n/neru/v2/internal/adapter/accessibility/native"
 )
 
 // NewPlatformAXClient returns the native client: AXUIElement on macOS, UI

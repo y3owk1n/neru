@@ -6,10 +6,10 @@ import (
 	"image"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform"
-	"github.com/y3owk1n/neru/internal/adapter/platform/linux/inject"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/linux/inject"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 func TestMouseActions_NoBackend(t *testing.T) {

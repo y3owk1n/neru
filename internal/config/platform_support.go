@@ -3,9 +3,9 @@ package config
 import (
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/domain/modecmd"
-	"github.com/y3owk1n/neru/internal/domain/parity"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/modecmd"
+	"github.com/y3owk1n/neru/v2/internal/domain/parity"
 )
 
 // Why an option's platform column is narrower than every platform. Users read

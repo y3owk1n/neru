@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 func TestNewf(t *testing.T) {

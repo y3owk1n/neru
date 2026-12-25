@@ -2,7 +2,7 @@
 
 package linux
 
-import "github.com/y3owk1n/neru/internal/derrors"
+import "github.com/y3owk1n/neru/v2/internal/derrors"
 
 // uinputKeyboardAvailable is false without CGO. FeedKey falls through to the
 // compositor backends, which report CodeNotSupported here.

@@ -92,11 +92,11 @@ Writing a client:
   as unknown, and its replies have none. Send `{"action":"ping"}` first to
   find out which you have.
 
-A Go program can import `github.com/y3owk1n/neru/client` instead of writing
+A Go program can import `github.com/y3owk1n/neru/v2/client` instead of writing
 any of this. It finds the endpoint the way the CLI does, sends `protocol` 2,
 and returns typed replies for `status`, `describe`, the queries and `watch`. Its API
 follows the rule above and breaks only at a major Neru release. See the
-[package documentation](https://pkg.go.dev/github.com/y3owk1n/neru/client).
+[package documentation](https://pkg.go.dev/github.com/y3owk1n/neru/v2/client).
 
 ## Schemas
 

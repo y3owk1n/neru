@@ -20,9 +20,9 @@ import (
 	"github.com/godbus/dbus/v5"
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/accessibility/ax"
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/adapter/accessibility/ax"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
 )
 
 // Both scan paths run against a fake application on a private dbus-daemon.

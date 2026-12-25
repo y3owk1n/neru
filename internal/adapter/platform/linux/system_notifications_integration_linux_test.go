@@ -10,8 +10,8 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/linux"
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/linux"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // Desktop Notification Specification names, spelled out here so a wrong name

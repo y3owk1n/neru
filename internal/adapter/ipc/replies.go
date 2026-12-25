@@ -1,6 +1,6 @@
 package ipc
 
-import "github.com/y3owk1n/neru/client"
+import "github.com/y3owk1n/neru/v2/client"
 
 // Reply types live in the public client package, shared with Go clients.
 

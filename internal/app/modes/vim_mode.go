@@ -5,7 +5,7 @@ import (
 	"image"
 	"runtime/debug"
 
-	"github.com/y3owk1n/neru/internal/domain/modecmd"
+	"github.com/y3owk1n/neru/v2/internal/domain/modecmd"
 )
 
 // Mode, then the optional extensions vim mode implements (extensions.go).

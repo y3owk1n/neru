@@ -4,8 +4,8 @@ import (
 	"context"
 	"image"
 
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // MockMousePort is a mock implementation of ports.MousePort.

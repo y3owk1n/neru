@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // TestSimulation_ConfigReloadGridRace is the regression for #1277.

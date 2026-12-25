@@ -8,10 +8,10 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/ipc"
-	"github.com/y3owk1n/neru/internal/app/modes"
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/domain/state"
+	"github.com/y3owk1n/neru/v2/internal/adapter/ipc"
+	"github.com/y3owk1n/neru/v2/internal/app/modes"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/state"
 )
 
 // resolveMouseButtonPhase maps a click with --state or --toggle to the action

@@ -10,12 +10,12 @@ import (
 
 	"go.uber.org/zap"
 
-	eventtaplinux "github.com/y3owk1n/neru/internal/adapter/eventtap/linux"
-	"github.com/y3owk1n/neru/internal/adapter/platform"
-	linuxplatform "github.com/y3owk1n/neru/internal/adapter/platform/linux"
-	"github.com/y3owk1n/neru/internal/adapter/platform/mousestate"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/action"
+	eventtaplinux "github.com/y3owk1n/neru/v2/internal/adapter/eventtap/linux"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform"
+	linuxplatform "github.com/y3owk1n/neru/v2/internal/adapter/platform/linux"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/mousestate"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // linuxHeldButtons records which mouse buttons Neru is holding down.

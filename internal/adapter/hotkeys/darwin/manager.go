@@ -9,10 +9,10 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/logger"
-	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/adapter/logger"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 type callbackPair struct {

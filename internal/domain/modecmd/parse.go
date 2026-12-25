@@ -3,7 +3,7 @@ package modecmd
 import (
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // Messages about the command's overall shape.

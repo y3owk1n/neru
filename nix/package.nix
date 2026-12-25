@@ -192,10 +192,10 @@ else
     ldflags = [
       "-s"
       "-w"
-      "-X github.com/y3owk1n/neru/internal/buildinfo.Version=${finalAttrs.version}"
+      "-X github.com/y3owk1n/neru/v2/internal/buildinfo.Version=${finalAttrs.version}"
     ]
     ++ lib.optionals (commitHash != null) [
-      "-X github.com/y3owk1n/neru/internal/buildinfo.GitCommit=${commitHash}"
+      "-X github.com/y3owk1n/neru/v2/internal/buildinfo.GitCommit=${commitHash}"
     ];
 
     subPackages = [ "cmd/neru" ];
@@ -253,7 +253,7 @@ else
     postInstall = ''
       # generate man pages
       mkdir -p $out/share/man/man1
-      go run -ldflags="-X github.com/y3owk1n/neru/internal/buildinfo.Version=${finalAttrs.version}" ./cmd/genman $out/share/man/man1
+      go run -ldflags="-X github.com/y3owk1n/neru/v2/internal/buildinfo.Version=${finalAttrs.version}" ./cmd/genman $out/share/man/man1
 
       # install shell completions
       if ${lib.boolToString (stdenv.buildPlatform.canExecute stdenv.hostPlatform)}; then

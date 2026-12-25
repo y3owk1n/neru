@@ -3,7 +3,7 @@ package config
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // placementSideways is a placement no validator accepts.

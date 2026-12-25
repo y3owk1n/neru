@@ -3,8 +3,8 @@ package app
 import (
 	"context"
 
-	"github.com/y3owk1n/neru/internal/app/keybinding"
-	"github.com/y3owk1n/neru/internal/app/sequence"
+	"github.com/y3owk1n/neru/v2/internal/app/keybinding"
+	"github.com/y3owk1n/neru/v2/internal/app/sequence"
 )
 
 // newSequenceExecutor builds the executor. Dependencies go in as functions

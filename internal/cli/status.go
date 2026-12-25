@@ -3,7 +3,7 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/y3owk1n/neru/internal/cli/cliutil"
+	"github.com/y3owk1n/neru/v2/internal/cli/cliutil"
 )
 
 // StatusCmd is the CLI status command.

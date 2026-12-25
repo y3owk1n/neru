@@ -10,8 +10,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/logonce"
-	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/logonce"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin"
 )
 
 // WarnLatch re-exports logonce.Latch for the darwin render components.

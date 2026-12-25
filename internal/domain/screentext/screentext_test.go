@@ -8,7 +8,7 @@ import (
 
 	"github.com/y3owk1n/fude/vim"
 
-	"github.com/y3owk1n/neru/internal/domain/screentext"
+	"github.com/y3owk1n/neru/v2/internal/domain/screentext"
 )
 
 // wordSave is a word several screens share.

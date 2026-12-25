@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/modecmd"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/modecmd"
 )
 
 // The spellings a user-declared mode is entered with.

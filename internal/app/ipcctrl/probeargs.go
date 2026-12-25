@@ -3,8 +3,8 @@ package ipcctrl
 import (
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/adapter/ipc"
-	"github.com/y3owk1n/neru/internal/domain/modecmd"
+	"github.com/y3owk1n/neru/v2/internal/adapter/ipc"
+	"github.com/y3owk1n/neru/v2/internal/domain/modecmd"
 )
 
 // probeArgs walks a hints probe's arguments, handling both "--flag=value" and

@@ -9,12 +9,12 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/grid"
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/hints"
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/recursivegrid"
-	"github.com/y3owk1n/neru/internal/domain"
-	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/manager"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/grid"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/hints"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/recursivegrid"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	domainGrid "github.com/y3owk1n/neru/v2/internal/domain/grid"
 )
 
 const (

@@ -7,7 +7,7 @@ import (
 	"image"
 	"os"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/compositorcli"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/compositorcli"
 )
 
 // Cursor position from compositor IPC. Hyprland doesn't reliably send the

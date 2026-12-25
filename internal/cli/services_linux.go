@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/buildinfo"
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/buildinfo"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // Linux service management is a systemd user unit only, ordered against the

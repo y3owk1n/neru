@@ -6,9 +6,9 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // Adapter implements ports.KeyFeedPort. Normalization is shared. Only postKey

@@ -9,15 +9,15 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay"
-	rendergrid "github.com/y3owk1n/neru/internal/adapter/overlay/render/grid"
-	renderhints "github.com/y3owk1n/neru/internal/adapter/overlay/render/hints"
-	renderrecursivegrid "github.com/y3owk1n/neru/internal/adapter/overlay/render/recursivegrid"
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain"
-	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay"
+	rendergrid "github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/grid"
+	renderhints "github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/hints"
+	renderrecursivegrid "github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/recursivegrid"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	domainGrid "github.com/y3owk1n/neru/v2/internal/domain/grid"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // blockedDestroyTimeout is how long a test waits for a Destroy that must

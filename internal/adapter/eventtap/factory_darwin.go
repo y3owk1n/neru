@@ -5,8 +5,8 @@ package eventtap
 import (
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/eventtap/darwin"
-	"github.com/y3owk1n/neru/internal/adapter/eventtap/tap"
+	"github.com/y3owk1n/neru/v2/internal/adapter/eventtap/darwin"
+	"github.com/y3owk1n/neru/v2/internal/adapter/eventtap/tap"
 )
 
 // NewEventTap returns the Quartz event tap on macOS.

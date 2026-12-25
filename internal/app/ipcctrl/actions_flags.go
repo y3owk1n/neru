@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/adapter/ipc"
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/adapter/ipc"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // Flag sets shared by several actions. Each action declares the flags it

@@ -3,7 +3,7 @@ package modes
 import (
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // monitorSelectFrame builds the picker frame: one target per display, with

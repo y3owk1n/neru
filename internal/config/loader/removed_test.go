@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/config/loader"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/config/loader"
 )
 
 // Options v2 removed, and what each refusal says.

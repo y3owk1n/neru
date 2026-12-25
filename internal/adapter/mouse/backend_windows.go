@@ -3,7 +3,7 @@
 package mouse
 
 import (
-	"github.com/y3owk1n/neru/internal/adapter/platform/windows"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/windows"
 )
 
 func platformBackend() backend {

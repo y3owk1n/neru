@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
 )
 
 func TestLoadWithValidation_AppHotkeys(t *testing.T) {

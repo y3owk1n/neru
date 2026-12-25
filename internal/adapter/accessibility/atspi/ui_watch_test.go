@@ -11,7 +11,7 @@ import (
 	"github.com/godbus/dbus/v5"
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 const (

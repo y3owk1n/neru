@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/docsregion"
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/domain/modecmd"
-	"github.com/y3owk1n/neru/internal/domain/parity"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/docsregion"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/modecmd"
+	"github.com/y3owk1n/neru/v2/internal/domain/parity"
 )
 
 // Markers around the generated region. They include the command that writes

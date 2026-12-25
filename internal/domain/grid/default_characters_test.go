@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain/grid"
+	"github.com/y3owk1n/neru/v2/internal/domain/grid"
 )
 
 // TestDefaultCharacters_OmitsO exists because `o` looks like `0` at label size.

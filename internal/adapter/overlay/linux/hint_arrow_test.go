@@ -6,10 +6,10 @@ import (
 	"image"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
-	hintscomponent "github.com/y3owk1n/neru/internal/adapter/overlay/render/hints"
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/badge"
+	hintscomponent "github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/hints"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // These tests check two hint placement decisions this overlay makes: where a

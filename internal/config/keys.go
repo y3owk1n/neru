@@ -5,9 +5,9 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
 )
 
 // StringOrStringArray unmarshals from a TOML string or array of strings.

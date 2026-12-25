@@ -1,12 +1,12 @@
 package config
 
 import (
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/element"
-	"github.com/y3owk1n/neru/internal/domain/event"
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
-	"github.com/y3owk1n/neru/internal/domain/modecmd"
-	"github.com/y3owk1n/neru/internal/domain/parity"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/domain/event"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/domain/modecmd"
+	"github.com/y3owk1n/neru/v2/internal/domain/parity"
 )
 
 // Semantic roles added to the clickable roles when their hints flags are on.

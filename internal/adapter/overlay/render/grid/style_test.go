@@ -3,8 +3,8 @@ package grid
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
-	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/badge"
+	"github.com/y3owk1n/neru/v2/internal/config"
 )
 
 type mockThemeProvider struct {

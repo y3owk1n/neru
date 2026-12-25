@@ -20,12 +20,12 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/overlayutil"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/overlayutil"
 	// Links the Objective-C behind overlay.h. See ADR 0009.
-	_ "github.com/y3owk1n/neru/internal/adapter/platform/darwin"
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/recursivegrid"
+	_ "github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/recursivegrid"
 )
 
 //export recursiveGridResizeCompletionCallback

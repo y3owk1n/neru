@@ -6,7 +6,7 @@ import (
 	"context"
 	"os/exec"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // OpenExternal opens a URL or file path with the macOS default handler.

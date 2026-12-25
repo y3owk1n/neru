@@ -8,7 +8,7 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
-	"github.com/y3owk1n/neru/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
 )
 
 // atspiRoleNames lists AT-SPI role names in AtspiRole order, so the index is

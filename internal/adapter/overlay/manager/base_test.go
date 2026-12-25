@@ -4,8 +4,8 @@ import (
 	"image"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/manager"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 func TestBase_SwitchToRealTransitions(t *testing.T) {

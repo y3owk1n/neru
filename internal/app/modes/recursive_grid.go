@@ -6,15 +6,15 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/app/components"
-	componentrecursivegrid "github.com/y3owk1n/neru/internal/app/components/recursivegrid"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/domain/geometry"
-	"github.com/y3owk1n/neru/internal/domain/modecmd"
-	"github.com/y3owk1n/neru/internal/domain/recursivegrid"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/app/components"
+	componentrecursivegrid "github.com/y3owk1n/neru/v2/internal/app/components/recursivegrid"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/geometry"
+	"github.com/y3owk1n/neru/v2/internal/domain/modecmd"
+	"github.com/y3owk1n/neru/v2/internal/domain/recursivegrid"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // activateRecursiveGridModeWithAction activates recursive-grid mode with the

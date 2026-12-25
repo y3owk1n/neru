@@ -2,7 +2,7 @@
 
 package keyfeed
 
-import "github.com/y3owk1n/neru/internal/derrors"
+import "github.com/y3owk1n/neru/v2/internal/derrors"
 
 // postKey returns CodeNotSupported. No shipped target builds this. key_feed in
 // ports.PlatformCapabilities reports stub.

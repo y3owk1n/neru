@@ -6,8 +6,8 @@ import (
 	"image"
 	"math"
 
-	pixels "github.com/y3owk1n/neru/internal/adapter/vision/frame"
-	"github.com/y3owk1n/neru/internal/derrors"
+	pixels "github.com/y3owk1n/neru/v2/internal/adapter/vision/frame"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // Params are the detector's tunables. Defaults are wl-kbptr's values, shipped

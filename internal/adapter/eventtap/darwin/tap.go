@@ -21,8 +21,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/eventtap/tap"
-	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
+	"github.com/y3owk1n/neru/v2/internal/adapter/eventtap/tap"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin"
 )
 
 type callbackEventKind uint8

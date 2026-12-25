@@ -3,7 +3,7 @@ package mocks
 import (
 	"sync"
 
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // MockSystrayPort is an in-memory implementation of ports.SystrayPort.

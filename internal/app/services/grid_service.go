@@ -3,7 +3,7 @@ package services
 import (
 	"context"
 
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // GridService reports the health of the overlay grid mode draws on. Drawing

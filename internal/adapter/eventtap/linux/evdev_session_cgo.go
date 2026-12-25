@@ -8,9 +8,9 @@ package linux
 import (
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay"
-	overlaymanager "github.com/y3owk1n/neru/internal/adapter/overlay/manager"
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay"
+	overlaymanager "github.com/y3owk1n/neru/v2/internal/adapter/overlay/manager"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
 )
 
 // evdevSession consumes key events while a mode is open, on the run goroutine.

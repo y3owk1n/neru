@@ -2,7 +2,7 @@
 
 package tap
 
-import "github.com/y3owk1n/neru/internal/domain/action"
+import "github.com/y3owk1n/neru/v2/internal/domain/action"
 
 // SyntheticModifierSink is an optional Tap extension for backends that can't
 // tell injected modifier keys from the user's. Only X11 needs it. XTest keys

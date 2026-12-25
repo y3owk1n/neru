@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/manager"
 )
 
 func TestVimSpin_StepsUntilStopped(t *testing.T) {

@@ -5,7 +5,7 @@ package linux
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 func TestUinputModifierCodes(t *testing.T) {

@@ -6,9 +6,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/motion"
-	recursivegridcomponent "github.com/y3owk1n/neru/internal/adapter/overlay/render/recursivegrid"
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/motion"
+	recursivegridcomponent "github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/recursivegrid"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // Recursive grid depth transition, using the render/motion curve. A goroutine

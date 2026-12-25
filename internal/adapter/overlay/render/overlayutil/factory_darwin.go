@@ -14,8 +14,8 @@ import (
 	"go.uber.org/zap"
 
 	// Links the Objective-C behind overlay.h. See ADR 0009.
-	_ "github.com/y3owk1n/neru/internal/adapter/platform/darwin"
-	"github.com/y3owk1n/neru/internal/derrors"
+	_ "github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // BaseOverlay holds the common components for an overlay.

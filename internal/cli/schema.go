@@ -3,8 +3,8 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/y3owk1n/neru/internal/configschema"
-	"github.com/y3owk1n/neru/internal/ipcschema"
+	"github.com/y3owk1n/neru/v2/internal/configschema"
+	"github.com/y3owk1n/neru/v2/internal/ipcschema"
 )
 
 var schemaCmd = &cobra.Command{

@@ -8,12 +8,12 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
-	gridcomponent "github.com/y3owk1n/neru/internal/adapter/overlay/render/grid"
-	recursivegridcomponent "github.com/y3owk1n/neru/internal/adapter/overlay/render/recursivegrid"
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/domain"
-	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/manager"
+	gridcomponent "github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/grid"
+	recursivegridcomponent "github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/recursivegrid"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	domainGrid "github.com/y3owk1n/neru/v2/internal/domain/grid"
 )
 
 // #1691. textPrim gets the device size, which is the fitted size times the

@@ -3,11 +3,11 @@ package config
 import (
 	"slices"
 
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/domain/element"
-	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
+	domainGrid "github.com/y3owk1n/neru/v2/internal/domain/grid"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
 )
 
 const (

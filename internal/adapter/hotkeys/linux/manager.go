@@ -8,10 +8,10 @@ import (
 
 	"go.uber.org/zap"
 
-	eventtaplinux "github.com/y3owk1n/neru/internal/adapter/eventtap/linux"
-	"github.com/y3owk1n/neru/internal/adapter/platform"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/ports"
+	eventtaplinux "github.com/y3owk1n/neru/v2/internal/adapter/eventtap/linux"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 const waylandStopTimeout = 3 * time.Second

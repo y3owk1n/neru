@@ -10,7 +10,7 @@ import (
 	"github.com/godbus/dbus/v5"
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/linux"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/linux"
 )
 
 const (

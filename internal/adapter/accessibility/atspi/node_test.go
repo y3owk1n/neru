@@ -6,7 +6,7 @@ import (
 	"image"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
 )
 
 // Every attribute is kept, and a node with no area is dropped.

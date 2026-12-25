@@ -3,8 +3,8 @@ package config_test
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // vimExitChord is a chord vim does not use, bound to leave the mode.

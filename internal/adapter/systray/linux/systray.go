@@ -10,8 +10,8 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
-	"github.com/y3owk1n/neru/internal/adapter/systray/icon"
-	"github.com/y3owk1n/neru/internal/adapter/systray/menuitem"
+	"github.com/y3owk1n/neru/v2/internal/adapter/systray/icon"
+	"github.com/y3owk1n/neru/v2/internal/adapter/systray/menuitem"
 )
 
 // Linux tray API: menu tree and item state, served by the SNI and dbusmenu

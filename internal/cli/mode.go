@@ -1,6 +1,6 @@
 package cli
 
-import "github.com/y3owk1n/neru/internal/domain"
+import "github.com/y3owk1n/neru/v2/internal/domain"
 
 // ModeCmd is the CLI command that enters a user-declared mode.
 var ModeCmd = BuildModeCommand(ModeConfig{

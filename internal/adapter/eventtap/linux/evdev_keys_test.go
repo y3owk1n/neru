@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
 )
 
 func TestEvdevModifierName(t *testing.T) {

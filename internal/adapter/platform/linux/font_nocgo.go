@@ -2,7 +2,7 @@
 
 package linux
 
-import "github.com/y3owk1n/neru/internal/ports"
+import "github.com/y3owk1n/neru/v2/internal/ports"
 
 // NewFontResolver returns a ports.FontResolver without fontconfig. It maps
 // generic aliases to the Linux baselines and passes other names through.

@@ -3,7 +3,7 @@ package app
 import (
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform"
 )
 
 // noCGOLinuxUnavailable is what a CGO_ENABLED=0 Linux daemon can't do. Each

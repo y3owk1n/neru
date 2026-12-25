@@ -1,6 +1,6 @@
 package ipcctrl
 
-import "github.com/y3owk1n/neru/internal/adapter/ipc"
+import "github.com/y3owk1n/neru/v2/internal/adapter/ipc"
 
 // succeed builds a success reply with a message and no data.
 func succeed(message string) ipc.Response {

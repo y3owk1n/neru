@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/schematest"
+	"github.com/y3owk1n/neru/v2/internal/schematest"
 )
 
 // The words the cases below repeat.

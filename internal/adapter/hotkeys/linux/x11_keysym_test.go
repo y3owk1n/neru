@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
 )
 
 // X11 keysym values from X11/keysym.h. Literals because `go test` rejects cgo

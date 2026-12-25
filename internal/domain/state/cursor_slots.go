@@ -5,7 +5,7 @@ import (
 	"maps"
 	"sync"
 
-	"github.com/y3owk1n/neru/internal/domain/event"
+	"github.com/y3owk1n/neru/v2/internal/domain/event"
 )
 
 // DefaultCursorSlot is the slot used when none is named. It's an ordinary

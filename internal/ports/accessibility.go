@@ -4,7 +4,7 @@ import (
 	"context"
 	"image"
 
-	"github.com/y3owk1n/neru/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
 )
 
 // AccessibilityPort wraps the platform accessibility API (AXUIElement on

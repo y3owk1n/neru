@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/adapter/ipc"
+	"github.com/y3owk1n/neru/v2/internal/adapter/ipc"
 )
 
 func parseCSV(input string) []string {

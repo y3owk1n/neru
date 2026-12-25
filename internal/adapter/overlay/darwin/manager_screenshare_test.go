@@ -6,9 +6,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/darwin"
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/grid"
-	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/darwin"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/grid"
+	"github.com/y3owk1n/neru/v2/internal/config"
 )
 
 // Run under -race. state.AppState calls the screen share callback with `go`, so

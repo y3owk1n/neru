@@ -3,7 +3,7 @@ package config
 import (
 	"strings"
 
-	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
+	domainGrid "github.com/y3owk1n/neru/v2/internal/domain/grid"
 )
 
 // GridCharacters returns grid.characters, or hints.hint_characters when it's

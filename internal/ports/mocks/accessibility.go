@@ -3,8 +3,8 @@ package mocks
 import (
 	"context"
 
-	"github.com/y3owk1n/neru/internal/domain/element"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // MockAccessibilityPort is a mock implementation of ports.AccessibilityPort.

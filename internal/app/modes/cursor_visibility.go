@@ -3,8 +3,8 @@ package modes
 import (
 	"time"
 
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // CursorVisibilitySupported reports whether the platform can hide the system

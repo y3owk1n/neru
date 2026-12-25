@@ -1,8 +1,8 @@
 package modeindicator
 
 import (
-	"github.com/y3owk1n/neru/internal/app/services/indicator"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/app/services/indicator"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // Service manages the mode indicator's visibility, size and position.

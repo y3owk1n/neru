@@ -8,7 +8,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // These need a live display server (Xvfb or headless wlroots) and are the only

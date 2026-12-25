@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/hookref"
+	"github.com/y3owk1n/neru/v2/internal/hookref"
 )
 
 func TestHooksReference_Generated(t *testing.T) {

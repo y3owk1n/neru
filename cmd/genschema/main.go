@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/y3owk1n/neru/internal/configschema"
-	"github.com/y3owk1n/neru/internal/ipcschema"
+	"github.com/y3owk1n/neru/v2/internal/configschema"
+	"github.com/y3owk1n/neru/v2/internal/ipcschema"
 )
 
 func main() {

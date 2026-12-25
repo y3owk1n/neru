@@ -8,7 +8,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/config"
 )
 
 // Overlay manages the rendering of recursive_grid overlays using native platform APIs (non-darwin stub).

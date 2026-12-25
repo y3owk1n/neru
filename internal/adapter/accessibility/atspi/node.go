@@ -5,7 +5,7 @@ package atspi
 import (
 	"image"
 
-	"github.com/y3owk1n/neru/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
 )
 
 // atspiWindow implements ax.Window for an AT-SPI frame.

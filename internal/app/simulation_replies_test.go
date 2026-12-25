@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/ipc"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/adapter/ipc"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
 )
 
 func TestSimulation_ConfigSetInvalidInput(t *testing.T) {

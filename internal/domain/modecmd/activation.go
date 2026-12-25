@@ -1,6 +1,6 @@
 package modecmd
 
-import "github.com/y3owk1n/neru/internal/domain"
+import "github.com/y3owk1n/neru/v2/internal/domain"
 
 // Activation is the typed intent to enter a mode: the mode plus every flag
 // given. Parsing and the CLI both produce one.

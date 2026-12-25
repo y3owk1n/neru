@@ -4,8 +4,8 @@ import (
 	"image"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain"
-	domainrecursivegrid "github.com/y3owk1n/neru/internal/domain/recursivegrid"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	domainrecursivegrid "github.com/y3owk1n/neru/v2/internal/domain/recursivegrid"
 )
 
 // The key case is a zero next layout. The mode leaves it zero at the deepest

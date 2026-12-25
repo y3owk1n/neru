@@ -12,7 +12,7 @@ import "C"
 import (
 	"unsafe"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/manager"
 )
 
 var _ manager.MonitorSelector = (*Manager)(nil)

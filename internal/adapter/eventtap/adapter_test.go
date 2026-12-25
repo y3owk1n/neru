@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/adapter/eventtap"
-	"github.com/y3owk1n/neru/internal/adapter/eventtap/tap"
+	"github.com/y3owk1n/neru/v2/internal/adapter/eventtap"
+	"github.com/y3owk1n/neru/v2/internal/adapter/eventtap/tap"
 )
 
 // blockedCallTimeout bounds a call that must not block. A lock inversion parks

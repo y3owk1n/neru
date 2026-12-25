@@ -5,8 +5,8 @@ package inject
 import (
 	"sync"
 
-	"github.com/y3owk1n/neru/internal/adapter/eventtap/tap"
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/adapter/eventtap/tap"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // Global because the injection entry points are package functions named by

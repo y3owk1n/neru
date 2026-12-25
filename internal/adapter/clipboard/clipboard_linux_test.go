@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/clipboard"
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/adapter/clipboard"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // The copiers the tests install.

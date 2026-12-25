@@ -10,8 +10,8 @@ import (
 
 	"go.uber.org/zap"
 
-	configpkg "github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/domain"
+	configpkg "github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // focusedAppCell holds the focused app the app watcher last announced. It's

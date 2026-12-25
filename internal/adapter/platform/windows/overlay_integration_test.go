@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	winplatform "github.com/y3owk1n/neru/internal/adapter/platform/windows"
+	winplatform "github.com/y3owk1n/neru/v2/internal/adapter/platform/windows"
 )
 
 // Real Win32 overlay integration tests. Not run in default CI, run them in a

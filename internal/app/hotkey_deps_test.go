@@ -8,7 +8,7 @@ import (
 	"slices"
 	"testing"
 
-	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
+	portmocks "github.com/y3owk1n/neru/v2/internal/ports/mocks"
 )
 
 func TestHotkeyBinderDeps_EarlyPublish(t *testing.T) {

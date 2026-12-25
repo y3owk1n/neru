@@ -5,8 +5,8 @@ import (
 	"image"
 	"math"
 
-	pixels "github.com/y3owk1n/neru/internal/adapter/vision/frame"
-	"github.com/y3owk1n/neru/internal/derrors"
+	pixels "github.com/y3owk1n/neru/v2/internal/adapter/vision/frame"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // inkStep is the smallest per-channel step between neighbors that counts as

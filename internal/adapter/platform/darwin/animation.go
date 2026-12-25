@@ -2,7 +2,7 @@
 
 package darwin
 
-import "github.com/y3owk1n/neru/internal/domain/motion"
+import "github.com/y3owk1n/neru/v2/internal/domain/motion"
 
 var animationSourceSlot cgoSlot[motion.AnimationSource]
 

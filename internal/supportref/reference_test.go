@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain/parity"
-	"github.com/y3owk1n/neru/internal/supportref"
+	"github.com/y3owk1n/neru/v2/internal/domain/parity"
+	"github.com/y3owk1n/neru/v2/internal/supportref"
 )
 
 func TestTable_NarrowWords(t *testing.T) {

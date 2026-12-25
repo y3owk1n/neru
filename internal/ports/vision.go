@@ -4,8 +4,8 @@ import (
 	"context"
 	"image"
 
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
 )
 
 // VisionPort detects UI elements from screen captures through text

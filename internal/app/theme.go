@@ -3,7 +3,7 @@ package app
 import (
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // bridgeThemeProvider implements config.ThemeProvider using a SystemPort.

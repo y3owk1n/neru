@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/domain/state"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/state"
 )
 
 // waitForCallbacks blocks until waitGroup is done, failing after

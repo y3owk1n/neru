@@ -4,7 +4,7 @@ import (
 	"image"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 func TestGenerateCellsWithRegions_Degenerate(t *testing.T) {

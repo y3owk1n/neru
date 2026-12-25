@@ -5,7 +5,7 @@ import (
 
 	"go.uber.org/zap"
 
-	domainHint "github.com/y3owk1n/neru/internal/domain/hint"
+	domainHint "github.com/y3owk1n/neru/v2/internal/domain/hint"
 )
 
 // ProbeHints returns the labeled hints that hints mode would draw for the

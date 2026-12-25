@@ -5,12 +5,12 @@ package main
 import (
 	"go.uber.org/zap"
 
-	eventtaplinux "github.com/y3owk1n/neru/internal/adapter/eventtap/linux"
-	"github.com/y3owk1n/neru/internal/adapter/platform"
-	"github.com/y3owk1n/neru/internal/adapter/platform/linux"
-	"github.com/y3owk1n/neru/internal/adapter/systray"
-	"github.com/y3owk1n/neru/internal/app"
-	"github.com/y3owk1n/neru/internal/derrors"
+	eventtaplinux "github.com/y3owk1n/neru/v2/internal/adapter/eventtap/linux"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/linux"
+	"github.com/y3owk1n/neru/v2/internal/adapter/systray"
+	"github.com/y3owk1n/neru/v2/internal/app"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 type linuxDaemonHost struct{}

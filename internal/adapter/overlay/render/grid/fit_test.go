@@ -7,10 +7,10 @@ import (
 
 	"go.uber.org/zap"
 
-	gridcomponent "github.com/y3owk1n/neru/internal/adapter/overlay/render/grid"
-	"github.com/y3owk1n/neru/internal/config"
-	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
-	"github.com/y3owk1n/neru/internal/ports"
+	gridcomponent "github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/grid"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	domainGrid "github.com/y3owk1n/neru/v2/internal/domain/grid"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // runeWidthPerSize is how wide the fake measurer makes a rune, close to what a

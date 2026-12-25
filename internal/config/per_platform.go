@@ -3,8 +3,8 @@ package config
 import (
 	"reflect"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/parity"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/parity"
 )
 
 // PerPlatform is an option with a value per platform, so one config file can

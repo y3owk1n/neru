@@ -3,8 +3,8 @@ package indicator
 import (
 	"context"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // Base is the shared part of an indicator service: visibility, surface size and

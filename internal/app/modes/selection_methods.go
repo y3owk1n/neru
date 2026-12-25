@@ -3,7 +3,7 @@ package modes
 import (
 	"image"
 
-	"github.com/y3owk1n/neru/internal/app/components/session"
+	"github.com/y3owk1n/neru/v2/internal/app/components/session"
 )
 
 // selectionMethods holds the selection, cursor follow and capture scope

@@ -2,7 +2,7 @@
 
 package linux
 
-import "github.com/y3owk1n/neru/internal/ports"
+import "github.com/y3owk1n/neru/v2/internal/ports"
 
 // x11HeldHotkeys tracks which grabbed keys are down, so a hold reports one
 // press and one release. Keyed by keycode since the modifier may be up by

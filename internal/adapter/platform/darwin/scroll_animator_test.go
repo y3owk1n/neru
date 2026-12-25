@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // scrollChunk is one posted scroll and its modifiers.

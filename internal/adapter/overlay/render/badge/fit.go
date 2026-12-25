@@ -4,7 +4,7 @@ import (
 	"image"
 	"math"
 
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // fitFill is the share of a box a fitted label may fill. The margin allows for

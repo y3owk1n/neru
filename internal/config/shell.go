@@ -5,8 +5,8 @@ import (
 	"runtime"
 	"slices"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/parity"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/parity"
 )
 
 // The shells general.shell starts with. Windows names cmd.exe by its usual

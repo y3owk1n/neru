@@ -8,7 +8,7 @@ import (
 
 	"go.uber.org/zap"
 
-	winplatform "github.com/y3owk1n/neru/internal/adapter/platform/windows"
+	winplatform "github.com/y3owk1n/neru/v2/internal/adapter/platform/windows"
 )
 
 // The foreground hook and the display window run on their own pump threads

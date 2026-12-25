@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/adapter/ipc"
+	"github.com/y3owk1n/neru/v2/internal/adapter/ipc"
 )
 
 // toggleStateFlag sets a toggle to a given state, so scripts don't have to

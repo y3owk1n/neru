@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/configschema"
+	"github.com/y3owk1n/neru/v2/internal/configschema"
 )
 
 // Editors read the committed schema.

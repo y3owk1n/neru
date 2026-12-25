@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/config"
 )
 
 // Where macOS turns a configured placement into the HINT_PLACEMENT_* constant

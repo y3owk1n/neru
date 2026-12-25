@@ -149,7 +149,7 @@ neru watch --event mode_enter,mode_exit   # one JSON line per mode change
 ```
 
 ```go
-neru := client.New()   // github.com/y3owk1n/neru/client
+neru := client.New()   // github.com/y3owk1n/neru/v2/client
 status, err := neru.Status(ctx)
 _, err = neru.Send(ctx, "hints", "--action", "left_click")
 ```

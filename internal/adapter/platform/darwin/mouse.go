@@ -10,11 +10,11 @@ import "C"
 import (
 	"image"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/cursoranim"
-	"github.com/y3owk1n/neru/internal/adapter/platform/mousestate"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/domain/geometry"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/cursoranim"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/mousestate"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/geometry"
 )
 
 // heldButtons records which mouse buttons Neru is currently holding down.

@@ -6,7 +6,7 @@ import (
 	"image"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/manager"
 )
 
 // Vim's fonts, badge padding and corners are points, as on macOS and Windows.

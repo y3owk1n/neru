@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // linuxApplicationNameByPID returns the process name from /proc/<pid>/comm.

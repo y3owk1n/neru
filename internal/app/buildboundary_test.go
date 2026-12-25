@@ -9,7 +9,7 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform"
 )
 
 // See ADR 0012 for build variants.

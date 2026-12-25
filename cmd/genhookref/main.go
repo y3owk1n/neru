@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/y3owk1n/neru/internal/docsregion"
-	"github.com/y3owk1n/neru/internal/hookref"
+	"github.com/y3owk1n/neru/v2/internal/docsregion"
+	"github.com/y3owk1n/neru/v2/internal/hookref"
 )
 
 func main() {

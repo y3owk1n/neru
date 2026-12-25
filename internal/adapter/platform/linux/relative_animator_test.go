@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/cursoranim"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/motion"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/cursoranim"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/motion"
 )
 
 // deltaRecorder captures the motions a drain injects, so tests check exactness

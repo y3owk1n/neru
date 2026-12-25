@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // Markers delimit one generated region. They name the command that writes it,

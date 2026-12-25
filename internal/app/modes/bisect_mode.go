@@ -4,8 +4,8 @@ import (
 	"context"
 	"image"
 
-	"github.com/y3owk1n/neru/internal/domain/bisect"
-	"github.com/y3owk1n/neru/internal/domain/modecmd"
+	"github.com/y3owk1n/neru/v2/internal/domain/bisect"
+	"github.com/y3owk1n/neru/v2/internal/domain/modecmd"
 )
 
 // Mode, then the optional extensions bisect implements (extensions.go).

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/cursoranim"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/cursoranim"
 )
 
 // relativeCursorAnimator animates relative moves on backends that only trust

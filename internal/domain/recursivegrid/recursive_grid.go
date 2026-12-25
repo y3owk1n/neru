@@ -3,8 +3,8 @@ package recursivegrid
 import (
 	"image"
 
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/geometry"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/geometry"
 )
 
 const (

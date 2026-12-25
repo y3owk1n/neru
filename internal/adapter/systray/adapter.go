@@ -1,7 +1,7 @@
 package systray
 
 import (
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // Adapter implements ports.SystrayPort over the platform tray backends

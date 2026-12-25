@@ -10,7 +10,7 @@ import "C"
 import (
 	"unsafe"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // CheckAccessibilityPermissions verifies that the application has been granted

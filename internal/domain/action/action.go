@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // unknownLabel is the String() result for values outside the defined enums.

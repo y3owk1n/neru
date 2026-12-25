@@ -1,6 +1,6 @@
 package modecmd
 
-import "github.com/y3owk1n/neru/internal/domain/parity"
+import "github.com/y3owk1n/neru/v2/internal/domain/parity"
 
 // PlatformSupport declares the platforms each mode flag does something on.
 // TestModeFlagPlatforms fails when a flag is missing

@@ -6,7 +6,7 @@ import (
 	"net"
 	"os"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // authorizePeer refuses a connection from another user. The socket's file

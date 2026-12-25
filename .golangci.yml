@@ -15,7 +15,7 @@ formatters:
             sections:
                 - standard
                 - default
-                - prefix(github.com/y3owk1n/neru)
+                - prefix(github.com/y3owk1n/neru/v2)
 linters:
     default: all
     disable:
@@ -50,7 +50,7 @@ linters:
                 # platform_stub.go).
                 darwin-platform-import:
                     deny:
-                        - pkg: "github.com/y3owk1n/neru/internal/adapter/platform/darwin"
+                        - pkg: "github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin"
                           desc: >
                               Do not import platform/darwin directly. Use ports.SystemPort
                               or create a build-tagged platform_darwin.go / platform_stub.go

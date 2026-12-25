@@ -3,9 +3,9 @@ package virtualpointer_test
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/app/services/virtualpointer"
-	"github.com/y3owk1n/neru/internal/ports"
-	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
+	"github.com/y3owk1n/neru/v2/internal/app/services/virtualpointer"
+	"github.com/y3owk1n/neru/v2/internal/ports"
+	portmocks "github.com/y3owk1n/neru/v2/internal/ports/mocks"
 )
 
 // The overlay sets size and color, so the service passes only the position.

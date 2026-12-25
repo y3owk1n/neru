@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/ipcendpoint"
+	"github.com/y3owk1n/neru/v2/internal/ipcendpoint"
 )
 
 // shortTempDir returns a temp directory short enough to bind a socket in

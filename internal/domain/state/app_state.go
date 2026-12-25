@@ -3,8 +3,8 @@ package state
 import (
 	"sync"
 
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/event"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/event"
 )
 
 // ModeExitReason indicates how the most recent mode was exited.

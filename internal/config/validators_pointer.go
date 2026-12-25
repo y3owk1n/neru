@@ -3,9 +3,9 @@ package config
 import (
 	"unicode/utf8"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/domain/motion"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/motion"
 )
 
 // ValidateStickyModifiers validates sticky modifier settings.

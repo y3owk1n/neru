@@ -3,7 +3,7 @@ package ipcctrl
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/ipc"
+	"github.com/y3owk1n/neru/v2/internal/adapter/ipc"
 )
 
 func TestParseActionArgs_StateToggle(t *testing.T) {

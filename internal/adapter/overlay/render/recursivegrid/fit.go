@@ -3,7 +3,7 @@ package recursivegrid
 import (
 	"image"
 
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // FittedSizes holds the label and sub-key preview font sizes for one draw,

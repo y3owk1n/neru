@@ -3,7 +3,7 @@ package modifierstate
 import (
 	"slices"
 
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // Key is one modifier key on the live keyboard. Left and right keys both

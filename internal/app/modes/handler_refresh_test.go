@@ -10,17 +10,17 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 
-	"github.com/y3owk1n/neru/internal/app/components"
-	gridcomponent "github.com/y3owk1n/neru/internal/app/components/grid"
-	hintscomponent "github.com/y3owk1n/neru/internal/app/components/hints"
-	"github.com/y3owk1n/neru/internal/app/components/scroll"
-	"github.com/y3owk1n/neru/internal/app/services"
-	configpkg "github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/domain"
-	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
-	domainHint "github.com/y3owk1n/neru/internal/domain/hint"
-	"github.com/y3owk1n/neru/internal/domain/state"
-	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
+	"github.com/y3owk1n/neru/v2/internal/app/components"
+	gridcomponent "github.com/y3owk1n/neru/v2/internal/app/components/grid"
+	hintscomponent "github.com/y3owk1n/neru/v2/internal/app/components/hints"
+	"github.com/y3owk1n/neru/v2/internal/app/components/scroll"
+	"github.com/y3owk1n/neru/v2/internal/app/services"
+	configpkg "github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	domainGrid "github.com/y3owk1n/neru/v2/internal/domain/grid"
+	domainHint "github.com/y3owk1n/neru/v2/internal/domain/hint"
+	"github.com/y3owk1n/neru/v2/internal/domain/state"
+	portmocks "github.com/y3owk1n/neru/v2/internal/ports/mocks"
 )
 
 // newThemeChangeHintsHandler builds a handler in hints mode with a collection

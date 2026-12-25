@@ -16,11 +16,11 @@ import (
 	"time"
 	"unsafe"
 
-	eventtaplinux "github.com/y3owk1n/neru/internal/adapter/eventtap/linux"
-	_ "github.com/y3owk1n/neru/internal/adapter/platform/linux"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
-	"github.com/y3owk1n/neru/internal/ports"
+	eventtaplinux "github.com/y3owk1n/neru/v2/internal/adapter/eventtap/linux"
+	_ "github.com/y3owk1n/neru/v2/internal/adapter/platform/linux"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 const x11HotkeyPollInterval = 10 * time.Millisecond

@@ -5,7 +5,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/config"
 )
 
 // Run blocks, repeating actions until ctx is canceled. The caller dispatches

@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/configalert"
-	"github.com/y3owk1n/neru/internal/adapter/platform/linux"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/configalert"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/linux"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // newLinuxSystemAdapter builds the adapter for backend and tells it whether

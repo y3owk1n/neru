@@ -3,7 +3,7 @@ package ports
 import (
 	"sync"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // TextMetrics is the size of one line of text at one font, in the units of the

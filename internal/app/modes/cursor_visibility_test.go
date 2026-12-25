@@ -4,9 +4,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain/state"
-	"github.com/y3owk1n/neru/internal/ports"
-	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
+	"github.com/y3owk1n/neru/v2/internal/domain/state"
+	"github.com/y3owk1n/neru/v2/internal/ports"
+	portmocks "github.com/y3owk1n/neru/v2/internal/ports/mocks"
 )
 
 // cursorHidingSystem is a SystemPort that can hide the cursor and records

@@ -10,8 +10,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform"
-	platformlinux "github.com/y3owk1n/neru/internal/adapter/platform/linux"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform"
+	platformlinux "github.com/y3owk1n/neru/v2/internal/adapter/platform/linux"
 )
 
 const (

@@ -13,13 +13,13 @@ import (
 	"go.uber.org/zap"
 	"golang.org/x/sys/windows"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/logonce"
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
-	gridcomponent "github.com/y3owk1n/neru/internal/adapter/overlay/render/grid"
-	hintscomponent "github.com/y3owk1n/neru/internal/adapter/overlay/render/hints"
-	recursivegridcomponent "github.com/y3owk1n/neru/internal/adapter/overlay/render/recursivegrid"
-	winplatform "github.com/y3owk1n/neru/internal/adapter/platform/windows"
-	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/logonce"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/badge"
+	gridcomponent "github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/grid"
+	hintscomponent "github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/hints"
+	recursivegridcomponent "github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/recursivegrid"
+	winplatform "github.com/y3owk1n/neru/v2/internal/adapter/platform/windows"
+	domainGrid "github.com/y3owk1n/neru/v2/internal/domain/grid"
 )
 
 // overlayWindow is the part of winplatform.OverlayWindow that winOverlay uses.

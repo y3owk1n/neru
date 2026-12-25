@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
-	gridcomponent "github.com/y3owk1n/neru/internal/adapter/overlay/render/grid"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/manager"
+	gridcomponent "github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/grid"
 )
 
 // subgridCancelWait is how long the cancel below gets before the test calls it

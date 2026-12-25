@@ -6,7 +6,7 @@ import (
 	"context"
 	"image"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // Every capture backend needs cgo (XGetImage, wl_shm screencopy, PipeWire), so

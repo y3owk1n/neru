@@ -4,7 +4,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/config"
 )
 
 const goosWindows = "windows"

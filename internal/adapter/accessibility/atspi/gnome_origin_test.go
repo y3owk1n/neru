@@ -9,8 +9,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/gnomeshell"
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/gnomeshell"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 const (

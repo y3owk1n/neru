@@ -5,7 +5,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/ipc"
+	"github.com/y3owk1n/neru/v2/internal/adapter/ipc"
 )
 
 // goosWindows keys Windows in the foreign roles table.

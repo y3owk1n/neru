@@ -3,7 +3,7 @@ package tap
 import (
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
 )
 
 // Modifier names in canonical chord order.

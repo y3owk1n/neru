@@ -8,12 +8,12 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/kwin"
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/kwin"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // KDE origin source. KWin has no CLI, so geometry comes from the script
-// [github.com/y3owk1n/neru/internal/adapter/platform/kwin] installs, the bridge
+// [github.com/y3owk1n/neru/v2/internal/adapter/platform/kwin] installs, the bridge
 // SystemPort.FocusedWindowBounds also reads.
 
 // kwinGeometry is the part of the bridge this source uses. It's an interface so

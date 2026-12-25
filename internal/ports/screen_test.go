@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 const (

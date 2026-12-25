@@ -5,8 +5,8 @@ package accessibility
 import (
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/accessibility/atspi"
-	"github.com/y3owk1n/neru/internal/adapter/accessibility/ax"
+	"github.com/y3owk1n/neru/v2/internal/adapter/accessibility/atspi"
+	"github.com/y3owk1n/neru/v2/internal/adapter/accessibility/ax"
 )
 
 // NewPlatformAXClient returns the AT-SPI client. AT-SPI activates on the first

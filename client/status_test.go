@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/y3owk1n/neru/client"
+	"github.com/y3owk1n/neru/v2/client"
 )
 
 func TestStatusData_SortedMapJSON(t *testing.T) {

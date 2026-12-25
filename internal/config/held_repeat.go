@@ -5,8 +5,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/domain/motion"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/motion"
 )
 
 // HeldRepeatActionName returns the name of a lone "action <name> ..." binding, or "".

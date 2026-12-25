@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	darwinplatform "github.com/y3owk1n/neru/internal/adapter/platform/darwin"
+	darwinplatform "github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin"
 )
 
 // These tests are for the darwin platform package but live here because they

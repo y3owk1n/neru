@@ -149,7 +149,7 @@ func TestCgoIncludes_NativeBridge(t *testing.T) {
 
 // modulePath is this module's import path, used to turn a directory into an
 // import path.
-const modulePath = "github.com/y3owk1n/neru"
+const modulePath = "github.com/y3owk1n/neru/v2"
 
 // bridgeConsumerFloor is the fewest package to bridge edges expected (nineteen
 // today). Fewer than ten means the matching broke.

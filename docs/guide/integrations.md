@@ -98,14 +98,14 @@ What `--targets` refuses and how its targets behave is covered under
 
 ## Go client
 
-A Go program can import `github.com/y3owk1n/neru/client` to talk to the
+A Go program can import `github.com/y3owk1n/neru/v2/client` to talk to the
 daemon. It finds the endpoint the same way the `neru` CLI does. It returns
 typed replies for the status, the queries and the watch stream. Other commands
 go through `Send`, which takes the same words `neru` takes after the command
 name.
 
 ```bash
-go get github.com/y3owk1n/neru/client
+go get github.com/y3owk1n/neru/v2/client
 ```
 
 It needs Go 1.27, the version Neru's `go.mod` declares, and a daemon from
@@ -122,7 +122,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/y3owk1n/neru/client"
+	"github.com/y3owk1n/neru/v2/client"
 )
 
 func main() {
@@ -173,7 +173,7 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/y3owk1n/neru/client"
+	"github.com/y3owk1n/neru/v2/client"
 )
 
 func main() {
@@ -203,4 +203,4 @@ The package follows the protocol's
 [compatibility rule](../reference/ipc.md#compatibility). It changes in
 breaking ways only at a major Neru release. Ignore fields and events you do
 not know. The full API
-is on [pkg.go.dev](https://pkg.go.dev/github.com/y3owk1n/neru/client).
+is on [pkg.go.dev](https://pkg.go.dev/github.com/y3owk1n/neru/v2/client).

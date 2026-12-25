@@ -18,9 +18,9 @@ import (
 	"unsafe"
 
 	// Blank-import to link the wayland-scanner generated protocol objects.
-	_ "github.com/y3owk1n/neru/internal/adapter/platform/linux/wlr_protocol"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/ports"
+	_ "github.com/y3owk1n/neru/v2/internal/adapter/platform/linux/wlr_protocol"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 const wlrootsScreenNameBufferSize = 128

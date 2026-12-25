@@ -6,7 +6,7 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/overlayutil"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/overlayutil"
 )
 
 // The bridge keeps label pointers between draws.

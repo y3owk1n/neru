@@ -10,13 +10,13 @@ import (
 
 	"go.uber.org/zap"
 
-	platformwindows "github.com/y3owk1n/neru/internal/adapter/platform/windows"
-	"github.com/y3owk1n/neru/internal/adapter/vision/contour"
-	"github.com/y3owk1n/neru/internal/adapter/vision/segment"
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/element"
-	"github.com/y3owk1n/neru/internal/ports"
+	platformwindows "github.com/y3owk1n/neru/v2/internal/adapter/platform/windows"
+	"github.com/y3owk1n/neru/v2/internal/adapter/vision/contour"
+	"github.com/y3owk1n/neru/v2/internal/adapter/vision/segment"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // Windows captures with GDI BitBlt (platform/windows/screencapture.go). As on

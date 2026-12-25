@@ -1,6 +1,6 @@
 package domain
 
-import "github.com/y3owk1n/neru/internal/domain/action"
+import "github.com/y3owk1n/neru/v2/internal/domain/action"
 
 // Mode names as strings.
 const (

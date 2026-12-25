@@ -3,7 +3,7 @@
 package cli
 
 import (
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // unsupportedServices is the error every services subcommand returns on a

@@ -3,7 +3,7 @@ package hints
 import (
 	"image"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/badge"
 )
 
 // Layout is where one hint draws, in device pixels.

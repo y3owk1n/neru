@@ -113,7 +113,7 @@ vendor = "go"
 [[build.step]]
 run = """
 set -eu
-bi=github.com/y3owk1n/neru/internal/buildinfo
+bi=$(go list -m)/internal/buildinfo
 go build -mod=vendor -trimpath -ldflags="-s -w -X $bi.Version={{tag}} -X $bi.GitCommit=$(git rev-parse --short HEAD) -X $bi.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)" -o neru ./cmd/neru
 mkdir -p man
 go run -mod=vendor -ldflags="-X $bi.Version={{tag}}" ./cmd/genman man
@@ -132,7 +132,7 @@ function Check { if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
 Push-Location cmd/neru
 go run -mod=vendor github.com/tc-hib/go-winres simply --icon ../../assets/neru-appicon.png --manifest gui --arch {{arch}} --file-description "Neru keyboard-driven navigation tool" --product-name Neru --original-filename neru.exe; Check
 Pop-Location
-$bi = 'github.com/y3owk1n/neru/internal/buildinfo'
+$bi = "$(go list -m)/internal/buildinfo"
 $commit = git rev-parse --short HEAD; Check
 $date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
 go build -mod=vendor -trimpath "-ldflags=-s -w -X $bi.Version={{tag}} -X $bi.GitCommit=$commit -X $bi.BuildDate=$date" -o neru.exe ./cmd/neru; Check

@@ -1,8 +1,8 @@
 package loader
 
 import (
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // ResolveDerived turns the written config into the running one. It runs

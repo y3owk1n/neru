@@ -1,7 +1,7 @@
 package overlay
 
 import (
-	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/manager"
 )
 
 // Aliases for the manager package vocabulary, which lives there so backends

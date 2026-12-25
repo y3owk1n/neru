@@ -5,8 +5,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay"
-	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay"
+	"github.com/y3owk1n/neru/v2/internal/config"
 )
 
 // lifecycleManager records the screen-share toggle and the config

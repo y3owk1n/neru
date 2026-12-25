@@ -9,8 +9,8 @@ import (
 
 	"github.com/spf13/cobra/doc"
 
-	"github.com/y3owk1n/neru/internal/buildinfo"
-	"github.com/y3owk1n/neru/internal/cli"
+	"github.com/y3owk1n/neru/v2/internal/buildinfo"
+	"github.com/y3owk1n/neru/v2/internal/cli"
 )
 
 func main() {

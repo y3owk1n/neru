@@ -3,7 +3,7 @@ package fontgeneric_test
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/fontgeneric"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/fontgeneric"
 )
 
 // testFamilies is a made-up set of a platform's three families. The values

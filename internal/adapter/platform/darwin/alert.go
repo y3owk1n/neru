@@ -11,7 +11,7 @@ import "C"
 import (
 	"unsafe"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/configalert"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/configalert"
 )
 
 // ConfigOnboardingChoice is the user's choice in the config onboarding alert.

@@ -12,8 +12,8 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/y3owk1n/neru/internal/cli"
-	"github.com/y3owk1n/neru/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/cli"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
 )
 
 // cliTestRoles is the roles command name as registered on RootCmd.

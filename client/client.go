@@ -18,8 +18,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/ipcendpoint"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/ipcendpoint"
 )
 
 // ProtocolVersion is the protocol this package speaks. A daemon on a lower one

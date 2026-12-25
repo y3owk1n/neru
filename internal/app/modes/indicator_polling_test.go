@@ -7,15 +7,15 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/app/components"
-	gridcomponent "github.com/y3owk1n/neru/internal/app/components/grid"
-	recursivegridcomponent "github.com/y3owk1n/neru/internal/app/components/recursivegrid"
-	"github.com/y3owk1n/neru/internal/app/services/modeindicator"
-	configpkg "github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/state"
-	"github.com/y3owk1n/neru/internal/ports"
-	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
+	"github.com/y3owk1n/neru/v2/internal/app/components"
+	gridcomponent "github.com/y3owk1n/neru/v2/internal/app/components/grid"
+	recursivegridcomponent "github.com/y3owk1n/neru/v2/internal/app/components/recursivegrid"
+	"github.com/y3owk1n/neru/v2/internal/app/services/modeindicator"
+	configpkg "github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/state"
+	"github.com/y3owk1n/neru/v2/internal/ports"
+	portmocks "github.com/y3owk1n/neru/v2/internal/ports/mocks"
 )
 
 // newIndicatorPollingHandler builds a handler whose polling tick draws the

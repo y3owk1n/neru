@@ -3,7 +3,7 @@
 package app
 
 import (
-	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin"
 )
 
 // setupThemeObserver refreshes theme-aware styles when macOS switches between

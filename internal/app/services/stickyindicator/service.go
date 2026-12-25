@@ -3,9 +3,9 @@ package stickyindicator
 import (
 	"runtime"
 
-	"github.com/y3owk1n/neru/internal/app/services/indicator"
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/app/services/indicator"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // Service manages the sticky modifiers indicator's visibility, size and

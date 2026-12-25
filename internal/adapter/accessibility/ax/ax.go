@@ -3,7 +3,7 @@ package ax
 import (
 	"context"
 
-	"github.com/y3owk1n/neru/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
 )
 
 // Element is a generic accessibility element.

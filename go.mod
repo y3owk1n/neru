@@ -1,4 +1,4 @@
-module github.com/y3owk1n/neru
+module github.com/y3owk1n/neru/v2
 
 go 1.27
 

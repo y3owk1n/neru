@@ -7,7 +7,7 @@ import (
 	"image"
 	"unsafe"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // Screen capture through GDI: BitBlt from the desktop DC into a top-down

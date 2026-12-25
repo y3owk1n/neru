@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // removedOptions maps each option v2 removed to the option that replaces it.

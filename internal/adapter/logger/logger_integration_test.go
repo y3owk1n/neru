@@ -12,7 +12,7 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 
-	"github.com/y3owk1n/neru/internal/adapter/logger"
+	"github.com/y3owk1n/neru/v2/internal/adapter/logger"
 )
 
 const (

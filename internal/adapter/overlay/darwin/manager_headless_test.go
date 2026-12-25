@@ -5,9 +5,9 @@ package darwin_test
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/darwin"
-	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
-	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/darwin"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/manager"
+	"github.com/y3owk1n/neru/v2/internal/config"
 )
 
 // Uses a zero Manager because Init is a process-wide singleton that creates a

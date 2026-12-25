@@ -5,10 +5,10 @@ package app
 import (
 	"go.uber.org/zap"
 
-	eventtapdarwin "github.com/y3owk1n/neru/internal/adapter/eventtap/darwin"
-	"github.com/y3owk1n/neru/internal/adapter/eventtap/tap"
-	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
-	infrasystray "github.com/y3owk1n/neru/internal/adapter/systray"
+	eventtapdarwin "github.com/y3owk1n/neru/v2/internal/adapter/eventtap/darwin"
+	"github.com/y3owk1n/neru/v2/internal/adapter/eventtap/tap"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin"
+	infrasystray "github.com/y3owk1n/neru/v2/internal/adapter/systray"
 )
 
 // The factory only builds the macOS tap, which sends typed characters.

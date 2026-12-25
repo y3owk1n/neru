@@ -1,8 +1,8 @@
 package hints
 
 import (
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // StyleMode is the visual styling for hint overlays, shared by every

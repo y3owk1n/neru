@@ -3,8 +3,8 @@ package modeindicator_test
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/app/services/modeindicator"
-	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
+	"github.com/y3owk1n/neru/v2/internal/app/services/modeindicator"
+	portmocks "github.com/y3owk1n/neru/v2/internal/ports/mocks"
 )
 
 func TestService_UpdateIndicatorPosition(t *testing.T) {

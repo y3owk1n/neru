@@ -3,7 +3,7 @@ package action_test
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 func TestParseModifiers(t *testing.T) {

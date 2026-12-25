@@ -9,8 +9,8 @@ package inject
 import "C"
 
 import (
-	"github.com/y3owk1n/neru/internal/adapter/platform/modifierstate"
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/modifierstate"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // x11ModifierKeysyms lists every modifier keysym, canonical key first. Both

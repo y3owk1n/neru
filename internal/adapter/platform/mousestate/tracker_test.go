@@ -4,8 +4,8 @@ import (
 	"image"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/mousestate"
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/mousestate"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 func TestTracker_ZeroValue(t *testing.T) {

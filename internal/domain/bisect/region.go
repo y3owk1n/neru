@@ -4,7 +4,7 @@ import (
 	"image"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // MinSide is the smallest side a cut leaves, in screen pixels. A cut that

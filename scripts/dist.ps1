@@ -31,6 +31,6 @@ $binDir = Join-Path $Out 'bin'
 $manDir = Join-Path $Out 'share\man\man1'
 New-Item -ItemType Directory -Force -Path $binDir, $manDir | Out-Null
 Copy-Item $Bin (Join-Path $binDir 'neru.exe')
-& go run "-ldflags=-X github.com/y3owk1n/neru/internal/buildinfo.Version=$Version" ./cmd/genman $manDir | Out-Null
+& go run "-ldflags=-X github.com/y3owk1n/neru/v2/internal/buildinfo.Version=$Version" ./cmd/genman $manDir | Out-Null
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Write-Host "$([char]0x2713) Release layout assembled in $Out"

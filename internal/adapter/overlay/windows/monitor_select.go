@@ -7,8 +7,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
-	winplatform "github.com/y3owk1n/neru/internal/adapter/platform/windows"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/manager"
+	winplatform "github.com/y3owk1n/neru/v2/internal/adapter/platform/windows"
 )
 
 // Manager implements the optional monitor select extension.

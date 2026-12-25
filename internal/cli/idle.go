@@ -1,6 +1,6 @@
 package cli
 
-import "github.com/y3owk1n/neru/internal/domain"
+import "github.com/y3owk1n/neru/v2/internal/domain"
 
 // IdleCmd is the CLI idle command. It takes no flags, and the shared builder
 // rejects any given.

@@ -2,7 +2,7 @@
 
 package linux
 
-import "github.com/y3owk1n/neru/internal/domain/keyvocab"
+import "github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
 
 // x11ModifierTrack is the X11 grab's modifier state for sticky toggles. Evdev
 // arms its own way (evdevSession.armIfClear). TestStickyArming checks that

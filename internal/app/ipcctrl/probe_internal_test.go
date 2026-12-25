@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/ipc"
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/adapter/ipc"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // probeCommand builds a probe request as the CLI sends it. The action names

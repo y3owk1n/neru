@@ -3,7 +3,7 @@ package hint
 import (
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // Router handles hint-related key routing and returns routing results.

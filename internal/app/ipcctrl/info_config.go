@@ -9,9 +9,9 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/ipc"
-	"github.com/y3owk1n/neru/internal/config/loader"
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/adapter/ipc"
+	"github.com/y3owk1n/neru/v2/internal/config/loader"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 func (c *Controller) handleConfigSet(ctx context.Context, cmd ipc.Command) ipc.Response {

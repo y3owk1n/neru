@@ -3,7 +3,7 @@ package grid
 import (
 	"math"
 
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // Candidate is a valid grid configuration.

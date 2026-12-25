@@ -3,7 +3,7 @@ package grid
 import (
 	"image"
 
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // roundingFactor rounds a positive quotient to the nearest pixel before

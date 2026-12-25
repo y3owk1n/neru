@@ -5,7 +5,7 @@ package linux
 import (
 	"sync"
 
-	"github.com/y3owk1n/neru/internal/domain/motion"
+	"github.com/y3owk1n/neru/v2/internal/domain/motion"
 )
 
 // animationSource supplies the smooth cursor and scroll settings, set once at

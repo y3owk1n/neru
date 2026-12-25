@@ -1,6 +1,6 @@
 package cli
 
-import "github.com/y3owk1n/neru/internal/domain"
+import "github.com/y3owk1n/neru/v2/internal/domain"
 
 // VimCmd is the CLI vim command.
 var VimCmd = BuildModeCommand(ModeConfig{

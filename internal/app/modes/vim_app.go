@@ -14,9 +14,9 @@ import (
 	"github.com/y3owk1n/fude/vim"
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/app/services"
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/domain/screentext"
+	"github.com/y3owk1n/neru/v2/internal/app/services"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/screentext"
 )
 
 const (

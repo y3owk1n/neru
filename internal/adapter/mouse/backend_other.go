@@ -5,8 +5,8 @@ package mouse
 import (
 	"image"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // platformBackend returns CodeNotSupported for everything. No shipped target

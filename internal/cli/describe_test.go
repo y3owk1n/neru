@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/client"
+	"github.com/y3owk1n/neru/v2/client"
 )
 
 func TestSchemaCmd(t *testing.T) {

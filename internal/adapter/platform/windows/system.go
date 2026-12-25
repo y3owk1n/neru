@@ -12,11 +12,11 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/cursoranim"
-	wintray "github.com/y3owk1n/neru/internal/adapter/systray/windows"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/geometry"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/cursoranim"
+	wintray "github.com/y3owk1n/neru/v2/internal/adapter/systray/windows"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/geometry"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // SystemAdapter implements ports.SystemPort for Windows.

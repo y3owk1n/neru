@@ -4,7 +4,7 @@ import (
 	"image"
 	"math"
 
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // Size rules in logical pixels. They describe desktop UI and aren't tuning

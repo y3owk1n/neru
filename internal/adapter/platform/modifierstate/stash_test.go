@@ -4,7 +4,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/modifierstate"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/modifierstate"
 )
 
 // button numbers are arbitrary. A stash only ever passes them back.

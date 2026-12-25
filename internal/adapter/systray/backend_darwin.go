@@ -2,7 +2,7 @@
 
 package systray
 
-import "github.com/y3owk1n/neru/internal/adapter/systray/darwin"
+import "github.com/y3owk1n/neru/v2/internal/adapter/systray/darwin"
 
 // menuItem aliases the backend's menu item for the shared adapter.go.
 type menuItem = darwin.MenuItem

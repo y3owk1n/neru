@@ -7,7 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/accessibility"
+	"github.com/y3owk1n/neru/v2/internal/adapter/accessibility"
 )
 
 // newTestAdapter builds an adapter over the mock AX client with no exclusions.

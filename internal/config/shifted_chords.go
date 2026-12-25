@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // shiftedSymbols maps each character Shift types on a US layout to its key.

@@ -5,12 +5,12 @@ package app
 import (
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/appwatcher"
-	eventtaplinux "github.com/y3owk1n/neru/internal/adapter/eventtap/linux"
-	"github.com/y3owk1n/neru/internal/adapter/eventtap/tap"
-	"github.com/y3owk1n/neru/internal/adapter/platform/linux/inject"
-	infrasystray "github.com/y3owk1n/neru/internal/adapter/systray"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/adapter/appwatcher"
+	eventtaplinux "github.com/y3owk1n/neru/v2/internal/adapter/eventtap/linux"
+	"github.com/y3owk1n/neru/v2/internal/adapter/eventtap/tap"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/linux/inject"
+	infrasystray "github.com/y3owk1n/neru/v2/internal/adapter/systray"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // The factory only builds the Linux tap, so it must implement all three.

@@ -9,7 +9,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/vision/contour"
+	"github.com/y3owk1n/neru/v2/internal/adapter/vision/contour"
 )
 
 // testParams are wl-kbptr's numbers, the ones config ships as defaults.

@@ -6,8 +6,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/badge"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // errNoTextLayer is what the failing measurer fails with.

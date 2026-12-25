@@ -3,8 +3,8 @@ package mocks
 import (
 	"sync"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // MockAppWatcherPort is a mock implementation of ports.AppWatcherPort.

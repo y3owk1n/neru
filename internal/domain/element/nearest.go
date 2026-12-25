@@ -5,7 +5,7 @@ import (
 	"image"
 	"slices"
 
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // Off-axis weights for Toward, from the CSS Spatial Navigation draft. Drift

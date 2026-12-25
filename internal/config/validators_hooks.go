@@ -1,8 +1,8 @@
 package config
 
 import (
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/domain/event"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/event"
 )
 
 // HookField is the configuration path of the hook for name.

@@ -7,7 +7,7 @@ import (
 
 	"github.com/atotto/clipboard"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // writeText sets the clipboard as Unicode text through Win32. The library
