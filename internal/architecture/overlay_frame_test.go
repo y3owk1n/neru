@@ -85,7 +85,7 @@ func assertFieldsAreDomainValues(
 // isDomainValuePackage reports whether a Frame field may be typed from a
 // package: the standard library, or the domain this repo models.
 func isDomainValuePackage(path string) bool {
-	const repo = "github.com/y3owk1n/neru/"
+	const repo = "github.com/y3owk1n/neru/v2/"
 
 	if !strings.HasPrefix(path, repo) {
 		// Anything outside this module is either the standard library or a

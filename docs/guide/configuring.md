@@ -54,9 +54,8 @@ neru config reload     # apply it to the running daemon
 ```
 
 Run `neru config validate` after each edit. Besides errors, it prints
-warnings for unknown keys, options that do nothing on this platform, and
-deprecated keys. The file still loads with them, and a reload only writes
-them to the log.
+warnings for unknown keys and options that do nothing on this platform. The
+file still loads with them, and a reload only writes them to the log.
 
 A reload rebuilds hotkeys, overlays and services. If the file has an error, the
 reload fails and Neru keeps the previous config. At launch, an error stops

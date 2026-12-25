@@ -7,7 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/compositorcli"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/compositorcli"
 )
 
 // hyprlandOriginSource reads the screen origin from `hyprctl -j

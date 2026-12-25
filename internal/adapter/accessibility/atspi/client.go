@@ -15,11 +15,11 @@ import (
 	"github.com/godbus/dbus/v5"
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/accessibility/ax"
-	"github.com/y3owk1n/neru/internal/adapter/accessibility/native"
-	"github.com/y3owk1n/neru/internal/adapter/platform"
-	"github.com/y3owk1n/neru/internal/adapter/platform/linux"
-	"github.com/y3owk1n/neru/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/adapter/accessibility/ax"
+	"github.com/y3owk1n/neru/v2/internal/adapter/accessibility/native"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/linux"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
 )
 
 var errClientClosed = errors.New("AT-SPI client is closed")

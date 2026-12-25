@@ -31,13 +31,11 @@ func TestRunConfigValidate(t *testing.T) {
 			},
 		},
 		{
-			name: "a deprecated key is named with its replacement and the configuration still loads",
-			config: "[hints]\ndetect_mission_control = true\ninclude_dock_hints = true\n" +
-				"on_mission_control_activated = \"idle\"\n",
+			name:    "a removed key is refused and names its replacement",
+			config:  "[general]\nexec_shell = \"/bin/zsh\"\n",
+			wantErr: true,
 			wantLines: []string{
-				"Configuration is valid, with warnings:",
-				"hints.on_mission_control_activated is deprecated and is removed in v2. " +
-					"Move it to hooks.on_mission_control_activated",
+				"general.exec_shell was removed in v2, use general.shell instead",
 			},
 		},
 		{

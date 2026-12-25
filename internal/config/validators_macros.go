@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/event"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/event"
 )
 
 // ValidateMacros checks the [macros] table and every macro call. Calls are
@@ -205,22 +205,6 @@ func (c *Config) eachBindingAction(visit func(field, actionStr string) error) er
 
 	for _, mode := range c.modeBindingTables() {
 		err := visitTable(mode.field, mode.table, visit)
-		if err != nil {
-			return err
-		}
-	}
-
-	// The deprecated [hints] Mission Control hooks run like any binding.
-	hooks := []struct {
-		steps []string
-		field string
-	}{
-		{field: "hints.on_mission_control_activated", steps: c.Hints.OnMissionControlActivated},
-		{field: "hints.on_mission_control_deactivated", steps: c.Hints.OnMissionControlDeactivated},
-	}
-
-	for _, hook := range hooks {
-		err := visitActions(hook.field, hook.steps, visit)
 		if err != nil {
 			return err
 		}

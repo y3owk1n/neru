@@ -1,6 +1,6 @@
 package modeindicator
 
-import "github.com/y3owk1n/neru/internal/config"
+import "github.com/y3owk1n/neru/v2/internal/config"
 
 // customModeConfig returns the indicator config of a declared mode, or nil if
 // no declaration gave mode a label. Declared modes have no

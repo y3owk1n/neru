@@ -3,9 +3,10 @@ package config
 import (
 	"path/filepath"
 	"runtime"
+	"slices"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/parity"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/parity"
 )
 
 // The shells general.shell starts with. Windows names cmd.exe by its usual
@@ -28,35 +29,16 @@ func defaultShell() PerPlatform[[]string] {
 }
 
 // ShellCommand returns the command an exec step runs on goos, before the step's
-// command string is appended. It is general.shell, with the deprecated
-// exec_shell and exec_shell_args replacing the shell and its arguments when
-// they are set and not empty.
+// command string is appended.
 func (g GeneralConfig) ShellCommand(goos string) []string {
-	var (
-		shell string
-		args  []string
-	)
-
-	if argv := g.Shell.ForOS(goos); len(argv) > 0 {
-		shell, args = argv[0], argv[1:]
-	}
-
-	if g.ExecShell != nil && *g.ExecShell != "" {
-		shell = *g.ExecShell
-	}
-
-	if g.ExecShellArgs != nil && len(*g.ExecShellArgs) > 0 {
-		args = *g.ExecShellArgs
-	}
-
-	return append([]string{shell}, args...)
+	return slices.Clone(g.Shell.ForOS(goos))
 }
 
-// validateShell refuses a shell command that cannot run an exec step, and warns
-// about each deprecated key that is set. Every entry needs an argument. Only
-// the running platform's entry needs an absolute path, so one value such as
-// ["/bin/zsh", "-lc"] loads on macOS and Linux, and Windows refuses it.
-func (g GeneralConfig) validateShell(warnings *Warnings) error {
+// validateShell refuses a shell command that cannot run an exec step. Every
+// entry needs an argument. Only the running platform's entry needs an absolute
+// path, so one value such as ["/bin/zsh", "-lc"] loads on macOS and Linux, and
+// Windows refuses it.
+func (g GeneralConfig) validateShell() error {
 	// The entry this machine reads: its GOOS, or linux for every platform
 	// that is neither darwin nor windows.
 	running := parity.Platform(runtime.GOOS)
@@ -82,26 +64,6 @@ func (g GeneralConfig) validateShell(warnings *Warnings) error {
 				entry.value[0],
 			)
 		}
-	}
-
-	if g.ExecShell != nil && *g.ExecShell != "" {
-		if !filepath.IsAbs(*g.ExecShell) {
-			return derrors.Newf(
-				derrors.CodeInvalidConfig,
-				"general.exec_shell must be an absolute path (got: %q)",
-				*g.ExecShell,
-			)
-		}
-
-		warnings.Addf(
-			"general.exec_shell is deprecated and is removed in v2. Move it to general.shell",
-		)
-	}
-
-	if g.ExecShellArgs != nil && len(*g.ExecShellArgs) > 0 {
-		warnings.Addf(
-			"general.exec_shell_args is deprecated and is removed in v2. Move it to general.shell",
-		)
 	}
 
 	return nil

@@ -8,7 +8,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/domain/grid"
+	"github.com/y3owk1n/neru/v2/internal/domain/grid"
 )
 
 // gridSizes returns common displays, the extreme aspect ratios that cell sizing

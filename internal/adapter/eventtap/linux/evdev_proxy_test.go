@@ -15,7 +15,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
 )
 
 // testChord is the binding these tests press, spelled as a user would.

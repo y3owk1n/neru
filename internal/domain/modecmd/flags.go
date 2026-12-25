@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // Flag is a mode flag's long name without the dashes, as cobra registers it

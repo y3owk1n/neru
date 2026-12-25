@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/adapter/logger"
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/adapter/logger"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 const (

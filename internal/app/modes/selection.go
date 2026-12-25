@@ -5,10 +5,10 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/app/components/session"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/geometry"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/app/components/session"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/geometry"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // CurrentSelectionPoint returns the active mode's selection point, if any.

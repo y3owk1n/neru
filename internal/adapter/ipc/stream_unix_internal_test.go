@@ -11,7 +11,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // streamTestAction is the action the stream tests register.

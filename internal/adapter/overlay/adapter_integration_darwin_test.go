@@ -7,10 +7,10 @@ import (
 	"os"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/logger"
-	"github.com/y3owk1n/neru/internal/adapter/overlay"
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/adapter/logger"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // testThemeProvider is a simple ThemeProvider mock for integration tests.

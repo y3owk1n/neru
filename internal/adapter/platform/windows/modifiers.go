@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/modifierstate"
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/modifierstate"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // windowsModifierKeys lists every modifier virtual key, canonical first.

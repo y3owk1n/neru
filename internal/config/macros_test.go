@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/config"
 )
 
 func TestMacroArity(t *testing.T) {
@@ -319,7 +319,7 @@ func TestValidate_ActionSurfaces(t *testing.T) {
 			name: "mission control activated hook",
 			build: func(cfg *config.Config) {
 				missionControl(cfg)
-				cfg.Hints.OnMissionControlActivated = config.StringOrStringArray{unknownAction}
+				cfg.Hooks.OnMissionControlActivated = config.StringOrStringArray{unknownAction}
 			},
 			wantErr: errUnknownAction,
 		},
@@ -327,7 +327,7 @@ func TestValidate_ActionSurfaces(t *testing.T) {
 			name: "mission control deactivated hook",
 			build: func(cfg *config.Config) {
 				missionControl(cfg)
-				cfg.Hints.OnMissionControlDeactivated = config.StringOrStringArray{unknownAction}
+				cfg.Hooks.OnMissionControlDeactivated = config.StringOrStringArray{unknownAction}
 			},
 			wantErr: errUnknownAction,
 		},
@@ -335,7 +335,7 @@ func TestValidate_ActionSurfaces(t *testing.T) {
 			name: "macro call in a mission control hook",
 			build: func(cfg *config.Config) {
 				missionControl(cfg)
-				cfg.Hints.OnMissionControlActivated = config.StringOrStringArray{"macro nope"}
+				cfg.Hooks.OnMissionControlActivated = config.StringOrStringArray{"macro nope"}
 			},
 			wantErr: errNoMacroNamed,
 		},
@@ -385,8 +385,8 @@ func TestValidate_ValidActions(t *testing.T) {
 	cfg.Hints.DetectMissionControl = true
 	cfg.Hints.IncludeDockHints = true
 	cfg.Macros = map[string]config.StringOrStringArray{"real": {testActionLeftClick}}
-	cfg.Hints.OnMissionControlActivated = config.StringOrStringArray{"macro real"}
-	cfg.Hints.OnMissionControlDeactivated = config.StringOrStringArray{testActionLeftClick}
+	cfg.Hooks.OnMissionControlActivated = config.StringOrStringArray{"macro real"}
+	cfg.Hooks.OnMissionControlDeactivated = config.StringOrStringArray{testActionLeftClick}
 	cfg.MonitorSelect.Hotkeys = map[string]config.StringOrStringArray{"x": {config.CmdIdle}}
 	cfg.Hints.Hotkeys["Enter"] = config.StringOrStringArray{
 		"run 'macro real'",

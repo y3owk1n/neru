@@ -8,9 +8,9 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/derrors"
-	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	domainGrid "github.com/y3owk1n/neru/v2/internal/domain/grid"
 )
 
 // Overlay is the non-darwin grid overlay. The overlay manager draws on its

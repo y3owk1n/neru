@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/darwin"
-	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/darwin"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/manager"
 )
 
 // onMainThread sends calls to TestMain to run on the main thread.

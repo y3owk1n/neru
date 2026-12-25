@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/modecmd"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/modecmd"
 )
 
 // Literals the cases repeat, spelled out as a user writes them.

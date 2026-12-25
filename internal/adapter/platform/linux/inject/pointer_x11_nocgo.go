@@ -5,9 +5,9 @@ package inject
 import (
 	"image"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/scrollanim"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/scrollanim"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 func x11MoveMouseToPoint(point image.Point) error {

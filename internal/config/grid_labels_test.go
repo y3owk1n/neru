@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/config"
-	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	domainGrid "github.com/y3owk1n/neru/v2/internal/domain/grid"
 )
 
 // Grid inputs. gridLabelHintChars is used when grid.characters is blank.

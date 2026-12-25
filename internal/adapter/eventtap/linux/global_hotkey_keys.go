@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // Chords become an order independent signature so config bindings and live

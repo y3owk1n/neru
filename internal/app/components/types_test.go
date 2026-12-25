@@ -6,10 +6,10 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/app/components"
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/domain"
-	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
+	"github.com/y3owk1n/neru/v2/internal/app/components"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	domainGrid "github.com/y3owk1n/neru/v2/internal/domain/grid"
 )
 
 // testCharacters is the label alphabet the grid fixtures are built from.

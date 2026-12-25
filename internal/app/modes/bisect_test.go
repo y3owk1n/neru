@@ -7,14 +7,14 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/app/components"
-	componentbisect "github.com/y3owk1n/neru/internal/app/components/bisect"
-	"github.com/y3owk1n/neru/internal/app/services"
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/bisect"
-	"github.com/y3owk1n/neru/internal/domain/state"
-	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
+	"github.com/y3owk1n/neru/v2/internal/app/components"
+	componentbisect "github.com/y3owk1n/neru/v2/internal/app/components/bisect"
+	"github.com/y3owk1n/neru/v2/internal/app/services"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/bisect"
+	"github.com/y3owk1n/neru/v2/internal/domain/state"
+	portmocks "github.com/y3owk1n/neru/v2/internal/ports/mocks"
 )
 
 // bisectFixture is a handler in bisect mode over a 1000x800 screen that

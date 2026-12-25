@@ -5,9 +5,9 @@ package app
 import (
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/linux"
-	"github.com/y3owk1n/neru/internal/adapter/platform/linux/inject"
-	"github.com/y3owk1n/neru/internal/config/loader"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/linux"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/linux/inject"
+	"github.com/y3owk1n/neru/v2/internal/config/loader"
 )
 
 func configurePlatformRuntimeConfigProviders(cfgService *loader.Service, logger *zap.Logger) {

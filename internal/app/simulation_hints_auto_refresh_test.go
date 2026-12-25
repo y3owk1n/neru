@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
 )
 
 // autoRefreshQuiet is how long a journey watches for a scan that must not

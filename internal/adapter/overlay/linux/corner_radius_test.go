@@ -7,11 +7,11 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
-	hintscomponent "github.com/y3owk1n/neru/internal/adapter/overlay/render/hints"
-	recursivegridcomponent "github.com/y3owk1n/neru/internal/adapter/overlay/render/recursivegrid"
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/badge"
+	hintscomponent "github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/hints"
+	recursivegridcomponent "github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/recursivegrid"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // recordedRect is one rectangle a shared draw passed to its backend. rounded

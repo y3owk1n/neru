@@ -12,7 +12,7 @@ import (
 	"image"
 	"unsafe"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // screencapture_common.go mirrors the NERU_CAPTURE_* codes for cgo-free

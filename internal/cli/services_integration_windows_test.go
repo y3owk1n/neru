@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // testTaskPath is a task name no real install uses, so the round trip never

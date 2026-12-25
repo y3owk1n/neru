@@ -4,11 +4,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/app/keybinding"
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/domain/state"
-	"github.com/y3owk1n/neru/internal/ports"
-	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
+	"github.com/y3owk1n/neru/v2/internal/app/keybinding"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/domain/state"
+	"github.com/y3owk1n/neru/v2/internal/ports"
+	portmocks "github.com/y3owk1n/neru/v2/internal/ports/mocks"
 )
 
 // Quit closes the binder before the platform event loop stops because a macOS

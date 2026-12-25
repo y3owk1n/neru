@@ -9,7 +9,7 @@ import (
 
 	"github.com/clipperhouse/displaywidth"
 
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // bytesPerRGBA is the bytes of one pixel in an image.RGBA.

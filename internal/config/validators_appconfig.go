@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // AppConfigFieldValidator checks the per mode fields of one AppConfig. It runs

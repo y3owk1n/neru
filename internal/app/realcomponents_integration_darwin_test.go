@@ -18,11 +18,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/app"
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/ports/mocks"
+	"github.com/y3owk1n/neru/v2/internal/app"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/ports/mocks"
 )
 
 // requireDesktop skips unless the run opted into driving the real desktop

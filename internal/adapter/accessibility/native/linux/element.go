@@ -8,8 +8,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/accessibility/ax"
-	"github.com/y3owk1n/neru/internal/adapter/platform"
+	"github.com/y3owk1n/neru/v2/internal/adapter/accessibility/ax"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform"
 )
 
 // Element is a UI element for Linux (e.g., AT-SPI).

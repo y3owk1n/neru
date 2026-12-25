@@ -5,8 +5,8 @@ package modeindicator_test
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/modeindicator"
-	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/modeindicator"
+	"github.com/y3owk1n/neru/v2/internal/config"
 )
 
 func TestOverlay_ResolveLabelText(t *testing.T) {

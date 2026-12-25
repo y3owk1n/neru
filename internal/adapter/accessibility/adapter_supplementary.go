@@ -6,8 +6,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/domain/element"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 const (

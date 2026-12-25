@@ -9,8 +9,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
-	"github.com/y3owk1n/neru/internal/adapter/platform"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/manager"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform"
 )
 
 // Monitor select shows the overlay window itself, so its panels must reach the

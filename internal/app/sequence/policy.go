@@ -4,8 +4,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // BailOnErrorFlag marks a step fatal, so its failure stops the sequence. The

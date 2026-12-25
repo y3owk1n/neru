@@ -4,7 +4,7 @@ import (
 	"image"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/badge"
 )
 
 // macOS colors only the typed prefix of a hint or grid label. With no text

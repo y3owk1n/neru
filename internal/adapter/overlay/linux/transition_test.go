@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	recursivegridcomponent "github.com/y3owk1n/neru/internal/adapter/overlay/render/recursivegrid"
-	"github.com/y3owk1n/neru/internal/domain"
+	recursivegridcomponent "github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/recursivegrid"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // A duration of 0 draws the new depth at once, as on macOS and Windows.

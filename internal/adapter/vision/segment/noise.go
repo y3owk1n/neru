@@ -3,7 +3,7 @@ package segment
 import (
 	"image"
 
-	pixels "github.com/y3owk1n/neru/internal/adapter/vision/frame"
+	pixels "github.com/y3owk1n/neru/v2/internal/adapter/vision/frame"
 )
 
 // Texture (frosted panels, dithered fills, grain) clears inkStep on every

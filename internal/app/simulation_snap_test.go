@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/adapter/ipc"
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/domain/element"
-	"github.com/y3owk1n/neru/internal/domain/event"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/adapter/ipc"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/domain/event"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // snap sends `neru action snap` with args to the app.

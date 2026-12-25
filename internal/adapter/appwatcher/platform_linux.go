@@ -12,8 +12,8 @@ import (
 	"go.uber.org/zap"
 	"golang.org/x/sys/unix"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform"
-	"github.com/y3owk1n/neru/internal/adapter/platform/linux"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/linux"
 )
 
 // The app identity is the app_id (Wayland) or WM_CLASS (X11).

@@ -6,7 +6,7 @@ import (
 	"image/png"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/systray/icon"
+	"github.com/y3owk1n/neru/v2/internal/adapter/systray/icon"
 )
 
 // decodeTile decodes an embedded or derived tray asset.

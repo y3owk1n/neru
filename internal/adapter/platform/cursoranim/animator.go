@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/domain/motion"
+	"github.com/y3owk1n/neru/v2/internal/domain/motion"
 )
 
 // Animations are floored at motion.MinCursorAnimationDuration, the same

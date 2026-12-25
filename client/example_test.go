@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/y3owk1n/neru/client"
+	"github.com/y3owk1n/neru/v2/client"
 )
 
 //nolint:testableexamples // it needs a running daemon, so it has no fixed output.

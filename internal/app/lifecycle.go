@@ -12,13 +12,13 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/ipc"
-	"github.com/y3owk1n/neru/internal/adapter/logger"
-	"github.com/y3owk1n/neru/internal/adapter/platform"
-	"github.com/y3owk1n/neru/internal/app/keybinding"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/event"
+	"github.com/y3owk1n/neru/v2/internal/adapter/ipc"
+	"github.com/y3owk1n/neru/v2/internal/adapter/logger"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform"
+	"github.com/y3owk1n/neru/v2/internal/app/keybinding"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/event"
 )
 
 const (
@@ -233,31 +233,11 @@ func (a *App) registerAppWatcherCallbacks() {
 	a.appWatcher.OnMissionControlActivated(func() {
 		a.events.Publish(event.Event{Name: event.MissionControlActivated})
 		a.modes.NoteUIChange()
-
-		cfg := a.configSnapshot()
-		if len(cfg.Hints.OnMissionControlActivated) > 0 && cfg.Hints.DetectMissionControl {
-			a.logger.Debug("Running Mission Control activated actions",
-				zap.Int("action_count", len(cfg.Hints.OnMissionControlActivated)))
-			a.hotkeys.RunActions(
-				"mission_control_activated",
-				cfg.Hints.OnMissionControlActivated,
-			)
-		}
 	})
 
 	a.appWatcher.OnMissionControlDeactivated(func() {
 		a.events.Publish(event.Event{Name: event.MissionControlDeactivated})
 		a.modes.NoteUIChange()
-
-		cfg := a.configSnapshot()
-		if len(cfg.Hints.OnMissionControlDeactivated) > 0 && cfg.Hints.DetectMissionControl {
-			a.logger.Debug("Running Mission Control deactivated actions",
-				zap.Int("action_count", len(cfg.Hints.OnMissionControlDeactivated)))
-			a.hotkeys.RunActions(
-				"mission_control_deactivated",
-				cfg.Hints.OnMissionControlDeactivated,
-			)
-		}
 	})
 }
 

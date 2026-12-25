@@ -2,16 +2,14 @@ package config_test
 
 import (
 	"runtime"
-	"slices"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/config"
 )
 
 const goosWindows = "windows"
 
-// hostShell returns an absolute shell path on the host, for checking the
-// deprecated general.exec_shell.
+// hostShell returns an absolute shell path on the host.
 func hostShell() string {
 	if runtime.GOOS == goosWindows {
 		return TestWindowsCmd
@@ -34,10 +32,9 @@ func runningShellEntry(general *config.GeneralConfig) *[]string {
 
 func TestConfig_ValidateGeneral(t *testing.T) {
 	tests := []struct {
-		name        string
-		change      func(general *config.GeneralConfig)
-		wantErr     bool
-		wantWarning string
+		name    string
+		change  func(general *config.GeneralConfig)
+		wantErr bool
 	}{
 		{
 			name:   "defaults - valid",
@@ -94,35 +91,6 @@ func TestConfig_ValidateGeneral(t *testing.T) {
 			},
 			wantErr: true,
 		},
-		{
-			name: "deprecated exec_shell absolute - valid, warned",
-			change: func(general *config.GeneralConfig) {
-				shell := hostShell()
-				general.ExecShell = &shell
-			},
-			wantWarning: "general.exec_shell is deprecated and is removed in v2. Move it to general.shell",
-		},
-		{
-			name: "deprecated exec_shell relative - invalid",
-			change: func(general *config.GeneralConfig) {
-				shell := "bash"
-				general.ExecShell = &shell
-			},
-			wantErr: true,
-		},
-		{
-			name: "deprecated exec_shell_args set - valid, warned",
-			change: func(general *config.GeneralConfig) {
-				general.ExecShellArgs = &[]string{"-c"}
-			},
-			wantWarning: "general.exec_shell_args is deprecated and is removed in v2. Move it to general.shell",
-		},
-		{
-			name: "deprecated exec_shell_args empty - unset",
-			change: func(general *config.GeneralConfig) {
-				general.ExecShellArgs = &[]string{}
-			},
-		},
 	}
 
 	for _, testCase := range tests {
@@ -130,52 +98,9 @@ func TestConfig_ValidateGeneral(t *testing.T) {
 			cfg := config.DefaultConfig()
 			testCase.change(&cfg.General)
 
-			var warnings config.Warnings
-
-			err := cfg.ValidateGeneral(&warnings)
+			err := cfg.ValidateGeneral()
 			if (err != nil) != testCase.wantErr {
 				t.Fatalf("ValidateGeneral() error = %v, wantErr %v", err, testCase.wantErr)
-			}
-
-			if testCase.wantWarning != "" &&
-				!slices.Contains(warnings.Messages(), testCase.wantWarning) {
-				t.Errorf("warnings = %q, want %q", warnings.Messages(), testCase.wantWarning)
-			}
-		})
-	}
-}
-
-func TestGeneralConfig_ShellCommand(t *testing.T) {
-	tests := []struct {
-		name  string
-		shell string
-		args  []string
-		want  []string
-	}{
-		{name: "neither", want: []string{TestShellBash, TestShellFlag}},
-		{name: "shell only", shell: TestShellZsh, want: []string{TestShellZsh, TestShellFlag}},
-		{name: "args only", args: []string{"-c"}, want: []string{TestShellBash, "-c"}},
-		{
-			name:  "both",
-			shell: TestShellZsh,
-			args:  []string{"-c"},
-			want:  []string{TestShellZsh, "-c"},
-		},
-	}
-
-	for _, testCase := range tests {
-		t.Run(testCase.name, func(t *testing.T) {
-			general := config.DefaultConfig().General
-			if testCase.shell != "" {
-				general.ExecShell = &testCase.shell
-			}
-
-			if testCase.args != nil {
-				general.ExecShellArgs = &testCase.args
-			}
-
-			if got := general.ShellCommand(TestGOOSLinux); !slices.Equal(got, testCase.want) {
-				t.Errorf("ShellCommand(linux) = %q, want %q", got, testCase.want)
 			}
 		})
 	}
@@ -202,7 +127,7 @@ func TestConfig_ValidatePrimaryModifier(t *testing.T) {
 			cfg := config.DefaultConfig()
 			cfg.General.PrimaryModifier.Linux = testCase.linux
 
-			err := cfg.ValidateGeneral(nil)
+			err := cfg.ValidateGeneral()
 			if (err != nil) != testCase.wantErr {
 				t.Errorf("ValidateGeneral() with linux = %q: error = %v, wantErr %v",
 					testCase.linux, err, testCase.wantErr)

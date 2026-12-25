@@ -4,7 +4,7 @@ import (
 	"image"
 	"slices"
 
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // gridState holds everything MoveDirection mutates, so a failed step can be

@@ -798,13 +798,11 @@ it through `neru run` or `neru macro`. `search_hints --confirm-on-label` turns
 on the hints flag of the same name for that one search. `scroll` takes no
 flags. For one-shot scrolling use the directional names below.
 
-A mode `--action` accepts only the click, press, release and toggle names,
-`move_mouse`, and the deprecated `mouse_down` and `mouse_up`. Hints also
-accepts [`copy_text`](#neru-action-copy_text) alone, without a chain or
-`--modifier`. `move_mouse` leaves the cursor on the selection and presses
-nothing, so a mode refuses `--modifier` when every action in the chain is
-`move_mouse`. A chain with a
-button keeps it, as in `move_mouse,left_click --modifier cmd`. A mode refuses
+A mode `--action` accepts only the click, press, release and toggle names, and
+`move_mouse`. Hints also accepts [`copy_text`](#neru-action-copy_text) alone,
+without a chain or `--modifier`. `move_mouse` leaves the cursor on the
+selection and presses nothing, so a mode refuses `--modifier` when every action
+in the chain is `move_mouse`. A chain with a button keeps it, as in `move_mouse,left_click --modifier cmd`. A mode refuses
 every other name with `ERR_INVALID_INPUT`.
 
 ### neru action left_click, right_click, middle_click
@@ -835,12 +833,6 @@ Press and release a mouse button, or one half of that.
 ```bash
 neru action left_click,left_click   # double-click
 ```
-
-#### mouse_down, mouse_up (deprecated)
-
-`mouse_down` and `mouse_up` are older spellings of `left_mouse_down` and
-`left_mouse_up`. They still work, and the CLI prints a deprecation warning on
-stderr naming the replacement.
 
 ### neru action move_mouse
 
@@ -1325,10 +1317,9 @@ neru config validate [-c <path>]
 Check a config file for syntax errors and invalid values, including the mode
 flags in your bindings. Exits successfully when no config file exists.
 
-A setting that loads but will not take effect is a warning. So is a
-deprecated setting, which works until it is removed. Examples are
-`grid --search`, a clickable role this platform has no name for, or
-`hints.on_mission_control_activated`. The command still succeeds.
+A setting that loads but will not take effect is a warning, such as
+`grid --search` or a clickable role this platform has no name for. The command
+still succeeds.
 [Global hotkeys](configuration.md#global-hotkeys) lists which mistakes warn
 and which refuse the file.
 
@@ -1337,7 +1328,7 @@ Configuration is valid, with warnings:
 
   hotkeys.Primary+Shift+G: grid does not accept --search
 
-These parts of the configuration load. Each one will not take effect or is deprecated, so change it as its line says.
+These settings load but will not take effect. Change each one as its line says.
 ```
 
 ### neru config set

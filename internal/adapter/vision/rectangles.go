@@ -9,8 +9,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/vision/contour"
-	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/adapter/vision/contour"
+	"github.com/y3owk1n/neru/v2/internal/config"
 )
 
 // rectangleParams are the contour detector's default thresholds. hints.vision

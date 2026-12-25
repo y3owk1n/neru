@@ -19,14 +19,14 @@ import (
 
 	"go.uber.org/zap"
 
-	_ "github.com/y3owk1n/neru/internal/adapter/platform/darwin" // ensure darwin CGo .m files are compiled
-	"github.com/y3owk1n/neru/internal/adapter/vision/contour"
-	"github.com/y3owk1n/neru/internal/adapter/vision/frame"
-	"github.com/y3owk1n/neru/internal/adapter/vision/segment"
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/element"
-	"github.com/y3owk1n/neru/internal/ports"
+	_ "github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin" // ensure darwin CGo .m files are compiled
+	"github.com/y3owk1n/neru/v2/internal/adapter/vision/contour"
+	"github.com/y3owk1n/neru/v2/internal/adapter/vision/frame"
+	"github.com/y3owk1n/neru/v2/internal/adapter/vision/segment"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 const bytesPerPixel = 4

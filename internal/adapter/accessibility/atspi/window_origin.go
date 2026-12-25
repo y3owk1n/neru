@@ -8,14 +8,14 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform"
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // Origin sources for Wayland. A Wayland client can't know its position, so
 // AT-SPI reports window coordinates and a per-compositor source gives the
 // screen origin. KWin pushes it over D-Bus. niri, Sway and Hyprland answer via
-// [github.com/y3owk1n/neru/internal/adapter/platform/compositorcli]. Every
+// [github.com/y3owk1n/neru/v2/internal/adapter/platform/compositorcli]. Every
 // source falls back to window coordinates, but keeps "no origin" (routine)
 // apart from a failed query (fixable).
 

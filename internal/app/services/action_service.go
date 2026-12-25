@@ -12,12 +12,12 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/domain/element"
-	"github.com/y3owk1n/neru/internal/domain/geometry"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/domain/geometry"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // ActionService handles executing actions on UI elements.
@@ -91,16 +91,6 @@ func (s *ActionService) PerformActionAtPoint(
 	s.drawMouseActionIndicator(point, actionType)
 
 	return nil
-}
-
-// mouseActionIndicatorIncludes reports whether actions names actionType.
-// Entries are parsed first so deprecated spellings (mouse_down, mouse_up) match.
-func mouseActionIndicatorIncludes(actions []string, actionType action.Type) bool {
-	return slices.ContainsFunc(actions, func(configured string) bool {
-		configuredType, parseErr := action.ParseType(configured)
-
-		return parseErr == nil && configuredType == actionType
-	})
 }
 
 // FocusedAppBundleID returns the bundle ID of the currently focused application.
@@ -451,7 +441,7 @@ func (s *ActionService) syncCursorCache(ctx context.Context) error {
 
 func (s *ActionService) drawMouseActionIndicator(point image.Point, actionType action.Type) {
 	cfg := s.mouseActionConfig()
-	if !cfg.Enabled || !mouseActionIndicatorIncludes(cfg.Actions, actionType) {
+	if !cfg.Enabled || !slices.Contains(cfg.Actions, actionType.String()) {
 		return
 	}
 

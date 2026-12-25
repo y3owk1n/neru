@@ -6,9 +6,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/y3owk1n/neru/internal/adapter/eventtap/tap"
-	linuxplatform "github.com/y3owk1n/neru/internal/adapter/platform/linux"
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/adapter/eventtap/tap"
+	linuxplatform "github.com/y3owk1n/neru/v2/internal/adapter/platform/linux"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // Global because FeedKeyX11 is a package function. Wired in

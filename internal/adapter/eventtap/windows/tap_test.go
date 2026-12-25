@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
 )
 
 // newTestTap builds a tap whose dispatcher is stopped when the test ends.

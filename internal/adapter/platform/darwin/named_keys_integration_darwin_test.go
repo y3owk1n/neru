@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
 )
 
 // carbonKeyCodes maps each named key macOS can reach to its Carbon virtual key

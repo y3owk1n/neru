@@ -4,7 +4,7 @@ import (
 	"context"
 	"image"
 
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // MousePort synthesizes mouse button and wheel input at the OS level: clicks,

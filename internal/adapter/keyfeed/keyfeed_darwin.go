@@ -12,8 +12,8 @@ import "C"
 import (
 	"unsafe"
 
-	_ "github.com/y3owk1n/neru/internal/adapter/platform/darwin"
-	"github.com/y3owk1n/neru/internal/derrors"
+	_ "github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // postKey posts a normalized key with CGEventPost. The events are marked so

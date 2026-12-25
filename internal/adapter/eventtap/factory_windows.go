@@ -5,8 +5,8 @@ package eventtap
 import (
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/eventtap/tap"
-	"github.com/y3owk1n/neru/internal/adapter/eventtap/windows"
+	"github.com/y3owk1n/neru/v2/internal/adapter/eventtap/tap"
+	"github.com/y3owk1n/neru/v2/internal/adapter/eventtap/windows"
 )
 
 // NewEventTap returns the low-level keyboard hook on Windows.

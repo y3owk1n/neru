@@ -163,7 +163,7 @@ Neither leg covers:
 ```bash
 VERSION=$(git describe --tags --always --dirty)
 go build -trimpath -o bin/neru \
-  -ldflags="-s -w -X github.com/y3owk1n/neru/internal/buildinfo.Version=$VERSION" ./cmd/neru
+  -ldflags="-s -w -X github.com/y3owk1n/neru/v2/internal/buildinfo.Version=$VERSION" ./cmd/neru
 ```
 
 ### Cross-platform checks

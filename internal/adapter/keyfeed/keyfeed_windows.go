@@ -3,7 +3,7 @@
 package keyfeed
 
 import (
-	"github.com/y3owk1n/neru/internal/adapter/platform/windows"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/windows"
 )
 
 // postKey posts a normalized key with SendInput. The events are tagged so

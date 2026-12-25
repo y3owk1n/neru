@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/state"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/state"
 )
 
 // callbackTimeout bounds the wait for a subscriber callback. Long enough for a

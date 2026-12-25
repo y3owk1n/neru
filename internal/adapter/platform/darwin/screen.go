@@ -13,7 +13,7 @@ import (
 	"math"
 	"unsafe"
 
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // ActiveScreenBounds returns the active screen bounds (the screen containing the cursor).

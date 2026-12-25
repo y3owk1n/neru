@@ -3,7 +3,7 @@ package grid_test
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain/grid"
+	"github.com/y3owk1n/neru/v2/internal/domain/grid"
 )
 
 func TestSubgridKeys(t *testing.T) {

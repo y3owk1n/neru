@@ -3,8 +3,8 @@ package ipcctrl
 import (
 	"context"
 
-	"github.com/y3owk1n/neru/internal/adapter/ipc"
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/adapter/ipc"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 func (c *Controller) handleToggleScrollInvert(

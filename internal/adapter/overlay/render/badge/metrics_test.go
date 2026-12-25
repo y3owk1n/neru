@@ -4,7 +4,7 @@ import (
 	"image"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/badge"
 )
 
 // macOS sizes a hint badge in hintRectForHint: the text plus max(4, 0.4 size)

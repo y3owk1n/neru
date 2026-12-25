@@ -8,9 +8,9 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/accessibility/ax"
-	winplatform "github.com/y3owk1n/neru/internal/adapter/platform/windows"
-	"github.com/y3owk1n/neru/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/adapter/accessibility/ax"
+	winplatform "github.com/y3owk1n/neru/v2/internal/adapter/platform/windows"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
 )
 
 // Element is a UI element for Windows. A window element holds the HWND that UI

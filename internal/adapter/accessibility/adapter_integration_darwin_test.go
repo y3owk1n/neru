@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/adapter/accessibility"
-	"github.com/y3owk1n/neru/internal/adapter/accessibility/native"
-	"github.com/y3owk1n/neru/internal/adapter/logger"
-	darwinplatform "github.com/y3owk1n/neru/internal/adapter/platform/darwin"
-	"github.com/y3owk1n/neru/internal/domain/element"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/adapter/accessibility"
+	"github.com/y3owk1n/neru/v2/internal/adapter/accessibility/native"
+	"github.com/y3owk1n/neru/v2/internal/adapter/logger"
+	darwinplatform "github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // TestAccessibilityAdapterIntegration needs accessibility permission and may

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	linuxplatform "github.com/y3owk1n/neru/internal/adapter/platform/linux"
-	"github.com/y3owk1n/neru/internal/domain/motion"
+	linuxplatform "github.com/y3owk1n/neru/v2/internal/adapter/platform/linux"
+	"github.com/y3owk1n/neru/v2/internal/domain/motion"
 )
 
 // probeNotchPixels is one wheel notch, hardcoded so the test doesn't inherit

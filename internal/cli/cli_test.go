@@ -10,9 +10,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/y3owk1n/neru/internal/adapter/ipc"
-	"github.com/y3owk1n/neru/internal/cli"
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/adapter/ipc"
+	"github.com/y3owk1n/neru/v2/internal/cli"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 const (
@@ -119,8 +119,6 @@ func TestCommandInitialization(t *testing.T) {
 	expectedActionSubcommands := map[string]bool{
 		cliTestLeftClick:      false,
 		"right_click":         false,
-		"mouse_up":            false,
-		"mouse_down":          false,
 		"left_mouse_down":     false,
 		"left_mouse_up":       false,
 		"left_mouse_toggle":   false,

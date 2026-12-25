@@ -2,7 +2,7 @@
 
 package app
 
-import "github.com/y3owk1n/neru/internal/adapter/platform/windows"
+import "github.com/y3owk1n/neru/v2/internal/adapter/platform/windows"
 
 // registerLayoutChangeHandler re-registers global hotkeys when the reference
 // layout changes. RegisterHotKey keeps the virtual key from registration, and

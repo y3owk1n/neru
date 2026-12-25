@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform"
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
 )
 
 // x11HotkeyHold is how long the test holds the activating hotkey after the tap

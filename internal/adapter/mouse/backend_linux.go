@@ -2,7 +2,7 @@
 
 package mouse
 
-import "github.com/y3owk1n/neru/internal/adapter/platform/linux/inject"
+import "github.com/y3owk1n/neru/v2/internal/adapter/platform/linux/inject"
 
 func platformBackend() backend {
 	return backend{

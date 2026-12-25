@@ -5,7 +5,7 @@ package clipboard
 import (
 	"context"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // writeText is not supported here. No shipped target builds this file.

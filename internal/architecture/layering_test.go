@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-const modulePrefix = "github.com/y3owk1n/neru/"
+const modulePrefix = "github.com/y3owk1n/neru/v2/"
 
 func TestDomainPure(t *testing.T) {
 	forbidden := []string{

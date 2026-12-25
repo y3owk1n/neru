@@ -5,7 +5,7 @@ package main
 import (
 	"runtime"
 
-	"github.com/y3owk1n/neru/internal/cli"
+	"github.com/y3owk1n/neru/v2/internal/cli"
 )
 
 // main locks the OS thread and starts the CLI.

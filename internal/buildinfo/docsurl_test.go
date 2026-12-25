@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/buildinfo"
+	"github.com/y3owk1n/neru/v2/internal/buildinfo"
 )
 
 const (

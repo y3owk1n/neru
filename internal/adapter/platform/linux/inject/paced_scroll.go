@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	linuxplatform "github.com/y3owk1n/neru/internal/adapter/platform/linux"
-	"github.com/y3owk1n/neru/internal/domain/action"
+	linuxplatform "github.com/y3owk1n/neru/v2/internal/adapter/platform/linux"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // libeiFrameMs is the gap between the bursts of a long libei scroll, the

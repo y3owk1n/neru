@@ -5,9 +5,9 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/domain/event"
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/event"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
 )
 
 // modifierTogglePrefix aliases keyvocab.ModifierTogglePrefix.

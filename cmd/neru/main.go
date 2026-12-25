@@ -9,13 +9,13 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform"
-	"github.com/y3owk1n/neru/internal/app"
-	"github.com/y3owk1n/neru/internal/buildinfo"
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/config/loader"
-	"github.com/y3owk1n/neru/internal/configschema"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform"
+	"github.com/y3owk1n/neru/v2/internal/app"
+	"github.com/y3owk1n/neru/v2/internal/buildinfo"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/config/loader"
+	"github.com/y3owk1n/neru/v2/internal/configschema"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 type alertProvider struct {

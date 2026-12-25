@@ -6,10 +6,10 @@ import (
 
 	"go.uber.org/zap"
 
-	configpkg "github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
-	"github.com/y3owk1n/neru/internal/domain/state"
+	configpkg "github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/domain/state"
 )
 
 func TestParseModifierEvent(t *testing.T) {

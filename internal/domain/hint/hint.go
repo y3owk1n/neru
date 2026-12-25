@@ -9,9 +9,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/element"
-	"github.com/y3owk1n/neru/internal/domain/screentext"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/domain/screentext"
 )
 
 // Interface is a labeled UI element for keyboard-driven navigation.

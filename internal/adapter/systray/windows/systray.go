@@ -12,9 +12,9 @@ import (
 	"syscall"
 	"unsafe"
 
-	"github.com/y3owk1n/neru/internal/adapter/systray/icon"
-	"github.com/y3owk1n/neru/internal/adapter/systray/menuitem"
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/adapter/systray/icon"
+	"github.com/y3owk1n/neru/v2/internal/adapter/systray/menuitem"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // winTrayIconPNG is the tray icon until the first SetIcon call. The tray uses

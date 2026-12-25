@@ -5,9 +5,9 @@ package modeindicator_test
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/modeindicator"
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/modeindicator"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // ResolveLabelText in the same file is real, so this stub is easy to miss. See

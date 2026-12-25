@@ -5,8 +5,8 @@ package hotkeys
 import (
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/hotkeys/windows"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/adapter/hotkeys/windows"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // NewManager returns the platform hotkey manager and registers it as the

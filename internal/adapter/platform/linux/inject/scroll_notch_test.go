@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/scrollanim"
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/scrollanim"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // notchSession records what an animated scroll sends at X11 notch

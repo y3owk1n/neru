@@ -2,13 +2,12 @@ package cli
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // ActionCmd is the CLI action command for performing immediate actions.
@@ -52,10 +51,17 @@ Examples:
 	DisableFlagParsing: true,
 	PreRunE:            needsDaemon,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		if len(args) > 0 && strings.Contains(args[0], ",") {
+		if len(args) > 0 {
+			removedErr := action.RefuseRemoved(args[0])
+			if removedErr != nil {
+				return removedErr
+			}
+
 			// A comma-separated chain ("left_click,left_click") matches no
 			// subcommand. handleActionChain splits it in the daemon.
-			return sendCommand(cmd, "action", args)
+			if strings.Contains(args[0], ",") {
+				return sendCommand(cmd, "action", args)
+			}
 		}
 
 		return derrors.New(
@@ -93,28 +99,6 @@ the current cursor location. Use --modifier to hold modifier keys
 Use --state down/--state up to press and release the button separately
 (right-drag workflows), or --toggle to bind both halves to a single key.`,
 	[]string{"right_click"},
-)
-
-// ActionMouseUpCmd is the deprecated mouse up action command.
-var ActionMouseUpCmd = buildDeprecatedMouseButtonCommand(
-	"mouse_up",
-	"Release left mouse button (deprecated)",
-	`Release the left mouse button.
-
-Deprecated: use "neru action left_click --state up" instead.`,
-	"mouse_up",
-	"left_click --state up",
-)
-
-// ActionMouseDownCmd is the deprecated mouse down action command.
-var ActionMouseDownCmd = buildDeprecatedMouseButtonCommand(
-	"mouse_down",
-	"Press left mouse button (deprecated)",
-	`Press and hold the left mouse button.
-
-Deprecated: use "neru action left_click --state down" instead.`,
-	"mouse_down",
-	"left_click --state down",
 )
 
 // ActionMiddleClickCmd is the middle click action command.
@@ -189,28 +173,6 @@ func clickFlagSpelling(button action.MouseButton, phase action.MousePhase) strin
 	}
 
 	return "neru action " + string(clickName) + " " + flag
-}
-
-// buildDeprecatedMouseButtonCommand builds a deprecated left button press or
-// release command. It warns on stderr and points at --state.
-func buildDeprecatedMouseButtonCommand(
-	use, short, long, param, replacement string,
-) *cobra.Command {
-	cmd := BuildActionCommand(use, short, long, []string{param}, true)
-
-	requiresInstance := cmd.PreRunE
-	cmd.PreRunE = func(command *cobra.Command, args []string) error {
-		fmt.Fprintf(
-			os.Stderr,
-			"warning: \"neru action %s\" is deprecated, use \"neru action %s\" instead\n",
-			use,
-			replacement,
-		)
-
-		return requiresInstance(command, args)
-	}
-
-	return cmd
 }
 
 // ActionMoveMouseCmd is the move mouse action command.
@@ -511,8 +473,6 @@ var ActionBisectCmd = BuildBisectCommand()
 func init() {
 	ActionCmd.AddCommand(ActionLeftClickCmd)
 	ActionCmd.AddCommand(ActionRightClickCmd)
-	ActionCmd.AddCommand(ActionMouseUpCmd)
-	ActionCmd.AddCommand(ActionMouseDownCmd)
 	ActionCmd.AddCommand(ActionMiddleClickCmd)
 
 	for _, cmd := range buttonPhaseAliasCommands {

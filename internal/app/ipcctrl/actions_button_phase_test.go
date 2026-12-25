@@ -3,7 +3,7 @@ package ipcctrl
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/ipc"
+	"github.com/y3owk1n/neru/v2/internal/adapter/ipc"
 )
 
 func TestParseActionArgs_StateToggle(t *testing.T) {
@@ -150,7 +150,7 @@ func TestResolveMouseButtonPhase_Rejections(t *testing.T) {
 		},
 		{
 			name:        "state on a press action",
-			actionName:  "mouse_down",
+			actionName:  "left_mouse_down",
 			parsed:      parsedActionArgs{hasState: true, stateStr: "up"},
 			wantMessage: msgStateOnlyOnClicks,
 		},

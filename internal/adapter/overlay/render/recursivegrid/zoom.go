@@ -4,7 +4,7 @@ import (
 	"image"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/motion"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/motion"
 )
 
 // Zoom is the depth transition state Linux and Windows keep between recursive

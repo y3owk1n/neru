@@ -13,7 +13,7 @@ import (
 	"context"
 	"image"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // readFrame is a retained CGImage capture and its rect in points.

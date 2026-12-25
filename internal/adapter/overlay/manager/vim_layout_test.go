@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/manager"
 )
 
 // measureEightPerRune measures each character as eight points wide.

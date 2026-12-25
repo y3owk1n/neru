@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain/parity"
+	"github.com/y3owk1n/neru/v2/internal/domain/parity"
 )
 
 // Fixture words, named once so fixtures agree on spelling.

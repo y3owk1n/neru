@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 func TestX11BoundsForActiveWindow(t *testing.T) {

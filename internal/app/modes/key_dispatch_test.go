@@ -9,17 +9,17 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/app/components"
-	hintscomponent "github.com/y3owk1n/neru/internal/app/components/hints"
-	"github.com/y3owk1n/neru/internal/app/components/scroll"
-	configpkg "github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/domain/element"
-	domainhint "github.com/y3owk1n/neru/internal/domain/hint"
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
-	"github.com/y3owk1n/neru/internal/domain/modecmd"
-	"github.com/y3owk1n/neru/internal/domain/state"
+	"github.com/y3owk1n/neru/v2/internal/app/components"
+	hintscomponent "github.com/y3owk1n/neru/v2/internal/app/components/hints"
+	"github.com/y3owk1n/neru/v2/internal/app/components/scroll"
+	configpkg "github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
+	domainhint "github.com/y3owk1n/neru/v2/internal/domain/hint"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/domain/modecmd"
+	"github.com/y3owk1n/neru/v2/internal/domain/state"
 )
 
 type recordingMode struct {

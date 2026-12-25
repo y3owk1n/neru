@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // Restore token policy. Uses a stored token to skip the consent prompt and

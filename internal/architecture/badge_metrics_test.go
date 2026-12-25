@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/badge"
 )
 
 // macOS draws badges in Objective-C, which can't import the Go metrics Linux

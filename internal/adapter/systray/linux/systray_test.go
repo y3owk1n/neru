@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/adapter/systray"
+	"github.com/y3owk1n/neru/v2/internal/adapter/systray"
 )
 
 // Tests for the Linux quit race. The D-Bus transport isn't tested here because

@@ -7,13 +7,13 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/event"
-	"github.com/y3owk1n/neru/internal/domain/geometry"
-	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
-	domainHint "github.com/y3owk1n/neru/internal/domain/hint"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/event"
+	"github.com/y3owk1n/neru/v2/internal/domain/geometry"
+	domainGrid "github.com/y3owk1n/neru/v2/internal/domain/grid"
+	domainHint "github.com/y3owk1n/neru/v2/internal/domain/hint"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // MonitorDirection selects how MoveMonitor picks the target monitor.

@@ -9,7 +9,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // evdev KEY_* codes for the libei modifier keyboard path.

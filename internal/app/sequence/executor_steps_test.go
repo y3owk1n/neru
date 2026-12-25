@@ -7,9 +7,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/ipc"
-	"github.com/y3owk1n/neru/internal/app/sequence"
-	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/adapter/ipc"
+	"github.com/y3owk1n/neru/v2/internal/app/sequence"
+	"github.com/y3owk1n/neru/v2/internal/config"
 )
 
 const (

@@ -1,6 +1,6 @@
 package config
 
-import "github.com/y3owk1n/neru/internal/domain/parity"
+import "github.com/y3owk1n/neru/v2/internal/domain/parity"
 
 // ScreenShareHideOption is the option that hides the overlay from a screen
 // share. toggle-screen-share switches the same state at runtime.

@@ -5,9 +5,9 @@ import (
 	"image"
 	"strconv"
 
-	"github.com/y3owk1n/neru/internal/domain/element"
-	domainHint "github.com/y3owk1n/neru/internal/domain/hint"
-	"github.com/y3owk1n/neru/internal/domain/modecmd"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
+	domainHint "github.com/y3owk1n/neru/v2/internal/domain/hint"
+	"github.com/y3owk1n/neru/v2/internal/domain/modecmd"
 )
 
 // labelTargets labels an activation's supplied targets in place of a scan.

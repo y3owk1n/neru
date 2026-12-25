@@ -4,7 +4,7 @@ import (
 	"image"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/motion"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/motion"
 )
 
 func TestEaseInOut_ClampSymmetric(t *testing.T) {

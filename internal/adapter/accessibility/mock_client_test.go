@@ -5,8 +5,8 @@ import (
 	"image"
 	"sync"
 
-	"github.com/y3owk1n/neru/internal/adapter/accessibility/ax"
-	"github.com/y3owk1n/neru/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/adapter/accessibility/ax"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
 )
 
 // MockAXClient is a mock implementation of ax.Client for testing.

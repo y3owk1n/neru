@@ -3,7 +3,7 @@ package domain
 import (
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // Direction is one of four directions for sliding the grid or recursive grid

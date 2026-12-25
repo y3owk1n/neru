@@ -5,10 +5,10 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain"
-	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	domainGrid "github.com/y3owk1n/neru/v2/internal/domain/grid"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // showFrame sizes, shows, switches and draws the overlay for frame in one

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // measureOrFail measures text and fails the test on error.

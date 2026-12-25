@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/config/loader"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/config/loader"
 )
 
 func TestLoadWithValidation_PerPlatformMerge(t *testing.T) {
@@ -81,41 +81,14 @@ shell = ['`+shell+`', "-c"]
 	}
 }
 
-func TestLoadWithValidation_DeprecatedShell(t *testing.T) {
-	shell := hostAbsoluteShell()
-
-	result, _ := loadWithObservedLogger(t, `
-[general]
-exec_shell = '`+shell+`'
-exec_shell_args = ["-c"]
-`, "")
-
-	if result.ValidationError != nil {
-		t.Fatalf("load refused: %v", result.ValidationError)
-	}
-
-	want := []string{shell, "-c"}
-	if got := result.Config.General.ShellCommand("darwin"); !slices.Equal(got, want) {
-		t.Errorf("ShellCommand(darwin) = %q, want the deprecated keys' %q", got, want)
-	}
-
-	for _, key := range []string{"general.exec_shell", "general.exec_shell_args"} {
-		want := key + " is deprecated and is removed in v2. Move it to general.shell"
-		if !slices.Contains(result.Warnings, want) {
-			t.Errorf("result.Warnings = %q, want %q", result.Warnings, want)
-		}
-	}
-}
-
 func TestSetField_PerPlatformAndShell(t *testing.T) {
 	const layout = "00010409"
 
 	cfg := config.DefaultConfig()
 
 	for path, value := range map[string]string{
-		"general.shell.linux":      `["/bin/zsh", "-c"]`,
+		"general.shell.linux":      `["/bin/fish", "-c"]`,
 		"general.kb_layout_to_use": layout,
-		"general.exec_shell":       "/bin/fish",
 	} {
 		err := loader.SetField(cfg, path, value)
 		if err != nil {
@@ -124,7 +97,7 @@ func TestSetField_PerPlatformAndShell(t *testing.T) {
 	}
 
 	if got := cfg.General.ShellCommand("linux"); !slices.Equal(got, []string{"/bin/fish", "-c"}) {
-		t.Errorf("ShellCommand(linux) = %q, want the deprecated shell over the entry's -c", got)
+		t.Errorf("ShellCommand(linux) = %q, want the value set", got)
 	}
 
 	// Setting the whole option applies one value to every platform, like the

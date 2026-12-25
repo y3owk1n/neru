@@ -7,19 +7,19 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/app/components"
-	"github.com/y3owk1n/neru/internal/app/heldmotion"
-	"github.com/y3owk1n/neru/internal/app/ipcctrl"
-	"github.com/y3owk1n/neru/internal/app/keybinding"
-	"github.com/y3owk1n/neru/internal/app/modes"
-	"github.com/y3owk1n/neru/internal/app/sequence"
-	"github.com/y3owk1n/neru/internal/app/services"
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/config/loader"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/event"
-	"github.com/y3owk1n/neru/internal/domain/state"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/app/components"
+	"github.com/y3owk1n/neru/v2/internal/app/heldmotion"
+	"github.com/y3owk1n/neru/v2/internal/app/ipcctrl"
+	"github.com/y3owk1n/neru/v2/internal/app/keybinding"
+	"github.com/y3owk1n/neru/v2/internal/app/modes"
+	"github.com/y3owk1n/neru/v2/internal/app/sequence"
+	"github.com/y3owk1n/neru/v2/internal/app/services"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/config/loader"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/event"
+	"github.com/y3owk1n/neru/v2/internal/domain/state"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // Mode is the current mode of the application.

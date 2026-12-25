@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	winplatform "github.com/y3owk1n/neru/internal/adapter/platform/windows"
-	"github.com/y3owk1n/neru/internal/derrors"
+	winplatform "github.com/y3owk1n/neru/v2/internal/adapter/platform/windows"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // Real Win32 tests for the system adapter. Run them in a Windows desktop

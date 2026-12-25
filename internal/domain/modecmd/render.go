@@ -1,7 +1,7 @@
 package modecmd
 
 import (
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // Render writes an activation back into arguments, the inverse of [Parse].

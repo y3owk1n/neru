@@ -9,9 +9,9 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/parity"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/parity"
 )
 
 // SetField sets a Config field by dotted TOML path (e.g.
@@ -21,6 +21,11 @@ func SetField(cfg *config.Config, path, value string) error {
 	parts := strings.Split(path, ".")
 	if len(parts) == 0 || parts[0] == "" {
 		return derrors.New(derrors.CodeInvalidConfig, "config path cannot be empty")
+	}
+
+	removedErr := config.RefuseRemoved(path)
+	if removedErr != nil {
+		return removedErr
 	}
 
 	target := reflect.ValueOf(cfg).Elem()

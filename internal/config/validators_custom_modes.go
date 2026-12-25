@@ -4,8 +4,8 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/modecmd"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/modecmd"
 )
 
 // customModeField is the TOML path a declared mode is reported under.

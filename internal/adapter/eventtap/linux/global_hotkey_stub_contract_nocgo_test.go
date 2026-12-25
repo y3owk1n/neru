@@ -5,7 +5,7 @@ package linux
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // TestGlobalHotkeyListener_StartNoCgo compiles only in a CGO_ENABLED=0 build

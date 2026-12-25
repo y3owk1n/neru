@@ -1,6 +1,6 @@
 package cli
 
-import "github.com/y3owk1n/neru/internal/domain"
+import "github.com/y3owk1n/neru/v2/internal/domain"
 
 // RecursiveGridCmd is the CLI recursive_grid command.
 var RecursiveGridCmd = BuildModeCommand(ModeConfig{

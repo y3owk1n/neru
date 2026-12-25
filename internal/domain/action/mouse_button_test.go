@@ -3,7 +3,7 @@ package action_test
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 func TestMouseButton_String(t *testing.T) {
@@ -183,38 +183,5 @@ func TestMouseButtonName_RoundTrip(t *testing.T) {
 					name, gotButton, gotPhase, isMouseButton, button, phase)
 			}
 		}
-	}
-}
-
-func TestLegacyLeftButtonNames(t *testing.T) {
-	tests := []struct {
-		name string
-		want action.Type
-	}{
-		{"mouse_down", action.TypeLeftMouseDown},
-		{"mouse_up", action.TypeLeftMouseUp},
-	}
-
-	for _, testCase := range tests {
-		t.Run(testCase.name, func(t *testing.T) {
-			got, err := action.ParseType(testCase.name)
-			if err != nil {
-				t.Fatalf("ParseType(%q) error: %v", testCase.name, err)
-			}
-
-			if got != testCase.want {
-				t.Errorf("ParseType(%q) = %v, want %v", testCase.name, got, testCase.want)
-			}
-
-			if !action.IsKnownName(action.Name(testCase.name)) {
-				t.Errorf("IsKnownName(%q) = false, want true", testCase.name)
-			}
-
-			gotType, typeErr := action.Name(testCase.name).ToType()
-			if typeErr != nil || gotType != testCase.want {
-				t.Errorf("Name(%q).ToType() = (%v, %v), want (%v, nil)",
-					testCase.name, gotType, typeErr, testCase.want)
-			}
-		})
 	}
 }

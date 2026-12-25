@@ -3,9 +3,9 @@
 package platform
 
 import (
-	"github.com/y3owk1n/neru/internal/adapter/platform/configalert"
-	"github.com/y3owk1n/neru/internal/adapter/platform/windows"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/configalert"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/windows"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // NewSystemPort returns a Windows SystemPort implementation.

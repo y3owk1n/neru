@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain/event"
+	"github.com/y3owk1n/neru/v2/internal/domain/event"
 )
 
 func TestEvent_Env(t *testing.T) {

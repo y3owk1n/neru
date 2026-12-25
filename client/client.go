@@ -4,7 +4,7 @@
 // Status, the queries, Watch and Ping return typed replies. Other commands go
 // through Send, which takes the same words as `neru` after the command name.
 //
-// The client speaks protocol 1. Like the protocol, it breaks only at a major
+// The client speaks protocol 2. Like the protocol, it breaks only at a major
 // Neru release.
 package client
 
@@ -18,13 +18,13 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/ipcendpoint"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/ipcendpoint"
 )
 
 // ProtocolVersion is the protocol this package speaks. A daemon on a lower one
 // refuses requests with ERR_VERSION_MISMATCH.
-const ProtocolVersion = 1
+const ProtocolVersion = 2
 
 // ErrNoDaemon means no daemon listens on the endpoint. A daemon that is up
 // but stopped returns ERR_NOT_RUNNING for most commands.

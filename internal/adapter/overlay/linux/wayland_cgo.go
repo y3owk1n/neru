@@ -16,11 +16,11 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/manager"
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
-	_ "github.com/y3owk1n/neru/internal/adapter/platform/linux"
-	_ "github.com/y3owk1n/neru/internal/adapter/platform/linux/wlr_protocol"
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/manager"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/badge"
+	_ "github.com/y3owk1n/neru/v2/internal/adapter/platform/linux"
+	_ "github.com/y3owk1n/neru/v2/internal/adapter/platform/linux/wlr_protocol"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 func init() {

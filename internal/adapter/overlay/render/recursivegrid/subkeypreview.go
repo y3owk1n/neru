@@ -3,9 +3,9 @@ package recursivegrid
 import (
 	"image"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/recursivegrid"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/badge"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/recursivegrid"
 )
 
 // SubKeyPreviewCell is one labeled sub-cell of a cell's next depth preview.

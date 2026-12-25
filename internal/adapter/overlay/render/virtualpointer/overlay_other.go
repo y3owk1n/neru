@@ -5,7 +5,7 @@ package virtualpointer
 import (
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/config"
 )
 
 // Overlay is a no-op virtual pointer overlay on non-macOS platforms.

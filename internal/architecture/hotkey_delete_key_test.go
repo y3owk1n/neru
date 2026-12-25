@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
 )
 
 // Where each platform maps a [hotkeys] chord's base key to the physical key it

@@ -5,7 +5,7 @@ package platform
 import (
 	"os"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 func unsupportedLinuxBackendError(backend LinuxBackend) error {

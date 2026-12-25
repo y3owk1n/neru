@@ -3,9 +3,9 @@ package modecmd
 import (
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // The message each cross flag rule gives, the same from every entry point.
@@ -202,6 +202,11 @@ func validateModifier(activation Activation) error {
 func validateAction(activation Activation) error {
 	if activation.Action == nil {
 		return nil
+	}
+
+	removedErr := action.RefuseRemoved(*activation.Action)
+	if removedErr != nil {
+		return removedErr
 	}
 
 	entries := strings.Split(*activation.Action, ",")

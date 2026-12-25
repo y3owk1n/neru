@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/app/heldmotion"
-	"github.com/y3owk1n/neru/internal/domain/motion"
-	"github.com/y3owk1n/neru/internal/ports"
-	"github.com/y3owk1n/neru/internal/ports/mocks"
+	"github.com/y3owk1n/neru/v2/internal/app/heldmotion"
+	"github.com/y3owk1n/neru/v2/internal/domain/motion"
+	"github.com/y3owk1n/neru/v2/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/ports/mocks"
 )
 
 type recorder struct {

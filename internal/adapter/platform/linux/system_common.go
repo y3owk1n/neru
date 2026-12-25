@@ -16,12 +16,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/configalert"
-	"github.com/y3owk1n/neru/internal/adapter/platform/cursoranim"
-	"github.com/y3owk1n/neru/internal/adapter/platform/gnomeshell"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/geometry"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/configalert"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/cursoranim"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/gnomeshell"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/geometry"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 const (

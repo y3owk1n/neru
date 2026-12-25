@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // ValidateFinite refuses NaN and infinite floats anywhere in the schema. TOML

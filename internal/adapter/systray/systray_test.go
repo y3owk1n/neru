@@ -3,7 +3,7 @@ package systray_test
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/systray"
+	"github.com/y3owk1n/neru/v2/internal/adapter/systray"
 )
 
 func TestMain(m *testing.M) {

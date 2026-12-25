@@ -8,7 +8,7 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin"
 )
 
 // LabelCache keeps one C string per label so redraws reuse the same pointer.

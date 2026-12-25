@@ -4,48 +4,86 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/config"
 )
 
-// Linux named Shift chords by the typed character until key names left Shift
-// out. Such a chord still loads, with a warning that names the key's spelling.
-func TestValidateWithWarnings_ShiftedChord(t *testing.T) {
+func TestConfig_ValidateShiftedChords(t *testing.T) {
 	t.Parallel()
 
+	steps := config.StringOrStringArray{testActionLeftClick}
+
 	tests := []struct {
-		chord    string
-		warnings int
+		name  string
+		build func(cfg *config.Config)
+		want  string
 	}{
-		{chord: "Shift+:", warnings: 1},
-		{chord: "Ctrl+Shift+?", warnings: 1},
-		{chord: "Shift+;", warnings: 0},
-		{chord: "Ctrl+:", warnings: 0},
+		{
+			name: "global hotkey",
+			build: func(cfg *config.Config) {
+				cfg.Hotkeys.Bindings = map[string][]string{"Ctrl+Shift+?": steps}
+			},
+			want: "Name the key instead, Ctrl+Shift+/ on a US layout",
+		},
+		{
+			name: "mode hotkey",
+			build: func(cfg *config.Config) {
+				cfg.Scroll.Hotkeys = map[string]config.StringOrStringArray{"Shift+:": steps}
+			},
+			want: "Name the key instead, Shift+; on a US layout",
+		},
+		{
+			name: "left Shift",
+			build: func(cfg *config.Config) {
+				cfg.Scroll.Hotkeys = map[string]config.StringOrStringArray{"LeftShift+:": steps}
+			},
+			want: "Name the key instead, LeftShift+; on a US layout",
+		},
+		{
+			name: "right Shift",
+			build: func(cfg *config.Config) {
+				cfg.Hotkeys.Bindings = map[string][]string{"Ctrl+RightShift+?": steps}
+			},
+			want: "Name the key instead, Ctrl+RightShift+/ on a US layout",
+		},
+		{
+			name: "passthrough blacklist",
+			build: func(cfg *config.Config) {
+				cfg.General.PassthroughUnboundedKeysBlacklist = []string{"Cmd+Shift+{"}
+			},
+			want: "Name the key instead, Cmd+Shift+[ on a US layout",
+		},
+		{
+			name: "the key's own name",
+			build: func(cfg *config.Config) {
+				cfg.Hotkeys.Bindings = map[string][]string{"Shift+;": steps}
+			},
+		},
+		{
+			name: "a symbol without Shift",
+			build: func(cfg *config.Config) {
+				cfg.Hotkeys.Bindings = map[string][]string{"Ctrl+:": steps}
+			},
+		},
 	}
 
 	for _, test := range tests {
-		t.Run(test.chord, func(t *testing.T) {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
 			cfg := config.DefaultConfig()
-			cfg.Hotkeys.Bindings = map[string][]string{test.chord: {testActionLeftClick}}
+			test.build(cfg)
 
-			var warnings config.Warnings
-
-			err := cfg.ValidateWithWarnings(&warnings, config.WrittenConfig{})
-			if err != nil {
-				t.Fatalf("ValidateWithWarnings() error = %v", err)
-			}
-
-			var shifted []string
-
-			for _, message := range warnings.Messages() {
-				if strings.HasPrefix(message, "hotkeys."+test.chord+" ") {
-					shifted = append(shifted, message)
+			err := cfg.Validate()
+			if test.want == "" {
+				if err != nil {
+					t.Fatalf("Validate() error = %v, want nil", err)
 				}
+
+				return
 			}
 
-			if len(shifted) != test.warnings {
-				t.Errorf("warnings = %q, want %d for %s", shifted, test.warnings, test.chord)
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Errorf("Validate() error = %v, want it to contain %q", err, test.want)
 			}
 		})
 	}

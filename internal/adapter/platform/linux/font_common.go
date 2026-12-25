@@ -2,7 +2,7 @@
 
 package linux
 
-import "github.com/y3owk1n/neru/internal/adapter/platform/fontgeneric"
+import "github.com/y3owk1n/neru/v2/internal/adapter/platform/fontgeneric"
 
 const (
 	// defaultLinuxSans is the baseline Linux sans-serif family, used when

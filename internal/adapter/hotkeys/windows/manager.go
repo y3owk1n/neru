@@ -7,9 +7,9 @@ import (
 
 	"go.uber.org/zap"
 
-	winplatform "github.com/y3owk1n/neru/internal/adapter/platform/windows"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/ports"
+	winplatform "github.com/y3owk1n/neru/v2/internal/adapter/platform/windows"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // Manager registers global hotkeys and dispatches their callbacks.

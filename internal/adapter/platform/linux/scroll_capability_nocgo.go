@@ -2,7 +2,7 @@
 
 package linux
 
-import "github.com/y3owk1n/neru/internal/derrors"
+import "github.com/y3owk1n/neru/v2/internal/derrors"
 
 // uinputScrollDeviceError reports that the uinput scroll wheel needs cgo.
 func uinputScrollDeviceError() error {

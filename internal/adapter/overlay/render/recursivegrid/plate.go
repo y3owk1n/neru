@@ -3,7 +3,7 @@ package recursivegrid
 import (
 	"image"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/badge"
 )
 
 // LabelPlate is the plate behind label in cell and its corner radius, in

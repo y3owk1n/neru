@@ -4,8 +4,8 @@ import (
 	"context"
 	"image"
 
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/modecmd"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/modecmd"
 )
 
 // Mode, then the optional extensions scroll mode implements (extensions.go).

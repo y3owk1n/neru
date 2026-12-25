@@ -3,8 +3,8 @@ package domain_test
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/app"
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/app"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 func TestModeString(t *testing.T) {

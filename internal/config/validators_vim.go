@@ -6,8 +6,8 @@ import (
 
 	"github.com/y3owk1n/fude/vim"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/screentext"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/screentext"
 )
 
 // validateVimKeymaps refuses mappings vim mode can't make: unknown keys,

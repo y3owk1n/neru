@@ -6,7 +6,7 @@ import (
 	"image"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
 )
 
 // AppKit reports some vocabulary names as subroles (element.AXSubroleNames).

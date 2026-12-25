@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // unknownLabel is the String() result for values outside the defined enums.
@@ -251,11 +251,9 @@ func ParseType(actionString string) (Type, error) {
 		return TypeRightClick, nil
 	case "middle_click":
 		return TypeMiddleClick, nil
-	// mouse_down and mouse_up are legacy left-button spellings, kept for old
-	// configs.
-	case "left_mouse_down", "mouse_down":
+	case "left_mouse_down":
 		return TypeLeftMouseDown, nil
-	case "left_mouse_up", "mouse_up":
+	case "left_mouse_up":
 		return TypeLeftMouseUp, nil
 	case "right_mouse_down":
 		return TypeRightMouseDown, nil
@@ -311,16 +309,6 @@ const (
 	NameLeftMouseDown Name = "left_mouse_down"
 	// NameLeftMouseUp is the left mouse button up action.
 	NameLeftMouseUp Name = "left_mouse_up"
-	// NameMouseDown is the legacy spelling of NameLeftMouseDown.
-	//
-	// Deprecated: use NameLeftMouseDown. Configs and IPC callers may still
-	// send "mouse_down".
-	NameMouseDown Name = "mouse_down"
-	// NameMouseUp is the legacy spelling of NameLeftMouseUp.
-	//
-	// Deprecated: use NameLeftMouseUp. Configs and IPC callers may still send
-	// "mouse_up".
-	NameMouseUp Name = "mouse_up"
 	// NameRightMouseDown is the right mouse button down action.
 	NameRightMouseDown Name = "right_mouse_down"
 	// NameRightMouseUp is the right mouse button up action.
@@ -484,8 +472,6 @@ func IsKnownName(name Name) bool {
 		NameMiddleClick,
 		NameLeftMouseDown,
 		NameLeftMouseUp,
-		NameMouseDown,
-		NameMouseUp,
 		NameRightMouseDown,
 		NameRightMouseUp,
 		NameMiddleMouseDown,
@@ -508,6 +494,30 @@ func IsKnownName(name Name) bool {
 	}
 }
 
+// removedNames maps each action name v2 removed to the name that replaces it.
+var removedNames = map[string]Name{
+	"mouse_down": NameLeftMouseDown,
+	"mouse_up":   NameLeftMouseUp,
+}
+
+// RefuseRemoved returns an error naming the replacement when chain, one action
+// name or several separated by commas, has a name v2 removed.
+func RefuseRemoved(chain string) error {
+	for entry := range strings.SplitSeq(chain, ",") {
+		name := strings.TrimSpace(entry)
+		if replacement, removed := removedNames[name]; removed {
+			return derrors.Newf(
+				derrors.CodeInvalidInput,
+				"%s was removed in v2, use %s instead",
+				name,
+				replacement,
+			)
+		}
+	}
+
+	return nil
+}
+
 // IsFeedAction reports whether the given action feeds a key to the operating system.
 func IsFeedAction(name string) bool {
 	return Name(name) == NameFeed
@@ -522,7 +532,6 @@ func IsScrollSubAction(name string) bool {
 		return true
 	case NameLeftClick, NameRightClick, NameMiddleClick,
 		NameLeftMouseDown, NameLeftMouseUp,
-		NameMouseDown, NameMouseUp,
 		NameRightMouseDown, NameRightMouseUp,
 		NameMiddleMouseDown, NameMiddleMouseUp,
 		NameLeftMouseToggle, NameRightMouseToggle, NameMiddleMouseToggle,
@@ -562,9 +571,9 @@ func (n Name) ToType() (Type, error) {
 		return TypeRightClick, nil
 	case NameMiddleClick:
 		return TypeMiddleClick, nil
-	case NameLeftMouseDown, NameMouseDown:
+	case NameLeftMouseDown:
 		return TypeLeftMouseDown, nil
-	case NameLeftMouseUp, NameMouseUp:
+	case NameLeftMouseUp:
 		return TypeLeftMouseUp, nil
 	case NameRightMouseDown:
 		return TypeRightMouseDown, nil

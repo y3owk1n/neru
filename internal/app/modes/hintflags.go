@@ -1,9 +1,9 @@
 package modes
 
 import (
-	"github.com/y3owk1n/neru/internal/app/components/hints"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/modecmd"
+	"github.com/y3owk1n/neru/v2/internal/app/components/hints"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/modecmd"
 )
 
 // applyHintFlags writes an activation's flags into the hint context. A fresh

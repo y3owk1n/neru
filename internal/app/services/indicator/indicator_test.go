@@ -6,9 +6,9 @@ import (
 	"image"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/app/services/indicator"
-	"github.com/y3owk1n/neru/internal/ports"
-	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
+	"github.com/y3owk1n/neru/v2/internal/app/services/indicator"
+	"github.com/y3owk1n/neru/v2/internal/ports"
+	portmocks "github.com/y3owk1n/neru/v2/internal/ports/mocks"
 )
 
 // errCursorUnavailable is a fake backend failure.

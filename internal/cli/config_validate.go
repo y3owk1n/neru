@@ -64,9 +64,8 @@ func runConfigValidate(cmd *cobra.Command) error {
 	return nil
 }
 
-// printValidationWarnings prints settings that load but do nothing here, or
-// are deprecated. Warnings don't stop loading, so otherwise they'd only reach
-// the daemon log.
+// printValidationWarnings prints settings that load but do nothing here.
+// Warnings don't stop loading, so otherwise they'd only reach the daemon log.
 func printValidationWarnings(cmd *cobra.Command, warnings []string) {
 	if len(warnings) == 0 {
 		cmd.Println("Configuration is valid")
@@ -82,6 +81,5 @@ func printValidationWarnings(cmd *cobra.Command, warnings []string) {
 	}
 
 	cmd.Println("")
-	cmd.Println("These parts of the configuration load. Each one will not take effect or is " +
-		"deprecated, so change it as its line says.")
+	cmd.Println("These settings load but will not take effect. Change each one as its line says.")
 }

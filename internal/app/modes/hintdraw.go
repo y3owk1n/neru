@@ -1,8 +1,8 @@
 package modes
 
 import (
-	domainHint "github.com/y3owk1n/neru/internal/domain/hint"
-	"github.com/y3owk1n/neru/internal/ports"
+	domainHint "github.com/y3owk1n/neru/v2/internal/domain/hint"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // drawHints is the hint manager's update callback. It runs on activation, on

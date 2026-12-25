@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // HotkeyService and HotkeyReleaseService alias the hotkey contracts in

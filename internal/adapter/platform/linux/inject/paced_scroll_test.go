@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // Scrolls sent while a long one goes out run after it, in order. A scroll

@@ -5,7 +5,7 @@ import (
 	"math"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/badge"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/badge"
 )
 
 // Monitor select panel sizing. Every platform lays out with

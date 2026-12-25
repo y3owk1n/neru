@@ -5,9 +5,9 @@ package app
 import (
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/eventtap/tap"
-	eventtapwindows "github.com/y3owk1n/neru/internal/adapter/eventtap/windows"
-	infrasystray "github.com/y3owk1n/neru/internal/adapter/systray"
+	"github.com/y3owk1n/neru/v2/internal/adapter/eventtap/tap"
+	eventtapwindows "github.com/y3owk1n/neru/v2/internal/adapter/eventtap/windows"
+	infrasystray "github.com/y3owk1n/neru/v2/internal/adapter/systray"
 )
 
 // The factory only builds the Windows tap, which sends typed characters.

@@ -10,7 +10,7 @@ package modes
 import (
 	"time"
 
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // Settle recheck pacing. The checks land about 0.25, 0.65 and 1.3 s after the

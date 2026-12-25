@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/ipcschema"
+	"github.com/y3owk1n/neru/v2/internal/ipcschema"
 )
 
 // Clients generate types from the committed schema.

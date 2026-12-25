@@ -7,16 +7,16 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/app/components"
-	componentrecursivegrid "github.com/y3owk1n/neru/internal/app/components/recursivegrid"
-	"github.com/y3owk1n/neru/internal/app/services"
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/modecmd"
-	"github.com/y3owk1n/neru/internal/domain/recursivegrid"
-	"github.com/y3owk1n/neru/internal/domain/state"
-	"github.com/y3owk1n/neru/internal/ports"
-	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
+	"github.com/y3owk1n/neru/v2/internal/app/components"
+	componentrecursivegrid "github.com/y3owk1n/neru/v2/internal/app/components/recursivegrid"
+	"github.com/y3owk1n/neru/v2/internal/app/services"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/modecmd"
+	"github.com/y3owk1n/neru/v2/internal/domain/recursivegrid"
+	"github.com/y3owk1n/neru/v2/internal/domain/state"
+	"github.com/y3owk1n/neru/v2/internal/ports"
+	portmocks "github.com/y3owk1n/neru/v2/internal/ports/mocks"
 )
 
 func TestHandleRecursiveGridKey_CompleteSelectionDoesNotMoveWhenCursorFollowSelectionDisabled(

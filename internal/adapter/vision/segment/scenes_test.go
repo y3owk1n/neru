@@ -9,8 +9,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/vision/segment"
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/adapter/vision/segment"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // TestDetect_RenderedScenes uses WebKit renderings drawn at

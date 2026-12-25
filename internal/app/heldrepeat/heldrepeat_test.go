@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/app/heldrepeat"
-	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/app/heldrepeat"
+	"github.com/y3owk1n/neru/v2/internal/config"
 )
 
 const testBinding = "action move_mouse_relative --dx=10 --dy=0"

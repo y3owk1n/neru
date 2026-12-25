@@ -5,7 +5,7 @@ package platform
 import (
 	"context"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // OpenExternal is the non-target fallback. No handler is known here.

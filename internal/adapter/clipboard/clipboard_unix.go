@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // waitDelay bounds how long a killed copier may keep its pipes open.

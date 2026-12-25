@@ -4,7 +4,7 @@ import (
 	"image"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain/geometry"
+	"github.com/y3owk1n/neru/v2/internal/domain/geometry"
 )
 
 const testNegativeOffsetScreen = "negative offset screen"

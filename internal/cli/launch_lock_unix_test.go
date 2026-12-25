@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/cli"
-	"github.com/y3owk1n/neru/internal/ipcendpoint"
+	"github.com/y3owk1n/neru/v2/internal/cli"
+	"github.com/y3owk1n/neru/v2/internal/ipcendpoint"
 )
 
 // A launch during another daemon's startup, before it answers on the socket,

@@ -4,9 +4,9 @@ import (
 	"context"
 	"image"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/bisect"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/bisect"
 )
 
 // ResetCurrentMode clears the active mode's accumulated input without exiting

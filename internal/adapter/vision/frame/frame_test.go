@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/vision/frame"
+	"github.com/y3owk1n/neru/v2/internal/adapter/vision/frame"
 )
 
 func TestDownsample_AveragesEachBlock(t *testing.T) {

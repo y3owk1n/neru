@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // QueryTimeout bounds a query when the caller passed no deadline. Queries can

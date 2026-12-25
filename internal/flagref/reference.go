@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/docsregion"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/modecmd"
+	"github.com/y3owk1n/neru/v2/internal/docsregion"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/modecmd"
 )
 
 // Markers around the generated region. They include the command that writes

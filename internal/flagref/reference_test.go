@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/modecmd"
-	"github.com/y3owk1n/neru/internal/flagref"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/modecmd"
+	"github.com/y3owk1n/neru/v2/internal/flagref"
 )
 
 // page is shaped like the real target. Prose, a region to fill, more prose.

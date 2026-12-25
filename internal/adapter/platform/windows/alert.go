@@ -11,8 +11,8 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/configalert"
-	"github.com/y3owk1n/neru/internal/adapter/platform/procattr"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/configalert"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/procattr"
 )
 
 // Alert choices. Values match platform/factory.go so factory_windows.go can

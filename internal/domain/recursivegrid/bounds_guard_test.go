@@ -4,7 +4,7 @@ import (
 	"image"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain/recursivegrid"
+	"github.com/y3owk1n/neru/v2/internal/domain/recursivegrid"
 )
 
 // outOfRangeCells returns indices always invalid for a depth with cellCount

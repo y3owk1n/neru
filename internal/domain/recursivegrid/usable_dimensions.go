@@ -1,6 +1,6 @@
 package recursivegrid
 
-import "github.com/y3owk1n/neru/internal/domain"
+import "github.com/y3owk1n/neru/v2/internal/domain"
 
 // Limits a recursive-grid shape must clear. Only UsableDimensions applies them.
 const (

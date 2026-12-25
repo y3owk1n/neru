@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // libeiConnectTimeoutMs caps how long a mid-action input call waits for the

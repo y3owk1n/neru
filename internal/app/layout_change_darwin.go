@@ -5,7 +5,7 @@ package app
 import (
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin"
 )
 
 // registerLayoutChangeHandler re-registers global hotkeys after a keyboard

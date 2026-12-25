@@ -6,14 +6,14 @@ import (
 	"image"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/ipc"
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/event"
-	"github.com/y3owk1n/neru/internal/ipcschema"
-	"github.com/y3owk1n/neru/internal/ports"
-	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
-	"github.com/y3owk1n/neru/internal/schematest"
+	"github.com/y3owk1n/neru/v2/internal/adapter/ipc"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/event"
+	"github.com/y3owk1n/neru/v2/internal/ipcschema"
+	"github.com/y3owk1n/neru/v2/internal/ports"
+	portmocks "github.com/y3owk1n/neru/v2/internal/ports/mocks"
+	"github.com/y3owk1n/neru/v2/internal/schematest"
 )
 
 // IPC schema definitions checked by several cases.

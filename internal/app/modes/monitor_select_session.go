@@ -8,8 +8,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	configpkg "github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/ports"
+	configpkg "github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 const (

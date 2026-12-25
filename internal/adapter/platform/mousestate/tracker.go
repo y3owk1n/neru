@@ -4,7 +4,7 @@ import (
 	"image"
 	"sync"
 
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // held records the state captured when a button was pressed.

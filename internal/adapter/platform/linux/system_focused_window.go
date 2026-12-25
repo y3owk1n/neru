@@ -6,16 +6,16 @@ import (
 	"image"
 	"os"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/compositorcli"
-	"github.com/y3owk1n/neru/internal/adapter/platform/gnomeshell"
-	"github.com/y3owk1n/neru/internal/adapter/platform/kwin"
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/compositorcli"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/gnomeshell"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/kwin"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // Wayland focused window bounds, from the compositor. Hyprland, Sway and niri
 // answer through their CLIs
-// ([github.com/y3owk1n/neru/internal/adapter/platform/compositorcli]), KWin
-// through the script [github.com/y3owk1n/neru/internal/adapter/platform/kwin]
+// ([github.com/y3owk1n/neru/v2/internal/adapter/platform/compositorcli]), KWin
+// through the script [github.com/y3owk1n/neru/v2/internal/adapter/platform/kwin]
 // installs. No source or a failed CLI is an error, so callers can tell it
 // from an unfocused desktop. Queries have short timeouts.
 

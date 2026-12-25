@@ -5,9 +5,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/configschema"
-	"github.com/y3owk1n/neru/internal/schematest"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/configschema"
+	"github.com/y3owk1n/neru/v2/internal/schematest"
 )
 
 // sharedBorder is a color both themes use.

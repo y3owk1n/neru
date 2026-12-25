@@ -14,7 +14,7 @@ import (
 	"os"
 	"unsafe"
 
-	_ "github.com/y3owk1n/neru/internal/adapter/platform/linux"
+	_ "github.com/y3owk1n/neru/v2/internal/adapter/platform/linux"
 )
 
 // linuxFocusedApplicationIdentity returns the WM_CLASS and pid of the focused

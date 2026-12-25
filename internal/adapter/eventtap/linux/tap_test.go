@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 const (
@@ -131,7 +131,6 @@ func TestShouldPassthroughChord(t *testing.T) {
 		blacklist   []string
 		intercepted []string
 		chord       string
-		text        string
 		want        bool
 	}{
 		{name: "disabled", enabled: false, chord: chordCtrlC, want: false},
@@ -169,14 +168,6 @@ func TestShouldPassthroughChord(t *testing.T) {
 			want:        false,
 		},
 		{
-			name:        "intercepted under the old shifted spelling",
-			enabled:     true,
-			intercepted: []string{"Ctrl+Shift+:"},
-			chord:       "Ctrl+Shift+;",
-			text:        ":",
-			want:        false,
-		},
-		{
 			name:      "non-blacklisted sibling passes",
 			enabled:   true,
 			blacklist: []string{chordCtrlC},
@@ -193,10 +184,7 @@ func TestShouldPassthroughChord(t *testing.T) {
 			eventTap.SetModifierPassthrough(testCase.enabled, testCase.blacklist)
 			eventTap.SetInterceptedModifierKeys(testCase.intercepted)
 
-			if got := eventTap.shouldPassthroughChord(
-				testCase.chord,
-				testCase.text,
-			); got != testCase.want {
+			if got := eventTap.shouldPassthroughChord(testCase.chord); got != testCase.want {
 				t.Fatalf(
 					"shouldPassthroughChord(%q) = %t, want %t",
 					testCase.chord,

@@ -4,8 +4,8 @@ import (
 	"image"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
 )
 
 func TestNearest(t *testing.T) {

@@ -3,9 +3,9 @@ package config
 import (
 	"unicode/utf8"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/domain/motion"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/motion"
 )
 
 // ValidateStickyModifiers validates sticky modifier settings.
@@ -239,6 +239,16 @@ func (c *Config) ValidateMouseAction() error {
 	}
 
 	for index, actionName := range c.MouseAction.Actions {
+		removedErr := action.RefuseRemoved(actionName)
+		if removedErr != nil {
+			return derrors.Newf(
+				derrors.CodeInvalidConfig,
+				"mouse_action_indicator.actions[%d]: %s",
+				index,
+				derrors.Message(removedErr),
+			)
+		}
+
 		actionType, parseErr := action.ParseType(actionName)
 		if parseErr != nil || !actionType.IsMouseButton() {
 			return derrors.Newf(

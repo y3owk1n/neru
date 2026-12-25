@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/darwin"
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/virtualpointer"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/darwin"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/virtualpointer"
 )
 
 // Destroy holds shareMu, and UseVirtualPointerOverlay takes it again. Clearing

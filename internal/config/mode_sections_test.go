@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/config"
 )
 
 func TestModeSectionsRegistered(t *testing.T) {

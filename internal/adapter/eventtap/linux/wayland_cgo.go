@@ -6,9 +6,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay"
-	overlaymanager "github.com/y3owk1n/neru/internal/adapter/overlay/manager"
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay"
+	overlaymanager "github.com/y3owk1n/neru/v2/internal/adapter/overlay/manager"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
 )
 
 func (et *EventTap) runWayland() {

@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin"
 )
 
 // TestWatchObserver_Soak also runs untrusted. A plain `go test` process isn't

@@ -3,7 +3,7 @@ package grid
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // Windows and X11 pass physical pixels, hence the scale factor.

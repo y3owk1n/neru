@@ -29,7 +29,7 @@ arrives, so commands from several clients run at the same time.
 ## Request
 
 ```json
-{ "action": "hints", "args": ["--action=left_click"], "protocol": 1 }
+{ "action": "hints", "args": ["--action=left_click"], "protocol": 2 }
 ```
 
 | Field      | Type     | Description                                                                 |
@@ -48,7 +48,7 @@ then drops the connection.
 ## Response
 
 ```json
-{ "protocol": 1, "success": true, "message": "OK", "code": "OK" }
+{ "protocol": 2, "success": true, "message": "OK", "code": "OK" }
 ```
 
 | Field      | Type    | Description                                                     |
@@ -63,7 +63,7 @@ then drops the connection.
 ## Compatibility
 
 Every response includes `protocol`, the version of this contract the daemon
-speaks. It is `1`.
+speaks. It is `2`.
 
 Within one protocol, the request and response fields, the response codes, the
 command names, and the `data` keys documented here and in the
@@ -78,8 +78,9 @@ command names, and the `data` keys documented here and in the
 
 A protocol can gain commands, flags, `data` keys, events and response codes,
 so ignore keys and events you do not know. Only a change that breaks a client
-raises the number, and only a major Neru release makes one. Neru 2 is
-protocol 2, which removes the action names `mouse_down` and `mouse_up`.
+raises the number, and only a major Neru release makes one. Neru 2 raised it to
+2 by removing the action names `mouse_down` and `mouse_up`. Send
+`left_mouse_down` and `left_mouse_up` instead.
 
 Writing a client:
 
@@ -91,11 +92,11 @@ Writing a client:
   as unknown, and its replies have none. Send `{"action":"ping"}` first to
   find out which you have.
 
-A Go program can import `github.com/y3owk1n/neru/client` instead of writing
-any of this. It finds the endpoint the way the CLI does, sends `protocol` 1,
+A Go program can import `github.com/y3owk1n/neru/v2/client` instead of writing
+any of this. It finds the endpoint the way the CLI does, sends `protocol` 2,
 and returns typed replies for `status`, `describe`, the queries and `watch`. Its API
 follows the rule above and breaks only at a major Neru release. See the
-[package documentation](https://pkg.go.dev/github.com/y3owk1n/neru/client).
+[package documentation](https://pkg.go.dev/github.com/y3owk1n/neru/v2/client).
 
 ## Schemas
 

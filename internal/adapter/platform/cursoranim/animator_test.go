@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/domain/motion"
+	"github.com/y3owk1n/neru/v2/internal/domain/motion"
 )
 
 // recorder captures injected moves so tests can check the glide path and

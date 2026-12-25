@@ -6,8 +6,8 @@ import (
 )
 
 // Warnings collects settings that load but won't do what they say, such as a
-// binding with a flag its mode ignores, plus deprecated settings. A refusal
-// would drop the whole config for the defaults (ADR 0002).
+// binding with a flag its mode ignores. A refusal would drop the whole config
+// for the defaults (ADR 0002).
 //
 // The list goes out on a [LoadResult] so `neru config validate` prints it. A
 // nil *Warnings collects nothing.

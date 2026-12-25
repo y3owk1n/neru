@@ -11,8 +11,8 @@ import (
 	"image"
 	"unsafe"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
-	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin"
+	"github.com/y3owk1n/neru/v2/internal/config"
 )
 
 // ShowCursorIndicator draws a grid mode's virtual pointer at point in window.

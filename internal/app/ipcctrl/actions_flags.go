@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/adapter/ipc"
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/adapter/ipc"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // Flag sets shared by several actions. Each action declares the flags it
@@ -42,9 +42,6 @@ var actionFlagSupport = map[string][]string{
 	string(action.NameLeftMouseToggle):   heldButtonFlags,
 	string(action.NameRightMouseToggle):  heldButtonFlags,
 	string(action.NameMiddleMouseToggle): heldButtonFlags,
-	// Deprecated left button names are still accepted.
-	string(action.NameMouseDown): heldButtonFlags, //nolint:staticcheck // still accepted
-	string(action.NameMouseUp):   heldButtonFlags, //nolint:staticcheck // still accepted
 
 	string(action.NameMoveMouse): {
 		flagX, flagY, flagCenter, flagWindow, flagSelection, flagBare,

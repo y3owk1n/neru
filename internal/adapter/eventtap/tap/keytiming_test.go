@@ -9,8 +9,8 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
-	"github.com/y3owk1n/neru/internal/adapter/eventtap/tap"
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/adapter/eventtap/tap"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
 )
 
 func TestKeyTimer_End(t *testing.T) {

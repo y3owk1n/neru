@@ -1,8 +1,8 @@
 package grid
 
 import (
-	"github.com/y3owk1n/neru/internal/app/components/session"
-	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
+	"github.com/y3owk1n/neru/v2/internal/app/components/session"
+	domainGrid "github.com/y3owk1n/neru/v2/internal/domain/grid"
 )
 
 // Context holds the state and context for grid mode operations.

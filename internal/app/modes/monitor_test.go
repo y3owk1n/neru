@@ -9,14 +9,14 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/app/components"
-	hintscomponent "github.com/y3owk1n/neru/internal/app/components/hints"
-	"github.com/y3owk1n/neru/internal/app/components/scroll"
-	"github.com/y3owk1n/neru/internal/app/services"
-	configpkg "github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/state"
-	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
+	"github.com/y3owk1n/neru/v2/internal/app/components"
+	hintscomponent "github.com/y3owk1n/neru/v2/internal/app/components/hints"
+	"github.com/y3owk1n/neru/v2/internal/app/components/scroll"
+	"github.com/y3owk1n/neru/v2/internal/app/services"
+	configpkg "github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/state"
+	portmocks "github.com/y3owk1n/neru/v2/internal/ports/mocks"
 )
 
 // targetDisplay is the display a monitor move goes to in these tests. It only

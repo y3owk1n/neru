@@ -8,7 +8,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
 )
 
 func TestControlTypeName(t *testing.T) {

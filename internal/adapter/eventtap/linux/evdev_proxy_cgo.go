@@ -24,8 +24,6 @@ import (
 	"unsafe"
 
 	"go.uber.org/zap"
-
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
 )
 
 type evdevProxy struct {
@@ -489,15 +487,6 @@ func (p *evdevProxy) matchHotkey(code uint16) bool {
 	}
 
 	binding, bound := bindings[signature]
-	if !bound {
-		// A binding may name the typed character (Shift+:). Deprecated,
-		// removed in v2.
-		if typed := keyvocab.TypedChord(chord, p.capture.keyText(code)); typed != "" {
-			signature = canonicalChordSignature(typed)
-			binding, bound = bindings[signature]
-		}
-	}
-
 	if !bound || binding.press == nil {
 		return false
 	}

@@ -8,15 +8,15 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/ipc"
-	"github.com/y3owk1n/neru/internal/app/modes"
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/domain/state"
+	"github.com/y3owk1n/neru/v2/internal/adapter/ipc"
+	"github.com/y3owk1n/neru/v2/internal/app/modes"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/state"
 )
 
 // resolveMouseButtonPhase maps a click with --state or --toggle to the action
-// for that phase (left_click --state down becomes mouse_down). Without either
-// flag the name is returned as is. Non click actions reject the flags.
+// for that phase (left_click --state down becomes left_mouse_down). Without
+// either flag the name is returned as is. Non click actions reject the flags.
 func resolveMouseButtonPhase(
 	actionName string,
 	parsed parsedActionArgs,

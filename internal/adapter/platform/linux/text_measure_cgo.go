@@ -60,9 +60,9 @@ import "C"
 import (
 	"unsafe"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/fontcache"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/fontcache"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // NewTextMeasurer returns a cairo ports.TextMeasurer. Results are cached for

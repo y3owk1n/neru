@@ -5,8 +5,8 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform"
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 func TestOpenExternal_LaunchFailure(t *testing.T) {

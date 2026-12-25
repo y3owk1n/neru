@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/domain/motion"
+	"github.com/y3owk1n/neru/v2/internal/domain/motion"
 )
 
 // A 10 px step per 50 ms is 200 px/s, and a 3x cap over 200 ms is 600 px/s.

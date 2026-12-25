@@ -14,8 +14,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/ipcendpoint"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/ipcendpoint"
 )
 
 const (
@@ -48,7 +48,7 @@ const (
 
 	// ProtocolVersion is the wire contract in docs/reference/ipc.md. Bump it
 	// only for breaking changes, never for additions.
-	ProtocolVersion = 1
+	ProtocolVersion = 2
 )
 
 // buildVersion is the build version client and server compare to catch a

@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/fontcache"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/fontcache"
 )
 
 func TestResolver_OncePerName(t *testing.T) {

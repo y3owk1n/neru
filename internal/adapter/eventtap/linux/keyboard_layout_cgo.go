@@ -2,7 +2,7 @@
 
 package linux
 
-import "github.com/y3owk1n/neru/internal/adapter/platform"
+import "github.com/y3owk1n/neru/v2/internal/adapter/platform"
 
 // SetKeyboardLayout forces the XKB layout keys are named in, by keymap name,
 // or goes back to automatic for "". Always returns true. The backend warns if

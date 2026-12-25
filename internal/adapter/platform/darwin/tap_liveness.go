@@ -7,7 +7,7 @@ package darwin
 */
 import "C"
 
-import "github.com/y3owk1n/neru/internal/ports"
+import "github.com/y3owk1n/neru/v2/internal/ports"
 
 // RecheckEventTaps re-enables any event tap macOS turned off. Doesn't wait.
 func RecheckEventTaps() {

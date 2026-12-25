@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/ipc"
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/element"
-	"github.com/y3owk1n/neru/internal/ipcschema"
-	"github.com/y3owk1n/neru/internal/schematest"
+	"github.com/y3owk1n/neru/v2/internal/adapter/ipc"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/ipcschema"
+	"github.com/y3owk1n/neru/v2/internal/schematest"
 )
 
 // labelDirectionFlag picks the label direction for one hints activation.

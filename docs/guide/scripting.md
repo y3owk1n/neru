@@ -163,6 +163,6 @@ The details are under
 ## Talking to the daemon directly
 
 To skip the `neru` binary, send JSON over the socket, or import the Go client
-`github.com/y3owk1n/neru/client`. See [Build on Neru](integrations.md) for
+`github.com/y3owk1n/neru/v2/client`. See [Build on Neru](integrations.md) for
 programs built this way, and [IPC protocol](../reference/ipc.md) for the
 protocol and its schemas.

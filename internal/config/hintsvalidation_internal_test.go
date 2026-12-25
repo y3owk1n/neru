@@ -3,7 +3,7 @@ package config
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // placementSideways is a placement no validator accepts.
@@ -228,51 +228,12 @@ func hintsCases() []hintsCase {
 			placement: HintPlacementBottom,
 		},
 		{
-			name: "mc actions without detect",
-			breakIt: func(c *Config) {
-				c.Hints.DetectMissionControl = false
-				c.Hints.OnMissionControlActivated = []string{"hints"}
-			},
-			message:   "[INVALID_CONFIG] hints.on_mission_control_activated/deactivated requires hints.detect_mission_control = true",
-			placement: HintPlacementBottom,
-		},
-		{
 			name: "detect without dock",
 			breakIt: func(c *Config) {
 				c.Hints.DetectMissionControl = true
 				c.Hints.IncludeDockHints = false
 			},
 			message:   "[INVALID_CONFIG] hints.detect_mission_control requires hints.include_dock_hints = true (dock windows are the only element source available during Mission Control)",
-			placement: HintPlacementBottom,
-		},
-		{
-			name: "empty mc activated step",
-			breakIt: func(c *Config) {
-				c.Hints.DetectMissionControl = true
-				c.Hints.IncludeDockHints = true
-				c.Hints.OnMissionControlActivated = []string{"  "}
-			},
-			message:   "[INVALID_CONFIG] hints.on_mission_control_activated[0] cannot be empty",
-			placement: HintPlacementBottom,
-		},
-		{
-			name: "bad mc activated step",
-			breakIt: func(c *Config) {
-				c.Hints.DetectMissionControl = true
-				c.Hints.IncludeDockHints = true
-				c.Hints.OnMissionControlActivated = []string{"not_a_command"}
-			},
-			message:   "[INVALID_CONFIG] hints.on_mission_control_activated[0]: [INVALID_CONFIG] unknown command: not_a_command",
-			placement: HintPlacementBottom,
-		},
-		{
-			name: "empty mc deactivated step",
-			breakIt: func(c *Config) {
-				c.Hints.DetectMissionControl = true
-				c.Hints.IncludeDockHints = true
-				c.Hints.OnMissionControlDeactivated = []string{"  "}
-			},
-			message:   "[INVALID_CONFIG] hints.on_mission_control_deactivated[0] cannot be empty",
 			placement: HintPlacementBottom,
 		},
 		{

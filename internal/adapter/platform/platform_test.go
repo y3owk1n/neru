@@ -4,7 +4,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform"
 )
 
 func TestCurrentOS(t *testing.T) {

@@ -2,7 +2,7 @@
 
 package linux
 
-import "github.com/y3owk1n/neru/internal/adapter/platform/gnomeshell"
+import "github.com/y3owk1n/neru/v2/internal/adapter/platform/gnomeshell"
 
 // SubscribeFocusedApp returns an fd that turns readable when the focused app
 // changes. ok is false when there's none, so poll FocusedAppID. The platform

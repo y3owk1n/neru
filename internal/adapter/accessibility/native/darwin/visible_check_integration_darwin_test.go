@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/accessibility/ax"
+	"github.com/y3owk1n/neru/v2/internal/adapter/accessibility/ax"
 )
 
 // visibleCheckSettings returns one visible check value for every app.

@@ -1,6 +1,6 @@
 package hotkeys
 
-import "github.com/y3owk1n/neru/internal/ports"
+import "github.com/y3owk1n/neru/v2/internal/ports"
 
 // HotkeyID and Callback alias the port types.
 type (

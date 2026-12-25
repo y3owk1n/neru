@@ -56,7 +56,7 @@ These need the running daemon:
   on stdin, in the shape `neru query hints --json` prints.
 - The socket directly: the request and reply shapes are in `neru schema ipc`.
   A Go program can use the client package,
-  `go get github.com/y3owk1n/neru/client@{{ref}}`.
+  `go get github.com/y3owk1n/neru/v2/client@{{ref}}`.
 
 ## Change the config
 

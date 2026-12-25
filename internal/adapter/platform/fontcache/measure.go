@@ -3,7 +3,7 @@ package fontcache
 import (
 	"sync"
 
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // maxMeasurements caps a Measurer's entries. When full it clears and starts

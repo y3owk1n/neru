@@ -5,7 +5,7 @@ import (
 	"image"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
 )
 
 // recognizedWord is one run of text an OCR engine reported. Bounds are in the

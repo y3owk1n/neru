@@ -2,7 +2,7 @@
 
 package linux
 
-import "github.com/y3owk1n/neru/internal/derrors"
+import "github.com/y3owk1n/neru/v2/internal/derrors"
 
 // x11ShouldReadWindowGeometry reports whether to go on and read the active
 // window's geometry, and the error to return if not. An unfocused desktop is

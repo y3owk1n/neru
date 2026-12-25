@@ -9,9 +9,9 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/fontcache"
-	"github.com/y3owk1n/neru/internal/adapter/platform/fontgeneric"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/fontcache"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/fontgeneric"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 const (

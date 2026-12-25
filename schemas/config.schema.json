@@ -260,15 +260,6 @@
           },
           "type": "array"
         },
-        "exec_shell": {
-          "type": "string"
-        },
-        "exec_shell_args": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
         "hide_overlay_in_screen_share": {
           "type": "boolean"
         },
@@ -718,12 +709,6 @@
         },
         "max_depth": {
           "type": "integer"
-        },
-        "on_mission_control_activated": {
-          "$ref": "#/definitions/steps"
-        },
-        "on_mission_control_deactivated": {
-          "$ref": "#/definitions/steps"
         },
         "search_input_ui": {
           "additionalProperties": false,

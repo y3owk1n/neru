@@ -7,7 +7,7 @@ import (
 	"os"
 	"os/exec"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // copierCandidates lists the copiers in the order tried, each with the display

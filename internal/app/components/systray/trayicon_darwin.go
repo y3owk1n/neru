@@ -2,7 +2,7 @@
 
 package systray
 
-import "github.com/y3owk1n/neru/internal/adapter/systray/icon"
+import "github.com/y3owk1n/neru/v2/internal/adapter/systray/icon"
 
 // trayIconFor returns the icon bytes and template flag. macOS gets template
 // glyphs so the menu bar can theme them.

@@ -8,7 +8,7 @@ body:
               Thanks for taking the time to report a bug!
               Please check [existing issues](https://github.com/y3owk1n/neru/issues?q=is%3Aissue) first to avoid duplicates.
 
-              > **Note:** Linux and Windows support is work-in-progress. If you're reporting a bug on those platforms, please check the [Platform Support](https://github.com/y3owk1n/neru#platform-support) section first — many features are not yet implemented.
+              > **Note:** A few features work on some platforms only. Please check [Known gaps](https://github.com/y3owk1n/neru/blob/main/docs/reference/platform-support.md#known-gaps) before reporting one as missing.
 
     - type: checkboxes
       attributes:

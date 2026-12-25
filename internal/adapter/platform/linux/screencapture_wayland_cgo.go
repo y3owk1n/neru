@@ -15,8 +15,8 @@ import (
 
 	// Links the generated protocol objects (zwlr_screencopy_manager_v1,
 	// zxdg_output_manager_v1).
-	_ "github.com/y3owk1n/neru/internal/adapter/platform/linux/wlr_protocol"
-	"github.com/y3owk1n/neru/internal/derrors"
+	_ "github.com/y3owk1n/neru/v2/internal/adapter/platform/linux/wlr_protocol"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // wlrootsCaptureRegion reads region through wlr-screencopy-unstable-v1. Only

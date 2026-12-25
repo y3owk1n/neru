@@ -5,8 +5,8 @@ package windows
 import (
 	"math"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/scrollanim"
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/scrollanim"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // scrollGranularity is the smallest wheel step in caller pixels: one wheel

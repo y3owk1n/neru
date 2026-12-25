@@ -6,8 +6,8 @@ import (
 	"image"
 	"testing"
 
-	recursivegridcomponent "github.com/y3owk1n/neru/internal/adapter/overlay/render/recursivegrid"
-	"github.com/y3owk1n/neru/internal/domain"
+	recursivegridcomponent "github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/recursivegrid"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // A transparent highlight fills nothing, as on macOS and Windows.

@@ -6,8 +6,8 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/domain/event"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/domain/event"
 )
 
 func TestValidateHooks_EveryEvent(t *testing.T) {
@@ -170,27 +170,5 @@ func TestValidateHooks_QuitNonExec(t *testing.T) {
 	if !strings.Contains(messages, "hooks.on_quit step 2") ||
 		strings.Contains(messages, "hooks.on_quit step 1") {
 		t.Errorf("warnings %q, want one naming step 2 only", messages)
-	}
-}
-
-func TestValidateHooks_DeprecatedKeys(t *testing.T) {
-	t.Parallel()
-
-	cfg := config.DefaultConfig()
-	cfg.Hints.DetectMissionControl = true
-	cfg.Hints.IncludeDockHints = true
-	cfg.Hints.OnMissionControlDeactivated = config.StringOrStringArray{"idle"}
-
-	warnings := &config.Warnings{}
-
-	err := cfg.ValidateWithWarnings(warnings, config.WrittenConfig{})
-	if err != nil {
-		t.Fatalf("ValidateWithWarnings() refused a deprecated key: %v", err)
-	}
-
-	messages := strings.Join(warnings.Messages(), "\n")
-	if !strings.Contains(messages, "hooks.on_mission_control_deactivated") ||
-		!strings.Contains(messages, "deprecated") {
-		t.Errorf("warnings %q do not name the deprecation and its replacement", messages)
 	}
 }

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
 )
 
 // stickyStep is one key a sticky arming case presses or releases. Key 0 is a

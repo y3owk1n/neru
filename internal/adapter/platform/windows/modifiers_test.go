@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/modifierstate"
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/modifierstate"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // keyboardHolding fakes the key-state probe for a keyboard holding exactly

@@ -5,8 +5,8 @@ package appwatcher
 import (
 	"sync"
 
-	winplatform "github.com/y3owk1n/neru/internal/adapter/platform/windows"
-	"github.com/y3owk1n/neru/internal/derrors"
+	winplatform "github.com/y3owk1n/neru/v2/internal/adapter/platform/windows"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // uiWatch holds the WinEvent watcher behind hints auto-refresh. It starts on

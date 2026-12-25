@@ -1,6 +1,6 @@
 package action
 
-import "github.com/y3owk1n/neru/internal/domain/parity"
+import "github.com/y3owk1n/neru/v2/internal/domain/parity"
 
 // Why an action's platform column is narrower than every platform.
 const (
@@ -28,8 +28,6 @@ func PlatformSupport() parity.Declaration {
 			string(NameMiddleClick),
 			string(NameLeftMouseDown),
 			string(NameLeftMouseUp),
-			string(NameMouseDown),
-			string(NameMouseUp),
 			string(NameRightMouseDown),
 			string(NameRightMouseUp),
 			string(NameMiddleMouseDown),

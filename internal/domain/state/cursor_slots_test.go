@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain/state"
+	"github.com/y3owk1n/neru/v2/internal/domain/state"
 )
 
 func TestCursorSlots_SaveAndTake(t *testing.T) {

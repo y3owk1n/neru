@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 func TestScrollCapability_UinputUnwritable(t *testing.T) {

@@ -3,10 +3,10 @@
 package keyfeed
 
 import (
-	"github.com/y3owk1n/neru/internal/adapter/platform"
-	"github.com/y3owk1n/neru/internal/adapter/platform/linux"
-	"github.com/y3owk1n/neru/internal/adapter/platform/linux/inject"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/linux"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/linux/inject"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // postKey posts a normalized key. X11 uses XTest (inject.FeedKeyX11). Wayland

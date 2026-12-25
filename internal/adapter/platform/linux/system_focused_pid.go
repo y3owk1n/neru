@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/gnomeshell"
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/gnomeshell"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // waylandFocusedApplicationPID finds the focused app's PID by matching the

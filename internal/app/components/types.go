@@ -3,15 +3,15 @@ package components
 import (
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/app/components/bisect"
-	"github.com/y3owk1n/neru/internal/app/components/grid"
-	"github.com/y3owk1n/neru/internal/app/components/hints"
-	"github.com/y3owk1n/neru/internal/app/components/recursivegrid"
-	"github.com/y3owk1n/neru/internal/app/components/scroll"
-	"github.com/y3owk1n/neru/internal/config"
-	domainBisect "github.com/y3owk1n/neru/internal/domain/bisect"
-	domainGrid "github.com/y3owk1n/neru/internal/domain/grid"
-	domainRecursiveGrid "github.com/y3owk1n/neru/internal/domain/recursivegrid"
+	"github.com/y3owk1n/neru/v2/internal/app/components/bisect"
+	"github.com/y3owk1n/neru/v2/internal/app/components/grid"
+	"github.com/y3owk1n/neru/v2/internal/app/components/hints"
+	"github.com/y3owk1n/neru/v2/internal/app/components/recursivegrid"
+	"github.com/y3owk1n/neru/v2/internal/app/components/scroll"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	domainBisect "github.com/y3owk1n/neru/v2/internal/domain/bisect"
+	domainGrid "github.com/y3owk1n/neru/v2/internal/domain/grid"
+	domainRecursiveGrid "github.com/y3owk1n/neru/v2/internal/domain/recursivegrid"
 )
 
 // HintsComponent holds the hints session state.

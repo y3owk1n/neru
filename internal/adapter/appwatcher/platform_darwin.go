@@ -5,7 +5,7 @@ package appwatcher
 import (
 	"sync/atomic"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin"
 )
 
 // uiObserverMessagingTimeoutSeconds bounds each AX call to the watched app, so

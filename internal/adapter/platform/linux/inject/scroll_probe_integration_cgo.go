@@ -409,7 +409,7 @@ static int neru_probe_event_source(neru_probe *p, int index) {
 import "C"
 
 import (
-	_ "github.com/y3owk1n/neru/internal/adapter/platform/linux/wlr_protocol"
+	_ "github.com/y3owk1n/neru/v2/internal/adapter/platform/linux/wlr_protocol"
 )
 
 // probeScrollEvent is one scroll frame the compositor delivered: the continuous

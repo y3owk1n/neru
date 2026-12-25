@@ -14,7 +14,7 @@ import (
 	"image"
 	"os"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // x11CaptureRegion reads region from the X11 root window. Root coordinates

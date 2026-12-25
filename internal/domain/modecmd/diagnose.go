@@ -1,6 +1,6 @@
 package modecmd
 
-import "github.com/y3owk1n/neru/internal/domain"
+import "github.com/y3owk1n/neru/v2/internal/domain"
 
 // Diagnose reads a mode command like [Parse] for config loading. The error
 // means the command can't run (unknown flag, bad value) and fails the load.

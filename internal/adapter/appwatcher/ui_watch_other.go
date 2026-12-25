@@ -2,7 +2,7 @@
 
 package appwatcher
 
-import "github.com/y3owk1n/neru/internal/derrors"
+import "github.com/y3owk1n/neru/v2/internal/derrors"
 
 // platformWatchFocusedAppUI is not supported here.
 func platformWatchFocusedAppUI() error {

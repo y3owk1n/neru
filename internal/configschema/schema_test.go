@@ -7,9 +7,9 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/y3owk1n/neru/configs"
-	"github.com/y3owk1n/neru/internal/configschema"
-	"github.com/y3owk1n/neru/internal/schematest"
+	"github.com/y3owk1n/neru/v2/configs"
+	"github.com/y3owk1n/neru/v2/internal/configschema"
+	"github.com/y3owk1n/neru/v2/internal/schematest"
 )
 
 func TestRender_ShippedExamples(t *testing.T) {

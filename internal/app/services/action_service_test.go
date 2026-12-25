@@ -8,12 +8,12 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/app/services"
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/ports"
-	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
+	"github.com/y3owk1n/neru/v2/internal/app/services"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/ports"
+	portmocks "github.com/y3owk1n/neru/v2/internal/ports/mocks"
 )
 
 const leftClickAction = "left_click"
@@ -57,13 +57,6 @@ func TestPerformActionAtPoint_Indicator(t *testing.T) {
 			enabled: true,
 			actions: []string{leftClickAction},
 			act:     "right_click",
-		},
-		{
-			name:     "deprecated config name",
-			enabled:  true,
-			actions:  []string{"mouse_down"},
-			act:      "left_mouse_down",
-			wantDraw: true,
 		},
 		// A typo in the config list matches nothing and does not panic.
 		{

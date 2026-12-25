@@ -7,7 +7,7 @@ import (
 	"os/exec"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/clipboard"
+	"github.com/y3owk1n/neru/v2/internal/adapter/clipboard"
 )
 
 // TestAdapter_WriteTextPasteboard includes non-ASCII text, which

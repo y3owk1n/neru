@@ -14,7 +14,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform"
 )
 
 var xrandrCurrentSize = regexp.MustCompile(`current \d+ x \d+`)

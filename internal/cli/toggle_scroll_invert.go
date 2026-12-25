@@ -1,7 +1,7 @@
 package cli
 
 import (
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 // ToggleScrollInvertCmd toggles the scroll direction inversion setting.

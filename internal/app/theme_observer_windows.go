@@ -5,7 +5,7 @@ package app
 import (
 	"time"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/windows"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/windows"
 )
 
 const themePollInterval = 2 * time.Second

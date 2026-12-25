@@ -5,8 +5,8 @@ package recursivegrid_test
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/recursivegrid"
-	"github.com/y3owk1n/neru/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/recursivegrid"
+	"github.com/y3owk1n/neru/v2/internal/config"
 )
 
 type mockThemeProvider struct {

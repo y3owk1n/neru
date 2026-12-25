@@ -6,8 +6,8 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/y3owk1n/neru/configs"
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/configs"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // linuxHotkeysBlock matches the default [hotkeys] section in

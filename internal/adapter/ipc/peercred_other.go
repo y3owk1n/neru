@@ -5,7 +5,7 @@ package ipc
 import (
 	"net"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // peerUID isn't implemented here. It errors, since a zero uid would read as

@@ -3,8 +3,8 @@
 package linux
 
 import (
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 func (m *Manager) registerX11Hotkey(id ports.HotkeyID, keyString string) error {

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/adapter/overlay/render/overlayutil"
+	"github.com/y3owk1n/neru/v2/internal/adapter/overlay/render/overlayutil"
 )
 
 var start = time.Unix(1_000, 0)

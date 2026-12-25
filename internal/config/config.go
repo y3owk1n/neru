@@ -1,12 +1,12 @@
 package config
 
 import (
-	"github.com/y3owk1n/neru/internal/domain"
-	"github.com/y3owk1n/neru/internal/domain/element"
-	"github.com/y3owk1n/neru/internal/domain/event"
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
-	"github.com/y3owk1n/neru/internal/domain/modecmd"
-	"github.com/y3owk1n/neru/internal/domain/parity"
+	"github.com/y3owk1n/neru/v2/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/domain/event"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/domain/modecmd"
+	"github.com/y3owk1n/neru/v2/internal/domain/parity"
 )
 
 // Semantic roles added to the clickable roles when their hints flags are on.
@@ -151,12 +151,7 @@ type GeneralConfig struct {
 	HideOverlayInScreenShare          bool                  `json:"hideOverlayInScreenShare"          toml:"hide_overlay_in_screen_share"`
 	KBLayoutToUse                     PerPlatform[string]   `json:"kbLayoutToUse"                     toml:"kb_layout_to_use"`
 	Shell                             PerPlatform[[]string] `json:"shell"                             toml:"shell"`
-	// ExecShell and ExecShellArgs are deprecated, removed in v2. When set and
-	// non-empty each replaces its part of the shell command on every platform
-	// (ShellCommand). Nil means unset.
-	ExecShell       *string               `json:"execShell"       toml:"exec_shell,omitempty"`
-	ExecShellArgs   *[]string             `json:"execShellArgs"   toml:"exec_shell_args,omitempty"`
-	PrimaryModifier PrimaryModifierConfig `json:"primaryModifier" toml:"primary_modifier"`
+	PrimaryModifier                   PrimaryModifierConfig `json:"primaryModifier"                   toml:"primary_modifier"`
 }
 
 // PrimaryModifierConfig names what Primary means on each platform, so one
@@ -545,16 +540,14 @@ type HintsConfig struct {
 	Segment           HintsSegmentConfig  `json:"segment"           toml:"segment"`
 	AutoRefresh       HintsAutoRefresh    `json:"autoRefresh"       toml:"auto_refresh"`
 
-	IncludeMenubarHints           bool                `json:"includeMenubarHints"           toml:"include_menubar_hints"`
-	AdditionalMenubarHintsTargets []string            `json:"additionalMenubarHintsTargets" toml:"additional_menubar_hints_targets"`
-	IncludeDockHints              bool                `json:"includeDockHints"              toml:"include_dock_hints"`
-	IncludeNCHints                bool                `json:"includeNcHints"                toml:"include_nc_hints"`
-	IncludeStageManagerHints      bool                `json:"includeStageManagerHints"      toml:"include_stage_manager_hints"`
-	IncludePIPHints               bool                `json:"includePipHints"               toml:"include_pip_hints"`
-	IncludeScreenCaptureHints     bool                `json:"includeScreenCaptureHints"     toml:"include_screen_capture_hints"`
-	DetectMissionControl          bool                `json:"detectMissionControl"          toml:"detect_mission_control"`
-	OnMissionControlActivated     StringOrStringArray `json:"onMissionControlActivated"     toml:"on_mission_control_activated"`
-	OnMissionControlDeactivated   StringOrStringArray `json:"onMissionControlDeactivated"   toml:"on_mission_control_deactivated"`
+	IncludeMenubarHints           bool     `json:"includeMenubarHints"           toml:"include_menubar_hints"`
+	AdditionalMenubarHintsTargets []string `json:"additionalMenubarHintsTargets" toml:"additional_menubar_hints_targets"`
+	IncludeDockHints              bool     `json:"includeDockHints"              toml:"include_dock_hints"`
+	IncludeNCHints                bool     `json:"includeNcHints"                toml:"include_nc_hints"`
+	IncludeStageManagerHints      bool     `json:"includeStageManagerHints"      toml:"include_stage_manager_hints"`
+	IncludePIPHints               bool     `json:"includePipHints"               toml:"include_pip_hints"`
+	IncludeScreenCaptureHints     bool     `json:"includeScreenCaptureHints"     toml:"include_screen_capture_hints"`
+	DetectMissionControl          bool     `json:"detectMissionControl"          toml:"detect_mission_control"`
 
 	ClickableRoles       []string `json:"clickableRoles"       toml:"clickable_roles"`
 	IgnoreClickableCheck bool     `json:"ignoreClickableCheck" toml:"ignore_clickable_check"`

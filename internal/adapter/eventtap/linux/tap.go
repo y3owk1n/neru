@@ -9,11 +9,11 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/adapter/eventtap/tap"
-	"github.com/y3owk1n/neru/internal/adapter/platform"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/action"
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/adapter/eventtap/tap"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
 )
 
 type pendingSyntheticModifierEvent struct {
@@ -477,7 +477,7 @@ func (et *EventTap) stickyDetectionArmed() bool {
 // shouldPassthroughChord reports whether an unbound modifier chord goes to
 // the focused app, as on macOS. Needs passthrough on, Ctrl, Alt or Cmd in the
 // chord (Shift alone stays in the mode), and not blacklisted or intercepted.
-func (et *EventTap) shouldPassthroughChord(chord, text string) bool {
+func (et *EventTap) shouldPassthroughChord(chord string) bool {
 	// Check enabled first so the default off case skips the allocation.
 	et.mu.RLock()
 	enabled := et.passthroughEnabled
@@ -487,31 +487,18 @@ func (et *EventTap) shouldPassthroughChord(chord, text string) bool {
 		return false
 	}
 
-	// A binding may name the typed character (Shift+:). Deprecated, removed
-	// in v2.
-	names := [...]string{tap.CanonicalChord(chord), ""}
-	if typed := keyvocab.TypedChord(chord, text); typed != "" {
-		names[1] = tap.CanonicalChord(typed)
-	}
+	name := tap.CanonicalChord(chord)
 
 	et.mu.RLock()
 	defer et.mu.RUnlock()
 
-	for _, name := range names {
-		if name == "" {
-			continue
-		}
-
-		if _, ok := et.passthroughBlacklist[name]; ok {
-			return false
-		}
-
-		if _, ok := et.interceptedChords[name]; ok {
-			return false
-		}
+	if _, ok := et.passthroughBlacklist[name]; ok {
+		return false
 	}
 
-	return true
+	_, intercepted := et.interceptedChords[name]
+
+	return !intercepted
 }
 
 // firePassthroughCallback queues the passthrough callback, if any, behind

@@ -3,7 +3,7 @@ package configalert_test
 import (
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/configalert"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/configalert"
 )
 
 func TestBody(t *testing.T) {

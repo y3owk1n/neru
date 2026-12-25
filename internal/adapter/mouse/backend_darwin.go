@@ -5,8 +5,8 @@ package mouse
 import (
 	"image"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/darwin"
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 func platformBackend() backend {

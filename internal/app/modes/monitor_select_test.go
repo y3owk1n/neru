@@ -7,8 +7,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	portmocks "github.com/y3owk1n/neru/internal/ports/mocks"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	portmocks "github.com/y3owk1n/neru/v2/internal/ports/mocks"
 )
 
 // notifyWait bounds each side of the handoff. It only has to outlast a

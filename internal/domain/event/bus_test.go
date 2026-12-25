@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/domain/event"
+	"github.com/y3owk1n/neru/v2/internal/domain/event"
 )
 
 func TestBus_PublishSequence(t *testing.T) {

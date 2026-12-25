@@ -7,7 +7,7 @@ import (
 	"image"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
 // screenCaptureTimeoutMS bounds one Wayland capture so a hung compositor

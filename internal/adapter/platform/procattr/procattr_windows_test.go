@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/procattr"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/procattr"
 )
 
 // TestHideConsole tests only the flag because the window isn't observable

@@ -10,8 +10,8 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/y3owk1n/neru/internal/adapter/platform/mousestate"
-	"github.com/y3owk1n/neru/internal/domain/action"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/mousestate"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // heldButtons tracks the mouse buttons Neru holds. A cursor move while any is

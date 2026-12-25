@@ -3,10 +3,10 @@
 package inject
 
 import (
-	eventtaplinux "github.com/y3owk1n/neru/internal/adapter/eventtap/linux"
-	"github.com/y3owk1n/neru/internal/adapter/platform/scrollanim"
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/action"
+	eventtaplinux "github.com/y3owk1n/neru/v2/internal/adapter/eventtap/linux"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/scrollanim"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/action"
 )
 
 // maxScrollUnitsPerRequest caps the notches one animated scroll travels on a

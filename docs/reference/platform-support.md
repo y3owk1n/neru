@@ -8,24 +8,15 @@ implements it is in the contributor docs.
 | Platform | Status     | Default `Primary` | Ships as                          |
 | -------- | ---------- | ---------------- | --------------------------------- |
 | macOS 14+     | **Stable** | `Cmd`            | `Neru.app`, codesigned            |
-| Linux    | **Beta**   | `Ctrl`           | Binary and install script         |
-| Windows 10+  | **Beta**   | `Ctrl`           | Binary and install script         |
+| Linux    | **Stable** | `Ctrl`           | Binary and install script         |
+| Windows 10+  | **Stable** | `Ctrl`           | Binary and install script         |
 
 On Linux, Neru supports X11 and the Wayland desktops listed in
 [Linux setup](../guide/linux.md#supported-desktops).
 
-### What the labels mean
-
-- **Stable**: fully featured and proven in daily use. A gap here is a bug.
-- **Beta**: ready for daily use, and every mode works as on a stable platform.
-  Something is still missing, or what is there is proven only by CI.
-- **Alpha**: core navigation works, but hint coverage is incomplete and per-app
-  config does not re-apply on focus change.
-
-Windows has no known gaps and Linux has two, under [Known gaps](#known-gaps).
-Both stay Beta because they are proven by CI more than by daily use. A Beta
-platform becomes Stable after six releases in a row with no bug filed against
-it alone.
+**Stable** means every mode works and is ready for daily use. A bug on one
+platform gets the same priority as a bug on another. Windows has no known gaps
+and Linux has two, under [Known gaps](#known-gaps).
 
 ## Capability matrix
 
@@ -206,7 +197,7 @@ load, and `neru doctor` lists them under `platform_support`.
 | ---- | --- | --- | --- | --- |
 | `general.hide_overlay_in_screen_share`, `hooks.on_screen_share_hide` | ✅ | ❌ | ✅ | hiding the overlay from a screen share is an NSWindow sharing level on macOS and a display affinity on Windows, with no X11 or Wayland counterpart |
 | `hints.include_menubar_hints`, `hints.additional_menubar_hints_targets`, `hints.include_dock_hints`, `hints.include_nc_hints`, `hints.include_stage_manager_hints`, `hints.include_pip_hints`, `hints.include_screen_capture_hints` | ✅ | ❌ | ❌ | the menu bar, the Dock, Notification Center, Stage Manager, picture-in-picture and the screen-capture chrome are macOS surfaces with no counterpart |
-| `hints.detect_mission_control`, `hints.on_mission_control_activated`, `hints.on_mission_control_deactivated`, `hooks.on_mission_control_activated`, `hooks.on_mission_control_deactivated` | ✅ | ❌ | ❌ | Mission Control is a macOS concept, so the detection never fires and the hooks never run |
+| `hints.detect_mission_control`, `hooks.on_mission_control_activated`, `hooks.on_mission_control_deactivated` | ✅ | ❌ | ❌ | Mission Control is a macOS concept, so the detection never fires and the hooks never run |
 | `grid.prewarm_enabled` | ✅ | ❌ | ❌ | only the darwin grid overlay prewarms its layers, and the other backends draw on demand |
 | `hide_cursor` (action), `show_cursor` (action) | ✅ | ❌ | ❌ | Windows has no equivalent, and a Wayland client may not hide another client's cursor (Wayland is the main Linux stack) |
 

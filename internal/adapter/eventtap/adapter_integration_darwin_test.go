@@ -8,9 +8,9 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/adapter/eventtap"
-	"github.com/y3owk1n/neru/internal/adapter/logger"
-	"github.com/y3owk1n/neru/internal/adapter/platform/darwin" // Link CGO implementations
+	"github.com/y3owk1n/neru/v2/internal/adapter/eventtap"
+	"github.com/y3owk1n/neru/v2/internal/adapter/logger"
+	"github.com/y3owk1n/neru/v2/internal/adapter/platform/darwin" // Link CGO implementations
 )
 
 // Lock the main thread during init so TestMain runs on it.

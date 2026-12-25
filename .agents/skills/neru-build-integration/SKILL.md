@@ -71,8 +71,8 @@ is the release tag for a release, or `@main` for a nightly or source build.
 Then read its API with `go doc`. The guide shows only part of it:
 
 ```bash
-go get github.com/y3owk1n/neru/client@v1.2.3   # or @main
-go doc -all github.com/y3owk1n/neru/client
+go get github.com/y3owk1n/neru/v2/client@v2.0.0   # or @main
+go doc -all github.com/y3owk1n/neru/v2/client
 ```
 
 The client needs a daemon from the release that added the package, or later.

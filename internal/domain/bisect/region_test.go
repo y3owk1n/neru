@@ -4,7 +4,7 @@ import (
 	"image"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/domain/bisect"
+	"github.com/y3owk1n/neru/v2/internal/domain/bisect"
 )
 
 var screen = image.Rect(0, 0, 1000, 800)

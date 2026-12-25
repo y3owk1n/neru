@@ -5,8 +5,8 @@ import (
 	"image"
 	"time"
 
-	"github.com/y3owk1n/neru/internal/app/services/stickyindicator"
-	"github.com/y3owk1n/neru/internal/domain"
+	"github.com/y3owk1n/neru/v2/internal/app/services/stickyindicator"
+	"github.com/y3owk1n/neru/v2/internal/domain"
 )
 
 const (

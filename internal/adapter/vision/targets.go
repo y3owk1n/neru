@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"image"
 
-	"github.com/y3owk1n/neru/internal/derrors"
-	"github.com/y3owk1n/neru/internal/domain/element"
+	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/element"
 )
 
 // detectionFrame is one capture for a pixel detector. origin is the frame's

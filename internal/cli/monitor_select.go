@@ -1,6 +1,6 @@
 package cli
 
-import "github.com/y3owk1n/neru/internal/domain"
+import "github.com/y3owk1n/neru/v2/internal/domain"
 
 // MonitorSelectCmd is the CLI command for interactive monitor picking.
 var MonitorSelectCmd = BuildModeCommand(ModeConfig{

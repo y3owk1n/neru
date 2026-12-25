@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/y3owk1n/neru/internal/domain/keyvocab"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
 )
 
 // Keymap is a mode's bindings with the focused app's overrides applied. It's

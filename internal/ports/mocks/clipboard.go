@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/y3owk1n/neru/internal/ports"
+	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
 // MockClipboardPort is a mock implementation of ports.ClipboardPort.

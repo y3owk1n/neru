@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/y3owk1n/neru/internal/config"
-	"github.com/y3owk1n/neru/internal/config/loader"
+	"github.com/y3owk1n/neru/v2/internal/config"
+	"github.com/y3owk1n/neru/v2/internal/config/loader"
 )
 
 const (
@@ -119,15 +119,6 @@ func TestSetField_StepCommas(t *testing.T) {
 			value: `["exec echo a,b", "idle"]`,
 			got:   func(cfg *config.Config) config.StringOrStringArray { return cfg.Hooks.OnModeExit },
 			want:  config.StringOrStringArray{stepWithComma, "idle"},
-		},
-		{
-			name:  "a deprecated hint hook",
-			path:  "hints.on_mission_control_activated",
-			value: stepWithComma,
-			got: func(cfg *config.Config) config.StringOrStringArray {
-				return cfg.Hints.OnMissionControlActivated
-			},
-			want: config.StringOrStringArray{stepWithComma},
 		},
 	}
 

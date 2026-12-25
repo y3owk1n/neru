@@ -2,7 +2,7 @@
 
 package linux
 
-import "github.com/y3owk1n/neru/internal/adapter/platform/gnomeshell"
+import "github.com/y3owk1n/neru/v2/internal/adapter/platform/gnomeshell"
 
 // FocusedAppID returns the focused app's per-app config key for backend (a
 // platform.LinuxBackend.String() value). WM_CLASS on X11 and GNOME (from the
