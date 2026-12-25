@@ -35,6 +35,10 @@ typedef struct {
 	int height;
 } NeruCapture;
 
+// Allocates a capture's pixels, or returns NULL. Uses mmap, since glibc keeps
+// freed blocks this size for reuse.
+unsigned char *neru_capture_alloc(int width, int height);
+
 // Wipes and releases a capture. Safe on a zeroed struct.
 void neru_capture_free(NeruCapture *capture);
 

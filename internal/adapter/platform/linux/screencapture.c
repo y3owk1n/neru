@@ -1,6 +1,6 @@
 #include "screencapture.h"
 
-#include <stdlib.h>
+#include <sys/mman.h>
 
 void neru_capture_wipe(unsigned char *buf, size_t size) {
 	if (!buf) {
@@ -32,15 +32,24 @@ int neru_capture_begin(NeruCapture *out, int w, int h) {
 	return NERU_CAPTURE_OK;
 }
 
+static size_t neru_capture_size(int width, int height) { return (size_t)width * (size_t)height * 4u; }
+
+unsigned char *neru_capture_alloc(int width, int height) {
+	void *pixels =
+	    mmap(NULL, neru_capture_size(width, height), PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+
+	return pixels == MAP_FAILED ? NULL : pixels;
+}
+
 void neru_capture_free(NeruCapture *capture) {
 	if (!capture || !capture->pixels) {
 		return;
 	}
 
-	size_t size = (size_t)capture->width * (size_t)capture->height * 4u;
+	size_t size = neru_capture_size(capture->width, capture->height);
 
 	neru_capture_wipe(capture->pixels, size);
-	free(capture->pixels);
+	munmap(capture->pixels, size);
 
 	capture->pixels = NULL;
 	capture->width = 0;
