@@ -32,6 +32,20 @@ func TestConfig_ValidateShiftedChords(t *testing.T) {
 			want: "Name the key instead, Shift+; on a US layout",
 		},
 		{
+			name: "left Shift",
+			build: func(cfg *config.Config) {
+				cfg.Scroll.Hotkeys = map[string]config.StringOrStringArray{"LeftShift+:": steps}
+			},
+			want: "Name the key instead, LeftShift+; on a US layout",
+		},
+		{
+			name: "right Shift",
+			build: func(cfg *config.Config) {
+				cfg.Hotkeys.Bindings = map[string][]string{"Ctrl+RightShift+?": steps}
+			},
+			want: "Name the key instead, Ctrl+RightShift+/ on a US layout",
+		},
+		{
 			name: "passthrough blacklist",
 			build: func(cfg *config.Config) {
 				cfg.General.PassthroughUnboundedKeysBlacklist = []string{"Cmd+Shift+{"}

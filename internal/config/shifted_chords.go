@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/y3owk1n/neru/v2/internal/derrors"
+	"github.com/y3owk1n/neru/v2/internal/domain/keyvocab"
 )
 
 // shiftedSymbols maps each character Shift types on a US layout to its key.
@@ -75,7 +76,7 @@ func refuseShiftedChord(field, chord string) error {
 	key, shifted := shiftedSymbols[strings.TrimSpace(chord[split+1:])]
 
 	holdsShift := slices.ContainsFunc(strings.Split(chord[:split], "+"), func(part string) bool {
-		return strings.EqualFold(strings.TrimSpace(part), "shift")
+		return keyvocab.ComparisonModifier(part, "") == keyvocab.ModifierShift
 	})
 	if !shifted || !holdsShift {
 		return nil
