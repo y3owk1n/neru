@@ -23,6 +23,10 @@ const (
 	// The release watcher reports the hold, like the macOS tap.
 	modNoRepeat = 0x4000
 
+	// maxHotkeyID is the highest id RegisterHotKey allows an app. The ones
+	// above belong to shared DLLs.
+	maxHotkeyID = 0xBFFF
+
 	hotkeyPollInterval   = 10 * time.Millisecond
 	hotkeyThreadReadyTTL = 2 * time.Second
 )
@@ -272,12 +276,29 @@ func (r *HotkeyRegistry) drainPendingOps() {
 	}
 }
 
+// takeID returns the next free id, starting over after maxHotkeyID. An id is
+// not reused right away, since a WM_HOTKEY for it may still be queued. Caller
+// must hold r.mu.
+func (r *HotkeyRegistry) takeID() int {
+	for {
+		hotkeyID := r.nextID
+
+		r.nextID++
+		if r.nextID > maxHotkeyID {
+			r.nextID = 1
+		}
+
+		if _, taken := r.registered[hotkeyID]; !taken {
+			return hotkeyID
+		}
+	}
+}
+
 func (r *HotkeyRegistry) handleRegister(req hotkeyRegisterRequest) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	hotkeyID := r.nextID
-	r.nextID++
+	hotkeyID := r.takeID()
 
 	// NULL hwnd posts WM_HOTKEY to this thread. UnregisterHotKey must match.
 	ret, _, regErr := procRegisterHotKey.Call(

@@ -73,3 +73,20 @@ func TestHotkeyRegistry_HeldHotkey(t *testing.T) {
 		t.Fatal("a press after the release fired nothing")
 	}
 }
+
+// An app switch can register every hotkey again, so a long session can use up
+// the ids Windows allows.
+func TestHotkeyRegistry_TakeID(t *testing.T) {
+	t.Parallel()
+
+	registry := &HotkeyRegistry{
+		registered: map[int]hotkeyRegistration{1: {id: 1}, 2: {id: 2}},
+		nextID:     0xBFFF,
+	}
+
+	for _, want := range []int{0xBFFF, 3, 4} {
+		if got := registry.takeID(); got != want {
+			t.Fatalf("takeID() = %#x, want %#x", got, want)
+		}
+	}
+}
