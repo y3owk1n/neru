@@ -218,10 +218,11 @@ without key events, so it needs none.
 - A remapper that exits releases its input keyboards the moment its output
   device disappears. The released keyboards are existing nodes, so no inotify
   event announces them. So when a captured device vanishes, Neru rescans
-  `/dev/input`, which adopts them. When the remapper's output device comes
-  back, the yield above hands them over again. A physical keyboard that vanishes
-  while a remapper runs starts no rescan, because the scan could grab a keyboard
-  the remapper is about to take.
+  `/dev/input`, which adopts them. When the remapper's output device comes back,
+  the yield above hands them over again. After a quick restart the rescan can
+  find the new output device first, so it runs the same yield. A physical
+  keyboard that vanishes while a remapper runs starts no rescan, because the
+  scan could grab a keyboard the remapper is about to take.
 - A captured device that vanishes with a key down never reports its release.
   The kernel queues one as it unregisters the device. But a read made after
   the device is gone fails before returning it, and a reader frozen across a

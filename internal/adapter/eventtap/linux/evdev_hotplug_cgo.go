@@ -166,7 +166,7 @@ func (capture *waylandEvdevCapture) handleNewDevice(name string) {
 
 // rescan looks for keyboards that are free again after a captured device goes
 // away. An exiting remapper frees its keyboards, and inotify doesn't announce
-// existing nodes.
+// existing nodes. If the remapper is already back, they are yielded to it.
 func (capture *waylandEvdevCapture) rescan() {
 	// The remapper's fds close in any order, so wait a moment.
 	time.Sleep(waylandEvdevHotplugSettleDelay)
@@ -176,8 +176,15 @@ func (capture *waylandEvdevCapture) rescan() {
 		return
 	}
 
+	remapperBack := false
+
 	for _, path := range paths {
-		capture.adopt(path, "a remapper released it")
+		adopted, virtual := capture.adopt(path, "a remapper released it")
+		remapperBack = remapperBack || (adopted && virtual)
+	}
+
+	if remapperBack {
+		capture.yieldPhysicalKeyboards()
 	}
 }
 
