@@ -14,55 +14,35 @@ import (
 
 	"github.com/clipperhouse/uax29/v2/graphemes"
 	"github.com/y3owk1n/yomi"
-	"github.com/y3owk1n/yomi/models/caucasian"
-	"github.com/y3owk1n/yomi/models/cjk"
-	"github.com/y3owk1n/yomi/models/indic"
+	"github.com/y3owk1n/yomi/models/auto"
 	"github.com/y3owk1n/yomi/models/phonetic"
-	"github.com/y3owk1n/yomi/models/router"
-	"github.com/y3owk1n/yomi/models/rtl"
-	"github.com/y3owk1n/yomi/models/sea"
-	"github.com/y3owk1n/yomi/models/western"
+	"github.com/y3owk1n/yomi/models/rtlmarks"
 
 	"github.com/y3owk1n/neru/v2/internal/derrors"
 	"github.com/y3owk1n/neru/v2/internal/ports"
 )
 
-// yomiEngine is the text recognizer, loaded on first use. It has every yomi
-// recognizer and the router, which picks the recognizer for each line, so no
-// setting or locale chooses the languages it reads. The phonetic recognizer
-// rereads the Latin lines the others are unsure of. It reads the
-// pronunciations in a dictionary.
+// yomiEngine is the text recognizer, loaded on first use. auto has a recognizer
+// for every script and a router that picks one for each line, so no setting or
+// locale chooses the languages it reads. The phonetic recognizer adds dictionary
+// pronunciations, and the rtlmarks recognizer adds Arabic vowel signs.
 var yomiEngine = sync.OnceValues(func() (*yomi.Engine, error) {
-	loads := []func() (*yomi.Model, error){
-		cjk.Model,
-		rtl.Model,
-		indic.Model,
-		sea.Model,
-		caucasian.Model,
-		phonetic.Model,
-	}
-	opts := make([]yomi.Option, 0, len(loads)+1)
-
-	for _, load := range loads {
-		model, err := load()
-		if err != nil {
-			return nil, derrors.Wrap(err, derrors.CodeInternal, "loading a text recognizer")
-		}
-
-		opts = append(opts, yomi.WithModel(model))
-	}
-
-	route, err := router.Model()
-	if err != nil {
-		return nil, derrors.Wrap(err, derrors.CodeInternal, "loading the script router")
-	}
-
-	base, err := western.Model()
+	pronunciations, err := phonetic.Model()
 	if err != nil {
 		return nil, derrors.Wrap(err, derrors.CodeInternal, "loading a text recognizer")
 	}
 
-	return yomi.New(base, append(opts, yomi.WithRouter(route))...), nil
+	vowelSigns, err := rtlmarks.Model()
+	if err != nil {
+		return nil, derrors.Wrap(err, derrors.CodeInternal, "loading a text recognizer")
+	}
+
+	engine, err := auto.New(yomi.WithModel(pronunciations), yomi.WithModel(vowelSigns))
+	if err != nil {
+		return nil, derrors.Wrap(err, derrors.CodeInternal, "loading the text recognizers")
+	}
+
+	return engine, nil
 })
 
 // wholeScaleSlack is how far past a whole scale a frame can be and still

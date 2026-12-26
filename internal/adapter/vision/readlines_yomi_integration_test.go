@@ -160,36 +160,55 @@ func TestReadYomiLines_ReadsRussianBesideEnglishWithoutALocale(t *testing.T) {
 	}
 }
 
-// TestReadYomi_ReadsPronunciations reads phonetic-2x.png, a page of dictionary
-// entries in English and Chinese. It expects two lines of pronunciations, a
-// Chinese line and an English line with numbers to read exactly.
-func TestReadYomi_ReadsPronunciations(t *testing.T) {
-	img := loadFixtureImage(
-		t,
-		filepath.Join("..", "platform", "testdata", "scripts", "phonetic-2x.png"),
-	)
-
-	lines, err := readYomi(context.Background(), img, 2)
-	if err != nil {
-		t.Fatalf("reading: %v", err)
+// TestReadYomi_ReadsAddedModels reads text that needs the phonetic and rtlmarks
+// recognizers, and expects each wanted line exactly.
+func TestReadYomi_ReadsAddedModels(t *testing.T) {
+	tests := []struct {
+		name    string
+		fixture string
+		want    []string
+	}{
+		{
+			"dictionary entries in English and Chinese",
+			"phonetic-2x.png",
+			[]string{
+				"BrE ˈæltshaɪməz dɪziːz, AmE ˈɑltshaɪmərz dɪˌziz",
+				"UK [ˈʃedjuːl] US [ˈskedʒuːl]",
+				"阿尔茨海默病", //nolint:gosmopolitan
+				"The time is 10:45 and the ratio is 3:2.",
+			},
+		},
+		{
+			"Arabic with and without vowel signs",
+			"arabic-signs-16pt-2x.png",
+			[]string{"شكرًا جزيلًا على رسالتك", "الإعدادات العامة للتطبيق"},
+		},
 	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			img := loadFixtureImage(
+				t,
+				filepath.Join("..", "platform", "testdata", "scripts", test.fixture),
+			)
 
-	words := yomiWords(lines, false)
-	texts := make([]string, 0, len(words))
+			lines, err := readYomi(context.Background(), img, 2)
+			if err != nil {
+				t.Fatalf("reading: %v", err)
+			}
 
-	for _, word := range words {
-		texts = append(texts, word.Text)
-	}
+			words := yomiWords(lines, false)
+			texts := make([]string, 0, len(words))
 
-	for _, want := range []string{
-		"BrE ˈæltshaɪməz dɪziːz, AmE ˈɑltshaɪmərz dɪˌziz",
-		"UK [ˈʃedjuːl] US [ˈskedʒuːl]",
-		"阿尔茨海默病", //nolint:gosmopolitan
-		"The time is 10:45 and the ratio is 3:2.",
-	} {
-		if !slices.Contains(texts, want) {
-			t.Errorf("lines read %q, want %q", texts, want)
-		}
+			for _, word := range words {
+				texts = append(texts, word.Text)
+			}
+
+			for _, want := range test.want {
+				if !slices.Contains(texts, want) {
+					t.Errorf("lines read %q, want %q", texts, want)
+				}
+			}
+		})
 	}
 }
 
