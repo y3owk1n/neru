@@ -5,6 +5,7 @@
 //  Copyright © 2025 Neru. All rights reserved.
 //
 
+#import "accessibility.h"
 #import "eventtap.h"
 #import "keymap.h"
 #import "keytiming.h"
@@ -419,7 +420,7 @@ static void logTapReenabled(NSString *message, CGEventType type) {
 /// sees keys but can't answer them, so each waits for the timeout and the
 /// keyboard freezes. Only asked on a disable, never per key.
 static BOOL tapMayReenable(NSString *message) {
-	if (AXIsProcessTrusted())
+	if (NeruCheckAccessibilityPermissions())
 		return YES;
 
 	if (!gTapsOffForAccessibility)
@@ -862,7 +863,7 @@ static void destroyHotkeyEventTap(void) {
 }
 
 HotkeyTapRef NeruCreateHotkeyTap(int hotkeyID, int keyCode, int modifiers, HotkeyTapCallback callback, void *userData) {
-	if (!AXIsProcessTrusted())
+	if (!NeruCheckAccessibilityPermissions())
 		return NULL;
 
 	HotkeyTap *tap = (HotkeyTap *)calloc(1, sizeof(HotkeyTap));
@@ -1454,7 +1455,7 @@ static void turnOffTap(CFMachPortRef tap, NSString *message) {
 static BOOL syncTapsWithAccessibility(void) {
 	EventTapContext *context = gEventTapContext;
 
-	if (!AXIsProcessTrusted()) {
+	if (!NeruCheckAccessibilityPermissions()) {
 		gTapsOffForAccessibility = YES;
 
 		if (context && context->eventTap)
@@ -1484,7 +1485,7 @@ static BOOL syncTapsWithAccessibility(void) {
 }
 
 /// Follows Accessibility list changes without waiting for the next recheck.
-/// AXIsProcessTrusted lags the announcement, so the check runs 250 ms later.
+/// The trust check lags the announcement, so the check runs 250 ms later.
 static void observeAccessibilityChanges(void) {
 	static dispatch_once_t once;
 	dispatch_once(&once, ^{
