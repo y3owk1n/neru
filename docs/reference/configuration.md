@@ -759,10 +759,18 @@ hints.clickable_roles: unknown role "AXButton": use "button"
 | `padding_y`          | int    | `-1`       | Vertical padding, `-1` for automatic                                                                                                  |
 | `border_width`       | int    | `1`        | Border width in pixels                                                                                                        |
 | `placement`          | string | `"bottom"` | Label placement relative to the element: `top`, `center`, `bottom`. `top` and `bottom` draw a connector arrow |
+| `x_offset`           | int    | `0`        | Moves the label sideways from its placement, in points, positive to the right |
+| `y_offset`           | int    | `0`        | Moves the label up or down from its placement, in points, positive downward |
 | `background_color`   | color  | derived    | Background color                                                                                                              |
 | `text_color`         | color  | derived    | Text color                                                                                                                    |
 | `matched_text_color` | color  | derived    | Text color for matched characters                                                                                             |
 | `border_color`       | color  | derived    | Border color                                                                                                                  |
+
+Neru measures `placement` from the middle of the element, so a `bottom` label
+can cover part of the element's own text. With `y_offset = 4` the label covers
+much less of that text, but in a tight list it covers more of the row below.
+The offsets move the label and its arrow. The click stays in the middle of the
+element. An offset can move a label partly off the screen.
 
 ### Boundary highlight
 

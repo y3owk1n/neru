@@ -245,6 +245,8 @@ func PlatformSupport() parity.Declaration {
 			"hints.ui.padding_y",
 			"hints.ui.border_width",
 			"hints.ui.placement",
+			"hints.ui.x_offset",
+			"hints.ui.y_offset",
 			"hints.search_input_ui.font_size",
 			"hints.search_input_ui.font_family",
 			"hints.search_input_ui.border_radius",

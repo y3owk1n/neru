@@ -808,6 +808,12 @@
             },
             "text_color": {
               "$ref": "#/definitions/color"
+            },
+            "x_offset": {
+              "type": "integer"
+            },
+            "y_offset": {
+              "type": "integer"
             }
           },
           "type": "object"
