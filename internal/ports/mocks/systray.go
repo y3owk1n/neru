@@ -15,6 +15,7 @@ type MockSystrayPort struct {
 	title          string
 	icon           []byte
 	iconIsTemplate bool
+	aboutVersion   string
 	items          []*MockSystrayMenuItem
 }
 
@@ -52,6 +53,24 @@ func (m *MockSystrayPort) AddSeparator() {
 	defer m.mu.Unlock()
 
 	m.items = append(m.items, newMockSystrayMenuItem(""))
+}
+
+// ShowAbout implements ports.SystrayPort.
+func (m *MockSystrayPort) ShowAbout(version string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.aboutVersion = version
+
+	return nil
+}
+
+// AboutVersion returns the last version passed to ShowAbout.
+func (m *MockSystrayPort) AboutVersion() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return m.aboutVersion
 }
 
 // Title returns the last value passed to SetTitle.
@@ -136,6 +155,9 @@ func (m *MockSystrayMenuItem) Title() string {
 
 	return m.title
 }
+
+// SetShortcut implements ports.SystrayMenuItem.
+func (m *MockSystrayMenuItem) SetShortcut(_ string) {}
 
 // Enable implements ports.SystrayMenuItem.
 func (m *MockSystrayMenuItem) Enable() {

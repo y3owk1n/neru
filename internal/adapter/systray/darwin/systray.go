@@ -77,6 +77,13 @@ func SetTemplateIcon(icon []byte, template bool) {
 	C.NeruSetIcon(cIcon, C.int(len(icon)), C.bool(template))
 }
 
+// ShowAbout shows the standard macOS About panel with version.
+func ShowAbout(version string) {
+	cVersion := C.CString(version)
+	defer C.free(unsafe.Pointer(cVersion))
+	C.NeruShowAbout(cVersion)
+}
+
 // AddSeparator adds a separator to the main menu.
 func AddSeparator() {
 	C.NeruAddSeparator(C.int(0))
@@ -122,6 +129,13 @@ func (m *MenuItem) SetTitle(title string) {
 	cTitle := C.CString(title)
 	defer C.free(unsafe.Pointer(cTitle))
 	C.NeruSetItemTitle(C.int(m.id), cTitle)
+}
+
+// SetShortcut sets the menu item's Command key shortcut.
+func (m *MenuItem) SetShortcut(key string) {
+	cKey := C.CString(key)
+	defer C.free(unsafe.Pointer(cKey))
+	C.NeruSetItemShortcut(C.int(m.id), cKey)
 }
 
 // Enable enables the menu item.

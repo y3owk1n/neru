@@ -269,3 +269,53 @@ void NeruSetItemTitle(int menuId, const char *title) {
 		[findItemByTag(menuId) setTitle:str];
 	});
 }
+
+void NeruSetItemShortcut(int menuId, const char *key) {
+	NSString *str = [NSString stringWithUTF8String:key] ?: @"";
+
+	runOnMainThread(^{
+		[findItemByTag(menuId) setKeyEquivalent:str];
+	});
+}
+
+#pragma mark - About Panel
+
+static NSRunningApplication *_appBeforeAbout;
+
+/// Return focus to the previous app when the About panel closes. Without this,
+/// Neru stays active with no window.
+static void restoreFocusAfterAbout(void) {
+	static dispatch_once_t once;
+	dispatch_once(&once, ^{
+		[[NSNotificationCenter defaultCenter]
+		    addObserverForName:NSWindowWillCloseNotification
+		                object:nil
+		                 queue:nil
+		            usingBlock:^(NSNotification *note) {
+			            // No other Neru window has a close button.
+			            NSWindow *window = note.object;
+			            if ((window.styleMask & NSWindowStyleMaskClosable) && [NSApp isActive]) {
+				            [_appBeforeAbout activateWithOptions:0];
+			            }
+		            }];
+	});
+}
+
+void NeruShowAbout(const char *version) {
+	NSString *str = [NSString stringWithFormat:@"Version %s", version];
+
+	runOnMainThread(^{
+		if (![NSApp isActive]) {
+			_appBeforeAbout = [NSWorkspace sharedWorkspace].frontmostApplication;
+		}
+		restoreFocusAfterAbout();
+
+		[NSApp activateIgnoringOtherApps:YES];
+		// A binary outside Neru.app has no name or version of its own.
+		[NSApp orderFrontStandardAboutPanelWithOptions:@{
+			NSAboutPanelOptionApplicationName : @"Neru",
+			NSAboutPanelOptionApplicationVersion : str,
+			NSAboutPanelOptionVersion : @"",
+		}];
+	});
+}

@@ -13,7 +13,14 @@ var (
 	setTemplateIcon = darwin.SetTemplateIcon
 	addMenuItem     = darwin.AddMenuItem
 	addSeparator    = darwin.AddSeparator
+	setShortcut     = (*menuItem).SetShortcut
 )
+
+func showAbout(version string) error {
+	darwin.ShowAbout(version)
+
+	return nil
+}
 
 // Run starts the tray event loop and blocks until Quit.
 func Run(onReady, onExit func()) { darwin.Run(onReady, onExit) }

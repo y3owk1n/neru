@@ -18,5 +18,8 @@ void NeruShowMenuItem(int menuId);
 void NeruSetItemChecked(int menuId, short checked);
 void NeruSetItemDisabled(int menuId, short disabled);
 void NeruSetItemTitle(int menuId, const char *title);
+void NeruSetItemShortcut(int menuId, const char *key);
+
+void NeruShowAbout(const char *version);
 
 #endif

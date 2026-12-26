@@ -55,7 +55,7 @@ type Component struct {
 	ctx    context.Context //nolint:containedctx // Used for proper goroutine cancellation
 	cancel context.CancelFunc
 
-	mVersionCopy        ports.SystrayMenuItem
+	mAbout              ports.SystrayMenuItem
 	mToggleDisable      ports.SystrayMenuItem
 	mToggleEnable       ports.SystrayMenuItem
 	mToggleScreenShare  ports.SystrayMenuItem
@@ -67,7 +67,6 @@ type Component struct {
 	mBisect             ports.SystrayMenuItem
 	mVim                ports.SystrayMenuItem
 	modeItems           []modeItem
-	mConfig             ports.SystrayMenuItem
 	mReloadConfig       ports.SystrayMenuItem
 	mOpenConfig         ports.SystrayMenuItem
 	mHelp               ports.SystrayMenuItem
@@ -123,16 +122,7 @@ func NewComponent(
 
 // OnReady sets up the systray menu when the systray is ready.
 func (c *Component) OnReady() {
-	c.mVersionCopy = c.tray.AddMenuItem("Version: " + buildinfo.Version)
-
-	c.mHelp = c.tray.AddMenuItem("Help")
-	c.mDocsConfig = c.mHelp.AddSubMenuItem("Config Docs")
-	c.mDocsCLI = c.mHelp.AddSubMenuItem("CLI Docs")
-	c.mHelp.AddSeparator()
-	c.mSourceCode = c.mHelp.AddSubMenuItem("Source Code")
-	c.mFeatureRequest = c.mHelp.AddSubMenuItem("Request Feature")
-	c.mReportBug = c.mHelp.AddSubMenuItem("Report Bug")
-	c.mDiscuss = c.mHelp.AddSubMenuItem("Community Discussion")
+	c.mAbout = c.tray.AddMenuItem(aboutTitle())
 
 	c.tray.AddSeparator()
 
@@ -144,12 +134,6 @@ func (c *Component) OnReady() {
 	c.mBisect = c.addModeItem(domain.ModeBisect, "Bisect")
 	c.mVim = c.addModeItem(domain.ModeVim, "Vim")
 	c.updateModeItems()
-
-	c.tray.AddSeparator()
-
-	c.mConfig = c.tray.AddMenuItem("Config")
-	c.mReloadConfig = c.mConfig.AddSubMenuItem("Reload")
-	c.mOpenConfig = c.mConfig.AddSubMenuItem("Open in Editor")
 
 	c.mToggleDisable = c.tray.AddMenuItem("Pause Neru")
 	c.mToggleEnable = c.tray.AddMenuItem("Resume Neru")
@@ -166,7 +150,26 @@ func (c *Component) OnReady() {
 
 	c.tray.AddSeparator()
 
-	c.mQuit = c.tray.AddMenuItem("Quit")
+	c.mOpenConfig = c.tray.AddMenuItem("Open Config")
+	c.mOpenConfig.SetShortcut(",")
+	c.mReloadConfig = c.tray.AddMenuItem("Reload Config")
+	c.mReloadConfig.SetShortcut("r")
+
+	c.tray.AddSeparator()
+
+	c.mHelp = c.tray.AddMenuItem("Help")
+	c.mDocsConfig = c.mHelp.AddSubMenuItem("Config Docs")
+	c.mDocsCLI = c.mHelp.AddSubMenuItem("CLI Docs")
+	c.mHelp.AddSeparator()
+	c.mSourceCode = c.mHelp.AddSubMenuItem("Source Code")
+	c.mFeatureRequest = c.mHelp.AddSubMenuItem("Request Feature")
+	c.mReportBug = c.mHelp.AddSubMenuItem("Report Bug")
+	c.mDiscuss = c.mHelp.AddSubMenuItem("Community Discussion")
+
+	c.tray.AddSeparator()
+
+	c.mQuit = c.tray.AddMenuItem("Quit Neru")
+	c.mQuit.SetShortcut("q")
 
 	// The icon is the title.
 	c.tray.SetTitle("")
@@ -275,8 +278,8 @@ func (c *Component) handleEvents() {
 		select {
 		case <-c.ctx.Done():
 			return
-		case <-c.mVersionCopy.Clicked():
-			c.handleVersionCopy()
+		case <-c.mAbout.Clicked():
+			c.handleAbout()
 		case <-c.mToggleDisable.Clicked():
 			c.handleToggleEnable()
 		case <-c.mToggleEnable.Clicked():
@@ -327,6 +330,14 @@ func (c *Component) handleEvents() {
 		case <-c.scrollInvertUpdateSignal:
 			c.updateScrollInvertMenuItem(c.app.IsScrollInverted())
 		}
+	}
+}
+
+// handleAbout shows the About panel, or copies the version where there is none.
+func (c *Component) handleAbout() {
+	err := c.tray.ShowAbout(buildinfo.Version)
+	if derrors.IsNotSupported(err) {
+		c.handleVersionCopy()
 	}
 }
 

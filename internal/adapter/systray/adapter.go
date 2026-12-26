@@ -34,6 +34,11 @@ func (a *Adapter) AddSeparator() {
 	addSeparator()
 }
 
+// ShowAbout shows the system About panel.
+func (a *Adapter) ShowAbout(version string) error {
+	return showAbout(version)
+}
+
 // menuItemAdapter adapts the backend *MenuItem to ports.SystrayMenuItem. Two
 // adapters for the same item compare equal.
 type menuItemAdapter struct {
@@ -47,6 +52,9 @@ func (m menuItemAdapter) Clicked() <-chan struct{} {
 
 // SetTitle replaces the item's label.
 func (m menuItemAdapter) SetTitle(title string) { m.item.SetTitle(title) }
+
+// SetShortcut sets the item's Command key shortcut.
+func (m menuItemAdapter) SetShortcut(key string) { setShortcut(m.item, key) }
 
 // Enable makes the item selectable.
 func (m menuItemAdapter) Enable() { m.item.Enable() }
