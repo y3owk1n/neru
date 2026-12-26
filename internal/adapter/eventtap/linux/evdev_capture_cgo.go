@@ -63,12 +63,16 @@ type waylandEvdevCapture struct {
 	// scans start one each. Access it under deviceMu.
 	pendingPaths map[string]struct{}
 
-	// sessionActive is whether a mode session captures keys. yielded counts
-	// keyboards let go and not yet taken back, and sessions are refused while
-	// it is nonzero. Both are accessed under deviceMu, so releaseIfIdle and
-	// beginSession can't interleave.
+	// sessionActive is whether a mode session captures keys. yielded counts the
+	// yields running per path, and sessions are refused while it has any. Both
+	// are accessed under deviceMu, so releaseIfIdle and beginSession can't
+	// interleave.
 	sessionActive bool
-	yielded       int
+	yielded       map[string]int
+
+	// sessionLost tells the run goroutine to end any session, since a new
+	// keyboard was yielded and its keys go to the compositor.
+	sessionLost chan struct{}
 
 	// pointer is the uinput mouse that re-emits a grabbed keyboard's motion
 	// and buttons, nil until needed. Created under deviceMu, read without it
@@ -104,6 +108,8 @@ func newWaylandEvdevCapture(logger *zap.Logger, grab bool) (*waylandEvdevCapture
 		files:        make([]*os.File, 0, len(paths)),
 		devices:      make(map[*os.File]trackedDevice),
 		pendingPaths: make(map[string]struct{}),
+		yielded:      make(map[string]int),
+		sessionLost:  make(chan struct{}, 1),
 		events:       make(chan waylandEvdevEvent, waylandEvdevEventBufferSize),
 		logger:       logger,
 		grab:         grab,
@@ -209,16 +215,7 @@ func (capture *waylandEvdevCapture) addDeviceLocked(path string) (*os.File, devi
 
 	descriptor := C.int(file.Fd())
 
-	var deviceName [waylandEvdevDeviceNameSize]C.char
-	if C.neru_evdev_get_name(descriptor, &deviceName[0], waylandEvdevDeviceNameSize) <= 0 {
-		deviceName[0] = 0
-	}
-
-	name := C.GoString(&deviceName[0])
-
-	// skipReason also checks the vendor ID, so Neru's devices are skipped even
-	// without a name.
-	if reason := skipReason(descriptor, name); reason != "" {
+	if reason := skipReason(descriptor); reason != "" {
 		_ = file.Close()
 
 		if capture.logger != nil {
@@ -317,8 +314,16 @@ func (capture *waylandEvdevCapture) ensurePointerProxyLocked(path string) bool {
 }
 
 // skipReason says why descriptor is not a keyboard to capture, or returns "".
-// For the log, and never the device name.
-func skipReason(descriptor C.int, name string) string {
+// For the log, and never the device name. It also checks the vendor ID, so
+// Neru's devices are skipped even without a name.
+func skipReason(descriptor C.int) string {
+	var deviceName [waylandEvdevDeviceNameSize]C.char
+	if C.neru_evdev_get_name(descriptor, &deviceName[0], waylandEvdevDeviceNameSize) <= 0 {
+		deviceName[0] = 0
+	}
+
+	name := C.GoString(&deviceName[0])
+
 	switch {
 	case C.neru_evdev_is_keyboard(descriptor) == 0:
 		return "no keyboard keys"
@@ -505,14 +510,16 @@ func (capture *waylandEvdevCapture) readLoop(file *os.File) {
 			capture.deviceMu.Lock()
 			device := capture.devices[file]
 			capture.removeFileLocked(file)
+			remapperRunning := capture.remapperRunningLocked()
 			capture.deviceMu.Unlock()
 			_ = file.Close()
 
 			capture.releaseHeld(held)
 
 			// A vanished remapper output frees its keyboards, so rescan. Skip it
-			// for a device we yielded.
-			if device.released {
+			// for a device we yielded, and for a physical keyboard while a
+			// remapper runs, since the scan could take a keyboard it wants.
+			if device.released || (!device.virtual && remapperRunning) {
 				return
 			}
 
@@ -631,19 +638,119 @@ func (capture *waylandEvdevCapture) yieldPhysicalKeyboards() {
 	}
 }
 
+// yieldNewKeyboard leaves a new physical keyboard to a running remapper for the
+// grace, and reports whether it did. Kanata does not retry a refused grab
+// (ADR 0014).
+func (capture *waylandEvdevCapture) yieldNewKeyboard(path string) bool {
+	if isVirtualInputNode(sysfsRoot, path) {
+		return false
+	}
+
+	capture.deviceMu.Lock()
+
+	if !capture.grab || !capture.remapperRunningLocked() {
+		capture.deviceMu.Unlock()
+
+		return false
+	}
+
+	capture.yielded[path]++
+
+	select {
+	case capture.sessionLost <- struct{}{}:
+	default:
+	}
+
+	capture.deviceMu.Unlock()
+
+	if capture.logger != nil {
+		capture.logger.Info(
+			"Leaving a new keyboard to the running remapper",
+			zap.String("device", path),
+		)
+	}
+
+	go capture.takeBack(path)
+
+	return true
+}
+
+// remapperRunningLocked reports whether a remapper's output is captured. Any
+// uinput keyboard counts. Caller holds deviceMu.
+func (capture *waylandEvdevCapture) remapperRunningLocked() bool {
+	for _, device := range capture.devices {
+		if device.virtual {
+			return true
+		}
+	}
+
+	return false
+}
+
+// isKeyboardNode reports whether path is a keyboard to capture.
+func isKeyboardNode(path string) bool {
+	file, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+
+	defer func() { _ = file.Close() }()
+
+	return skipReason(C.int(file.Fd())) == ""
+}
+
+// takeBack ends a yield after the grace and adopts the keyboard if still free.
+// Only the last yield on a path adopts, so an older one can't cut it short.
+func (capture *waylandEvdevCapture) takeBack(path string) {
+	select {
+	case <-capture.stopCh:
+		return
+	case <-time.After(waylandEvdevYieldGrace):
+	}
+
+	capture.deviceMu.Lock()
+
+	if capture.yielded[path] > 1 {
+		capture.yielded[path]--
+		capture.deviceMu.Unlock()
+
+		return
+	}
+
+	capture.deviceMu.Unlock()
+
+	capture.adopt(path, "the remapper left it")
+
+	capture.deviceMu.Lock()
+	defer capture.deviceMu.Unlock()
+
+	capture.yielded[path]--
+	if capture.yielded[path] == 0 {
+		delete(capture.yielded, path)
+	}
+}
+
 // beginSession marks a mode session active. It fails while a keyboard is
 // yielded, since its keys would go to the focused app.
 func (capture *waylandEvdevCapture) beginSession() error {
 	capture.deviceMu.Lock()
 	defer capture.deviceMu.Unlock()
 
-	if capture.yielded > 0 {
+	if len(capture.yielded) > 0 {
 		return errWaylandEvdevYielded
 	}
 
 	capture.sessionActive = true
 
 	return nil
+}
+
+// yielding reports whether any keyboard is yielded.
+func (capture *waylandEvdevCapture) yielding() bool {
+	capture.deviceMu.Lock()
+	defer capture.deviceMu.Unlock()
+
+	return len(capture.yielded) > 0
 }
 
 func (capture *waylandEvdevCapture) endSession() {
@@ -677,17 +784,7 @@ func (capture *waylandEvdevCapture) yieldDevice(file *os.File) {
 		}
 	}
 
-	select {
-	case <-capture.stopCh:
-		return
-	case <-time.After(waylandEvdevYieldGrace):
-	}
-
-	capture.adopt(file.Name(), "the remapper left it")
-
-	capture.deviceMu.Lock()
-	capture.yielded--
-	capture.deviceMu.Unlock()
+	capture.takeBack(file.Name())
 }
 
 // releaseIfIdle ungrabs and revokes file if no key is down and no session is
@@ -718,7 +815,7 @@ func (capture *waylandEvdevCapture) releaseIfIdle(file *os.File) (bool, bool) {
 
 	C.neru_evdev_grab(descriptor, 0)
 	C.neru_evdev_revoke(descriptor)
-	capture.yielded++
+	capture.yielded[file.Name()]++
 
 	return true, false
 }

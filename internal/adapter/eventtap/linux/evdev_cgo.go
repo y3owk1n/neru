@@ -45,8 +45,8 @@ var (
 		"wayland evdev proxy is passive: /dev/uinput is not writable, so keys cannot be captured",
 	)
 	errWaylandEvdevYielded = errors.New(
-		"wayland evdev proxy has yielded the keyboards to a remapper that just started, " +
-			"and takes back in a moment any it does not claim",
+		"wayland evdev proxy has yielded a keyboard to a remapper, " +
+			"and takes it back in a moment if the remapper does not claim it",
 	)
 	errWaylandEvdevGrabPending = errors.New(
 		"wayland evdev proxy holds no keyboard yet: every keyboard has a key down, " +

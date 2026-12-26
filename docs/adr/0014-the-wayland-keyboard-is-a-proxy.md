@@ -202,11 +202,31 @@ without key events, so it needs none.
   a keyboard is yielded is refused (`TestEvdevProxy_StartSessionYielded`). The
   mode then falls back to the overlay's keyboard focus, as it does while a key
   is held.
+- A keyboard can reconnect while a remapper keeps running, for example through
+  a KVM switch. The remapper's output device never goes away, so the yield
+  above does not run. Neru and the remapper then both try to grab the new node.
+  Kanata does not retry a refused grab until another node appears.
+
+  So while Neru captures a remapper's output, it yields a new physical keyboard
+  for the same three seconds before it tries to grab it (`yieldNewKeyboard`,
+  checked by `TestEvdevProxy_NewKeyboard`). For a keyboard the remapper does not
+  want, Neru hotkeys do not work for three seconds after each plug-in.
+
+  A keyboard can also appear while a mode is open. Its keys would reach the
+  focused application. So the mode uses the overlay's keyboard focus until it
+  ends (`TestEvdevProxy_NewKeyboardInSession`).
+
+  A remapper can restart during that wait. Neru then yields the keyboard again
+  and starts a new three second wait. Only the last wait on a keyboard ends in a
+  grab.
 - A remapper that exits releases its input keyboards the moment its output
   device disappears. The released keyboards are existing nodes, so no inotify
   event announces them. So when a captured device vanishes, Neru rescans
-  `/dev/input`, which adopts them. When the remapper's output device comes
-  back, the yield above hands them over again.
+  `/dev/input`, which adopts them. When the remapper's output device comes back,
+  the yield above hands them over again. After a quick restart the rescan can
+  find the new output device first, so it runs the same yield. A physical
+  keyboard that vanishes while a remapper runs starts no rescan, because the
+  scan could grab a keyboard the remapper is about to take.
 - A captured device that vanishes with a key down never reports its release.
   The kernel queues one as it unregisters the device. But a read made after
   the device is gone fails before returning it, and a reader frozen across a

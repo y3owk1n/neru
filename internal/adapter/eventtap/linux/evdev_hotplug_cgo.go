@@ -146,12 +146,19 @@ func (capture *waylandEvdevCapture) handleInotifyEvents(buf []byte) {
 
 // handleNewDevice adopts a new /dev/input/event* keyboard. If it is another
 // process's uinput keyboard, a remapper is about to grab its inputs, so the
-// physical keyboards are yielded to it.
+// physical keyboards are yielded to it. A new physical keyboard is yielded to a
+// remapper that already runs.
 func (capture *waylandEvdevCapture) handleNewDevice(name string) {
 	// Give udev a moment to fill in the node.
 	time.Sleep(waylandEvdevHotplugSettleDelay)
 
-	adopted, virtual := capture.adopt(filepath.Join("/dev/input", name), "it appeared")
+	path := filepath.Join("/dev/input", name)
+
+	if isKeyboardNode(path) && capture.yieldNewKeyboard(path) {
+		return
+	}
+
+	adopted, virtual := capture.adopt(path, "it appeared")
 	if adopted && virtual {
 		capture.yieldPhysicalKeyboards()
 	}
@@ -159,7 +166,7 @@ func (capture *waylandEvdevCapture) handleNewDevice(name string) {
 
 // rescan looks for keyboards that are free again after a captured device goes
 // away. An exiting remapper frees its keyboards, and inotify doesn't announce
-// existing nodes.
+// existing nodes. If the remapper is already back, they are yielded to it.
 func (capture *waylandEvdevCapture) rescan() {
 	// The remapper's fds close in any order, so wait a moment.
 	time.Sleep(waylandEvdevHotplugSettleDelay)
@@ -169,8 +176,20 @@ func (capture *waylandEvdevCapture) rescan() {
 		return
 	}
 
+	found := false
+
 	for _, path := range paths {
-		capture.adopt(path, "a remapper released it")
+		adopted, _ := capture.adopt(path, "a remapper released it")
+		found = found || adopted
+	}
+
+	// The hotplug watcher may have yielded before this scan took the keyboards.
+	capture.deviceMu.Lock()
+	remapperBack := found && capture.remapperRunningLocked()
+	capture.deviceMu.Unlock()
+
+	if remapperBack {
+		capture.yieldPhysicalKeyboards()
 	}
 }
 

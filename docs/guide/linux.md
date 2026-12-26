@@ -135,6 +135,8 @@ Start order depends on the remapper:
   - `kanata --nodelay` grabs at once, so start it before Neru.
 - **keyd**
   - keyd grabs at once, so start it before Neru.
+  - If you restart keyd while Neru runs, run `keyd reload` one to two seconds
+    later. Neru has released the keyboards by then, and keyd grabs them.
 
 With either one:
 
@@ -144,6 +146,9 @@ With either one:
 - A remapper output device that also moves the pointer is re-emitted through
   `neru-pointer-proxy`.
 - Neru takes back the keyboards if the remapper quits.
+- When you plug in or reconnect a keyboard, for example through a KVM switch,
+  Neru waits three seconds so the remapper can grab it first. If the remapper
+  does not, Neru grabs it.
 
 ### Other effects of holding the keyboards
 

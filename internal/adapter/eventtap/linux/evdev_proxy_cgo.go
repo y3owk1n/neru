@@ -290,9 +290,16 @@ func (p *evdevProxy) run() {
 			if cmd.session != nil {
 				cmd.session.begin(p)
 				p.refreshKeymap()
+
+				// A keyboard was yielded while the session was starting.
+				if p.capture.yielding() {
+					p.dropSession()
+				}
 			}
 
 			close(cmd.ack)
+		case <-p.capture.sessionLost:
+			p.dropSession()
 		case event, ok := <-p.capture.events:
 			if !ok {
 				return
@@ -599,13 +606,8 @@ func (p *evdevProxy) failOpen(err error) {
 
 	p.capture.ungrabAll()
 
-	// Keys now go to the compositor too, so end the session. This is safe
-	// because only the run goroutine uses the session.
-	if p.session != nil {
-		close(p.session.ended)
-		p.session = nil
-		p.capture.endSession()
-	}
+	// Keys now go to the compositor too.
+	p.dropSession()
 
 	if errors.Is(err, errWaylandEvdevProxyGrabbed) {
 		p.logger.Error(
@@ -623,6 +625,19 @@ func (p *evdevProxy) failOpen(err error) {
 			"mode keyboard capture is off until the daemon restarts",
 		zap.Error(err),
 	)
+}
+
+// dropSession ends the session, and the mode moves to the overlay's keyboard
+// focus. Only the run goroutine uses the session.
+func (p *evdevProxy) dropSession() {
+	if p.session == nil {
+		return
+	}
+
+	p.session.releaseHeld()
+	close(p.session.ended)
+	p.session = nil
+	p.capture.endSession()
 }
 
 // releaseForwarded releases on the proxy every key the rule counts as down,

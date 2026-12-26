@@ -6,6 +6,9 @@
 package linux
 
 import (
+	"maps"
+	"slices"
+
 	"go.uber.org/zap"
 
 	"github.com/y3owk1n/neru/v2/internal/adapter/overlay"
@@ -31,8 +34,8 @@ type evdevSession struct {
 	// detection arms once they are all up.
 	forwardedModifiers map[uint16]bool
 
-	// ended closes when the proxy drops the session on failing open. The tap
-	// then uses the overlay's keyboard focus.
+	// ended closes when the proxy drops the session. The tap then uses the
+	// overlay's keyboard focus.
 	ended chan struct{}
 }
 
@@ -157,6 +160,14 @@ func (s *evdevSession) handleRelease(code uint16, modifier string, forwarded boo
 	}
 }
 
+// releaseHeld releases every key the mode has down, so a held motion stops when
+// the session is dropped.
+func (s *evdevSession) releaseHeld() {
+	for _, code := range slices.Sorted(maps.Keys(s.dispatchedDown)) {
+		s.handleRelease(code, "", false)
+	}
+}
+
 func (s *evdevSession) chordName(code uint16) string {
 	key := s.proxy.capture.keyName(code)
 	if key == "" {
@@ -249,7 +260,7 @@ func (et *EventTap) runWaylandEvdev() bool {
 	case <-session.ended:
 		if et.logger != nil {
 			et.logger.Warn(
-				"Evdev proxy released the keyboards mid-mode; falling back to overlay keyboard focus",
+				"Evdev proxy released a keyboard mid-mode; falling back to overlay keyboard focus",
 			)
 		}
 
