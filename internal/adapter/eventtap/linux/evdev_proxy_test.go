@@ -974,6 +974,7 @@ func TestEvdevProxy_NewKeyboardInSession(t *testing.T) {
 	}
 
 	proxy.capture.events <- keyEvent(evdevKeyJ, evdevValuePress)
+
 	nextKey(t, keys)
 
 	proxy.capture.yieldNewKeyboard("/dev/input/none")
