@@ -50,7 +50,6 @@ static int showScreenCapturePermissionAlertOnMainThread(void) {
 		     "Granted It'.\n\n"
 		     "Note: macOS requires restarting Neru after granting screen recording permission for it to take effect.";
 		alert.alertStyle = NSAlertStyleWarning;
-		alert.icon = [NSImage imageNamed:NSImageNameCaution];
 
 		[alert addButtonWithTitle:@"Request Permission"];
 		[alert addButtonWithTitle:@"I've Granted It"];
