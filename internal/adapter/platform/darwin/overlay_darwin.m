@@ -4107,9 +4107,12 @@ void NeruShowMouseActionIndicator(CGPoint position, MouseActionIndicatorStyle st
 				if (atomic_load(&_NeruMouseActionPanelCount) >= _NeruMaxMouseActionPanels) {
 					return;
 				}
+				// With Reduce Motion on, the indicator fades without scaling.
+				BOOL reduceMotion = [NSWorkspace sharedWorkspace].accessibilityDisplayShouldReduceMotion;
+				CGFloat startScale = reduceMotion ? 1.0 : style.startScale;
+				CGFloat endScale = reduceMotion ? 1.0 : style.endScale;
 				CGFloat size = MAX(style.size, 1);
-				CGFloat endScale = style.endScale > 0 ? style.endScale : 1.0;
-				CGFloat maxScale = MAX(style.startScale > 0 ? style.startScale : 1.0, MAX(endScale, 1.0));
+				CGFloat maxScale = MAX(MAX(startScale, endScale), 1.0);
 				CGFloat canvasSize = ceil(size * maxScale + MAX(style.borderWidth, 0) * 4.0);
 				NSPoint center = NeruAppKitPointFromQuartzPoint(position);
 				NSRect frame =
@@ -4162,8 +4165,8 @@ void NeruShowMouseActionIndicator(CGPoint position, MouseActionIndicatorStyle st
 				CAMediaTimingFunction *timing = NeruTimingFunction(easing);
 
 				CABasicAnimation *scaleAnimation = [CABasicAnimation animationWithKeyPath:@"transform.scale"];
-				scaleAnimation.fromValue = @(style.startScale);
-				scaleAnimation.toValue = @(style.endScale);
+				scaleAnimation.fromValue = @(startScale);
+				scaleAnimation.toValue = @(endScale);
 				scaleAnimation.duration = duration;
 				scaleAnimation.timingFunction = timing;
 
@@ -4173,7 +4176,7 @@ void NeruShowMouseActionIndicator(CGPoint position, MouseActionIndicatorStyle st
 				opacityAnimation.duration = duration;
 				opacityAnimation.timingFunction = timing;
 
-				layer.transform = CATransform3DMakeScale(style.endScale, style.endScale, 1.0);
+				layer.transform = CATransform3DMakeScale(endScale, endScale, 1.0);
 				layer.opacity = style.endOpacity;
 				[layer addAnimation:scaleAnimation forKey:@"mouseActionScale"];
 				[layer addAnimation:opacityAnimation forKey:@"mouseActionOpacity"];
