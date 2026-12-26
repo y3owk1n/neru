@@ -16,6 +16,8 @@ type StyleMode struct {
 	paddingY                 int
 	borderWidth              int
 	placement                string
+	xOffset                  int
+	yOffset                  int
 	backgroundColor          string
 	textColor                string
 	matchedTextColor         string
@@ -47,6 +49,12 @@ func (s StyleMode) BorderWidth() int { return s.borderWidth }
 
 // Placement returns the hint label placement relative to the target.
 func (s StyleMode) Placement() string { return s.placement }
+
+// XOffset returns how far right the label moves from its placement, in points.
+func (s StyleMode) XOffset() int { return s.xOffset }
+
+// YOffset returns how far down the label moves from its placement, in points.
+func (s StyleMode) YOffset() int { return s.yOffset }
 
 // BackgroundColor returns the background color.
 func (s StyleMode) BackgroundColor() string { return s.backgroundColor }
@@ -85,6 +93,8 @@ func BuildStyle(cfg config.HintsConfig, theme config.ThemeProvider) StyleMode {
 		paddingY:     cfg.UI.PaddingY,
 		borderWidth:  cfg.UI.BorderWidth,
 		placement:    cfg.UI.Placement,
+		xOffset:      cfg.UI.XOffset,
+		yOffset:      cfg.UI.YOffset,
 		backgroundColor: cfg.UI.BackgroundColor.ForTheme(
 			theme,
 			config.HintsBackgroundColorLight,

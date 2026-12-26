@@ -408,6 +408,8 @@ func defaultHints() HintsConfig {
 			PaddingY:         DefaultHintPaddingY,
 			BorderWidth:      1,
 			Placement:        HintPlacementDefault,
+			XOffset:          0, // 0 = where placement puts the label
+			YOffset:          0, // 0 = where placement puts the label
 			BackgroundColor:  Color{},
 			TextColor:        Color{},
 			MatchedTextColor: Color{},

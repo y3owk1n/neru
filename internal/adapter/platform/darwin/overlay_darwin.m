@@ -23,6 +23,7 @@
 @property(nonatomic, assign) int matchedPrefixLength;
 @property(nonatomic, assign) BOOL showArrow;
 @property(nonatomic, assign) int placement;
+@property(nonatomic, assign) CGPoint labelTarget;  // position plus the configured offset
 @end
 
 @implementation HintItem
@@ -1313,7 +1314,7 @@ static id NeruOrNull(id object) { return object ?: [NSNull null]; }
 	if (outBoxWidth)
 		*outBoxWidth = boxWidth;
 	return [self hintRectForPlacement:placement
-	                         position:hint.position
+	                         position:hint.labelTarget
 	                         boxWidth:boxWidth
 	                        boxHeight:boxHeight
 	                      arrowHeight:arrowHeight
@@ -1332,8 +1333,8 @@ static id NeruOrNull(id object) { return object ?: [NSNull null]; }
 	CGFloat expand = ceil(self.hintBorderWidth / 2.0) + 1.0;
 	NSRect badgeRect = NSInsetRect(hintRect, -expand, -expand);
 	if (arrowHeight > 0.0) {
-		CGFloat targetY = self.bounds.size.height - hint.position.y;
-		badgeRect = NSUnionRect(badgeRect, NSMakeRect(hint.position.x - 1.0, targetY - 1.0, 2.0, 2.0));
+		CGFloat targetY = self.bounds.size.height - hint.labelTarget.y;
+		badgeRect = NSUnionRect(badgeRect, NSMakeRect(hint.labelTarget.x - 1.0, targetY - 1.0, 2.0, 2.0));
 	}
 	return badgeRect;
 }
@@ -1355,8 +1356,8 @@ static id NeruOrNull(id object) { return object ?: [NSNull null]; }
 	if (arrowHeight > 0.0) {
 		path = [self createTooltipPath:hintRect
 		                     arrowSize:arrowHeight
-		                elementCenterX:hint.position.x
-		                elementCenterY:self.bounds.size.height - hint.position.y
+		                elementCenterX:hint.labelTarget.x
+		                elementCenterY:self.bounds.size.height - hint.labelTarget.y
 		                     placement:placement];
 	} else {
 		path = [NSBezierPath bezierPathWithRoundedRect:hintRect
@@ -2835,7 +2836,7 @@ static NSMutableArray<GridCellItem *> *buildGridCellItems(GridCell *cells, int c
 }
 
 /// Convert C hints to HintItems. Any thread.
-static NSMutableArray<HintItem *> *buildHintItems(HintData *hints, int count, BOOL showArrow, int placement) {
+static NSMutableArray<HintItem *> *buildHintItems(HintData *hints, int count, HintStyle style) {
 	NSMutableArray<HintItem *> *hintItems = [NSMutableArray arrayWithCapacity:count];
 	for (int i = 0; i < count; i++) {
 		HintData hint = hints[i];
@@ -2844,8 +2845,9 @@ static NSMutableArray<HintItem *> *buildHintItems(HintData *hints, int count, BO
 		hintItem.position = hint.position;
 		hintItem.size = hint.size;
 		hintItem.matchedPrefixLength = hint.matchedPrefixLength;
-		hintItem.showArrow = showArrow;
-		hintItem.placement = placement;
+		hintItem.showArrow = style.showArrow ? YES : NO;
+		hintItem.placement = style.placement;
+		hintItem.labelTarget = CGPointMake(hint.position.x + style.xOffset, hint.position.y + style.yOffset);
 		[hintItems addObject:hintItem];
 	}
 	return hintItems;
@@ -2864,8 +2866,7 @@ void NeruDrawHints(OverlayWindow window, HintData *hints, int count, HintStyle s
 		OverlayWindowController *controller = (__bridge OverlayWindowController *)window;
 
 		// Building items is thread safe.
-		NSMutableArray<HintItem *> *hintItems =
-		    buildHintItems(hints, count, style.showArrow ? YES : NO, style.placement);
+		NSMutableArray<HintItem *> *hintItems = buildHintItems(hints, count, style);
 
 		if ([NSThread isMainThread]) {
 			[controller.overlayView.hints removeAllObjects];
@@ -3027,7 +3028,7 @@ void NeruDrawIncrementHints(
 		// Building items is thread safe.
 		NSMutableArray<HintItem *> *hintItemsToAdd = nil;
 		if (hintsToAdd && addCount > 0) {
-			hintItemsToAdd = buildHintItems(hintsToAdd, addCount, style.showArrow ? YES : NO, style.placement);
+			hintItemsToAdd = buildHintItems(hintsToAdd, addCount, style);
 		}
 
 		NSMutableArray *positionsToRemoveArray = nil;

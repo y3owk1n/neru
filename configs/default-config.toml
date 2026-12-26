@@ -191,6 +191,8 @@ padding_x = -1                              # -1 = auto
 padding_y = -1                              # -1 = auto
 border_width = 1
 placement = "bottom"                        # top, center, bottom
+x_offset = 0                                # Points, positive = right
+y_offset = 0                                # Points, positive = down
 
 [hints.search_input_ui]
 font_size = 10

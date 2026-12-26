@@ -49,9 +49,15 @@ func (s StyleMode) Layout(
 		width, offset, scale,
 	)
 
-	// Centered on pos and placed above, on or below, as on macOS.
+	// Moves the badge and its arrow, not the boundary.
+	target := pos.Add(image.Pt(
+		badge.Scaled(float64(s.XOffset()), scale),
+		badge.Scaled(float64(s.YOffset()), scale),
+	))
+
+	// Centered on target and placed above, on or below, as on macOS.
 	layout.Badge, layout.Arrow, layout.HasArrow = badge.PlaceHint(
-		pos, width, height, layout.Radius, offset, scale,
+		target, width, height, layout.Radius, offset, scale,
 	)
 
 	return layout
