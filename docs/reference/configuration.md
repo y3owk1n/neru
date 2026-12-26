@@ -1493,6 +1493,9 @@ shape = "square"
 | `end_opacity`   | float  | `0.0`        | Ending opacity                                 |
 | `easing`        | string | `"ease_out"` | `linear`, `ease_in`, `ease_out`, `ease_in_out` |
 
+On macOS, the indicator fades without scaling while Reduce Motion is on in
+System Settings.
+
 ## [mode_indicator]
 
 A floating label that follows the cursor and shows the current mode.
