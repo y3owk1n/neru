@@ -144,6 +144,9 @@ With either one:
 - A remapper output device that also moves the pointer is re-emitted through
   `neru-pointer-proxy`.
 - Neru takes back the keyboards if the remapper quits.
+- When you plug in or reconnect a keyboard, for example through a KVM switch,
+  Neru waits three seconds so the remapper can grab it first. If the remapper
+  does not, Neru grabs it.
 
 ### Other effects of holding the keyboards
 

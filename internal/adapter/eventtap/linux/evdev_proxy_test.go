@@ -30,7 +30,7 @@ func keyEvent(code uint16, value int32) waylandEvdevEvent {
 func newTestProxy() *evdevProxy {
 	proxy := &evdevProxy{
 		logger:   zap.NewNop(),
-		capture:  &waylandEvdevCapture{logger: zap.NewNop()},
+		capture:  &waylandEvdevCapture{logger: zap.NewNop(), yielded: make(map[string]int)},
 		uinputFd: -1,
 		global:   newWaylandEvdevKeyState(),
 		control:  make(chan proxyCommand),
@@ -889,7 +889,7 @@ func TestEvdevProxy_StartSessionYielded(t *testing.T) {
 	proxy.forwarding.Store(true)
 	proxy.capture.grab = true
 	proxy.capture.files = []*os.File{nil}
-	proxy.capture.yielded = 1
+	proxy.capture.yielded["/dev/input/none"] = 1
 
 	err := proxy.startSession(newEvdevSession(nil))
 	if !errors.Is(err, errWaylandEvdevYielded) {
@@ -898,6 +898,51 @@ func TestEvdevProxy_StartSessionYielded(t *testing.T) {
 
 	if proxy.capture.sessionActive {
 		t.Error("a refused session was recorded as capturing keys")
+	}
+}
+
+// A new keyboard is yielded only while a remapper runs, and a yield refuses
+// sessions.
+func TestEvdevProxy_NewKeyboard(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		devices map[*os.File]trackedDevice
+		yields  bool
+	}{
+		{
+			name:    "a remapper runs",
+			devices: map[*os.File]trackedDevice{{}: {virtual: true}},
+			yields:  true,
+		},
+		{
+			name:    "only physical keyboards",
+			devices: map[*os.File]trackedDevice{{}: {}},
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			proxy := newTestProxy()
+			proxy.capture.grab = true
+			proxy.capture.devices = testCase.devices
+			// Closed, so nothing is grabbed after the wait.
+			proxy.capture.stopCh = make(chan struct{})
+			close(proxy.capture.stopCh)
+
+			// Not in sysfs, so it reads as physical.
+			if got := proxy.capture.yieldNewKeyboard("/dev/input/none"); got != testCase.yields {
+				t.Errorf("yieldNewKeyboard = %v, want %v", got, testCase.yields)
+			}
+
+			refused := errors.Is(proxy.capture.beginSession(), errWaylandEvdevYielded)
+			if refused != testCase.yields {
+				t.Errorf("session refused = %v, want %v", refused, testCase.yields)
+			}
+		})
 	}
 }
 

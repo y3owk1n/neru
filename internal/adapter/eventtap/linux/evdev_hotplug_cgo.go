@@ -146,12 +146,19 @@ func (capture *waylandEvdevCapture) handleInotifyEvents(buf []byte) {
 
 // handleNewDevice adopts a new /dev/input/event* keyboard. If it is another
 // process's uinput keyboard, a remapper is about to grab its inputs, so the
-// physical keyboards are yielded to it.
+// physical keyboards are yielded to it. A new physical keyboard is yielded to a
+// remapper that already runs.
 func (capture *waylandEvdevCapture) handleNewDevice(name string) {
 	// Give udev a moment to fill in the node.
 	time.Sleep(waylandEvdevHotplugSettleDelay)
 
-	adopted, virtual := capture.adopt(filepath.Join("/dev/input", name), "it appeared")
+	path := filepath.Join("/dev/input", name)
+
+	if isKeyboardNode(path) && capture.yieldNewKeyboard(path) {
+		return
+	}
+
+	adopted, virtual := capture.adopt(path, "it appeared")
 	if adopted && virtual {
 		capture.yieldPhysicalKeyboards()
 	}
