@@ -176,12 +176,17 @@ func (capture *waylandEvdevCapture) rescan() {
 		return
 	}
 
-	remapperBack := false
+	found := false
 
 	for _, path := range paths {
-		adopted, virtual := capture.adopt(path, "a remapper released it")
-		remapperBack = remapperBack || (adopted && virtual)
+		adopted, _ := capture.adopt(path, "a remapper released it")
+		found = found || adopted
 	}
+
+	// The hotplug watcher may have yielded before this scan took the keyboards.
+	capture.deviceMu.Lock()
+	remapperBack := found && capture.remapperRunningLocked()
+	capture.deviceMu.Unlock()
 
 	if remapperBack {
 		capture.yieldPhysicalKeyboards()
