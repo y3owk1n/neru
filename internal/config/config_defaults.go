@@ -51,7 +51,7 @@ const (
 	// DefaultVisionLinkMinAspect is the default minimum link aspect ratio.
 	DefaultVisionLinkMinAspect = 5.0
 	// DefaultVisionLinkMaxHeight is the default maximum link text height.
-	DefaultVisionLinkMaxHeight = 40
+	DefaultVisionLinkMaxHeight = 120
 	// DefaultVisionLinkMinWidth is the default minimum link text width.
 	DefaultVisionLinkMinWidth = 50
 	// DefaultVisionImageMinSize is the default minimum size for image classification.

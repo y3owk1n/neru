@@ -116,7 +116,7 @@ func (c *regionClassifier) isLikelyLink(aspectRatio, width, height float64) bool
 		minAspect = c.cfg.LinkMinAspect
 	}
 
-	maxHeight := 40
+	maxHeight := config.DefaultVisionLinkMaxHeight
 	if c.cfg.LinkMaxHeight > 0 {
 		maxHeight = c.cfg.LinkMaxHeight
 	}

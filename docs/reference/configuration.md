@@ -818,7 +818,7 @@ file, whatever the strategy.
 | `button_max_aspect`                | float | `8.0`   | Maximum aspect ratio for buttons                                              |
 | `button_icon_max_size`             | int   | `48`    | Maximum width/height in pixels for square buttons or icons                    |
 | `link_min_aspect`                  | float | `5.0`   | Minimum aspect ratio for text links                                           |
-| `link_max_height`                  | int   | `40`    | Maximum height in pixels for text links                                       |
+| `link_max_height`                  | int   | `120`   | Maximum height in pixels for text links                                       |
 | `link_min_width`                   | int   | `50`    | Minimum width in pixels for text links                                        |
 | `image_min_size`                   | int   | `48`    | Minimum width/height in pixels for images                                     |
 | `checkbox_max_size`                | int   | `32`    | Maximum width/height in pixels for checkboxes                                 |
