@@ -135,6 +135,8 @@ Start order depends on the remapper:
   - `kanata --nodelay` grabs at once, so start it before Neru.
 - **keyd**
   - keyd grabs at once, so start it before Neru.
+  - If you restart keyd while Neru runs, run `keyd reload` one to two seconds
+    later. Neru has released the keyboards by then, and keyd grabs them.
 
 With either one:
 
