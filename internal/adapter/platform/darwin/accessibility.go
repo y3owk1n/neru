@@ -13,8 +13,8 @@ import (
 	"github.com/y3owk1n/neru/v2/internal/derrors"
 )
 
-// CheckAccessibilityPermissions verifies that the application has been granted
-// accessibility permissions in System Preferences > Privacy & Security > Accessibility.
+// CheckAccessibilityPermissions reports whether Neru may control every app. A
+// macOS 27.3 Choose Apps grant does not count.
 func CheckAccessibilityPermissions() bool {
 	return C.NeruCheckAccessibilityPermissions() != 0
 }

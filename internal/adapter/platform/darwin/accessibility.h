@@ -40,7 +40,8 @@ typedef struct {
 
 #pragma mark - Permission Functions
 
-/// Check if accessibility permissions are granted
+/// Check if Neru may control every app. A macOS 27.3 Choose Apps grant does not
+/// count.
 /// @return 1 if permissions are granted, 0 otherwise
 int NeruCheckAccessibilityPermissions(void);
 

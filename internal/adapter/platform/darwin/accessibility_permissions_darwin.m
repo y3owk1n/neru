@@ -9,6 +9,7 @@
 #import "nativelog.h"
 
 #import <Cocoa/Cocoa.h>
+#import <dlfcn.h>
 
 #pragma mark - Permission Functions
 
@@ -37,12 +38,19 @@ static void resetAccessibilityPermissionDecision(void) {
 	}
 }
 
-/// Check if accessibility permissions are granted
+/// Check if Neru may control every app. Since macOS 27.3 AXIsProcessTrusted is
+/// also true when the user allowed only some apps, so ask about all of them.
+/// Older SDKs don't declare the constants, so look them up at runtime.
 /// @return 1 if permissions are granted, 0 otherwise
 int NeruCheckAccessibilityPermissions(void) {
 	@autoreleasepool {
-		Boolean trusted = AXIsProcessTrusted();
-		return trusted ? 1 : 0;
+		CFStringRef *target = (CFStringRef *)dlsym(RTLD_DEFAULT, "kAXTrustedCheckOptionTargetBundleIdentifier");
+		CFStringRef *allApps = (CFStringRef *)dlsym(RTLD_DEFAULT, "kAXTrustedCheckTargetAllApplications");
+		if (!target || !allApps)
+			return AXIsProcessTrusted() ? 1 : 0;
+
+		NSDictionary *options = @{(__bridge id)(*target) : (__bridge id)(*allApps)};
+		return AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options) ? 1 : 0;
 	}
 }
 
@@ -60,7 +68,7 @@ int NeruRequestAccessibilityPermissions(void) {
 	@autoreleasepool {
 		// "Not trusted" can be momentary (seen at login). Recheck so a working
 		// grant is never reset.
-		if (AXIsProcessTrusted()) {
+		if (NeruCheckAccessibilityPermissions()) {
 			NeruLog(NeruLogLevelDebug, @"Accessibility already granted, skipping the permission reset", nil);
 			return 1;
 		}
@@ -70,13 +78,14 @@ int NeruRequestAccessibilityPermissions(void) {
 		// macOS 27.3 shows no dialog. The request still lists Neru under
 		// Recently Requested, so open the pane where the user adds it.
 		NSDictionary *options = @{(__bridge id)kAXTrustedCheckOptionPrompt : @YES};
-		Boolean trusted = AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
+		AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
+		int trusted = NeruCheckAccessibilityPermissions();
 
 		static const NSOperatingSystemVersion macOS273 = {27, 3, 0};
 		if (!trusted && [[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:macOS273])
 			openAccessibilitySettings();
 
-		return trusted ? 1 : 0;
+		return trusted;
 	}
 }
 

@@ -30,7 +30,7 @@ For a bug report, attach the output of `neru doctor --json`.
     longer shows a prompt, so **Request Permission** in Neru's alert opens
     this list. Click **+**, pick Neru under **Recently Requested**, then click
     **Override System Protections** and allow it. **Choose Apps**, the default
-    button, limits Neru to the apps you pick.
+    button, limits Neru to the apps you pick. Neru treats that as not granted.
 - **Screen Recording** is needed only for vim mode and for the `vision`,
   `contour` and `segment` hint strategies, in hints or in `neru action snap`.
   Neru asks the first time one runs, and macOS applies the grant after Neru
