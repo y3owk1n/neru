@@ -76,6 +76,10 @@ On macOS 27.3, Neru treats a **Choose Apps** grant as not granted. Pick
 If `neru doctor` still reports an error, remove Neru from the list with **-**,
 add it again, and [restart the daemon](#restart-the-daemon).
 
+**Request Permission** removes the stale entry only when `neru` runs from
+`Neru.app`. For a plain binary such as `bin/neru`, remove the old entry with
+**-** after each rebuild.
+
 ### Screen Recording stays not granted after you grant it
 
 `neru doctor` shows the grant as `screen_recording`. If it says `not granted`

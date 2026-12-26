@@ -6,38 +6,13 @@
 //
 
 #import "alert_run.h"
-#import "nativelog.h"
+#import "permission_reset.h"
 #import "screencapture.h"
 
 #import <Cocoa/Cocoa.h>
 #import <CoreGraphics/CoreGraphics.h>
 
 #pragma mark - Permission Functions
-
-static void resetScreenCapturePermissionDecision(void) {
-	NSString *bundleID = [[NSBundle mainBundle] bundleIdentifier];
-	if (bundleID == nil || [bundleID length] == 0) {
-		bundleID = @"com.y3owk1n.neru";
-	}
-
-	NSTask *task = [[NSTask alloc] init];
-	task.launchPath = @"/usr/bin/tccutil";
-	task.arguments = @[ @"reset", @"ScreenCapture", bundleID ];
-
-	@try {
-		[task launch];
-		[task waitUntilExit];
-
-		int status = [task terminationStatus];
-		if (status != 0) {
-			NeruLog(
-			    NeruLogLevelWarn, @"tccutil reset of ScreenCapture failed, the permission dialog may not appear",
-			    [NSString stringWithFormat:@"exit status %d", status]);
-		}
-	} @catch (NSException *exception) {
-		NeruLog(NeruLogLevelWarn, @"Failed to reset the ScreenCapture permission decision", exception.reason);
-	}
-}
 
 /// Whether screen capture is granted.
 /// @return 1 if permissions are granted, 0 otherwise
@@ -54,7 +29,7 @@ int NeruCheckScreenCapturePermissions(void) {
 /// @return 1 if permissions are granted after the request, 0 otherwise
 int NeruRequestScreenCapturePermissions(void) {
 	@autoreleasepool {
-		resetScreenCapturePermissionDecision();
+		NeruResetPermissionDecision(@"ScreenCapture");
 
 		if (@available(macOS 10.15, *)) {
 			return CGRequestScreenCaptureAccess() ? 1 : 0;
