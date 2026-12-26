@@ -7,36 +7,12 @@
 
 #import "accessibility.h"
 #import "nativelog.h"
+#import "permission_reset.h"
 
 #import <Cocoa/Cocoa.h>
 #import <dlfcn.h>
 
 #pragma mark - Permission Functions
-
-static void resetAccessibilityPermissionDecision(void) {
-	NSString *bundleID = [[NSBundle mainBundle] bundleIdentifier];
-	if (bundleID == nil || [bundleID length] == 0) {
-		bundleID = @"com.y3owk1n.neru";
-	}
-
-	NSTask *task = [[NSTask alloc] init];
-	task.launchPath = @"/usr/bin/tccutil";
-	task.arguments = @[ @"reset", @"Accessibility", bundleID ];
-
-	@try {
-		[task launch];
-		[task waitUntilExit];
-
-		int status = [task terminationStatus];
-		if (status != 0) {
-			NeruLog(
-			    NeruLogLevelWarn, @"tccutil reset of Accessibility failed, the permission dialog may not appear",
-			    [NSString stringWithFormat:@"exit status %d", status]);
-		}
-	} @catch (NSException *exception) {
-		NeruLog(NeruLogLevelWarn, @"Failed to reset the Accessibility permission decision", exception.reason);
-	}
-}
 
 /// Check if Neru may control every app. Since macOS 27.3 AXIsProcessTrusted is
 /// also true when the user allowed only some apps, so ask about all of them.
@@ -73,7 +49,7 @@ int NeruRequestAccessibilityPermissions(void) {
 			return 1;
 		}
 
-		resetAccessibilityPermissionDecision();
+		NeruResetPermissionDecision(@"Accessibility");
 
 		// macOS 27.3 shows no dialog. The request still lists Neru under
 		// Recently Requested, so open the pane where the user adds it.
