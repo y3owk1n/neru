@@ -947,7 +947,7 @@ func TestEvdevProxy_NewKeyboard(t *testing.T) {
 }
 
 // A keyboard yielded during a mode sends its keys to the compositor, so the mode
-// has to leave the proxy.
+// has to leave the proxy. A key held at that moment is released for the mode.
 func TestEvdevProxy_NewKeyboardInSession(t *testing.T) {
 	t.Parallel()
 
@@ -965,7 +965,7 @@ func TestEvdevProxy_NewKeyboardInSession(t *testing.T) {
 	go proxy.run()
 	defer close(proxy.capture.events)
 
-	tap, _ := collectKeys(t)
+	tap, keys := collectKeys(t)
 	session := newEvdevSession(tap)
 
 	err := proxy.startSession(session)
@@ -973,12 +973,19 @@ func TestEvdevProxy_NewKeyboardInSession(t *testing.T) {
 		t.Fatalf("startSession: %v", err)
 	}
 
+	proxy.capture.events <- keyEvent(evdevKeyJ, evdevValuePress)
+	nextKey(t, keys)
+
 	proxy.capture.yieldNewKeyboard("/dev/input/none")
 
 	select {
 	case <-session.ended:
 	case <-time.After(time.Second):
 		t.Fatal("the session kept running after a keyboard was yielded")
+	}
+
+	if got, want := nextKey(t, keys), keyvocab.KeyUpEvent("j"); got != want {
+		t.Errorf("dispatched %q for the held key, want %q", got, want)
 	}
 }
 

@@ -6,6 +6,9 @@
 package linux
 
 import (
+	"maps"
+	"slices"
+
 	"go.uber.org/zap"
 
 	"github.com/y3owk1n/neru/v2/internal/adapter/overlay"
@@ -154,6 +157,14 @@ func (s *evdevSession) handleRelease(code uint16, modifier string, forwarded boo
 		if keyUp := keyvocab.KeyUpEvent(key); keyUp != "" {
 			s.tap.dispatchKey(keyUp)
 		}
+	}
+}
+
+// releaseHeld releases every key the mode has down, so a held motion stops when
+// the session is dropped.
+func (s *evdevSession) releaseHeld() {
+	for _, code := range slices.Sorted(maps.Keys(s.dispatchedDown)) {
+		s.handleRelease(code, "", false)
 	}
 }
 

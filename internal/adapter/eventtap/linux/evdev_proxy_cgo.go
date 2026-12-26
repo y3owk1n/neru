@@ -634,6 +634,7 @@ func (p *evdevProxy) dropSession() {
 		return
 	}
 
+	p.session.releaseHeld()
 	close(p.session.ended)
 	p.session = nil
 	p.capture.endSession()
