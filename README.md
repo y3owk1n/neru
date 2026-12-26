@@ -17,6 +17,8 @@ Hints, grids and vim keys for your whole desktop. Free, open source, one binary,
 
 <sub>[What works where](docs/reference/platform-support.md#capability-matrix)</sub>
 
+<sub>English | <a href="README.zh-CN.md">简体中文</a></sub>
+
 </div>
 
 ---
