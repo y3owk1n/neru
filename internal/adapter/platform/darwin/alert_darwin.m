@@ -61,7 +61,6 @@ static int showAlertOnMainThread(const char *title, const char *body, const char
 	alert.messageText = heading ?: @"";
 	alert.informativeText = text ?: @"";
 	alert.alertStyle = NSAlertStyleWarning;
-	alert.icon = [NSImage imageNamed:NSImageNameCaution];
 
 	[alert addButtonWithTitle:@"OK"];
 	[alert addButtonWithTitle:@"Copy Path"];
@@ -118,7 +117,6 @@ static void showStartupFailureAlertOnMainThread(const char *title, const char *b
 	alert.messageText = heading ?: @"";
 	alert.informativeText = text ?: @"";
 	alert.alertStyle = NSAlertStyleWarning;
-	alert.icon = [NSImage imageNamed:NSImageNameCaution];
 
 	[alert addButtonWithTitle:@"OK"];
 
@@ -160,7 +158,7 @@ static int showOnboardingAlertOnMainThread(const char *configPath) {
 	NSString *path = configPath ? [NSString stringWithUTF8String:configPath] : @"~/.config/neru/config.toml";
 
 	NSAlert *alert = [[NSAlert alloc] init];
-	alert.messageText = @"👋 Welcome to Neru!";
+	alert.messageText = @"Welcome to Neru";
 	alert.informativeText =
 	    [NSString stringWithFormat:@"No configuration file found.\n\nA default config will be created at:\n%@\n\nYou "
 	                               @"can run 'neru config init' later to recreate it.",
@@ -226,9 +224,9 @@ static int showAccessibilityPermissionStartupAlertOnMainThread(void) {
 	while (NeruCheckAccessibilityPermissions() != 1) {
 		NSAlert *alert = [[NSAlert alloc] init];
 		alert.messageText = @"Accessibility Permission Needed";
-		alert.informativeText = [@"Neru needs Accessibility permission to work. " stringByAppendingString:steps];
+		alert.informativeText = [@"Neru needs Accessibility permission to respond to your keys, find what you can "
+		                         @"click, and move and click the pointer.\n\n" stringByAppendingString:steps];
 		alert.alertStyle = NSAlertStyleWarning;
-		alert.icon = [NSImage imageNamed:NSImageNameCaution];
 
 		[alert addButtonWithTitle:@"Request Permission"];
 		[alert addButtonWithTitle:@"Granted, Start Neru"];

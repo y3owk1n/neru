@@ -46,7 +46,7 @@
 	<true/>
 
 	<key>NSAccessibilityUsageDescription</key>
-	<string>Neru needs Accessibility access to inspect and interact with user interface elements for keyboard-driven navigation.</string>
+	<string>Neru needs Accessibility permission to respond to your keys, find what you can click, and move and click the pointer.</string>
 
 	<key>NSScreenCaptureUsageDescription</key>
 	<string>Neru may capture screen content for vision-based element detection to enhance navigation accuracy.</string>
