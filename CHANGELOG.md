@@ -1,5 +1,49 @@
 # Changelog
 
+## [2.0.0](https://github.com/y3owk1n/neru/compare/v1.65.0...v2.0.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* **config:** remove exec_shell and the hints Mission Control hooks, use general.shell and [hooks]
+* **action:** remove mouse_down and mouse_up, use left_mouse_down and left_mouse_up
+* **config:** refuse Shift chords named by the typed character, such as Shift+:
+* **client:** move the Go module to github.com/y3owk1n/neru/v2
+
+### Features
+
+* **action:** remove mouse_down and mouse_up, use left_mouse_down and left_mouse_up ([@y3owk1n](https://github.com/y3owk1n)) ([7a97e28](https://github.com/y3owk1n/neru/commit/7a97e28d89dbe780df9c4d84f5b693127e92954d))
+* **client:** move the Go module to github.com/y3owk1n/neru/v2 ([@y3owk1n](https://github.com/y3owk1n)) ([7a97e28](https://github.com/y3owk1n/neru/commit/7a97e28d89dbe780df9c4d84f5b693127e92954d))
+* **config:** refuse Shift chords named by the typed character, such as Shift+: ([@y3owk1n](https://github.com/y3owk1n)) ([7a97e28](https://github.com/y3owk1n/neru/commit/7a97e28d89dbe780df9c4d84f5b693127e92954d))
+* **config:** remove exec_shell and the hints Mission Control hooks, use general.shell and [hooks] ([@y3owk1n](https://github.com/y3owk1n)) ([7a97e28](https://github.com/y3owk1n/neru/commit/7a97e28d89dbe780df9c4d84f5b693127e92954d))
+* **darwin:** follow Reduce Motion for the click indicator ([#2270](https://github.com/y3owk1n/neru/issues/2270)) ([@y3owk1n](https://github.com/y3owk1n)) ([5f8156c](https://github.com/y3owk1n/neru/commit/5f8156c81c92a3e9066b55e2c50cb6e2ffef21fb))
+* **hints:** add options to move hint labels off the text they cover ([#2265](https://github.com/y3owk1n/neru/issues/2265)) ([@y3owk1n](https://github.com/y3owk1n)) ([94ab80d](https://github.com/y3owk1n/neru/commit/94ab80d6c6164323db019eac8eb3ce1b1451fa39))
+* mark Linux and Windows as stable ([@y3owk1n](https://github.com/y3owk1n)) ([7a97e28](https://github.com/y3owk1n/neru/commit/7a97e28d89dbe780df9c4d84f5b693127e92954d))
+* **systray:** add About, Open Config and shortcuts to the tray menu ([#2271](https://github.com/y3owk1n/neru/issues/2271)) ([@y3owk1n](https://github.com/y3owk1n)) ([45298a2](https://github.com/y3owk1n/neru/commit/45298a23250a7bcd5d6b310b641da9c301afd90f))
+* **vim:** map Escape to &lt;Nop&gt; to stop it leaving vim mode ([#2246](https://github.com/y3owk1n/neru/issues/2246)) ([@y3owk1n](https://github.com/y3owk1n)) ([87262db](https://github.com/y3owk1n/neru/commit/87262db82f76b8c8b67089f1f479069288f9e901))
+* **vision:** read dictionary pronunciations and place vim's cursor closer ([#2247](https://github.com/y3owk1n/neru/issues/2247)) ([@y3owk1n](https://github.com/y3owk1n)) ([0722477](https://github.com/y3owk1n/neru/commit/07224771d84cb0954bd15fcde7b03916dea90d60))
+
+
+### Bug Fixes
+
+* **darwin:** clear hints every time Mission Control closes ([#2260](https://github.com/y3owk1n/neru/issues/2260)) ([@y3owk1n](https://github.com/y3owk1n)) ([75bbae8](https://github.com/y3owk1n/neru/commit/75bbae8d2e1bdd68b136330d0dc5600e9d47f6c0))
+* **darwin:** draw the app icon without a grey plate on macOS 27 ([#2274](https://github.com/y3owk1n/neru/issues/2274)) ([@y3owk1n](https://github.com/y3owk1n)) ([c819fb9](https://github.com/y3owk1n/neru/commit/c819fb9ee47c21b0eae918ed814e0f564d4998fa))
+* **darwin:** open the config from the tray when no app handles .toml files ([#2272](https://github.com/y3owk1n/neru/issues/2272)) ([@y3owk1n](https://github.com/y3owk1n)) ([1cee3a0](https://github.com/y3owk1n/neru/commit/1cee3a0b908ef6b20336bf22f13b5ce38736eb95))
+* **darwin:** say why Neru needs Accessibility ([#2273](https://github.com/y3owk1n/neru/issues/2273)) ([@y3owk1n](https://github.com/y3owk1n)) ([741e76c](https://github.com/y3owk1n/neru/commit/741e76c017e1d52a48365914284e2d605c9676c5))
+* **darwin:** stop a source build from removing Neru.app's permissions ([#2268](https://github.com/y3owk1n/neru/issues/2268)) ([@y3owk1n](https://github.com/y3owk1n)) ([73aa651](https://github.com/y3owk1n/neru/commit/73aa651e5a266894121f99b93a93247bbcf46915))
+* **darwin:** stop reporting a Choose Apps grant as full access on macOS 27.3 ([#2267](https://github.com/y3owk1n/neru/issues/2267)) ([@y3owk1n](https://github.com/y3owk1n)) ([681891f](https://github.com/y3owk1n/neru/commit/681891f9b98484d12a2e1cf51e70f65f6d93ce45))
+* **hints:** copy text from contour and segment hints ([#2244](https://github.com/y3owk1n/neru/issues/2244)) ([@y3owk1n](https://github.com/y3owk1n)) ([dd72d05](https://github.com/y3owk1n/neru/commit/dd72d055e615329e76cb4e85a58a975e66f99b91))
+* **linux:** keep key remaps working after a keyboard reconnects or Kanata restarts ([#2266](https://github.com/y3owk1n/neru/issues/2266)) ([@y3owk1n](https://github.com/y3owk1n)) ([762e566](https://github.com/y3owk1n/neru/commit/762e566802c53ddbe84cc9d3e94128579357b7fb))
+* **linux:** return screen capture memory to the OS on Wayland ([#2254](https://github.com/y3owk1n/neru/issues/2254)) ([@y3owk1n](https://github.com/y3owk1n)) ([fb4b746](https://github.com/y3owk1n/neru/commit/fb4b746930f913fab100c784cfa4dd7d1b2ded05))
+* **linux:** stop vision hints sometimes finding nothing on KDE ([#2259](https://github.com/y3owk1n/neru/issues/2259)) ([@y3owk1n](https://github.com/y3owk1n)) ([283aa6e](https://github.com/y3owk1n/neru/commit/283aa6e9aa17af6540f03b691b506cf136edac3a))
+* **linux:** stop X11 hotkeys freezing on a config reload or app switch ([#2256](https://github.com/y3owk1n/neru/issues/2256)) ([@y3owk1n](https://github.com/y3owk1n)) ([0d58632](https://github.com/y3owk1n/neru/commit/0d58632f5649ddfa1483fb741a76c762be8183ac))
+* stop a failed held-key move from shifting the next one ([#2257](https://github.com/y3owk1n/neru/issues/2257)) ([@y3owk1n](https://github.com/y3owk1n)) ([f867800](https://github.com/y3owk1n/neru/commit/f86780051aaadea9f1bea44aeee7252a7c1126d9))
+* **vim:** select text with gs in Chrome and Electron apps ([#2234](https://github.com/y3owk1n/neru/issues/2234)) ([@y3owk1n](https://github.com/y3owk1n)) ([b89e9e7](https://github.com/y3owk1n/neru/commit/b89e9e797d8404d7b8a3dce620e13c52b44de8d4))
+* **vision:** read bold headlines, headwords and rows cut by the window edge ([#2250](https://github.com/y3owk1n/neru/issues/2250)) ([@y3owk1n](https://github.com/y3owk1n)) ([7313b22](https://github.com/y3owk1n/neru/commit/7313b2279cb298324ec559cb93a43a9978eaca87))
+* **vision:** read struck-through text, underlined Chinese and Japanese, and framed labels ([#2263](https://github.com/y3owk1n/neru/issues/2263)) ([@y3owk1n](https://github.com/y3owk1n)) ([d537844](https://github.com/y3owk1n/neru/commit/d5378445d9183db063e29792a91b3979cba1d7f2))
+* **vision:** return memory to the OS after reading the screen ([#2253](https://github.com/y3owk1n/neru/issues/2253)) ([@y3owk1n](https://github.com/y3owk1n)) ([18d88aa](https://github.com/y3owk1n/neru/commit/18d88aaf54e78b1964821834a40c7c274387f318))
+* **vision:** show hints on long large headings ([#2275](https://github.com/y3owk1n/neru/issues/2275)) ([@y3owk1n](https://github.com/y3owk1n)) ([86f860e](https://github.com/y3owk1n/neru/commit/86f860e1983f1d4adc805edf40f2285b6926d87b))
+
 ## [1.65.0](https://github.com/y3owk1n/neru/compare/v1.64.0...v1.65.0) (2026-12-18)
 
 
