@@ -46,6 +46,18 @@ func TestRegionClassifier_Classify(t *testing.T) {
 			clickable: true,
 		},
 		{
+			// A page heading, 444x40.
+			name: "wide heading",
+			region: DetectedRegion{
+				Bounds: image.Rect(60, 114, 504, 154),
+				Score:  0.9,
+				IsText: true,
+				Label:  "Welcome back, Violet",
+			},
+			want:      func(r classifierRoles) string { return r.Link },
+			clickable: true,
+		},
+		{
 			// Tall narrow text block (aspect ratio < 1.2) with low score.
 			name: "tall narrow low-confidence text",
 			region: DetectedRegion{
