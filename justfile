@@ -817,51 +817,37 @@ verify:
     go mod verify
     @echo "✓ Dependencies verified"
 
-# Generate icon.icns from a source PNG (e.g., just generate-icns icon-1024.png)
-[doc('Generate resources/icon.icns from a source PNG.')]
-generate-icns SOURCE:
+# Rebuild every icon from the SVGs in assets/. The .icns leaves out the 16 and
+# 32 point sizes because macOS 27 draws a grey plate behind the icon with them.
+[doc('Rebuild the app, tray and website icons from assets/*.svg (macOS only).')]
+generate-icons:
     #!/usr/bin/env bash
     set -euo pipefail
-    echo "Generating icon.icns from {{ SOURCE }}..."
-    ICONSET="icon.iconset"
-    mkdir -p "$ICONSET"
-    sips -z 16 16     "{{ SOURCE }}" --out "$ICONSET/icon_16x16.png"      >/dev/null
-    sips -z 32 32     "{{ SOURCE }}" --out "$ICONSET/icon_16x16@2x.png"   >/dev/null
-    sips -z 32 32     "{{ SOURCE }}" --out "$ICONSET/icon_32x32.png"      >/dev/null
-    sips -z 64 64     "{{ SOURCE }}" --out "$ICONSET/icon_32x32@2x.png"   >/dev/null
-    sips -z 128 128   "{{ SOURCE }}" --out "$ICONSET/icon_128x128.png"    >/dev/null
-    sips -z 256 256   "{{ SOURCE }}" --out "$ICONSET/icon_128x128@2x.png" >/dev/null
-    sips -z 256 256   "{{ SOURCE }}" --out "$ICONSET/icon_256x256.png"    >/dev/null
-    sips -z 512 512   "{{ SOURCE }}" --out "$ICONSET/icon_256x256@2x.png" >/dev/null
-    sips -z 512 512   "{{ SOURCE }}" --out "$ICONSET/icon_512x512.png"    >/dev/null
-    sips -z 1024 1024 "{{ SOURCE }}" --out "$ICONSET/icon_512x512@2x.png" >/dev/null
-    iconutil -c icns "$ICONSET" -o resources/icon.icns
-    rm -rf "$ICONSET"
-    echo "✓ Generated resources/icon.icns"
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' EXIT
 
-# Generate systray tray icon PNGs from source PNGs
-# Resizes to 44x44 pixels (22pt @2x retina for macOS menu bar)
-# Usage: just generate-tray-icons active.png disabled.png
-[doc('Generate the two 44x44 systray icons from source PNGs.')]
-generate-tray-icons ACTIVE DISABLED:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    echo "Generating tray icons..."
-    TRAY_DIR="internal/app/components/systray/resources"
-    mkdir -p "$TRAY_DIR"
-    sips -z 44 44 "{{ ACTIVE }}"   --out "$TRAY_DIR/tray-icon.png"          >/dev/null
-    sips -z 44 44 "{{ DISABLED }}" --out "$TRAY_DIR/tray-icon-disabled.png"  >/dev/null
-    echo "✓ Generated $TRAY_DIR/tray-icon.png (44×44, 22pt @2x)"
-    echo "✓ Generated $TRAY_DIR/tray-icon-disabled.png (44×44, 22pt @2x)"
+    render() { sips -s format png -z "$2" "$2" "$1" --out "$3" >/dev/null; }
 
-# Generate all icons from source PNGs
+    mkdir "$work/icon.iconset"
+    for size in 128 256 512; do
+        render assets/neru-appicon.svg "$size" "$work/icon.iconset/icon_${size}x${size}.png"
+        render assets/neru-appicon.svg "$((size * 2))" "$work/icon.iconset/icon_${size}x${size}@2x.png"
+    done
+    iconutil -c icns "$work/icon.iconset" -o resources/icon.icns
 
-# Usage: just generate-icons app-icon.png tray-active.png tray-disabled.png
-[doc('Generate the app icon and both systray icons from source PNGs.')]
-generate-icons APP_ICON TRAY_ACTIVE TRAY_DISABLED:
-    just generate-icns {{ APP_ICON }}
-    just generate-tray-icons {{ TRAY_ACTIVE }} {{ TRAY_DISABLED }}
-    @echo "✓ All icons generated"
+    # Only the macOS icon has a margin around the tile, so crop it for the rest.
+    sed 's/width="1024" height="1024" viewBox="0 0 1024 1024"/width="824" height="824" viewBox="100 100 824 824"/' \
+        assets/neru-appicon.svg >"$work/tile.svg"
+    render "$work/tile.svg" 1024 assets/neru-appicon.png
+    cp assets/neru-appicon.png website/src/assets/neru-appicon.png
+    render "$work/tile.svg" 32 website/public/favicon.png
+    render "$work/tile.svg" 180 website/public/apple-touch-icon.png
+
+    tray=internal/adapter/systray/icon
+    render "$work/tile.svg" 64 "$tray/tray-icon.png"
+    render assets/neru-tray.svg 44 "$tray/tray-icon-template.png"
+    render assets/neru-tray-paused.svg 44 "$tray/tray-icon-template-disabled.png"
+    echo "✓ Icons generated"
 
 # =============================================================================
 # Wayland Protocol Generation
