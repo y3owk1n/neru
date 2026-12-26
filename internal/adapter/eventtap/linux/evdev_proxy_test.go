@@ -946,6 +946,42 @@ func TestEvdevProxy_NewKeyboard(t *testing.T) {
 	}
 }
 
+// A keyboard yielded during a mode sends its keys to the compositor, so the mode
+// has to leave the proxy.
+func TestEvdevProxy_NewKeyboardInSession(t *testing.T) {
+	t.Parallel()
+
+	proxy := newTestProxy()
+	proxy.forwarding.Store(true)
+	proxy.capture.grab = true
+	proxy.capture.files = []*os.File{nil}
+	proxy.capture.devices = map[*os.File]trackedDevice{{}: {virtual: true}}
+	proxy.capture.sessionLost = make(chan struct{}, 1)
+	proxy.capture.events = make(chan waylandEvdevEvent)
+	// Closed, so nothing is grabbed after the wait.
+	proxy.capture.stopCh = make(chan struct{})
+	close(proxy.capture.stopCh)
+
+	go proxy.run()
+	defer close(proxy.capture.events)
+
+	tap, _ := collectKeys(t)
+	session := newEvdevSession(tap)
+
+	err := proxy.startSession(session)
+	if err != nil {
+		t.Fatalf("startSession: %v", err)
+	}
+
+	proxy.capture.yieldNewKeyboard("/dev/input/none")
+
+	select {
+	case <-session.ended:
+	case <-time.After(time.Second):
+		t.Fatal("the session kept running after a keyboard was yielded")
+	}
+}
+
 func TestEvdevProxy_ProbeOwnDevices(t *testing.T) {
 	t.Parallel()
 

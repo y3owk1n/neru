@@ -212,6 +212,10 @@ without key events, so it needs none.
   checked by `TestEvdevProxy_NewKeyboard`). For a keyboard the remapper does not
   want, Neru hotkeys do not work for three seconds after each plug-in.
 
+  A keyboard can also appear while a mode is open. Its keys would reach the
+  focused application. So the mode uses the overlay's keyboard focus until it
+  ends (`TestEvdevProxy_NewKeyboardInSession`).
+
   A remapper can restart during that wait. Neru then yields the keyboard again
   and starts a new three second wait. Only the last wait on a keyboard ends in a
   grab.

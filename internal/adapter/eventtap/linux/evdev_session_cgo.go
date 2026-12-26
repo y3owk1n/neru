@@ -31,8 +31,8 @@ type evdevSession struct {
 	// detection arms once they are all up.
 	forwardedModifiers map[uint16]bool
 
-	// ended closes when the proxy drops the session on failing open. The tap
-	// then uses the overlay's keyboard focus.
+	// ended closes when the proxy drops the session. The tap then uses the
+	// overlay's keyboard focus.
 	ended chan struct{}
 }
 
@@ -249,7 +249,7 @@ func (et *EventTap) runWaylandEvdev() bool {
 	case <-session.ended:
 		if et.logger != nil {
 			et.logger.Warn(
-				"Evdev proxy released the keyboards mid-mode; falling back to overlay keyboard focus",
+				"Evdev proxy released a keyboard mid-mode; falling back to overlay keyboard focus",
 			)
 		}
 

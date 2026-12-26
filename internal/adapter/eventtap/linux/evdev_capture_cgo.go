@@ -70,6 +70,10 @@ type waylandEvdevCapture struct {
 	sessionActive bool
 	yielded       map[string]int
 
+	// sessionLost tells the run goroutine to end any session, since a new
+	// keyboard was yielded and its keys go to the compositor.
+	sessionLost chan struct{}
+
 	// pointer is the uinput mouse that re-emits a grabbed keyboard's motion
 	// and buttons, nil until needed. Created under deviceMu, read without it
 	// by the run goroutine.
@@ -105,6 +109,7 @@ func newWaylandEvdevCapture(logger *zap.Logger, grab bool) (*waylandEvdevCapture
 		devices:      make(map[*os.File]trackedDevice),
 		pendingPaths: make(map[string]struct{}),
 		yielded:      make(map[string]int),
+		sessionLost:  make(chan struct{}, 1),
 		events:       make(chan waylandEvdevEvent, waylandEvdevEventBufferSize),
 		logger:       logger,
 		grab:         grab,
@@ -650,6 +655,12 @@ func (capture *waylandEvdevCapture) yieldNewKeyboard(path string) bool {
 	}
 
 	capture.yielded[path]++
+
+	select {
+	case capture.sessionLost <- struct{}{}:
+	default:
+	}
+
 	capture.deviceMu.Unlock()
 
 	if capture.logger != nil {
@@ -732,6 +743,14 @@ func (capture *waylandEvdevCapture) beginSession() error {
 	capture.sessionActive = true
 
 	return nil
+}
+
+// yielding reports whether any keyboard is yielded.
+func (capture *waylandEvdevCapture) yielding() bool {
+	capture.deviceMu.Lock()
+	defer capture.deviceMu.Unlock()
+
+	return len(capture.yielded) > 0
 }
 
 func (capture *waylandEvdevCapture) endSession() {
