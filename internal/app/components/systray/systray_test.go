@@ -13,6 +13,7 @@ import (
 	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/y3owk1n/neru/v2/internal/app/components/systray"
+	"github.com/y3owk1n/neru/v2/internal/buildinfo"
 	"github.com/y3owk1n/neru/v2/internal/derrors"
 	"github.com/y3owk1n/neru/v2/internal/domain"
 	portmocks "github.com/y3owk1n/neru/v2/internal/ports/mocks"
@@ -195,7 +196,7 @@ func TestComponent_OnReady(t *testing.T) {
 	}
 
 	// Spot-check entries the menu always has.
-	for _, want := range []string{"Help", "Config", "Activate Modes"} {
+	for _, want := range []string{"Help", "Open Config", "Activate Modes"} {
 		if tray.FindItem(want) == nil {
 			var titles []string
 			for _, item := range items {
@@ -560,15 +561,7 @@ func TestComponent_ReloadClick(t *testing.T) {
 			component.OnReady()
 			t.Cleanup(component.OnExit)
 
-			var reload *portmocks.MockSystrayMenuItem
-
-			for _, child := range tray.FindItem("Config").Children() {
-				if child.Title() == "Reload" {
-					reload = child
-				}
-			}
-
-			reload.Click()
+			tray.FindItem("Reload Config").Click()
 			eventually(t, "the reload to run", app.reloaded)
 
 			if test.want == "" {
@@ -593,6 +586,19 @@ func TestComponent_ReloadClick(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestComponent_AboutClick(t *testing.T) {
+	tray := &portmocks.MockSystrayPort{}
+	component := systray.NewComponent(&mockApp{}, tray, nil, zaptest.NewLogger(t))
+
+	component.OnReady()
+	t.Cleanup(component.OnExit)
+
+	tray.Items()[0].Click()
+	eventually(t, "the About panel to open", func() bool {
+		return tray.AboutVersion() == buildinfo.Version
+	})
 }
 
 func TestComponent_ModeClickSecureInput(t *testing.T) {

@@ -15,6 +15,10 @@ type SystrayMenuItem interface {
 	// SetTitle replaces the item's label.
 	SetTitle(title string)
 
+	// SetShortcut sets the key that selects the item with Command held while
+	// the menu is open. Linux and Windows ignore it.
+	SetShortcut(key string)
+
 	// Enable and Disable control whether the item is selectable.
 	Enable()
 	Disable()
@@ -55,4 +59,8 @@ type SystrayPort interface {
 
 	// AddSeparator appends a top-level divider.
 	AddSeparator()
+
+	// ShowAbout shows the system About panel with version. Platforms without
+	// one return CodeNotSupported.
+	ShowAbout(version string) error
 }
